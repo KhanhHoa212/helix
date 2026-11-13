@@ -224,6 +224,14 @@ public interface IApplicationDbContext
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Releases a processing claim only if it is still owned by <paramref name="claimantId"/>.
+    /// Used during graceful shutdown to return the job to pending without overwriting a newer claim.
+    /// The reserved attempt is decremented only when the conditional release succeeds.
+    /// </summary>
+    Task<int> ReleaseSubmissionAiFeedbackClaimAsync(long feedbackId, string claimantId, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Atomically claims up to <paramref name="batchSize"/> pending submission AI feedback generation jobs
     /// for one worker instance. Expired leases are recovered first, then due rows are marked 'processing'
     /// with FOR UPDATE SKIP LOCKED, so multiple replicas never process the same submission concurrently.

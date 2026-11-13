@@ -48,6 +48,11 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
   const review = initialReview ?? fetchedReview;
   const scoreVisible = review?.scoreVisible ?? true;
   const feedbackVisible = review?.feedbackVisible ?? true;
+  const autoGradedPossiblePoints = review?.requiresManualGrading
+    ? review.questions
+        .filter((question) => question.kind !== "Essay" && question.kind !== "FillBlank")
+        .reduce((total, question) => total + question.points, 0)
+    : review?.possiblePoints ?? 0;
 
   // 2. Fetch AI essay feedback (with polling if pending, capped at 20 attempts ~ 60s)
   const [isTakingLonger, setIsTakingLonger] = React.useState(false);
@@ -65,7 +70,8 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
     enabled: !initialAiFeedback,
     refetchInterval: (query) => {
       if (pollCountRef.current >= 20) return false;
-      return query.state.data?.generationStatus === "Pending" ? 3000 : false;
+      const status = query.state.data?.generationStatus;
+      return status === "Pending" || status === "Processing" ? 3000 : false;
     },
   });
   const aiFeedback = initialAiFeedback ?? fetchedAiFeedback;
@@ -96,15 +102,19 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                Score Summary:
+                {review.requiresManualGrading
+                  ? "Auto-graded Score:"
+                  : "Score Summary:"}
               </span>
-              {scoreVisible && review.earnedPoints != null ? (
+              {scoreVisible &&
+              review.earnedPoints != null &&
+              (!review.requiresManualGrading || autoGradedPossiblePoints > 0) ? (
                 <strong className="text-sm font-extrabold text-brand-900">
-                  {review.earnedPoints} / {review.possiblePoints} pts
+                  {review.earnedPoints} / {autoGradedPossiblePoints} pts
                 </strong>
               ) : (
                 <strong className="text-xs font-bold text-amber-800">
-                  Pending Mentor Return
+                  {scoreVisible ? "Essay score pending" : "Pending Mentor Return"}
                 </strong>
               )}
               {review.requiresManualGrading && scoreVisible && (
@@ -114,7 +124,8 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
               )}
             </div>
 
-            {aiFeedback?.generationStatus === "Pending" && (
+            {(aiFeedback?.generationStatus === "Pending" ||
+              aiFeedback?.generationStatus === "Processing") && (
               <div
                 className={cn(
                   "flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border",

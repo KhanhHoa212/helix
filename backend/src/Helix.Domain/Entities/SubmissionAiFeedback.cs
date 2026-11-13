@@ -53,6 +53,17 @@ public class SubmissionAiFeedback : BaseEntity
     public string? FailureReason { get; set; }
 
     /// <summary>
+    /// Number of worker claims made for this evaluation. Claims are bounded to prevent
+    /// poison messages from being retried forever after repeated worker crashes.
+    /// </summary>
+    public int AttemptCount { get; set; }
+
+    /// <summary>
+    /// Earliest UTC time when a transiently failed evaluation can be claimed again.
+    /// </summary>
+    public DateTimeOffset? NextAttemptAt { get; set; }
+
+    /// <summary>
     /// UTC timestamp when AI generation was successfully completed.
     /// </summary>
     public DateTimeOffset? GeneratedAt { get; set; }

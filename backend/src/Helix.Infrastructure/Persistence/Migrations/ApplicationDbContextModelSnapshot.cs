@@ -5981,6 +5981,16 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasDefaultValue("pending")
                         .HasColumnName("generation_status");
 
+                    b.Property<int>("AttemptCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("attempt_count");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
                     b.Property<string>("OverallFeedback")
                         .HasColumnType("text")
                         .HasColumnName("overall_feedback");
@@ -6014,8 +6024,12 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.HasIndex("GenerationStatus", "ClaimedAt")
                         .HasDatabaseName("idx_submission_ai_feedbacks_claim");
 
+                    b.HasIndex("GenerationStatus", "NextAttemptAt", "CreatedAt")
+                        .HasDatabaseName("idx_submission_ai_feedbacks_retry");
+
                     b.ToTable("submission_ai_feedbacks", null, t =>
                         {
+                            t.HasCheckConstraint("ck_submission_ai_feedbacks_attempt_count", "attempt_count >= 0");
                             t.HasCheckConstraint("ck_submission_ai_feedbacks_generation_status", "generation_status IN ('pending', 'processing', 'generated', 'failed')");
                         });
                 });

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AiFeedback;
 using Helix.Application.Features.AiFeedback.Commands.EvaluateSubmissionEssayAi;
 using Helix.Application.Features.AiFeedback.DTOs;
 using Helix.Application.Features.Exercises.DTOs;
@@ -160,8 +161,9 @@ public class EvaluateSubmissionEssayAiCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_AiServiceThrowsException_MarksFailedAndDoesNotThrow()
+    public async Task Handle_AiServiceThrowsException_WhenAttemptsAreExhausted_MarksFailed()
     {
+        _aiFeedback.AttemptCount = SubmissionEssayEvaluationPolicy.MaxAttempts;
         _aiService.Setup(s => s.AnalyzeEssaySubmissionAsync(
             It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<decimal>(),
             It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
@@ -173,7 +175,7 @@ public class EvaluateSubmissionEssayAiCommandHandlerTests
         Assert.False(success);
         Assert.Equal(AiFeedbackGenerationStatus.Failed, _aiFeedback.GenerationStatus);
         Assert.NotNull(_aiFeedback.FailureReason);
-        Assert.Contains("AI essay evaluation temporarily unavailable", _aiFeedback.FailureReason);
+        Assert.Contains("q2", _aiFeedback.FailureReason);
     }
 
     [Fact]
@@ -215,6 +217,13 @@ public class EvaluateSubmissionEssayAiCommandHandlerTests
     [Fact]
     public async Task Handle_CancelledDueToHostShutdown_PreservesPendingStatus()
     {
+        _aiFeedback.GenerationStatus = AiFeedbackGenerationStatus.Processing;
+        _aiFeedback.ClaimedBy = "worker-1";
+        _aiFeedback.AttemptCount = 1;
+        _context.Setup(c => c.ReleaseSubmissionAiFeedbackClaimAsync(
+            1, "worker-1", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1);
+
         using var cts = new CancellationTokenSource();
         cts.Cancel(); // Simulate host shutdown
 
@@ -224,16 +233,18 @@ public class EvaluateSubmissionEssayAiCommandHandlerTests
             .ThrowsAsync(new OperationCanceledException(cts.Token));
 
         var handler = new EvaluateSubmissionEssayAiCommandHandler(_context.Object, _aiService.Object, _logger.Object);
-        var success = await handler.Handle(new EvaluateSubmissionEssayAiCommand(700), cts.Token);
+        var success = await handler.Handle(
+            new EvaluateSubmissionEssayAiCommand(700, WorkerId: "worker-1"), cts.Token);
 
         Assert.False(success);
-        // F-23: Status should remain Pending so worker can resume later
-        Assert.Equal(AiFeedbackGenerationStatus.Pending, _aiFeedback.GenerationStatus);
+        _context.Verify(c => c.ReleaseSubmissionAiFeedbackClaimAsync(
+            1, "worker-1", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public async Task Handle_MultipleEssays_OneFails_PreservesPartialResultsAndMarksGenerated()
+    public async Task Handle_MultipleEssays_OneFails_PreservesPartialResultsAndSchedulesRetry()
     {
+        _aiFeedback.AttemptCount = 1;
         var questions = new List<ExerciseQuestionDto>
         {
             new("q1", "SingleChoice", "2+2=?", "Context",
@@ -273,12 +284,13 @@ public class EvaluateSubmissionEssayAiCommandHandlerTests
         var handler = new EvaluateSubmissionEssayAiCommandHandler(_context.Object, _aiService.Object, _logger.Object);
         var success = await handler.Handle(new EvaluateSubmissionEssayAiCommand(700), CancellationToken.None);
 
-        Assert.True(success);
-        Assert.Equal(AiFeedbackGenerationStatus.Generated, _aiFeedback.GenerationStatus);
+        Assert.False(success);
+        Assert.Equal(AiFeedbackGenerationStatus.Pending, _aiFeedback.GenerationStatus);
         Assert.NotNull(_aiFeedback.PerQuestionJson);
         Assert.Contains("q2", _aiFeedback.PerQuestionJson);
         Assert.NotNull(_aiFeedback.FailureReason);
         Assert.Contains("q3", _aiFeedback.FailureReason);
+        Assert.NotNull(_aiFeedback.NextAttemptAt);
         // MCQ 2m + Essay 1 6.5m = 8.5m
         Assert.Equal(8.5m, _aiFeedback.SuggestedScore);
     }

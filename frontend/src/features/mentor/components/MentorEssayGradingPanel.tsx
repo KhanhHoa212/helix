@@ -38,7 +38,8 @@ export const MentorEssayGradingPanel: React.FC<MentorEssayGradingPanelProps> = (
     retry: 1,
     refetchInterval: (query) => {
       if (pollCountRef.current >= 20) return false;
-      return query.state.data?.generationStatus === "Pending" ? 3000 : false;
+      const status = query.state.data?.generationStatus;
+      return status === "Pending" || status === "Processing" ? 3000 : false;
     },
   });
 
@@ -86,7 +87,7 @@ export const MentorEssayGradingPanel: React.FC<MentorEssayGradingPanelProps> = (
     );
   }
 
-  if (aiFeedback.generationStatus === "Pending") {
+  if (aiFeedback.generationStatus === "Pending" || aiFeedback.generationStatus === "Processing") {
     return (
       <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3 text-xs text-blue-900 flex items-center gap-2">
         {isTakingLonger ? (

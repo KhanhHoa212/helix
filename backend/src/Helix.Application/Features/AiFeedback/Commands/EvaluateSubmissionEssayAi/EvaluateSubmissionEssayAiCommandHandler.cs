@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AiFeedback;
 using Helix.Application.Features.AiFeedback.DTOs;
 using Helix.Application.Features.Exercises;
 using Helix.Application.Features.Exercises.DTOs;
@@ -75,6 +76,7 @@ public class EvaluateSubmissionEssayAiCommandHandler
             submission.AiFeedback.FailureReason = "Submission does not contain interactive exercise data.";
             submission.AiFeedback.ClaimedAt = null;
             submission.AiFeedback.ClaimedBy = null;
+            submission.AiFeedback.NextAttemptAt = null;
             submission.AiFeedback.UpdatedAt = DateTimeOffset.UtcNow;
             await _context.SaveChangesAsync(cancellationToken);
             return false;
@@ -97,6 +99,9 @@ public class EvaluateSubmissionEssayAiCommandHandler
             _logger.LogError(ex, "Failed to parse exercise data for submission {SubmissionId}", submission.Id);
             submission.AiFeedback.GenerationStatus = AiFeedbackGenerationStatus.Failed;
             submission.AiFeedback.FailureReason = "Submission data is malformed or invalid.";
+            submission.AiFeedback.ClaimedAt = null;
+            submission.AiFeedback.ClaimedBy = null;
+            submission.AiFeedback.NextAttemptAt = null;
             submission.AiFeedback.UpdatedAt = DateTimeOffset.UtcNow;
             await _context.SaveChangesAsync(CancellationToken.None);
             return false;
@@ -107,6 +112,10 @@ public class EvaluateSubmissionEssayAiCommandHandler
         {
             submission.AiFeedback.GenerationStatus = AiFeedbackGenerationStatus.Generated;
             submission.AiFeedback.GeneratedAt = DateTimeOffset.UtcNow;
+            submission.AiFeedback.ClaimedAt = null;
+            submission.AiFeedback.ClaimedBy = null;
+            submission.AiFeedback.NextAttemptAt = null;
+            submission.AiFeedback.FailureReason = null;
             submission.AiFeedback.UpdatedAt = DateTimeOffset.UtcNow;
             await _context.SaveChangesAsync(cancellationToken);
             return true;
@@ -124,10 +133,31 @@ public class EvaluateSubmissionEssayAiCommandHandler
         var skillAreaName = submission.Assignment.SkillArea?.Name ?? "English";
 
         var essayResults = new List<EssayQuestionResultDto>();
-        var failedQuestionIds = new List<string>();
-        decimal totalEssayScore = 0m;
+        if (!string.IsNullOrWhiteSpace(submission.AiFeedback.PerQuestionJson))
+        {
+            try
+            {
+                essayResults = JsonSerializer.Deserialize<List<EssayQuestionResultDto>>(
+                    submission.AiFeedback.PerQuestionJson, JsonOptions) ?? [];
+            }
+            catch (JsonException ex)
+            {
+                _logger.LogError(ex, "Stored essay feedback is malformed for submission {SubmissionId}", submission.Id);
+                submission.AiFeedback.GenerationStatus = AiFeedbackGenerationStatus.Failed;
+                submission.AiFeedback.FailureReason = "Stored AI essay feedback is malformed.";
+                submission.AiFeedback.ClaimedAt = null;
+                submission.AiFeedback.ClaimedBy = null;
+                submission.AiFeedback.NextAttemptAt = null;
+                submission.AiFeedback.UpdatedAt = DateTimeOffset.UtcNow;
+                await _context.SaveChangesAsync(CancellationToken.None);
+                return false;
+            }
+        }
 
-        foreach (var q in essayQuestions)
+        var completedQuestionIds = essayResults.Select(result => result.QuestionId).ToHashSet(StringComparer.Ordinal);
+        var questionsToEvaluate = essayQuestions.Where(question => !completedQuestionIds.Contains(question.Id)).ToList();
+
+        foreach (var q in questionsToEvaluate)
         {
             if (!string.IsNullOrEmpty(request.WorkerId))
             {
@@ -174,7 +204,6 @@ public class EvaluateSubmissionEssayAiCommandHandler
                     keyExpectedPoints,
                     cancellationToken);
 
-                totalEssayScore += result.SuggestedPoints;
                 essayResults.Add(new EssayQuestionResultDto(
                     QuestionId: q.Id,
                     SuggestedPoints: result.SuggestedPoints,
@@ -188,26 +217,28 @@ public class EvaluateSubmissionEssayAiCommandHandler
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                // F-23: Server is shutting down or request cancelled. Do NOT mark submission as Failed.
+                // Host shutdown must not consume a retry attempt or mark the submission failed.
                 _logger.LogInformation("Essay analysis cancelled due to host cancellation for submission {SubmissionId}", submission.Id);
+                if (!string.IsNullOrEmpty(request.WorkerId))
+                {
+                    var released = await _context.ReleaseSubmissionAiFeedbackClaimAsync(
+                        submission.AiFeedback.Id,
+                        request.WorkerId,
+                        DateTimeOffset.UtcNow,
+                        CancellationToken.None);
+                    if (released == 0)
+                    {
+                        _logger.LogInformation(
+                            "Worker {WorkerId} no longer owns the claim for submission {SubmissionId}; leaving the active claim unchanged.",
+                            request.WorkerId, submission.Id);
+                    }
+                }
                 return false;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "AI essay analysis failed for question {QuestionId} on submission {SubmissionId}", q.Id, submission.Id);
-                failedQuestionIds.Add(q.Id);
             }
-        }
-
-        if (essayResults.Count == 0 && essayQuestions.Count > 0)
-        {
-            submission.AiFeedback.GenerationStatus = AiFeedbackGenerationStatus.Failed;
-            submission.AiFeedback.FailureReason = "AI essay evaluation temporarily unavailable.";
-            submission.AiFeedback.ClaimedAt = null;
-            submission.AiFeedback.ClaimedBy = null;
-            submission.AiFeedback.UpdatedAt = DateTimeOffset.UtcNow;
-            await _context.SaveChangesAsync(CancellationToken.None);
-            return false;
         }
 
         // Final fencing check: verify worker still owns claim before persisting generated AI feedback
@@ -222,25 +253,47 @@ public class EvaluateSubmissionEssayAiCommandHandler
         }
 
         var autoEvaluation = ExerciseRules.Evaluate(draft.Questions, answers);
+        var totalEssayScore = essayResults.Sum(result => result.SuggestedPoints ?? 0m);
         var totalSuggestedScore = autoEvaluation.EarnedPoints + totalEssayScore;
+        var completedCount = essayResults.Select(result => result.QuestionId).Distinct(StringComparer.Ordinal).Count();
+        var unresolvedQuestionIds = essayQuestions
+            .Select(question => question.Id)
+            .Where(questionId => !essayResults.Any(result => result.QuestionId == questionId))
+            .ToList();
+        var hasUnresolvedQuestions = unresolvedQuestionIds.Count > 0;
 
         submission.AiFeedback.SuggestedScore = totalSuggestedScore;
         submission.AiFeedback.OverallFeedback = string.Join("\n\n", essayResults.Select(r => $"Question {r.QuestionId}: {r.EvaluationSummary}"));
         submission.AiFeedback.PerQuestionJson = JsonSerializer.Serialize(essayResults);
         submission.AiFeedback.AiModel = _aiService.EffectiveFeedbackModel;
-        submission.AiFeedback.GenerationStatus = AiFeedbackGenerationStatus.Generated;
+        submission.AiFeedback.FailureReason = hasUnresolvedQuestions
+            ? $"{unresolvedQuestionIds.Count} of {essayQuestions.Count} essay question(s) could not be evaluated by AI: {string.Join(", ", unresolvedQuestionIds)}."
+            : null;
         submission.AiFeedback.ClaimedAt = null;
         submission.AiFeedback.ClaimedBy = null;
-        submission.AiFeedback.FailureReason = failedQuestionIds.Count > 0
-            ? $"{failedQuestionIds.Count} of {essayQuestions.Count} essay question(s) could not be evaluated by AI: {string.Join(", ", failedQuestionIds)}."
-            : null;
-        submission.AiFeedback.GeneratedAt = DateTimeOffset.UtcNow;
         submission.AiFeedback.UpdatedAt = DateTimeOffset.UtcNow;
-
         submission.ExerciseSuggestedScore = totalSuggestedScore;
 
+        if (hasUnresolvedQuestions && submission.AiFeedback.AttemptCount < SubmissionEssayEvaluationPolicy.MaxAttempts)
+        {
+            submission.AiFeedback.GenerationStatus = AiFeedbackGenerationStatus.Pending;
+            submission.AiFeedback.NextAttemptAt = DateTimeOffset.UtcNow.Add(
+                SubmissionEssayEvaluationPolicy.GetRetryDelay(submission.AiFeedback.AttemptCount));
+            await _context.SaveChangesAsync(CancellationToken.None);
+            return false;
+        }
+
+        submission.AiFeedback.NextAttemptAt = null;
+        submission.AiFeedback.GenerationStatus = hasUnresolvedQuestions && completedCount == 0
+            ? AiFeedbackGenerationStatus.Failed
+            : AiFeedbackGenerationStatus.Generated;
+        if (submission.AiFeedback.GenerationStatus == AiFeedbackGenerationStatus.Generated)
+        {
+            submission.AiFeedback.GeneratedAt = DateTimeOffset.UtcNow;
+        }
+
         await _context.SaveChangesAsync(CancellationToken.None);
-        return true;
+        return submission.AiFeedback.GenerationStatus != AiFeedbackGenerationStatus.Failed;
     }
 }
 

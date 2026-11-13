@@ -1,10 +1,10 @@
+import { Button } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import { formatNumber, formatPercentageValue } from "@/shared/i18n/formatting";
 import { formatUiMessage, type UiMessage } from "@/shared/i18n/message";
-import type { ReactNode } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
-import { Button } from "@/components/ui";
+import type { ReactNode } from "react";
 export function SourceTag({
   live = false,
   demo = false,
@@ -75,24 +75,6 @@ export function PreviewPanel({
       </div>
       {children}
     </section>
-  );
-}
-export function SectionTitle({
-  id,
-  label,
-  detail,
-}: {
-  id: string;
-  label: string;
-  detail: string;
-}) {
-  return (
-    <div id={id} className="flex scroll-mt-24 items-baseline gap-3 pt-3">
-      <h2 className="text-lg font-bold tracking-tight text-brand-950">
-        {label}
-      </h2>
-      <span className="text-xs text-ink-subtle">{detail}</span>
-    </div>
   );
 }
 export function WidgetState({

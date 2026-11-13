@@ -392,7 +392,7 @@ public class RebuildSessionsCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenScheduleRebuildWriteHasConcurrencyConflict_ThrowsConflictException()
+    public async Task Handle_WhenScheduleRebuildWriteHasConcurrencyConflict_ReturnsConflictAfterTransactionRollback()
     {
         var targetClass = BuildClass();
         ConfigureContext(targetClass);
@@ -400,11 +400,15 @@ public class RebuildSessionsCommandHandlerTests
             .ReturnsAsync(1)
             .ThrowsAsync(new DbUpdateConcurrencyException("A session changed during rebuild."));
 
+        // The transaction failure reaches the handler after the callback fails.
+        // Preserve the cause while returning the public concurrency conflict contract.
         var exception = await Assert.ThrowsAsync<ConflictException>(() => CreateHandler().Handle(
             CreateCommand(targetClass), CancellationToken.None));
 
-        Assert.Contains("session changed", exception.Message);
         Assert.IsType<DbUpdateConcurrencyException>(exception.InnerException);
+        Assert.Equal("A session changed during rebuild.", exception.InnerException.Message);
+        _context.Verify(item => item.ExecuteClassScheduleAsync(targetClass.Id,
+            It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()), Times.Once);
         _context.Verify(item => item.Sessions.AddRange(It.IsAny<IEnumerable<Session>>()), Times.Once);
         _context.Verify(item => item.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
@@ -424,7 +428,8 @@ public class RebuildSessionsCommandHandlerTests
             targetClass.Id,
             targetClass.UpdatedAt,
             "  ",
-            "\t ", ClassSessionPlan.SessionsVersion(targetClass.Sessions));
+            "\t ",
+            ClassSessionPlan.SessionsVersion(targetClass.Sessions));
         var result = await CreateHandler().Handle(command, CancellationToken.None);
 
         Assert.Equal(2, result.CreatedSessionsCount);

@@ -7,6 +7,7 @@ using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Helix.Application.Features.AdaptivePlacement;
 
 namespace Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 
@@ -188,6 +189,17 @@ public sealed class GetStudentAiContextQueryHandler
                 .FirstOrDefaultAsync(cancellationToken);
         }
 
+        AdaptivePlacementResult? placementEvidence=null;
+        if(await _context.HasCatalogAuthoringSchemaAsync(cancellationToken))
+        {
+            var json=await (from e in _context.ResultEstimates.AsNoTracking()
+                join attempt in _context.AssessmentAttempts.AsNoTracking() on e.AttemptId equals attempt.Id
+                where attempt.StudentId==studentId && e.IsCurrent && AdaptivePlacementPolicy.SupportedAlgorithms.Contains(e.MethodVersion)
+                orderby e.EstimationStatus == "InsufficientEvidence", e.CreatedAt descending,e.Id descending select e.EvidenceSummaryJson).FirstOrDefaultAsync(cancellationToken);
+            if(json is not null) placementEvidence=DeserializeSafe<AdaptivePlacementResult>(json);
+        }
+        // Structured, attributable evidence is read from immutable results. Do not overwrite
+        // Speaking memory or turn a provisional question band into an official global level.
         return new StudentAiContextSummaryDto(
             EffectiveCefrLevel: memory.EffectiveCefrLevel,
             EffectiveCourseLevel: memory.EffectiveCourseLevel.ToString(),
@@ -198,7 +210,8 @@ public sealed class GetStudentAiContextQueryHandler
             ActiveWeaknesses: memoryData.ActiveWeaknesses,
             LastMentorFeedback: latestFeedback,
             StreakDays: streak,
-            WeeklyActiveDays: weeklyActiveDays);
+            WeeklyActiveDays: weeklyActiveDays,
+            PlacementEvidence: placementEvidence);
     }
 
     private static T? DeserializeSafe<T>(string json) where T : class

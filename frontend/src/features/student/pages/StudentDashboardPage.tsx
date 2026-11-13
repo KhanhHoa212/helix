@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { StudentPlacementSection } from "../placement/components/StudentPlacementSection";
 import {
   ArrowRight,
   Award,
@@ -16,7 +16,6 @@ import {
   Video,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
 import RoleDashboardHero from "@/components/common/RoleDashboardHero";
 import { Button, Progress } from "@/components/ui";
 import { SkeletonState } from "@/components/common/AsyncStates";
@@ -25,8 +24,6 @@ import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { learningProfilesApi } from "@/features/student/api/learningProfilesApi";
 import { lookupsApi } from "@/features/lookups/api/lookupsApi";
-import { placementApi } from "@/features/student/placement/api/placementApi";
-import { TakePlacementDialog } from "@/features/student/components/TakePlacementDialog";
 import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 import type { Session } from "@/features/sessions/types";
 import type { Assignment } from "@/features/assignments/types";
@@ -35,22 +32,6 @@ import { studentAssignmentEntry } from "@/features/student/assignmentNavigation"
 export default function StudentDashboardPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [showPlacementModal, setShowPlacementModal] = useState(false);
-
-  const { data: placementAssessments } = useQuery({
-    queryKey: ["placement", "active"],
-    queryFn: placementApi.getActive,
-    staleTime: 60 * 1000,
-  });
-
-  const placementTest =
-    placementAssessments?.find((a) => a.purpose === "Placement") ?? null;
-  const isPlacementDone = placementTest?.studentAttemptStatus
-    ? ["Graded", "Submitted", "Expired"].includes(
-        placementTest.studentAttemptStatus,
-      )
-    : false;
-
   const dashboardResource = useApiResource(async (signal) => {
     const [sessionsPage, assignmentsPage, profileData, skillAreas] =
       await Promise.all([
@@ -254,35 +235,7 @@ export default function StudentDashboardPage() {
         }
       />
 
-      {/* Placement Test Pending Banner */}
-      {placementTest && !isPlacementDone && (
-        <section className="rounded-2xl border border-sky-200 bg-sky-50/90 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
-          <div className="flex items-center gap-3.5">
-            <div className="h-10 w-10 rounded-xl bg-sky-600 text-white grid place-items-center shrink-0">
-              <GraduationCap size={20} />
-            </div>
-            <div>
-              <h4 className="font-bold text-slate-900 text-sm m-0">
-                Initial Placement Test Pending
-              </h4>
-              <p className="text-xs text-slate-600 m-0 mt-0.5">
-                Take the assessment so mentors can understand your starting
-                English proficiency level.
-              </p>
-            </div>
-          </div>
-          <Button
-            size="sm"
-            className="bg-sky-600 hover:bg-sky-700 text-white shrink-0 self-start sm:self-auto"
-            onClick={() => setShowPlacementModal(true)}
-          >
-            {placementTest.studentAttemptStatus === "InProgress"
-              ? "Continue test"
-              : "Take test now"}{" "}
-            <ArrowRight size={14} />
-          </Button>
-        </section>
-      )}
+      <StudentPlacementSection />
 
       {/* 4 Bento KPI Cards */}
       <div
@@ -481,7 +434,7 @@ export default function StudentDashboardPage() {
                 </h3>
                 <p className="text-xs text-ink-muted leading-relaxed">
                   Tell us your preferred learning days, device availability, and
-                  target skills so we can match you accurately.
+                  target skills so mentors can support your learning.
                 </p>
               </div>
               <Button
@@ -940,12 +893,6 @@ export default function StudentDashboardPage() {
           </Button>
         </div>
       </section>
-
-      <TakePlacementDialog
-        open={showPlacementModal}
-        onClose={() => setShowPlacementModal(false)}
-        assessment={placementTest}
-      />
     </main>
   );
 }

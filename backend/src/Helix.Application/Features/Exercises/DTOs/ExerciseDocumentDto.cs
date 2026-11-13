@@ -28,3 +28,14 @@ public record StudentExerciseQuestionDto(
     bool HasAudio = false);
 public record ExerciseAnswerDto(string QuestionId, string Value);
 public record ExerciseEvaluationDto(decimal EarnedPoints, decimal PossiblePoints, bool RequiresManualGrading);
+public record ExerciseQuestionEvaluationDto(
+    string QuestionId,
+    bool? IsCorrect,
+    decimal EarnedPoints,
+    IReadOnlyList<string>? SelectedWrongOptionIds = null,
+    IReadOnlyList<string>? MissingCorrectOptionIds = null);
+public record ExerciseDetailedEvaluationDto(
+    decimal EarnedPoints,
+    decimal PossiblePoints,
+    bool RequiresManualGrading,
+    IReadOnlyList<ExerciseQuestionEvaluationDto> QuestionEvaluations);

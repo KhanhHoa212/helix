@@ -89,5 +89,6 @@ public class RebuildSessionsCommandValidatorTests
             classId,
             expectedClassUpdatedAt ?? new DateTimeOffset(2026, 9, 1, 8, 0, 0, TimeSpan.Zero),
             meetingLink,
-            null, ClassSessionPlan.SessionsVersion([]));
+            null,
+            ClassSessionPlan.SessionsVersion([]));
 }

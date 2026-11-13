@@ -79,7 +79,9 @@ public class AssignmentsController : BaseApiController
             request.MaxSubmissionFiles,
             request.ExpectedUpdatedAt,
             request.SessionId,
-            request.ClearSession), cancellationToken));
+            request.ClearSession,
+            request.ShowScoreImmediately,
+            request.ShowFeedbackImmediately), cancellationToken));
 
     [HttpDelete("{assignmentId:long}")]
     [Authorize(Roles = Roles.Mentor)]
@@ -196,7 +198,9 @@ public record UpdateAssignmentRequest(
     short MaxSubmissionFiles,
     DateTimeOffset ExpectedUpdatedAt,
     long? SessionId = null,
-    bool ClearSession = false);
+    bool ClearSession = false,
+    bool ShowScoreImmediately = true,
+    bool ShowFeedbackImmediately = true);
 
 public record UpdateAssignmentDeadlineRequest(DateTimeOffset NewDeadline, DateTimeOffset ExpectedUpdatedAt);
 

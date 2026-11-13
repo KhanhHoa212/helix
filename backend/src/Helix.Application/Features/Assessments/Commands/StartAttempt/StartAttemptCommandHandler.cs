@@ -1,3 +1,5 @@
+using Helix.Application.Features.AdaptivePlacement;
+using Helix.Application.Features.QuestionCatalog;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
@@ -24,6 +26,7 @@ public class StartAttemptCommandHandler : IRequestHandler<StartAttemptCommand, S
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         AssessmentAccess.RequireStudent(actor);
+        await VersionedAssessmentAccess.RequireLegacyAssessmentAsync(_context,request.AssessmentId,cancellationToken);
 
         var assessment = await _context.Assessments.AsNoTracking()
             .Where(a => a.Id == request.AssessmentId)
@@ -85,6 +88,7 @@ public class StartAttemptCommandHandler : IRequestHandler<StartAttemptCommand, S
 
         if (inProgress is null)
         {
+            if (assessment.Purpose == AssessmentPurpose.Placement) throw AssessmentAccess.LegacyPlacementRetired();
             AssessmentTimePolicy.RequireAssessmentOpen(DateTimeOffset.UtcNow, assessment.Deadline);
         }
 

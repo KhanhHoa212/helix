@@ -1,25 +1,18 @@
 // Context-driven workspace regression against synthetic HTTP; no database or learning-data writes.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
 import { chromium } from "playwright-core";
 
 const origin = "http://127.0.0.1:4241";
-const server = spawn(
-  process.execPath,
-  [
-    "node_modules/vite/bin/vite.js",
-    "--host",
-    "127.0.0.1",
-    "--port",
-    "4241",
-    "--strictPort",
-  ],
-  {
-    cwd: new URL("..", import.meta.url),
-    env: { ...process.env, VITE_GOOGLE_CLIENT_ID: "" },
-    stdio: "ignore",
-  },
-);
+const server = await createServer({
+  root: fileURLToPath(new URL("..", import.meta.url)),
+  configLoader: "runner",
+  cacheDir: "artifacts/class-workspace/.vite",
+  define: { "import.meta.env.VITE_GOOGLE_CLIENT_ID": JSON.stringify("") },
+  server: { host: "127.0.0.1", port: 4241, strictPort: true, hmr: false },
+});
+await server.listen();
 const stamp = "2026-10-17T03:00:00Z";
 const mentor = {
   id: 50,
@@ -203,13 +196,20 @@ try {
   await page.route("**/*microsoft_signalr*.js*", (route) =>
     route.fulfill({
       contentType: "text/javascript",
-      body: "export const LogLevel={Warning:3};export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {on(){},onreconnected(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
+      body: 'export const LogLevel={Warning:3,Error:4,Critical:5};export const HubConnectionState={Disconnected:"Disconnected",Connected:"Connected"};export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {state:HubConnectionState.Disconnected,on(){},onreconnected(){},start(){this.state=HubConnectionState.Connected;return Promise.resolve()},stop(){this.state=HubConnectionState.Disconnected;return Promise.resolve()}}}}',
     }),
   );
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
     if (!path.startsWith("/api/")) return route.continue();
+    if (path === "/api/timetable/configuration")
+      return route.fulfill({
+        json: {
+          version: "fixture-v1",
+          slots: [{ number: 1, startTime: "19:00:00", endTime: "20:30:00" }],
+        },
+      });
     if (path === "/api/auth/refresh")
       return route.fulfill({
         json: {
@@ -705,5 +705,5 @@ try {
   throw error;
 } finally {
   await browser?.close();
-  server.kill();
+  await server.close();
 }

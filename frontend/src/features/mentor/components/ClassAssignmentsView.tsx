@@ -701,6 +701,25 @@ export function ClassAssignmentsView({
                               },
                             ]
                           : []),
+                        ...(assignment.status !== "Draft" &&
+                        assignment.hasInteractiveExercise
+                          ? [
+                              {
+                                label: "View questions & AI feedback",
+                                icon: BookOpen,
+                                onSelect: () =>
+                                  navigate(
+                                    `/mentor/assignments/${assignment.id}/exercise`,
+                                    {
+                                      state: {
+                                        returnTo:
+                                          location.pathname + location.search,
+                                      },
+                                    },
+                                  ),
+                              },
+                            ]
+                          : []),
                         ...(assignment.status === "Closed"
                           ? [
                               {

@@ -127,33 +127,94 @@ public static class ExerciseRules
         }
     }
 
-    public static ExerciseEvaluationDto Evaluate(IReadOnlyList<ExerciseQuestionDto> questions, IReadOnlyList<ExerciseAnswerDto> answers)
+    public static ExerciseDetailedEvaluationDto EvaluateDetailed(
+        IReadOnlyList<ExerciseQuestionDto> questions,
+        IReadOnlyList<ExerciseAnswerDto> answers)
     {
         ValidateAnswers(questions, answers);
         var values = answers.ToDictionary(a => a.QuestionId, a => a.Value, StringComparer.Ordinal);
         decimal earned = 0;
-        foreach (var question in questions.Where(q => q.Kind is not ("Essay" or "FillBlank")))
+        var evaluations = new List<ExerciseQuestionEvaluationDto>(questions.Count);
+
+        foreach (var question in questions)
         {
-            if (!values.TryGetValue(question.Id, out var value) || string.IsNullOrWhiteSpace(value)) continue;
-            // Preserve case/punctuation/internal whitespace in language exercises. Only trim and NFC;
-            // teachers explicitly add variants. Never use fuzzy matching or OCR confidence as a grade.
+            if (question.Kind is "Essay" or "FillBlank")
+            {
+                evaluations.Add(new ExerciseQuestionEvaluationDto(
+                    question.Id,
+                    IsCorrect: null,
+                    EarnedPoints: 0m));
+                continue;
+            }
+
+            if (!values.TryGetValue(question.Id, out var value) || string.IsNullOrWhiteSpace(value))
+            {
+                evaluations.Add(new ExerciseQuestionEvaluationDto(
+                    question.Id,
+                    IsCorrect: false,
+                    EarnedPoints: 0m,
+                    SelectedWrongOptionIds: null,
+                    MissingCorrectOptionIds: question.AcceptedAnswers.ToList()));
+                continue;
+            }
+
             bool correct;
+            IReadOnlyList<string>? wrongSelected = null;
+            IReadOnlyList<string>? missingCorrect = null;
+
             if (question.Kind == "ShortAnswer")
             {
                 correct = question.AcceptedAnswers.Any(a => Normalize(a) == Normalize(value));
+                if (!correct)
+                {
+                    missingCorrect = question.AcceptedAnswers.ToList();
+                }
             }
             else if (question.Kind == "MultipleChoice")
             {
-                correct = value.Split(',', StringSplitOptions.TrimEntries)
-                    .ToHashSet(StringComparer.Ordinal).SetEquals(question.AcceptedAnswers);
+                var selectedOptions = value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                    .ToHashSet(StringComparer.Ordinal);
+                var acceptedSet = question.AcceptedAnswers.ToHashSet(StringComparer.Ordinal);
+                correct = selectedOptions.SetEquals(acceptedSet);
+                if (!correct)
+                {
+                    wrongSelected = selectedOptions.Except(acceptedSet).ToList();
+                    missingCorrect = acceptedSet.Except(selectedOptions).ToList();
+                }
             }
             else
             {
+                // SingleChoice, TrueFalse
                 correct = question.AcceptedAnswers.Contains(value, StringComparer.Ordinal);
+                if (!correct)
+                {
+                    wrongSelected = [value];
+                    missingCorrect = question.AcceptedAnswers.ToList();
+                }
             }
-            if (correct) earned += question.Points;
+
+            var questionEarned = correct ? question.Points : 0m;
+            earned += questionEarned;
+
+            evaluations.Add(new ExerciseQuestionEvaluationDto(
+                question.Id,
+                IsCorrect: correct,
+                EarnedPoints: questionEarned,
+                SelectedWrongOptionIds: wrongSelected,
+                MissingCorrectOptionIds: missingCorrect));
         }
-        return new(earned, questions.Sum(q => q.Points), questions.Any(q => q.Kind is "Essay" or "FillBlank"));
+
+        return new ExerciseDetailedEvaluationDto(
+            earned,
+            questions.Sum(q => q.Points),
+            questions.Any(q => q.Kind is "Essay" or "FillBlank"),
+            evaluations);
+    }
+
+    public static ExerciseEvaluationDto Evaluate(IReadOnlyList<ExerciseQuestionDto> questions, IReadOnlyList<ExerciseAnswerDto> answers)
+    {
+        var detailed = EvaluateDetailed(questions, answers);
+        return new ExerciseEvaluationDto(detailed.EarnedPoints, detailed.PossiblePoints, detailed.RequiresManualGrading);
     }
 
     public static StudentExerciseQuestionDto ForStudent(ExerciseQuestionDto question) => ForStudent(question, false);
@@ -161,7 +222,7 @@ public static class ExerciseRules
     public static StudentExerciseQuestionDto ForStudent(ExerciseQuestionDto question, bool revealAnswers) => new(
         question.Id, question.Kind, question.Prompt, question.Context, question.Options, question.Points, question.Image is not null,
         revealAnswers ? question.AcceptedAnswers : null,
-        revealAnswers ? question.Explanation : null, question.Audio is not null);
+        null, question.Audio is not null); // Approved explanations are served through the submission review endpoint.
 
     private static string Normalize(string value) => value.Trim().Normalize(NormalizationForm.FormC);
 }

@@ -195,6 +195,12 @@ export default function ReuseAssignmentModal({
             original?.allowResubmission ?? result.allowResubmission,
           maxResubmissionCount:
             original?.maxResubmissionCount ?? result.maxResubmissionCount,
+          showScoreImmediately:
+            original?.showScoreImmediately ?? result.showScoreImmediately ?? true,
+          showFeedbackImmediately:
+            original?.showFeedbackImmediately ??
+            result.showFeedbackImmediately ??
+            true,
           expectedUpdatedAt: result.updatedAt,
         });
       }

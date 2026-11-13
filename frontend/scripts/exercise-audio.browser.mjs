@@ -95,6 +95,10 @@ try {
     page.setDefaultTimeout(15000);
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error" && message.text().includes("same key"))
+        errors.push(message.text());
+    });
     await page.route("https://audio.invalid/word.png", (route) =>
       route.fulfill({ body: wordImage, contentType: "image/png" }),
     );
@@ -187,6 +191,20 @@ try {
             : { status: 200, json: { id: 5 } },
         );
       }
+      if (url.pathname === "/api/assignments/10/exercise/feedback")
+        return route.fulfill({
+          json: {
+            assignmentId: 10,
+            items: [],
+            summary: {
+              approved: 0,
+              pending: 0,
+              rejected: 0,
+              needsReview: 0,
+              total: 0,
+            },
+          },
+        });
       if (url.pathname === "/api/assignments/10/exercise/review")
         return route.fulfill({
           json: {
@@ -538,6 +556,15 @@ try {
     role = "Student";
     await page.reload();
     await page.goto(`${origin}/student/assignments/10/exercise`);
+    await page
+      .getByRole("heading", { name: "Listening lesson", exact: true })
+      .waitFor();
+    assert.equal(
+      await page
+        .getByRole("region", { name: "Listening audio", exact: true })
+        .count(),
+      1,
+    );
     await page.getByRole("button", { name: "Load audio", exact: true }).click();
     await page.waitForFunction(
       () => document.querySelector("audio")?.readyState >= 1,

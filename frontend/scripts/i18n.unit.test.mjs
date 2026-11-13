@@ -11,6 +11,9 @@ import { MemoryRouter } from "react-router-dom";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const vite = await createServer({
   root,
+  cacheDir: fileURLToPath(
+    new URL("../artifacts/i18n-unit/.vite", import.meta.url),
+  ),
   configFile: false,
   appType: "custom",
   logLevel: "silent",
@@ -1285,7 +1288,7 @@ test("assessment management/detail/results translate labels without translating 
   });
   client.setQueryData(["coord-assessment", 17], detail);
   client.setQueryData(["skill-areas"], [{ id: 1, name: "Reading" }]);
-  client.setQueryData(["coord-placement-overview", "All", "", "All", 1], {
+  client.setQueryData(["coord-placement-overview", "HasResult", "", "All", 1], {
     items: [
       {
         studentId: 8,
@@ -1294,6 +1297,10 @@ test("assessment management/detail/results translate labels without translating 
         status: "Completed",
         assessmentTitle: detail.title,
         percent: 75.125,
+        hasResult: true,
+        attemptId: 123,
+        totalScore: 75.125,
+        maxScore: 100,
         testedAt: detail.updatedAt,
       },
     ],
@@ -1303,6 +1310,7 @@ test("assessment management/detail/results translate labels without translating 
       inProgressCount: 0,
       notStartedCount: 0,
       averagePercent: 75.125,
+      resultCount: 1,
     },
     totalPages: 1,
     totalCount: 1,
@@ -1343,16 +1351,43 @@ test("assessment management/detail/results translate labels without translating 
       detailHtml.includes(runtime.translate("assessments:answersHidden")),
     );
     assert.ok(detailHtml.includes(runtime.translate("assessments:publish")));
-    const management = render(Management, "/assessments", "/assessments");
-    assert.ok(management.includes(detail.title));
+    const management = render(
+      Management,
+      "/assessments?preview=1&bank=Practice",
+      "/assessments",
+    );
     assert.ok(
-      management.includes(runtime.translate("assessments:status.Draft")),
+      management.includes(
+        runtime.translate("assessments:catalog.title").replaceAll("&", "&amp;"),
+      ),
+    );
+    assert.ok(
+      management.includes(
+        runtime
+          .translate("assessments:catalog.bankPracticeTitle")
+          .replaceAll("&", "&amp;"),
+      ),
+    );
+    assert.ok(
+      management.includes(
+        runtime.translate("assessments:catalog.reviewStatus.Approved"),
+      ),
+    );
+    assert.ok(
+      management.includes("Listen! The school choir ___ in the auditorium"),
     );
     const results = render(Results, "/results", "/results");
     assert.ok(results.includes("English Learner"));
     assert.ok(results.includes(formatting.formatPercentageValue(75.125)));
     assert.ok(
       results.includes(runtime.translate("assessments:progress.Completed")),
+    );
+    assert.ok(
+      results.includes(
+        runtime
+          .translate("assessments:resultsView.summaryHelp")
+          .replaceAll("&", "&amp;"),
+      ),
     );
     assert.ok(
       ![management, detailHtml, results].some((html) =>

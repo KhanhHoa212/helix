@@ -95,4 +95,8 @@ export interface StudentExercise {
   submissionUpdatedAt: string | null;
   serverNow: string;
   canWithdraw: boolean;
+  showScoreImmediately?: boolean;
+  showFeedbackImmediately?: boolean;
 }
+
+export * from "./aiFeedback";

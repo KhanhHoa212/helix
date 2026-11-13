@@ -68,6 +68,9 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<SubmissionFile> SubmissionFiles => Set<SubmissionFile>();
     public DbSet<Grade> Grades => Set<Grade>();
     public DbSet<GradeComment> GradeComments => Set<GradeComment>();
+    public DbSet<ExerciseQuestionFeedback> ExerciseQuestionFeedbacks => Set<ExerciseQuestionFeedback>();
+    public DbSet<ExerciseQuestionFeedbackVersion> ExerciseQuestionFeedbackVersions => Set<ExerciseQuestionFeedbackVersion>();
+    public DbSet<SubmissionAiFeedback> SubmissionAiFeedbacks => Set<SubmissionAiFeedback>();
 
     // Module 6: Notifications & Outbox
     public DbSet<Notification> Notifications => Set<Notification>();
@@ -524,6 +527,58 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             """, cancellationToken);
     }
 
+    public Task<int> HeartbeatSubmissionAiFeedbackClaimAsync(
+        long feedbackId,
+        string claimantId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE submission_ai_feedbacks
+            SET claimed_at = {timestamp}
+            WHERE ai_feedback_id = {feedbackId}
+              AND claimed_by = {claimantId}
+              AND generation_status = 'processing'
+            """, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<long>> ClaimPendingSubmissionAiFeedbacksAsync(
+        string claimantId,
+        int batchSize,
+        TimeSpan lease,
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+
+        await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE submission_ai_feedbacks
+            SET generation_status = 'pending', claimed_at = NULL, claimed_by = NULL
+            WHERE generation_status = 'processing'
+              AND claimed_at < {timestamp} - make_interval(secs => {lease.TotalSeconds})
+            """, cancellationToken);
+
+        await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE submission_ai_feedbacks
+            SET generation_status = 'processing', claimed_at = {timestamp}, claimed_by = {claimantId}
+            WHERE ai_feedback_id IN (
+                SELECT ai_feedback_id
+                FROM submission_ai_feedbacks
+                WHERE generation_status = 'pending'
+                ORDER BY created_at, ai_feedback_id
+                LIMIT {batchSize}
+                FOR UPDATE SKIP LOCKED)
+            """, cancellationToken);
+
+        return await SubmissionAiFeedbacks
+            .Where(f => f.ClaimedBy == claimantId && f.GenerationStatus == AiFeedbackGenerationStatus.Processing)
+            .OrderBy(f => f.CreatedAt)
+            .ThenBy(f => f.Id)
+            .Select(f => f.SubmissionId)
+            .ToListAsync(cancellationToken);
+    }
+
     // The claim is the UPDATE itself: pushing RetryAt forward by the lease gives every row
     // a visibility timeout, and the read-back matches the exact claimed timestamp so an
     // instance only ever processes rows it just won.
@@ -731,6 +786,12 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             conflict.ConstraintName is "uq_submission_attempt" or "uq_submission_idempotency" or "uq_grades_one_current")
         {
             throw new ConflictException("A competing submission or grade changed this record. Refresh and try again.", exception);
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } conflict &&
+            conflict.ConstraintName is "uq_exercise_question_feedbacks_assignment_question" or "uq_eqfv_feedback_version")
+        {
+            throw new ConflictException("A feedback record or version changed concurrently. Refresh and try again.", exception);
         }
         catch (DbUpdateException exception) when (
             exception.InnerException is PostgresException

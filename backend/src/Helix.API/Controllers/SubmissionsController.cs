@@ -1,12 +1,15 @@
+using Helix.Application.Features.AiFeedback.Queries.GetSubmissionAiFeedback;
 using Helix.Application.Features.Submissions.Commands.CreateSubmission;
 using Helix.Application.Features.Submissions.Commands.WithdrawSubmission;
 using Helix.Application.Features.Submissions.Queries.GetSubmissionById;
+using Helix.Application.Features.Submissions.Queries.GetSubmissionExerciseReview;
 using Helix.Application.Features.Submissions.Queries.GetSubmissionFileAccessUrl;
 using Helix.Application.Features.Submissions.Queries.GetSubmissions;
 using Helix.Shared.Constants;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Helix.API.Controllers;
 
@@ -23,6 +26,7 @@ public class SubmissionsController : BaseApiController
 
     [HttpPost]
     [Authorize(Roles = Roles.Student)]
+    [EnableRateLimiting(RateLimitingPolicies.SubmissionSubmit)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(RequestSizeLimitBytes)]
     public async Task<IActionResult> Submit(
@@ -87,6 +91,16 @@ public class SubmissionsController : BaseApiController
                 new GetSubmissionFileAccessUrlQuery(submissionId, fileId, download), cancellationToken),
             expiresInMinutes = 15
         });
+
+    [HttpGet("{submissionId:long}/exercise-review")]
+    [Authorize(Roles = Roles.Student + "," + Roles.Mentor + "," + Roles.Admin)]
+    public async Task<IActionResult> GetExerciseReview(long submissionId, CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(new GetSubmissionExerciseReviewQuery(submissionId), cancellationToken));
+
+    [HttpGet("{submissionId:long}/ai-feedback")]
+    [Authorize(Roles = Roles.Student + "," + Roles.Mentor + "," + Roles.Admin)]
+    public async Task<IActionResult> GetAiFeedback(long submissionId, CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(new GetSubmissionAiFeedbackQuery(submissionId), cancellationToken));
 }
 
 public record WithdrawSubmissionRequest(DateTimeOffset ExpectedUpdatedAt);

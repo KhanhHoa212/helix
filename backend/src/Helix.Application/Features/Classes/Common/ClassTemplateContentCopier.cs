@@ -54,6 +54,8 @@ internal static class ClassTemplateContentCopier
                     AllowResubmission = sourceAssignment.AllowResubmission,
                     MaxResubmissionCount = sourceAssignment.MaxResubmissionCount,
                     MaxSubmissionFiles = sourceAssignment.MaxSubmissionFiles,
+                    ShowScoreImmediately = sourceAssignment.ShowScoreImmediately,
+                    ShowFeedbackImmediately = sourceAssignment.ShowFeedbackImmediately,
                     CreatedBy = sourceAssignment.CreatedBy
                 };
 

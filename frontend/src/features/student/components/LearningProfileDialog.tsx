@@ -14,8 +14,6 @@ import {
 } from "lucide-react";
 import { toast } from "@/shared/utils/toast";
 import { Button, InlineNotice, Modal } from "@/components/ui";
-import { TakePlacementDialog } from "./TakePlacementDialog";
-import { placementApi } from "../placement/api/placementApi";
 import { useAuth } from "@/features/auth/AuthContext";
 import { learningProfilesApi } from "@/features/student/api/learningProfilesApi";
 import { lookupsApi } from "@/features/lookups/api/lookupsApi";
@@ -218,7 +216,7 @@ function LearningProfileForm({
           </div>
         </div>
       }
-      description="Tell us your goals, schedule availability, and learning preferences so we can match you with the best class and mentor."
+      description="Tell us your goals, availability, and learning preferences so your mentors can understand your needs and support your learning."
       footer={
         <div className="flex w-full items-center justify-between gap-3">
           <Button
@@ -254,9 +252,9 @@ function LearningProfileForm({
               Why complete your profile?
             </strong>
             <p className="text-ink-muted leading-relaxed m-0">
-              Coordinators and mentors use this information to match you into
-              the best-fitting class, schedule live sessions that accommodate
-              your availability, and adapt materials to your learning goals.
+              Coordinators and mentors use this information to understand your
+              learning needs, plan suitable support, and adapt materials to your
+              learning goals.
             </p>
           </div>
         </div>
@@ -288,7 +286,9 @@ function LearningProfileForm({
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 {lookupData?.skills.map((skill) => {
-                  const isSelected = form.targetSkills.includes(String(skill.id));
+                  const isSelected = form.targetSkills.includes(
+                    String(skill.id),
+                  );
                   const Icon = getSkillIcon(skill.name);
                   return (
                     <button
@@ -300,7 +300,7 @@ function LearningProfileForm({
                         "flex flex-col items-center justify-center p-2.5 rounded-xl border text-center transition-all cursor-pointer relative",
                         isSelected
                           ? "border-brand-600 bg-brand-50/70 text-brand-900 shadow-xs ring-2 ring-brand-500/20 font-bold"
-                          : "border-line bg-white hover:border-slate-300 text-ink-muted hover:text-ink"
+                          : "border-line bg-white hover:border-slate-300 text-ink-muted hover:text-ink",
                       )}
                     >
                       {isSelected && (
@@ -311,7 +311,9 @@ function LearningProfileForm({
                       <div
                         className={cn(
                           "grid h-8 w-8 place-items-center rounded-lg mb-1 transition-colors",
-                          isSelected ? "bg-brand-600 text-white" : "bg-slate-100 text-slate-600"
+                          isSelected
+                            ? "bg-brand-600 text-white"
+                            : "bg-slate-100 text-slate-600",
                         )}
                       >
                         <Icon size={16} />
@@ -337,17 +339,26 @@ function LearningProfileForm({
                       key={item.value}
                       type="button"
                       disabled={busy}
-                      onClick={() => handleChange("selfAssessedLevel", item.value)}
+                      onClick={() =>
+                        handleChange("selfAssessedLevel", item.value)
+                      }
                       className={cn(
                         "p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between",
                         isSelected
                           ? "border-brand-600 bg-brand-50/70 text-brand-900 shadow-xs ring-2 ring-brand-500/20"
-                          : "border-line bg-white hover:border-slate-300 text-ink"
+                          : "border-line bg-white hover:border-slate-300 text-ink",
                       )}
                     >
                       <div className="flex items-center justify-between w-full mb-1">
-                        <span className="text-xs font-extrabold text-ink">{item.value}</span>
-                        {isSelected && <Check size={12} className="text-brand-600 stroke-[3]" />}
+                        <span className="text-xs font-extrabold text-ink">
+                          {item.value}
+                        </span>
+                        {isSelected && (
+                          <Check
+                            size={12}
+                            className="text-brand-600 stroke-[3]"
+                          />
+                        )}
                       </div>
                       <span className="text-[11px] text-ink-muted line-clamp-1 font-medium">
                         {item.label}
@@ -362,7 +373,8 @@ function LearningProfileForm({
             <div className="space-y-2">
               <label className="text-xs font-bold uppercase tracking-wider text-ink flex items-center gap-1.5">
                 <Sparkles size={14} className="text-brand-600" />
-                3. Personal Learning Goals <span className="text-red-500">*</span>
+                3. Personal Learning Goals{" "}
+                <span className="text-red-500">*</span>
               </label>
               <div className="flex flex-wrap gap-1.5 pb-1">
                 {LEARNING_GOAL_PRESETS.map((preset) => {
@@ -377,7 +389,7 @@ function LearningProfileForm({
                         "px-2.5 py-1 rounded-full text-xs font-medium border transition-all cursor-pointer inline-flex items-center gap-1",
                         active
                           ? "border-brand-600 bg-brand-600 text-white shadow-xs"
-                          : "border-line bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+                          : "border-line bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50",
                       )}
                     >
                       {preset}
@@ -408,11 +420,9 @@ function LearningProfileForm({
  * their learning profile. If not completed, it automatically prompts the dialog.
  */
 export function StudentLearningProfileGate() {
-  const { user, role } = useAuth();
+  const { user } = useAuth();
   const location = useLocation();
-
-  // Check if profile dismissed in this session
-  const [profileDismissed, setProfileDismissed] = useState(() => {
+  const [dismissed, setDismissed] = useState(() => {
     try {
       return (
         sessionStorage.getItem("helix_learning_profile_dismissed") === "true"
@@ -421,125 +431,35 @@ export function StudentLearningProfileGate() {
       return false;
     }
   });
-
-  // Check if placement reminder dismissed in this session
-  const [placementDismissed, setPlacementDismissed] = useState(() => {
-    try {
-      return (
-        sessionStorage.getItem("helix_placement_remind_dismissed") === "true"
-      );
-    } catch {
-      return false;
-    }
-  });
-
-  // Query student profile
-  const { data: profile, isLoading: isProfileLoading } = useQuery({
+  const profile = useQuery({
     queryKey: ["student", "learning-profile", user?.id],
     queryFn: () => learningProfilesApi.getMine(),
-    enabled: role === "Student" && Boolean(user),
+    enabled: user?.role === "Student",
     staleTime: 5 * 60 * 1000,
   });
-
-  // Query active placement assessments
-  const { data: placementAssessments, isLoading: isPlacementLoading } = useQuery({
-    queryKey: ["placement", "active"],
-    queryFn: placementApi.getActive,
-    enabled: role === "Student" && Boolean(user),
-    staleTime: 60 * 1000,
-  });
-
-  const placementTest =
-    placementAssessments?.find((a) => a.purpose === "Placement") ?? null;
-
-  const isPlacementFinished = placementTest?.studentAttemptStatus
-    ? ["Graded", "Submitted", "Expired"].includes(
-        placementTest.studentAttemptStatus,
-      )
-    : false;
-
-  // Don't show modals on specific pages where it would interfere
-  const isOnProfilePage = location.pathname === "/student/learning-profile";
-  const isTakingOrViewingPlacement =
-    location.pathname.startsWith("/student/placement/take") ||
-    location.pathname.startsWith("/student/placement/result");
-
-  const [showPlacementAfterProfile, setShowPlacementAfterProfile] = useState(false);
-
-  // Check if profile is completed
-  const isProfileCompleted = Boolean(profile && profile.isCompleted);
-
-  // Profile modal opens if student hasn't completed profile yet
-  const shouldOpenProfile =
-    role === "Student" &&
-    Boolean(user) &&
-    !isProfileLoading &&
-    profile !== undefined &&
-    !isProfileCompleted &&
-    !profileDismissed &&
-    !isOnProfilePage;
-
-  // Placement modal opens automatically if:
-  // 1. Profile IS completed
-  // 2. Placement test exists and is NOT finished yet
-  // 3. Student has NOT clicked "Remind me later" in this session
-  // 4. Not currently on placement test page or profile page
-  const shouldOpenPlacement =
-    role === "Student" &&
-    Boolean(user) &&
-    !isProfileLoading &&
-    !isPlacementLoading &&
-    isProfileCompleted &&
-    Boolean(placementTest) &&
-    !isPlacementFinished &&
-    !placementDismissed &&
-    !isTakingOrViewingPlacement &&
-    !isOnProfilePage;
-
-  const handleProfileClose = () => {
-    setProfileDismissed(true);
+  const close = () => {
+    setDismissed(true);
     try {
       sessionStorage.setItem("helix_learning_profile_dismissed", "true");
     } catch {
-      // Ignore storage errors
+      /* Best-effort preference. */
     }
   };
-
-  const handleProfileSuccess = () => {
-    setProfileDismissed(true);
-    try {
-      sessionStorage.setItem("helix_learning_profile_dismissed", "true");
-    } catch {
-      // Ignore storage errors
-    }
-    setShowPlacementAfterProfile(true);
-  };
-
-  const handlePlacementClose = () => {
-    setPlacementDismissed(true);
-    try {
-      sessionStorage.setItem("helix_placement_remind_dismissed", "true");
-    } catch {
-      // Ignore storage errors
-    }
-    setShowPlacementAfterProfile(false);
-  };
-
-  return (
-    <>
-      {shouldOpenProfile && (
-        <LearningProfileDialog
-          open={shouldOpenProfile}
-          onClose={handleProfileClose}
-          onSuccess={handleProfileSuccess}
-          initialProfile={profile}
-        />
-      )}
-      <TakePlacementDialog
-        open={shouldOpenPlacement || showPlacementAfterProfile}
-        onClose={handlePlacementClose}
-        assessment={placementTest}
-      />
-    </>
-  );
+  const onPlacement = location.pathname.startsWith("/student/placement");
+  const open =
+    user?.role === "Student" &&
+    !profile.isPending &&
+    profile.data !== undefined &&
+    !profile.data?.isCompleted &&
+    !dismissed &&
+    !onPlacement &&
+    location.pathname !== "/student/learning-profile";
+  return open ? (
+    <LearningProfileDialog
+      open={open}
+      onClose={close}
+      onSuccess={close}
+      initialProfile={profile.data}
+    />
+  ) : null;
 }

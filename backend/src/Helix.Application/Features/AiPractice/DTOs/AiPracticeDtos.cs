@@ -12,7 +12,8 @@ public sealed record StudentAiContextSummaryDto(
     IReadOnlyList<string> ActiveWeaknesses,
     string? LastMentorFeedback,
     int StreakDays = 0,
-    IReadOnlyList<int>? WeeklyActiveDays = null);
+    IReadOnlyList<int>? WeeklyActiveDays = null,
+    Helix.Application.Features.AdaptivePlacement.AdaptivePlacementResult? PlacementEvidence = null);
 
 public sealed record AiWordPronunciationDto(
     string Word,

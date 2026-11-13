@@ -9,6 +9,26 @@ public sealed class GeminiOptions
     public int TimeoutSeconds { get; set; } = 60;
 
     /// <summary>
+    /// Time allowed for one AI question-generation request. Producing several questions with
+    /// explanations takes much longer than a single quality check, so it has its own budget.
+    /// The larger of this value and <see cref="TimeoutSeconds"/> applies, capped at 180 seconds.
+    /// </summary>
+    public int GenerationTimeoutSeconds { get; set; } = 120;
+
+    /// <summary>
+    /// Tokens the model may spend thinking before it answers when it extracts existing questions from a document.
+    /// 0 turns thinking off, a positive number caps it and -1 leaves it to the provider. Extraction mostly copies text,
+    /// and unbounded thinking was measured to dominate the request time.
+    /// </summary>
+    public int ExtractThinkingBudget { get; set; } = 0;
+
+    /// <summary>
+    /// Thinking budget when the model proposes new questions from a document. Same meaning as
+    /// <see cref="ExtractThinkingBudget"/>. Both settings only apply to gemini-2.5-flash models.
+    /// </summary>
+    public int GenerateThinkingBudget { get; set; } = -1;
+
+    /// <summary>
     /// Backward-compatibility alias for AnalysisModel in existing environment configs.
     /// </summary>
     public string AnalysisModel
@@ -37,4 +57,15 @@ public sealed class GeminiOptions
             }
         }
     }
+
+    /// <summary>
+    /// Dedicated API key for assignment feedback generation if configured separately from main ApiKey.
+    /// </summary>
+    public string? FeedbackApiKey { get; set; }
+
+    /// <summary>
+    /// Dedicated model for assignment feedback generation (e.g. gemini-2.5-flash or gemini-2.5-pro).
+    /// Defaults to Model if null or empty.
+    /// </summary>
+    public string? FeedbackModel { get; set; }
 }

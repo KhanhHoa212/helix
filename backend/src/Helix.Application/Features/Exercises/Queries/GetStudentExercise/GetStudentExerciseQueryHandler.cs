@@ -32,13 +32,17 @@ public class GetStudentExerciseQueryHandler(IApplicationDbContext context, ICurr
         var acceptingAnswers = !submitted && remaining && assignment.Status != AssignmentStatus.Closed && now < assignment.Deadline;
         var canWithdraw = submission is { Status: SubmissionStatus.Submitted or SubmissionStatus.Late } &&
             remaining && assignment.AllowResubmission && assignment.Status != AssignmentStatus.Closed && now < assignment.Deadline;
-        var revealAnswers = (submitted && !canWithdraw) || (!submitted && !acceptingAnswers);
+        var isReturned = submission?.Status == SubmissionStatus.Returned;
+        var scoreVisible = assignment.ShowScoreImmediately || isReturned;
+        var revealAnswers = ((submitted && !canWithdraw) || (!submitted && !acceptingAnswers)) && scoreVisible;
         return new(assignment.Id, assignment.Title, assignment.Instructions, assignment.Deadline,
             acceptingAnswers,
             questions.Select(q => ExerciseRules.ForStudent(q, revealAnswers)).ToList(), urls,
             answers is null ? [] : ExerciseJson.Read<List<ExerciseAnswerDto>>(answers), draft?.UpdatedAt,
             submitted ? submission!.Id : null, submitted ? submission!.Status.ToString() : null,
             submitted ? submission!.UpdatedAt : null, now,
-            canWithdraw);
+            canWithdraw,
+            assignment.ShowScoreImmediately,
+            assignment.ShowFeedbackImmediately);
     }
 }

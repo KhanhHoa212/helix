@@ -28,6 +28,8 @@ export interface Assignment {
   allowResubmission: boolean;
   maxResubmissionCount: number;
   maxSubmissionFiles: number;
+  showScoreImmediately?: boolean;
+  showFeedbackImmediately?: boolean;
   createdAt: string;
   updatedAt: string;
   sessionId?: number | null;
@@ -123,4 +125,6 @@ export interface AssignmentInput {
   expectedUpdatedAt?: string;
   sessionId?: number | null;
   clearSession?: boolean;
+  showScoreImmediately?: boolean;
+  showFeedbackImmediately?: boolean;
 }

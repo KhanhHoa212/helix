@@ -1,3 +1,4 @@
+using Helix.Application.Features.AdaptivePlacement;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
@@ -52,6 +53,8 @@ public class GetAttemptQuestionsQueryHandler : IRequestHandler<GetAttemptQuestio
         {
             throw new ForbiddenAccessException("You may only view your own attempt.");
         }
+
+        await VersionedAssessmentAccess.RequireLegacyAttemptAsync(_context,request.AttemptId,cancellationToken);
 
         if (attempt.Status != AttemptStatus.InProgress)
         {

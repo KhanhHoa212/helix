@@ -41,7 +41,38 @@ public interface IApplicationDbContext
     DbSet<SubmissionFile> SubmissionFiles { get; }
     DbSet<Grade> Grades { get; }
     DbSet<GradeComment> GradeComments { get; }
+    DbSet<ExerciseQuestionFeedback> ExerciseQuestionFeedbacks { get; }
+    DbSet<ExerciseQuestionFeedbackVersion> ExerciseQuestionFeedbackVersions { get; }
+    DbSet<SubmissionAiFeedback> SubmissionAiFeedbacks { get; }
     DbSet<Notification> Notifications { get; }
+    DbSet<LearningObjective> LearningObjectives { get; }
+    DbSet<ContentTopic> ContentTopics { get; }
+    DbSet<CatalogBank> CatalogBanks { get; }
+    DbSet<SourceDocumentVersion> SourceDocumentVersions { get; }
+    DbSet<SourceSegment> SourceSegments { get; }
+    DbSet<ContentStimulus> ContentStimuli { get; }
+    DbSet<ContentStimulusVersion> ContentStimulusVersions { get; }
+    DbSet<QuestionFamily> QuestionFamilies { get; }
+    DbSet<ContentJob> ContentJobs { get; }
+    DbSet<ContentQualityCheck> ContentQualityChecks { get; }
+    DbSet<ContentJobSource> ContentJobSources { get; }
+    DbSet<ContentSourceReference> ContentSourceReferences { get; }
+    Task<bool> HasPlacementCompletionSchemaAsync(CancellationToken cancellationToken = default);
+    Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default);
+    Task ExecuteCatalogAuthoringAsync(Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
+    Task ReloadCatalogSealedContentAsync(long setVersionId, CancellationToken cancellationToken = default);
+    Task ExecutePlacementSessionAsync(long studentId,Func<CancellationToken,Task> operation,
+        CancellationToken cancellationToken=default);
+    DbSet<QuestionContentVersion> QuestionContentVersions { get; }
+    DbSet<QuestionDetailLabel> QuestionDetailLabels { get; }
+    DbSet<QuestionVersionOption> QuestionVersionOptions { get; }
+    DbSet<QuestionObjectiveLink> QuestionObjectiveLinks { get; }
+    DbSet<QuestionTopicLink> QuestionTopicLinks { get; }
+    DbSet<QuestionReviewDecision> QuestionReviewDecisions { get; }
+    DbSet<QuestionSetVersion> QuestionSetVersions { get; }
+    DbSet<QuestionSetItem> QuestionSetItems { get; }
+    DbSet<QuestionSetReviewDecision> QuestionSetReviewDecisions { get; }
     DbSet<QuestionBank> QuestionBanks { get; }
     DbSet<Question> Questions { get; }
     DbSet<QuestionOption> QuestionOptions { get; }
@@ -54,6 +85,30 @@ public interface IApplicationDbContext
     DbSet<StudentAiMemory> StudentAiMemories { get; }
     DbSet<AiPracticeSession> AiPracticeSessions { get; }
     DbSet<AiPracticeTurn> AiPracticeTurns { get; }
+
+    // Versioned learning delivery; legacy assessment records remain readable.
+    DbSet<PlacementBlueprintVersion> PlacementBlueprintVersions { get; }
+    DbSet<StudySession> StudySessions { get; }
+    DbSet<PlacementItemPresentation> PlacementItemPresentations { get; }
+    DbSet<PlacementResultFeedback> PlacementResultFeedback { get; }
+    DbSet<DeliveryBlock> DeliveryBlocks { get; }
+    DbSet<DeliveryItem> DeliveryItems { get; }
+    DbSet<DeliveryResponseDraft> DeliveryResponseDrafts { get; }
+    DbSet<DeliveryResponse> DeliveryResponses { get; }
+    DbSet<ResponseSelectedOption> ResponseSelectedOptions { get; }
+    DbSet<ResponseEvaluation> ResponseEvaluations { get; }
+    DbSet<ContentAudioAccess> ContentAudioAccesses { get; }
+    DbSet<StudentContentExposure> StudentContentExposures { get; }
+
+    DbSet<AssessmentDeliveryConfig> AssessmentDeliveryConfigs { get; }
+    DbSet<AttemptDeliverySnapshot> AttemptDeliverySnapshots { get; }
+    DbSet<ResultEstimate> ResultEstimates { get; }
+
+    DbSet<LearningActivityVersion> LearningActivityVersions { get; }
+    DbSet<LearningActivityStep> LearningActivitySteps { get; }
+    DbSet<LearningActivityReviewDecision> LearningActivityReviewDecisions { get; }
+    DbSet<StudentLearningPlan> StudentLearningPlans { get; }
+    DbSet<StudentPlanStep> StudentPlanSteps { get; }
 
     // Module 7: Audit
     DbSet<AuditLog> AuditLogs { get; }
@@ -167,6 +222,32 @@ public interface IApplicationDbContext
     /// failed jobs are untouched.
     /// </summary>
     Task<int> ReleaseOutboxClaimsAsync(string claimantId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Extends the claim timestamp of a submission AI feedback job still held by <paramref name="claimantId"/>.
+    /// Called between essay question evaluations so long essay responses cannot let another instance
+    /// reclaim the job while it is actively being evaluated.
+    /// Returns the number of affected rows (1 if still held, 0 if lost).
+    /// </summary>
+    Task<int> HeartbeatSubmissionAiFeedbackClaimAsync(long feedbackId, string claimantId, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Releases a processing claim only if it is still owned by <paramref name="claimantId"/>.
+    /// Used during graceful shutdown to return the job to pending without overwriting a newer claim.
+    /// The reserved attempt is decremented only when the conditional release succeeds.
+    /// </summary>
+    Task<int> ReleaseSubmissionAiFeedbackClaimAsync(long feedbackId, string claimantId, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atomically claims up to <paramref name="batchSize"/> pending submission AI feedback generation jobs
+    /// for one worker instance. Expired leases are recovered first, then due rows are marked 'processing'
+    /// with FOR UPDATE SKIP LOCKED, so multiple replicas never process the same submission concurrently.
+    /// Returns the SubmissionIds claimed by <paramref name="claimantId"/>.
+    /// </summary>
+    Task<IReadOnlyList<long>> ClaimPendingSubmissionAiFeedbacksAsync(string claimantId, int batchSize,
+        TimeSpan lease, DateTimeOffset now, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Atomically claims up to <paramref name="batchSize"/> due file-deletion rows by pushing

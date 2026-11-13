@@ -2,13 +2,14 @@ import fs from "node:fs/promises";
 import React from "react";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { renderToReadableStream } from "react-dom/server";
-import { MemoryRouter } from "react-router-dom";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { createServer, loadEnv } from "vite";
 
 const environment = loadEnv("development", process.cwd(), "VITE_");
 
 const vite = await createServer({
-  server: { middlewareMode: true },
+  cacheDir: "artifacts/render-previews/.vite",
+  server: { middlewareMode: true, hmr: false },
   appType: "custom",
 });
 const { default: App } = await vite.ssrLoadModule("/src/app/App.tsx");
@@ -89,6 +90,12 @@ const routes = [
   "/coordinator/import-reviews/1",
   "/coordinator/sessions",
   "/coordinator/timetable",
+  "/coordinator/assessments",
+  "/coordinator/question-bank",
+  "/coordinator/question-bank/ai/preview-expired",
+  "/coordinator/question-bank/sets/new",
+  "/coordinator/question-bank/sets/set-1051",
+  "/coordinator/assessments/results",
   "/mentor",
   "/mentor/classes",
   "/mentor/classes/a2-01",
@@ -142,11 +149,17 @@ async function render(path) {
         },
       }
     : null;
-  const application = React.createElement(
-    MemoryRouter,
+  // Match main.tsx: form navigation guards require a data router.
+  const router = createMemoryRouter(
+    [
+      {
+        path: "*",
+        element: React.createElement(App, { initialSession, restore: false }),
+      },
+    ],
     { initialEntries: [path] },
-    React.createElement(App, { initialSession, restore: false }),
   );
+  const application = React.createElement(RouterProvider, { router });
   const googleClientId = environment.VITE_GOOGLE_CLIENT_ID;
   const content = googleClientId
     ? React.createElement(

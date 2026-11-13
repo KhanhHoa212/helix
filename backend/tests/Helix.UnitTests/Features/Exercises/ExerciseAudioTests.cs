@@ -119,6 +119,7 @@ public class ExerciseAudioTests
         f.Context.SetupGet(c => c.AssignmentExercises).Returns(MockDbSetFactory.Create<AssignmentExercise>([]).Object);
         f.Context.SetupGet(c => c.ExerciseTemplates).Returns(MockDbSetFactory.Create<ExerciseTemplate>([]).Object);
         f.Context.SetupGet(c => c.Materials).Returns(MockDbSetFactory.Create<Material>([]).Object);
+        f.Context.SetupGet(c => c.Questions).Returns(MockDbSetFactory.Create<Question>([]).Object);
         f.Context.SetupGet(c => c.SubmissionFiles).Returns(MockDbSetFactory.Create<SubmissionFile>([]).Object);
         f.Storage.Setup(s => s.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
         var saves = 0;

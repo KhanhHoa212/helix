@@ -92,6 +92,8 @@ public class CreateAssignmentCommandHandler : IRequestHandler<CreateAssignmentCo
             AllowResubmission = request.AllowResubmission,
             MaxResubmissionCount = request.MaxResubmissionCount,
             MaxSubmissionFiles = request.MaxSubmissionFiles,
+            ShowScoreImmediately = request.ShowScoreImmediately,
+            ShowFeedbackImmediately = request.ShowFeedbackImmediately,
             CreatedBy = actor.Id
         };
 

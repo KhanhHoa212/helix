@@ -2,7 +2,7 @@ import type {
   CefrLevel,
   CourseLevel,
   QuestionType,
-} from "@/features/student/placement/types";
+} from "@/features/assessments/types/proficiency";
 
 export type PracticeCategory = "roleplay" | "workout" | "skill-drill";
 

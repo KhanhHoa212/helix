@@ -14,19 +14,29 @@ import {
   ArrowLeft,
   ArrowRight,
   Award,
+  AlertTriangle,
   CheckCircle2,
   ChevronDown,
+  Loader2,
+  Lock,
   Save,
   Send,
   Star,
+  XCircle,
 } from "lucide-react";
-import { Button, PageHeader } from "@/components/ui";
+import { Badge, Button, PageHeader } from "@/components/ui";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import AnswerQuestion from "@/components/common/AnswerQuestion";
 import { exercisesApi } from "@/features/exercises/api/exercisesApi";
 import { ExerciseAudioPlayer } from "@/features/exercises/components/ExerciseAudioPlayer";
 import { submissionsApi } from "@/features/submissions/api/submissionsApi";
+import { submissionAiFeedbackApi } from "@/features/submissions/api/submissionAiFeedbackApi";
+import type {
+  SubmissionAiFeedback,
+  SubmissionExerciseQuestionReview,
+  SubmissionExerciseReview,
+} from "@/features/submissions/types";
 import {
   answerPayload,
   pendingQuestionImages,
@@ -38,6 +48,7 @@ import { cn } from "@/shared/utils/cn";
 import { useUnsavedChanges } from "@/shared/hooks/useUnsavedChanges";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { studentSlotPath } from "@/features/student/assignmentNavigation";
+import { PostSubmissionFeedback } from "@/features/student/components/PostSubmissionFeedback";
 
 export default function ExercisePage() {
   useTranslation("studentAssignments");
@@ -105,6 +116,73 @@ function ExerciseForm({
   const [selected, setSelected] = useState(0);
   const [showQuestionList, setShowQuestionList] = useState(false);
   const [starred, setStarred] = useState<Record<string, boolean>>({});
+
+  const submissionId = data.submissionId;
+  const pollCountRef = useRef<{ submissionId: number | null; count: number }>({
+    submissionId: null,
+    count: 0,
+  });
+  const [exhaustedSubmissionId, setExhaustedSubmissionId] = useState<
+    number | null
+  >(null);
+  const pollExhausted = Boolean(
+    submissionId && exhaustedSubmissionId === submissionId,
+  );
+
+  const { data: review } = useQuery<SubmissionExerciseReview>({
+    queryKey: ["submission-exercise-review", submissionId],
+    queryFn: ({ signal }) =>
+      submissionAiFeedbackApi.getExerciseReview(submissionId!, signal),
+    enabled: Boolean(submissionId),
+  });
+
+  // F-26: Single source of polling with hard cap at 20 attempts (~60s), resets when submissionId changes
+  const { data: aiFeedback } = useQuery<SubmissionAiFeedback>({
+    queryKey: ["submission-ai-feedback", submissionId],
+    queryFn: ({ signal }) =>
+      submissionAiFeedbackApi.getAiFeedback(submissionId!, signal),
+    enabled: Boolean(submissionId),
+    refetchInterval: (query) => {
+      const status = query.state.data?.generationStatus;
+      if (status !== "Pending" && status !== "Processing") return false;
+      const currentSub = submissionId ?? null;
+      if (pollCountRef.current.submissionId !== currentSub) {
+        pollCountRef.current = { submissionId: currentSub, count: 0 };
+      }
+      pollCountRef.current.count += 1;
+      if (pollCountRef.current.count >= 20) {
+        setExhaustedSubmissionId(currentSub);
+        return false;
+      }
+      return 3000;
+    },
+  });
+
+  const reviewMap = useMemo(() => {
+    if (!review?.questions)
+      return new Map<string, SubmissionExerciseQuestionReview>();
+    return new Map(review.questions.map((q) => [q.questionId, q]));
+  }, [review]);
+
+  const incorrectCount = useMemo(() => {
+    if (!review?.questions) return 0;
+    return review.questions.filter((q) => q.isCorrect === false).length;
+  }, [review]);
+
+  const isReturned = data.submissionStatus === "Returned";
+  const scoreVisible =
+    review?.scoreVisible ?? (isReturned || (data.showScoreImmediately ?? true));
+  const feedbackVisible =
+    review?.feedbackVisible ??
+    (scoreVisible && (isReturned || (data.showFeedbackImmediately ?? true)));
+  const autoGradedPossiblePoints = review?.requiresManualGrading
+    ? review.questions
+        .filter(
+          (question) =>
+            question.kind !== "Essay" && question.kind !== "FillBlank",
+        )
+        .reduce((total, question) => total + question.points, 0)
+    : (review?.possiblePoints ?? 0);
 
   const toggleStar = useCallback((questionId: string) => {
     setStarred((prev) => ({ ...prev, [questionId]: !prev[questionId] }));
@@ -403,7 +481,13 @@ function ExerciseForm({
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <strong className="text-sm font-extrabold text-slate-900">
-                  {studentText("submissionReceivedReviewExplanationsActive")}
+                  {!scoreVisible
+                    ? "Submission Received · Awaiting Mentor Grading"
+                    : !feedbackVisible
+                      ? "Submission Received · Score Available"
+                      : studentText(
+                          "submissionReceivedReviewExplanationsActive",
+                        )}
                 </strong>
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase bg-emerald-100 text-emerald-800 border border-emerald-200">
                   {data.submissionStatus === "Returned"
@@ -414,7 +498,11 @@ function ExerciseForm({
                 </span>
               </div>
               <p className="text-xs text-slate-600 leading-relaxed max-w-2xl">
-                {studentText("youAreViewingYourSubmittedQuizAttemptBelow")}
+                {!scoreVisible
+                  ? "Your answers have been recorded. Your mentor has chosen to hold scores, answer keys, and explanations until the graded assignment is returned."
+                  : !feedbackVisible
+                    ? "You are viewing your submitted attempt and score breakdown. Detailed explanations will appear after your mentor returns the assignment."
+                    : studentText("youAreViewingYourSubmittedQuizAttemptBelow")}
               </p>
             </div>
           </div>
@@ -591,6 +679,21 @@ function ExerciseForm({
               value={answered}
               className="h-2 w-full accent-brand-700"
             />
+            {Boolean(submissionId && scoreVisible && incorrectCount > 0) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const firstWrongIdx = data.questions.findIndex(
+                    (q) => reviewMap.get(q.id)?.isCorrect === false,
+                  );
+                  if (firstWrongIdx !== -1) selectQuestion(firstWrongIdx);
+                }}
+                className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/80 px-3 py-2 text-xs font-bold text-rose-800 hover:bg-rose-100 transition-colors cursor-pointer shadow-xs"
+              >
+                <XCircle size={14} className="text-rose-600 shrink-0" />
+                <span>Jump to mistakes ({incorrectCount} incorrect)</span>
+              </button>
+            )}
             <nav
               aria-label={studentText("questionNavigation")}
               className="grid max-h-60 grid-cols-5 gap-1.5 overflow-y-auto p-1 sm:grid-cols-6 lg:max-h-[380px] lg:grid-cols-5"
@@ -599,6 +702,91 @@ function ExerciseForm({
                 const isAnswered = Boolean(values[q.id]?.trim());
                 const isCurrent = selected === index;
                 const isStarred = Boolean(starred[q.id]);
+                const qReview = reviewMap.get(q.id);
+
+                let buttonClass = "border-line bg-surface hover:bg-brand-50";
+                let statusBadge = null;
+
+                if (submissionId && qReview && scoreVisible) {
+                  if (qReview.isCorrect === true) {
+                    buttonClass = isCurrent
+                      ? "border-emerald-700 bg-emerald-700 text-white ring-2 ring-emerald-700 ring-offset-1 font-bold"
+                      : "border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100 font-semibold";
+                    statusBadge = (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
+                          isCurrent
+                            ? "bg-white text-emerald-800"
+                            : "bg-emerald-600 text-white",
+                        )}
+                      >
+                        ✓
+                      </span>
+                    );
+                  } else if (qReview.isCorrect === false) {
+                    buttonClass = isCurrent
+                      ? "border-rose-700 bg-rose-700 text-white ring-2 ring-rose-700 ring-offset-1 font-bold"
+                      : "border-rose-300 bg-rose-50 text-rose-900 hover:bg-rose-100 font-semibold";
+                    statusBadge = (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
+                          isCurrent
+                            ? "bg-white text-rose-800"
+                            : "bg-rose-600 text-white",
+                        )}
+                      >
+                        ✕
+                      </span>
+                    );
+                  } else {
+                    buttonClass = isCurrent
+                      ? "border-blue-700 bg-blue-700 text-white ring-2 ring-blue-700 ring-offset-1 font-bold"
+                      : "border-blue-300 bg-blue-50 text-blue-900 hover:bg-blue-100 font-semibold";
+                    statusBadge = (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
+                          isCurrent
+                            ? "bg-white text-blue-800"
+                            : "bg-blue-500 text-white",
+                        )}
+                      >
+                        ⏳
+                      </span>
+                    );
+                  }
+                } else {
+                  if (isCurrent) {
+                    buttonClass =
+                      "border-brand-700 bg-brand-700 text-white ring-2 ring-brand-700 ring-offset-1";
+                  } else if (isStarred) {
+                    buttonClass =
+                      "border-amber-400 bg-amber-50/90 text-amber-950 font-bold";
+                  } else if (isAnswered) {
+                    buttonClass = "border-green-400 bg-green-50 text-green-900";
+                  }
+                  if (isAnswered) {
+                    statusBadge = (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
+                          isCurrent
+                            ? "bg-white text-brand-700"
+                            : "bg-green-600 text-white",
+                        )}
+                      >
+                        ✓
+                      </span>
+                    );
+                  }
+                }
+
                 return (
                   <button
                     type="button"
@@ -613,14 +801,8 @@ function ExerciseForm({
                     aria-current={isCurrent ? "step" : undefined}
                     onClick={() => selectQuestion(index)}
                     className={cn(
-                      "relative flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 cursor-pointer",
-                      isCurrent
-                        ? "border-brand-700 bg-brand-700 text-white ring-2 ring-brand-700 ring-offset-1"
-                        : isStarred
-                          ? "border-amber-400 bg-amber-50/90 text-amber-950 font-bold"
-                          : isAnswered
-                            ? "border-green-400 bg-green-50 text-green-900"
-                            : "border-line bg-surface hover:bg-brand-50",
+                      "relative flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-2 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 cursor-pointer",
+                      buttonClass,
                     )}
                   >
                     {isStarred && (
@@ -636,56 +818,76 @@ function ExerciseForm({
                       />
                     )}
                     <span>{index + 1}</span>
-                    {isAnswered && (
-                      <span
-                        aria-hidden="true"
-                        className={cn(
-                          "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
-                          isCurrent
-                            ? "bg-white text-brand-700"
-                            : "bg-green-600 text-white",
-                        )}
-                      >
-                        ✓
-                      </span>
-                    )}
+                    {statusBadge}
                   </button>
                 );
               })}
             </nav>
-            <div className="flex flex-wrap items-center gap-3 text-xs text-ink-muted">
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="inline-block h-3 w-3 rounded bg-brand-700"
-                  aria-hidden="true"
-                />{" "}
-                {studentText("current")}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="inline-flex h-3.5 w-3.5 items-center justify-center rounded bg-green-600 text-[9px] font-bold text-white"
-                  aria-hidden="true"
-                >
-                  ✓
-                </span>{" "}
-                {studentText("answered2")}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Star
-                  size={13}
-                  className="fill-amber-400 text-amber-500"
-                  aria-hidden="true"
-                />{" "}
-                {studentText("review")}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="inline-block h-3 w-3 rounded border border-line bg-surface"
-                  aria-hidden="true"
-                />{" "}
-                {studentText("unanswered2")}
-              </span>
-            </div>
+            {submissionId ? (
+              <div className="flex flex-wrap items-center gap-3 text-xs text-ink-muted">
+                <span className="inline-flex items-center gap-1 font-medium text-emerald-800">
+                  <span
+                    className="inline-flex h-3.5 w-3.5 items-center justify-center rounded bg-emerald-600 text-[9px] font-bold text-white"
+                    aria-hidden="true"
+                  >
+                    ✓
+                  </span>{" "}
+                  Correct
+                </span>
+                <span className="inline-flex items-center gap-1 font-medium text-rose-800">
+                  <span
+                    className="inline-flex h-3.5 w-3.5 items-center justify-center rounded bg-rose-600 text-[9px] font-bold text-white"
+                    aria-hidden="true"
+                  >
+                    ✕
+                  </span>{" "}
+                  Incorrect
+                </span>
+                <span className="inline-flex items-center gap-1 font-medium text-blue-800">
+                  <span
+                    className="inline-flex h-3.5 w-3.5 items-center justify-center rounded bg-blue-500 text-[9px] font-bold text-white"
+                    aria-hidden="true"
+                  >
+                    ⏳
+                  </span>{" "}
+                  Pending
+                </span>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-3 text-xs text-ink-muted">
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="inline-block h-3 w-3 rounded bg-brand-700"
+                    aria-hidden="true"
+                  />{" "}
+                  Current
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="inline-flex h-3.5 w-3.5 items-center justify-center rounded bg-green-600 text-[9px] font-bold text-white"
+                    aria-hidden="true"
+                  >
+                    ✓
+                  </span>{" "}
+                  Answered
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Star
+                    size={13}
+                    className="fill-amber-400 text-amber-500"
+                    aria-hidden="true"
+                  />{" "}
+                  Review
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="inline-block h-3 w-3 rounded border border-line bg-surface"
+                    aria-hidden="true"
+                  />{" "}
+                  Unanswered
+                </span>
+              </div>
+            )}
             <p className="text-xs leading-5 text-ink-muted">
               {studentText("submitBeforeTheDeadlineSavingIsNotSubmitting")}
             </p>
@@ -696,6 +898,136 @@ function ExerciseForm({
           aria-label={studentText("currentQuestion")}
           className="order-2 min-w-0 scroll-mt-24 space-y-4"
         >
+          {/* Post-Submission Result Card */}
+          {submissionId && review && (
+            <div className="rounded-2xl border border-line bg-surface p-4 sm:p-5 shadow-xs space-y-3">
+              {!scoreVisible ||
+              review.earnedPoints == null ||
+              (review.requiresManualGrading &&
+                autoGradedPossiblePoints === 0) ? (
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700 border border-amber-200">
+                    <Lock size={16} />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                        Submission Status:
+                      </span>
+                      <Badge tone="warning" className="text-xs font-bold">
+                        PENDING MENTOR REVIEW
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-ink-muted leading-relaxed">
+                      {scoreVisible
+                        ? "Your essay responses are awaiting mentor grading."
+                        : "Your answers are saved. Scores, answer keys, and detailed feedback will be released once your mentor grades and returns this assignment."}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                        {review.requiresManualGrading
+                          ? "Auto-graded Score:"
+                          : "Submission Score:"}
+                      </span>
+                      <strong className="text-base font-extrabold text-brand-900">
+                        {review.earnedPoints} / {autoGradedPossiblePoints} pts
+                      </strong>
+                      {autoGradedPossiblePoints > 0 && (
+                        <span className="text-xs font-bold text-brand-700 bg-brand-50 px-2 py-0.5 rounded-md border border-brand-200">
+                          {Math.round(
+                            (review.earnedPoints / autoGradedPossiblePoints) *
+                              100,
+                          )}
+                          %
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-ink-muted mt-1 flex items-center gap-2">
+                      <span className="text-emerald-700 font-semibold">
+                        ✓{" "}
+                        {
+                          review.questions.filter((q) => q.isCorrect === true)
+                            .length
+                        }{" "}
+                        Correct
+                      </span>
+                      <span>·</span>
+                      <span className="text-rose-700 font-semibold">
+                        ✕{" "}
+                        {
+                          review.questions.filter((q) => q.isCorrect === false)
+                            .length
+                        }{" "}
+                        Incorrect
+                      </span>
+                      {review.requiresManualGrading && (
+                        <>
+                          <span>·</span>
+                          <span className="text-blue-700 font-semibold">
+                            ⏳{" "}
+                            {
+                              review.questions.filter(
+                                (q) =>
+                                  q.kind === "Essay" || q.isCorrect === null,
+                              ).length
+                            }{" "}
+                            Essay(s) pending review
+                          </span>
+                        </>
+                      )}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {review.requiresManualGrading && (
+                      <Badge tone="warning" className="text-xs font-bold">
+                        MANUAL GRADING REQUIRED
+                      </Badge>
+                    )}
+                    {feedbackVisible &&
+                      (aiFeedback?.generationStatus === "Pending" ||
+                        aiFeedback?.generationStatus === "Processing") && (
+                        <div
+                          className={cn(
+                            "flex items-center gap-1.5 text-xs px-3 py-1 rounded-full border",
+                            pollExhausted
+                              ? "text-amber-800 bg-amber-50 border-amber-200"
+                              : "text-blue-800 bg-blue-50 border-blue-200",
+                          )}
+                        >
+                          {pollExhausted ? (
+                            <>
+                              <AlertTriangle
+                                size={13}
+                                className="text-amber-600 shrink-0"
+                              />
+                              <span>
+                                AI analysis is taking longer than expected.
+                                Refresh later.
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <Loader2
+                                size={13}
+                                className="animate-spin text-blue-600 shrink-0"
+                              />
+                              <span>AI analyzing Essay questions...</span>
+                            </>
+                          )}
+                        </div>
+                      )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {question && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-5 py-3.5 shadow-xs">
               <div className="flex items-center gap-2.5">
@@ -738,7 +1070,7 @@ function ExerciseForm({
           )}
           {question?.hasAudio && (
             <ExerciseAudioPlayer
-              key={question.id}
+              key={`audio-${question.id}`}
               assignmentId={data.assignmentId}
               questionId={question.id}
             />
@@ -768,11 +1100,22 @@ function ExerciseForm({
               practiceMode={Boolean(
                 data.submissionId || submissionConfirmed || closed,
               )}
-              showAnswerKey={Boolean(
-                data.submissionId || submissionConfirmed || closed,
-              )}
+              showAnswerKey={
+                Boolean(data.submissionId || submissionConfirmed || closed) &&
+                scoreVisible
+              }
               acceptedAnswers={question.acceptedAnswers}
-              explanation={question.explanation}
+            />
+          )}
+
+          {question && Boolean(data.submissionId) && (
+            <PostSubmissionFeedback
+              submissionId={data.submissionId!}
+              currentQuestionId={question.id}
+              review={review}
+              aiFeedback={aiFeedback}
+              hideOverviewBanner={true}
+              pollExhausted={pollExhausted}
             />
           )}
         </section>

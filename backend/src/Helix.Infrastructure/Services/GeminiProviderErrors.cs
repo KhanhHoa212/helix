@@ -23,6 +23,10 @@ internal static class GeminiProviderErrors
         };
     }
 
+    // Worth repeating shortly: the provider is overloaded or the per-minute limit was hit. Daily quota, denied access
+    // and malformed requests would only fail again.
+    internal static bool IsTransient(string code) => code is "CATALOG_AI_UNAVAILABLE" or "CATALOG_AI_RATE_LIMITED";
+
     private static async Task<string> ReadBodyAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
         try

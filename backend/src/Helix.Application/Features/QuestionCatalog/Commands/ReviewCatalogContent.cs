@@ -209,6 +209,13 @@ internal static class CatalogReviewReader
     internal static bool IsAiFinding(CatalogQualityFinding finding) =>
         finding.Code.StartsWith("AI_", StringComparison.Ordinal) || finding.Code == "AUDIO_REVIEW_REQUIRED";
 
+    // Quote checks recorded before reviewer prompt v6 compared raw text, so a double space or curly quote left by a Word
+    // extraction flagged correct evidence. Those findings carry no quotation to re-check, so they are not reused.
+    internal static CatalogQualityFinding[] ReusableAiFindings(ContentQualityCheck cached, IEnumerable<CatalogQualityFinding> cachedFindings) =>
+        cachedFindings.Where(IsAiFinding)
+            .Where(f => f.Code != "AI_UNVERIFIED_QUOTE" || cached.PromptVersion == CatalogAiReviewVersion.Current)
+            .ToArray();
+
     internal static async Task<ContentQualityCheck?> FindCachedCheckAsync(
         IApplicationDbContext db, ReviewTarget target, string fingerprint, CancellationToken ct)
     {
@@ -246,7 +253,7 @@ public sealed class CheckCatalogEntryHandler(IApplicationDbContext db, ICurrentU
             if (cached is not null)
             {
                 var cachedFindings = JsonSerializer.Deserialize<CatalogQualityFinding[]>(cached.FindingsJson) ?? [];
-                var aiFindings = cachedFindings.Where(CatalogReviewReader.IsAiFinding).ToArray();
+                var aiFindings = CatalogReviewReader.ReusableAiFindings(cached, cachedFindings);
                 findings.AddRange(aiFindings);
                 if (JsonSerializer.Serialize(findings) == cached.FindingsJson)
                     return new(cached.Id, fingerprint, cached.ExecutionStatus, findings, cached.ErrorCode);
@@ -322,7 +329,7 @@ public sealed class CheckCatalogEntriesBatchHandler(IApplicationDbContext db, IC
             if (cached is not null)
             {
                 var cachedFindings = JsonSerializer.Deserialize<CatalogQualityFinding[]>(cached.FindingsJson) ?? [];
-                var aiFindings = cachedFindings.Where(CatalogReviewReader.IsAiFinding).ToArray();
+                var aiFindings = CatalogReviewReader.ReusableAiFindings(cached, cachedFindings);
                 findings.AddRange(aiFindings);
                 if (JsonSerializer.Serialize(findings) == cached.FindingsJson)
                 {
@@ -433,11 +440,11 @@ public sealed class ApproveCatalogEntryHandler(IApplicationDbContext db,ICurrent
             foreach(var q in target.Questions)
                 db.QuestionReviewDecisions.Add(new QuestionReviewDecision { QuestionVersionId=q.Id,Decision="Approved",ReviewerId=actor.Id,Comment=request.ReviewComment ?? "",ContentHash=q.ContentHash });
             await db.SaveChangesAsync(ct);
-            foreach(var q in target.Questions)
-            {
-                var older=await db.QuestionContentVersions.Where(v=>v.QuestionId==q.QuestionId && v.Id!=q.Id && v.IsCurrentForSelection).ToArrayAsync(ct);
-                foreach(var version in older) version.IsCurrentForSelection=false;
-            }
+            // Retire the earlier current versions of every approved question with one query, not one per question.
+            var approvedVersionIds=target.Questions.Select(q=>q.Id).ToArray();
+            var approvedBaseIds=target.Questions.Select(q=>q.QuestionId).Distinct().ToArray();
+            var older=await db.QuestionContentVersions.Where(v=>approvedBaseIds.Contains(v.QuestionId) && !approvedVersionIds.Contains(v.Id) && v.IsCurrentForSelection).ToArrayAsync(ct);
+            foreach(var version in older) version.IsCurrentForSelection=false;
             var previousSets=await db.QuestionSetVersions.Where(s=>s.SetKey==target.Set.SetKey && s.Id!=target.Set.Id && s.IsCurrentForSelection).ToArrayAsync(ct);
             foreach(var set in previousSets) set.IsCurrentForSelection=false;
             await db.SaveChangesAsync(ct);

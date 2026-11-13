@@ -273,7 +273,7 @@ try {
     const code = "Q-" + String(fixtures.blank.item.questionId).padStart(5, "0");
     await navigate(
       "/coordinator/question-bank?preview=1&bank=Practice&view=needsReview&q=" +
-        encodeURIComponent(code),
+      encodeURIComponent(code),
     );
     const blankRow = row(fixtures.blank.id);
     await blankRow.waitFor();
@@ -361,7 +361,7 @@ try {
     "Q-" + String(fixtures.source.item.questionId).padStart(5, "0");
   await navigate(
     "/coordinator/question-bank?preview=1&bank=Practice&status=Approved&q=" +
-      encodeURIComponent(sourceCode),
+    encodeURIComponent(sourceCode),
   );
   await row(fixtures.source.id).waitFor();
   await row(fixtures.source.id)
@@ -428,7 +428,9 @@ try {
   await page.screenshot({
     path: path.join(output, "distinct-reading-sets.png"),
   });
-  note("Reading overview shows unique set counts and Skill + CEFR breakdown");
+  note(
+    "Reading overview shows unique set counts and Skill + CEFR breakdown",
+  );
   assert.deepEqual(errors, []);
   assert.deepEqual(catalogRequests, []);
   await fs.writeFile(
@@ -438,7 +440,7 @@ try {
 } catch (error) {
   await page
     ?.screenshot({ path: path.join(output, "failure.png") })
-    .catch(() => {});
+    .catch(() => { });
   await fs.writeFile(
     path.join(output, "failure.json"),
     JSON.stringify(

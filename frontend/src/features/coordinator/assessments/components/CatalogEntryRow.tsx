@@ -3,16 +3,7 @@ import {
   isCatalogDraft,
   isMutableCatalogDraft,
 } from "../review/catalogReviewModel";
-import {
-  Archive,
-  Check,
-  BookOpen,
-  Edit3,
-  Eye,
-  Headphones,
-  ShieldCheck,
-  Trash2,
-} from "lucide-react";
+import { Archive, Check, Edit3, Eye, ShieldCheck, Trash2 } from "lucide-react";
 import { useTranslation } from "@/shared/i18n";
 import {
   catalogEntryCode,
@@ -23,6 +14,7 @@ import { currentCatalogReviewIssues } from "../preview/catalogPreviewStore";
 import type { CatalogEntryDto } from "../types/catalog";
 import { useCatalogLookups } from "../editor/CatalogLookupContext";
 import { InlineDetailLabelEditor } from "./InlineDetailLabelEditor";
+import { SkillBadge } from "./SkillBadge";
 
 export function CatalogEntryRow({
   entry,
@@ -91,7 +83,6 @@ export function CatalogEntryRow({
       })
     : "";
   const canApprove = actionable && !blocker;
-  const Icon = record.skillCode === "Listening" ? Headphones : BookOpen;
   return (
     <article
       data-catalog-entry={entry.id}
@@ -113,18 +104,57 @@ export function CatalogEntryRow({
         />
         <div
           data-catalog-card-header
-          className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1"
+          className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5"
         >
-          <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
-            <span className="rounded bg-slate-100 px-2 py-0.5 text-slate-600">
-              {isSet
-                ? t("assessments:directory.setQuestionCount", {
-                    count: entry.set.questions.length,
-                  })
-                : t("assessments:directory.standalone")}
-            </span>
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs">
             <span
-              className={`rounded px-2 py-0.5 ${record.reviewStatus === "Approved" ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600"}`}
+              data-catalog-classification
+              className="inline-flex min-w-0 flex-wrap items-center gap-1.5 [overflow-wrap:anywhere]"
+            >
+              <SkillBadge skill={record.skillCode} />
+              {isSet && detailLabels.length > 0 && (
+                <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                  {detailLabels.join(" · ")}
+                </span>
+              )}
+              {!isSet &&
+                (onUpdateDetailLabel ? (
+                  <InlineDetailLabelEditor
+                    compact
+                    questionId={entry.item.questionId}
+                    skillCode={entry.item.skillCode}
+                    value={entry.item.detailLabel}
+                    disabled={record.reviewStatus === "Retired"}
+                    onSave={onUpdateDetailLabel}
+                  />
+                ) : detailLabels.length > 0 ? (
+                  <span
+                    data-question-detail-label={entry.item.questionId}
+                    className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                  >
+                    {detailLabels.join(" · ")}
+                  </span>
+                ) : null)}
+            </span>
+            {isSet && (
+              <span className="rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
+                {t("assessments:directory.setQuestionCount", {
+                  count: entry.set.questions.length,
+                })}
+              </span>
+            )}
+            {level && (
+              <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-bold text-indigo-800">
+                {level}
+              </span>
+            )}
+            {levels.length > 1 && (
+              <span className="rounded-md bg-indigo-50/70 px-2 py-0.5 text-indigo-700">
+                {t("assessments:authoring.mixedLevels")}
+              </span>
+            )}
+            <span
+              className={`rounded-md px-2 py-0.5 font-medium ${record.reviewStatus === "Approved" ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600"}`}
             >
               {t(
                 record.reviewStatus === "Retired"
@@ -134,16 +164,6 @@ export function CatalogEntryRow({
                     : "assessments:catalog.reviewStatus.Draft",
               )}
             </span>
-            {level && (
-              <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-indigo-800">
-                {level}
-              </span>
-            )}
-            {levels.length > 1 && (
-              <span className="text-slate-500">
-                {t("assessments:authoring.mixedLevels")}
-              </span>
-            )}
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-1">
             <button
@@ -231,7 +251,6 @@ export function CatalogEntryRow({
             className="w-full break-words text-left text-sm font-semibold leading-6 text-slate-900 hover:text-sky-800 hover:underline"
             onClick={() => onPreview(match?.questionId)}
           >
-            <Icon className="mr-1.5 inline h-4 w-4 text-sky-700" />
             {title.trim() ||
               t(
                 isSet
@@ -239,25 +258,6 @@ export function CatalogEntryRow({
                   : "assessments:catalog.table.emptyPrompt",
               )}
           </button>
-          <p
-            data-catalog-classification
-            className="mt-1 text-xs leading-5 text-slate-500 [overflow-wrap:anywhere]"
-          >
-            {t(`assessments:catalog.skillName.${record.skillCode}`)}
-            {detailLabels.length > 0 && ` · ${detailLabels.join(" · ")}`}
-          </p>
-          {!isSet && onUpdateDetailLabel && (
-            <div className="mt-1">
-              <InlineDetailLabelEditor
-                questionId={entry.item.questionId}
-                skillCode={entry.item.skillCode}
-                value={entry.item.detailLabel}
-                disabled={record.reviewStatus === "Retired"}
-                showValueBadge={false}
-                onSave={onUpdateDetailLabel}
-              />
-            </div>
-          )}
           {blocker && (
             <p className="mt-1 text-xs leading-5 text-amber-800">
               {t("assessments:authoring.reviewBlockedItem", {

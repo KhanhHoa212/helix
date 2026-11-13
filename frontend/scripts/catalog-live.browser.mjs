@@ -97,7 +97,9 @@ let browser,
   blockSecondDocument = false,
   continuedBatchQuery,
   reviewFailure = true,
-  secondReviewFailure = false;
+  secondReviewFailure = false,
+  completeShouldFail = false,
+  onCompleteJob = null;
 const note = (text) => {
   checks.push(text);
   console.log("PASS " + text);
@@ -335,7 +337,22 @@ try {
       ];
       return send(job);
     }
+    const completeMatch = p.match(/\/document-jobs\/(\d+)\/complete$/);
+    if (completeMatch && m === "POST") {
+      if (completeShouldFail) {
+        return send({ code: "COMPLETION_TEMP_ERROR" }, 503);
+      }
+      if (job && Number(completeMatch[1]) === job.id) {
+        job.manifest.completionStatus = "Done";
+        if (onCompleteJob) onCompleteJob(job);
+        return send(job);
+      }
+      return send({ message: "Job not found" }, 404);
+    }
     if (p.endsWith("/document-jobs/11")) return send(job);
+    const jobGetMatch = p.match(/\/document-jobs\/(\d+)$/);
+    if (jobGetMatch && m === "GET" && job && Number(jobGetMatch[1]) === job.id)
+      return send(job);
     const discarded = p.match(/\/proposals\/(p\d+)$/);
     if (discarded && m === "DELETE") {
       job.manifest.proposals.find(
@@ -343,10 +360,7 @@ try {
       ).discarded = true;
       return send(null, 204);
     }
-    const proposalMatch = p.match(/\/proposals\/p(\d+)\/draft$/);
-    if (proposalMatch) {
-      const number = Number(proposalMatch[1]);
-      const payload = req.postDataJSON().question;
+    const saveProposal = (number, payload) => {
       const entry = {
         entryKind: "question",
         id: "q-" + (60000 + number),
@@ -365,7 +379,22 @@ try {
       job.manifest.proposals.find(
         (item) => item.proposal.id === "p" + number,
       ).savedEntryId = entry.id;
-      return send(entry);
+      return entry;
+    };
+    // Saving several proposals at once is one request: the answer lists each saved entry.
+    if (p.endsWith("/proposals/drafts") && m === "POST") {
+      return send(
+        req.postDataJSON().items.map(({ proposalId, question }) => ({
+          proposalId,
+          entry: saveProposal(Number(proposalId.slice(1)), question),
+        })),
+      );
+    }
+    const proposalMatch = p.match(/\/proposals\/p(\d+)\/draft$/);
+    if (proposalMatch) {
+      return send(
+        saveProposal(Number(proposalMatch[1]), req.postDataJSON().question),
+      );
     }
     return send({ message: "Unhandled isolated test endpoint" }, 404);
   });
@@ -508,8 +537,28 @@ try {
     buffer: Buffer.from(source.segments[0].text),
   });
   await page
+    .getByText(en.assessments.live.detectedAmbiguous, { exact: true })
+    .waitFor();
+  assert.ok(
+    await page
+      .getByRole("button", {
+        name: en.assessments.live.chooseModeToStart,
+        exact: true,
+      })
+      .isDisabled(),
+  );
+  await page
     .getByRole("button", {
       name: new RegExp(en.assessments.live.generateMode),
+    })
+    .click();
+  await page
+    .getByRole("button", {
+      name: en.assessments.live.generatePlannedCount.replace(
+        "{{count, number}}",
+        "5",
+      ),
+      exact: true,
     })
     .waitFor();
   assert.equal(
@@ -518,31 +567,29 @@ try {
       .count(),
     0,
   );
-  assert.equal(
-    await page.getByLabel(en.assessments.live.autoClassifyLabel).isChecked(),
-    false,
-  );
-  const readingChip = page.getByRole("button", {
-    name: en.assessments.aiWorkspace.skillReading,
-    exact: true,
-  });
-  assert.equal(await readingChip.isDisabled(), false);
-  await page.getByLabel(en.assessments.live.autoClassifyLabel).check();
-  assert.equal(await readingChip.isDisabled(), true);
-  await page.getByLabel(en.assessments.live.autoClassifyLabel).uncheck();
-  assert.equal(await readingChip.isDisabled(), false);
-  assert.equal(
-    await page.getByText(en.assessments.live.modeHintExtract).count(),
-    0,
-  );
+  await page
+    .getByRole("button", {
+      name: en.assessments.live.advancedOptions,
+    })
+    .click();
+  for (const skillName of [
+    en.assessments.aiWorkspace.skillGrammar,
+    en.assessments.aiWorkspace.skillVocabulary,
+    en.assessments.aiWorkspace.skillReading,
+  ]) {
+    await page.getByRole("button", { name: skillName, exact: true }).click();
+  }
   await page
     .getByRole("spinbutton", {
-      name: en.assessments.live.requestedQuestions,
+      name: en.assessments.live.countOverrideLabel,
     })
     .fill("0");
   await page
     .getByRole("button", {
-      name: en.assessments.live.documentGenerate,
+      name: en.assessments.live.generatePlannedCount.replace(
+        "{{count, number}}",
+        "0",
+      ),
       exact: true,
     })
     .click();
@@ -558,7 +605,7 @@ try {
   );
   await page
     .getByRole("spinbutton", {
-      name: en.assessments.live.requestedQuestions,
+      name: en.assessments.live.countOverrideLabel,
     })
     .fill("10");
   await page
@@ -571,6 +618,10 @@ try {
       button.click();
     });
   await page.locator("[data-ai-proposal]").waitFor();
+  assert.equal(
+    await page.locator('[data-testid="generation-summary"]').count(),
+    0,
+  );
   assert.equal(
     calls.filter(
       (call) => call === "POST /api/QuestionCatalog/Placement/document-jobs",
@@ -914,6 +965,18 @@ try {
   note(
     "mixed approval completes valid items and leaves blocked drafts with visible reasons",
   );
+  assert.ok(
+    calls.some((call) => call.endsWith("/document-jobs/11/proposals/drafts")),
+    "several unsaved proposals are saved with one batch request",
+  );
+  assert.equal(
+    calls.filter((call) => /\/proposals\/p2\/draft$/.test(call)).length,
+    0,
+    "no per-proposal save is needed once the batch request succeeded",
+  );
+  note(
+    "approving several proposals saves their drafts in one request instead of one request each",
+  );
   await page
     .locator('[data-ai-proposal="p2"]')
     .getByRole("button", { name: /Remove proposal/ })
@@ -927,6 +990,205 @@ try {
   assert.ok(entries.some((entry) => entry.id === "q-60002"));
   note(
     "discarded proposals stay removed after reload while their saved bank entries remain available",
+  );
+  await page.evaluate(() => window.liveTest.changeLanguage("en"));
+  const readingSetSample = structuredClone(
+    fixtures
+      .getInitialEntriesSnapshot({ bankType: "Placement" })
+      .find((e) => e.entryKind === "questionSet"),
+  );
+  completeShouldFail = true;
+  job = {
+    id: 12,
+    bankType: "Placement",
+    status: "Review",
+    errorCode: null,
+    leaseUntil: null,
+    settings: {
+      mode: "ExtractQuestions",
+      autoClassify: true,
+      documentIds: [source.id],
+      skills: [],
+      levels: [],
+      count: 40,
+      instruction: "",
+      acknowledgePartialSources: false,
+      idempotencyKey: "job-12-key",
+    },
+    sources: [source],
+    manifest: {
+      model: "synthetic-test",
+      promptVersion: "catalog-document-v8",
+      partial: true,
+      limitedByCount: true,
+      completionStatus: "Pending",
+      proposals: [
+        {
+          proposal: {
+            id: "ext-1",
+            entryKind: "question",
+            question: {
+              ...sourceEntry.item,
+              id: null,
+              supersedesVersionId: null,
+              expectedUpdatedAt: null,
+              originKind: "Import",
+              prompt: "Extracted question with key disagreement.",
+              bankType: "Placement",
+            },
+            set: null,
+            references: [{ segmentId: 2001, quote: source.segments[0].text }],
+            warnings: ["SOURCE_KEY_DISAGREES", "AI_SUGGESTED_CEFR"],
+            completion: [
+              {
+                questionIndex: 0,
+                filledFields: ["explanation", "cefr"],
+                sourceKeyDisagrees: true,
+                aiAnswerKeys: ["opt-b"],
+                rationale: "AI independently selects option B.",
+              },
+            ],
+          },
+          savedEntryId: null,
+        },
+        {
+          proposal: {
+            id: "ext-set",
+            entryKind: "questionSet",
+            question: null,
+            set: {
+              ...readingSetSample.set,
+              id: null,
+              supersedesVersionId: null,
+              expectedUpdatedAt: null,
+              originKind: "Import",
+              questions: readingSetSample.set.questions
+                .slice(0, 2)
+                .map((q) => ({
+                  ...q,
+                  id: null,
+                  supersedesVersionId: null,
+                  expectedUpdatedAt: null,
+                  targetCefr: null,
+                })),
+            },
+            references: [{ segmentId: 2001, quote: source.segments[0].text }],
+            warnings: [],
+          },
+          savedEntryId: null,
+        },
+      ],
+    },
+  };
+  await page.goto(url + "?job=12");
+  await page.locator('[data-testid="completion-failed"]').waitFor();
+  await page.locator('[data-testid="limited-by-count-notice"]').waitFor();
+  assert.equal(await page.locator('[data-ai-proposal="ext-1"]').count(), 1);
+  completeShouldFail = false;
+  onCompleteJob = (updated) => {
+    updated.manifest.proposals[0].proposal.completion[0].filledFields = [
+      "explanation",
+      "cefr",
+    ];
+  };
+  await page
+    .locator('[data-testid="completion-failed"]')
+    .getByRole("button", { name: en.assessments.live.retryCompletion })
+    .click();
+  await page.locator('[data-testid="completion-failed"]').waitFor({
+    state: "detached",
+  });
+  await page
+    .locator('[data-ai-proposal="ext-1"]')
+    .getByText(en.assessments.live.aiSuggestedBadge)
+    .first()
+    .waitFor();
+  await page
+    .locator('[data-ai-proposal="ext-1"]')
+    .getByText(/while AI solves/i)
+    .waitFor();
+  await page
+    .locator('[data-ai-proposal="ext-set"]')
+    .getByText(
+      en.assessments.live.affectedQuestionsCount.replace(
+        "{{count, number}}",
+        "2",
+      ),
+    )
+    .first()
+    .waitFor();
+  note(
+    "extract review displays AI-suggested metadata, source-key disagreement, grouped set blockers, COUNT_LIMIT notice, and completion retry",
+  );
+  completeShouldFail = false;
+  job = {
+    ...job,
+    id: 13,
+    settings: { ...job.settings, count: 15, idempotencyKey: "job-13-key" },
+    manifest: {
+      ...job.manifest,
+      limitedByCount: true,
+      completionStatus: "Done",
+      proposals: [
+        {
+          proposal: {
+            id: "ext-ai-key",
+            entryKind: "question",
+            question: {
+              ...sourceEntry.item,
+              id: null,
+              supersedesVersionId: null,
+              expectedUpdatedAt: null,
+              originKind: "Import",
+              prompt: "Extracted question whose answer was chosen by the AI.",
+              bankType: "Placement",
+              options: sourceEntry.item.options.map((option, index) => ({
+                ...option,
+                isCorrect: index === 0,
+              })),
+            },
+            set: null,
+            references: [{ segmentId: 2001, quote: source.segments[0].text }],
+            warnings: ["AI_SUGGESTED_ANSWER"],
+            completion: [
+              {
+                questionIndex: 0,
+                filledFields: ["answer"],
+                sourceKeyDisagrees: false,
+                aiAnswerKeys: [sourceEntry.item.options[0].optionKey],
+              },
+            ],
+          },
+          savedEntryId: null,
+        },
+      ],
+    },
+  };
+  await page.goto(url + "?job=13");
+  const aiKeyCard = page.locator('[data-ai-proposal="ext-ai-key"]');
+  await aiKeyCard.waitFor();
+  const countNotice = page.locator('[data-testid="limited-by-count-notice"]');
+  await countNotice.waitFor();
+  const countNoticeText = await countNotice.innerText();
+  assert.match(countNoticeText, /\b15\b/);
+  assert.doesNotMatch(countNoticeText, /\b40\b/);
+  const aiConfirmation = aiKeyCard.locator(
+    '[data-testid="ai-answer-confirmation"]',
+  );
+  await aiConfirmation.waitFor();
+  await aiKeyCard
+    .getByText(en.assessments.live.errors.AI_ANSWER_UNCONFIRMED)
+    .first()
+    .waitFor();
+  await aiConfirmation
+    .getByRole("button", { name: en.assessments.live.confirmAiAnswers })
+    .click();
+  await aiConfirmation.waitFor({ state: "detached" });
+  await aiKeyCard
+    .getByText(en.assessments.live.errors.AI_ANSWER_UNCONFIRMED)
+    .waitFor({ state: "detached" });
+  note(
+    "the COUNT_LIMIT notice shows the chosen ceiling and an AI-chosen answer blocks approval until the Coordinator confirms it",
   );
   await page.evaluate(() => window.liveTest.changeLanguage("vi"));
   schemaUnavailable = true;

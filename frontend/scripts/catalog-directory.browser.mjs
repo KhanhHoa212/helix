@@ -212,12 +212,20 @@ try {
     .first()
     .locator("[data-catalog-classification]")
     .innerText();
-  assert.equal(classification, "Ngữ pháp · Inline editable tag");
+  assert.match(classification, /Ngữ pháp/);
+  assert.match(classification, /Inline editable tag/);
+  assert.equal(
+    await rows().first().getByText("Câu hỏi đơn", { exact: true }).count(),
+    0,
+  );
   assert.ok(
     (await rows().first().innerText()).includes("Batch fixture question 0001:"),
   );
   // Inline detail label edit & search by detailLabel work directly from the card.
-  await rows().first().locator("[data-edit-detail-label]").click();
+  await rows()
+    .first()
+    .locator("[data-edit-detail-label]")
+    .click();
   const inlineInput = rows()
     .first()
     .locator("[data-detail-label-editor] input");
@@ -710,7 +718,7 @@ try {
   assert.ok(
     Math.abs(
       (await fallbackRow.evaluate((n) => n.getBoundingClientRect().top)) -
-        fallbackTop,
+      fallbackTop,
     ) < 5,
   );
   await fallbackContext.close();
@@ -728,7 +736,7 @@ try {
   if (page) {
     await page
       .screenshot({ path: path.join(output, "failure.png") })
-      .catch(() => {});
+      .catch(() => { });
     await fs.writeFile(
       path.join(output, "failure.txt"),
       `${error.stack}\n${await page

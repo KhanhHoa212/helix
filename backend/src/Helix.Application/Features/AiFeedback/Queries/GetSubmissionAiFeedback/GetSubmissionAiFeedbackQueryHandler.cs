@@ -79,7 +79,7 @@ public class GetSubmissionAiFeedbackQueryHandler
             OverallFeedback: feedbackVisible ? submission.AiFeedback.OverallFeedback : null,
             PerQuestionJson: feedbackVisible ? SanitizePerQuestionJson(submission.AiFeedback.PerQuestionJson, scoreVisible) : null,
             AiModel: submission.AiFeedback.AiModel,
-            FailureReason: submission.AiFeedback.FailureReason,
+            FailureReason: isPrivileged ? submission.AiFeedback.FailureReason : null,
             GeneratedAt: submission.AiFeedback.GeneratedAt,
             IsAiProvisional: isProvisional,
             MentorGrade: scoreVisible ? submission.CurrentGrade : null);

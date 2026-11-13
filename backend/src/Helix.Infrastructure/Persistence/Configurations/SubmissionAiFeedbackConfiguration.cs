@@ -14,6 +14,9 @@ public class SubmissionAiFeedbackConfiguration : IEntityTypeConfiguration<Submis
             table.HasCheckConstraint(
                 "ck_submission_ai_feedbacks_generation_status",
                 "generation_status IN ('pending', 'processing', 'generated', 'failed')");
+            table.HasCheckConstraint(
+                "ck_submission_ai_feedbacks_attempt_count",
+                "attempt_count >= 0");
         });
 
         builder.HasKey(f => f.Id);
@@ -59,6 +62,14 @@ public class SubmissionAiFeedbackConfiguration : IEntityTypeConfiguration<Submis
         builder.Property(f => f.FailureReason)
             .HasColumnName("failure_reason");
 
+        builder.Property(f => f.AttemptCount)
+            .HasColumnName("attempt_count")
+            .HasDefaultValue(0)
+            .IsRequired();
+
+        builder.Property(f => f.NextAttemptAt)
+            .HasColumnName("next_attempt_at");
+
         builder.Property(f => f.GeneratedAt)
             .HasColumnName("generated_at");
 
@@ -77,6 +88,9 @@ public class SubmissionAiFeedbackConfiguration : IEntityTypeConfiguration<Submis
 
         builder.HasIndex(f => new { f.GenerationStatus, f.ClaimedAt })
             .HasDatabaseName("idx_submission_ai_feedbacks_claim");
+
+        builder.HasIndex(f => new { f.GenerationStatus, f.NextAttemptAt, f.CreatedAt })
+            .HasDatabaseName("idx_submission_ai_feedbacks_retry");
 
         builder.HasOne(f => f.Submission)
             .WithOne(s => s.AiFeedback)

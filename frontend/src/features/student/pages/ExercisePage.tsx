@@ -125,7 +125,8 @@ function ExerciseForm({
       submissionAiFeedbackApi.getAiFeedback(submissionId!, signal),
     enabled: Boolean(submissionId),
     refetchInterval: (query) => {
-      if (query.state.data?.generationStatus !== "Pending") return false;
+      const status = query.state.data?.generationStatus;
+      if (status !== "Pending" && status !== "Processing") return false;
       const currentSub = submissionId ?? null;
       if (pollCountRef.current.submissionId !== currentSub) {
         pollCountRef.current = { submissionId: currentSub, count: 0 };
@@ -155,6 +156,11 @@ function ExerciseForm({
   const feedbackVisible =
     review?.feedbackVisible ??
     (scoreVisible && (isReturned || (data.showFeedbackImmediately ?? true)));
+  const autoGradedPossiblePoints = review?.requiresManualGrading
+    ? review.questions
+        .filter((question) => question.kind !== "Essay" && question.kind !== "FillBlank")
+        .reduce((total, question) => total + question.points, 0)
+    : review?.possiblePoints ?? 0;
 
   const toggleStar = useCallback((questionId: string) => {
     setStarred((prev) => ({ ...prev, [questionId]: !prev[questionId] }));
@@ -877,7 +883,9 @@ function ExerciseForm({
           {/* Post-Submission Result Card */}
           {submissionId && review && (
             <div className="rounded-2xl border border-line bg-surface p-4 sm:p-5 shadow-xs space-y-3">
-              {!scoreVisible || review.earnedPoints == null ? (
+              {!scoreVisible ||
+              review.earnedPoints == null ||
+              (review.requiresManualGrading && autoGradedPossiblePoints === 0) ? (
                 <div className="flex items-start gap-3">
                   <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700 border border-amber-200">
                     <Lock size={16} />
@@ -892,9 +900,9 @@ function ExerciseForm({
                       </Badge>
                     </div>
                     <p className="text-xs text-ink-muted leading-relaxed">
-                      Your answers are saved. Scores, answer keys, and detailed
-                      feedback will be released once your mentor grades and
-                      returns this assignment.
+                      {scoreVisible
+                        ? "Your essay responses are awaiting mentor grading."
+                        : "Your answers are saved. Scores, answer keys, and detailed feedback will be released once your mentor grades and returns this assignment."}
                     </p>
                   </div>
                 </div>
@@ -903,19 +911,21 @@ function ExerciseForm({
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                        Submission Score:
+                        {review.requiresManualGrading
+                          ? "Auto-graded Score:"
+                          : "Submission Score:"}
                       </span>
                       <strong className="text-base font-extrabold text-brand-900">
-                        {review.earnedPoints} / {review.possiblePoints} pts
+                        {review.earnedPoints} / {autoGradedPossiblePoints} pts
                       </strong>
-                      <span className="text-xs font-bold text-brand-700 bg-brand-50 px-2 py-0.5 rounded-md border border-brand-200">
-                        {review.possiblePoints > 0
-                          ? Math.round(
-                              (review.earnedPoints / review.possiblePoints) * 100,
-                            )
-                          : 0}
-                        %
-                      </span>
+                      {autoGradedPossiblePoints > 0 && (
+                        <span className="text-xs font-bold text-brand-700 bg-brand-50 px-2 py-0.5 rounded-md border border-brand-200">
+                          {Math.round(
+                            (review.earnedPoints / autoGradedPossiblePoints) * 100,
+                          )}
+                          %
+                        </span>
+                      )}
                     </div>
                     <p className="text-xs text-ink-muted mt-1 flex items-center gap-2">
                       <span className="text-emerald-700 font-semibold">
@@ -958,7 +968,9 @@ function ExerciseForm({
                         MANUAL GRADING REQUIRED
                       </Badge>
                     )}
-                    {feedbackVisible && aiFeedback?.generationStatus === "Pending" && (
+                    {feedbackVisible &&
+                      (aiFeedback?.generationStatus === "Pending" ||
+                        aiFeedback?.generationStatus === "Processing") && (
                       <div
                         className={cn(
                           "flex items-center gap-1.5 text-xs px-3 py-1 rounded-full border",

@@ -1,4 +1,4 @@
-export type AiFeedbackGenerationStatus = "Pending" | "Generated" | "Failed";
+export type AiFeedbackGenerationStatus = "Pending" | "Processing" | "Generated" | "Failed";
 
 export interface StudentQuestionFeedback {
   explanation: string;

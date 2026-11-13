@@ -12,6 +12,8 @@ import { AiPracticeHubView } from "../components/AiPracticeHubView";
 import { AiRoleplayWorkspace } from "../components/AiRoleplayWorkspace";
 import { AiSkillDrillView } from "../components/AiSkillDrillView";
 import { AiSkillWorkoutView } from "../components/AiSkillWorkoutView";
+import { AiYoutubeListeningWorkspace } from "../components/listening/AiYoutubeListeningWorkspace";
+import { ListeningLobbyView } from "../components/listening/ListeningLobbyView";
 import { useAiRoleplaySession } from "../hooks/useAiRoleplaySession";
 import type {
   AiWorkoutQuestion,
@@ -19,6 +21,7 @@ import type {
   SkillFocus,
   StudentAiContextSummary,
   WorkoutMode,
+  YoutubeListeningLesson,
 } from "../types";
 
 export default function AiPracticePage() {
@@ -39,6 +42,10 @@ export default function AiPracticePage() {
   const [workoutMode, setWorkoutMode] = useState<WorkoutMode>(
     modeParam || "adaptive_mix",
   );
+
+  // Listening Lesson state
+  const [selectedListeningLesson, setSelectedListeningLesson] =
+    useState<YoutubeListeningLesson | null>(null);
 
   // Roleplay Session Hook
   const {
@@ -222,6 +229,43 @@ export default function AiPracticePage() {
         onBackToHub={handleBackToHub}
         onExitToSpeakingHub={handleExitToSpeakingHub}
       />
+    );
+  }
+
+  // Category: YouTube Interactive Listening
+  if (activeCategory === "listening") {
+    if (selectedListeningLesson) {
+      return (
+        <AiYoutubeListeningWorkspace
+          lesson={selectedListeningLesson}
+          context={contextSummary}
+          onBackToLobby={() => setSelectedListeningLesson(null)}
+        />
+      );
+    }
+
+    return (
+      <div className="flex h-full flex-col overflow-hidden bg-canvas">
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-line bg-white px-4 sm:px-6 shadow-2xs">
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={ArrowLeft}
+            onClick={handleBackToHub}
+            className="font-bold text-ink hover:text-brand-900 cursor-pointer"
+          >
+            All Practice Modes
+          </Button>
+          <span className="rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-teal-800 border border-teal-200">
+            Listening Quest (Segmented YouTube)
+          </span>
+        </header>
+        <main className="flex-1 min-h-0 overflow-hidden">
+          <ListeningLobbyView
+            onSelectLesson={(lesson) => setSelectedListeningLesson(lesson)}
+          />
+        </main>
+      </div>
     );
   }
 

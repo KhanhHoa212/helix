@@ -11,7 +11,8 @@ import { useApiResource } from "@/shared/hooks/useApiResource";
 import { useUnsavedChanges } from "@/shared/hooks/useUnsavedChanges";
 import { normalizeApiError, type ApiError } from "@/shared/api/apiError";
 import { useTranslation } from "@/shared/i18n";
-import { vietnamDate, VIETNAM_TIME_ZONE } from "@/shared/utils/vietnamTime";
+import { vietnamDate } from "@/shared/utils/vietnamTime";
+import { formatDate } from "@/shared/utils/date";
 import { CheckCircle2 } from "lucide-react";
 import { ClassAttendanceSummary } from "./ClassAttendanceSummary";
 
@@ -49,7 +50,7 @@ function AttendanceSheet({
   rows: incomingRows,
   reload,
 }: Props & { rows: Attendance[]; reload: () => void }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const cache = useQueryClient();
   // Keep the original versions while editing, even if a background refetch finishes.
   const [rows] = useState(incomingRows);
@@ -118,14 +119,8 @@ function AttendanceSheet({
     completedAt &&
     Number.isFinite(serverTime) &&
     vietnamDate(new Date(completedAt)) === vietnamDate(new Date(serverTime));
-  const completionDate = completedAt
-    ? new Intl.DateTimeFormat(i18n.language, {
-        timeZone: VIETNAM_TIME_ZONE,
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-      }).format(new Date(completedAt))
-    : "";
+  // One date order (DD/MM/YYYY, Vietnam time) for every language.
+  const completionDate = completedAt ? formatDate(completedAt) : "";
   const change = (id: number, patch: Partial<(typeof marks)[number]>) =>
     setMarks((old) =>
       old.map((m) => (m.studentId === id ? { ...m, ...patch } : m)),

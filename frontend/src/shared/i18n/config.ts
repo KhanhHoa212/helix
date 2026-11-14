@@ -36,6 +36,7 @@ export const namespaces = [
   "attendanceHistory",
   "attendanceSheet",
   "studentAssignments",
+  "studentHome",
   "admin",
 ] as const;
 

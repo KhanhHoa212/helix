@@ -25,6 +25,7 @@ import {
   Loader2,
   Info,
 } from "lucide-react";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 interface AiFeedbackPanelProps {
   assignmentId: number;
@@ -359,7 +360,7 @@ export const AiFeedbackPanel: React.FC<AiFeedbackPanelProps> = ({
       {/* Selected Question Feedback Section */}
       {isLoading ? (
         <div className="flex items-center justify-center py-6 text-sm text-ink-muted">
-          <Loader2 size={18} className="animate-spin mr-2 text-brand-600" />
+          <DolphinSpinner size={18} className="mr-2 text-brand-600" />
           <span>Loading feedback status...</span>
         </div>
       ) : isError ? (

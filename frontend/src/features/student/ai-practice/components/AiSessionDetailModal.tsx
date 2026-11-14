@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   Clock,
   Compass,
-  Loader2,
   MessageSquare,
   Sparkles,
   TrendingUp,
@@ -17,6 +16,7 @@ import {
 import { Badge, Button, Modal } from "@/components/ui";
 import { cn } from "@/shared/utils/cn";
 import { aiPracticeApi } from "../api/aiPracticeApi";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 interface AiSessionDetailModalProps {
   sessionId: number | null;
@@ -106,7 +106,7 @@ export function AiSessionDetailModal({
     >
       {isLoading ? (
         <div className="flex flex-col items-center justify-center py-12 text-center space-y-3">
-          <Loader2 size={28} className="animate-spin text-brand-600" />
+          <DolphinSpinner size={28} className="text-brand-600" />
           <p className="text-xs font-semibold text-ink-muted">
             Loading session report and transcript...
           </p>

@@ -17,7 +17,6 @@ import {
   X,
   FileText,
   FileDown,
-  Loader2,
   CheckCircle2,
   AlertCircle,
   ChevronDown,
@@ -38,12 +37,14 @@ import { ErrorState } from "@/components/common/AsyncStates";
 import { exercisesApi } from "@/features/exercises/api/exercisesApi";
 import { isValidExerciseImportFile } from "@/features/exercises/importFile";
 import { useApiResource } from "@/shared/hooks/useApiResource";
+import { formatDate } from "@/shared/utils/date";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { toDateTimeInput } from "@/shared/utils/dateTimeInput";
 import { toast } from "@/shared/utils/toast";
 import { getDefaultDeadline } from "@/features/assignments/utils/defaultDeadline";
 import { cn } from "@/shared/utils/cn";
 import type { Assignment, AssignmentInput } from "@/features/assignments/types";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 interface AssignmentForm {
   classId: string;
@@ -904,9 +905,10 @@ export default function AssignmentFormDialog({
                       !classId
                     }
                     className={assignmentControlClassName}
-                    onChange={(event) =>
-                      setSelectedSessionId(event.target.value)
-                    }
+                    onChange={(event) => {
+                      setSelectedSessionId(event.target.value);
+                      if (event.target.value) setFormError("");
+                    }}
                   >
                     <option value="">
                       {slotOptions.loading
@@ -926,7 +928,8 @@ export default function AssignmentFormDialog({
                       .filter((item) => item.status !== "Cancelled")
                       .map((item) => (
                         <option key={item.id} value={item.id}>
-                          {item.sessionDate} · {item.startTime.slice(0, 5)}–
+                          {formatDate(item.sessionDate)} ·{" "}
+                          {item.startTime.slice(0, 5)}–
                           {item.endTime.slice(0, 5)}
                           {item.title ? ` · ${item.title}` : ""}
                         </option>
@@ -999,7 +1002,6 @@ export default function AssignmentFormDialog({
                 )}
               </fieldset>
             )}
-            {/* Direct File Upload Area on Form (Eliminates awkward separate page upload!) */}
             {isNew && creationMode === "online" && (
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-ink">
@@ -1011,12 +1013,22 @@ export default function AssignmentFormDialog({
                     <UploadZone
                       compact
                       title={mentorText("dropAFileHere")}
-                      description={mentorText(
-                        "chooseAWordPdfFileOrContinueToWriteQuestionsManually",
-                      )}
+                      description={
+                        effectiveSessionId
+                          ? mentorText(
+                              "chooseAWordPdfFileOrContinueToWriteQuestionsManually",
+                            )
+                          : mentorText(
+                              "chooseTheClassAndSlotBeforeUploadingAnExercise",
+                            )
+                      }
                       accept=".docx,.doc,.pdf"
                       maxSizeMb={50}
-                      disabled={busy || fileProcessing.status === "uploading"}
+                      disabled={
+                        busy ||
+                        fileProcessing.status === "uploading" ||
+                        !effectiveSessionId
+                      }
                       onChange={handleFileSelect}
                     />
 
@@ -1116,7 +1128,7 @@ export default function AssignmentFormDialog({
                       <div className="space-y-1.5 pt-1 border-t border-brand-100">
                         <div className="flex items-center justify-between text-[11px] font-semibold text-brand-900">
                           <span className="flex items-center gap-1.5">
-                            <Loader2 className="h-3 w-3 animate-spin text-brand-700" />
+                            <DolphinSpinner className="h-3 w-3 text-brand-700" />
                             {mentorText("uploadingDocument")}{" "}
                           </span>
                           <span>{fileProcessing.progress}%</span>
@@ -1132,7 +1144,7 @@ export default function AssignmentFormDialog({
 
                     {fileProcessing.status === "processing" && (
                       <div className="flex items-center gap-2 pt-1 border-t border-brand-100 text-[11px] font-medium text-brand-800">
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-700 shrink-0" />
+                        <DolphinSpinner className="h-3.5 w-3.5 text-brand-700 shrink-0" />
                         <span>
                           {mentorText(
                             "documentAttachedExtractingQuestionsInBackground",

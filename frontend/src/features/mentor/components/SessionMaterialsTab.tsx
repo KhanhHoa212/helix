@@ -17,7 +17,6 @@ import {
   FolderPlus,
   Eye,
   ExternalLink,
-  Loader2,
 } from "lucide-react";
 import { Button, Modal, Toast } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
@@ -42,6 +41,7 @@ import { useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import type { Material } from "@/features/materials/types";
 import type { MentorFeedback as FeedbackMessage } from "@/features/mentor/i18n";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 interface SessionMaterialsTabProps {
   sessionId: number;
@@ -264,7 +264,7 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
                     disabled={previewingId !== null}
                   >
                     {previewingId === m.id ? (
-                      <Loader2 className="size-4 animate-spin" aria-hidden />
+                      <DolphinSpinner className="size-4" />
                     ) : (
                       <Eye className="size-4" aria-hidden />
                     )}

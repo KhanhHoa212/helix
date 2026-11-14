@@ -17,7 +17,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
-  Loader2,
   Lock,
   Save,
   Send,
@@ -49,6 +48,7 @@ import { useUnsavedChanges } from "@/shared/hooks/useUnsavedChanges";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { studentSlotPath } from "@/features/student/assignmentNavigation";
 import { PostSubmissionFeedback } from "@/features/student/components/PostSubmissionFeedback";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 export default function ExercisePage() {
   useTranslation("studentAssignments");
@@ -1013,10 +1013,7 @@ function ExerciseForm({
                             </>
                           ) : (
                             <>
-                              <Loader2
-                                size={13}
-                                className="animate-spin text-blue-600 shrink-0"
-                              />
+                              <DolphinSpinner size={13} className="text-blue-600 shrink-0" />
                               <span>AI analyzing Essay questions...</span>
                             </>
                           )}

@@ -5761,6 +5761,11 @@
       "t4": "Ở đây sai là chuyện bình thường. Mentor nhờ lỗi sai mà biết cần dạy bạn gì.",
       "t5": "Xem một video tiếng Anh ngắn có phụ đề, rồi xem lại lần nữa không phụ đề.",
       "t6": "Trước buổi học, đọc qua tài liệu một lần để vào lớp thấy quen hơn."
-    }
+    },
+    "welcomeLabel": "Lời chào của Phin",
+    "welcomeHello": "Chào {{name}}!",
+    "welcomeToday": "Lịch hôm nay của bạn",
+    "welcomeNext": "Hôm nay bạn rảnh. Buổi tới là {{day}} lúc {{time}}.",
+    "welcomeClose": "Đóng lời chào của Phin"
   }
 }

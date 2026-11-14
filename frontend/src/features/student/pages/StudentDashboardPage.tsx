@@ -310,14 +310,6 @@ export default function StudentDashboardPage() {
       onOpen: () => openTask(assignment),
     })),
   ];
-  const welcomeFree = isNewStudent
-    ? t("phinNew")
-    : nextLesson
-      ? t("welcomeNext", {
-          day: `${weekdayLabel(nextLesson.sessionDate, "long")} ${shortDayMonth(nextLesson.sessionDate)}`,
-          time: nextLesson.startTime.slice(0, 5),
-        })
-      : t("todayFree");
 
   let order = 0;
   const cell = (zone: string, className: string, child: ReactNode) => (
@@ -346,12 +338,8 @@ export default function StudentDashboardPage() {
           <HeroTile
             greeting={greeting}
             summary={summary}
-            mood={mood}
-            line={{
-              text: phinSays,
-              action: isNewStudent ? undefined : primary,
-            }}
-            tips={tips}
+            primary={isNewStudent ? null : primary}
+            onNavigate={navigate}
           />,
         )}
         {cell(
@@ -468,7 +456,9 @@ export default function StudentDashboardPage() {
         name={name}
         mood={mood}
         items={agenda}
-        freeText={welcomeFree}
+        freeText={phinSays}
+        tips={tips}
+        action={isNewStudent ? undefined : primary}
         onOpenTimetable={() => navigate("/student/timetable")}
       />
     </>

@@ -8,7 +8,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { Session } from "@/features/sessions/types";
-import { DolphinMascot } from "@/components/common/DolphinMascot";
 import type { Assignment } from "@/features/assignments/types";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
@@ -358,7 +357,6 @@ export function TaskList({
       </div>
       {tasks.length === 0 ? (
         <div className="mt-3 flex flex-1 flex-col items-center justify-center gap-1 rounded-xl bg-[var(--blue-50)]/70 px-4 py-4 text-center">
-          <DolphinMascot swim size={64} />
           <p className="m-0 text-[13px] text-ink-muted">{t("noTasks")}</p>
         </div>
       ) : (

@@ -7,7 +7,6 @@ import {
   Flag,
 } from "lucide-react";
 import type { Session } from "@/features/sessions/types";
-import { DolphinMascot } from "@/components/common/DolphinMascot";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 import {
@@ -24,9 +23,9 @@ export interface ClassTrack {
 }
 
 const PAD = 52;
-const HEIGHT = 222;
-const MID = 128;
-const SWING = 28;
+const HEIGHT = 176;
+const MID = 104;
+const SWING = 24;
 /** Lessons sit at least this far apart; on wide screens they spread out to fill the row. */
 const MIN_STEP = 62;
 const MAX_STEP = 112;
@@ -48,8 +47,7 @@ function curveThrough(points: Array<[number, number]>) {
 /**
  * Every lesson of a class as a stop on one wavy route across the full width.
  * Lessons already taught are pearls, the next one glows orange, the last one
- * is the finish flag. A small Phin swims from the start to the next lesson
- * when the route first appears.
+ * is the finish flag.
  */
 export function VoyageMap({
   tracks,
@@ -152,15 +150,10 @@ export function VoyageMap({
         .voyage-scroll::-webkit-scrollbar{display:none}
         @media (prefers-reduced-motion:no-preference){
           .voyage-glow{animation:voyage-glow 2.4s ease-out infinite}
-          .voyage-rider{animation:voyage-ride 2.6s cubic-bezier(.3,.1,.2,1) .4s both}
-          .voyage-rider-bob{animation:voyage-bob 2.2s ease-in-out 3s infinite}
           .voyage-walked{stroke-dasharray:1;stroke-dashoffset:1;animation:voyage-draw 2.6s cubic-bezier(.3,.1,.2,1) .4s forwards}
         }
         @keyframes voyage-glow{0%{transform:scale(.85);opacity:.7}100%{transform:scale(1.6);opacity:0}}
-        @keyframes voyage-ride{from{offset-distance:0%}to{offset-distance:100%}}
-        @keyframes voyage-bob{0%,100%{transform:translate(-50%,-150%)}50%{transform:translate(-50%,-170%)}}
         @keyframes voyage-draw{to{stroke-dashoffset:0}}
-        @media (prefers-reduced-motion:reduce){.voyage-rider{offset-distance:100%}}
       `}</style>
       <header className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 pb-1 pt-5 sm:px-6">
         <div className="min-w-0">
@@ -273,7 +266,7 @@ export function VoyageMap({
           onClickCapture={(event) => {
             if (drag.current?.moved) event.stopPropagation();
           }}
-          className="voyage-scroll overflow-x-auto overscroll-x-contain"
+          className="voyage-scroll overflow-x-auto overflow-y-hidden overscroll-x-contain"
         >
           <ol
             className="relative m-0 list-none p-0"
@@ -304,24 +297,6 @@ export function VoyageMap({
                 strokeLinecap="round"
               />
             </svg>
-            {walked && (
-              <span
-                key={`rider-${classId}-${step}`}
-                aria-hidden="true"
-                className="voyage-rider pointer-events-none absolute left-0 top-0 z-[2] block"
-                style={{
-                  offsetPath: `path("${walked}")`,
-                  offsetRotate: "0deg",
-                }}
-              >
-                <span
-                  className="voyage-rider-bob block w-12"
-                  style={{ transform: "translate(-50%,-150%)" }}
-                >
-                  <DolphinMascot swim size={48} className="h-auto w-full" />
-                </span>
-              </span>
-            )}
             {sessions.map((session, index) => {
               const [x, y] = points[index];
               const isLast = index === total - 1;
@@ -349,7 +324,7 @@ export function VoyageMap({
                   }}
                 >
                   {state === "current" && (
-                    <span className="absolute left-1/2 top-full mt-7 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[var(--blue-950)] px-2.5 py-1 text-center text-[11px] font-medium leading-tight text-white shadow-lg">
+                    <span className="absolute bottom-full left-1/2 mb-2.5 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[var(--blue-950)] px-2.5 py-1 text-center text-[11px] font-medium leading-tight text-white shadow-lg">
                       {live
                         ? t("liveNow")
                         : t("journeyUpNext", {
@@ -357,7 +332,7 @@ export function VoyageMap({
                           })}
                       <span
                         aria-hidden="true"
-                        className="absolute -top-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-[var(--blue-950)]"
+                        className="absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-[var(--blue-950)]"
                       />
                     </span>
                   )}

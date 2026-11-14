@@ -5766,6 +5766,7 @@
     "welcomeHello": "Chào {{name}}!",
     "welcomeToday": "Lịch hôm nay của bạn",
     "welcomeNext": "Hôm nay bạn rảnh. Buổi tới là {{day}} lúc {{time}}.",
-    "welcomeClose": "Đóng lời chào của Phin"
+    "welcomeClose": "Đóng lời chào của Phin",
+    "phinOpen": "Trò chuyện với Phin"
   }
 }

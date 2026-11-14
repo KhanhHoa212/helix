@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import type { Assignment } from "@/features/assignments/types";
 import type { StudentAiContextSummary } from "@/features/student/ai-practice/types";
-import { DolphinMascot } from "@/components/common/DolphinMascot";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 import { isSubmitted, returnedPercent } from "@/features/student/home/homeTime";
@@ -324,12 +323,6 @@ export function AiPracticeCard({
         aria-hidden="true"
         className="absolute -right-6 -top-6 h-24 w-24 rounded-full border-[12px] border-white/20"
       />
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-3 right-2 w-28 opacity-95"
-      >
-        <DolphinMascot swim size={112} className="h-auto w-full" />
-      </span>
       <span className="grid h-9 w-9 place-items-center rounded-xl bg-white/25">
         <MessageCircle size={18} aria-hidden="true" />
       </span>

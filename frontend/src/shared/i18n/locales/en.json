@@ -5766,6 +5766,7 @@
     "welcomeHello": "Hi {{name}}!",
     "welcomeToday": "Here's your day",
     "welcomeNext": "Nothing on today. Your next lesson is {{day}} at {{time}}.",
-    "welcomeClose": "Close Phin's welcome"
+    "welcomeClose": "Close Phin's welcome",
+    "phinOpen": "Talk to Phin"
   }
 }

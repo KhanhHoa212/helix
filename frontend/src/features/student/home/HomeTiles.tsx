@@ -85,14 +85,14 @@ export function HeroTile({
           .hero .ring{animation:hero-ring 3s ease-out infinite}
           .hero .ring:nth-of-type(2){animation-delay:1.5s}
           .hero .float{animation:hero-float 3.2s ease-in-out infinite}
-          .hero .tap-flip.go{animation:hero-flip .9s cubic-bezier(.3,.7,.3,1)}
-          .hero .tap-drop.go{animation:hero-drop .9s ease-out .55s}
+          .hero .tap-flip.go{animation:hero-dive 1.8s cubic-bezier(.45,0,.4,1)}
+          .hero .tap-drop.go{animation:hero-drop .7s ease-out .55s,hero-drop .7s ease-out 1.35s}
           .hero .say{animation:hero-say .35s cubic-bezier(.2,1.3,.4,1)}
         }
         @keyframes hero-drift{from{transform:translateX(0)}to{transform:translateX(-50%)}}
         @keyframes hero-ring{0%{opacity:.8;transform:scale(.5)}100%{opacity:0;transform:scale(1.5)}}
         @keyframes hero-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
-        @keyframes hero-flip{0%{transform:translateY(0) rotate(0)}45%{transform:translateY(-54px) rotate(-200deg)}75%{transform:translateY(-10px) rotate(-340deg)}100%{transform:translateY(0) rotate(-360deg)}}
+        @keyframes hero-dive{0%{transform:translateY(0) rotate(0)}18%{transform:translateY(-14px) rotate(-6deg)}42%{transform:translateY(150px) rotate(14deg)}62%{transform:translateY(150px) rotate(0)}84%{transform:translateY(-10px) rotate(-4deg)}93%{transform:translateY(4px) rotate(1deg)}100%{transform:translateY(0) rotate(0)}}
         @keyframes hero-drop{0%{opacity:0;transform:translate(0,0)}15%{opacity:1}100%{opacity:0;transform:translate(var(--dx),var(--dy))}}
         @keyframes hero-say{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
       `}</style>
@@ -204,8 +204,11 @@ export function HeroTile({
           aria-label={t("phinTapLabel")}
           className="float relative mb-3 cursor-pointer rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
         >
-          <span key={taps} className={cn("tap-flip block", taps > 0 && "go")}>
-            <DolphinMascot swim pop mood={mood} size={170} />
+          {/* the clip's lower edge is the water line, so the dive looks like going under */}
+          <span className="relative -mx-6 -mt-20 block overflow-hidden px-6 pt-20">
+            <span key={taps} className={cn("tap-flip block", taps > 0 && "go")}>
+              <DolphinMascot swim pop mood={mood} size={170} />
+            </span>
           </span>
           {SPLASH.map((drop) => (
             <span

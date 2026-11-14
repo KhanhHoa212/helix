@@ -5761,6 +5761,11 @@
       "t4": "Mistakes are welcome here. Mentors learn what to teach you from them.",
       "t5": "Watch a short English video with subtitles, then watch it again without them.",
       "t6": "Before a lesson, read the materials once so the class feels familiar."
-    }
+    },
+    "welcomeLabel": "Phin's welcome",
+    "welcomeHello": "Hi {{name}}!",
+    "welcomeToday": "Here's your day",
+    "welcomeNext": "Nothing on today. Your next lesson is {{day}} at {{time}}.",
+    "welcomeClose": "Close Phin's welcome"
   }
 }

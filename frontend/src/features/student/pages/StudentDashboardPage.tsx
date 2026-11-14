@@ -37,6 +37,10 @@ import {
   summariseSkills,
 } from "@/features/student/home/HomeRail";
 import {
+  WelcomePhin,
+  type AgendaItem,
+} from "@/features/student/home/WelcomePhin";
+import {
   MentorNoteTile,
   QuestsTile,
   WordOfDayTile,
@@ -285,6 +289,36 @@ export default function StudentDashboardPage() {
     t("phinTips.t6"),
   ];
 
+  const agenda: AgendaItem[] = [
+    ...lessonsToday.map((session) => ({
+      key: `s${session.id}`,
+      kind: "lesson" as const,
+      time: `${session.startTime.slice(0, 5)}–${session.endTime.slice(0, 5)}`,
+      label: session.classSessionNumber
+        ? t("lessonNumber", {
+            number: session.classSessionNumber,
+            className: session.className,
+          })
+        : session.className,
+      onOpen: () => openSession(session),
+    })),
+    ...dueToday.map((assignment) => ({
+      key: `a${assignment.id}`,
+      kind: "task" as const,
+      time: t("dueAt", { time: vnTime(assignment.deadline) }),
+      label: assignment.title,
+      onOpen: () => openTask(assignment),
+    })),
+  ];
+  const welcomeFree = isNewStudent
+    ? t("phinNew")
+    : nextLesson
+      ? t("welcomeNext", {
+          day: `${weekdayLabel(nextLesson.sessionDate, "long")} ${shortDayMonth(nextLesson.sessionDate)}`,
+          time: nextLesson.startTime.slice(0, 5),
+        })
+      : t("todayFree");
+
   let order = 0;
   const cell = (zone: string, className: string, child: ReactNode) => (
     <div
@@ -430,6 +464,13 @@ export default function StudentDashboardPage() {
           <StudentPlacementSection />,
         )}
       </div>
+      <WelcomePhin
+        name={name}
+        mood={mood}
+        items={agenda}
+        freeText={welcomeFree}
+        onOpenTimetable={() => navigate("/student/timetable")}
+      />
     </>
   );
 }

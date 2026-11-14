@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import {
   CheckCircle2,
   Layers,
-  Loader2,
   RefreshCw,
   Sparkles,
   XCircle,
@@ -18,6 +17,7 @@ import type {
   SkillFocus,
   StudentAiContextSummary,
 } from "../types";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 interface AiSkillDrillViewProps {
   context: StudentAiContextSummary | null;
@@ -141,7 +141,7 @@ export function AiSkillDrillView({
             <div className="flex flex-wrap gap-2.5">
               {isLoadingSkills ? (
                 <div className="flex items-center gap-2 py-2 text-xs text-ink-muted">
-                  <Loader2 size={14} className="animate-spin" />
+                  <DolphinSpinner size={14} />
                   <span>Loading skill areas...</span>
                 </div>
               ) : (
@@ -186,7 +186,7 @@ export function AiSkillDrillView({
         {isGenerating && questions.length === 0 && (
           <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-line bg-white p-12 text-center shadow-sm">
             <div className="grid h-12 w-12 place-items-center rounded-2xl bg-indigo-600 text-white shadow-md shadow-indigo-600/30">
-              <Loader2 size={24} className="animate-spin" />
+              <DolphinSpinner size={24} />
             </div>
             <div className="space-y-1">
               <h4 className="text-sm font-extrabold text-brand-950">

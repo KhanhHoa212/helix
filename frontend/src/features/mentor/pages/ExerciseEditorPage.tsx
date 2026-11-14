@@ -33,7 +33,6 @@ import {
   Send,
   CheckCircle2,
   Clock,
-  Loader2,
   Tv,
   RotateCcw,
 } from "lucide-react";
@@ -65,6 +64,7 @@ import type {
 import { normalizeApiError } from "@/shared/api/apiError";
 import { cn } from "@/shared/utils/cn";
 import { AiFeedbackPanel } from "@/features/exercises/components/AiFeedbackPanel";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 function questionKinds(): { value: QuestionKind; label: string }[] {
   return [
@@ -262,7 +262,7 @@ export default function ExerciseEditorPage() {
       {["queued", "processing"].includes(data.status) && (
         <div className="rounded-2xl border border-brand-200 bg-white p-12 text-center shadow-sm space-y-4 max-w-xl mx-auto my-6">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 shadow-2xs">
-            <Loader2 className="h-7 w-7 animate-spin" />
+            <DolphinSpinner className="h-7 w-7" />
           </div>
           <div className="space-y-1">
             <h3 className="text-base font-bold text-ink">

@@ -38,12 +38,14 @@ export function ExerciseAudioControl({
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState(false);
   const [invalid, setInvalid] = useState(false);
+  const [rejected, setRejected] = useState(false);
   async function libraryAction(action: () => Promise<void>) {
     if (uploading.current || disabled) return;
     uploading.current = true;
     setLibraryBusy(true);
     setLibraryError(null);
     setInvalid(false);
+    setRejected(false);
     setError(false);
     onBusyChange(true);
     try {
@@ -184,6 +186,7 @@ export function ExerciseAudioControl({
               setError(false);
               setLibraryError(null);
               setInvalid(false);
+              setRejected(false);
               if (
                 !/\.(mp3|wav|m4a|ogg)$/i.test(file.name) ||
                 file.size <= 0 ||
@@ -203,8 +206,11 @@ export function ExerciseAudioControl({
                     setProgress,
                   ),
                 );
-              } catch {
-                setError(true);
+              } catch (uploadError) {
+                // The server inspects the file header; say so instead of a generic failure.
+                if (normalizeApiError(uploadError).status === 400)
+                  setRejected(true);
+                else setError(true);
               } finally {
                 uploading.current = false;
                 setProgress(null);
@@ -230,12 +236,14 @@ export function ExerciseAudioControl({
               {t("common:exerciseAudio.uploading", { percent: progress })}
             </p>
           )}
-          {(error || invalid) && (
+          {(error || invalid || rejected) && (
             <p role="alert" className="text-sm text-[var(--red-700)]">
               {t(
                 invalid
                   ? "common:exerciseAudio.invalid"
-                  : "common:exerciseAudio.uploadFailed",
+                  : rejected
+                    ? "common:exerciseAudio.rejected"
+                    : "common:exerciseAudio.uploadFailed",
               )}
             </p>
           )}

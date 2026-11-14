@@ -6,7 +6,8 @@ import type {
   FeedbackVersion,
   QuestionExplanationContent,
 } from "@/features/exercises/types";
-import { History, Loader2, Calendar, User } from "lucide-react";
+import { History, Calendar, User } from "lucide-react";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 interface FeedbackHistoryModalProps {
   assignmentId: number;
@@ -85,7 +86,7 @@ export const FeedbackHistoryModal: React.FC<FeedbackHistoryModalProps> = ({
       <div className="space-y-4 max-h-[60vh] overflow-y-auto p-1">
         {loading ? (
           <div className="flex items-center justify-center p-8 text-ink-muted">
-            <Loader2 size={24} className="animate-spin text-brand-600 mr-2" />
+            <DolphinSpinner size={24} className="text-brand-600 mr-2" />
             <span>Loading history...</span>
           </div>
         ) : errorMessage ? (

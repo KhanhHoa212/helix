@@ -6,7 +6,6 @@ import {
   ExternalLink,
   Flame,
   History,
-  Loader2,
   MessageSquare,
   Sparkles,
 } from "lucide-react";
@@ -15,6 +14,7 @@ import { Badge, Button } from "@/components/ui";
 import { cn } from "@/shared/utils/cn";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import { AiSessionDetailModal } from "./AiSessionDetailModal";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 interface AiSessionHistoryViewProps {
   onPracticeMistakes: (sessionId: number) => void;
@@ -89,7 +89,7 @@ export function AiSessionHistoryView({
           <div className="text-xs font-semibold text-ink-muted flex items-center gap-1.5">
             <History size={14} />
             <span>{data?.totalCount ?? 0} speaking sessions recorded</span>
-            {isFetching && <Loader2 size={12} className="animate-spin text-brand-600" />}
+            {isFetching && <DolphinSpinner size={12} className="text-brand-600" />}
           </div>
           {onStartNewSession && (
             <Button
@@ -108,7 +108,7 @@ export function AiSessionHistoryView({
       {/* Sessions Grid / List */}
       {isLoading ? (
         <div className="flex flex-col items-center justify-center py-16 text-center space-y-3">
-          <Loader2 size={32} className="animate-spin text-brand-600" />
+          <DolphinSpinner size={32} className="text-brand-600" />
           <p className="text-xs font-bold text-ink-muted">Loading your past practice sessions...</p>
         </div>
       ) : sessions.length === 0 ? (

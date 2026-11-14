@@ -30,7 +30,6 @@ import {
   Folder,
   CheckCircle,
   ArrowRight,
-  Loader2,
   Send,
 } from "lucide-react";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
@@ -48,6 +47,7 @@ import ActionMenu, {
 } from "@/components/common/ActionMenu";
 import { ErrorState } from "@/components/common/AsyncStates";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 interface SessionExercisesTabProps {
   classId: number;
@@ -599,7 +599,7 @@ export function SessionExercisesTab({
                   role="status"
                   className="inline-flex items-center gap-2 py-4 text-sm text-ink-muted"
                 >
-                  <Loader2 className="size-4 animate-spin" />
+                  <DolphinSpinner className="size-4" />
                   {mentorText("loadingUnassignedAssignments")}{" "}
                 </div>
               ) : unassignedAssignmentsError ? (

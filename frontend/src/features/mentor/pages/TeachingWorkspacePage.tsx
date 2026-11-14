@@ -63,6 +63,19 @@ function formatSlotTime(startTime?: string, endTime?: string): string {
   return e ? `${s}–${e}` : s;
 }
 
+/** A slot left as Upcoming after its Vietnam end time has passed is shown as ended, not upcoming. */
+function sessionHasEnded(session: {
+  status: string;
+  sessionDate: string;
+  endTime: string;
+}) {
+  if (session.status !== "Upcoming") return false;
+  const end = Date.parse(
+    `${session.sessionDate}T${session.endTime.slice(0, 8).padEnd(8, ":00")}+07:00`,
+  );
+  return Number.isFinite(end) && end <= Date.now();
+}
+
 export default function TeachingWorkspacePage() {
   useTranslation("mentor");
   const queryClient = useQueryClient();
@@ -936,11 +949,15 @@ export default function TeachingWorkspacePage() {
                                   tone={
                                     activeSession.status === "Done"
                                       ? "success"
-                                      : "warning"
+                                      : sessionHasEnded(activeSession)
+                                        ? "neutral"
+                                        : "warning"
                                   }
                                   className="text-xs font-medium"
                                 >
-                                  {mentorStatus(activeSession.status)}
+                                  {sessionHasEnded(activeSession)
+                                    ? mentorText("ended")
+                                    : mentorStatus(activeSession.status)}
                                 </Badge>
                               </div>
                               <h2 className="break-words text-lg font-semibold text-ink">

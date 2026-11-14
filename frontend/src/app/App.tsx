@@ -123,6 +123,7 @@ const ExercisePage = lazy(
 const StudentDashboardPage = lazy(
   () => import("@/features/student/pages/StudentDashboardPage"),
 );
+const PondPage = lazy(() => import("@/features/student/pond/PondPage"));
 const HopeSchoolDashboardPage = lazy(
   () => import("@/features/hope-school/pages/HopeSchoolDashboardPage"),
 );
@@ -733,6 +734,14 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.student} view="student-overview">
             <StudentDashboardPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/pond"
+        element={
+          <Guarded allow={roles.student} view="student-pond">
+            <PondPage />
           </Guarded>
         }
       />

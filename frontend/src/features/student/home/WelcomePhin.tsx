@@ -1,5 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { BookOpen, CalendarDays, Lightbulb, Video, X } from "lucide-react";
+import {
+  BookOpen,
+  CalendarDays,
+  Fish,
+  Lightbulb,
+  Video,
+  X,
+} from "lucide-react";
 import {
   DolphinMascot,
   type PhinMood,
@@ -31,6 +38,7 @@ export function WelcomePhin({
   tips,
   action,
   onOpenTimetable,
+  onOpenPond,
 }: {
   name: string;
   mood: PhinMood;
@@ -40,6 +48,7 @@ export function WelcomePhin({
   tips: string[];
   action?: { label: string; icon?: ReactNode; onClick: () => void };
   onOpenTimetable: () => void;
+  onOpenPond?: () => void;
 }) {
   const { t } = useTranslation("studentHome");
   const [open, setOpen] = useState(true);
@@ -190,6 +199,16 @@ export function WelcomePhin({
               >
                 <CalendarDays size={13} aria-hidden="true" />
                 {t("openTimetable")}
+              </button>
+            )}
+            {tip < 0 && onOpenPond && (
+              <button
+                type="button"
+                onClick={onOpenPond}
+                className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[var(--blue-700)] hover:bg-[var(--blue-50)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--blue-700)]"
+              >
+                <Fish size={13} aria-hidden="true" />
+                {t("phinPond")}
               </button>
             )}
           </div>

@@ -1,5 +1,98 @@
+import { useEffect, useRef, type RefObject, type SVGProps } from "react";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
+
+/* Phin's body as absolute paths, so the whole tail can bend as one soft wave. */
+const FIN = "M92 27C92 15 99 7 110 5C105 11 105 20 109 26L92 27Z";
+const FRONT =
+  "M62 50C76 30 104 22 126 30C138 34 146 42 151 50C155 51 158 53 159 56C158 60 153 62 147 63C139 69 127 73 113 76C95 80 79 88 70 94C64 98 57 97 54 90C51 77 55 61 62 50Z";
+const REAR =
+  "M80 52C64 58 50 74 40 92C34 102 30 108 26 114L33 119C40 112 49 105 60 100C72 94 80 87 82 76L80 52Z";
+const FLUKE =
+  "M30 117C20 109 10 110 3 118C13 118 21 120 27 123C23 130 23 138 28 143C31 134 33 127 32 118L30 117Z";
+const BELLY =
+  "M30 117C38 109 47 103 58 98C62 96 65 94 68 92C81 82 98 75 116 71C129 68 141 65 148 61C142 67 131 72 117 75C100 79 84 86 72 95C68 97 64 98.5 60 100C50 104 40 110 33 119Z";
+
+/* The wave runs from a joint in the middle of the body down to the fluke. */
+const JOINT = { x: 86, y: 66 };
+const AXIS = { x: 20 - JOINT.x, y: 120 - JOINT.y };
+const AXIS_LEN2 = AXIS.x * AXIS.x + AXIS.y * AXIS.y;
+const NORMAL = (() => {
+  const len = Math.sqrt(AXIS_LEN2);
+  return { x: -AXIS.y / len, y: AXIS.x / len };
+})();
+const PARSED = new Map<string, { cmd: string; pts: number[] }[]>();
+
+function bendPath(d: string, phase: number, amp: number) {
+  let segs = PARSED.get(d);
+  if (!segs) {
+    segs = (d.match(/[MCLZ][^MCLZ]*/g) ?? []).map((part) => ({
+      cmd: part[0],
+      pts: (part.slice(1).match(/-?\d*\.?\d+/g) ?? []).map(Number),
+    }));
+    PARSED.set(d, segs);
+  }
+  return segs
+    .map(({ cmd, pts }) => {
+      const out: string[] = [];
+      for (let i = 0; i + 1 < pts.length; i += 2) {
+        const u = Math.max(
+          0,
+          ((pts[i] - JOINT.x) * AXIS.x + (pts[i + 1] - JOINT.y) * AXIS.y) /
+            AXIS_LEN2,
+        );
+        const push = amp * u * u * Math.sin(phase - 2.2 * u);
+        out.push(
+          (pts[i] + NORMAL.x * push).toFixed(2),
+          (pts[i + 1] + NORMAL.y * push).toFixed(2),
+        );
+      }
+      return cmd + out.join(" ");
+    })
+    .join("");
+}
+
+/** Bends every `data-bend` path of a swimming Phin with one shared wave. */
+function useSoftTail(svg: RefObject<SVGSVGElement | null>, active: boolean) {
+  useEffect(() => {
+    const el = svg.current;
+    if (
+      !active ||
+      !el ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    const nodes = Array.from(
+      el.querySelectorAll<SVGPathElement>("[data-bend]"),
+    ).map((node) => ({
+      node,
+      d: node.getAttribute("data-bend")!,
+    }));
+    let phase = Math.random() * 6;
+    let last = performance.now();
+    let frame = 0;
+    const step = (now: number) => {
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+      phase += dt * Math.PI * 2 * 0.9;
+      for (const n of nodes) n.node.setAttribute("d", bendPath(n.d, phase, 9));
+    };
+    const loop = (now: number) => {
+      step(now);
+      frame = requestAnimationFrame(loop);
+    };
+    frame = requestAnimationFrame(loop);
+    // Embedded previews can pause animation frames; keep the tail moving anyway.
+    const watchdog = window.setInterval(() => {
+      const now = performance.now();
+      if (!document.hidden && now - last > 120) step(now);
+    }, 60);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearInterval(watchdog);
+    };
+  }, [svg, active]);
+}
 
 /**
  * Phin, the HELIX dolphin. Original artwork drawn in brand colours.
@@ -25,8 +118,14 @@ export function DolphinMascot({
   /** Accessible name; omit when the mascot is decorative. */
   title?: string;
 }) {
+  const svg = useRef<SVGSVGElement>(null);
+  useSoftTail(svg, swim);
+  const bent = (d: string, props: SVGProps<SVGPathElement>) => (
+    <path d={d} data-bend={d} {...props} />
+  );
   return (
     <svg
+      ref={svg}
       viewBox="0 0 160 140"
       width={size}
       height={(size * 140) / 160}
@@ -42,8 +141,6 @@ export function DolphinMascot({
     >
       <style>{`
         .phin .phin-body{transform-origin:90px 70px}
-        .phin .phin-rear{transform-origin:74px 72px}
-        .phin .phin-fluke{transform-origin:29.5px 116.5px}
         .phin .phin-flipper{transform-origin:96px 79px}
         .phin .phin-eye{transform-origin:128px 44px}
         .phin .phin-bubble{opacity:0}
@@ -59,17 +156,13 @@ export function DolphinMascot({
         .phin .phin-spark{transform-box:fill-box;transform-origin:center}
         @media (prefers-reduced-motion:no-preference){
           .phin--swim .phin-body{animation:phin-bob 2.4s cubic-bezier(.45,0,.55,1) infinite}
-          .phin--swim .phin-rear{animation:phin-rear 1s cubic-bezier(.45,0,.55,1) infinite alternate}
-          .phin--swim .phin-fluke{animation:phin-fluke 1s cubic-bezier(.45,0,.55,1) -.3s infinite alternate}
           .phin--swim .phin-flipper{animation:phin-paddle 1.4s cubic-bezier(.45,0,.55,1) infinite}
           .phin--swim .phin-eye{animation:phin-blink 4.2s infinite}
           .phin--swim .phin-bubble{animation:phin-bubble 2.6s ease-in infinite}
           .phin--swim .phin-bubble:nth-of-type(2){animation-delay:.9s}
           .phin--swim .phin-bubble:nth-of-type(3){animation-delay:1.7s}
         }
-        @keyframes phin-bob{0%,100%{transform:translateY(2px) rotate(-2deg)}50%{transform:translateY(-4px) rotate(3deg)}}
-        @keyframes phin-rear{from{transform:rotate(-8deg)}to{transform:rotate(8deg)}}
-        @keyframes phin-fluke{from{transform:rotate(16deg)}to{transform:rotate(-16deg)}}
+        @keyframes phin-bob{0%,100%{transform:translateY(2px) rotate(-2deg) scale(1.02,.98)}50%{transform:translateY(-4px) rotate(3deg) scale(.98,1.03)}}
         @keyframes phin-paddle{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(16deg)}}
         @keyframes phin-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
         @keyframes phin-bubble{0%{opacity:0;transform:translateY(0)}20%{opacity:.9}100%{opacity:0;transform:translateY(-30px)}}
@@ -80,40 +173,12 @@ export function DolphinMascot({
         <circle className="phin-bubble" cx="156" cy="28" r="1.8" />
       </g>
       <g className="phin-body">
-        {/* dorsal fin */}
-        <path
-          d="M92 27c0-12 7-20 18-22-5 6-5 15-1 21z"
-          fill="var(--blue-600)"
-        />
-        {/* head and chest */}
-        <path
-          d="M62 50C76 30 104 22 126 30c12 4 20 12 25 20 4 1 7 3 8 6-1 4-6 6-12 7-8 6-20 10-34 13-18 4-34 12-46 22-7 6-13 3-14-6-2-15 2-31 9-42z"
-          fill="var(--blue-500)"
-        />
-        {/* tail stock bends at a joint hidden inside the body, the fluke bends again at its tip */}
-        <g className="phin-rear">
-          <path
-            d="M80 52C64 58 50 74 40 92 34 102 30 108 26 114l7 5c7-7 16-14 27-19 12-6 20-13 22-24z"
-            fill="var(--blue-500)"
-          />
-          <path
-            d="M60 100c-10 4-20 10-27 19l-3-2c8-8 17-14 28-19z"
-            fill="#dff1fd"
-            opacity=".9"
-          />
-          <g className="phin-fluke">
-            <circle cx="29.5" cy="116.5" r="4.6" fill="var(--blue-500)" />
-            <path
-              d="M30 117C20 109 10 110 3 118c10 0 18 2 24 5-4 7-4 15 1 20 3-9 5-16 4-25z"
-              fill="var(--blue-600)"
-            />
-          </g>
-        </g>
-        {/* belly */}
-        <path
-          d="M68 92c13-10 30-17 48-21 13-3 25-6 32-10-6 6-17 11-31 14-17 4-33 11-45 20z"
-          fill="#dff1fd"
-        />
+        <path d={FIN} fill="var(--blue-600)" />
+        {/* tail and body bend together, so the fluke never comes apart */}
+        {bent(FRONT, { fill: "var(--blue-500)" })}
+        {bent(REAR, { fill: "var(--blue-500)" })}
+        {bent(FLUKE, { fill: "var(--blue-600)" })}
+        {bent(BELLY, { fill: "#dff1fd" })}
         <path
           className="phin-flipper"
           d="M98 78c-4 11-11 19-21 24 7-8 11-15 13-24z"

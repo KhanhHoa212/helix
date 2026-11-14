@@ -181,6 +181,24 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             await Entry(version).ReloadAsync(cancellationToken);
     }
 
+    public async Task ExecuteDolphinPondAsync(long studentId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await ExecuteLockedAsync(async token =>
+            {
+                var key = FormattableString.Invariant($"dolphin-pond:student:{studentId}");
+                await Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key},0))", token);
+                await operation(token);
+            }, cancellationToken);
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: "23505" or "40001" or "40P01" })
+        {
+            throw new ConflictException("The pond changed while saving. Refresh and try again.", "DOLPHIN_POND_CHANGED");
+        }
+    }
+
     public async Task ExecutePlacementSessionAsync(long studentId,Func<CancellationToken,Task> operation,CancellationToken cancellationToken=default)
     {
         try
@@ -218,6 +236,11 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<StudentAiMemory> StudentAiMemories => Set<StudentAiMemory>();
     public DbSet<AiPracticeSession> AiPracticeSessions => Set<AiPracticeSession>();
     public DbSet<AiPracticeTurn> AiPracticeTurns => Set<AiPracticeTurn>();
+
+    // Dolphin pond
+    public DbSet<StudentDolphin> StudentDolphins => Set<StudentDolphin>();
+    public DbSet<DolphinCoinEntry> DolphinCoinEntries => Set<DolphinCoinEntry>();
+    public DbSet<DolphinInventoryItem> DolphinInventoryItems => Set<DolphinInventoryItem>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

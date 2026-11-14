@@ -86,6 +86,11 @@ public interface IApplicationDbContext
     DbSet<AiPracticeSession> AiPracticeSessions { get; }
     DbSet<AiPracticeTurn> AiPracticeTurns { get; }
 
+    // Dolphin pond: a pet each student raises with coins earned from study.
+    DbSet<StudentDolphin> StudentDolphins { get; }
+    DbSet<DolphinCoinEntry> DolphinCoinEntries { get; }
+    DbSet<DolphinInventoryItem> DolphinInventoryItems { get; }
+
     // Versioned learning delivery; legacy assessment records remain readable.
     DbSet<PlacementBlueprintVersion> PlacementBlueprintVersions { get; }
     DbSet<StudySession> StudySessions { get; }
@@ -115,6 +120,10 @@ public interface IApplicationDbContext
 
     Task ExecuteInTransactionAsync(
         Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Runs a pond change for one student under a lock, so coins are never paid or spent twice.</summary>
+    Task ExecuteDolphinPondAsync(long studentId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);

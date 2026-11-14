@@ -460,6 +460,7 @@ export default function StudentDashboardPage() {
         tips={tips}
         action={isNewStudent ? undefined : primary}
         onOpenTimetable={() => navigate("/student/timetable")}
+        onOpenPond={() => navigate("/student/pond")}
       />
     </>
   );

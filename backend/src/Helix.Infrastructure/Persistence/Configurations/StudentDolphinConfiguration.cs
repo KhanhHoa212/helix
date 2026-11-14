@@ -44,11 +44,14 @@ public sealed class StudentDolphinConfiguration : IEntityTypeConfiguration<Stude
         builder.Property(x => x.LastFedOn).HasColumnName("last_fed_on");
         builder.Property(x => x.LastCheckInDate).HasColumnName("last_check_in_date");
         builder.Property(x => x.CheckInStreak).HasColumnName("check_in_streak");
+        builder.Property(x => x.RankScore).HasColumnName("rank_score");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
         builder.Property(x => x.UpdatedAt).HasColumnName("updated_at");
 
         builder.HasIndex(x => x.StudentId).IsUnique().HasDatabaseName("uq_student_dolphins_student_id");
-        builder.HasIndex(x => new { x.WeightGrams, x.CoinsEarnedTotal }).HasDatabaseName("idx_student_dolphins_leaderboard");
+        builder.HasIndex(x => new { x.RankScore, x.CoinsEarnedTotal, x.Id })
+            .IsDescending(true, true, false)
+            .HasDatabaseName("idx_student_dolphins_rank");
 
         builder.HasOne(x => x.Student)
             .WithMany()

@@ -811,6 +811,12 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     private async Task<int> SaveCoreAsync(CancellationToken cancellationToken)
     {
         var now = PersistenceTimestamp.ToDatabasePrecision(DateTimeOffset.UtcNow);
+        foreach (var entry in ChangeTracker.Entries<StudentDolphin>()
+                     .Where(entry => entry.State is EntityState.Added or EntityState.Modified))
+        {
+            entry.Entity.RankScore = Helix.Application.Features.DolphinPond.PondCatalog.RankScore(entry.Entity);
+        }
+
         foreach (var entry in ChangeTracker.Entries<BaseEntity>())
         {
             // Assignment/submission versions are returned by a database trigger.

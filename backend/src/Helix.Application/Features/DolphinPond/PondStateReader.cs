@@ -43,14 +43,31 @@ public static class PondStateReader
 
     public static PondCoinEntryDto Entry(DolphinCoinEntry e) => new(e.SourceType, e.Amount, e.Detail, e.CreatedAt);
 
-    /// <summary>
-    /// Every dolphin, highest combined mass first. Mass burns a little each day, so it is
-    /// worked out here rather than sorted in SQL; a school has few enough dolphins.
-    /// </summary>
-    public static async Task<List<PondStanding>> StandingsAsync(
-        IApplicationDbContext context, DateOnly today, CancellationToken cancellationToken)
+    /// <summary>Highest combined mass first, then most coins earned, then the oldest dolphin.</summary>
+    public static IOrderedQueryable<StudentDolphin> Ranked(IQueryable<StudentDolphin> dolphins) =>
+        dolphins.OrderByDescending(d => d.RankScore)
+            .ThenByDescending(d => d.CoinsEarnedTotal)
+            .ThenBy(d => d.Id);
+
+    /// <summary>1-based place of a stored dolphin, counted in SQL rather than by loading the school.</summary>
+    public static async Task<int> RankAsync(
+        IApplicationDbContext context, StudentDolphin dolphin, CancellationToken cancellationToken)
     {
-        var rows = await context.StudentDolphins.AsNoTracking()
+        var score = dolphin.RankScore;
+        var coins = dolphin.CoinsEarnedTotal;
+        var id = dolphin.Id;
+        return 1 + await context.StudentDolphins.AsNoTracking().CountAsync(d =>
+            d.RankScore > score ||
+            (d.RankScore == score && (d.CoinsEarnedTotal > coins || (d.CoinsEarnedTotal == coins && d.Id < id))),
+            cancellationToken);
+    }
+
+    /// <summary>The top of the leaderboard with each dolphin's mass settled to today.</summary>
+    public static async Task<List<PondStanding>> TopStandingsAsync(
+        IApplicationDbContext context, DateOnly today, int take, CancellationToken cancellationToken)
+    {
+        var rows = await Ranked(context.StudentDolphins.AsNoTracking())
+            .Take(take)
             .Select(d => new { d.Id, d.StudentId, d.WeightGrams, d.StoredNutritionGrams, d.WeightUpdatedOn, d.CoinsEarnedTotal })
             .ToListAsync(cancellationToken);
         return rows
@@ -60,9 +77,6 @@ public static class PondStateReader
                     StoredNutritionGrams = r.StoredNutritionGrams, WeightUpdatedOn = r.WeightUpdatedOn }, today);
                 return new PondStanding(r.Id, r.StudentId, mass.Weight, r.CoinsEarnedTotal, mass.Stored);
             })
-            .OrderByDescending(r => (long)r.WeightGrams + r.StoredNutritionGrams)
-            .ThenByDescending(r => r.CoinsEarnedTotal)
-            .ThenBy(r => r.DolphinId)
             .ToList();
     }
 
@@ -103,8 +117,8 @@ public static class PondStateReader
             .Select(e => e.SourceKey)
             .ToListAsync(cancellationToken);
 
-        var standings = await StandingsAsync(context, today, cancellationToken);
-        var rank = standings.FindIndex(s => s.DolphinId == dolphin.Id) + 1;
+        var rank = await RankAsync(context, dolphin, cancellationToken);
+        var pondCount = await context.StudentDolphins.CountAsync(cancellationToken);
         var weight = CurrentWeight(dolphin, today);
 
         return new PondStateDto(
@@ -112,8 +126,8 @@ public static class PondStateReader
             PondCatalog.Species,
             PondCatalog.Items.Select(i => ToItem(i, PondCatalog.FreeItems.Contains(i.Key) ? 1 : inventory.GetValueOrDefault(i.Key), deals, dolphin, weight)).ToList(),
             recent.Select(Entry).ToList(),
-            rank > 0 ? rank : null,
-            standings.Count,
+            rank,
+            pondCount,
             claimed,
             PondCatalog.DecorSlots(PondCatalog.Stage(dolphin)), PondCatalog.NextUpgrade(dolphin), PondCatalog.SpeciesProfiles);
     }

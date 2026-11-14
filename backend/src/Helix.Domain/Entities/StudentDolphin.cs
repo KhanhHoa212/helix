@@ -59,6 +59,12 @@ public class StudentDolphin : BaseEntity
 
     public int CheckInStreak { get; set; }
 
+    /// <summary>
+    /// Leaderboard sort key kept in step with the mass on every save. Every dolphin burns the
+    /// same share each day, so this order stays correct without being recomputed daily.
+    /// </summary>
+    public double RankScore { get; set; }
+
     public virtual User Student { get; set; } = null!;
 
     public virtual ICollection<DolphinCoinEntry> CoinEntries { get; set; } = new List<DolphinCoinEntry>();

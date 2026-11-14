@@ -29,24 +29,30 @@ public sealed class GetPondLeaderboardQueryHandler : IRequestHandler<GetPondLead
         var take = Math.Clamp(request.Take, 1, 50);
         var today = PondCatalog.VietnamDate(_clock.UtcNow);
 
-        var standings = await PondStateReader.StandingsAsync(_context, today, cancellationToken);
-        var shownIds = standings.Take(take).Select(s => s.DolphinId).ToList();
-        var mine = standings.FindIndex(s => s.StudentId == studentId);
-        if (mine >= take) shownIds.Add(standings[mine].DolphinId);
+        var top = await PondStateReader.TopStandingsAsync(_context, today, take, cancellationToken);
+        var total = await _context.StudentDolphins.CountAsync(cancellationToken);
+        var mine = await _context.StudentDolphins.AsNoTracking()
+            .FirstOrDefaultAsync(d => d.StudentId == studentId, cancellationToken);
 
+        var shownIds = top.Select(s => s.DolphinId).ToList();
+        if (mine is not null && !shownIds.Contains(mine.Id)) shownIds.Add(mine.Id);
         var rows = await _context.StudentDolphins.AsNoTracking()
             .Where(d => shownIds.Contains(d.Id))
             .Select(d => new { Dolphin = d, d.Student.FullName })
             .ToListAsync(cancellationToken);
         var byId = rows.ToDictionary(r => r.Dolphin.Id);
 
-        PondLeaderboardEntryDto Entry(int index) =>
-            ToEntry(index + 1, standings[index].StudentId == studentId, byId[standings[index].DolphinId].FullName,
-                byId[standings[index].DolphinId].Dolphin, standings[index].WeightGrams, standings[index].StoredNutritionGrams);
+        var entries = top.Select((s, index) => ToEntry(index + 1, s.StudentId == studentId,
+            byId[s.DolphinId].FullName, byId[s.DolphinId].Dolphin, s.WeightGrams, s.StoredNutritionGrams)).ToList();
 
-        var top = Enumerable.Range(0, Math.Min(take, standings.Count)).Select(Entry).ToList();
-        var me = mine >= 0 ? Entry(mine) : null;
-        return new PondLeaderboardDto(top, me, standings.Count);
+        var me = entries.FirstOrDefault(e => e.IsMe);
+        if (me is null && mine is not null)
+        {
+            var mass = PondCatalog.SettledMass(mine, today);
+            var rank = await PondStateReader.RankAsync(_context, mine, cancellationToken);
+            me = ToEntry(rank, true, byId[mine.Id].FullName, mine, mass.Weight, mass.Stored);
+        }
+        return new PondLeaderboardDto(entries, me, total);
     }
 
     private static PondLeaderboardEntryDto ToEntry(int rank, bool isMe, string fullName, StudentDolphin d, int weight, int stored) =>

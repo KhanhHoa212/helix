@@ -77,6 +77,20 @@ public static partial class PondCatalog
         dolphin.StoredNutritionGrams -= amount;
     }
 
+    private static readonly double DailyKeepLog = -Math.Log(1 - BurnPercentPerDay / 100d);
+
+    /// <summary>
+    /// Sort key for today's combined mass without knowing today. Gain above the starting weight
+    /// shrinks by the same factor for every dolphin each day, so comparing
+    /// ln(gain) + storedDay * -ln(keep) orders dolphins exactly like their settled gain on any later day.
+    /// Dolphins with no gain all score zero and fall back to the coin tie-break.
+    /// </summary>
+    public static double RankScore(StudentDolphin dolphin)
+    {
+        var gain = (long)dolphin.WeightGrams + dolphin.StoredNutritionGrams - StartWeightGrams;
+        return gain <= 0 ? 0 : Math.Log(gain) + dolphin.WeightUpdatedOn.DayNumber * DailyKeepLog;
+    }
+
     public static (int Weight, int Stored) SettledMass(StudentDolphin dolphin, DateOnly today)
     {
         var total = NutritionWeight(dolphin);

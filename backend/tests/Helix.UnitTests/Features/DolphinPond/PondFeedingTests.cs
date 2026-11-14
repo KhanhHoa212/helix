@@ -170,11 +170,56 @@ public class PondFeedingTests
         var f = new Fixture("pink");
         f.Dolphin.StoredNutritionGrams = 5000;
         var direct = Dolphin("bottlenose"); direct.Id = 2; direct.StudentId = 8; direct.WeightGrams = 10_000;
+        direct.RankScore = PondCatalog.RankScore(direct);
+        f.Dolphin.RankScore = PondCatalog.RankScore(f.Dolphin);
         f.Db.SetupGet(c => c.StudentDolphins).Returns(MockDbSetFactory.Create<StudentDolphin>([direct, f.Dolphin]).Object);
-        var standings = await PondStateReader.StandingsAsync(f.Db.Object, Today, default);
+        var standings = await PondStateReader.TopStandingsAsync(f.Db.Object, Today, 10, default);
         Assert.Equal(1, standings[0].DolphinId);
         Assert.Equal(5000, standings[0].StoredNutritionGrams);
         Assert.Equal(10_000, standings[0].WeightGrams + standings[0].StoredNutritionGrams);
+    }
+
+    [Fact]
+    public void RankScore_KeepsTheSettledOrderOnEveryLaterDay()
+    {
+        // Heavier but stored long ago versus lighter but stored today: the order must match
+        // the settled mass on the day the leaderboard is read, whichever day that is.
+        var old = Dolphin("bottlenose"); old.WeightGrams = 40_000; old.WeightUpdatedOn = Today.AddDays(-30);
+        var fresh = Dolphin("bottlenose"); fresh.WeightGrams = 20_000; fresh.WeightUpdatedOn = Today;
+        foreach (var day in new[] { Today, Today.AddDays(5), Today.AddDays(400) })
+        {
+            var settledOld = PondCatalog.SettledMass(old, day);
+            var settledFresh = PondCatalog.SettledMass(fresh, day);
+            Assert.Equal(
+                settledOld.Weight + settledOld.Stored > settledFresh.Weight + settledFresh.Stored,
+                PondCatalog.RankScore(old) > PondCatalog.RankScore(fresh));
+        }
+
+        var newborn = Dolphin("bottlenose"); newborn.WeightGrams = PondCatalog.StartWeightGrams;
+        Assert.Equal(0, PondCatalog.RankScore(newborn));
+        Assert.True(PondCatalog.RankScore(fresh) > 0);
+    }
+
+    [Fact]
+    public async Task Rank_IsCountedInTheDatabaseWithCoinAndIdTieBreaks()
+    {
+        var f = new Fixture("bottlenose");
+        StudentDolphin Make(long id, int weight, int coins)
+        {
+            var d = Dolphin("bottlenose"); d.Id = id; d.StudentId = 100 + id; d.WeightGrams = weight; d.CoinsEarnedTotal = coins;
+            d.RankScore = PondCatalog.RankScore(d);
+            return d;
+        }
+        var heavy = Make(10, 30_000, 0);
+        var tiedRich = Make(11, 12_000, 500);
+        var me = Make(12, 12_000, 100);
+        var tiedOlder = Make(5, 12_000, 100);
+        var light = Make(13, 6_000, 900);
+        f.Db.SetupGet(c => c.StudentDolphins).Returns(MockDbSetFactory.Create<StudentDolphin>([light, me, heavy, tiedOlder, tiedRich]).Object);
+
+        Assert.Equal(4, await PondStateReader.RankAsync(f.Db.Object, me, default));
+        var top = await PondStateReader.TopStandingsAsync(f.Db.Object, Today, 3, default);
+        Assert.Equal(new long[] { 10, 11, 5 }, top.Select(s => s.DolphinId));
     }
 
     [Fact]

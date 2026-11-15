@@ -1,3 +1,7 @@
+import { getLocale, useTranslation } from "@/shared/i18n";
+
+import { mentorText } from "@/features/mentor/i18n";
+
 import { useEffect, useRef } from "react";
 import {
   ChevronLeft,
@@ -18,7 +22,7 @@ function formatSlotDate(dateStr?: string): string {
   const date = new Date(`${dateStr}T00:00:00Z`);
   return Number.isNaN(date.getTime())
     ? dateStr
-    : date.toLocaleDateString("en-GB", {
+    : date.toLocaleDateString(getLocale(), {
         day: "numeric",
         month: "short",
         timeZone: "UTC",
@@ -61,6 +65,7 @@ export function ClassMasterPanel({
   isSlotsOpen = true,
   onToggleSlots,
 }: ClassMasterPanelProps) {
+  useTranslation("mentor");
   const sessions = sessionsData?.items || [];
   const totalPages = sessionsData?.totalPages || 1;
   const panelRef = useRef<HTMLElement>(null);
@@ -114,7 +119,7 @@ export function ClassMasterPanel({
         title={
           session.title ||
           (slotNumber
-            ? `Slot #${slotNumber}`
+            ? mentorText("slotNumberHash", { number: slotNumber })
             : formatSlotDate(session.sessionDate))
         }
       >
@@ -138,8 +143,8 @@ export function ClassMasterPanel({
             {session.status === "Upcoming"
               ? formatSlotTime(session.startTime, session.endTime)
               : session.status === "Done"
-                ? "Completed"
-                : "Cancelled"}
+                ? mentorText("completed")
+                : mentorText("cancelled")}
           </span>
         </span>
         <Check
@@ -157,18 +162,20 @@ export function ClassMasterPanel({
     <aside
       ref={panelRef}
       id="session-slots"
-      aria-label="Lesson slots"
+      aria-label={mentorText("lessonSlots")}
       className="flex w-full shrink-0 flex-col self-start rounded-2xl bg-white lg:w-60"
     >
       <div className="flex shrink-0 items-center justify-between gap-3 px-5 pb-3 pt-5">
-        <h2 className="text-base font-semibold text-ink">Lesson slots</h2>
+        <h2 className="text-base font-semibold text-ink">
+          {mentorText("lessonSlots")}
+        </h2>
         {onToggleSlots && (
           <button
             type="button"
             onClick={() => onToggleSlots(false)}
             className="inline-flex size-9 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-brand-50 hover:text-brand-700"
-            title="Collapse slots"
-            aria-label="Collapse slots"
+            title={mentorText("collapseSlots")}
+            aria-label={mentorText("collapseSlots")}
           >
             <ChevronLeft className="size-4" />
           </button>
@@ -176,7 +183,7 @@ export function ClassMasterPanel({
       </div>
       <div className="px-4 pb-3">
         <label className="sr-only" htmlFor="slot-status-filter">
-          Slot status
+          {mentorText("slotStatus")}{" "}
         </label>
         <select
           id="slot-status-filter"
@@ -186,16 +193,16 @@ export function ClassMasterPanel({
           }
           className="min-h-11 w-full cursor-pointer rounded-xl border border-line-dark bg-white px-3 text-base text-ink-muted md:min-h-10 md:text-sm"
         >
-          <option value="">All slots</option>
-          <option value="Upcoming">Upcoming</option>
-          <option value="Done">Completed</option>
+          <option value="">{mentorText("allSlots")}</option>
+          <option value="Upcoming">{mentorText("upcoming")}</option>
+          <option value="Done">{mentorText("completed")}</option>
         </select>
       </div>
       <div className="space-y-1 px-2 pb-4">
         {loadingSessions ? (
           <div
             role="status"
-            aria-label="Loading slots"
+            aria-label={mentorText("loadingSlots2")}
             className="space-y-2 px-2"
           >
             {[1, 2, 3, 4, 5, 6].map((number) => (
@@ -207,7 +214,7 @@ export function ClassMasterPanel({
           </div>
         ) : isSessionsError ? (
           <div role="alert" className="space-y-3 p-4 text-center text-sm">
-            <p className="text-ink-muted">Unable to load slots.</p>
+            <p className="text-ink-muted">{mentorText("unableToLoadSlots")}</p>
             {onRetrySessions && (
               <button
                 type="button"
@@ -215,13 +222,13 @@ export function ClassMasterPanel({
                 className="inline-flex min-h-10 items-center gap-2 text-brand-700 hover:underline"
               >
                 <RotateCcw className="size-4" />
-                Retry
+                {mentorText("retry")}{" "}
               </button>
             )}
           </div>
         ) : sessions.length === 0 ? (
           <p className="p-4 text-center text-sm text-ink-muted">
-            No session slots found.
+            {mentorText("noSessionSlotsFound")}{" "}
           </p>
         ) : (
           sessions.map((session, index) =>
@@ -237,7 +244,7 @@ export function ClassMasterPanel({
       </div>
       {totalPages > 1 && (
         <nav
-          aria-label="Slot pages"
+          aria-label={mentorText("slotPages")}
           className="flex shrink-0 items-center justify-between gap-2 border-t border-line px-4 py-3 text-xs text-ink-muted"
         >
           <button
@@ -245,19 +252,19 @@ export function ClassMasterPanel({
             disabled={sessionPage <= 1 || loadingSessions}
             onClick={() => onSessionPageChange(sessionPage - 1)}
             className="inline-flex size-10 items-center justify-center rounded-xl border border-line bg-white hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
-            aria-label="Previous page"
+            aria-label={mentorText("previousPage")}
           >
             <ChevronLeft className="size-4" />
           </button>
           <span>
-            Page {sessionPage} of {totalPages}
+            {mentorText("page")} {sessionPage} {mentorText("of")} {totalPages}
           </span>
           <button
             type="button"
             disabled={sessionPage >= totalPages || loadingSessions}
             onClick={() => onSessionPageChange(sessionPage + 1)}
             className="inline-flex size-10 items-center justify-center rounded-xl border border-line bg-white hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
-            aria-label="Next page"
+            aria-label={mentorText("nextPage")}
           >
             <ChevronRight className="size-4" />
           </button>

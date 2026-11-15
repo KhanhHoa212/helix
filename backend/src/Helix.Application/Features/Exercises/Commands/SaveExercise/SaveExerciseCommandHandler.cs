@@ -14,7 +14,10 @@ namespace Helix.Application.Features.Exercises.Commands.SaveExercise;
 public class SaveExerciseCommandHandler(IApplicationDbContext context, ICurrentUserService user,
     IFileStorageService storage, IExercisePdfService pdf) : IRequestHandler<SaveExerciseCommand>
 {
-    public async Task Handle(SaveExerciseCommand request, CancellationToken cancellationToken)
+    public Task Handle(SaveExerciseCommand request, CancellationToken cancellationToken) =>
+        context.ExecuteAssignmentRevisionAsync(request.AssignmentId, token => SaveLockedAsync(request, token), cancellationToken);
+
+    private async Task SaveLockedAsync(SaveExerciseCommand request, CancellationToken cancellationToken)
     {
         var assignment = await ExerciseAccess.MentorAsync(context, user, request.AssignmentId, false, cancellationToken);
         ExerciseAccess.RequireDraft(assignment);
@@ -43,6 +46,7 @@ public class SaveExerciseCommandHandler(IApplicationDbContext context, ICurrentU
             CoverageNotes = request.Draft.CoverageNotes ?? ""
         };
         var draft = request.Approve ? ExerciseRules.BalancePoints(inputDraft, assignment.MaxScore) : inputDraft;
+        await ExerciseAudio.ValidateReferencesAsync(context, assignment.Id, draft, cancellationToken);
         var oldImages = exercise.QuestionImagesJson is null ? [] : ExerciseJson.Read<Dictionary<string, string>>(exercise.QuestionImagesJson).Values.ToList();
         var newImages = new Dictionary<string, string>();
         if (request.Approve)
@@ -58,7 +62,11 @@ public class SaveExerciseCommandHandler(IApplicationDbContext context, ICurrentU
                     var region = question.Image!;
                     if (string.IsNullOrEmpty(pages.Single(p => p.Number == region.Page).ImageKey))
                         throw new Common.Exceptions.ValidationException("Draft", "Cannot crop a Word text section. Import a PDF for visual questions.");
-                    newImages.Add(question.Id, await pdf.CropAsync(pages.Single(p => p.Number == region.Page).ImageKey, region, cancellationToken));
+                    var source = pages.Single(p => p.Number == region.Page);
+                    var wholeWordImage = source.Method == "docx-image" && region.X == 0 && region.Y == 0 && region.Width == 1 && region.Height == 1;
+                    newImages.Add(question.Id, wholeWordImage
+                        ? await storage.CopyFileAsync(source.ImageKey, "exercise-question" + Path.GetExtension(source.ImageKey), cancellationToken)
+                        : await pdf.CropAsync(source.ImageKey, region, cancellationToken));
                 }
             // Saving any edit revokes previous approval. Approval is never carried over implicitly.
             exercise.DraftJson = ExerciseJson.Write(draft);

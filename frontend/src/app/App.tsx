@@ -12,6 +12,7 @@ import {
 import type { AuthSession, UserRole } from "@/features/auth/types";
 import AiPracticePage from "@/features/student/ai-practice/pages/AiPracticePage";
 import ScrollToHash from "@/components/common/ScrollToHash";
+import PondLoginReward from "@/features/student/pond/PondLoginReward";
 import { useTranslation } from "@/shared/i18n";
 
 const AiQuestionWorkspacePage = lazy(
@@ -97,6 +98,9 @@ const MyClassesPage = lazy(
 const TeachingWorkspacePage = lazy(
   () => import("@/features/mentor/pages/TeachingWorkspacePage"),
 );
+const ClassAttendanceHistoryPage = lazy(
+  () => import("@/features/mentor/pages/ClassAttendanceHistoryPage"),
+);
 const SessionDetailPage = lazy(
   () => import("@/features/mentor/pages/SessionDetailPage"),
 );
@@ -120,6 +124,7 @@ const ExercisePage = lazy(
 const StudentDashboardPage = lazy(
   () => import("@/features/student/pages/StudentDashboardPage"),
 );
+const PondPage = lazy(() => import("@/features/student/pond/PondPage"));
 const HopeSchoolDashboardPage = lazy(
   () => import("@/features/hope-school/pages/HopeSchoolDashboardPage"),
 );
@@ -640,6 +645,14 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/mentor/classes/:classId/attendance-history"
+        element={
+          <Guarded allow={roles.mentor} view="mentor-attendance-history">
+            <ClassAttendanceHistoryPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/mentor/exercise-library"
         element={
           <Guarded allow={roles.mentor} view="mentor-assignments">
@@ -732,6 +745,14 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.student} view="student-overview">
             <StudentDashboardPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/pond"
+        element={
+          <Guarded allow={roles.student} view="student-pond">
+            <PondPage />
           </Guarded>
         }
       />
@@ -997,6 +1018,7 @@ export default function App({
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider initialSession={initialSession} restore={restore}>
+        <PondLoginReward />
         <ScrollToHash />
         <Suspense fallback={<LoadingState label={t("states.loadingPage")} />}>
           <AppRoutes />

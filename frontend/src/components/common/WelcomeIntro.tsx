@@ -1,21 +1,25 @@
-import { useTranslation } from "@/shared/i18n";
-import {
-  ArrowRight,
-  BookOpenCheck,
-  CalendarDays,
-  ChartNoAxesCombined,
-  LogIn,
-  MessageCircle,
-  Mic2,
-  Sparkles,
-} from "lucide-react";
+import { useState } from "react";
+import { LogIn } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "@/shared/i18n";
 import BrandLogo from "@/components/common/BrandLogo";
 import LanguageSelector from "@/components/common/LanguageSelector";
-import { formatNumber } from "@/shared/i18n/formatting";
+import { DolphinMascot } from "@/components/common/DolphinMascot";
 import { buttonClassName } from "@/components/ui";
+import { PhinBubble } from "@/pages/shared/welcome/PhinBubble";
 
-// The login backdrop shares the actual Welcome hero, not a second marketing mock.
+const PHIN_LINES = ["greeting", "line1", "line2", "line3"] as const;
+
+/** Big press-down button used for Phin's calls to action. */
+export const chunkyPrimary =
+  "inline-flex h-14 w-full items-center justify-center gap-2 rounded-2xl border-0 bg-accent-500 px-6 text-base font-extrabold text-white shadow-[0_5px_0_theme(colors.accent.700)] transition-[transform,box-shadow,background-color] hover:bg-accent-600 active:translate-y-[5px] active:shadow-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent-600";
+export const chunkySecondary =
+  "inline-flex h-14 w-full items-center justify-center gap-2 rounded-2xl border-2 border-b-[5px] border-brand-200 bg-white px-6 text-base font-extrabold text-brand-800 transition-[transform,border-width] hover:bg-brand-50 active:translate-y-[3px] active:border-b-2 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-brand-600";
+
+/**
+ * The welcome hero, where Phin greets visitors first. The login page reuses it
+ * as a blurred, static backdrop (`decorative`).
+ */
 export default function WelcomeIntro({
   decorative = false,
 }: {
@@ -23,10 +27,18 @@ export default function WelcomeIntro({
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const [line, setLine] = useState(0);
+  const [hop, setHop] = useState(0);
   const Heading = decorative ? "h2" : "h1";
+
+  const talk = () => {
+    setLine((n) => (n + 1) % PHIN_LINES.length);
+    setHop((n) => n + 1);
+  };
+
   return (
     <>
-      <header className="mx-auto flex min-h-[86px] w-[min(1480px,calc(100%-40px))] items-center gap-7 border-b border-brand-900/10 max-sm:w-[calc(100%-32px)]">
+      <header className="mx-auto flex min-h-[80px] w-[min(1280px,calc(100%-40px))] items-center gap-6 max-sm:w-[calc(100%-32px)]">
         <button
           type="button"
           className="border-0 bg-transparent p-0"
@@ -41,131 +53,159 @@ export default function WelcomeIntro({
         {!decorative && <LanguageSelector />}
         <button
           type="button"
-          className={buttonClassName({ variant: "secondary" })}
+          className={buttonClassName({
+            variant: "secondary",
+            className: "whitespace-nowrap",
+          })}
           onClick={() => navigate("/login")}
         >
-          <LogIn size={17} />
+          <LogIn size={17} aria-hidden="true" />
           {t("auth:signIn")}
         </button>
       </header>
 
-      <section className="mx-auto grid min-h-[650px] w-[min(1480px,calc(100%-40px))] grid-cols-[0.92fr_1.08fr] items-center gap-[clamp(40px,7vw,110px)] py-[72px] max-lg:grid-cols-1 max-sm:w-[calc(100%-32px)] max-sm:py-12">
-        <div>
-          <span className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-brand-700">
-            {t("public:rhythm")}
-          </span>
-          <Heading className="my-6 text-[clamp(46px,6vw,84px)] font-black leading-[0.94] tracking-[-0.06em] text-brand-950">
-            {t("public:confidence")}
-            <br />
-            <em className="not-italic text-accent-600">
-              {t("public:conversation")}
-            </em>
-          </Heading>
-          <p className="max-w-[650px] text-[17px] leading-relaxed text-ink-muted">
-            {t("public:intro")}
-          </p>
-          <div className="mt-8 flex flex-wrap items-center gap-5">
+      <section className="mx-auto grid min-h-[calc(100vh-80px)] w-[min(1280px,calc(100%-40px))] grid-cols-[1.05fr_0.95fr] items-center gap-[clamp(32px,6vw,96px)] pb-16 pt-6 max-lg:grid-cols-1 max-lg:pb-12 max-sm:w-[calc(100%-32px)]">
+        <div className="relative mx-auto w-full max-w-[600px] max-lg:order-1">
+          <div className="relative aspect-[6/5] w-full">
+            <div
+              aria-hidden="true"
+              className="absolute inset-[8%_4%_4%_4%] rounded-[46%_54%_50%_50%/55%_48%_52%_45%] bg-[radial-gradient(circle_at_40%_35%,#e0f2fe_0%,#bae6fd_45%,#7dd3fc_100%)]"
+            />
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 600 500"
+              className="absolute inset-0 h-full w-full"
+            >
+              <path
+                className="welcome-wave"
+                d="M60 360C140 330 200 380 300 352C400 324 460 372 548 344"
+                stroke="#fff"
+                strokeOpacity=".75"
+                strokeWidth="6"
+                fill="none"
+                strokeLinecap="round"
+              />
+              <path
+                className="welcome-wave welcome-wave--slow"
+                d="M90 404C170 380 230 420 320 398C410 376 470 414 520 396"
+                stroke="#fff"
+                strokeOpacity=".45"
+                strokeWidth="4"
+                fill="none"
+                strokeLinecap="round"
+              />
+              <g fill="#fff" fillOpacity=".7">
+                <circle
+                  className="welcome-bubble-dot"
+                  cx="120"
+                  cy="250"
+                  r="8"
+                />
+                <circle
+                  className="welcome-bubble-dot"
+                  style={{ animationDelay: "-1.2s" }}
+                  cx="150"
+                  cy="300"
+                  r="5"
+                />
+                <circle
+                  className="welcome-bubble-dot"
+                  style={{ animationDelay: "-2.1s" }}
+                  cx="470"
+                  cy="280"
+                  r="7"
+                />
+              </g>
+            </svg>
+            <div
+              aria-hidden="true"
+              className="welcome-ripple absolute bottom-[14%] left-1/2 h-[12%] w-[46%] -translate-x-1/2 rounded-[50%] border-2 border-white/80"
+            />
             <button
               type="button"
-              className={buttonClassName({ size: "lg" })}
-              onClick={() => navigate("/login")}
+              onClick={decorative ? undefined : talk}
+              tabIndex={decorative ? -1 : 0}
+              aria-label={t("public:phin.tap")}
+              className="welcome-phin absolute bottom-[14%] left-1/2 w-[68%] -translate-x-1/2 border-0 bg-transparent p-0 focus-visible:rounded-3xl focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-4 focus-visible:outline-brand-600"
             >
-              {t("public:start")}
-              <ArrowRight size={18} />
+              <span key={hop} className={hop ? "welcome-hop block" : "block"}>
+                <DolphinMascot
+                  size={420}
+                  swim
+                  mood={line === 0 ? "excited" : "happy"}
+                  pop
+                  className="h-auto w-full"
+                />
+              </span>
             </button>
-            <span className="inline-flex items-center gap-2 text-xs font-semibold text-brand-900">
-              <Sparkles size={16} />
-              {t("public:community")}
-            </span>
+            <div className="welcome-bubble absolute right-[-2%] top-[2%] z-10 w-[min(300px,58%)] max-sm:right-0">
+              <PhinBubble
+                text={t(`public:phin.${PHIN_LINES[line]}`)}
+                typed={!decorative}
+                tail="bottom"
+              />
+            </div>
           </div>
+          {!decorative && (
+            <p className="mt-1 text-center text-xs font-semibold text-ink-subtle">
+              {t("public:phin.tapHint")}
+            </p>
+          )}
         </div>
 
-        <div
-          className="relative min-h-[470px]"
-          aria-label={t("public:preview")}
-        >
-          <div className="absolute right-[3%] top-[3%] h-48 w-48 rounded-full bg-brand-100 blur-2xl" />
-          <div className="absolute bottom-[2%] left-[2%] h-40 w-40 rounded-full bg-accent-100 blur-2xl" />
-          <div className="absolute inset-[5%_0_0_5%] overflow-hidden rounded-[10px] border border-brand-800/15 bg-white shadow-[0_35px_90px_rgba(7,59,102,0.2)]">
-            <div className="flex h-12 items-center gap-2 border-b border-line bg-brand-950 px-5 text-[9px] font-bold tracking-[0.12em] text-white/70">
-              <span className="mr-auto">{t("public:room")}</span>
-              <i className="h-2 w-2 rounded-full bg-accent-500" />
-              <i className="h-2 w-2 rounded-full bg-brand-500" />
-              <i className="h-2 w-2 rounded-full bg-emerald-400" />
-            </div>
-            <div className="grid grid-cols-[1fr_180px] gap-5 p-6 max-sm:grid-cols-1">
-              <div className="grid gap-2">
-                <small className="text-[9px] font-extrabold tracking-wider text-brand-700">
-                  {t("public:next")}
-                </small>
-                <strong className="text-2xl text-ink">
-                  {t("public:practice")}
-                </strong>
-                <span className="text-xs text-ink-subtle">
-                  {t("public:sampleTime")}
-                </span>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <b className="inline-flex items-center gap-1.5 rounded bg-brand-50 px-2 py-1.5 text-[10px] text-brand-900">
-                    <Mic2 size={13} />
-                    {t("public:speaking")}
-                  </b>
-                  <b className="inline-flex items-center gap-1.5 rounded bg-brand-50 px-2 py-1.5 text-[10px] text-brand-900">
-                    <MessageCircle size={13} />
-                    {t("public:mentorFeedback")}
-                  </b>
-                </div>
-              </div>
-              <div className="border-l border-line pl-5 max-sm:border-l-0 max-sm:border-t max-sm:pl-0 max-sm:pt-4">
-                <small className="text-[9px] font-bold tracking-wider text-ink-subtle">
-                  {t("public:momentum")}
-                </small>
-                <strong className="my-3 block text-4xl text-brand-900">
-                  64%
-                </strong>
-                <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-                  <i className="block h-full w-[64%] bg-brand-600" />
-                </div>
-                <span className="mt-2 block text-[10px] text-emerald-700">
-                  {t("public:sampleGrowth")}
-                </span>
-              </div>
-            </div>
-            <div className="grid grid-cols-3 border-t border-line max-sm:grid-cols-1">
-              {[
-                [
-                  BookOpenCheck,
-                  t("public:sampleSessions", { count: 12 }),
-                  t("public:completed"),
-                ],
-                [
-                  CalendarDays,
-                  t("public:sampleTasks", { count: 2 }),
-                  t("public:thisWeek"),
-                ],
-                [
-                  ChartNoAxesCombined,
-                  `${formatNumber(8.5)} / 10`,
-                  t("public:latestGrade"),
-                ],
-              ].map(([Icon, value, label]) => {
-                const MetricIcon = Icon as typeof BookOpenCheck;
-                return (
-                  <span
-                    className="grid min-h-24 place-content-center justify-items-center gap-1 border-r border-line last:border-r-0"
-                    key={String(value)}
-                  >
-                    <MetricIcon size={18} className="text-brand-700" />
-                    <b className="text-xs">{String(value)}</b>
-                    <small className="text-[10px] text-ink-subtle">
-                      {String(label)}
-                    </small>
-                  </span>
-                );
-              })}
-            </div>
+        <div className="max-lg:order-2 max-lg:text-center">
+          <Heading className="m-0 text-[clamp(40px,5.4vw,72px)] font-black leading-[0.98] tracking-[-0.045em] text-brand-950">
+            {t("public:heroTitle")}
+          </Heading>
+          <p className="mx-0 mb-0 mt-6 max-w-[540px] text-[17px] leading-relaxed text-ink-muted max-lg:mx-auto">
+            {t("public:heroIntro")}
+          </p>
+          <div className="mt-9 grid max-w-[380px] gap-3 max-lg:mx-auto">
+            <button
+              type="button"
+              className={chunkyPrimary}
+              tabIndex={decorative ? -1 : 0}
+              onClick={() =>
+                document
+                  .getElementById("phin-start")
+                  ?.scrollIntoView({ behavior: "smooth", block: "start" })
+              }
+            >
+              {t("public:startWithPhin")}
+            </button>
+            <button
+              type="button"
+              className={chunkySecondary}
+              tabIndex={decorative ? -1 : 0}
+              onClick={() => navigate("/login")}
+            >
+              {t("public:haveAccount")}
+            </button>
           </div>
+          <p className="mt-5 text-xs font-semibold text-ink-subtle">
+            {t("public:accountNote")}
+          </p>
         </div>
       </section>
+      <style>{WELCOME_CSS}</style>
     </>
   );
 }
+
+const WELCOME_CSS = `
+@media (prefers-reduced-motion:no-preference){
+  .welcome-phin{animation:welcome-arrive .9s cubic-bezier(.2,1.4,.4,1) both}
+  .welcome-bubble{animation:welcome-pop .45s .75s cubic-bezier(.2,1.5,.4,1) both}
+  .welcome-ripple{animation:welcome-ripple 3.2s ease-out infinite}
+  .welcome-hop{animation:welcome-hop .9s cubic-bezier(.3,1.3,.5,1)}
+  .welcome-wave{animation:welcome-wave 5s ease-in-out infinite alternate}
+  .welcome-wave--slow{animation-duration:7s}
+  .welcome-bubble-dot{animation:welcome-rise 4s ease-in infinite}
+}
+@keyframes welcome-arrive{0%{opacity:0;transform:translate(-50%,90px) rotate(-12deg) scale(.7)}60%{opacity:1}100%{transform:translate(-50%,0)}}
+@keyframes welcome-pop{0%{opacity:0;transform:translateY(10px) scale(.85)}100%{opacity:1;transform:none}}
+@keyframes welcome-ripple{0%{opacity:.8;transform:translateX(-50%) scale(.7)}100%{opacity:0;transform:translateX(-50%) scale(1.25)}}
+@keyframes welcome-wave{from{transform:translateX(-12px)}to{transform:translateX(12px)}}
+@keyframes welcome-rise{0%{transform:translateY(0);opacity:0}20%{opacity:.8}100%{transform:translateY(-90px);opacity:0}}
+@keyframes welcome-hop{0%,100%{transform:none}35%{transform:translateY(-70px) rotate(-16deg)}65%{transform:translateY(-30px) rotate(12deg)}85%{transform:translateY(6px) rotate(2deg)}}
+`;

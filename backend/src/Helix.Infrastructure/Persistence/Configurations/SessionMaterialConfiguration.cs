@@ -14,6 +14,7 @@ public class SessionMaterialConfiguration : IEntityTypeConfiguration<SessionMate
         builder.Property(item => item.SessionId).HasColumnName("session_id");
         builder.Property(item => item.MaterialId).HasColumnName("material_id");
         builder.Property(item => item.DisplayOrder).HasColumnName("display_order").HasDefaultValue((short)0);
+        builder.Property(item => item.IsPostSession).HasColumnName("is_post_session").HasDefaultValue(false).IsConcurrencyToken();
         builder.Property(item => item.AttachedBy).HasColumnName("attached_by");
         builder.Property(item => item.AttachedAt).HasColumnName("attached_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
         builder.HasIndex(item => new { item.SessionId, item.DisplayOrder }).HasDatabaseName("idx_session_materials_order");

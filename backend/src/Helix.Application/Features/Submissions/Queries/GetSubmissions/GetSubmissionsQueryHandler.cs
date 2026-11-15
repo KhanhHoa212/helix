@@ -48,6 +48,15 @@ public class GetSubmissionsQueryHandler : IRequestHandler<GetSubmissionsQuery, P
         {
             query = query.Where(item => item.StudentId == actor.Id);
         }
+        if (request.LatestOnly)
+            query = query.Where(item => !_context.Submissions.Any(newer => newer.AssignmentId == item.AssignmentId
+                && newer.StudentId == item.StudentId && newer.AttemptNumber > item.AttemptNumber));
+        if (request.Status.HasValue) query = query.Where(item => item.Status == request.Status.Value);
+        if (!string.IsNullOrWhiteSpace(request.Search))
+        {
+            var search = request.Search.Trim().ToLowerInvariant();
+            query = query.Where(item => item.Student.FullName.ToLower().Contains(search));
+        }
 
         var totalCount = await query.CountAsync(cancellationToken);
         var rows = await query

@@ -3,7 +3,6 @@ import {
   AlertCircle,
   History,
   Lightbulb,
-  Loader2,
   Mic,
   PhoneOff,
   RotateCcw,
@@ -18,6 +17,7 @@ import { cn } from "@/shared/utils/cn";
 import { getScenarioPersona } from "../data/scenarios";
 import type { RecorderStatus } from "../hooks/useVoiceRecorder";
 import type { AiConversationTurn, AiScenarioPreset } from "../types";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 interface AiVoiceCallViewProps {
   scenario: Partial<AiScenarioPreset> | null;
@@ -301,7 +301,7 @@ export function AiVoiceCallView({
               </span>
             )}
             {isRecording && <span className="h-2 w-2 rounded-full bg-white animate-ping" />}
-            {isAiResponding && <Loader2 size={13} className="animate-spin text-white" />}
+            {isAiResponding && <DolphinSpinner size={13} className="text-white" />}
             <span>{getStatusText()}</span>
 
             {/* Quick stop AI speaking button */}
@@ -465,7 +465,7 @@ export function AiVoiceCallView({
           {isRecording ? (
             <Square size={26} className="fill-white" />
           ) : isSending || isAiResponding ? (
-            <Loader2 size={28} className="animate-spin" />
+            <DolphinSpinner size={28} />
           ) : (
             <Mic size={30} />
           )}
@@ -486,7 +486,7 @@ export function AiVoiceCallView({
             title="End call and review detailed report"
           >
             {isCompleting ? (
-              <Loader2 size={18} className="animate-spin text-emerald-700" />
+              <DolphinSpinner size={18} className="text-emerald-700" />
             ) : (
               <PhoneOff size={18} />
             )}

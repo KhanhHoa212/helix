@@ -1,3 +1,4 @@
+import { useTranslation } from "@/shared/i18n";
 import { useState } from "react";
 import { CheckCircle2, XCircle, Lightbulb, AlertCircle } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
@@ -55,6 +56,7 @@ export default function AnswerQuestion({
   showAnswerKey,
   hideOptionResultNote = false,
 }: AnswerQuestionProps) {
+  const { t } = useTranslation();
   const [prevImageUrl, setPrevImageUrl] = useState(imageUrl);
   const [imageError, setImageError] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -85,7 +87,8 @@ export default function AnswerQuestion({
       disabled={disabled}
     >
       <legend className="sr-only">
-        Question {number} · {points} points
+        {t("common:exerciseUi.question")} {number} · {points}{" "}
+        {t("common:exerciseUi.points")}{" "}
       </legend>
       <div
         className={cn(
@@ -101,14 +104,16 @@ export default function AnswerQuestion({
               className="mb-3.5 min-w-0 rounded-xl border border-line bg-surface-muted xl:sticky xl:top-20 xl:mb-0"
             >
               <summary className="cursor-pointer p-3 font-semibold text-ink text-sm">
-                Text for this question{" "}
+                {t("common:exerciseUi.questionText")}{" "}
                 <span className="text-xs font-normal text-ink-muted">
-                  · Scroll to read all
+                  {t("common:exerciseUi.scrollToRead")}{" "}
                 </span>
               </summary>
               <div
                 role="region"
-                aria-label={`Reference text for question ${number}`}
+                aria-label={t("common:exerciseUi.questionReference", {
+                  number,
+                })}
                 tabIndex={0}
                 className="max-h-56 max-w-full overflow-y-auto whitespace-pre-wrap break-words border-t border-line p-3 text-sm leading-relaxed sm:max-h-72 xl:max-h-[calc(100vh-14rem)]"
               >
@@ -134,7 +139,7 @@ export default function AnswerQuestion({
                   setImageError(true);
                   onImageError?.();
                 }}
-                alt={`Source image/context for question ${number}`}
+                alt={t("common:exerciseUi.questionImage", { number })}
                 className={cn(
                   "max-h-[500px] max-w-full object-contain rounded-lg",
                   imageError && "hidden",
@@ -146,11 +151,10 @@ export default function AnswerQuestion({
                   className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800 space-y-1"
                 >
                   <p className="font-semibold">
-                    Unable to load question image.
+                    {t("common:exerciseUi.imageLoadFailed")}{" "}
                   </p>
                   <p className="text-xs text-red-700">
-                    This question requires an image to answer accurately. Please
-                    check your connection and retry.
+                    {t("common:exerciseUi.imageRetryHelp")}{" "}
                   </p>
                   {onRetryImage && (
                     <button
@@ -166,7 +170,9 @@ export default function AnswerQuestion({
                         }
                       }}
                     >
-                      {retrying ? "Retrying…" : "Retry loading image"}
+                      {retrying
+                        ? t("common:exerciseUi.retrying")
+                        : t("common:exerciseUi.retryImage")}
                     </button>
                   )}
                 </div>
@@ -177,7 +183,7 @@ export default function AnswerQuestion({
                 rel="noopener noreferrer"
                 className="inline-block text-xs text-brand-700 underline"
               >
-                Open full image
+                {t("common:exerciseUi.fullImage")}{" "}
               </a>
             </div>
           )}
@@ -199,7 +205,10 @@ export default function AnswerQuestion({
                   <ExerciseText text={part} />
                   {index < fragments.length - 1 && (
                     <input
-                      aria-label={`Question ${number}, blank ${index + 1}`}
+                      aria-label={t("common:exerciseUi.questionBlank", {
+                        number,
+                        blank: index + 1,
+                      })}
                       value={blankValues[index] ?? ""}
                       onChange={(event) =>
                         updateBlank(index, event.target.value)
@@ -212,7 +221,7 @@ export default function AnswerQuestion({
               ))}
               {fragments.length === 1 && (
                 <input
-                  aria-label={`Question ${number}, answer`}
+                  aria-label={t("common:exerciseUi.questionAnswer", { number })}
                   value={blankValues[0] ?? ""}
                   onChange={(event) => updateBlank(0, event.target.value)}
                   maxLength={2000}
@@ -347,19 +356,28 @@ export default function AnswerQuestion({
                               {isSelected && isCorrectOption && (
                                 <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">
                                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                                  <span>Correct answer</span>
+                                  <span>
+                                    {" "}
+                                    {t("common:exerciseUi.correct")}{" "}
+                                  </span>
                                 </span>
                               )}
                               {isSelected && !isCorrectOption && (
                                 <span className="inline-flex items-center gap-1 rounded-md bg-rose-100 px-2 py-0.5 text-xs font-bold text-rose-800">
                                   <XCircle className="h-3.5 w-3.5 text-rose-600" />
-                                  <span>Incorrect answer</span>
+                                  <span>
+                                    {" "}
+                                    {t("common:exerciseUi.incorrect")}{" "}
+                                  </span>
                                 </span>
                               )}
                               {!isSelected && isCorrectOption && (
                                 <span className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
                                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                                  <span>Correct answer</span>
+                                  <span>
+                                    {" "}
+                                    {t("common:exerciseUi.correct")}{" "}
+                                  </span>
                                 </span>
                               )}
                             </div>
@@ -384,13 +402,15 @@ export default function AnswerQuestion({
                     onChange={(e) => onChange(e.target.value)}
                     maxLength={20000}
                     className="w-full rounded-lg border border-line p-2.5 text-sm"
-                    placeholder="Enter your answer…"
+                    placeholder={t("common:exerciseUi.enterAnswer")}
                   />
                 )}
 
-                {practiceMode && isRevealed && (showResultNote || explanation) && (
-                  <div className="mt-3.5 space-y-2 pt-3 border-t border-line/60">
-                    {showResultNote && (
+                {practiceMode &&
+                  isRevealed &&
+                  (showResultNote || explanation) && (
+                    <div className="mt-3.5 space-y-2 pt-3 border-t border-line/60">
+                      {showResultNote && (
                         <div
                           className={cn(
                             "flex items-center gap-2 rounded-lg p-2.5 text-xs",
@@ -406,27 +426,29 @@ export default function AnswerQuestion({
                           )}
                           <span className="font-semibold">
                             {correct
-                              ? "Correct answer."
-                              : `Correct answer: ${(acceptedAnswers ?? []).join(", ")}`}
+                              ? t("common:exerciseUi.correctSentence")
+                              : t("common:exerciseUi.correctAnswer", {
+                                  answer: (acceptedAnswers ?? []).join(", "),
+                                })}
                           </span>
                         </div>
                       )}
 
-                    {explanation && (
-                      <div className="flex items-start gap-2 rounded-lg border border-amber-200/80 bg-amber-50/50 p-2.5 text-xs text-amber-950">
-                        <Lightbulb className="h-3.5 w-3.5 text-amber-600 shrink-0 mt-0.5" />
-                        <div className="space-y-0.5">
-                          <strong className="font-bold uppercase tracking-wider text-[10px] text-amber-900">
-                            Explanation:
-                          </strong>
-                          <p className="whitespace-pre-wrap leading-relaxed">
-                            {explanation}
-                          </p>
+                      {explanation && (
+                        <div className="flex items-start gap-2 rounded-lg border border-amber-200/80 bg-amber-50/50 p-2.5 text-xs text-amber-950">
+                          <Lightbulb className="h-3.5 w-3.5 text-amber-600 shrink-0 mt-0.5" />
+                          <div className="space-y-0.5">
+                            <strong className="font-bold uppercase tracking-wider text-[10px] text-amber-900">
+                              {t("common:exerciseUi.explanation")}{" "}
+                            </strong>
+                            <p className="whitespace-pre-wrap leading-relaxed">
+                              {explanation}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                    )}
-                  </div>
-                )}
+                      )}
+                    </div>
+                  )}
               </>
             );
           })()}

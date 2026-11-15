@@ -76,6 +76,7 @@ public class ReopenAssignmentTests
                 ], [1], "Reviewed.")) }
         };
         var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(c => c.Sessions).Returns(MockDbSetFactory.Create(new List<Session> { new() { Id = 7, Status = SessionStatus.Upcoming } }).Object);
         context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create(new List<User> { mentor }).Object);
         context.SetupGet(c => c.Assignments).Returns(MockDbSetFactory.Create(new List<Assignment> { assignment }).Object);
         context.SetupGet(c => c.Enrollments).Returns(MockDbSetFactory.Create(new List<Enrollment>()).Object);
@@ -112,6 +113,7 @@ public class ReopenAssignmentTests
         var enrollments = new List<Enrollment>();
         var notifications = new List<Notification>();
         var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(c => c.Sessions).Returns(MockDbSetFactory.Create(new List<Session> { new() { Id = 7, Status = SessionStatus.Upcoming } }).Object);
         context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(new List<User> { mentor }).Object);
         context.SetupGet(item => item.Assignments).Returns(MockDbSetFactory.Create(new List<Assignment> { assignment }).Object);
         context.SetupGet(item => item.Enrollments).Returns(MockDbSetFactory.Create(enrollments).Object);
@@ -164,6 +166,7 @@ public class ReopenAssignmentTests
         var enrollments = new List<Enrollment> { student1Enrollment, student2Enrollment, droppedEnrollment };
         var notifications = new List<Notification>();
         var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(c => c.Sessions).Returns(MockDbSetFactory.Create(new List<Session> { new() { Id = 7, Status = SessionStatus.Upcoming } }).Object);
         context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(new List<User> { mentor }).Object);
         context.SetupGet(item => item.Assignments).Returns(MockDbSetFactory.Create(new List<Assignment> { assignment }).Object);
         context.SetupGet(item => item.Enrollments).Returns(MockDbSetFactory.Create(enrollments).Object);

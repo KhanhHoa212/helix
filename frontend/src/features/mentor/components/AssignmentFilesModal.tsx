@@ -1,3 +1,8 @@
+import { formatMentorMessage, mentorText } from "@/features/mentor/i18n";
+
+import type { UiError } from "@/shared/i18n/message";
+import { useTranslation } from "@/shared/i18n";
+
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Modal, UploadZone } from "@/components/ui";
@@ -19,10 +24,11 @@ export default function AssignmentFilesModal({
   assignment: Assignment;
   onClose: () => void;
 }) {
+  useTranslation("mentor");
   const [file, setFile] = useState<File | null>(null);
   const [removing, setRemoving] = useState<AssignmentAttachment | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<UiError | string>("");
   const [uploadKey, setUploadKey] = useState(0);
   const lock = useRef(false);
   const editable = assignment.status === "Draft";
@@ -45,7 +51,7 @@ export default function AssignmentFilesModal({
       setUploadKey((key) => key + 1);
       await files.refetch();
     } catch (failure) {
-      setError(normalizeApiError(failure).message);
+      setError(normalizeApiError(failure));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -54,7 +60,7 @@ export default function AssignmentFilesModal({
   return (
     <Modal
       open
-      title="Assignment attachments"
+      title={mentorText("assignmentAttachments")}
       onClose={busy || removing ? undefined : onClose}
       footer={
         <Button
@@ -62,14 +68,14 @@ export default function AssignmentFilesModal({
           disabled={busy || Boolean(removing)}
           onClick={onClose}
         >
-          Close
+          {mentorText("close")}{" "}
         </Button>
       }
     >
       <p className="mb-4 break-words font-semibold">{assignment.title}</p>
       {error && (
         <p role="alert" className="mb-3 text-sm text-red-700">
-          {error}
+          {formatMentorMessage(error)}
         </p>
       )}
       {editable ? (
@@ -85,16 +91,16 @@ export default function AssignmentFilesModal({
             isLoading={busy}
             onClick={() => void mutate()}
           >
-            Upload attachment
+            {mentorText("uploadAttachment")}{" "}
           </Button>
         </div>
       ) : (
         <p className="mb-4 text-sm text-ink-muted">
-          Published attachments are read-only.
+          {mentorText("publishedAttachmentsAreReadOnly")}{" "}
         </p>
       )}
       {files.isPending ? (
-        <LoadingState label="Loading attachments…" />
+        <LoadingState label={mentorText("loadingAttachments")} />
       ) : files.isError ? (
         <ErrorState
           error={normalizeApiError(files.error)}
@@ -127,16 +133,16 @@ export default function AssignmentFilesModal({
                           );
                           if (!preview)
                             throw new Error(
-                              "Allow pop-ups to open the attachment.",
+                              mentorText("allowPopUpsToOpenTheAttachment"),
                             );
                           preview.location.replace(url);
                         } catch (failure) {
                           preview?.close();
-                          setError(normalizeApiError(failure).message);
+                          setError(normalizeApiError(failure));
                         }
                       }}
                     >
-                      View file
+                      {mentorText("viewFile")}{" "}
                     </Button>
                   )}
                   <Button
@@ -157,14 +163,14 @@ export default function AssignmentFilesModal({
                           item.fileName,
                         );
                       } catch (failure) {
-                        setError(normalizeApiError(failure).message);
+                        setError(normalizeApiError(failure));
                       } finally {
                         lock.current = false;
                         setBusy(false);
                       }
                     }}
                   >
-                    Download
+                    {mentorText("download")}{" "}
                   </Button>
                   {editable && (
                     <Button
@@ -173,22 +179,26 @@ export default function AssignmentFilesModal({
                       disabled={busy}
                       onClick={() => setRemoving(item)}
                     >
-                      Delete
+                      {mentorText("delete")}{" "}
                     </Button>
                   )}
                 </div>
               </li>
             ))
           ) : (
-            <li className="text-sm text-ink-muted">No attachments yet.</li>
+            <li className="text-sm text-ink-muted">
+              {mentorText("noAttachmentsYet")}
+            </li>
           )}
         </ul>
       )}
       <ConfirmDialog
         open={Boolean(removing)}
-        title="Delete attachment?"
-        description={`Permanently remove ${removing?.fileName ?? "this attachment"} from the assignment?`}
-        confirmLabel="Delete attachment"
+        title={mentorText("deleteAttachment")}
+        description={mentorText("removeNamedAttachment", {
+          name: removing?.fileName ?? mentorText("attachment"),
+        })}
+        confirmLabel={mentorText("deleteAttachment2")}
         busy={busy}
         onCancel={() => setRemoving(null)}
         onConfirm={() => void mutate(removing ?? undefined)}

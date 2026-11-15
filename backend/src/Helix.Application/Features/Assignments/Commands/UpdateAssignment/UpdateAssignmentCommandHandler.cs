@@ -98,13 +98,15 @@ public class UpdateAssignmentCommandHandler : IRequestHandler<UpdateAssignmentCo
             var session = await _context.Sessions
                 .AsNoTracking()
                 .Where(item => item.Id == request.SessionId.Value && item.ClassId == assignment.ClassId)
-                .Select(item => new { item.Id, item.Title })
+                .Select(item => new { item.Id, item.Title, item.Status })
                 .SingleOrDefaultAsync(cancellationToken);
 
             if (session is null)
             {
                 throw new NotFoundException(nameof(Session), request.SessionId.Value);
             }
+
+            if (session.Status == SessionStatus.Cancelled) throw new ConflictException("Assignments cannot be linked to a cancelled session.");
 
             assignment.SessionId = request.SessionId.Value;
             sessionTitle = session.Title;

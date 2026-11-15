@@ -119,7 +119,7 @@ export async function installFixtures(context) {
   await context.route("**/*microsoft_signalr*.js*", (route) =>
     route.fulfill({
       contentType: "text/javascript",
-      body: "export const LogLevel={Warning:3}; export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {on(){},onreconnected(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
+      body: "export const HubConnectionState={Disconnected:0,Connected:1}; export const LogLevel={Warning:3}; export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {on(){},onreconnected(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
     }),
   );
   await context.route("**/api/**", async (route) => {
@@ -498,29 +498,29 @@ async function run() {
       await page
         .getByRole("button", { name: "Next page", exact: true })
         .click();
-      await page.getByText("11–20", { exact: true }).waitFor();
+      await page.getByText(/Showing 11–20 of/).waitFor();
       await page
         .getByRole("searchbox", {
           name: query ? "Search assignments" : "Search classes",
           exact: true,
         })
         .fill(query ? "Reading practice 1" : "Foundation group 1");
-      await page.getByText("1–10", { exact: true }).waitFor();
+      await page.getByText(/Showing 1–10 of/).waitFor();
       const pageSize = page.getByRole("combobox", {
         name: "Items per page",
         exact: true,
       });
       assert.equal(await pageSize.inputValue(), "10");
       await pageSize.selectOption("20");
-      await page.getByText("1–11", { exact: true }).waitFor();
+      await page.getByText(/Showing 1–11 of/).waitFor();
       await pageSize.selectOption("10");
-      await page.getByText("1–10", { exact: true }).waitFor();
+      await page.getByText(/Showing 1–10 of/).waitFor();
       await page
         .getByRole("button", { name: "Next page", exact: true })
         .click();
-      await page.getByText("11–11", { exact: true }).waitFor();
+      await page.getByText(/Showing 11–11 of/).waitFor();
       await pageSize.selectOption("20");
-      await page.getByText("1–11", { exact: true }).waitFor();
+      await page.getByText(/Showing 1–11 of/).waitFor();
     }
     await context.close();
     console.log(

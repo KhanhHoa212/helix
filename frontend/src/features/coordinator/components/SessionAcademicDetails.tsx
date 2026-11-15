@@ -33,6 +33,7 @@ import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import type { Session } from "@/features/sessions/types";
 import type { Material, SessionMaterial } from "@/features/materials/types";
 import type { AcademicFeedback as FeedbackMessage } from "@/features/coordinator/utils/academicMessage";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 export function formatFileSize(bytes?: number | null): string {
   if (!bytes || bytes <= 0) return "—";
@@ -112,7 +113,7 @@ export function SessionMaterialsList({
   if (materialsResource.loading) {
     return (
       <div className="flex items-center justify-center py-6 text-xs text-ink-muted">
-        <Loader2 size={16} className="animate-spin mr-2" />
+        <DolphinSpinner size={16} className="mr-2" />
         {t("academic:classContent.loadingMaterials")}
       </div>
     );

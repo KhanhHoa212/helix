@@ -163,13 +163,15 @@ try {
         });
       }
       if (
-        url.pathname === "/api/attendance/sessions/901/students/3" &&
+        url.pathname === "/api/attendance/sessions/901/sheet" &&
         request.method() === "PUT"
       ) {
         attendance = {
           ...attendance,
-          ...request.postDataJSON(),
+          ...request.postDataJSON().marks[0],
           isRecorded: true,
+          recordedBy: 2,
+          recordedAt: "2026-10-13T10:01:00Z",
           id: 1,
           updatedAt: "2026-10-13T10:01:00Z",
         };
@@ -285,7 +287,7 @@ try {
     }
     await page.goto(url);
     const present = page.getByRole("button", {
-      name: "Mark Student 1 Present",
+      name: "Present",
       exact: true,
     });
     await present.waitFor();
@@ -301,8 +303,16 @@ try {
       false,
     );
     await present.click();
+    assert.equal(
+      attendance.isRecorded,
+      false,
+      "A choice must remain a draft until Save",
+    );
     await page
-      .getByText("Attendance saved for Student 1.", { exact: true })
+      .getByRole("button", { name: "Save attendance", exact: true })
+      .click();
+    await page
+      .getByText("Attendance completed today", { exact: true })
       .waitFor();
     assert.equal(attendance.status, "Present");
 

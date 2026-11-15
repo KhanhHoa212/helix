@@ -17,6 +17,7 @@ window.__vite_plugin_react_preamble_installed__ = true;
 </script><script type="module">
 import React from '/node_modules/.vite/deps/react.js';
 import ReactDOM from '/node_modules/.vite/deps/react-dom_client.js';
+import {BrowserRouter} from '/node_modules/.vite/deps/react-router-dom.js';
 import {QueryClient,QueryClientProvider} from '/node_modules/.vite/deps/@tanstack_react-query.js';
 import {AuthProvider} from '/src/features/auth/AuthContext.tsx';
 import Pagination from '/src/components/common/Pagination.tsx';
@@ -31,7 +32,7 @@ function Demo(){
 const [page,setPage]=React.useState(1),[size,setSize]=React.useState(20),[count,setCount]=React.useState(2580),[disabled,setDisabled]=React.useState(false),[mentor,setMentor]=React.useState(true);
 window.configureReview=(next)=>{if(next.page!==undefined)setPage(next.page);if(next.count!==undefined)setCount(next.count);if(next.disabled!==undefined)setDisabled(next.disabled);if(next.mentor!==undefined)setMentor(next.mentor)};
 return h('main',{style:{padding:16,maxWidth:1440,margin:'auto'}},h('h1',{className:'mb-6 text-balance text-xl font-semibold'},'Shared pagination and session materials'),h('section',{id:'pager'},h(Pagination,{page,pageSize:size,totalPages:Math.ceil(count/size),totalCount:count,disabled,onChange:setPage,onPageSizeChange:n=>{setSize(n);setPage(1)}})),h('section',{className:'mt-8'},h(SessionMaterialsTab,{sessionId:3,classId:1,isSessionMentor:mentor})));}
-ReactDOM.createRoot(document.getElementById('root')).render(h(QueryClientProvider,{client:query},h(AuthProvider,null,h(Demo))));
+ReactDOM.createRoot(document.getElementById('root')).render(h(QueryClientProvider,{client:query},h(BrowserRouter,null,h(AuthProvider,null,h(Demo)))));
 </script></body></html>`;
 
 export async function installFixtures(context) {
@@ -40,7 +41,7 @@ export async function installFixtures(context) {
   await context.route("**/*microsoft_signalr*.js*", (r) =>
     r.fulfill({
       contentType: "text/javascript",
-      body: "export const LogLevel={Warning:3};export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {on(){},off(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
+      body: "export const HubConnectionState={Disconnected:0};export const LogLevel={Warning:3};export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {state:0,on(){},onreconnected(){},off(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
     }),
   );
   await context.route("**/__controls-review", async (r) => {
@@ -367,6 +368,13 @@ async function main() {
       }
       setAssignmentCount(21);
       await page.reload();
+      await page
+        .getByRole("heading", { name: "Assignment 1", exact: true })
+        .waitFor();
+      await nav.getByRole("button", { name: "Next page", exact: true }).click();
+      await page
+        .getByRole("heading", { name: "Assignment 11", exact: true })
+        .waitFor();
       await nav.getByRole("button", { name: "Next page", exact: true }).click();
       await page
         .getByRole("heading", { name: "Assignment 21", exact: true })

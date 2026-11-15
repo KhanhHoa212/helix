@@ -73,6 +73,14 @@ public class RebuildSessionsCommandValidatorTests
         Assert.True(result.IsValid);
     }
 
+    [Fact]
+    public void Validate_WhenSessionPlanVersionIsMissing_IsInvalid()
+    {
+        var result = _validator.Validate(CreateCommand() with { ExpectedSessionsVersion = null });
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, error => error.PropertyName == "ExpectedSessionsVersion");
+    }
+
     private static RebuildSessionsCommand CreateCommand(
         long classId = 1,
         DateTimeOffset? expectedClassUpdatedAt = null,

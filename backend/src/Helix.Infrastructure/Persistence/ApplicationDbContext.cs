@@ -17,6 +17,24 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     {
     }
 
+    public void DiscardTrackedChanges() => ChangeTracker.Clear();
+
+    public Task<bool> IsExerciseAssetInUseAsync(string key, CancellationToken cancellationToken = default) =>
+        // Assignment JSON is jsonb, while template JSON is text. Search decoded
+        // JSON values so escaped Vietnamese filenames also retain their files.
+        Database.SqlQuery<bool>($"""
+            SELECT (
+                EXISTS (SELECT 1 FROM assignment_exercises
+                    WHERE source_key = {key}
+                       OR jsonb_path_exists(jsonb_build_array(pages_json, question_images_json, draft_json),
+                           '$.** ? (@ == $asset)', jsonb_build_object('asset', {key})))
+                OR EXISTS (SELECT 1 FROM exercise_templates
+                    WHERE source_key = {key}
+                       OR jsonb_path_exists(jsonb_build_array(pages_json::jsonb, question_images_json::jsonb, draft_json::jsonb),
+                           '$.** ? (@ == $asset)', jsonb_build_object('asset', {key})))
+            ) AS "Value"
+            """).SingleAsync(cancellationToken);
+
     // Module 1: Users & Auth
     public DbSet<User> Users => Set<User>();
     public DbSet<ImportBatch> ImportBatches => Set<ImportBatch>();
@@ -37,6 +55,15 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     // Module 3: Enrollment & Attendance
     public DbSet<Enrollment> Enrollments => Set<Enrollment>();
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
+    public DbSet<AttendanceExport> AttendanceExports => Set<AttendanceExport>();
+    public async Task ExecuteAttendanceExportAsync(long ownerId, Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+        var key = FormattableString.Invariant($"attendance-export:{ownerId}");
+        await Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken);
+        await operation(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
 
     // Module 4: Materials
     public DbSet<SkillArea> SkillAreas => Set<SkillArea>();
@@ -154,6 +181,24 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             await Entry(version).ReloadAsync(cancellationToken);
     }
 
+    public async Task ExecuteDolphinPondAsync(long studentId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await ExecuteLockedAsync(async token =>
+            {
+                var key = FormattableString.Invariant($"dolphin-pond:student:{studentId}");
+                await Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key},0))", token);
+                await operation(token);
+            }, cancellationToken);
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: "23505" or "40001" or "40P01" })
+        {
+            throw new ConflictException("The pond changed while saving. Refresh and try again.", "DOLPHIN_POND_CHANGED");
+        }
+    }
+
     public async Task ExecutePlacementSessionAsync(long studentId,Func<CancellationToken,Task> operation,CancellationToken cancellationToken=default)
     {
         try
@@ -191,6 +236,12 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<StudentAiMemory> StudentAiMemories => Set<StudentAiMemory>();
     public DbSet<AiPracticeSession> AiPracticeSessions => Set<AiPracticeSession>();
     public DbSet<AiPracticeTurn> AiPracticeTurns => Set<AiPracticeTurn>();
+
+    // Dolphin pond
+    public DbSet<StudentDolphin> StudentDolphins => Set<StudentDolphin>();
+    public DbSet<DolphinLoginDay> DolphinLoginDays => Set<DolphinLoginDay>();
+    public DbSet<DolphinCoinEntry> DolphinCoinEntries => Set<DolphinCoinEntry>();
+    public DbSet<DolphinInventoryItem> DolphinInventoryItems => Set<DolphinInventoryItem>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -275,6 +326,16 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             await operation(token);
         }, cancellationToken);
 
+    public Task ExecuteScheduledPublicationAsync(long assignmentId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default) => ExecuteAssignmentRevisionAsync(assignmentId, async token =>
+        {
+            // Keep the authorization and cancellation facts stable until publication commits.
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM classes WHERE class_id = (SELECT class_id FROM assignments WHERE assignment_id = {assignmentId}) FOR SHARE", token);
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM users WHERE user_id = (SELECT scheduled_publish_by FROM assignments WHERE assignment_id = {assignmentId}) FOR SHARE", token);
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sessions WHERE session_id = (SELECT session_id FROM assignments WHERE assignment_id = {assignmentId}) FOR SHARE", token);
+            await operation(token);
+        }, cancellationToken);
+
     public Task ExecuteAttendanceAsync(long actorId, long sessionId, long studentId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default) =>
         ExecuteLockedAsync(async token =>
@@ -295,6 +356,17 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM classes WHERE class_id IN ({sourceClassId}, {targetClassId}) ORDER BY class_id FOR UPDATE", token);
             await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sessions WHERE class_id IN ({sourceClassId}, {targetClassId}) ORDER BY session_id FOR SHARE", token);
             await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM enrollments WHERE class_id IN ({sourceClassId}, {targetClassId}) ORDER BY enrollment_id FOR UPDATE", token);
+            await operation(token);
+        }, cancellationToken);
+
+    public Task ExecuteAttendanceSheetAsync(long actorId, long sessionId,
+        Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default) =>
+        ExecuteLockedAsync(async token =>
+        {
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM users WHERE user_id = {actorId} FOR SHARE", token);
+            // Serialize whole-sheet edits against row saves, finalization and session changes.
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sessions WHERE session_id = {sessionId} FOR UPDATE", token);
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM enrollments WHERE class_id = (SELECT class_id FROM sessions WHERE session_id = {sessionId}) ORDER BY enrollment_id FOR SHARE", token);
             await operation(token);
         }, cancellationToken);
 
@@ -667,7 +739,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             await transaction.CommitAsync(cancellationToken);
         }
         catch (Exception exception) when (exception.GetBaseException() is PostgresException
-               { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure })
+        { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure })
         {
             throw new ConflictException("The academic data changed concurrently. Refresh and try again.", exception);
         }
@@ -740,6 +812,12 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     private async Task<int> SaveCoreAsync(CancellationToken cancellationToken)
     {
         var now = PersistenceTimestamp.ToDatabasePrecision(DateTimeOffset.UtcNow);
+        foreach (var entry in ChangeTracker.Entries<StudentDolphin>()
+                     .Where(entry => entry.State is EntityState.Added or EntityState.Modified))
+        {
+            entry.Entity.RankScore = Helix.Application.Features.DolphinPond.PondCatalog.RankScore(entry.Entity);
+        }
+
         foreach (var entry in ChangeTracker.Entries<BaseEntity>())
         {
             // Assignment/submission versions are returned by a database trigger.
@@ -852,4 +930,3 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         }
     }
 }
-

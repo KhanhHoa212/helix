@@ -1,3 +1,17 @@
+import {
+  AssignmentScheduleDialog,
+  ScheduleNotice,
+} from "@/features/assignments/components/AssignmentScheduleDialog";
+import { normalizeUiError } from "@/shared/i18n/message";
+import { formatDateTime } from "@/shared/utils/date";
+import {
+  MentorNotice,
+  mentorMessage,
+  mentorText,
+} from "@/features/mentor/i18n";
+
+import { useTranslation } from "@/shared/i18n";
+
 import { useState, useEffect, useCallback } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -43,6 +57,8 @@ interface ClassAssignmentsViewProps {
 export function ClassAssignmentsView({
   currentClass,
 }: ClassAssignmentsViewProps) {
+  useTranslation("mentor");
+  const [scheduling, setScheduling] = useState<Assignment | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -214,12 +230,21 @@ export function ClassAssignmentsView({
     setActionLoadingId(assignment.id);
     try {
       await assignmentsApi.open(assignment.id, assignment.updatedAt);
-      toast.success("Assignment published successfully.");
+      toast.success(
+        <MentorNotice
+          message={mentorMessage("assignmentPublishedSuccessfully")}
+        />,
+      );
       void refetch();
       void queryClient.invalidateQueries({ queryKey: ["class-assignments"] });
     } catch (err) {
       toast.error(
-        normalizeApiError(err, "Failed to publish assignment.").message,
+        <MentorNotice
+          message={normalizeUiError(
+            err,
+            mentorMessage("failedToPublishAssignment"),
+          )}
+        />,
       );
     } finally {
       setActionLoadingId(null);
@@ -234,13 +259,20 @@ export function ClassAssignmentsView({
         closingAssignment.id,
         closingAssignment.updatedAt,
       );
-      toast.success("Assignment closed.");
+      toast.success(
+        <MentorNotice message={mentorMessage("assignmentClosed")} />,
+      );
       setClosingAssignment(null);
       void refetch();
       void queryClient.invalidateQueries({ queryKey: ["class-assignments"] });
     } catch (err) {
       toast.error(
-        normalizeApiError(err, "Failed to close assignment.").message,
+        <MentorNotice
+          message={normalizeUiError(
+            err,
+            mentorMessage("failedToCloseAssignment"),
+          )}
+        />,
       );
     } finally {
       setActionLoadingId(null);
@@ -255,13 +287,20 @@ export function ClassAssignmentsView({
         deletingAssignment.id,
         deletingAssignment.updatedAt,
       );
-      toast.success("Assignment deleted.");
+      toast.success(
+        <MentorNotice message={mentorMessage("assignmentDeleted")} />,
+      );
       setDeletingAssignment(null);
       void refetch();
       void queryClient.invalidateQueries({ queryKey: ["class-assignments"] });
     } catch (err) {
       toast.error(
-        normalizeApiError(err, "Failed to delete assignment.").message,
+        <MentorNotice
+          message={normalizeUiError(
+            err,
+            mentorMessage("failedToDeleteAssignment"),
+          )}
+        />,
       );
     } finally {
       setActionLoadingId(null);
@@ -281,16 +320,17 @@ export function ClassAssignmentsView({
             <span className="text-xs font-bold text-ink-muted">
               {assignmentsPage?.totalCount ?? assignments.length}{" "}
               {(assignmentsPage?.totalCount ?? assignments.length) === 1
-                ? "assignment"
-                : "assignments"}
+                ? mentorText("assignment")
+                : mentorText("assignments")}
             </span>
           </div>
           <h2 className="mt-2 text-xl font-semibold text-ink">
-            Class Assignments
+            {mentorText("classAssignments")}{" "}
           </h2>
           <p className="mt-1 text-sm leading-5 text-ink-muted text-pretty">
-            Manage assignments, track student submissions, and grade answers for
-            this class.
+            {mentorText(
+              "manageAssignmentsTrackStudentSubmissionsAndGradeAnswersForThisClass",
+            )}{" "}
           </p>
         </div>
 
@@ -301,7 +341,7 @@ export function ClassAssignmentsView({
             icon={BookOpen}
             onClick={() => setLibraryModalOpen(true)}
           >
-            Reuse assignment
+            {mentorText("reuseAssignment")}{" "}
           </Button>
           <Button
             size="sm"
@@ -309,7 +349,7 @@ export function ClassAssignmentsView({
             icon={Plus}
             onClick={() => setCreateModalOpen(true)}
           >
-            Create assignment
+            {mentorText("createAssignment")}{" "}
           </Button>
         </div>
       </div>
@@ -319,10 +359,10 @@ export function ClassAssignmentsView({
         {/* Status Filter Tabs */}
         <div className="flex items-center gap-1 p-1 rounded-xl border border-line bg-surface-2/60 overflow-x-auto">
           {[
-            { id: "", label: "All" },
-            { id: "Draft", label: "Drafts" },
-            { id: "Published", label: "Published" },
-            { id: "Closed", label: "Closed" },
+            { id: "", label: mentorText("all") },
+            { id: "Draft", label: mentorText("drafts") },
+            { id: "Published", label: mentorText("published") },
+            { id: "Closed", label: mentorText("closed") },
           ].map((tab) => {
             const isSelected = statusFilter === tab.id;
             return (
@@ -352,13 +392,13 @@ export function ClassAssignmentsView({
               onChange={(e) =>
                 updateFilters({ search: e.target.value, page: 1 })
               }
-              placeholder="Search assignments…"
+              placeholder={mentorText("searchAssignments")}
               className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-line bg-surface text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 transition-all"
             />
           </div>
 
           <select
-            aria-label="Filter by session"
+            aria-label={mentorText("filterBySession")}
             value={selectedSessionFilter}
             onChange={(e) => {
               updateFilters({
@@ -368,20 +408,22 @@ export function ClassAssignmentsView({
             }}
             className="text-xs rounded-xl border border-line bg-surface py-1.5 px-3 text-ink-muted focus:outline-none focus:ring-1 focus:ring-brand-600 truncate max-w-[160px]"
           >
-            <option value="">All Sessions</option>
+            <option value="">{mentorText("allSessions")}</option>
             {selectedSession.data?.classId === currentClass.id &&
               !sessionsData?.items.some(
                 (s) => s.id === selectedSession.data?.id,
               ) && (
                 <option value={selectedSession.data.id}>
-                  Session #{selectedSession.data.id}:{" "}
+                  {mentorText("session")}
+                  {selectedSession.data.id}:{" "}
                   {selectedSession.data.title ||
                     selectedSession.data.sessionDate}
                 </option>
               )}
             {sessionsData?.items.map((s, idx) => (
               <option key={s.id} value={s.id}>
-                Session #{(sessionOptionsPage - 1) * 20 + idx + 1}:{" "}
+                {mentorText("session")}
+                {(sessionOptionsPage - 1) * 20 + idx + 1}:{" "}
                 {s.title || s.sessionDate}
               </option>
             ))}
@@ -391,11 +433,11 @@ export function ClassAssignmentsView({
               <Button
                 size="sm"
                 variant="outline"
-                aria-label="Previous session options"
+                aria-label={mentorText("previousSessionOptions")}
                 disabled={sessionOptionsPage <= 1 || sessionOptions.isFetching}
                 onClick={() => setSessionOptionsPage((p) => p - 1)}
               >
-                Previous
+                {mentorText("previous")}{" "}
               </Button>
               <span>
                 {sessionOptionsPage}/{sessionsData?.totalPages}
@@ -403,14 +445,14 @@ export function ClassAssignmentsView({
               <Button
                 size="sm"
                 variant="outline"
-                aria-label="Next session options"
+                aria-label={mentorText("nextSessionOptions")}
                 disabled={
                   sessionOptionsPage >= (sessionsData?.totalPages ?? 1) ||
                   sessionOptions.isFetching
                 }
                 onClick={() => setSessionOptionsPage((p) => p + 1)}
               >
-                Next
+                {mentorText("next")}{" "}
               </Button>
             </div>
           )}
@@ -444,12 +486,16 @@ export function ClassAssignmentsView({
           <div className="p-12 text-center border border-dashed border-line rounded-2xl bg-surface-2/30 my-4">
             <BookOpen className="h-10 w-10 text-ink-muted mx-auto mb-3" />
             <h3 className="text-base font-bold text-ink">
-              No assignments found
+              {mentorText("noAssignmentsFound")}{" "}
             </h3>
             <p className="text-xs text-ink-muted mt-1 max-w-sm mx-auto">
               {search || statusFilter || selectedSessionFilter
-                ? "Try adjusting your search query or selecting a different filter."
-                : "Create an assignment or reuse an existing exercise to get started."}
+                ? mentorText(
+                    "tryAdjustingYourSearchQueryOrSelectingADifferentFilter",
+                  )
+                : mentorText(
+                    "createAnAssignmentOrReuseAnExistingExerciseToGetStarted",
+                  )}
             </p>
           </div>
         ) : (
@@ -470,14 +516,17 @@ export function ClassAssignmentsView({
                   <div className="space-y-1.5 flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-brand-50 text-brand-800 border border-brand-100">
-                        {assignment.skillAreaName || "General"}
+                        {assignment.skillAreaName || mentorText("general")}
                       </span>
                       <StatusBadge status={assignment.status} />
+                      <ScheduleNotice assignment={assignment} />
                       {assignment.sessionId && (
                         <span className="flex items-center gap-1 text-[11px] font-semibold text-ink-muted bg-surface-2 px-2 py-0.5 rounded border border-line">
                           <Calendar className="h-3 w-3 text-ink-muted" />
                           {assignment.sessionTitle ||
-                            `Session #${assignment.sessionId}`}
+                            mentorText("sessionNumber", {
+                              number: assignment.sessionId,
+                            })}
                         </span>
                       )}
                     </div>
@@ -496,23 +545,20 @@ export function ClassAssignmentsView({
                             isPastDue ? "text-red-700 font-semibold" : ""
                           }
                         >
-                          Deadline:{" "}
-                          {new Date(assignment.deadline).toLocaleDateString()} ·{" "}
-                          {new Date(assignment.deadline).toLocaleTimeString(
-                            [],
-                            { hour: "2-digit", minute: "2-digit" },
-                          )}
+                          {mentorText("deadline2")}{" "}
+                          {formatDateTime(assignment.deadline)}
                         </span>
                       </span>
 
                       <span className="flex items-center gap-1 font-medium">
                         <FileCheck className="h-3.5 w-3.5 text-ink-muted" />
-                        Max score: {assignment.maxScore} pts
+                        {mentorText("maxScore2")} {assignment.maxScore}{" "}
+                        {mentorText("pts")}{" "}
                       </span>
 
                       {submissionCount > 0 && (
                         <span className="text-[11px] font-semibold text-brand-700 bg-brand-50 px-2 py-0.5 rounded border border-brand-100">
-                          {submissionCount} Submissions
+                          {submissionCount} {mentorText("submissions")}{" "}
                         </span>
                       )}
                     </div>
@@ -541,8 +587,8 @@ export function ClassAssignmentsView({
                         }
                       >
                         {assignment.hasInteractiveExercise
-                          ? "Edit questions"
-                          : "Edit details & deadline"}
+                          ? mentorText("editQuestions")
+                          : mentorText("editDetailsDeadline")}
                       </Button>
                     ) : needsGrading ? (
                       <Button
@@ -555,7 +601,8 @@ export function ClassAssignmentsView({
                           )
                         }
                       >
-                        Grade Submissions ({pendingCount} new)
+                        {mentorText("gradeSubmissions")}
+                        {pendingCount} {mentorText("new")}{" "}
                       </Button>
                     ) : (
                       <Button
@@ -568,7 +615,7 @@ export function ClassAssignmentsView({
                           )
                         }
                       >
-                        View Submissions{" "}
+                        {mentorText("viewSubmissions")}{" "}
                         {submissionCount > 0 ? `(${submissionCount})` : ""}
                       </Button>
                     )}
@@ -577,8 +624,10 @@ export function ClassAssignmentsView({
                     {assignment.hasInteractiveExercise && (
                       <button
                         type="button"
-                        title="Preview as Student"
-                        aria-label={`Preview ${assignment.title} as Student`}
+                        title={mentorText("previewAsStudent")}
+                        aria-label={mentorText("previewAssignmentAsStudent", {
+                          title: assignment.title,
+                        })}
                         onClick={() => setPreviewAssignment(assignment)}
                         className="p-2 rounded-lg border border-line bg-surface hover:bg-surface-2 text-ink-muted hover:text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 cursor-pointer"
                       >
@@ -590,8 +639,10 @@ export function ClassAssignmentsView({
                     {assignment.hasInteractiveExercise && (
                       <button
                         type="button"
-                        title="Practice together in class"
-                        aria-label={`Practice ${assignment.title} in class`}
+                        title={mentorText("practiceTogetherInClass")}
+                        aria-label={mentorText("practiceAssignmentInClass", {
+                          title: assignment.title,
+                        })}
                         onClick={() =>
                           navigate(
                             `/mentor/assignments/${assignment.id}/exercise?mode=practice`,
@@ -609,13 +660,18 @@ export function ClassAssignmentsView({
                     )}
 
                     <ActionMenu
-                      label="More options"
+                      label={mentorText("moreOptions")}
                       size="sm"
                       items={[
                         ...(assignment.status === "Draft"
                           ? [
                               {
-                                label: "Publish Now",
+                                label: mentorText("schedulePublication"),
+                                icon: Calendar,
+                                onSelect: () => setScheduling(assignment),
+                              },
+                              {
+                                label: mentorText("publishNow"),
                                 icon: BookOpen,
                                 onSelect: () => void handlePublish(assignment),
                               },
@@ -628,7 +684,7 @@ export function ClassAssignmentsView({
                         )
                           ? [
                               {
-                                label: "Edit details & deadline",
+                                label: mentorText("editDetailsDeadline"),
                                 icon: Clock,
                                 onSelect: () =>
                                   setDeadlineModalAssignment(assignment),
@@ -638,7 +694,7 @@ export function ClassAssignmentsView({
                         ...(["Published", "PastDue"].includes(assignment.status)
                           ? [
                               {
-                                label: "Close Assignment",
+                                label: mentorText("closeAssignment2"),
                                 icon: Lock,
                                 onSelect: () =>
                                   setClosingAssignment(assignment),
@@ -667,7 +723,7 @@ export function ClassAssignmentsView({
                         ...(assignment.status === "Closed"
                           ? [
                               {
-                                label: "Reopen",
+                                label: mentorText("reopen"),
                                 icon: RotateCcw,
                                 onSelect: () =>
                                   setReopeningAssignment(assignment),
@@ -677,7 +733,7 @@ export function ClassAssignmentsView({
                         ...(assignment.hasInteractiveExercise
                           ? [
                               {
-                                label: "Reuse assignment",
+                                label: mentorText("reuseAssignment"),
                                 icon: Copy,
                                 onSelect: () => {
                                   setReuseSource(assignment);
@@ -687,7 +743,7 @@ export function ClassAssignmentsView({
                             ]
                           : []),
                         {
-                          label: "Delete",
+                          label: mentorText("delete"),
                           icon: Trash2,
                           tone: "danger" as const,
                           divider: true,
@@ -778,9 +834,11 @@ export function ClassAssignmentsView({
       {/* Close Confirm */}
       <ConfirmDialog
         open={!!closingAssignment}
-        title="Close Assignment"
-        description={`Are you sure you want to close "${closingAssignment?.title}"? Students will no longer be able to submit their answers.`}
-        confirmLabel="Close Assignment"
+        title={mentorText("closeAssignment2")}
+        description={mentorText("confirmCloseNamedAssignment", {
+          title: closingAssignment?.title ?? "",
+        })}
+        confirmLabel={mentorText("closeAssignment2")}
         tone="danger"
         busy={actionLoadingId === closingAssignment?.id}
         onConfirm={handleClose}
@@ -803,14 +861,26 @@ export function ClassAssignmentsView({
       {/* Delete Confirm */}
       <ConfirmDialog
         open={!!deletingAssignment}
-        title="Delete Assignment"
-        description={`Are you sure you want to permanently delete "${deletingAssignment?.title}"? All questions, files, and submissions will be deleted.`}
-        confirmLabel="Delete"
+        title={mentorText("deleteAssignment2")}
+        description={mentorText("confirmDeleteNamedAssignment", {
+          title: deletingAssignment?.title ?? "",
+        })}
+        confirmLabel={mentorText("delete")}
         tone="danger"
         busy={actionLoadingId === deletingAssignment?.id}
         onConfirm={handleDelete}
         onCancel={() => setDeletingAssignment(null)}
       />
+      {scheduling && (
+        <AssignmentScheduleDialog
+          key={scheduling.id}
+          assignment={scheduling}
+          onClose={() => setScheduling(null)}
+          onChanged={() => {
+            void refetch();
+          }}
+        />
+      )}
     </div>
   );
 }

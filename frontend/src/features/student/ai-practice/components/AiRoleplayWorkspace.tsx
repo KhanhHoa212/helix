@@ -453,6 +453,14 @@ export function AiRoleplayWorkspace({
     onCompleteSession?.();
   };
 
+  // Sentences the learner can be offered: the AI's own suggestions, or the scenario's starters.
+  const fromAi =
+    lastTurn?.role === "assistant" && !!lastTurn.suggestedReplies?.length;
+  const suggestions = fromAi
+    ? lastTurn!.suggestedReplies!
+    : (selectedScenario?.suggestedStarters ?? []);
+  const canHint = callStatus === "yourTurn" && suggestions.length > 0;
+
   let helper: CallHelper | null = null;
   if (hasCallEnded) {
     helper = null;
@@ -498,11 +506,6 @@ export function AiRoleplayWorkspace({
           ? waitingSeconds
           : 0
         : tapIdleSeconds;
-    const fromAi =
-      lastTurn?.role === "assistant" && !!lastTurn.suggestedReplies?.length;
-    const suggestions = fromAi
-      ? lastTurn!.suggestedReplies!
-      : (selectedScenario?.suggestedStarters ?? []);
     const hintVi =
       isGuided && fromAi ? lastTurn!.suggestedRepliesVi?.[0] : null;
     const hintAfter = isGuided ? GUIDED_HINT_AFTER_SECONDS : HINT_AFTER_SECONDS;
@@ -519,12 +522,15 @@ export function AiRoleplayWorkspace({
 
   // ---- Existing session handlers ---------------------------------------------------
   // Handle topic change from lobby
-  const handleStartFromLobby = async (scenario: AiScenarioPreset) => {
+  const handleStartFromLobby = async (
+    scenario: AiScenarioPreset,
+    options?: { forceNew?: boolean },
+  ) => {
     stopAiVoice();
     cancelRecording();
     setIsPaused(false);
     lastSpokenTurnIdRef.current = null;
-    await onStartSession(scenario);
+    await onStartSession(scenario, options);
     setIsChangingTopic(false);
   };
 
@@ -666,10 +672,13 @@ export function AiRoleplayWorkspace({
     );
   }
 
+  // The live call is a focused stage: it covers the app navigation so nothing competes with the
+  // conversation, and "Leave call" in the header is the way out.
   return (
-    <div className="relative flex h-full flex-col overflow-hidden bg-canvas">
+    <div className="fixed inset-0 z-[70] flex flex-col overflow-hidden bg-white text-ink">
       <AiSpeakingHeader
         currentScenarioTitle={selectedScenario?.title || session.scenarioTitle}
+        cefrLevel={cefrLevel}
         hasActiveSession={true}
         onBackToHub={onBackToHub}
         onExitToSpeakingHub={handleTriggerExit}
@@ -785,6 +794,9 @@ export function AiRoleplayWorkspace({
           onAvatarTap={handleAvatarTap}
           onEndCall={onCompleteSession ? handleEndCall : undefined}
           onSpeak={handleSpeakHint}
+          onHint={canHint ? () => setHintText(suggestions[0]) : undefined}
+          onToggleSubtitles={handleToggleSubtitles}
+          onOpenTranscript={() => setIsTranscriptOpen(true)}
           callState={callState}
           onExtend={onExtendCall ? handleExtendCall : undefined}
           isExtending={isExtendingCall}

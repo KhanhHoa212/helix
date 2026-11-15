@@ -15,6 +15,7 @@ import {
 import { Badge, Button } from "@/components/ui";
 import { cn } from "@/shared/utils/cn";
 import { getScenarioPersona } from "../data/scenarios";
+import { formatMistakeTag } from "../utils/formatMistake";
 import type {
   AiConversationTurn,
   AiPracticeSession,
@@ -217,7 +218,7 @@ export function AiSessionReportView({
       {/* Main Container */}
       <main className="mx-auto w-full max-w-4xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
         {/* Hero Character & Scenario Completion Card */}
-        <div className="relative overflow-hidden rounded-2xl border border-brand-200/80 bg-linear-to-r from-brand-900 via-brand-800 to-slate-900 p-6 text-white shadow-md">
+        <div className="relative overflow-hidden rounded-2xl bg-brand-950 p-6 text-white">
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 text-center sm:text-left">
             <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl border-2 border-white/30 shadow-lg">
               <img
@@ -232,23 +233,23 @@ export function AiSessionReportView({
 
             <div className="space-y-1.5 flex-1">
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">
-                  Conversation Completed
+                <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[13px] font-semibold text-white">
+                  Call completed
                 </span>
-                <span className="rounded-full bg-brand-500/30 px-2.5 py-0.5 text-[10px] font-bold text-white border border-white/20">
+                <span className="rounded-full border border-white/25 px-2.5 py-0.5 text-[13px] font-semibold text-white">
                   {scenario?.cefrLevel || session?.cefrLevel || "A2"}
                 </span>
-                <span className="text-[11px] text-white/80">
+                <span className="text-[13px] text-brand-200">
                   {userTurnsCount} turns spoken
                 </span>
               </div>
 
-              <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white">
+              <h1 className="text-2xl font-bold tracking-tight text-white">
                 {scenario?.title || session?.scenarioTitle || "Conversation Review"}
               </h1>
 
-              <p className="text-xs text-white/80 font-medium">
-                Call with <strong className="text-white">{persona.name}</strong> ({persona.role})
+              <p className="text-sm text-brand-200">
+                Call with <strong className="font-semibold text-white">{persona.name}</strong> · {persona.role}
               </p>
             </div>
           </div>
@@ -468,10 +469,10 @@ export function AiSessionReportView({
                   className="rounded-2xl border border-line bg-white p-4 shadow-2xs hover:border-brand-200 transition space-y-3"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800 border border-amber-200">
-                      {mistake.grammarRuleTag || mistake.mistakeType || "Grammar"}
+                    <span className="rounded-lg bg-accent-100 px-2.5 py-0.5 text-[13px] font-semibold text-accent-800">
+                      {formatMistakeTag(mistake.grammarRuleTag, mistake.mistakeType)}
                     </span>
-                    <span className="text-[11px] font-semibold text-ink-muted">
+                    <span className="text-[13px] text-ink-muted">
                       {mistake.mistakeType || "Grammar"}
                     </span>
                   </div>
@@ -522,15 +523,15 @@ export function AiSessionReportView({
 
         {/* Fix it: precise, word-by-word pronunciation happens here (scored against the right sentence) */}
         {canFixIt && (
-          <section className="flex flex-col items-center gap-3 rounded-2xl border border-brand-200 bg-brand-50/60 p-5 text-center sm:flex-row sm:text-left">
+          <section className="flex flex-col items-center gap-3 rounded-2xl border border-brand-200 bg-brand-50 p-5 text-center sm:flex-row sm:text-left">
             <div className="flex-1">
-              <h3 className="text-sm font-black text-ink">Fix it in 2 minutes</h3>
-              <p className="mt-0.5 text-xs text-ink-muted">
+              <h3 className="text-base font-semibold text-ink">Fix it in 2 minutes</h3>
+              <p className="mt-0.5 text-sm text-ink-muted">
                 Say {fixItCount === 1 ? "one sentence" : `${fixItCount} sentences`} the better way and see each sound you
                 got right.
               </p>
             </div>
-            <Button variant="primary" icon={Mic} onClick={onStartFixIt} className="font-bold shadow-xs cursor-pointer">
+            <Button variant="primary" icon={Mic} onClick={onStartFixIt} className="cursor-pointer">
               Start Fix it
             </Button>
           </section>

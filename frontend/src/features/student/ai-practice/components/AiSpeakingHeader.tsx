@@ -41,18 +41,22 @@ export function AiSpeakingHeader({
 }: AiSpeakingHeaderProps) {
   if (hasActiveSession && callMenu) {
     return (
-      <header className="relative z-20 flex h-14 shrink-0 items-center justify-between gap-2 bg-transparent px-2 sm:px-4">
+      <header className="relative z-20 flex h-16 shrink-0 items-center justify-between gap-2 px-3 sm:px-5 [@media(max-height:500px)]:h-14">
         <button
           type="button"
           onClick={onExitToSpeakingHub ?? onBackToHub}
           aria-label="Leave call"
           title="Leave call"
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink-muted transition hover:bg-surface-muted hover:text-ink cursor-pointer"
+          className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl border border-line bg-white text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ArrowLeft size={20} />
         </button>
-        <span className="truncate text-sm font-bold text-ink" title={currentScenarioTitle}>
+        <span
+          className="truncate text-[15px] font-semibold text-brand-800"
+          title={currentScenarioTitle}
+        >
           {currentScenarioTitle}
+          {cefrLevel ? ` · ${cefrLevel}` : ""}
         </span>
         <div className="shrink-0">{callMenu}</div>
       </header>
@@ -145,7 +149,7 @@ export function AiSpeakingHeader({
           aria-expanded={isContextOpen}
           aria-label="View AI Context"
           title="View AI Context"
-          className="grid h-8 w-8 place-items-center rounded-lg border border-line bg-white text-ink-muted transition hover:border-brand-600 hover:bg-surface-muted hover:text-brand-900 cursor-pointer"
+          className="grid size-10 place-items-center rounded-lg border border-line bg-white text-ink-muted transition hover:border-brand-600 hover:bg-surface-muted hover:text-brand-900 cursor-pointer"
         >
           <Info size={16} />
         </button>

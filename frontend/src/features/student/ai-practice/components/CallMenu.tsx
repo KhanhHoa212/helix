@@ -80,7 +80,7 @@ export function CallMenu({
         aria-expanded={open}
         aria-label="Call options"
         title="Call options"
-        className="grid h-9 w-9 place-items-center rounded-full text-ink-muted transition hover:bg-surface-muted hover:text-ink cursor-pointer"
+        className="grid size-11 cursor-pointer place-items-center rounded-xl border border-line bg-white text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <MoreHorizontal size={20} />
       </button>

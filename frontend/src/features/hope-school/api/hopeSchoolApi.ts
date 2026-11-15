@@ -7,6 +7,7 @@ import type {
   HopeSchoolProgram,
   HopeSchoolProgramsParams,
   HopeSchoolProgramLookup,
+  HopeSchoolFilterProgram,
 } from "../types";
 
 export const hopeSchoolApi = {
@@ -39,6 +40,14 @@ export const hopeSchoolApi = {
     return res.data;
   },
 
+  getFilterOptions: async (signal?: AbortSignal) => {
+    const res = await axiosInstance.get<HopeSchoolFilterProgram[]>(
+      "/hope-school/programs/filter-options",
+      { signal },
+    );
+    return res.data;
+  },
+
   getProgramsLookup: async (signal?: AbortSignal) => {
     const res = await axiosInstance.get<HopeSchoolProgramLookup[]>(
       "/hope-school/programs/lookup",
@@ -47,4 +56,3 @@ export const hopeSchoolApi = {
     return res.data;
   },
 };
-

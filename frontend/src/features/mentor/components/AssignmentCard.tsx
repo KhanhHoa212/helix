@@ -1,3 +1,8 @@
+import { ScheduleNotice } from "@/features/assignments/components/AssignmentScheduleDialog";
+import { useTranslation } from "@/shared/i18n";
+
+import { mentorText } from "@/features/mentor/i18n";
+
 import {
   Clock,
   Pencil,
@@ -15,6 +20,7 @@ import {
 import { Button, StatusBadge } from "@/components/ui";
 import ActionMenu from "@/components/common/ActionMenu";
 import type { Assignment } from "@/features/assignments/types";
+import { formatDateTime } from "@/shared/utils/date";
 
 export interface AssignmentCardProps {
   assignment: Assignment;
@@ -23,6 +29,7 @@ export interface AssignmentCardProps {
   onFiles?: (item: Assignment) => void;
   onReuse?: (item: Assignment) => void;
   onPublish: (item: Assignment) => void;
+  onSchedule?: (item: Assignment) => void;
   onClose: (item: Assignment) => void;
   onReopen: (item: Assignment) => void;
   onDelete: (item: Assignment) => void;
@@ -37,22 +44,24 @@ export function AssignmentCard({
   onFiles,
   onReuse,
   onPublish,
+  onSchedule,
   onClose,
   onReopen,
   onDelete,
   onNavigateQuestions,
   onPractice,
 }: AssignmentCardProps) {
+  useTranslation("mentor");
   const isPastDue = assignment.isPastDue || assignment.status === "PastDue";
   return (
     <article className="flex min-w-0 flex-col rounded-2xl border border-line bg-white p-5 transition-colors hover:border-brand-300">
       <div className="mb-4 flex items-start justify-between gap-3">
         <div className="flex min-w-0 flex-wrap gap-2 text-xs text-ink-muted">
           <span className="rounded-lg bg-brand-50 px-2.5 py-1 font-semibold text-brand-700">
-            {assignment.className || "Class"}
+            {assignment.className || mentorText("class")}
           </span>
           <span className="rounded-lg bg-slate-50 px-2.5 py-1">
-            {assignment.skillAreaName || "General"}
+            {assignment.skillAreaName || mentorText("general")}
           </span>
         </div>
         <StatusBadge status={assignment.status || "Unknown"} />
@@ -71,8 +80,8 @@ export function AssignmentCard({
             <Upload size={14} />
           )}
           {assignment.hasInteractiveExercise
-            ? "Online Interactive Quiz"
-            : "File Submission"}
+            ? mentorText("onlineInteractiveQuiz")
+            : mentorText("fileSubmission")}
         </span>
         {assignment.sessionTitle && (
           <span className="inline-flex min-w-0 items-center gap-1.5">
@@ -81,29 +90,26 @@ export function AssignmentCard({
           </span>
         )}
       </div>
+      <ScheduleNotice assignment={assignment} />
       <dl className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] gap-3 text-sm">
         <div className="min-w-0">
-          <dt className="mb-1 text-xs text-ink-muted">Deadline</dt>
+          <dt className="mb-1 text-xs text-ink-muted">
+            {mentorText("deadline")}
+          </dt>
           <dd
             className={`flex items-start gap-1.5 font-medium ${isPastDue ? "text-red-700" : "text-ink"}`}
           >
             <Clock size={14} className="mt-0.5 shrink-0" />
-            <span>
-              {new Date(assignment.deadline).toLocaleDateString(undefined, {
-                month: "short",
-                day: "numeric",
-              })}{" "}
-              ·{" "}
-              {new Date(assignment.deadline).toLocaleTimeString([], {
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
-            </span>
+            <span>{formatDateTime(assignment.deadline, "DD MMM · HH:mm")}</span>
           </dd>
         </div>
         <div className="text-right">
-          <dt className="mb-1 text-xs text-ink-muted">Max score</dt>
-          <dd className="font-semibold text-ink">{assignment.maxScore} pts</dd>
+          <dt className="mb-1 text-xs text-ink-muted">
+            {mentorText("maxScore")}
+          </dt>
+          <dd className="font-semibold text-ink">
+            {assignment.maxScore} {mentorText("pts")}
+          </dd>
         </div>
       </dl>
       <div className="mt-auto flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
@@ -118,9 +124,9 @@ export function AssignmentCard({
                 ? onPractice(assignment)
                 : onNavigateQuestions(assignment.id)
             }
-            title="Practice together in class"
+            title={mentorText("practiceTogetherInClass")}
           >
-            Practice
+            {mentorText("practice")}{" "}
           </Button>
         )}
         {assignment.status === "Draft" ? (
@@ -137,8 +143,8 @@ export function AssignmentCard({
               }
             >
               {assignment.hasInteractiveExercise
-                ? "Edit questions"
-                : "Edit details & deadline"}
+                ? mentorText("editQuestions")
+                : mentorText("editDetailsDeadline")}
             </Button>
             <Button
               size="sm"
@@ -146,7 +152,7 @@ export function AssignmentCard({
               disabled={busy}
               onClick={() => onPublish(assignment)}
             >
-              Publish
+              {mentorText("publish")}{" "}
             </Button>
           </>
         ) : (
@@ -162,15 +168,25 @@ export function AssignmentCard({
             }
           >
             {assignment.hasInteractiveExercise
-              ? "View questions"
-              : "View files"}
+              ? mentorText("viewQuestions")
+              : mentorText("viewFiles")}
           </Button>
         )}
         <ActionMenu
-          label="More options"
+          label={mentorText("moreOptions")}
           size="sm"
           triggerClassName="h-9 w-9 rounded-xl"
           items={[
+            ...(assignment.status === "Draft" && onSchedule
+              ? [
+                  {
+                    label: mentorText("schedulePublication"),
+                    icon: Calendar,
+                    disabled: busy,
+                    onSelect: () => onSchedule(assignment),
+                  },
+                ]
+              : []),
             ...(assignment.status !== "Closed" &&
             !(
               assignment.status === "Draft" &&
@@ -178,7 +194,7 @@ export function AssignmentCard({
             )
               ? [
                   {
-                    label: "Edit details & deadline",
+                    label: mentorText("editDetailsDeadline"),
                     icon: Pencil,
                     disabled: busy,
                     onSelect: () => onEdit(assignment),
@@ -188,7 +204,7 @@ export function AssignmentCard({
             ...(assignment.hasInteractiveExercise && onReuse
               ? [
                   {
-                    label: "Reuse assignment",
+                    label: mentorText("reuseAssignment"),
                     icon: Copy,
                     disabled: busy,
                     onSelect: () => onReuse(assignment),
@@ -198,7 +214,7 @@ export function AssignmentCard({
             ...(["Published", "PastDue"].includes(assignment.status)
               ? [
                   {
-                    label: "Close assignment",
+                    label: mentorText("closeAssignment"),
                     icon: Square,
                     disabled: busy,
                     onSelect: () => onClose(assignment),
@@ -208,7 +224,7 @@ export function AssignmentCard({
             ...(["Closed", "PastDue"].includes(assignment.status)
               ? [
                   {
-                    label: "Reopen assignment",
+                    label: mentorText("reopenAssignment"),
                     icon: RotateCcw,
                     disabled: busy,
                     onSelect: () => onReopen(assignment),
@@ -216,7 +232,7 @@ export function AssignmentCard({
                 ]
               : []),
             {
-              label: "Delete assignment",
+              label: mentorText("deleteAssignment"),
               icon: Trash2,
               tone: "danger",
               divider: true,

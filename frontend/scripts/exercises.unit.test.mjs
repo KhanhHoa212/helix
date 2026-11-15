@@ -1,6 +1,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { matchesExerciseAnswer } from "../src/components/common/exerciseAnswerFeedback.ts";
+import { isValidExerciseImportFile } from "../src/features/exercises/importFile.ts";
+
+test("ExerciseImport_AcceptsOnlySupportedDocumentsWithinServerSizeBounds", () => {
+  for (const name of ["exam.doc", "exam.docx", "exam.PDF", "EXAM.DOCX"]) {
+    for (const size of [0, 1, 4, 50 * 1024 * 1024 + 1]) {
+      assert.equal(isValidExerciseImportFile({ name, size }), false);
+    }
+    for (const size of [5, 1024, 50 * 1024 * 1024]) {
+      assert.equal(isValidExerciseImportFile({ name, size }), true);
+    }
+  }
+  for (const name of [
+    "exam.docm",
+    "exam.pdf.exe",
+    "exam.zip",
+    "exam",
+    "audio.mp3",
+  ]) {
+    assert.equal(isValidExerciseImportFile({ name, size: 1024 }), false);
+  }
+});
 
 test("PracticeFeedback_MatchesServerCaseAndManualGradingRules", () => {
   assert.equal(matchesExerciseAnswer("ShortAnswer", " Cat ", ["Cat"]), true);

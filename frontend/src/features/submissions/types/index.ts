@@ -42,6 +42,8 @@ export interface SubmissionListParams extends PaginationParams {
   assignmentId?: number;
   studentId?: number;
   status?: SubmissionStatus | "";
+  search?: string;
+  latestOnly?: boolean;
 }
 
 export interface CreateSubmissionInput {
@@ -50,3 +52,5 @@ export interface CreateSubmissionInput {
   files: File[];
   idempotencyKey?: string;
 }
+
+export * from "./aiFeedback";

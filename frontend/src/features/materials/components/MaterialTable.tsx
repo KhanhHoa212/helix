@@ -1,6 +1,6 @@
 import { formatDate } from "@/shared/utils/date";
 import type { ReactNode } from "react";
-import { ExternalLink, FileText, Video } from "lucide-react";
+import { ExternalLink, FileText, Video, Headphones } from "lucide-react";
 import type { FileType, Material } from "@/features/materials/types";
 import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
@@ -9,6 +9,7 @@ const types = {
   Pdf: { label: "PDF", tone: "bg-blue-50 text-blue-700", icon: FileText },
   Docx: { label: "Word", tone: "bg-indigo-50 text-indigo-700", icon: FileText },
   Video: { label: "Video", tone: "bg-purple-50 text-purple-700", icon: Video },
+  Audio: { label: "Audio", tone: "bg-blue-50 text-blue-700", icon: Headphones },
   Link: { label: "Link", tone: "bg-teal-50 text-teal-700", icon: ExternalLink },
 } satisfies Record<
   FileType,
@@ -25,7 +26,11 @@ export function MaterialTypeBadge({ type }: { type: FileType }) {
         config.tone,
       )}
     >
-      {type === "Link" ? t("academic:classContent.fileLink") : config.label}
+      {type === "Audio"
+        ? t("materials:audio")
+        : type === "Link"
+          ? t("academic:classContent.fileLink")
+          : config.label}
     </span>
   );
 }
@@ -90,6 +95,11 @@ export function MaterialTable({
                     <p className="break-words font-semibold [overflow-wrap:anywhere]">
                       {material.title}
                     </p>
+                    {material.isArchived && (
+                      <span className="mt-1 inline-block rounded-full bg-surface-muted px-2 py-0.5 text-xs text-ink-muted">
+                        {t("materials:archived")}
+                      </span>
+                    )}
                     {material.description && (
                       <p className="mt-1 break-words text-pretty text-xs leading-5 text-ink-muted [overflow-wrap:anywhere]">
                         {material.description}
@@ -125,7 +135,7 @@ export function MaterialTable({
                 {material.createdAt ? formatDate(material.createdAt) : "—"}
               </td>
               <td className="col-span-2 xl:px-4 xl:py-4">
-                <div className="flex items-center gap-2 xl:justify-end">
+                <div className="flex flex-wrap items-center gap-2 xl:justify-end">
                   {actions(material)}
                 </div>
               </td>

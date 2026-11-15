@@ -330,6 +330,86 @@ public class ReviewImportBatchTests
     }
 
     [Fact]
+    public async Task Handle_AcceptIntoDraftProgram_ThrowsConflictWithoutEnrolling()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var targetClass = fixture.AddClass(id: 31, name: "ENG-DRAFT", capacity: 30);
+        targetClass.Course.Program.Status = ProgramStatus.Draft;
+        var batch = fixture.AddBatch(id: 41, ownerId: 42, classId: targetClass.Id);
+        var row = Assert.Single(batch.Rows);
+        var user = new User { Id = 131, Email = row.Email, FullName = row.FullName, Role = UserRole.Student, Status = UserStatus.Pending };
+        fixture.Users.Add(user);
+        row.CreatedUserId = user.Id;
+        row.CreatedUser = user;
+
+        var command = new ReviewImportBatchCommand(
+            BatchId: batch.Id,
+            ExpectedUpdatedAt: batch.UpdatedAt,
+            RowDecisions: [new ReviewImportBatchRowDecision(row.Id, Accept: true)]);
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() => Handler(fixture).Handle(command, CancellationToken.None));
+
+        Assert.Equal("IMPORT_PROGRAM_NOT_PUBLISHED", ex.Code);
+        Assert.Empty(fixture.Enrollments);
+        Assert.Equal(UserStatus.Pending, user.Status);
+        Assert.Equal(ImportRowReviewStatus.Pending, row.ReviewStatus);
+    }
+
+    [Fact]
+    public async Task Handle_RejectAllInDraftProgram_StillCompletesReview()
+    {
+        // Batches sent to a Draft program before the publish rule existed must not get stuck.
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var targetClass = fixture.AddClass(id: 32, name: "ENG-DRAFT-2", capacity: 30);
+        targetClass.Course.Program.Status = ProgramStatus.Draft;
+        var batch = fixture.AddBatch(id: 42, ownerId: 42, classId: targetClass.Id);
+        var row = Assert.Single(batch.Rows);
+        var user = new User { Id = 132, Email = row.Email, FullName = row.FullName, Role = UserRole.Student, Status = UserStatus.Pending };
+        fixture.Users.Add(user);
+        row.CreatedUserId = user.Id;
+        row.CreatedUser = user;
+
+        var command = new ReviewImportBatchCommand(
+            BatchId: batch.Id,
+            ExpectedUpdatedAt: batch.UpdatedAt,
+            RowDecisions: [new ReviewImportBatchRowDecision(row.Id, Accept: false)],
+            DefaultRejectionReason: "Program is not published");
+
+        await Handler(fixture).Handle(command, CancellationToken.None);
+
+        Assert.Equal(ImportRowReviewStatus.Rejected, row.ReviewStatus);
+        Assert.Equal(ImportBatchStatus.Rejected, batch.Status);
+        Assert.Empty(fixture.Enrollments);
+    }
+
+    [Fact]
+    public async Task Handle_ReviewCompleted_NotificationLinksToRepresentativeBatchDetail()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var targetClass = fixture.AddClass(id: 33, name: "ENG-LINK", capacity: 30);
+        var batch = fixture.AddBatch(id: 43, ownerId: 42, classId: targetClass.Id);
+        var row = Assert.Single(batch.Rows);
+        var user = new User { Id = 133, Email = row.Email, FullName = row.FullName, Role = UserRole.Student, Status = UserStatus.Pending };
+        fixture.Users.Add(user);
+        row.CreatedUserId = user.Id;
+        row.CreatedUser = user;
+
+        var command = new ReviewImportBatchCommand(
+            BatchId: batch.Id,
+            ExpectedUpdatedAt: batch.UpdatedAt,
+            RowDecisions: [new ReviewImportBatchRowDecision(row.Id, Accept: true)]);
+
+        await Handler(fixture).Handle(command, CancellationToken.None);
+
+        fixture.Publisher.Verify(p => p.Enqueue(
+            batch.SubmittedById,
+            NotificationType.System,
+            It.IsAny<string>(),
+            It.IsAny<string>(),
+            "/hope-school-rep/import/history/43"), Times.Once);
+    }
+
+    [Fact]
     public async Task Handle_ReviewCompleted_PublishesSummaryNotificationToHopeSchoolRepresentative()
     {
         // Arrange (Q4: Single summary notification to HSR submitter)

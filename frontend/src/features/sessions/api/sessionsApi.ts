@@ -127,4 +127,15 @@ export const sessionsApi = {
   ): Promise<void> => {
     await client.delete(`/sessions/${id}/materials/${materialId}`, config);
   },
+  setMaterialPlacement: async (
+    id: number,
+    materialId: number,
+    isPostSession: boolean,
+    expectedIsPostSession: boolean,
+  ): Promise<void> => {
+    await client.patch(`/sessions/${id}/materials/${materialId}/placement`, {
+      isPostSession,
+      expectedIsPostSession,
+    });
+  },
 };

@@ -1,3 +1,9 @@
+import { formatMentorMessage, mentorText } from "@/features/mentor/i18n";
+import { SubmissionComments } from "@/features/grades/components/SubmissionComments";
+
+import type { UiError } from "@/shared/i18n/message";
+import { useTranslation } from "@/shared/i18n";
+
 import { useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -15,6 +21,7 @@ import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDateTime } from "@/shared/utils/date";
 import { canPreviewFile } from "@/shared/utils/filePreview";
 import { downloadFile } from "@/shared/utils/downloadFile";
+import { MentorEssayGradingPanel } from "@/features/mentor/components/MentorEssayGradingPanel";
 
 function getFileExtensionBadge(fileName: string) {
   const ext = fileName.split(".").pop()?.toUpperCase() || "FILE";
@@ -71,6 +78,7 @@ export default function SubmissionReviewModal({
   onClose: () => void;
   onSaved: (wasReturned: boolean) => void;
 }) {
+  useTranslation("mentor");
   const [reloadKey, setReloadKey] = useState(0);
   const detail = useQuery({
     queryKey: ["submission-review", submissionId],
@@ -80,14 +88,19 @@ export default function SubmissionReviewModal({
   });
   if (!detail.data || detail.isFetching || detail.isError)
     return (
-      <Modal open title="Review submission" size="lg" onClose={onClose}>
+      <Modal
+        open
+        title={mentorText("reviewSubmission")}
+        size="lg"
+        onClose={onClose}
+      >
         {detail.isError ? (
           <ErrorState
             error={normalizeApiError(detail.error)}
             onRetry={() => void detail.refetch()}
           />
         ) : (
-          <LoadingState label="Loading submitted work…" />
+          <LoadingState label={mentorText("loadingSubmittedWork")} />
         )}
       </Modal>
     );
@@ -120,6 +133,7 @@ function ReviewForm({
   onSaved: (wasReturned: boolean) => void;
   onReload: () => void;
 }) {
+  useTranslation("mentor");
   const formId = useId();
   const exerciseReview = useQuery({
     queryKey: ["submission-exercise-review", assignment.id],
@@ -134,9 +148,11 @@ function ReviewForm({
     submission.currentGrade?.feedback ?? "",
   );
   const [reason, setReason] = useState("");
+  const [commentDirty, setCommentDirty] = useState(false);
+  const [commentPosting, setCommentPosting] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [fileError, setFileError] = useState("");
+  const [error, setError] = useState<UiError | string>("");
+  const [fileError, setFileError] = useState<UiError | string>("");
   const [opening, setOpening] = useState<number | null>(null);
   const [discard, setDiscard] = useState<"close" | "reload" | null>(null);
   const lock = useRef(false);
@@ -152,7 +168,8 @@ function ReviewForm({
     score !==
       (submission.currentGrade ? String(submission.currentGrade.score) : "") ||
     feedback !== (submission.currentGrade?.feedback ?? "") ||
-    reason !== "";
+    reason !== "" ||
+    commentDirty;
   const gradable = ["Submitted", "Late", "Graded", "Returned"].includes(
     submission.status,
   );
@@ -179,11 +196,7 @@ function ReviewForm({
       onSaved(submission.status === "Returned");
     } catch (failure) {
       const value = normalizeApiError(failure);
-      setError(
-        [value.message, ...Object.values(value.fieldErrors).flat()]
-          .filter(Boolean)
-          .join("\n"),
-      );
+      setError(value);
     } finally {
       lock.current = false;
       setBusy(false);
@@ -205,12 +218,12 @@ function ReviewForm({
         return;
       }
       if (!preview)
-        throw new Error("Allow pop-ups to open the submitted file.");
+        throw new Error(mentorText("allowPopUpsToOpenTheSubmittedFile"));
       const access = await submissionsApi.fileAccess(submission.id, file.id);
       preview.location.replace(access.url);
     } catch (failure) {
       preview?.close();
-      setFileError(normalizeApiError(failure).message);
+      setFileError(normalizeApiError(failure));
     } finally {
       fileLock.current = false;
       setOpening(null);
@@ -222,24 +235,29 @@ function ReviewForm({
       <Modal
         open
         size="lg"
-        title="Review submission"
-        description={`${submission.studentName} · Attempt ${submission.attemptNumber}`}
+        title={mentorText("reviewSubmission")}
+        description={mentorText("studentAttempt", {
+          name: submission.studentName,
+          number: submission.attemptNumber,
+        })}
         closeOnBackdrop={false}
-        onClose={busy || discard ? undefined : close}
+        onClose={busy || commentPosting || discard ? undefined : close}
         footer={
           <div className="flex w-full items-center justify-between gap-3">
             <p className="hidden text-xs text-ink-muted sm:block">
               {submission.status === "Returned"
-                ? "Corrections to this returned grade are visible to the student."
-                : "Saving a grade does not return it to the student."}
+                ? mentorText(
+                    "correctionsToThisReturnedGradeAreVisibleToTheStudent",
+                  )
+                : mentorText("savingAGradeDoesNotReturnItToTheStudent")}
             </p>
             <div className="ml-auto flex gap-2">
               <Button
                 variant="secondary"
-                disabled={busy || Boolean(discard)}
+                disabled={busy || commentPosting || Boolean(discard)}
                 onClick={close}
               >
-                Close
+                {mentorText("close")}{" "}
               </Button>
               <Button
                 type="submit"
@@ -253,7 +271,7 @@ function ReviewForm({
                   Boolean(submission.currentGrade && !reason.trim())
                 }
               >
-                Save grade
+                {mentorText("saveGrade")}{" "}
               </Button>
             </div>
           </div>
@@ -265,7 +283,7 @@ function ReviewForm({
               {assignment.title}
             </p>
             <p className="text-sm text-ink-muted">
-              {assignment.className} · Submitted{" "}
+              {assignment.className} {mentorText("submitted2")}{" "}
               {formatDateTime(submission.submittedAt) || "—"}
             </p>
           </div>
@@ -273,21 +291,26 @@ function ReviewForm({
         </div>
         <div className="grid min-w-0 gap-5 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
           <div className="min-w-0 space-y-5">
-            <section aria-label="Submitted work" className="min-w-0 space-y-3">
+            <section
+              aria-label={mentorText("submittedWork")}
+              className="min-w-0 space-y-3"
+            >
               <h3 className="text-base font-semibold text-ink">
-                Submitted work
+                {mentorText("submittedWork")}{" "}
               </h3>
               {submission.textResponse ? (
                 <div
                   className="max-h-[420px] overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-line bg-surface-muted p-4 text-sm leading-6 text-ink [overflow-wrap:anywhere]"
                   tabIndex={0}
-                  aria-label="Student answers"
+                  aria-label={mentorText("studentAnswers")}
                 >
                   {submission.textResponse}
                 </div>
               ) : (
                 <p className="text-sm text-ink-muted">
-                  No written response. Review the submitted files below.
+                  {mentorText(
+                    "noWrittenResponseReviewTheSubmittedFilesBelow",
+                  )}{" "}
                 </p>
               )}
               {assignment.hasInteractiveExercise && (
@@ -299,14 +322,24 @@ function ReviewForm({
                       rel="noopener noreferrer"
                       to={`/mentor/assignments/${assignment.id}/exercise`}
                     >
-                      <span>View question answer keys & explanations</span>
+                      <span>{mentorText("exerciseAndAnswerKeys")}</span>
                       <ExternalLink size={13} aria-hidden="true" />
                     </Link>
                   </div>
+                  {exerciseReview.isPending ? (
+                    <LoadingState label={mentorText("loadingSubmittedWork")} />
+                  ) : exerciseReview.isError ? (
+                    <ErrorState
+                      error={normalizeApiError(exerciseReview.error)}
+                      onRetry={() => void exerciseReview.refetch()}
+                    />
+                  ) : null}
                   {exerciseReview.data?.draft?.questions?.length ? (
                     <details className="rounded-xl border border-line bg-white p-3 text-xs">
                       <summary className="cursor-pointer font-bold text-ink select-none">
-                        Answer key & explanations ({exerciseReview.data.draft.questions.length} questions)
+                        {mentorText("answerKeysAndExplanations", {
+                          count: exerciseReview.data.draft.questions.length,
+                        })}
                       </summary>
                       <div className="mt-3 max-h-64 space-y-2.5 overflow-y-auto pr-1">
                         {exerciseReview.data.draft.questions.map((q, idx) => (
@@ -316,20 +349,34 @@ function ReviewForm({
                           >
                             <div className="flex items-center justify-between gap-2">
                               <strong className="text-ink">
-                                Q{idx + 1}. {q.prompt}
+                                {mentorText("questionNumber", {
+                                  number: idx + 1,
+                                })}
+                                . {q.prompt}
                               </strong>
                               <span className="shrink-0 text-[11px] font-semibold text-ink-muted">
-                                {q.points} pts
+                                {q.points} {mentorText("points")}
                               </span>
                             </div>
                             {q.acceptedAnswers.length > 0 && (
                               <p className="text-emerald-800 font-semibold">
-                                Answer key: {q.acceptedAnswers.join(", ")}
+                                {mentorText("answerKey")}:{" "}
+                                {q.acceptedAnswers
+                                  .map((answer) => {
+                                    const option = q.options.find(
+                                      (o) => o.id === answer,
+                                    );
+                                    return option
+                                      ? `${answer}. ${option.text}`
+                                      : answer;
+                                  })
+                                  .join("; ")}
                               </p>
                             )}
                             {q.explanation && (
                               <p className="text-ink-muted italic">
-                                Explanation: {q.explanation}
+                                {mentorText("mentorNoteExplanation")}{" "}
+                                {q.explanation}
                               </p>
                             )}
                           </div>
@@ -340,9 +387,12 @@ function ReviewForm({
                 </div>
               )}
             </section>
-            <section aria-label="Submitted files" className="min-w-0 space-y-3">
+            <section
+              aria-label={mentorText("submittedFiles")}
+              className="min-w-0 space-y-3"
+            >
               <h3 className="text-base font-semibold text-ink">
-                Submitted files{" "}
+                {mentorText("submittedFiles")}{" "}
                 <span className="font-normal text-ink-muted">
                   ({submission.files.length})
                 </span>
@@ -382,10 +432,10 @@ function ReviewForm({
                               icon={Eye}
                               disabled={opening !== null}
                               onClick={() => void openFile(file)}
-                              title="View file in a new tab"
+                              title={mentorText("viewFileInANewTab")}
                               className="h-8 px-2 text-xs text-brand-700"
                             >
-                              View file
+                              {mentorText("viewFile")}{" "}
                             </Button>
                           )}
                           <Button
@@ -394,10 +444,10 @@ function ReviewForm({
                             icon={Download}
                             disabled={opening !== null}
                             onClick={() => void openFile(file, true)}
-                            title="Download file"
+                            title={mentorText("downloadFile")}
                             className="h-8 px-2 text-xs text-slate-600 hover:text-brand-700"
                           >
-                            Download
+                            {mentorText("download")}{" "}
                           </Button>
                         </div>
                       </li>
@@ -405,11 +455,13 @@ function ReviewForm({
                   })}
                 </ul>
               ) : (
-                <p className="text-sm text-ink-muted">No files attached.</p>
+                <p className="text-sm text-ink-muted">
+                  {mentorText("noFilesAttached")}
+                </p>
               )}
               {fileError && (
                 <p role="alert" className="text-sm text-red-700">
-                  {fileError}
+                  {formatMentorMessage(fileError)}
                 </p>
               )}
             </section>
@@ -423,23 +475,58 @@ function ReviewForm({
             }}
           >
             <h3 className="text-base font-semibold text-ink">
-              {submission.currentGrade ? "Correct grade" : "Grade submission"}
+              {submission.currentGrade
+                ? mentorText("correctGrade")
+                : mentorText("gradeSubmission")}
             </h3>
-            {submission.exerciseSuggestedScore != null && (
-              <div className="rounded-xl border border-line bg-brand-50 p-3 text-sm text-brand-900">
-                <strong>
-                  Suggested score: {submission.exerciseSuggestedScore} /{" "}
-                  {assignment.maxScore}
-                </strong>
-                <p className="mt-1 text-xs leading-5">
-                  Automatic questions only. Review written answers before
-                  entering the official score.
-                </p>
-              </div>
-            )}
+            {(() => {
+              const questions = exerciseReview.data?.draft?.questions ?? [];
+              const hasEssayQuestions = questions.some(
+                (q) => q.kind === "Essay",
+              );
+              const hasManualQuestions = questions.some(
+                (q) => q.kind === "Essay" || q.kind === "FillBlank",
+              );
+
+              return (
+                <>
+                  {assignment.hasInteractiveExercise && hasEssayQuestions && (
+                    <MentorEssayGradingPanel
+                      submissionId={submission.id}
+                      onApplyScore={(val) => setScore(String(val))}
+                      onAppendFeedback={(text) =>
+                        setFeedback((prev) =>
+                          prev ? `${prev}\n\n${text}` : text,
+                        )
+                      }
+                    />
+                  )}
+                  {submission.exerciseSuggestedScore != null && (
+                    <div className="rounded-xl border border-line bg-brand-50 p-3 text-sm text-brand-900">
+                      <strong>
+                        {mentorText("suggestedScore")}{" "}
+                        {submission.exerciseSuggestedScore} /{" "}
+                        {assignment.maxScore}
+                      </strong>
+                      <p className="mt-1 text-xs leading-5">
+                        {!exerciseReview.data
+                          ? "Review submitted answers before entering the official score."
+                          : hasEssayQuestions
+                            ? "Includes auto-graded items and provisional AI essay scoring. Review written answers before entering the official score."
+                            : hasManualQuestions
+                              ? "Automatic questions only. Review written answers before entering the official score."
+                              : "Auto-graded total for objective questions. Confirm before saving the official grade."}
+                      </p>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
             {!gradable && (
               <p role="status" className="text-sm text-ink-muted">
-                This attempt has not been submitted and cannot be graded.
+                {mentorText(
+                  "thisAttemptHasNotBeenSubmittedAndCannotBeGraded",
+                )}{" "}
               </p>
             )}
             {error && (
@@ -447,14 +534,16 @@ function ReviewForm({
                 role="alert"
                 className="space-y-2 rounded-xl bg-red-50 p-3 text-sm text-red-700"
               >
-                <p className="whitespace-pre-wrap">{error}</p>
+                <p className="whitespace-pre-wrap">
+                  {formatMentorMessage(error)}
+                </p>
                 <Button
                   size="sm"
                   variant="secondary"
-                  disabled={busy}
+                  disabled={busy || commentPosting}
                   onClick={() => (dirty ? setDiscard("reload") : onReload())}
                 >
-                  Reload latest submission
+                  {mentorText("reloadLatestSubmission")}{" "}
                 </Button>
               </div>
             )}
@@ -462,7 +551,7 @@ function ReviewForm({
               disabled={busy || !gradable}
               className="min-w-0 space-y-4"
             >
-              <Field label="Score" required>
+              <Field label={mentorText("score")} required>
                 <input
                   type="number"
                   min="0"
@@ -477,10 +566,11 @@ function ReviewForm({
                   id={`${formId}-score-hint`}
                   className="text-xs text-ink-muted"
                 >
-                  0 to {assignment.maxScore} points, up to two decimal places.
+                  {mentorText("0To")} {assignment.maxScore}{" "}
+                  {mentorText("pointsUpToTwoDecimalPlaces")}{" "}
                 </p>
               </Field>
-              <Field label="Feedback" required>
+              <Field label={mentorText("feedback")} required>
                 <AutoGrowTextarea
                   rows={5}
                   required
@@ -489,7 +579,7 @@ function ReviewForm({
                 />
               </Field>
               {submission.currentGrade && (
-                <Field label="Correction reason" required>
+                <Field label={mentorText("correctionReason")} required>
                   <AutoGrowTextarea
                     rows={2}
                     required
@@ -498,25 +588,44 @@ function ReviewForm({
                     onChange={(event) => setReason(event.target.value)}
                   />
                   <p className="text-xs text-ink-muted">
-                    Explain the correction. The previous grade remains in
-                    history.
+                    {mentorText(
+                      "explainTheCorrectionThePreviousGradeRemainsInHistory",
+                    )}{" "}
                   </p>
                 </Field>
               )}
             </fieldset>
           </form>
+          {submission.status === "Returned" && (
+            <div className="lg:col-span-2">
+              <SubmissionComments
+                key={submission.id}
+                submissionId={submission.id}
+                onDirtyChange={setCommentDirty}
+                onBusyChange={setCommentPosting}
+              />
+            </div>
+          )}
         </div>
       </Modal>
       <ConfirmDialog
         open={Boolean(discard)}
         title={
           discard === "reload"
-            ? "Reload latest submission?"
-            : "Discard unsaved grade?"
+            ? mentorText("reloadLatestSubmission2")
+            : mentorText(
+                commentDirty ? "discardReviewChanges" : "discardUnsavedGrade",
+              )
         }
-        description="Your unsaved score, feedback and correction reason will be discarded."
+        description={mentorText(
+          commentDirty
+            ? "discardReviewHelp"
+            : "yourUnsavedScoreFeedbackAndCorrectionReasonWillBeDiscarded",
+        )}
         confirmLabel={
-          discard === "reload" ? "Discard and reload" : "Discard changes"
+          discard === "reload"
+            ? mentorText("discardAndReload")
+            : mentorText("discardChanges")
         }
         onCancel={() => setDiscard(null)}
         onConfirm={() => {

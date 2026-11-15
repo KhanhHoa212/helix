@@ -6,7 +6,6 @@ import {
   FileSpreadsheet,
   FileText,
   Globe,
-  Loader2,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -47,6 +46,7 @@ import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import { pageCount, pageItems } from "@/shared/hooks/useApiResource";
 import { formatDateTime } from "@/shared/utils/date";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 type DatePreset = "all" | "today" | "7days" | "month";
 
@@ -363,7 +363,7 @@ export default function AuditLogPage() {
             >
               {isExporting ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin text-brand-600 shrink-0" />
+                  <DolphinSpinner className="w-4 h-4 text-brand-600 shrink-0" />
                   <span>
                     {exportPercent !== null
                       ? t("audit.exportingPercent", { percent: exportPercent })

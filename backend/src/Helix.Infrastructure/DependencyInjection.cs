@@ -157,6 +157,7 @@ public static class DependencyInjection
         services.AddScoped<IExerciseWordService, LocalExerciseWordService>();
         services.AddScoped<IAssetReconciliationService, AssetReconciliationService>();
         services.AddSingleton<IExerciseImportQueueNotifier, ExerciseImportQueueNotifier>();
+        services.AddSingleton<ISubmissionAiFeedbackNotifier, SubmissionAiFeedbackNotifier>();
         // Explicit opt-out for isolated smoke tests/staging; normal operation stays enabled.
         var backgroundJobsEnabled = configuration.GetValue("BackgroundJobs:Enabled", true);
         if (backgroundJobsEnabled)
@@ -165,6 +166,9 @@ public static class DependencyInjection
             services.AddHostedService<ExerciseTemplateImportWorker>();
             services.AddHostedService<AssignmentFileDeletionWorker>();
             services.AddHostedService<AttendanceFinalizationWorker>();
+            services.AddHostedService<ScheduledAssignmentWorker>();
+            services.AddHostedService<AttendanceExportWorker>();
+            services.AddHostedService<SubmissionAiFeedbackWorker>();
         }
 
         // SMTP email. Bound but NOT validated on startup:

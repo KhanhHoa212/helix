@@ -54,9 +54,12 @@ internal static class ClassTemplateContentCopier
                     AllowResubmission = sourceAssignment.AllowResubmission,
                     MaxResubmissionCount = sourceAssignment.MaxResubmissionCount,
                     MaxSubmissionFiles = sourceAssignment.MaxSubmissionFiles,
+                    ShowScoreImmediately = sourceAssignment.ShowScoreImmediately,
+                    ShowFeedbackImmediately = sourceAssignment.ShowFeedbackImmediately,
                     CreatedBy = sourceAssignment.CreatedBy
                 };
 
+                var attachmentCopies = new Dictionary<string, string>(StringComparer.Ordinal);
                 foreach (var sourceAttachment in sourceAssignment.Attachments)
                 {
                     var copiedKey = await storage.CopyFileAsync(
@@ -64,6 +67,7 @@ internal static class ClassTemplateContentCopier
                         sourceAttachment.FileName,
                         cancellationToken);
                     copiedStorageKeys.Add(copiedKey);
+                    attachmentCopies[sourceAttachment.FileUrl] = copiedKey;
                     duplicateAssignment.Attachments.Add(new AssignmentAttachment
                     {
                         FileName = sourceAttachment.FileName,
@@ -73,9 +77,13 @@ internal static class ClassTemplateContentCopier
 
                 if (sourceAssignment.Exercise is { } sourceExercise)
                 {
-                    var sourceKey = await storage.CopyFileAsync(
-                        sourceExercise.SourceKey, sourceExercise.SourceName, cancellationToken);
-                    copiedStorageKeys.Add(sourceKey);
+                    var sourceKey = string.Empty;
+                    if (!string.IsNullOrWhiteSpace(sourceExercise.SourceKey))
+                    {
+                        sourceKey = await storage.CopyFileAsync(
+                            sourceExercise.SourceKey, sourceExercise.SourceName, cancellationToken);
+                        copiedStorageKeys.Add(sourceKey);
+                    }
                     var pages = new List<ExtractedExercisePage>();
                     foreach (var page in ExerciseJson.Pages(sourceExercise.PagesJson))
                     {
@@ -99,7 +107,15 @@ internal static class ClassTemplateContentCopier
                         PagesJson = ExerciseJson.Write(pages),
                         DraftJson = ExerciseJson.Write(draft with
                         {
-                            Questions = draft.Questions.Select(question => question with { Reviewed = false }).ToArray(),
+                            Questions = draft.Questions.Select(question => question with
+                            {
+                                Reviewed = false,
+                                Audio = question.Audio is null ? null : question.Audio with
+                                {
+                                    StorageKey = attachmentCopies.TryGetValue(question.Audio.StorageKey, out var audioKey)
+                                        ? audioKey : throw new ConflictException("The source exercise audio attachment is missing.")
+                                }
+                            }).ToArray(),
                             ReviewedPages = []
                         }),
                         // Recreate approved crops on review; never share mutable storage keys.
@@ -120,7 +136,7 @@ internal static class ClassTemplateContentCopier
                 .Where(material => material.ClassMaterials.Any(link => link.ClassId == sourceClass.Id))
                 .ToListAsync(cancellationToken);
             var materials = new List<Material>();
-            foreach (var sourceMaterial in sourceClass.Materials.Concat(attached).DistinctBy(material => material.Id))
+            foreach (var sourceMaterial in sourceClass.Materials.Concat(attached).Where(material => material.ArchivedAt == null).DistinctBy(material => material.Id))
             {
                 var copiedFileUrl = sourceMaterial.FileUrl;
                 if (sourceMaterial.FileType != FileType.Link)

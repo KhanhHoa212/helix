@@ -24,6 +24,20 @@ namespace Helix.UnitTests.Features.Exercises;
 public class ExerciseWorkflowTests
 {
     [Fact]
+    public async Task Approve_WholeWordImage_CopiesIndependentImageWithoutOcr()
+    {
+        var f = new Fixture();
+        f.Pdf.SetupGet(x => x.IsConfigured).Returns(false);
+        f.Exercise.PagesJson = ExerciseJson.Write(new[] { new ExtractedExercisePage(1, "Word image", "docx-image", [], "private/word-image.png") });
+        f.Storage.Setup(x => x.CopyFileAsync("private/word-image.png", "exercise-question.png", It.IsAny<CancellationToken>())).ReturnsAsync("private/copied.png");
+        var draft = f.Draft with { Questions = [f.Question with { Image = new SourceRegionDto(1, 0, 0, 1, 1) }] };
+        await f.Save().Handle(new(10, f.Version, draft, true), default);
+        Assert.Equal("approved", f.Exercise.Status);
+        Assert.Contains("private/copied.png", f.Exercise.QuestionImagesJson);
+        f.Pdf.Verify(x => x.CropAsync(It.IsAny<string>(), It.IsAny<SourceRegionDto>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task Import_WordWithoutOcr_ValidatesAndQueuesPrivateDocx()
     {
         var f = new Fixture(); f.Assignment.Exercise = null;
@@ -813,6 +827,17 @@ public class ExerciseWorkflowTests
     }
 
     [Fact]
+    public async Task StudentGet_ReplacementStillAvailable_DoesNotRevealAnswers()
+    {
+        var f = new Fixture(UserRole.Student); f.Publish();
+        f.Assignment.AllowResubmission = true; f.Assignment.MaxResubmissionCount = 1;
+        f.Submissions.Add(new() { AssignmentId = 10, StudentId = 2, AttemptNumber = 1, Status = SubmissionStatus.Submitted });
+        var result = await new GetStudentExerciseQueryHandler(f.Context.Object, f.User.Object, f.Storage.Object, f.Clock.Object).Handle(new(10), default);
+        Assert.True(result.CanWithdraw);
+        Assert.All(result.Questions, question => { Assert.Null(question.AcceptedAnswers); Assert.Null(question.Explanation); });
+    }
+
+    [Fact]
     public async Task Response_ConcurrentSubmissionAtSave_ReturnsConflict()
     {
         var f = new Fixture(UserRole.Student); f.Publish();
@@ -840,6 +865,7 @@ public class ExerciseWorkflowTests
         f.Context.Setup(c => c.ExecuteAssignmentRevisionAsync(10, It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
             .Returns(async (long _, Func<CancellationToken, Task> operation, CancellationToken token) =>
             {
+                if (inTransaction) { await operation(token); return; }
                 inTransaction = true;
                 try { await operation(token); committed = true; }
                 finally { inTransaction = false; }
@@ -888,13 +914,19 @@ public class ExerciseWorkflowTests
         });
         f.Context.SetupGet(c => c.Notifications).Returns(MockDbSetFactory.Create(new List<Notification>()).Object);
         var saves = 0;
+        var revisionDepth = 0;
         f.Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() =>
             ++saves == failedSave ? throw new DbUpdateException("Injected write failure.") : 1);
         f.Context.Setup(c => c.ExecuteAssignmentRevisionAsync(10, It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
             .Returns(async (long _, Func<CancellationToken, Task> operation, CancellationToken token) =>
             {
-                await operation(token);
-                if (failedSave == 0) throw new InvalidOperationException("Injected uncommitted transaction failure.");
+                var outermost = revisionDepth++ == 0;
+                try
+                {
+                    await operation(token);
+                    if (outermost && failedSave == 0) throw new InvalidOperationException("Injected uncommitted transaction failure.");
+                }
+                finally { revisionDepth--; }
             });
         var mediator = new Mock<IMediator>();
         mediator.Setup(m => m.Send(It.IsAny<SaveExerciseCommand>(), It.IsAny<CancellationToken>()))
@@ -907,7 +939,7 @@ public class ExerciseWorkflowTests
         Assert.NotNull(error);
         if (failedSave == 0) Assert.IsType<InvalidOperationException>(error);
         else Assert.IsType<DbUpdateException>(error);
-        f.Context.Verify(c => c.ExecuteAssignmentRevisionAsync(10, It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()), Times.Once);
+        f.Context.Verify(c => c.ExecuteAssignmentRevisionAsync(10, It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
         f.Storage.Verify(s => s.DeleteFileAsync("private/crop.png", CancellationToken.None), Times.Once);
         f.Storage.Verify(s => s.DeleteFileAsync("private/old-crop.png", It.IsAny<CancellationToken>()), Times.Never);
         realtime.Verify(r => r.PushNotificationsAsync(It.IsAny<IEnumerable<long>>(),
@@ -960,6 +992,35 @@ public class ExerciseWorkflowTests
         f.Storage.Verify(s => s.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task StudentGet_ShowScoreImmediatelyFalse_HidesAcceptedAnswersUntilReturned()
+    {
+        var f = new Fixture(UserRole.Student); f.Publish();
+        f.Assignment.ShowScoreImmediately = false;
+        f.Assignment.ShowFeedbackImmediately = false;
+        var submission = new Submission
+        {
+            AssignmentId = 10,
+            StudentId = 2,
+            AttemptNumber = 1,
+            Status = SubmissionStatus.Submitted,
+            ExerciseAnswersJson = ExerciseJson.Write(new[] { new ExerciseAnswerDto("q1", "A") })
+        };
+        f.Submissions.Add(submission);
+
+        var handler = new GetStudentExerciseQueryHandler(f.Context.Object, f.User.Object, f.Storage.Object, f.Clock.Object);
+        var beforeReturn = await handler.Handle(new(10), CancellationToken.None);
+
+        Assert.False(beforeReturn.ShowScoreImmediately);
+        Assert.False(beforeReturn.ShowFeedbackImmediately);
+        Assert.Empty(beforeReturn.Questions[0].AcceptedAnswers ?? []);
+
+        submission.Status = SubmissionStatus.Returned;
+        var afterReturn = await handler.Handle(new(10), CancellationToken.None);
+
+        Assert.Equal(["A"], afterReturn.Questions[0].AcceptedAnswers);
+    }
+
     private class Fixture
     {
         public DateTimeOffset Version { get; } = new(2026, 9, 29, 0, 0, 0, TimeSpan.Zero);
@@ -989,6 +1050,8 @@ public class ExerciseWorkflowTests
             Context.SetupGet(c => c.ExerciseResponseDrafts).Returns(MockDbSetFactory.Create(Responses).Object);
             Context.SetupGet(c => c.Submissions).Returns(MockDbSetFactory.Create(Submissions).Object);
             Context.SetupGet(c => c.Enrollments).Returns(MockDbSetFactory.Create(Enrollments).Object);
+            Context.SetupGet(c => c.ExerciseQuestionFeedbacks).Returns(MockDbSetFactory.Create(new List<ExerciseQuestionFeedback>()).Object);
+            Context.SetupGet(c => c.ExerciseQuestionFeedbackVersions).Returns(MockDbSetFactory.Create(new List<ExerciseQuestionFeedbackVersion>()).Object);
             Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
             Context.Setup(c => c.ExecuteAssignmentRevisionAsync(It.IsAny<long>(),
                     It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))

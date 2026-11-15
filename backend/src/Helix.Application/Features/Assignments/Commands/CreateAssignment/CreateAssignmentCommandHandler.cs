@@ -64,13 +64,15 @@ public class CreateAssignmentCommandHandler : IRequestHandler<CreateAssignmentCo
             var session = await _context.Sessions
                 .AsNoTracking()
                 .Where(item => item.Id == request.SessionId.Value && item.ClassId == request.ClassId)
-                .Select(item => new { item.Id, item.Title })
+                .Select(item => new { item.Id, item.Title, item.Status })
                 .SingleOrDefaultAsync(cancellationToken);
 
             if (session is null)
             {
                 throw new NotFoundException(nameof(Session), request.SessionId.Value);
             }
+
+            if (session.Status == SessionStatus.Cancelled) throw new ConflictException("Assignments cannot be linked to a cancelled session.");
 
             sessionTitle = session.Title;
         }
@@ -90,6 +92,8 @@ public class CreateAssignmentCommandHandler : IRequestHandler<CreateAssignmentCo
             AllowResubmission = request.AllowResubmission,
             MaxResubmissionCount = request.MaxResubmissionCount,
             MaxSubmissionFiles = request.MaxSubmissionFiles,
+            ShowScoreImmediately = request.ShowScoreImmediately,
+            ShowFeedbackImmediately = request.ShowFeedbackImmediately,
             CreatedBy = actor.Id
         };
 

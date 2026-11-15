@@ -125,7 +125,7 @@ async function setup(width) {
   await page.route("**/*microsoft_signalr*.js*", (r) =>
     r.fulfill({
       contentType: "text/javascript",
-      body: "export const LogLevel={Warning:3}; export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {on(){},onreconnected(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
+      body: "export const HubConnectionState={Disconnected:0,Connected:1}; export const LogLevel={Warning:3}; export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {on(){},onreconnected(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
     }),
   );
   await page.route("**/api/**", async (r) => {
@@ -320,7 +320,7 @@ try {
     );
     assert.ok(theme.heroBackground.startsWith("linear-gradient"));
     assert.equal(theme.animation, "none");
-    assert.equal(theme.accentColor, "rgb(19, 146, 236)");
+    assert.equal(theme.accentColor, "rgb(255, 255, 255)");
     const primary = page.getByRole("button", {
       name: "Prepare next lesson",
       exact: true,
@@ -374,7 +374,10 @@ try {
     await page.keyboard.press("Escape");
     await page.goto(origin + "/mentor/classes/1/sessions/3?tab=exercises");
     await page
-      .getByText("No exercises assigned to this session yet", { exact: true })
+      .getByText(
+        "No assignments in this slot. Create an assignment or reuse one from your classes.",
+        { exact: true },
+      )
       .waitFor();
     assert.equal(
       await page

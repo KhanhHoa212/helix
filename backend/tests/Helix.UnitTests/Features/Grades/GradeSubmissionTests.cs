@@ -16,6 +16,17 @@ namespace Helix.UnitTests.Features.Grades;
 public class GradeSubmissionTests
 {
     [Theory]
+    [InlineData(SubmissionStatus.Returned, 1)]
+    [InlineData(SubmissionStatus.Graded, 0)]
+    public async Task Correction_NotifiesStudentOnlyWhenTheGradeWasAlreadyReturned(SubmissionStatus status, int expected)
+    {
+        var f = CreateFixture(withCurrentGrade: true, status: status);
+        await f.CreateGradeHandler().Handle(new(1, 90, "Corrected feedback", "Correction", f.Submission.UpdatedAt), default);
+        Assert.Equal(expected, f.Notifications.Count);
+        if (expected > 0) Assert.Equal(f.Submission.StudentId, Assert.Single(f.Notifications).UserId);
+    }
+
+    [Theory]
     [InlineData(SubmissionStatus.Graded)]
     [InlineData(SubmissionStatus.Returned)]
     public async Task Regrade_UnchangedSubmissionStatus_AdvancesConcurrencyVersion(SubmissionStatus status)
@@ -233,7 +244,7 @@ public class GradeSubmissionTests
         IList<Notification> Notifications)
     {
         public GradeSubmissionCommandHandler CreateGradeHandler() =>
-            new(Context.Object, CurrentUser.Object, Clock.Object);
+            new(Context.Object, CurrentUser.Object, Clock.Object, new AppNotificationPublisher(Context.Object, Clock.Object, NullLogger<AppNotificationPublisher>.Instance));
 
         public ReturnGradeCommandHandler CreateReturnHandler(IAppNotificationPublisher? publisher = null) =>
             new(Context.Object, CurrentUser.Object, Clock.Object, publisher ?? new AppNotificationPublisher(Context.Object, Clock.Object, NullLogger<AppNotificationPublisher>.Instance));

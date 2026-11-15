@@ -45,6 +45,8 @@ public class ReopenAssignmentCommandHandler : IRequestHandler<ReopenAssignmentCo
         }
 
         AssignmentAccess.RequireAssignedMentor(actor, assignment.Class.MentorId);
+        if (assignment.SessionId.HasValue && await _context.Sessions.AnyAsync(s => s.Id == assignment.SessionId && s.Status == SessionStatus.Cancelled, cancellationToken))
+            throw new ConflictException("Assignments cannot be published in a cancelled session.");
         var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
         if (assignment.Status == AssignmentStatus.Draft
             || assignment.Status == AssignmentStatus.Published && now < assignment.Deadline)

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Sparkles, ChevronDown, Check, Loader2, FileText } from "lucide-react";
+import { Sparkles, ChevronDown, Check, FileText } from "lucide-react";
 import { Button } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import { controlClass } from "../editor/AuthoringFields";
@@ -10,6 +10,7 @@ import {
   type AiRun,
 } from "./aiWorkspaceModel";
 import { aiWorkspaceStore as store } from "./aiWorkspaceStore";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 const skills: CatalogSkillCode[] = [
   "Grammar",
@@ -414,7 +415,7 @@ export function AiGenerationSettings({ run }: { run: AiRun }) {
                 role="status"
                 className="inline-flex items-center gap-2 text-sm font-semibold text-indigo-700"
               >
-                <Loader2 size={16} className="animate-spin text-indigo-600" />
+                <DolphinSpinner size={16} className="text-indigo-600" />
                 <span>{t("assessments:aiWorkspace.processing")}</span>
               </div>
               <Button

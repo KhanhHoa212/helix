@@ -21,6 +21,27 @@ namespace Helix.UnitTests.Features.Materials;
 
 public class MaterialLibraryTests
 {
+    [Fact]
+    public async Task Browse_ArchiveFilter_PreservesArchivedRecordsButHidesThemFromDefaultSelection()
+    {
+        var f = new Fixture();
+        f.Files.Add(new()
+        {
+            Id = 10,
+            LibraryOwnerId = 7,
+            Title = "Archived",
+            NormalizedName = "ARCHIVED",
+            ArchivedAt = DateTimeOffset.UtcNow,
+            SkillAreaId = 1,
+            SkillArea = new() { Id = 1, Name = "Reading" }
+        });
+        var browse = new GetMaterialLibraryQueryHandler(f.Context.Object, f.Current.Object);
+        Assert.Empty((await browse.Handle(new(), default)).Files.Items);
+        Assert.Equal(10, Assert.Single((await browse.Handle(new(Archived: true), default)).Files.Items).Id);
+        f.Context.SetupGet(c => c.Classes).Returns(MockDbSetFactory.Create(new List<Class> { new() { Id = 1, MentorId = 7 } }).Object);
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => new AttachLibraryMaterialsCommandHandler(f.Context.Object, f.Current.Object, Mock.Of<IAppNotificationPublisher>())
+            .Handle(new(1, null, false, [10], []), default));
+    }
     [Theory]
     [InlineData(UserRole.Coordinator, true, true, 0)]
     [InlineData(UserRole.Mentor, true, false, 0)]
@@ -432,8 +453,11 @@ public class MaterialLibraryTests
         var fixture = new Fixture();
         var journal = new AssetOperationLog
         {
-            Id = 1, EntityId = 7, OperationType = MaterialLibraryUpload.OperationType,
-            TargetKey = "uploads/test.pdf", CreatedAt = DateTimeOffset.UtcNow.AddHours(-1)
+            Id = 1,
+            EntityId = 7,
+            OperationType = MaterialLibraryUpload.OperationType,
+            TargetKey = "uploads/test.pdf",
+            CreatedAt = DateTimeOffset.UtcNow.AddHours(-1)
         };
         fixture.Uploads.Add(journal);
         if (referenced)
@@ -457,8 +481,11 @@ public class MaterialLibraryTests
         var fixture = new Fixture();
         var journal = new AssetOperationLog
         {
-            Id = 1, EntityId = 7, OperationType = MaterialLibraryUpload.OperationType,
-            TargetKey = "uploads/test.pdf", CreatedAt = DateTimeOffset.UtcNow.AddHours(-1)
+            Id = 1,
+            EntityId = 7,
+            OperationType = MaterialLibraryUpload.OperationType,
+            TargetKey = "uploads/test.pdf",
+            CreatedAt = DateTimeOffset.UtcNow.AddHours(-1)
         };
         fixture.Uploads.Add(journal);
         fixture.Context.Setup(x => x.ExecuteMaterialLibraryAsync(7, It.IsAny<Func<CancellationToken, Task>>(),

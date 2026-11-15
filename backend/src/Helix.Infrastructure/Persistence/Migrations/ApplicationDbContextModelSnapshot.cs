@@ -6675,6 +6675,171 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.VocabStudySession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("ActiveSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("active_seconds");
+
+                    b.Property<DateTimeOffset>("LastActivityAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_activity_at");
+
+                    b.Property<int>("LessonNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("lesson_no");
+
+                    b.Property<int>("ListNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("list_no");
+
+                    b.Property<int>("PaidMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("paid_minutes");
+
+                    b.Property<int>("RewardedMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("rewarded_minutes");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("student_id");
+
+                    b.Property<DateOnly>("StudyDate")
+                        .HasColumnType("date")
+                        .HasColumnName("study_date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId", "StudyDate", "ListNo", "LessonNo")
+                        .HasDatabaseName("idx_vocab_study_sessions_student_day");
+
+                    b.ToTable("vocab_study_sessions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_vocab_study_sessions_lesson", "list_no BETWEEN 1 AND 23 AND lesson_no BETWEEN 1 AND 3");
+
+                            t.HasCheckConstraint("ck_vocab_study_sessions_time", "active_seconds >= 0 AND rewarded_minutes >= 0 AND paid_minutes BETWEEN 0 AND rewarded_minutes");
+                        });
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.VocabTestAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Coins")
+                        .HasColumnType("integer")
+                        .HasColumnName("coins");
+
+                    b.Property<int>("CorrectCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("correct_count");
+
+                    b.Property<bool>("Finished")
+                        .HasColumnType("boolean")
+                        .HasColumnName("finished");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<int>("LessonNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("lesson_no");
+
+                    b.Property<int>("ListNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("list_no");
+
+                    b.Property<bool>("Paid")
+                        .HasColumnType("boolean")
+                        .HasColumnName("paid");
+
+                    b.Property<bool>("Perfect")
+                        .HasColumnType("boolean")
+                        .HasColumnName("perfect");
+
+                    b.Property<int>("QuestionCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("question_count");
+
+                    b.Property<string>("QuestionsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("questions_json");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("student_id");
+
+                    b.Property<DateOnly>("StudyDate")
+                        .HasColumnType("date")
+                        .HasColumnName("study_date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId", "ListNo", "LessonNo", "Finished")
+                        .HasDatabaseName("idx_vocab_test_attempts_student_lesson");
+
+                    b.HasIndex("StudentId", "StudyDate", "ListNo", "LessonNo")
+                        .HasDatabaseName("idx_vocab_test_attempts_student_day");
+
+                    b.ToTable("vocab_test_attempts", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_vocab_test_attempts_lesson", "list_no BETWEEN 1 AND 23 AND lesson_no BETWEEN 1 AND 3");
+
+                            t.HasCheckConstraint("ck_vocab_test_attempts_score", "question_count > 0 AND correct_count BETWEEN 0 AND question_count AND coins >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.VocabWordProgress", b =>
+                {
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("student_id");
+
+                    b.Property<string>("WordKey")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("word_key");
+
+                    b.Property<int>("CorrectCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("correct_count");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at");
+
+                    b.Property<int>("Streak")
+                        .HasColumnType("integer")
+                        .HasColumnName("streak");
+
+                    b.Property<int>("WrongCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("wrong_count");
+
+                    b.HasKey("StudentId", "WordKey");
+
+                    b.ToTable("vocab_word_progress", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_vocab_word_progress_counts", "correct_count >= 0 AND wrong_count >= 0 AND streak >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.AiPracticeSession", b =>
                 {
                     b.HasOne("Helix.Domain.Entities.User", "Student")
@@ -8204,6 +8369,33 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Submission");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.VocabStudySession", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.VocabTestAttempt", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.VocabWordProgress", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.AiPracticeSession", b =>

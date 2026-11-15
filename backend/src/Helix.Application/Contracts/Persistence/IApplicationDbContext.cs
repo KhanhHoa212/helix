@@ -92,6 +92,11 @@ public interface IApplicationDbContext
     DbSet<DolphinInventoryItem> DolphinInventoryItems { get; }
     DbSet<DolphinLoginDay> DolphinLoginDays { get; }
 
+    // TOEIC vocabulary game: study time, server-graded tests and word memory.
+    DbSet<VocabStudySession> VocabStudySessions { get; }
+    DbSet<VocabTestAttempt> VocabTestAttempts { get; }
+    DbSet<VocabWordProgress> VocabWordProgress { get; }
+
     // Versioned learning delivery; legacy assessment records remain readable.
     DbSet<PlacementBlueprintVersion> PlacementBlueprintVersions { get; }
     DbSet<StudySession> StudySessions { get; }

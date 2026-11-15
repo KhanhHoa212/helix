@@ -42,6 +42,7 @@ public sealed class ClaimPondRewardsCommandHandler : IRequestHandler<ClaimPondRe
 
             await PondLoginRewards.RecordAsync(_context, studentId, today, token);
             await PondLoginRewards.PayAsync(_context, dolphin, added, token);
+            await Helix.Application.Features.Vocabulary.VocabRewards.PayAsync(_context, dolphin, added, token);
 
             var activities = await CollectActivitiesAsync(studentId, dolphin.Id, since, token);
             var owned = (await _context.DolphinInventoryItems

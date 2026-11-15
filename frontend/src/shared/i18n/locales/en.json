@@ -249,7 +249,8 @@
     "hopeStudentLists": "Student lists",
     "hopeSubmitList": "Submit a student list",
     "hopeSubmissionHistory": "Submission history",
-    "dolphinPond": "Dolphin pond"
+    "dolphinPond": "Dolphin pond",
+    "vocabGame": "TOEIC vocabulary"
   },
   "auth": {
     "signIn": "Sign in",
@@ -5968,7 +5969,7 @@
       "deals": "Three items are {{percent}}% off each day, the same for everyone.",
       "balanceTitle": "Why coins keep their value",
       "balanceIntro": "Coins never expire, but nothing can be bought once and kept forever on the leaderboard.",
-      "gamesLater": "Topic-based vocabulary games will follow when the official word lists are available."
+      "gamesLater": "TOEIC vocabulary game: study 10 words for coins per active minute, then pass the memory test for more. No daily limit."
     },
     "ledgerTitle": "Coin history",
     "earnedSoFar": "{{coins}} coins earned in total",
@@ -5986,7 +5987,9 @@
       "preview": "Preview coins",
       "set": "Set bonus",
       "milestone": "Milestone bonus",
-      "upgrade": "Breakthrough"
+      "upgrade": "Breakthrough",
+      "vocab-test": "Vocabulary test",
+      "vocab-study": "Vocabulary study"
     },
     "errors": {
       "notEnoughCoins": "Not enough coins yet.",
@@ -6306,6 +6309,172 @@
     },
     "loginReward": "Daily login: +{{coins}} coins",
     "loginRewardPending": "Your coins are saved. Adopt a dolphin to spend them.",
-    "pendingLoginCoins": "{{coins}} login coins saved. They will enter your wallet when you adopt a dolphin."
+    "pendingLoginCoins": "{{coins}} login coins saved. They will enter your wallet when you adopt a dolphin.",
+    "vocabDetail": "Stage {{list}} · Lesson {{lesson}}"
+  },
+  "vocab": {
+    "loading": "Phin is fetching your word map...",
+    "loadingLesson": "Phin is laying out the cards...",
+    "loadError": "The vocabulary game could not be loaded. Please try again.",
+    "lessonNotFound": "This lesson does not exist.",
+    "eyebrow": "TOEIC vocabulary journey",
+    "title": "Dive with Phin, learn TOEIC words",
+    "subtitle": "23 ocean stages, 690 essential TOEIC words. Study 10 words, pass the memory test, and earn coins to raise your dolphin.",
+    "stats": {
+      "remembered": "Remembered",
+      "percent": "{{percent}}% of the TOEIC bank",
+      "coinsToday": "Coins today",
+      "noDailyLimit": "No daily limit, keep going",
+      "study": "Study cards",
+      "studyValue": "{{coins}} coins/min",
+      "studyCap": "Up to {{minutes}} active minutes per lesson a day",
+      "test": "Memory test",
+      "testValue": "Up to {{coins}} coins",
+      "testRule": "{{coins}} per correct answer + pass and perfect bonuses"
+    },
+    "openNotebook": "My word notebook ({{count}} words)",
+    "pendingNoDolphin": "{{coins}} coins are waiting. Adopt your dolphin in the pond to collect them!",
+    "tiers": {
+      "shallow": {
+        "title": "Shallow waters",
+        "description": "Everyday workplace words to warm up."
+      },
+      "reef": {
+        "title": "Coral reef",
+        "description": "Business words that show up in every TOEIC part."
+      },
+      "deep": {
+        "title": "The deep sea",
+        "description": "Harder words for a high score."
+      }
+    },
+    "stageRange": "Stages {{from}}-{{to}}",
+    "stageLabel": "Stage {{list}}",
+    "stages": {
+      "1": "Coral Harbor",
+      "2": "Lighthouse Bay",
+      "3": "Seagrass Meadow",
+      "4": "Shell Beach",
+      "5": "Turtle Cove",
+      "6": "Kelp Forest",
+      "7": "Starfish Reef",
+      "8": "Pearl Lagoon",
+      "9": "Jellyfish Drift",
+      "10": "Seahorse Garden",
+      "11": "Sunken Ship",
+      "12": "Manta Channel",
+      "13": "Whale Song Bay",
+      "14": "Clownfish Village",
+      "15": "Octopus Caves",
+      "16": "Coral Castle",
+      "17": "Moonlit Tide",
+      "18": "Glowing Abyss",
+      "19": "Volcano Vents",
+      "20": "Ice Current",
+      "21": "Treasure Trench",
+      "22": "Atlantis Gate",
+      "23": "Ocean Crown"
+    },
+    "rememberedOf": "{{count}}/{{total}} words remembered",
+    "lessonShort": "Lesson {{lesson}}",
+    "lessonAria": "Lesson {{lesson}}, {{stars}} of 3 stars",
+    "doneToday": "Done today",
+    "backToMap": "Back to the map",
+    "remembered": "Remembered",
+    "learning": "Learning",
+    "introCoins": "Studying earns coins per active minute; the test pays for each correct answer.",
+    "skipToTest": "I know these, test me",
+    "startLearning": "Start learning",
+    "restBadge": "Aced today, opens again tomorrow",
+    "nextLesson": "Next lesson",
+    "studyAgain": "Go through the cards again",
+    "takeTest": "Take the memory test",
+    "deckProgress": "{{known}}/{{total}} words remembered",
+    "activeTime": "Active {{minutes}}:{{seconds}}",
+    "studyCapReached": "Study coins for this lesson are maxed today",
+    "studyCoinToast": "+{{coins}} coins for studying!",
+    "flipCard": "Flip the card",
+    "listen": "Listen",
+    "tapToFlip": "Tap the card to see the meaning",
+    "notYet": "Not yet",
+    "gotIt": "Got it!",
+    "studyRule": "Only time spent flipping, listening and answering counts. Leaving the tab open earns nothing.",
+    "buildingTest": "Phin is writing your test...",
+    "quitTest": "Leave the test",
+    "check": "Check",
+    "continue": "Continue",
+    "seeResult": "See my result",
+    "correct": "Correct!",
+    "incorrect": "Not quite. Here is the answer:",
+    "typeHere": "Type the English word",
+    "slower": "Slower",
+    "showTranslation": "Show the Vietnamese translation",
+    "kinds": {
+      "meaning": "Choose the meaning",
+      "word": "Choose the English word",
+      "cloze": "Complete the sentence",
+      "listen": "Listen and choose the meaning",
+      "spell": "Type the word"
+    },
+    "lockedTomorrow": "Perfect score! This lesson rests until tomorrow.",
+    "reviewTitle": "Words in this test",
+    "feedPhin": "Feed my dolphin",
+    "practiceAgain": "Study and try again",
+    "coinNotes": {
+      "tooFast": "Answers came in too fast to count, so no coins this time. Take a moment on each question.",
+      "expired": "The test ran past its time limit, so it did not pay coins.",
+      "noImprovement": "This lesson already paid {{coins}} coins today. Beat that score to earn more.",
+      "topUp": "You beat your earlier score, so you earned the {{coins}}-coin difference.",
+      "credited": "Sent straight to your dolphin. Balance: {{balance}} coins.",
+      "pending": "Saved for you. Adopt your dolphin in the pond to collect them.",
+      "none": "Get some answers right to earn coins."
+    },
+    "notebook": {
+      "title": "My word notebook",
+      "filters": {
+        "all": "All",
+        "learning": "Still learning",
+        "remembered": "Remembered"
+      },
+      "search": "Search a word or meaning",
+      "empty": "No words here yet.",
+      "score": "{{correct}} right · {{wrong}} wrong",
+      "open": "Stage {{list}}.{{lesson}}"
+    },
+    "phin": {
+      "hubFirst": "Hi! I'm Phin. Pick any stage you like, learn 10 words with me, then pass the test to earn coins for our pond!",
+      "hubEarned": "We earned {{coins}} coins today! Shall we dive into another lesson?",
+      "hubBack": "Welcome back! You already remember {{count}} words. Let's add a few more today.",
+      "introNew": "{{count}} new words today! Tap any word to hear it, then let's learn them on cards.",
+      "introAgain": "Back again? Your best here is {{stars}} stars. A quick review, then let's beat it!",
+      "rest": "You aced this lesson today! I'm taking a nap here. Come back tomorrow to review, or try another lesson.",
+      "deckDone": "Wonderful! You've been through every card. Ready to check what stuck?",
+      "tip1": "Say the word out loud after me. Your mouth remembers too!",
+      "tip2": "Read the example sentence: words stick better in context.",
+      "tip3": "Not sure? Press Not yet and the card comes back later.",
+      "tip4": "Try making your own sentence with this word in your head.",
+      "ask": {
+        "meaning": "What does this word mean?",
+        "word": "Which English word matches this meaning?",
+        "cloze": "Which word fits the gap?",
+        "listen": "Listen carefully. What does it mean?",
+        "spell": "Can you spell it? First and last letters are given."
+      },
+      "praise1": "Yes! Spot on!",
+      "praise2": "Brilliant, you remembered it!",
+      "praise3": "Splash! That's right!",
+      "praise4": "You're on fire!",
+      "praise5": "Perfect, keep swimming!",
+      "streak": "{{count}} in a row! Unstoppable!",
+      "comfort1": "Oops! Look at the answer and say it once.",
+      "comfort2": "That's okay, this word will come back to you.",
+      "comfort3": "Almost! Mistakes help memory too.",
+      "comfort4": "No worries, I'll help you remember this one.",
+      "resultPerfect": "PERFECT! Every word remembered. I'm so proud of you!",
+      "resultPassed": "Great job! {{correct}}/{{total}} correct. A little more and it's perfect!",
+      "resultTryAgain": "Good effort! Let's flip the cards once more and try again.",
+      "notebook": "You remember {{remembered}} words and are still learning {{learning}}. Words you miss are at the top.",
+      "notebookEmpty": "Your notebook is empty. Finish a test and the words will appear here!"
+    }
   }
 }

@@ -113,6 +113,7 @@ public static partial class WordExerciseParser
             if (notes.Count < 20) notes.Add(reason);
         }
         var keySection = false;
+        var documentHeaderTrimmed = false;
         foreach (var section in sections)
         {
             var context = new List<string>();
@@ -155,8 +156,9 @@ public static partial class WordExerciseParser
                 if (!seen.Add(number)) throw new InvalidDataException("Duplicate source question number.");
                 if (string.Join("\n", context).Length > 30000 || string.Join("\n", prompt).Length > 9900 || options.Any(o => o.Text.Length > 5000))
                     throw new InvalidDataException("Word question exceeds editor limits.");
-                questions.Add(new("q" + number, "SingleChoice", $"Question {number}:" +
-                    (prompt.Count > 0 ? "\n" + string.Join("\n", prompt) : " Choose the best answer."),
+                // The editor and student view already number questions; keep only the source stem.
+                questions.Add(new("q" + number, "SingleChoice",
+                    prompt.Count > 0 ? string.Join("\n", prompt) : "Choose the best answer.",
                     string.Join("\n", context), options, [], 1, section.Number, false));
                 foreach (var key in FullyHighlightedOptions(studentLines))
                     AddCyan(number, key, "Entire choice highlighted cyan: " + key);
@@ -207,7 +209,16 @@ public static partial class WordExerciseParser
                 }
                 else if (!explanation)
                 {
-                    if (number is null) context.Add(plain);
+                    if (number is null)
+                    {
+                        // Lines before the document's first section heading are its title/header, not a passage.
+                        if (!documentHeaderTrimmed && questions.Count == 0 && SectionStart().IsMatch(semantic))
+                        {
+                            documentHeaderTrimmed = true;
+                            context.Clear();
+                        }
+                        context.Add(plain);
+                    }
                     else body.Add(plain);
                 }
                 if (number is not null && !explanation)

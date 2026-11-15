@@ -19,6 +19,7 @@ export const importErrorKeys = {
   IMPORT_EMAIL_EXISTS: "imports:validation.IMPORT_EMAIL_EXISTS",
   IMPORT_EMAIL_DUPLICATE: "imports:validation.IMPORT_EMAIL_DUPLICATE",
   IMPORT_EMAIL_PENDING: "imports:validation.IMPORT_EMAIL_PENDING",
+  IMPORT_EMAIL_NOT_STUDENT: "imports:validation.IMPORT_EMAIL_NOT_STUDENT",
   IMPORT_PHONE_LONG: "imports:validation.IMPORT_PHONE_LONG",
   IMPORT_PHONE_FORMAT: "imports:validation.IMPORT_PHONE_FORMAT",
   IMPORT_ROW_NUMBER: "imports:validation.IMPORT_ROW_NUMBER",

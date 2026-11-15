@@ -25,9 +25,11 @@ import {
   ChevronRight,
   ScrollText,
   ChartNoAxesCombined,
+  Fish,
   type LucideIcon,
   ClipboardList,
   Gamepad2,
+  Languages,
   Sparkles,
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
@@ -271,6 +273,8 @@ function buildNavigation(
     ],
     student: [
       { to: "/student", label: t("overview"), icon: LayoutDashboard },
+      { to: "/student/pond", label: t("dolphinPond"), icon: Fish },
+      { to: "/student/vocab", label: t("vocabGame"), icon: Languages },
       {
         to: "/student/courses",
         label: t("classroom"),

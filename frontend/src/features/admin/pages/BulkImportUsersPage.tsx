@@ -25,6 +25,7 @@ import type {
   BulkImportResult,
   ClassLookupProgram,
 } from "../types";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 function findSelectedClass(
   programs: ClassLookupProgram[] | undefined,
@@ -396,7 +397,7 @@ export default function BulkImportUsersPage() {
             <div className="relative mx-auto flex h-16 w-16 items-center justify-center">
               <div className="absolute inset-0 rounded-full border-4 border-brand-200 animate-ping opacity-25" />
               <div className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-50 text-brand-700">
-                <Loader2 size={30} className="animate-spin text-brand-600" />
+                <DolphinSpinner size={30} className="text-brand-600" />
               </div>
             </div>
             <div className="space-y-1">

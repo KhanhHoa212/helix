@@ -37,6 +37,12 @@ import type { ImportBatchRow } from "@/features/student-imports/types";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDateTime, fromNow } from "@/shared/utils/date";
 
+/** The batch was reviewed, cancelled or edited by someone else: the page must reload. */
+function isConcurrentChange(cause: unknown) {
+  const apiError = normalizeApiError(cause);
+  return apiError.status === 409 && apiError.code === "IMPORT_CHANGED";
+}
+
 export default function ImportBatchDetailView({
   basePath,
   review = false,
@@ -63,6 +69,9 @@ export default function ImportBatchDetailView({
   // Per-row decision states for Coordinator review (Q1, Q3)
   const [deselectedRowIds, setDeselectedRowIds] = useState<Set<number>>(new Set());
   const [phoneUpdateRowIds, setPhoneUpdateRowIds] = useState<Set<number>>(new Set());
+  // "Reject all" opens the confirmation without touching the per-row selection,
+  // so cancelling the dialog leaves the coordinator's checkboxes as they were.
+  const [rejectAllMode, setRejectAllMode] = useState(false);
 
   // Table filters
   const [rowSearch, setRowSearch] = useState("");
@@ -94,10 +103,27 @@ export default function ImportBatchDetailView({
     [batch?.rows],
   );
 
+  // Rows that the pending decision will accept (none while "Reject all" is being confirmed).
+  const isAccepting = (rowId: number) => !rejectAllMode && !deselectedRowIds.has(rowId);
+
   const selectedCount = useMemo(
-    () => pendingRows.filter((r) => !deselectedRowIds.has(r.id)).length,
-    [pendingRows, deselectedRowIds],
+    () => (rejectAllMode ? 0 : pendingRows.filter((r) => !deselectedRowIds.has(r.id)).length),
+    [pendingRows, deselectedRowIds, rejectAllMode],
   );
+
+  // A phone update only applies to a row that is being accepted.
+  const phoneUpdateCount = useMemo(
+    () =>
+      rejectAllMode
+        ? 0
+        : pendingRows.filter((r) => phoneUpdateRowIds.has(r.id) && !deselectedRowIds.has(r.id)).length,
+    [pendingRows, phoneUpdateRowIds, deselectedRowIds, rejectAllMode],
+  );
+
+  function closeReviewModal() {
+    setReviewModalOpen(false);
+    setRejectAllMode(false);
+  }
 
   const acceptedCount = useMemo(
     () => batch?.rows.filter((row) => row.reviewStatus === "Accepted").length ?? 0,
@@ -182,15 +208,16 @@ export default function ImportBatchDetailView({
     try {
       const rowDecisions = batch.rows
         .filter((r) => r.reviewStatus === "Pending")
-        .map((r) => ({
-          rowId: r.id,
-          accept: !deselectedRowIds.has(r.id),
-          updateName: false, // Name is automatically updated by the backend
-          updatePhone: phoneUpdateRowIds.has(r.id),
-          rejectionReason: deselectedRowIds.has(r.id)
-            ? defaultRejectionReason.trim() || undefined
-            : undefined,
-        }));
+        .map((r) => {
+          const accept = isAccepting(r.id);
+          return {
+            rowId: r.id,
+            accept,
+            updateName: false, // Name is automatically updated by the backend
+            updatePhone: accept && phoneUpdateRowIds.has(r.id),
+            rejectionReason: accept ? undefined : defaultRejectionReason.trim() || undefined,
+          };
+        });
 
       await reviewDecisionsMutation.mutateAsync({
         expectedUpdatedAt: batch.updatedAt,
@@ -198,12 +225,14 @@ export default function ImportBatchDetailView({
         defaultRejectionReason: defaultRejectionReason.trim() || undefined,
       });
 
-      setReviewModalOpen(false);
+      closeReviewModal();
       toast.success(t("imports:reviewSuccessToast"));
     } catch (cause) {
       setError(cause);
-      if (normalizeApiError(cause).status === 409) {
-        setReviewModalOpen(false);
+      // Only a concurrent change means "reload first". Other 409s (class full,
+      // class closed, program not published) stay in the dialog with their message.
+      if (isConcurrentChange(cause)) {
+        closeReviewModal();
         setConflict(true);
         void query.refetch();
       }
@@ -225,7 +254,7 @@ export default function ImportBatchDetailView({
       toast.success(<UiNotice message={{ key: "imports:cancelledFeedback" }} />);
     } catch (cause) {
       setError(cause);
-      if (normalizeApiError(cause).status === 409) {
+      if (isConcurrentChange(cause)) {
         setCancelDialogOpen(false);
         setConflict(true);
         void query.refetch();
@@ -345,7 +374,7 @@ export default function ImportBatchDetailView({
                 disabled={busy || conflict || query.isFetching}
                 onClick={() => {
                   setError(null);
-                  setDeselectedRowIds(new Set(pendingRows.map((r) => r.id)));
+                  setRejectAllMode(true);
                   setReviewModalOpen(true);
                 }}
               >
@@ -381,13 +410,13 @@ export default function ImportBatchDetailView({
       {batch.className && (
         <div className="rounded-2xl border border-brand-200 bg-brand-50/50 p-4 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white shadow-xs">
                 <School className="h-5 w-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="text-xs font-semibold text-brand-800">{t("imports:targetClassLabel")}</div>
-                <div className="text-base font-bold text-brand-950">{batch.className}</div>
+                <div className="break-words text-base font-bold text-brand-950">{batch.className}</div>
               </div>
             </div>
 
@@ -433,8 +462,9 @@ export default function ImportBatchDetailView({
             <span className="text-xs font-semibold">{t("imports:cardAccepted")}</span>
             <UserCheck className="h-4 w-4 text-emerald-600" />
           </div>
+          {/* While pending, show what this review will do, not the (still zero) result. */}
           <div className="mt-2 text-3xl font-extrabold text-emerald-700">
-            {formatNumber(acceptedCount)}
+            {formatNumber(batch.status === "Pending" ? selectedCount : acceptedCount)}
           </div>
           <span className="mt-1 block text-[11px] text-emerald-600">
             {batch.status === "Approved"
@@ -451,7 +481,7 @@ export default function ImportBatchDetailView({
             <UserX className="h-4 w-4 text-rose-600" />
           </div>
           <div className="mt-2 text-3xl font-extrabold text-rose-700">
-            {formatNumber(rejectedCount)}
+            {formatNumber(batch.status === "Pending" ? pendingRows.length - selectedCount : rejectedCount)}
           </div>
           <span className="mt-1 block text-[11px] text-rose-600">
             {batch.status === "Pending"
@@ -722,7 +752,7 @@ export default function ImportBatchDetailView({
                           </span>
                           {row.enrollmentId && (
                             <span className="text-[10px] text-emerald-700 font-mono">
-                              Enrollment #{row.enrollmentId}
+                              {t("imports:enrollmentRef", { id: row.enrollmentId })}
                             </span>
                           )}
                         </div>
@@ -769,23 +799,23 @@ export default function ImportBatchDetailView({
         open={reviewModalOpen}
         title={t("imports:reviewModalTitle")}
         description={t("imports:reviewModalDesc")}
-        onClose={busy ? undefined : () => setReviewModalOpen(false)}
+        onClose={busy ? undefined : closeReviewModal}
         footer={
           <>
             <Button
               variant="ghost"
               disabled={busy}
-              onClick={() => setReviewModalOpen(false)}
+              onClick={closeReviewModal}
             >
               {t("imports:cancel")}
             </Button>
             <Button
-              variant="primary"
+              variant={selectedCount === 0 ? "danger" : "primary"}
               disabled={busy}
               onClick={() => void submitReviewDecisions()}
             >
               {busy
-                ? t("imports:loadingDetail")
+                ? t("imports:reviewSubmitting")
                 : t("imports:reviewModalConfirm", {
                     accepted: selectedCount,
                     rejected: pendingRows.length - selectedCount,
@@ -794,10 +824,13 @@ export default function ImportBatchDetailView({
           </>
         }
       >
+        {/* The error sits above the summary so the coordinator keeps the context. */}
         {error ? (
-          <ImportRequestError error={error} />
-        ) : (
-          <div className="space-y-4">
+          <div className="mb-4">
+            <ImportRequestError error={error} />
+          </div>
+        ) : null}
+        <div className="space-y-4">
             <div className="rounded-xl border border-line bg-surface-2 p-4 text-xs leading-relaxed text-ink-muted">
               <div className="font-semibold text-ink text-sm mb-2">
                 {t("imports:summaryDecisions")}
@@ -814,10 +847,10 @@ export default function ImportBatchDetailView({
                     count: pendingRows.length - selectedCount,
                   })}
                 </li>
-                {phoneUpdateRowIds.size > 0 && (
+                {phoneUpdateCount > 0 && (
                   <li>
                     {t("imports:summaryPhoneUpdates", {
-                      count: phoneUpdateRowIds.size,
+                      count: phoneUpdateCount,
                     })}
                   </li>
                 )}
@@ -842,7 +875,6 @@ export default function ImportBatchDetailView({
               </Field>
             )}
           </div>
-        )}
       </Modal>
 
       {/* Cancel Modal for HSR */}

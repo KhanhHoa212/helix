@@ -15,6 +15,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace Helix.API.Controllers;
 
 [Authorize(Roles = Roles.Mentor)]
+[Route("api/exercise-templates")]
+[Route("api/[controller]")]
 public class ExerciseTemplatesController : BaseApiController
 {
     private readonly IMediator _mediator;

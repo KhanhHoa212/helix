@@ -4,6 +4,7 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Assignments.DTOs;
 using Helix.Application.Features.Files;
+using Helix.Application.Features.Exercises;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -41,8 +42,11 @@ public class AddAssignmentAttachmentCommandHandler : IRequestHandler<AddAssignme
             throw new ConflictException("Attachments can only be added while the assignment is a draft.");
         }
 
+        var audioContentType = ExerciseAudio.ContentType(request.FileName);
+        if (audioContentType is not null)
+            await ExerciseAudio.ValidateContentAsync(request.FileStream, request.FileName, request.FileSize, cancellationToken);
         var storageKey = await _storage.UploadFileAsync(
-            request.FileStream, request.FileName, request.ContentType, cancellationToken);
+            request.FileStream, request.FileName, audioContentType ?? request.ContentType, cancellationToken);
         var attachment = new AssignmentAttachment
         {
             AssignmentId = assignment.Id,

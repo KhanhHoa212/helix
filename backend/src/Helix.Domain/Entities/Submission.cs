@@ -32,6 +32,8 @@ public class Submission : BaseEntity
 
     public virtual User Student { get; set; } = null!;
 
+    public virtual SubmissionAiFeedback? AiFeedback { get; set; }
+
     public virtual ICollection<SubmissionFile> Files { get; set; } = new List<SubmissionFile>();
 
     public virtual ICollection<Grade> Grades { get; set; } = new List<Grade>();

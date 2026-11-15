@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import AppShell from "@/layouts/AppShell";
 import { AuthProvider } from "@/features/auth/AuthContext";
 import ProtectedRoute from "@/features/auth/ProtectedRoute";
@@ -14,6 +14,8 @@ import AiPracticePage from "@/features/student/ai-practice/pages/AiPracticePage"
 import DictationQuestLobbyPage from "@/features/student/dictation-practice/pages/DictationQuestLobbyPage";
 import DictationGameArenaPage from "@/features/student/dictation-practice/pages/DictationGameArenaPage";
 import ScrollToHash from "@/components/common/ScrollToHash";
+import StudentPondGate from "@/features/student/pond/StudentPondGate";
+import PondLoginReward from "@/features/student/pond/PondLoginReward";
 import { useTranslation } from "@/shared/i18n";
 
 const AiQuestionWorkspacePage = lazy(
@@ -99,6 +101,9 @@ const MyClassesPage = lazy(
 const TeachingWorkspacePage = lazy(
   () => import("@/features/mentor/pages/TeachingWorkspacePage"),
 );
+const ClassAttendanceHistoryPage = lazy(
+  () => import("@/features/mentor/pages/ClassAttendanceHistoryPage"),
+);
 const SessionDetailPage = lazy(
   () => import("@/features/mentor/pages/SessionDetailPage"),
 );
@@ -121,6 +126,19 @@ const ExercisePage = lazy(
 );
 const StudentDashboardPage = lazy(
   () => import("@/features/student/pages/StudentDashboardPage"),
+);
+const PondPage = lazy(() => import("@/features/student/pond/PondPage"));
+const PondLeaderboardPage = lazy(
+  () => import("@/features/student/pond/PondLeaderboardPage"),
+);
+const VocabHubPage = lazy(
+  () => import("@/features/student/vocab/VocabHubPage"),
+);
+const VocabLessonPage = lazy(
+  () => import("@/features/student/vocab/VocabLessonPage"),
+);
+const VocabNotebookPage = lazy(
+  () => import("@/features/student/vocab/VocabNotebookPage"),
 );
 const HopeSchoolDashboardPage = lazy(
   () => import("@/features/hope-school/pages/HopeSchoolDashboardPage"),
@@ -229,18 +247,20 @@ const Shell = ({ children, view }: { children: ReactNode; view: string }) => {
     view === "coordinator-content-editor";
 
   return (
-    <AppShell containedContent={isContained}>
-      <div
-        className={
-          isFullBleed
-            ? "relative isolate h-full min-h-0 w-full max-w-none [&>*]:w-full [&>*]:max-w-none [&>*]:h-full"
-            : "relative isolate mx-auto w-full max-w-[1480px] [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1480px]"
-        }
-        data-view={view}
-      >
-        {children}
-      </div>
-    </AppShell>
+    <StudentPondGate>
+      <AppShell containedContent={isContained}>
+        <div
+          className={
+            isFullBleed
+              ? "relative isolate h-full min-h-0 w-full max-w-none [&>*]:w-full [&>*]:max-w-none [&>*]:h-full"
+              : "relative isolate mx-auto w-full max-w-[1480px] [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1480px]"
+          }
+          data-view={view}
+        >
+          {children}
+        </div>
+      </AppShell>
+    </StudentPondGate>
   );
 };
 const Guarded = ({
@@ -256,6 +276,16 @@ const Guarded = ({
     <Shell view={view}>{children}</Shell>
   </ProtectedRoute>
 );
+
+/** `<Navigate>` does not interpolate `:id`, so legacy batch links resolve the param here. */
+const HopeImportBatchRedirect = () => {
+  const { id } = useParams();
+  const target =
+    id && /^\d+$/.test(id)
+      ? `/hope-school-rep/import/history/${id}`
+      : "/hope-school-rep/import/history";
+  return <Navigate to={target} replace />;
+};
 
 function AppRoutes() {
   const { t } = useTranslation();
@@ -632,6 +662,14 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/mentor/classes/:classId/attendance-history"
+        element={
+          <Guarded allow={roles.mentor} view="mentor-attendance-history">
+            <ClassAttendanceHistoryPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/mentor/exercise-library"
         element={
           <Guarded allow={roles.mentor} view="mentor-assignments">
@@ -724,6 +762,46 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.student} view="student-overview">
             <StudentDashboardPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/pond"
+        element={
+          <Guarded allow={roles.student} view="student-pond">
+            <PondPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/pond/leaderboard"
+        element={
+          <Guarded allow={roles.student} view="student-pond-leaderboard">
+            <PondLeaderboardPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/vocab"
+        element={
+          <Guarded allow={roles.student} view="student-vocab">
+            <VocabHubPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/vocab/notebook"
+        element={
+          <Guarded allow={roles.student} view="student-vocab-notebook">
+            <VocabNotebookPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/vocab/:list/:lesson"
+        element={
+          <Guarded allow={roles.student} view="student-vocab-lesson">
+            <VocabLessonPage />
           </Guarded>
         }
       />
@@ -952,7 +1030,12 @@ function AppRoutes() {
       />
       <Route
         path="/hope-school/import/history/:id"
-        element={<Navigate to="/hope-school-rep/import/history/:id" replace />}
+        element={<HopeImportBatchRedirect />}
+      />
+      {/* Review-result notifications already stored with this path. */}
+      <Route
+        path="/hope-school/import-history/:id"
+        element={<HopeImportBatchRedirect />}
       />
       <Route
         path="/hope-school-representative"
@@ -976,7 +1059,7 @@ function AppRoutes() {
       />
       <Route
         path="/hope-school-representative/import/history/:id"
-        element={<Navigate to="/hope-school-rep/import/history/:id" replace />}
+        element={<HopeImportBatchRedirect />}
       />
       <Route
         path="*"
@@ -1002,6 +1085,7 @@ export default function App({
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider initialSession={initialSession} restore={restore}>
+        <PondLoginReward />
         <ScrollToHash />
         <Suspense fallback={<LoadingState label={t("states.loadingPage")} />}>
           <AppRoutes />

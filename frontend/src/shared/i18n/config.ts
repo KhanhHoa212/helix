@@ -31,6 +31,14 @@ export const namespaces = [
   "monitoring",
   "assessments",
   "hopeRep",
+  "mentor",
+  "studentSession",
+  "attendanceHistory",
+  "attendanceSheet",
+  "studentAssignments",
+  "studentHome",
+  "pond",
+  "vocab",
   "admin",
 ] as const;
 

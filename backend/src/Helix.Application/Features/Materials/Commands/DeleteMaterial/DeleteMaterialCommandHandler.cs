@@ -48,7 +48,7 @@ public class DeleteMaterialCommandHandler : IRequestHandler<DeleteMaterialComman
                     throw new ConflictException("This file is used by a class or session. Remove its links before deleting it.");
                 if (material.FileType != FileType.Link)
                     _context.AssignmentFileDeletions.Add(new AssignmentFileDeletion
-                        { StorageKey = material.FileUrl, RetryAt = DateTimeOffset.UtcNow });
+                    { StorageKey = material.FileUrl, RetryAt = DateTimeOffset.UtcNow });
                 _context.Materials.Remove(material);
                 await _context.SaveChangesAsync(token);
             }, cancellationToken);
@@ -63,10 +63,12 @@ public class DeleteMaterialCommandHandler : IRequestHandler<DeleteMaterialComman
 
         // Persist cleanup and metadata deletion atomically. Never delete the object
         // before the database confirms the material removal.
+        if (await _context.SessionMaterials.AnyAsync(link => link.MaterialId == material.Id, cancellationToken))
+            throw new ConflictException("This material is used by a session. Archive it to preserve its learning history.");
         if (material.FileType != FileType.Link)
         {
             _context.AssignmentFileDeletions.Add(new AssignmentFileDeletion
-                { StorageKey = material.FileUrl, RetryAt = DateTimeOffset.UtcNow });
+            { StorageKey = material.FileUrl, RetryAt = DateTimeOffset.UtcNow });
         }
 
         _context.Materials.Remove(material);

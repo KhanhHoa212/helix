@@ -17,4 +17,6 @@ public record UpdateAssignmentCommand(
     short MaxSubmissionFiles,
     DateTimeOffset ExpectedUpdatedAt,
     long? SessionId = null,
-    bool ClearSession = false) : IRequest<AssignmentDto>;
+    bool ClearSession = false,
+    bool ShowScoreImmediately = true,
+    bool ShowFeedbackImmediately = true) : IRequest<AssignmentDto>;

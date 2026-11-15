@@ -138,14 +138,13 @@ export function useVoiceRecorder({
         try {
           mediaRecorderRef.current.stop();
         } catch {
-          // ignore
+          // Already inactive or closed
         }
       }
       releaseMicResources();
     };
   }, [clearTimer, releaseMicResources]);
 
-  // MIME detection
   const getSupportedMimeType = useCallback((): { mimeType: string; fileName: string } => {
     if (typeof MediaRecorder === "undefined") {
       return { mimeType: "", fileName: "speech.webm" };
@@ -175,7 +174,7 @@ export function useVoiceRecorder({
       try {
         mediaRecorderRef.current.stop();
       } catch {
-        // ignore
+        // Already inactive or closed
       }
     }
     finishTurnResources();

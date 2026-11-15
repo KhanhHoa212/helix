@@ -73,14 +73,12 @@ export default function AiPracticePage() {
   );
   const [isGeneratingWorkout, setIsGeneratingWorkout] = useState(false);
 
-  // 1. Fetch student's AI personalization context from backend
   const contextQuery = useQuery({
     queryKey: ["ai-practice", "context"],
     queryFn: () => aiPracticeApi.getContextSummary(),
     staleTime: 5 * 60 * 1000,
   });
 
-  // 2. Fetch Skill Areas list for Skill-by-Skill mode
   const skillAreasQuery = useQuery({
     queryKey: ["skill-areas"],
     queryFn: placementApi.getSkillAreas,
@@ -101,7 +99,6 @@ export default function AiPracticePage() {
     };
   }, [contextQuery.data]);
 
-  // 3. Generate quiz workout targeting weaknesses and speaking mistakes
   const handleGenerateWorkout = useCallback(
     async (mode?: WorkoutMode, targetSessionId?: number) => {
       setIsGeneratingWorkout(true);

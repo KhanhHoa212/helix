@@ -115,6 +115,27 @@ public static class DependencyInjection
                 client.Timeout = TimeSpan.FromSeconds(opts.TimeoutSeconds);
             });
 
+        // Self-hosted pronunciation-service (Wav2Vec2 GOP). Best-effort: failures return null.
+        services.Configure<PronunciationServiceOptions>(configuration.GetSection(PronunciationServiceOptions.SectionName));
+        services.AddHttpClient<IPronunciationAssessmentService, PronunciationAssessmentService>(
+            (sp, client) =>
+            {
+                var opts = sp.GetRequiredService<IOptions<PronunciationServiceOptions>>().Value;
+                client.BaseAddress = new Uri(opts.BaseUrl.TrimEnd('/') + "/");
+                client.Timeout = TimeSpan.FromSeconds(opts.TimeoutSeconds);
+            })
+            .ConfigurePrimaryHttpMessageHandler(sp => new SocketsHttpHandler
+            {
+                // A stopped service is noticed within seconds, not after the whole request timeout.
+                ConnectTimeout = TimeSpan.FromSeconds(
+                    Math.Max(1, sp.GetRequiredService<IOptions<PronunciationServiceOptions>>().Value.ConnectTimeoutSeconds))
+            });
+        // Shared health state, so every scoring call backs off together while the service is down.
+        services.AddSingleton<PronunciationServiceCircuit>();
+
+        // Per-session caches (e.g. the student's AI context during a speaking call).
+        services.AddMemoryCache();
+
         // Cloudflare R2 Storage (S3-compatible). Fail-fast on misconfiguration
         // instead of silently running with dummy credentials.
         services.AddOptions<R2Options>()
@@ -153,6 +174,19 @@ public static class DependencyInjection
             services.AddHostedService<ExerciseTemplateImportWorker>();
             services.AddHostedService<AssignmentFileDeletionWorker>();
             services.AddHostedService<AttendanceFinalizationWorker>();
+        }
+
+        // Pronunciation (GOP) scoring runs off the speaking-turn request path. With background
+        // jobs opted out there is no worker, so jobs are dropped instead of left waiting.
+        if (backgroundJobsEnabled)
+        {
+            services.AddSingleton<PronunciationScoringQueue>();
+            services.AddSingleton<IPronunciationScoringQueue>(provider => provider.GetRequiredService<PronunciationScoringQueue>());
+            services.AddHostedService<PronunciationScoringWorker>();
+        }
+        else
+        {
+            services.AddSingleton<IPronunciationScoringQueue, DisabledPronunciationScoringQueue>();
         }
 
         // SMTP email. Bound but NOT validated on startup:

@@ -2,12 +2,12 @@ import type { ReactNode } from "react";
 import {
   AlertTriangle,
   Inbox,
-  LoaderCircle,
   RotateCcw,
   ShieldAlert,
   Wrench,
 } from "lucide-react";
 import { Button } from "@/components/ui";
+import { DolphinLoader } from "@/components/common/DolphinMascot";
 import { useTranslation } from "@/shared/i18n";
 import { getErrorMessage } from "@/shared/i18n/errorMessages";
 
@@ -16,29 +16,15 @@ const stateClasses =
 const descriptionClasses = "m-0 max-w-xl text-ink-muted";
 
 export function LoadingState({ label }: { label?: string }) {
-  const { t } = useTranslation();
-  return (
-    <div className={stateClasses} role="status">
-      <LoaderCircle className="motion-safe:animate-spin" size={28} />
-      <h2>{label ?? t("states.loading")}</h2>
-    </div>
-  );
+  return <DolphinLoader label={label} />;
 }
 
 export function SkeletonState({ rows = 4 }: { rows?: number }) {
   const { t } = useTranslation();
+  // Keep roughly the height the list will take so the page does not jump.
   return (
-    <div
-      className="grid gap-3 py-4"
-      aria-label={t("states.loadingContent")}
-      role="status"
-    >
-      {Array.from({ length: rows }, (_, index) => (
-        <span
-          className="block min-h-[4.5rem] animate-pulse rounded-2xl bg-gradient-to-r from-slate-100 via-slate-50 to-slate-100 motion-reduce:animate-none"
-          key={index}
-        />
-      ))}
+    <div style={{ minHeight: `${Math.min(rows, 6) * 3.5}rem` }}>
+      <DolphinLoader compact label={t("states.loadingContent")} />
     </div>
   );
 }

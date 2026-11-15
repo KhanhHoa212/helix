@@ -13,6 +13,21 @@ namespace Helix.UnitTests.Features.ExerciseTemplates;
 public class SaveTemplateFromAssignmentTests
 {
     [Fact]
+    public async Task Handle_ListeningQuestions_CopiesAudioWithoutSharingTheAssignmentFile()
+    {
+        var f = CreateFixture(2, 2, true);
+        var audio = new Helix.Application.Features.Exercises.DTOs.ExerciseAudioDto("uploads/original.wav", "clip.wav");
+        f.Assignment.Exercise!.DraftJson = Helix.Application.Features.Exercises.ExerciseJson.Write(
+            new Helix.Application.Features.Exercises.DTOs.ExerciseDraftDto([
+                new("q1", "Essay", "Listen", "", [], [], 10, 1, Audio: audio)]));
+        await f.Handler.Handle(new(10), CancellationToken.None);
+        var copy = Helix.Application.Features.Exercises.ExerciseJson.Draft(Assert.Single(f.Templates).DraftJson);
+        Assert.Equal("uploads/templates/clip.wav", Assert.Single(copy.Questions).Audio!.StorageKey);
+        Assert.Contains("uploads/original.wav", f.Assignment.Exercise.DraftJson);
+        f.Storage.Verify(s => s.CopyFileAsync(audio.StorageKey, "uploads/templates/clip.wav", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task Handle_ValidAssignment_CopiesAssetsAndCreatesTemplate()
     {
         var fixture = CreateFixture(mentorId: 2, actorId: 2, hasReadyExercise: true);

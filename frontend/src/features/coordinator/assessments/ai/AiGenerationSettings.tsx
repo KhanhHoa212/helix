@@ -4,7 +4,6 @@ import {
   ChevronDown,
   ChevronRight,
   Check,
-  Loader2,
   FileText,
   SlidersHorizontal,
   AlertTriangle,
@@ -26,6 +25,7 @@ import {
   type AiRun,
 } from "./aiWorkspaceModel";
 import { aiWorkspaceStore as store } from "./aiWorkspaceStore";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 const skills: CatalogSkillCode[] = [
   "Grammar",
@@ -812,7 +812,7 @@ export function AiGenerationSettings({
                 role="status"
                 className="inline-flex items-center gap-2 text-sm font-semibold text-indigo-700"
               >
-                <Loader2 size={16} className="animate-spin text-indigo-600" />
+                <DolphinSpinner size={16} className="text-indigo-600" />
                 <span>{t("assessments:aiWorkspace.processing")}</span>
               </div>
               <Button

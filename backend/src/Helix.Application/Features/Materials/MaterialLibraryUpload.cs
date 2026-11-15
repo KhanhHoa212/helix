@@ -38,6 +38,8 @@ public static class MaterialLibraryUpload
             if (content.Length != request.FileSize)
                 throw new ConflictException("The uploaded file size does not match the request.");
         }
+        if (request.FileType == FileType.Audio)
+            await Helix.Application.Features.Exercises.ExerciseAudio.ValidateContentAsync(content, request.FileName!, content.Length, cancellationToken);
         var hash = Convert.ToHexString(SHA256.HashData(request.FileType == FileType.Link
             ? Encoding.UTF8.GetBytes(request.ExternalUrl!.Trim()) : content.GetBuffer().AsSpan(0, (int)content.Length))).ToLowerInvariant();
         var normalized = MaterialLibraryAccess.NormalizeName(request.Title);
@@ -73,6 +75,9 @@ public static class MaterialLibraryUpload
                 .FirstOrDefaultAsync(x => x.LibraryOwnerId == owner && x.ContentHash == hash, token);
             if (existing is not null)
             {
+                if (existing.FileType != request.FileType)
+                    throw new ConflictException("This content already exists in the library with a different format. Correct the existing material's source file before uploading it again.");
+                if (existing.ArchivedAt != null) throw new ConflictException("This material is archived. Restore it before using it in another class.");
                 var existingSkill = await context.SkillAreas.AsNoTracking().Where(x => x.Id == existing.SkillAreaId)
                     .Select(x => x.Name).SingleAsync(token);
                 var wasAttached = await AttachToClassAsync(context, existing, request.ClassId, actor.Id, token);
@@ -99,14 +104,21 @@ public static class MaterialLibraryUpload
             content.Position = 0;
             var storageKey = request.FileType == FileType.Link ? request.ExternalUrl!.Trim()
                 : await storage.UploadFileAtKeyAsync(content, request.FileName!,
-                    request.ContentType ?? "application/octet-stream", upload!.TargetKey, token);
+                    request.FileType == FileType.Audio ? Helix.Application.Features.Exercises.ExerciseAudio.ContentType(request.FileName)! : request.ContentType ?? "application/octet-stream", upload!.TargetKey, token);
             var material = new Material
             {
-                Title = request.Title.Trim(), NormalizedName = normalized, Description = request.Description?.Trim(),
-                FolderId = request.FolderId, LibraryOwnerId = owner, ContentHash = hash,
-                FileType = request.FileType, FileUrl = storageKey,
+                Title = request.Title.Trim(),
+                NormalizedName = normalized,
+                Description = request.Description?.Trim(),
+                FolderId = request.FolderId,
+                LibraryOwnerId = owner,
+                ContentHash = hash,
+                FileType = request.FileType,
+                FileUrl = storageKey,
                 FileSize = request.FileType == FileType.Link ? null : content.Length,
-                SkillAreaId = skill.Id, Level = request.Level, UploadedBy = actor.Id
+                SkillAreaId = skill.Id,
+                Level = request.Level,
+                UploadedBy = actor.Id
             };
             context.Materials.Add(material);
             var attached = await AttachToClassAsync(context, material, request.ClassId, actor.Id, token);
@@ -165,5 +177,5 @@ public static class MaterialLibraryUpload
     private static MaterialDto ToDto(Material material, string skillName) => new(
         material.Id, material.Title, material.Description, material.FileType, material.FileSize,
         material.SkillAreaId, skillName, material.Level, material.ClassId, material.UploadedBy, material.CreatedAt)
-        { FolderId = material.FolderId, IsShared = material.LibraryOwnerId == 0 };
+    { FolderId = material.FolderId, IsShared = material.LibraryOwnerId == 0, UpdatedAt = material.UpdatedAt, IsArchived = material.ArchivedAt != null };
 }

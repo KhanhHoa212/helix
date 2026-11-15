@@ -695,6 +695,24 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasDefaultValue((short)1)
                         .HasColumnName("max_submission_files");
 
+                    b.Property<string>("ScheduleFailure")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("schedule_failure");
+
+                    b.Property<string>("ScheduledContentHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("scheduled_content_hash");
+
+                    b.Property<DateTimeOffset?>("ScheduledPublishAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("scheduled_publish_at");
+
+                    b.Property<long?>("ScheduledPublishBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("scheduled_publish_by");
+
                     b.Property<long?>("SessionId")
                         .HasColumnType("bigint")
                         .HasColumnName("session_id");
@@ -743,6 +761,11 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.HasIndex("Deadline")
                         .HasDatabaseName("idx_assignments_deadline");
 
+                    b.HasIndex("ScheduledPublishAt")
+                        .HasFilter("scheduled_publish_at IS NOT NULL");
+
+                    b.HasIndex("ScheduledPublishBy");
+
                     b.HasIndex("SessionId");
 
                     b.HasIndex("SkillAreaId");
@@ -767,6 +790,8 @@ namespace Helix.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_assignments_max_score", "max_score >= 0");
 
                             t.HasCheckConstraint("ck_assignments_max_submission_files", "max_submission_files BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("ck_assignments_publication_schedule", "(scheduled_publish_at IS NULL AND scheduled_publish_by IS NULL AND scheduled_content_hash IS NULL) OR (status = 'draft' AND scheduled_publish_at IS NOT NULL AND scheduled_publish_by IS NOT NULL AND scheduled_content_hash IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_assignments_resubmission_policy", "allow_resubmission = TRUE OR max_resubmission_count = 0");
 
@@ -1041,6 +1066,112 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.ToTable("attempt_delivery_snapshots", null, t =>
                         {
                             t.HasCheckConstraint("ck_attempt_snapshot_revision", "progress_revision >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.AttendanceExport", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("attendance_export_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("ClassId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("class_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("failure_code");
+
+                    b.Property<DateOnly>("FromDate")
+                        .HasColumnType("date")
+                        .HasColumnName("from_date");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("language");
+
+                    b.Property<DateTimeOffset?>("ProcessingStartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processing_started_at");
+
+                    b.Property<string>("RequestKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("request_key");
+
+                    b.Property<long>("RequestedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("requested_by");
+
+                    b.Property<int?>("RowCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("row_count");
+
+                    b.Property<string>("Search")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("search");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("StorageKey")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("storage_key");
+
+                    b.Property<long?>("StudentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("student_id");
+
+                    b.Property<DateOnly>("ToDate")
+                        .HasColumnType("date")
+                        .HasColumnName("to_date");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClassId");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("RequestedBy", "RequestKey")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.ToTable("attendance_exports", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_attendance_exports_dates", "from_date <= to_date");
+
+                            t.HasCheckConstraint("ck_attendance_exports_status", "status IN ('Queued', 'Processing', 'Ready', 'Failed')");
                         });
                 });
 
@@ -2339,6 +2470,137 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.DolphinCoinEntry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Amount")
+                        .HasColumnType("integer")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("detail");
+
+                    b.Property<long>("DolphinId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("dolphin_id");
+
+                    b.Property<string>("SourceKey")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("source_key");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("source_type");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DolphinId", "CreatedAt")
+                        .HasDatabaseName("idx_dolphin_coin_entries_dolphin_created");
+
+                    b.HasIndex("DolphinId", "SourceKey")
+                        .IsUnique()
+                        .HasDatabaseName("uq_dolphin_coin_entries_dolphin_source");
+
+                    b.ToTable("dolphin_coin_entries", (string)null);
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.DolphinInventoryItem", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("DolphinId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("dolphin_id");
+
+                    b.Property<string>("ItemKey")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("item_key");
+
+                    b.Property<int>("Quantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("quantity");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DolphinId", "ItemKey")
+                        .IsUnique()
+                        .HasDatabaseName("uq_dolphin_inventory_items_dolphin_item");
+
+                    b.ToTable("dolphin_inventory_items", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_dolphin_inventory_quantity", "quantity >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.DolphinLoginDay", b =>
+                {
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("student_id");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<int>("Coins")
+                        .HasColumnType("integer")
+                        .HasColumnName("coins");
+
+                    b.Property<bool>("Paid")
+                        .HasColumnType("boolean")
+                        .HasColumnName("paid");
+
+                    b.Property<int>("Streak")
+                        .HasColumnType("integer")
+                        .HasColumnName("streak");
+
+                    b.HasKey("StudentId", "Date");
+
+                    b.ToTable("dolphin_login_days", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_dolphin_login_days_coins", "coins > 0");
+
+                            t.HasCheckConstraint("ck_dolphin_login_days_streak", "streak > 0");
+                        });
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.Enrollment", b =>
                 {
                     b.Property<long>("Id")
@@ -3369,6 +3631,14 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
 
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("archived_at");
+
+                    b.Property<long?>("ArchivedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("archived_by");
+
                     b.Property<long?>("ClassId")
                         .HasColumnType("bigint")
                         .HasColumnName("class_id");
@@ -3435,6 +3705,13 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("title");
 
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
                     b.Property<long>("UploadedBy")
                         .HasColumnType("bigint")
                         .HasColumnName("uploaded_by");
@@ -3467,7 +3744,7 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_materials_file_size", "file_size IS NULL OR file_size >= 0");
 
-                            t.HasCheckConstraint("ck_materials_file_type", "file_type IN ('pdf', 'docx', 'video', 'link')");
+                            t.HasCheckConstraint("ck_materials_file_type", "file_type IN ('pdf', 'docx', 'video', 'link', 'audio')");
 
                             t.HasCheckConstraint("ck_materials_level", "level IN ('beginner', 'elementary', 'intermediate', 'all')");
                         });
@@ -5333,6 +5610,13 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasDefaultValue((short)0)
                         .HasColumnName("display_order");
 
+                    b.Property<bool>("IsPostSession")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_post_session");
+
                     b.HasKey("SessionId", "MaterialId");
 
                     b.HasIndex("AttachedBy");
@@ -5637,6 +5921,170 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.ToTable("student_content_exposures", null, t =>
                         {
                             t.HasCheckConstraint("ck_exposure_target", "(question_family_id IS NOT NULL)::integer + (stimulus_id IS NOT NULL)::integer = 1");
+                        });
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.StudentDolphin", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("CheckInStreak")
+                        .HasColumnType("integer")
+                        .HasColumnName("check_in_streak");
+
+                    b.Property<int>("CoinBalance")
+                        .HasColumnType("integer")
+                        .HasColumnName("coin_balance");
+
+                    b.Property<int>("CoinsEarnedTotal")
+                        .HasColumnType("integer")
+                        .HasColumnName("coins_earned_total");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DecorLayout")
+                        .IsRequired()
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasColumnName("decor_layout");
+
+                    b.Property<string>("DietHistory")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasDefaultValue("")
+                        .HasColumnName("diet_history");
+
+                    b.Property<string>("EquippedBack")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("equipped_back");
+
+                    b.Property<string>("EquippedBackground")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("equipped_background");
+
+                    b.Property<string>("EquippedEffect")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("equipped_effect");
+
+                    b.Property<string>("EquippedGlasses")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("equipped_glasses");
+
+                    b.Property<string>("EquippedHat")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("equipped_hat");
+
+                    b.Property<string>("EquippedNeck")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("equipped_neck");
+
+                    b.Property<string>("EquippedSkin")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("equipped_skin");
+
+                    b.Property<int>("FeedingCycle")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("feeding_cycle");
+
+                    b.Property<int?>("GrowthLevel")
+                        .HasColumnType("integer")
+                        .HasColumnName("growth_level");
+
+                    b.Property<DateOnly?>("LastCheckInDate")
+                        .HasColumnType("date")
+                        .HasColumnName("last_check_in_date");
+
+                    b.Property<DateOnly?>("LastFedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("last_fed_on");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("name");
+
+                    b.Property<double>("RankScore")
+                        .HasColumnType("double precision")
+                        .HasColumnName("rank_score");
+
+                    b.Property<string>("Species")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("species");
+
+                    b.Property<int>("StoredNutritionGrams")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("stored_nutrition_grams");
+
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("student_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("UpgradeAttempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("upgrade_attempts");
+
+                    b.Property<int>("WeightGrams")
+                        .HasColumnType("integer")
+                        .HasColumnName("weight_grams");
+
+                    b.Property<DateOnly>("WeightUpdatedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("weight_updated_on");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_student_dolphins_student_id");
+
+                    b.HasIndex("RankScore", "CoinsEarnedTotal", "Id")
+                        .IsDescending(true, true, false)
+                        .HasDatabaseName("idx_student_dolphins_rank");
+
+                    b.ToTable("student_dolphins", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_student_dolphins_coin_balance", "coin_balance >= 0");
+
+                            t.HasCheckConstraint("ck_student_dolphins_coins_earned", "coins_earned_total >= 0");
+
+                            t.HasCheckConstraint("ck_student_dolphins_feeding_cycle", "feeding_cycle BETWEEN 0 AND 2");
+
+                            t.HasCheckConstraint("ck_student_dolphins_growth_level", "growth_level IS NULL OR growth_level BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("ck_student_dolphins_nutrition", "stored_nutrition_grams >= 0 AND weight_grams::bigint + stored_nutrition_grams <= 2147483647");
+
+                            t.HasCheckConstraint("ck_student_dolphins_upgrade_attempts", "upgrade_attempts >= 0");
+
+                            t.HasCheckConstraint("ck_student_dolphins_weight", "weight_grams > 0");
                         });
                 });
 
@@ -5950,6 +6398,12 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("ai_model");
 
+                    b.Property<int>("AttemptCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("attempt_count");
+
                     b.Property<DateTimeOffset?>("ClaimedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("claimed_at");
@@ -5980,12 +6434,6 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasDefaultValue("pending")
                         .HasColumnName("generation_status");
-
-                    b.Property<int>("AttemptCount")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(0)
-                        .HasColumnName("attempt_count");
 
                     b.Property<DateTimeOffset?>("NextAttemptAt")
                         .HasColumnType("timestamp with time zone")
@@ -6030,6 +6478,7 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.ToTable("submission_ai_feedbacks", null, t =>
                         {
                             t.HasCheckConstraint("ck_submission_ai_feedbacks_attempt_count", "attempt_count >= 0");
+
                             t.HasCheckConstraint("ck_submission_ai_feedbacks_generation_status", "generation_status IN ('pending', 'processing', 'generated', 'failed')");
                         });
                 });
@@ -6375,6 +6824,11 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Helix.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ScheduledPublishBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Helix.Domain.Entities.Session", "Session")
                         .WithMany("Assignments")
                         .HasForeignKey("SessionId")
@@ -6454,6 +6908,26 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasForeignKey("BlueprintVersionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.AttendanceExport", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.Class", null)
+                        .WithMany()
+                        .HasForeignKey("ClassId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Helix.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Helix.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.AttendanceRecord", b =>
@@ -6786,6 +7260,37 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("DeliveryItemId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.DolphinCoinEntry", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.StudentDolphin", "Dolphin")
+                        .WithMany("CoinEntries")
+                        .HasForeignKey("DolphinId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Dolphin");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.DolphinInventoryItem", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.StudentDolphin", "Dolphin")
+                        .WithMany("Inventory")
+                        .HasForeignKey("DolphinId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Dolphin");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.DolphinLoginDay", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -7600,6 +8105,17 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.StudentDolphin", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Student");
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.StudentLearningPlan", b =>
                 {
                     b.HasOne("Helix.Domain.Entities.User", null)
@@ -7798,6 +8314,13 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.Navigation("Assignments");
 
                     b.Navigation("Materials");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.StudentDolphin", b =>
+                {
+                    b.Navigation("CoinEntries");
+
+                    b.Navigation("Inventory");
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.Submission", b =>

@@ -29,4 +29,8 @@ public record AssignmentDto(
     int? SubmissionCount = null,
     int? PendingGradingCount = null,
     bool ShowScoreImmediately = true,
-    bool ShowFeedbackImmediately = true);
+    bool ShowFeedbackImmediately = true)
+{
+    public DateTimeOffset? ScheduledPublishAt { get; init; }
+    public string? ScheduleFailure { get; init; }
+}

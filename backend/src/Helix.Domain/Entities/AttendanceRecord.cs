@@ -24,6 +24,8 @@ public class AttendanceRecord : IHasUpdatedAt
 
     public DateTimeOffset? RecordedAt { get; set; }
 
+    // Persisted lock override, distinct from the time-based API editability flag.
+    // Current workflows do not set this flag; existing true values must still be honored.
     public bool IsLocked { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;

@@ -68,7 +68,7 @@ public class GetMaterialAccessUrlQueryHandler : IRequestHandler<GetMaterialAcces
         if (!request.Download)
             return await _storage.GetPresignedUrlAsync(material.FileUrl, TimeSpan.FromMinutes(15), cancellationToken);
 
-        var extension = material.FileType switch { FileType.Pdf => ".pdf", FileType.Docx => ".docx", FileType.Video => ".mp4", _ => "" };
+        var extension = material.FileType switch { FileType.Pdf => ".pdf", FileType.Docx => ".docx", FileType.Video => ".mp4", FileType.Audio => Path.GetExtension(material.FileUrl), _ => "" };
         var filename = material.Title.EndsWith(extension, StringComparison.OrdinalIgnoreCase)
             ? material.Title : material.Title + extension;
         return await _storage.GetPresignedDownloadUrlAsync(material.FileUrl, filename, TimeSpan.FromMinutes(15), cancellationToken);

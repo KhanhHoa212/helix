@@ -1,3 +1,7 @@
+import { useTranslation } from "@/shared/i18n";
+
+import { mentorText } from "@/features/mentor/i18n";
+
 import React, { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -23,6 +27,7 @@ import {
 } from "@/shared/hooks/useApiResource";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 export default function ClassDetailPage() {
+  useTranslation("mentor");
   const { classId } = useParams();
   const classIdNumber = Number(classId);
   const navigate = useNavigate();
@@ -48,7 +53,7 @@ export default function ClassDetailPage() {
   if (!item)
     return (
       <ErrorState
-        error={{ message: "The requested class was not found." }}
+        error={{ message: mentorText("theRequestedClassWasNotFound") }}
         onRetry={resource.reload}
       />
     );
@@ -56,17 +61,21 @@ export default function ClassDetailPage() {
   return (
     <>
       <PageHeader
-        eyebrow="MENTOR · CLASS"
+        eyebrow={mentorText("mentorClass")}
         title={item.name}
-        description={`${item.courseName} · ${item.activeEnrollmentsCount}/${item.capacity} enrolled`}
+        description={mentorText("courseEnrollment", {
+          course: item.courseName ?? "",
+          enrolled: item.activeEnrollmentsCount,
+          capacity: item.capacity,
+        })}
         meta={<StatusBadge status={item.status || "Unknown"} />}
         actions={
           <Button onClick={() => navigate("/mentor/session")}>
-            Open session workspace
+            {mentorText("openSessionWorkspace")}{" "}
           </Button>
         }
       />
-      <Section title="Sessions">
+      <Section title={mentorText("sessions")}>
         {sessions.loading ? (
           <SkeletonState />
         ) : sessions.error ? (
@@ -76,21 +85,21 @@ export default function ClassDetailPage() {
             <DataTable
               rows={pageItems(sessions.data)}
               columns={[
-                { key: "sessionDate", label: "Date" },
+                { key: "sessionDate", label: mentorText("date") },
                 {
                   key: "time",
-                  label: "Time",
+                  label: mentorText("time"),
                   render: (row) => `${row.startTime} – ${row.endTime}`,
                 },
                 {
                   key: "status",
-                  label: "Status",
+                  label: mentorText("status"),
                   render: (row) => (
                     <StatusBadge status={row.status || "Unknown"} />
                   ),
                 },
               ]}
-              emptyTitle="No sessions generated"
+              emptyTitle={mentorText("noSessionsGenerated")}
             />
             <Pagination
               page={pageNumber}

@@ -28,7 +28,8 @@ public class GetSessionMaterialsQueryHandler : IRequestHandler<GetSessionMateria
             .Where(item => item.Id == request.SessionId)
             .Select(item => new
             {
-                item.ClassId, item.MentorId,
+                item.ClassId,
+                item.MentorId,
                 IsEnrolled = item.Class.Enrollments.Any(enrollment => enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active)
             })
             .SingleOrDefaultAsync(cancellationToken);
@@ -52,9 +53,11 @@ public class GetSessionMaterialsQueryHandler : IRequestHandler<GetSessionMateria
                 new MaterialDto(
                     item.Material.Id, item.Material.Title, item.Material.Description, item.Material.FileType,
                     item.Material.FileSize, item.Material.SkillAreaId, item.Material.SkillArea.Name,
-                    item.Material.Level, item.Material.ClassId, item.Material.UploadedBy, item.Material.CreatedAt),
+                    item.Material.Level, item.Material.ClassId, item.Material.UploadedBy, item.Material.CreatedAt)
+                { UpdatedAt = item.Material.UpdatedAt, IsArchived = item.Material.ArchivedAt != null },
                 item.DisplayOrder,
-                item.AttachedAt))
+                item.AttachedAt)
+            { IsPostSession = item.IsPostSession })
             .ToListAsync(cancellationToken);
     }
 }

@@ -22,6 +22,8 @@ public interface IApplicationDbContext
     DbSet<SessionMaterial> SessionMaterials { get; }
     DbSet<Enrollment> Enrollments { get; }
     DbSet<AttendanceRecord> AttendanceRecords { get; }
+    DbSet<AttendanceExport> AttendanceExports { get; }
+    Task ExecuteAttendanceExportAsync(long ownerId, Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     DbSet<SkillArea> SkillAreas { get; }
     DbSet<Material> Materials { get; }
     DbSet<MaterialFolder> MaterialFolders { get; }
@@ -84,6 +86,12 @@ public interface IApplicationDbContext
     DbSet<AiPracticeSession> AiPracticeSessions { get; }
     DbSet<AiPracticeTurn> AiPracticeTurns { get; }
 
+    // Dolphin pond: a pet each student raises with coins earned from study.
+    DbSet<StudentDolphin> StudentDolphins { get; }
+    DbSet<DolphinCoinEntry> DolphinCoinEntries { get; }
+    DbSet<DolphinInventoryItem> DolphinInventoryItems { get; }
+    DbSet<DolphinLoginDay> DolphinLoginDays { get; }
+
     // Versioned learning delivery; legacy assessment records remain readable.
     DbSet<PlacementBlueprintVersion> PlacementBlueprintVersions { get; }
     DbSet<StudySession> StudySessions { get; }
@@ -115,13 +123,22 @@ public interface IApplicationDbContext
         Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Runs a pond change for one student under a lock, so coins are never paid or spent twice.</summary>
+    Task ExecuteDolphinPondAsync(long studentId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+    /// <summary>Detach uncommitted tracked state after a failed transaction, before persisting cleanup metadata.</summary>
+    void DiscardTrackedChanges();
+    /// <summary>Check source, page, image and question references using the database's JSON storage types.</summary>
+    Task<bool> IsExerciseAssetInUseAsync(string key, CancellationToken cancellationToken = default);
     Task ExecuteClassScheduleAsync(long classId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
     Task ExecuteProgramConfigurationAsync(long programId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
     Task ExecuteAttendanceAsync(long actorId, long sessionId, long studentId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
+    Task ExecuteAttendanceSheetAsync(long actorId, long sessionId, Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAttendanceFinalizationAsync(long sessionId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task<int> InsertMissingAttendanceAsync(long sessionId, long[] studentIds, DateTimeOffset recordedAt,
@@ -137,6 +154,8 @@ public interface IApplicationDbContext
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAssignmentDeletionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAssignmentRevisionAsync(long assignmentId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
+    Task ExecuteScheduledPublicationAsync(long assignmentId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
 
     /// <summary>

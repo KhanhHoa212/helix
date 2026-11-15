@@ -392,7 +392,7 @@ public class RebuildSessionsCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenScheduleRebuildWriteHasConcurrencyConflict_PropagatesToScheduleTransaction()
+    public async Task Handle_WhenScheduleRebuildWriteHasConcurrencyConflict_ReturnsConflictAfterTransactionRollback()
     {
         var targetClass = BuildClass();
         ConfigureContext(targetClass);
@@ -400,12 +400,13 @@ public class RebuildSessionsCommandHandlerTests
             .ReturnsAsync(1)
             .ThrowsAsync(new DbUpdateConcurrencyException("A session changed during rebuild."));
 
-        // The real ExecuteClassScheduleAsync translates concurrency exceptions at its transaction boundary.
-        // This mocked transaction executes the delegate directly, so the handler must propagate the cause.
-        var exception = await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => CreateHandler().Handle(
+        // The transaction failure reaches the handler after the callback fails.
+        // Preserve the cause while returning the public concurrency conflict contract.
+        var exception = await Assert.ThrowsAsync<ConflictException>(() => CreateHandler().Handle(
             CreateCommand(targetClass), CancellationToken.None));
 
-        Assert.Equal("A session changed during rebuild.", exception.Message);
+        Assert.IsType<DbUpdateConcurrencyException>(exception.InnerException);
+        Assert.Equal("A session changed during rebuild.", exception.InnerException.Message);
         _context.Verify(item => item.ExecuteClassScheduleAsync(targetClass.Id,
             It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()), Times.Once);
         _context.Verify(item => item.Sessions.AddRange(It.IsAny<IEnumerable<Session>>()), Times.Once);

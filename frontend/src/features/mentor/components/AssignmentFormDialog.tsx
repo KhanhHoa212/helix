@@ -1,3 +1,15 @@
+import {
+  MentorNotice,
+  mentorMessage,
+  formatMentorMessage,
+  mentorText,
+} from "@/features/mentor/i18n";
+
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+
+import type { UiError } from "@/shared/i18n/message";
+import { useTranslation } from "@/shared/i18n";
+
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
@@ -5,7 +17,6 @@ import {
   X,
   FileText,
   FileDown,
-  Loader2,
   CheckCircle2,
   AlertCircle,
   ChevronDown,
@@ -24,13 +35,16 @@ import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import Pagination from "@/components/common/Pagination";
 import { ErrorState } from "@/components/common/AsyncStates";
 import { exercisesApi } from "@/features/exercises/api/exercisesApi";
+import { isValidExerciseImportFile } from "@/features/exercises/importFile";
 import { useApiResource } from "@/shared/hooks/useApiResource";
+import { formatDate } from "@/shared/utils/date";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { toDateTimeInput } from "@/shared/utils/dateTimeInput";
 import { toast } from "@/shared/utils/toast";
 import { getDefaultDeadline } from "@/features/assignments/utils/defaultDeadline";
 import { cn } from "@/shared/utils/cn";
 import type { Assignment, AssignmentInput } from "@/features/assignments/types";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 interface AssignmentForm {
   classId: string;
@@ -74,7 +88,10 @@ const MAX_RESUBMISSIONS = 99;
 
 function clampResubmissionCount(value: number): number {
   if (!Number.isFinite(value)) return MIN_RESUBMISSIONS;
-  return Math.min(MAX_RESUBMISSIONS, Math.max(MIN_RESUBMISSIONS, Math.trunc(value)));
+  return Math.min(
+    MAX_RESUBMISSIONS,
+    Math.max(MIN_RESUBMISSIONS, Math.trunc(value)),
+  );
 }
 
 interface SettingSwitchRowProps {
@@ -159,6 +176,7 @@ export default function AssignmentFormDialog({
   onSaved,
   onRefresh,
 }: AssignmentFormDialogProps) {
+  useTranslation("mentor");
   const navigate = useNavigate();
   const location = useLocation();
   const [editing, setEditing] = useState<Assignment | "new">(
@@ -187,7 +205,7 @@ export default function AssignmentFormDialog({
           ...blank,
           classId: initialClassId ? String(initialClassId) : "",
           instructions: sessionTitle
-            ? `Session assignment: ${sessionTitle}`
+            ? mentorText("sessionAssignmentTitle", { title: sessionTitle })
             : "",
           deadline: getDefaultDeadline(),
         },
@@ -206,7 +224,7 @@ export default function AssignmentFormDialog({
           assignment.maxSubmissionFiles !== 1),
     ),
   );
-  const [formError, setFormError] = useState("");
+  const [formError, setFormError] = useState<UiError | string>("");
   const formElement = useRef<HTMLFormElement>(null);
   const saving = useRef(false);
 
@@ -214,7 +232,7 @@ export default function AssignmentFormDialog({
     status: "idle" | "uploading" | "processing" | "review" | "error";
     progress: number;
     questionCount: number;
-    error?: string;
+    error?: UiError | string;
   }
 
   const [fileProcessing, setFileProcessing] = useState<FileProcessingState>({
@@ -224,7 +242,8 @@ export default function AssignmentFormDialog({
   });
   const autoCreatedAssignmentRef = useRef<Assignment | null>(null);
   const lastResubmissionCountRef = useRef<string>(
-    assignment?.allowResubmission && assignment.maxResubmissionCount >= MIN_RESUBMISSIONS
+    assignment?.allowResubmission &&
+      assignment.maxResubmissionCount >= MIN_RESUBMISSIONS
       ? String(assignment.maxResubmissionCount)
       : String(MIN_RESUBMISSIONS),
   );
@@ -321,7 +340,9 @@ export default function AssignmentFormDialog({
         autoCreatedAssignmentRef.current = null;
       } catch (error) {
         setFormError(
-          `The draft could not be removed. Your work is preserved. ${normalizeApiError(error).message}`,
+          mentorMessage("draftRemovalFailed", {
+            reason: getErrorMessage(normalizeApiError(error)),
+          }),
         );
         return;
       } finally {
@@ -369,15 +390,17 @@ export default function AssignmentFormDialog({
             status: "error",
             progress: 0,
             questionCount: 0,
-            error:
-              "Select a class, slot and skill area before importing a file.",
+            error: mentorMessage(
+              "selectAClassSlotAndSkillAreaBeforeImportingAFile",
+            ),
           });
           return;
         }
 
         const draftInput: AssignmentInput = {
           ...form,
-          title: form.title.trim() || autoTitle || "Untitled Exercise",
+          title:
+            form.title.trim() || autoTitle || mentorText("untitledExercise"),
           classId: Number(effectiveClassId),
           sessionId: effectiveSessionId,
           skillAreaId: Number(effectiveSkillAreaId),
@@ -387,7 +410,9 @@ export default function AssignmentFormDialog({
           allowLateSubmission: false,
           allowResubmission: form.allowResubmission,
           maxResubmissionCount: form.allowResubmission
-            ? clampResubmissionCount(Number(form.maxResubmissionCount || MIN_RESUBMISSIONS))
+            ? clampResubmissionCount(
+                Number(form.maxResubmissionCount || MIN_RESUBMISSIONS),
+              )
             : 0,
           maxSubmissionFiles: Number(form.maxSubmissionFiles || "1"),
           showScoreImmediately: form.showScoreImmediately,
@@ -454,8 +479,9 @@ export default function AssignmentFormDialog({
             status: "error",
             progress: 100,
             questionCount: 0,
-            error:
-              "Conversion is taking longer than expected. Save the draft to continue monitoring it in the editor.",
+            error: mentorMessage(
+              "conversionIsTakingLongerThanExpectedSaveTheDraftToContinueMonitoring",
+            ),
           });
           return;
         }
@@ -484,7 +510,7 @@ export default function AssignmentFormDialog({
               status: "error",
               progress: 100,
               questionCount: 0,
-              error: review.failure || "Processing failed.",
+              error: review.failure || mentorText("processingFailed"),
             });
             return;
           }
@@ -500,7 +526,7 @@ export default function AssignmentFormDialog({
         status: "error",
         progress: 0,
         questionCount: 0,
-        error: normalizeApiError(err).message,
+        error: normalizeApiError(err),
       });
     } finally {
       importing.current = false;
@@ -511,7 +537,9 @@ export default function AssignmentFormDialog({
   const handleFileSelect = (file: File | null) => {
     if (importing.current || saving.current || busy) return;
     if (file && isNew && !effectiveSessionId) {
-      setFormError("Choose the class and slot before uploading an exercise.");
+      setFormError(
+        mentorMessage("chooseTheClassAndSlotBeforeUploadingAnExercise"),
+      );
       return;
     }
     if (!file) {
@@ -536,7 +564,9 @@ export default function AssignmentFormDialog({
           })
           .catch((error: unknown) => {
             setFormError(
-              `The file could not be removed. ${normalizeApiError(error).message}`,
+              mentorMessage("fileRemovalFailed", {
+                reason: getErrorMessage(normalizeApiError(error)),
+              }),
             );
           })
           .finally(() => setBusy(false));
@@ -552,14 +582,8 @@ export default function AssignmentFormDialog({
       return;
     }
 
-    if (
-      !/\.(docx|doc|pdf)$/i.test(file.name) ||
-      file.size > 50 * 1024 * 1024 ||
-      file.size === 0
-    ) {
-      setFormError(
-        "Choose a nonempty Word (.docx, .doc) or PDF file up to 50 MB.",
-      );
+    if (!isValidExerciseImportFile(file)) {
+      setFormError(mentorMessage("chooseANonemptyWordDocxDocOrPdfFileUpTo50"));
       return;
     }
 
@@ -584,11 +608,11 @@ export default function AssignmentFormDialog({
 
     const trimmedTitle = form.title.trim();
     if (isNew && !effectiveSessionId) {
-      setFormError("Choose a slot for this assignment.");
+      setFormError(mentorMessage("chooseASlotForThisAssignment"));
       return;
     }
     if (!trimmedTitle) {
-      setFormError("Please enter an assignment title.");
+      setFormError(mentorMessage("pleaseEnterAnAssignmentTitle"));
       return;
     }
 
@@ -596,17 +620,17 @@ export default function AssignmentFormDialog({
     const effectiveSkillAreaId = skillAreaId;
 
     if (!effectiveClassId) {
-      setFormError("Please select a class for this assignment.");
+      setFormError(mentorMessage("pleaseSelectAClassForThisAssignment"));
       return;
     }
 
     if (!effectiveSkillAreaId) {
-      setFormError("Please select a skill area.");
+      setFormError(mentorMessage("pleaseSelectASkillArea"));
       return;
     }
 
     if (!form.deadline) {
-      setFormError("Please select a deadline.");
+      setFormError(mentorMessage("pleaseSelectADeadline"));
       return;
     }
 
@@ -627,7 +651,9 @@ export default function AssignmentFormDialog({
         maxScore: Number(form.maxScore || "10"),
         latePenaltyPercent: Number(form.latePenaltyPercent || "0"),
         maxResubmissionCount: form.allowResubmission
-          ? clampResubmissionCount(Number(form.maxResubmissionCount || MIN_RESUBMISSIONS))
+          ? clampResubmissionCount(
+              Number(form.maxResubmissionCount || MIN_RESUBMISSIONS),
+            )
           : 0,
         maxSubmissionFiles: Number(form.maxSubmissionFiles || "1"),
         showScoreImmediately: form.showScoreImmediately,
@@ -668,7 +694,9 @@ export default function AssignmentFormDialog({
         onClose();
         setSelectedExerciseFile(null);
         setFileProcessing({ status: "idle", progress: 0, questionCount: 0 });
-        toast.success("Assignment details updated.");
+        toast.success(
+          <MentorNotice message={mentorMessage("assignmentDetailsUpdated")} />,
+        );
         onSaved();
       } else {
         const created = await assignmentsApi.create(input);
@@ -681,17 +709,15 @@ export default function AssignmentFormDialog({
             state: { returnTo: location.pathname + location.search },
           });
         } else {
-          toast.success("Assignment draft created.");
+          toast.success(
+            <MentorNotice message={mentorMessage("assignmentDraftCreated")} />,
+          );
         }
         return;
       }
     } catch (error) {
       const value = normalizeApiError(error);
-      setFormError(
-        [value.message, ...Object.values(value.fieldErrors).flat()]
-          .filter(Boolean)
-          .join("\n"),
-      );
+      setFormError(value);
     } finally {
       saving.current = false;
       setBusy(false);
@@ -704,18 +730,26 @@ export default function AssignmentFormDialog({
       onClose={busy ? undefined : () => void closeModal()}
       size="md"
       compact
-      description={sessionTitle ? `Session: ${sessionTitle}` : undefined}
+      description={
+        sessionTitle
+          ? mentorText("sessionNamed", { title: sessionTitle })
+          : undefined
+      }
       closeOnBackdrop={false}
       contentClassName="p-4 sm:px-5"
-      title={isNew ? "Create assignment" : "Edit assignment details"}
+      title={
+        isNew
+          ? mentorText("createAssignment")
+          : mentorText("editAssignmentDetails")
+      }
       footer={
         <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <span className="hidden max-w-[220px] text-xs leading-5 text-ink-muted sm:block">
             {isNew && creationMode === "files"
-              ? "Students will submit their files."
+              ? mentorText("studentsWillSubmitTheirFiles")
               : isNew || selectedExerciseFile
-                ? "Review questions before publishing."
-                : "Updates assignment settings"}
+                ? mentorText("reviewQuestionsBeforePublishing")
+                : mentorText("updatesAssignmentSettings")}
           </span>
           <div className="ml-auto flex items-center gap-2">
             <Button
@@ -723,7 +757,7 @@ export default function AssignmentFormDialog({
               disabled={busy}
               onClick={() => void closeModal()}
             >
-              Cancel
+              {mentorText("cancel")}{" "}
             </Button>
             <Button
               type="submit"
@@ -738,12 +772,12 @@ export default function AssignmentFormDialog({
             >
               <span>
                 {busy
-                  ? "Saving…"
+                  ? mentorText("saving")
                   : isNew && creationMode === "files"
-                    ? "Create draft"
+                    ? mentorText("createDraft")
                     : isNew || selectedExerciseFile
-                      ? "Save & continue"
-                      : "Save changes"}
+                      ? mentorText("saveContinue")
+                      : mentorText("saveChanges")}
               </span>
             </Button>
           </div>
@@ -764,31 +798,35 @@ export default function AssignmentFormDialog({
             role="alert"
             className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800 font-medium whitespace-pre-wrap"
           >
-            {formError}
+            {formatMentorMessage(formError)}
           </p>
         )}
 
         {options.loading || options.refreshing ? (
           <p className="rounded-xl border border-line bg-surface-muted p-4 text-xs text-ink-muted">
-            Loading your classes and skill areas…
+            {mentorText("loadingYourClassesAndSkillAreas")}{" "}
           </p>
         ) : options.error ? (
           <div className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-4">
             <h4 className="text-xs font-bold text-red-900">
-              Could not load options
+              {mentorText("couldNotLoadOptions")}{" "}
             </h4>
-            <p className="text-xs text-red-700">{options.error.message}</p>
+            <p className="text-xs text-red-700">
+              {formatMentorMessage(options.error)}
+            </p>
             <Button size="sm" variant="secondary" onClick={options.reload}>
-              Retry
+              {mentorText("retry")}{" "}
             </Button>
           </div>
         ) : isNew && (!options.data?.classes.length || unavailableContext) ? (
           <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4">
             <h4 className="text-xs font-bold text-amber-900">
-              No eligible classes assigned
+              {mentorText("noEligibleClassesAssigned")}{" "}
             </h4>
             <p className="text-xs text-amber-800">
-              You need an active assigned class to create assignments.
+              {mentorText(
+                "youNeedAnActiveAssignedClassToCreateAssignments",
+              )}{" "}
             </p>
           </div>
         ) : isNew && !options.data?.skillAreas.length ? (
@@ -796,10 +834,11 @@ export default function AssignmentFormDialog({
             role="alert"
             className="rounded-xl border border-line bg-surface-muted p-3 text-sm text-ink-muted"
           >
-            No skill areas are available. Reload the options or contact your
-            coordinator.
+            {mentorText(
+              "noSkillAreasAreAvailableReloadTheOptionsOrContactYourCoordinator",
+            )}{" "}
             <Button size="sm" variant="secondary" onClick={options.reload}>
-              Reload options
+              {mentorText("reloadOptions")}{" "}
             </Button>
           </p>
         ) : null}
@@ -809,7 +848,7 @@ export default function AssignmentFormDialog({
             {/* Class & Skill Area Selection */}
             {!publishedEditing && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <Field label="Class" required>
+                <Field label={mentorText("class")} required>
                   <select
                     required
                     value={classId}
@@ -825,7 +864,7 @@ export default function AssignmentFormDialog({
                     }}
                     className={assignmentControlClassName}
                   >
-                    <option value="">Select a class</option>
+                    <option value="">{mentorText("selectAClass")}</option>
                     {(options.data?.classes || []).map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.name}
@@ -834,7 +873,7 @@ export default function AssignmentFormDialog({
                   </select>
                 </Field>
 
-                <Field label="Skill area" required>
+                <Field label={mentorText("skillArea")} required>
                   <select
                     required
                     value={skillAreaId}
@@ -843,7 +882,7 @@ export default function AssignmentFormDialog({
                     }
                     className={assignmentControlClassName}
                   >
-                    <option value="">Select a skill</option>
+                    <option value="">{mentorText("selectASkill")}</option>
                     {(options.data?.skillAreas || []).map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.name}
@@ -855,10 +894,10 @@ export default function AssignmentFormDialog({
             )}
             {isNew && !initialSessionId && (
               <div className="space-y-2">
-                <Field label="Slot" required>
+                <Field label={mentorText("slot")} required>
                   <select
                     required
-                    aria-label="Slot"
+                    aria-label={mentorText("slot")}
                     value={selectedSessionId}
                     disabled={
                       slotOptions.loading ||
@@ -866,26 +905,31 @@ export default function AssignmentFormDialog({
                       !classId
                     }
                     className={assignmentControlClassName}
-                    onChange={(event) =>
-                      setSelectedSessionId(event.target.value)
-                    }
+                    onChange={(event) => {
+                      setSelectedSessionId(event.target.value);
+                      if (event.target.value) setFormError("");
+                    }}
                   >
                     <option value="">
-                      {slotOptions.loading ? "Loading slots…" : "Select a slot"}
+                      {slotOptions.loading
+                        ? mentorText("loadingSlots")
+                        : mentorText("selectASlot")}
                     </option>
                     {selectedSessionId &&
                       !slotOptions.data?.items.some(
                         (item) => String(item.id) === selectedSessionId,
                       ) && (
                         <option value={selectedSessionId}>
-                          Selected session #{selectedSessionId}
+                          {mentorText("selectedSession")}
+                          {selectedSessionId}
                         </option>
                       )}
                     {slotOptions.data?.items
                       .filter((item) => item.status !== "Cancelled")
                       .map((item) => (
                         <option key={item.id} value={item.id}>
-                          {item.sessionDate} · {item.startTime.slice(0, 5)}–
+                          {formatDate(item.sessionDate)} ·{" "}
+                          {item.startTime.slice(0, 5)}–
                           {item.endTime.slice(0, 5)}
                           {item.title ? ` · ${item.title}` : ""}
                         </option>
@@ -899,8 +943,9 @@ export default function AssignmentFormDialog({
                   />
                 ) : slotOptions.data?.items.length === 0 ? (
                   <p className="text-sm text-ink-muted">
-                    No slots scheduled for this class. Schedule a session before
-                    creating an assignment.
+                    {mentorText(
+                      "noSlotsScheduledForThisClassScheduleASessionBeforeCreatingAn",
+                    )}{" "}
                   </p>
                 ) : null}
                 {(slotOptions.data?.totalPages ?? 0) > 1 && (
@@ -923,13 +968,13 @@ export default function AssignmentFormDialog({
                 disabled={Boolean(selectedExerciseFile)}
               >
                 <legend className="text-xs font-bold text-ink">
-                  Submission format
+                  {mentorText("submissionFormat")}{" "}
                 </legend>
                 <div className="flex flex-col gap-1 sm:flex-row sm:gap-6">
                   {(
                     [
-                      ["online", "Online exercise"],
-                      ["files", "File submission"],
+                      ["online", mentorText("onlineExercise")],
+                      ["files", mentorText("fileSubmission2")],
                     ] as const
                   ).map(([value, label]) => (
                     <label
@@ -950,28 +995,40 @@ export default function AssignmentFormDialog({
                 </div>
                 {selectedExerciseFile && (
                   <p className="text-xs text-ink-muted">
-                    Remove the imported document before changing the submission
-                    format.
+                    {mentorText(
+                      "removeTheImportedDocumentBeforeChangingTheSubmissionFormat",
+                    )}{" "}
                   </p>
                 )}
               </fieldset>
             )}
-            {/* Direct File Upload Area on Form (Eliminates awkward separate page upload!) */}
             {isNew && creationMode === "online" && (
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-ink">
-                  Exercise document (Word .docx, .doc or PDF)
+                  {mentorText("exerciseDocumentWordDocxDocOrPdf")}{" "}
                 </label>
 
                 {!selectedExerciseFile ? (
                   <div className="space-y-3">
                     <UploadZone
                       compact
-                      title="Drop a file here"
-                      description="Choose a Word/PDF file, or continue to write questions manually."
+                      title={mentorText("dropAFileHere")}
+                      description={
+                        effectiveSessionId
+                          ? mentorText(
+                              "chooseAWordPdfFileOrContinueToWriteQuestionsManually",
+                            )
+                          : mentorText(
+                              "chooseTheClassAndSlotBeforeUploadingAnExercise",
+                            )
+                      }
                       accept=".docx,.doc,.pdf"
                       maxSizeMb={50}
-                      disabled={busy || fileProcessing.status === "uploading"}
+                      disabled={
+                        busy ||
+                        fileProcessing.status === "uploading" ||
+                        !effectiveSessionId
+                      }
                       onChange={handleFileSelect}
                     />
 
@@ -982,7 +1039,7 @@ export default function AssignmentFormDialog({
                         className="inline-flex min-h-8 items-center gap-1.5 font-bold text-brand-700 hover:text-brand-800 underline transition-colors"
                       >
                         <FileDown className="h-4 w-4 shrink-0" />
-                        <span>Download Word template</span>
+                        <span>{mentorText("downloadWordTemplate")}</span>
                       </a>
 
                       <button
@@ -991,7 +1048,7 @@ export default function AssignmentFormDialog({
                         onClick={() => setShowTemplateGuide((value) => !value)}
                         className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-brand-700 hover:text-brand-800"
                       >
-                        Template guide{" "}
+                        {mentorText("templateGuide")}{" "}
                         <ChevronDown size={14} aria-hidden="true" />
                       </button>
                     </div>
@@ -1000,26 +1057,31 @@ export default function AssignmentFormDialog({
                       <div className="rounded-xl border border-line bg-surface-muted p-3 text-xs text-ink-muted">
                         <div className="mt-2 space-y-1 text-xs leading-relaxed text-ink-muted">
                           <p>
-                            • <strong>Single choice:</strong> Write{" "}
+                            • <strong>{mentorText("singleChoice")}</strong>{" "}
+                            {mentorText("write")}{" "}
                             <code className="bg-white px-1.5 py-0.5 rounded border border-line font-mono text-[11px]">
                               Answer: B
                             </code>{" "}
-                            after the choices.
+                            {mentorText("afterTheChoices")}{" "}
                           </p>
                           <p>
-                            • <strong>Multiple correct answers:</strong> Write{" "}
+                            •{" "}
+                            <strong>
+                              {mentorText("multipleCorrectAnswers")}
+                            </strong>{" "}
+                            {mentorText("write")}{" "}
                             <code className="bg-white px-1.5 py-0.5 rounded border border-line font-mono text-[11px]">
                               Answer: A and C
                             </code>{" "}
-                            or{" "}
+                            {mentorText("or")}{" "}
                             <code className="bg-white px-1.5 py-0.5 rounded border border-line font-mono text-[11px]">
                               Answer: A, C
                             </code>
                             .
                           </p>
                           <p>
-                            • <strong>Explanations:</strong> Optional private
-                            mentor notes with{" "}
+                            • <strong>{mentorText("explanations")}</strong>{" "}
+                            {mentorText("optionalPrivateMentorNotesWith")}{" "}
                             <code className="bg-white px-1.5 py-0.5 rounded border border-line font-mono text-[11px]">
                               Explanation: ...
                             </code>
@@ -1054,7 +1116,7 @@ export default function AssignmentFormDialog({
                           disabled={busy}
                           onClick={() => handleFileSelect(null)}
                           className="p-1.5 rounded-lg hover:bg-white text-ink-muted hover:text-red-700 transition-colors cursor-pointer"
-                          title="Remove file"
+                          title={mentorText("removeFile")}
                         >
                           <X className="h-4 w-4" />
                         </button>
@@ -1066,8 +1128,8 @@ export default function AssignmentFormDialog({
                       <div className="space-y-1.5 pt-1 border-t border-brand-100">
                         <div className="flex items-center justify-between text-[11px] font-semibold text-brand-900">
                           <span className="flex items-center gap-1.5">
-                            <Loader2 className="h-3 w-3 animate-spin text-brand-700" />
-                            Uploading document...
+                            <DolphinSpinner className="h-3 w-3 text-brand-700" />
+                            {mentorText("uploadingDocument")}{" "}
                           </span>
                           <span>{fileProcessing.progress}%</span>
                         </div>
@@ -1082,10 +1144,11 @@ export default function AssignmentFormDialog({
 
                     {fileProcessing.status === "processing" && (
                       <div className="flex items-center gap-2 pt-1 border-t border-brand-100 text-[11px] font-medium text-brand-800">
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-700 shrink-0" />
+                        <DolphinSpinner className="h-3.5 w-3.5 text-brand-700 shrink-0" />
                         <span>
-                          Document attached · Extracting questions in
-                          background...
+                          {mentorText(
+                            "documentAttachedExtractingQuestionsInBackground",
+                          )}{" "}
                         </span>
                       </div>
                     )}
@@ -1094,8 +1157,9 @@ export default function AssignmentFormDialog({
                       <div className="flex items-center justify-between pt-1 border-t border-brand-100 text-[11px]">
                         <span className="inline-flex items-center gap-1.5 font-medium text-emerald-800">
                           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                          Document attached · Questions ready for review upon
-                          saving
+                          {mentorText(
+                            "documentAttachedQuestionsReadyForReviewUponSaving",
+                          )}{" "}
                         </span>
                       </div>
                     )}
@@ -1104,7 +1168,8 @@ export default function AssignmentFormDialog({
                       <div className="flex items-center justify-between pt-1 border-t border-red-200 text-xs text-red-700">
                         <span className="inline-flex items-center gap-1.5 font-medium">
                           <AlertCircle className="h-4 w-4 text-red-600 shrink-0" />
-                          {fileProcessing.error || "Could not parse file."}
+                          {formatMentorMessage(fileProcessing.error) ||
+                            mentorText("couldNotParseFile")}
                         </span>
                         <button
                           type="button"
@@ -1116,7 +1181,7 @@ export default function AssignmentFormDialog({
                           }
                           className="font-bold underline hover:text-red-900 text-[11px] cursor-pointer"
                         >
-                          Retry
+                          {mentorText("retry")}{" "}
                         </button>
                       </div>
                     )}
@@ -1126,12 +1191,12 @@ export default function AssignmentFormDialog({
             )}
 
             {/* Assignment Title */}
-            <Field label="Assignment title" required>
+            <Field label={mentorText("assignmentTitle")} required>
               <input
                 required
                 autoFocus={!selectedExerciseFile}
                 maxLength={255}
-                placeholder="Enter a descriptive title..."
+                placeholder={mentorText("enterADescriptiveTitle")}
                 value={form.title}
                 onChange={(e) => setForm({ ...form, title: e.target.value })}
                 className={assignmentControlClassName}
@@ -1139,7 +1204,7 @@ export default function AssignmentFormDialog({
             </Field>
 
             {/* Due Date & Time */}
-            <Field label="Due date & time (Deadline)" required>
+            <Field label={mentorText("dueDateTimeDeadline")} required>
               <input
                 required
                 type="datetime-local"
@@ -1152,8 +1217,8 @@ export default function AssignmentFormDialog({
             {publishedEditing && (
               <>
                 <Field
-                  label="Instructions (Optional)"
-                  hint="General guidance or notes for students."
+                  label={mentorText("instructionsOptional")}
+                  hint={mentorText("generalGuidanceOrNotesForStudents")}
                 >
                   <textarea
                     rows={3}
@@ -1165,8 +1230,9 @@ export default function AssignmentFormDialog({
                   />
                 </Field>
                 <p className="text-xs text-ink-muted">
-                  Questions, maximum score, and submission settings stay
-                  unchanged. A changed deadline must be in the future.
+                  {mentorText(
+                    "questionsMaximumScoreAndSubmissionSettingsStayUnchangedAChangedDeadlineMust",
+                  )}{" "}
                 </p>
               </>
             )}
@@ -1177,7 +1243,7 @@ export default function AssignmentFormDialog({
                   <div className="rounded-xl border border-line bg-surface-2/70 divide-y divide-line/70">
                     <SettingSwitchRow
                       id="assignment-allow-resubmission"
-                      label="Allow resubmission before deadline"
+                      label={mentorText("allowResubmissionBeforeDeadline")}
                       description="Students can replace their submission before the deadline."
                       checked={form.allowResubmission}
                       onChange={(checked) =>
@@ -1196,7 +1262,7 @@ export default function AssignmentFormDialog({
                             htmlFor="assignment-max-resubmissions"
                             className="text-xs font-medium text-ink"
                           >
-                            Maximum resubmissions
+                            {mentorText("maximumResubmissions")}
                             <span className="ml-1.5 text-[11px] font-normal text-ink-muted">
                               ({MIN_RESUBMISSIONS}–{MAX_RESUBMISSIONS})
                             </span>
@@ -1207,7 +1273,8 @@ export default function AssignmentFormDialog({
                               aria-label="Decrease maximum resubmissions"
                               disabled={
                                 Number(
-                                  form.maxResubmissionCount || MIN_RESUBMISSIONS,
+                                  form.maxResubmissionCount ||
+                                    MIN_RESUBMISSIONS,
                                 ) <= MIN_RESUBMISSIONS
                               }
                               onClick={() => {
@@ -1227,11 +1294,14 @@ export default function AssignmentFormDialog({
                               }}
                               className="flex h-8 w-8 cursor-pointer items-center justify-center text-ink-2 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
                             >
-                              <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                              <Minus
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
                             </button>
                             <input
                               id="assignment-max-resubmissions"
-                              aria-label="Maximum resubmissions"
+                              aria-label={mentorText("maximumResubmissions")}
                               required
                               type="number"
                               min={MIN_RESUBMISSIONS}
@@ -1287,7 +1357,8 @@ export default function AssignmentFormDialog({
                               aria-label="Increase maximum resubmissions"
                               disabled={
                                 Number(
-                                  form.maxResubmissionCount || MIN_RESUBMISSIONS,
+                                  form.maxResubmissionCount ||
+                                    MIN_RESUBMISSIONS,
                                 ) >= MAX_RESUBMISSIONS
                               }
                               onClick={() => {
@@ -1307,7 +1378,10 @@ export default function AssignmentFormDialog({
                               }}
                               className="flex h-8 w-8 cursor-pointer items-center justify-center text-ink-2 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
                             >
-                              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                              <Plus
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
                             </button>
                           </div>
                         </div>
@@ -1363,8 +1437,10 @@ export default function AssignmentFormDialog({
                     <div className="mt-3 space-y-3.5 p-3.5 rounded-xl border border-line bg-surface-muted animate-in fade-in">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <Field
-                          label="Maximum score"
-                          hint="Question points will scale to this total."
+                          label={mentorText("maximumScore")}
+                          hint={mentorText(
+                            "questionPointsWillScaleToThisTotal",
+                          )}
                         >
                           <input
                             required
@@ -1381,8 +1457,8 @@ export default function AssignmentFormDialog({
                         </Field>
 
                         <Field
-                          label="Max submission files"
-                          hint="Limit files students can upload (1-5)."
+                          label={mentorText("maxSubmissionFiles")}
+                          hint={mentorText("limitFilesStudentsCanUpload15")}
                         >
                           <input
                             required
@@ -1403,12 +1479,12 @@ export default function AssignmentFormDialog({
                       </div>
 
                       <Field
-                        label="Instructions (Optional)"
-                        hint="General guidance or notes for students."
+                        label={mentorText("instructionsOptional")}
+                        hint={mentorText("generalGuidanceOrNotesForStudents")}
                       >
                         <textarea
                           rows={2}
-                          placeholder="What should students focus on?"
+                          placeholder={mentorText("whatShouldStudentsFocusOn")}
                           value={form.instructions || ""}
                           onChange={(e) =>
                             setForm({ ...form, instructions: e.target.value })

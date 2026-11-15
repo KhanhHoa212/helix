@@ -6558,13 +6558,15 @@
         "title": "Chơi công bằng",
         "perfectLock": "Đúng hết thì bài đó khóa tới ngày mai, để bạn chuyển sang học từ mới.",
         "topUp": "Làm lại trong ngày chỉ nhận phần xu vượt điểm lần trước.",
-        "tooFast": "Trả lời vội dưới 2 giây mỗi câu sẽ không được xu."
+        "tooFast": "Trả lời vội dưới 2 giây mỗi câu sẽ không được xu.",
+        "figure": "Như nhau cho mọi người"
       },
       "wallet": {
         "title": "Ví của bạn",
         "instant": "Xu bay thẳng vào ví cá heo, luôn hiện ở góc màn hình.",
         "pending": "Chưa có cá heo? Xu được giữ an toàn tới khi bạn nhận nuôi.",
-        "unlimited": "Không giới hạn xu mỗi ngày: học càng nhiều bài, càng nhiều xu."
+        "unlimited": "Không giới hạn xu mỗi ngày: học càng nhiều bài, càng nhiều xu.",
+        "figure": "Không giới hạn mỗi ngày"
       }
     },
     "wallet": {

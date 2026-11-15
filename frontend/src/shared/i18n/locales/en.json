@@ -6558,13 +6558,15 @@
         "title": "Fair play",
         "perfectLock": "A perfect score closes that lesson until tomorrow, so you move on to new words.",
         "topUp": "Retrying the same day only pays the coins above your earlier score.",
-        "tooFast": "Answers rushed in under 2 seconds each earn no coins."
+        "tooFast": "Answers rushed in under 2 seconds each earn no coins.",
+        "figure": "Same rules for all"
       },
       "wallet": {
         "title": "Your wallet",
         "instant": "Coins fly straight into your dolphin's wallet, shown in the corner.",
         "pending": "No dolphin yet? Coins are kept safe until you adopt one.",
-        "unlimited": "No daily limit across lessons: more lessons, more coins."
+        "unlimited": "No daily limit across lessons: more lessons, more coins.",
+        "figure": "No daily cap"
       }
     },
     "wallet": {

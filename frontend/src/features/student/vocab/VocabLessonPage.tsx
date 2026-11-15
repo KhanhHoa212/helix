@@ -12,28 +12,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ErrorState } from "@/components/common/AsyncStates";
 import { DolphinLoader } from "@/components/common/DolphinMascot";
+import { buttonClassName } from "@/components/ui";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 import { toast } from "@/shared/utils/toast";
 import { speak } from "./speech";
 import { VOCAB_KEY, vocabApi } from "./vocabApi";
-import { nextLesson, stageOf } from "./vocabStages";
+import { nextLesson, stageNumber, stageOf } from "./vocabStages";
 import type {
   VocabLesson,
   VocabStudyState,
   VocabTestResult,
   VocabWord,
 } from "./vocabTypes";
-import {
-  Highlighted,
-  OceanBubbles,
-  VOCAB_CSS,
-  VocabPhin,
-  VocabStars,
-} from "./VocabPhin";
+import { Highlighted, VOCAB_CSS, VocabPhin, VocabStars } from "./VocabPhin";
 import { VocabResult, VocabTestRunner } from "./VocabTest";
 import { VocabRulesButton } from "./VocabRulesPanel";
+import { TierArt } from "./VocabArt";
 import { useVocabWallet, VocabWalletProvider } from "./VocabWallet";
 
 type Step = "intro" | "learn" | "test" | "result";
@@ -94,30 +90,32 @@ function LessonView() {
   return (
     <div className="mx-auto w-full max-w-4xl space-y-5 pb-28 lg:pb-24">
       <style>{VOCAB_CSS}</style>
-      <div
-        className="relative flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-3xl px-5 py-4 text-white shadow-lg"
-        style={{
-          background: `linear-gradient(135deg, ${stage.from}, ${stage.to})`,
-        }}
-      >
-        <OceanBubbles />
-        <Link
-          to="/student/vocab"
-          className="relative inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1.5 text-sm font-bold hover:bg-white/30"
-        >
-          <ArrowLeft className="h-4 w-4" /> {t("backToMap")}
-        </Link>
-        <VocabRulesButton className="relative inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1.5 text-sm font-bold text-white hover:bg-white/30" />
-        <div className="relative text-right">
-          <p className="text-xs font-bold uppercase tracking-widest text-white/85">
-            {t("stageLabel", { list })} ·{" "}
-            {t("lessonShort", { lesson: lessonNo })}
-          </p>
-          <h1 className="text-xl font-black">
-            {t(`stages.${list}` as "stages.1")}
-          </h1>
+      <header className="relative overflow-hidden rounded-xl border border-line bg-white px-5 py-4">
+        <TierArt
+          tier={stage.tier}
+          className="pointer-events-none absolute -bottom-2 right-36 hidden h-20 w-40 text-brand-900 opacity-20 md:block"
+        />
+        <div className="relative flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <Link
+              to="/student/vocab"
+              className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden /> {t("backToMap")}
+            </Link>
+            <p className="mt-2 text-xs font-semibold tabular-nums text-ink-subtle">
+              {t("stageLabel", { list: stageNumber(list) })} ·{" "}
+              {t("lessonShort", { lesson: lessonNo })}
+            </p>
+            <h1 className="text-xl font-bold text-ink">
+              {t(`stages.${list}` as "stages.1")}
+            </h1>
+          </div>
+          <VocabRulesButton
+            className={buttonClassName({ variant: "secondary", size: "sm" })}
+          />
         </div>
-      </div>
+      </header>
 
       {data.summary.doneToday && step !== "result" ? (
         <RestScreen lesson={data} />
@@ -163,7 +161,7 @@ function Intro({
     lesson.summary.bestCorrect > 0 ||
     lesson.words.some((w) => w.correctCount + w.wrongCount > 0);
   return (
-    <section className="vocab-rise space-y-5 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-100 sm:p-7">
+    <section className="vocab-rise space-y-5 rounded-xl bg-white p-5 shadow-sm sm:p-7">
       <VocabPhin
         text={
           studiedBefore
@@ -178,27 +176,27 @@ function Intro({
             key={w.key}
             type="button"
             onClick={() => speak(w.word)}
-            className="vocab-rise flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50 px-4 py-3 text-left transition hover:border-sky-200 hover:bg-sky-50"
+            className="vocab-rise flex items-center justify-between gap-3 rounded-lg border border-line bg-slate-50 px-4 py-3 text-left transition hover:border-brand-200 hover:bg-brand-50"
             style={{ animationDelay: `${i * 40}ms` }}
           >
             <span className="min-w-0">
-              <span className="block font-black text-brand-950">{w.word}</span>
-              <span className="block truncate text-xs text-slate-500">
+              <span className="block font-bold text-ink">{w.word}</span>
+              <span className="block truncate text-xs text-ink-subtle">
                 {w.vi}
               </span>
             </span>
             <span className="flex shrink-0 items-center gap-2">
               {w.remembered && (
-                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                   {t("remembered")}
                 </span>
               )}
-              <Volume2 className="h-4 w-4 text-sky-500" />
+              <Volume2 className="h-4 w-4 text-brand-600" />
             </span>
           </button>
         ))}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
         <span className="inline-flex items-center gap-2 font-semibold">
           <Coins className="h-4 w-4" /> {t("introCoins")}
         </span>
@@ -208,14 +206,14 @@ function Intro({
         <button
           type="button"
           onClick={onTest}
-          className="rounded-2xl border-2 border-slate-200 px-5 py-3 font-bold text-slate-700 hover:bg-slate-50"
+          className="rounded-lg border border-line-dark px-5 py-3 font-bold text-ink-muted hover:bg-slate-50"
         >
           {t("skipToTest")}
         </button>
         <button
           type="button"
           onClick={onLearn}
-          className="inline-flex items-center justify-center gap-2 rounded-2xl bg-sky-500 px-6 py-3 font-black text-white shadow-[0_6px_0_#0369a1] transition active:translate-y-1 active:shadow-none hover:bg-sky-400"
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-6 py-3 font-bold text-white transition hover:bg-sky-400 hover:bg-brand-700"
         >
           <Play className="h-4 w-4" /> {t("startLearning")}
         </button>
@@ -229,26 +227,26 @@ function RestScreen({ lesson }: { lesson: VocabLesson }) {
   const navigate = useNavigate();
   const next = nextLesson(lesson.list, lesson.lesson);
   return (
-    <section className="vocab-rise space-y-5 rounded-3xl bg-gradient-to-b from-indigo-50 to-white p-6 text-center ring-1 ring-indigo-100">
+    <section className="vocab-rise space-y-5 rounded-xl border border-line bg-white p-6 text-center">
       <VocabPhin
         text={t("phin.rest")}
         mood="sleepy"
         layout="stack"
         size={120}
       />
-      <p className="inline-flex items-center gap-2 rounded-full bg-indigo-100 px-4 py-1.5 text-sm font-bold text-indigo-700">
+      <p className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-4 py-1.5 text-sm font-bold text-ink-muted">
         <Moon className="h-4 w-4" /> {t("restBadge")}
       </p>
       <div className="grid gap-2 text-left sm:grid-cols-2">
         {lesson.words.map((w) => (
-          <div key={w.key} className="rounded-2xl bg-white px-4 py-3 shadow-sm">
-            <p className="font-black text-brand-950">
+          <div key={w.key} className="rounded-lg bg-white px-4 py-3 shadow-sm">
+            <p className="font-bold text-ink">
               {w.word}{" "}
-              <span className="text-xs font-normal text-slate-400">
+              <span className="text-xs font-normal text-ink-subtle">
                 {w.ipa}
               </span>
             </p>
-            <p className="text-sm text-slate-600">{w.vi}</p>
+            <p className="text-sm text-ink-muted">{w.vi}</p>
           </div>
         ))}
       </div>
@@ -256,7 +254,7 @@ function RestScreen({ lesson }: { lesson: VocabLesson }) {
         <button
           type="button"
           onClick={() => navigate(`/student/vocab/${next.list}/${next.lesson}`)}
-          className="rounded-2xl bg-indigo-500 px-6 py-3 font-black text-white shadow-[0_6px_0_#3730a3] active:translate-y-1 active:shadow-none"
+          className="rounded-lg bg-brand-600 px-6 py-3 font-bold text-white hover:bg-brand-700"
         >
           {t("nextLesson")}
         </button>
@@ -343,7 +341,7 @@ function StudyDeck({
 
   if (!card) {
     return (
-      <section className="vocab-pop space-y-5 rounded-3xl bg-white p-6 text-center shadow-sm ring-1 ring-slate-100">
+      <section className="vocab-pop space-y-5 rounded-xl bg-white p-6 text-center shadow-sm">
         <VocabPhin
           text={t("phin.deckDone")}
           mood="excited"
@@ -358,7 +356,7 @@ function StudyDeck({
               setKnown(0);
               touch();
             }}
-            className="inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-slate-200 px-5 py-3 font-bold text-slate-700"
+            className="inline-flex items-center justify-center gap-2 rounded-lg border border-line-dark px-5 py-3 font-bold text-ink-muted"
           >
             <RotateCcw className="h-4 w-4" /> {t("studyAgain")}
           </button>
@@ -368,7 +366,7 @@ function StudyDeck({
               void ping();
               onDone();
             }}
-            className="rounded-2xl bg-emerald-500 px-6 py-3 font-black text-white shadow-[0_6px_0_#047857] active:translate-y-1 active:shadow-none"
+            className="rounded-lg bg-brand-600 px-6 py-3 font-bold text-white hover:bg-brand-700"
           >
             {t("takeTest")}
           </button>
@@ -392,9 +390,9 @@ function StudyDeck({
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-slate-100">
+      <div className="flex flex-wrap items-center gap-3 rounded-lg bg-white px-4 py-3 shadow-sm">
         <div className="flex-1">
-          <div className="flex justify-between text-xs font-bold text-slate-500">
+          <div className="flex justify-between text-xs font-bold text-ink-subtle">
             <span>{t("deckProgress", { known, total })}</span>
             <span className="inline-flex items-center gap-1">
               <Clock3 className="h-3.5 w-3.5" />
@@ -406,19 +404,21 @@ function StudyDeck({
           </div>
           <div className="mt-1.5 h-3 overflow-hidden rounded-full bg-slate-100">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-500"
+              className="h-full rounded-full transition-all duration-500"
               style={{ width: `${(known / total) * 100}%` }}
             />
           </div>
         </div>
         <span
           ref={coinChip}
-          className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-3 py-1 text-xs font-black text-amber-800"
+          className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800"
         >
           <Coins className="h-3.5 w-3.5" /> +{study?.sessionCoins ?? 0}
         </span>
         {study && study.minutesLeftToday === 0 && (
-          <span className="text-xs text-slate-400">{t("studyCapReached")}</span>
+          <span className="text-xs text-ink-subtle">
+            {t("studyCapReached")}
+          </span>
         )}
       </div>
 
@@ -439,16 +439,16 @@ function StudyDeck({
                 setFlipped(true);
                 touch();
               }}
-              className="vocab-face vocab-face-front flex flex-col items-center justify-center gap-3 rounded-[28px] bg-gradient-to-br from-white to-sky-50 p-6 shadow-[0_14px_40px_rgba(14,116,144,.18)] ring-1 ring-sky-100"
+              className="vocab-face vocab-face-front flex flex-col items-center justify-center gap-3 rounded-xl border border-line bg-white p-6 shadow-sm"
               aria-label={t("flipCard")}
             >
-              <span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-bold text-sky-700">
+              <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-700">
                 {card.type}
               </span>
-              <span className="text-4xl font-black text-brand-950 sm:text-5xl">
+              <span className="text-4xl font-bold text-ink sm:text-5xl">
                 {card.word}
               </span>
-              <span className="text-lg text-slate-500">{card.ipa}</span>
+              <span className="text-lg text-ink-subtle">{card.ipa}</span>
               <span
                 role="button"
                 tabIndex={0}
@@ -464,27 +464,27 @@ function StudyDeck({
                     touch();
                   }
                 }}
-                className="mt-2 inline-flex items-center gap-2 rounded-full bg-sky-500 px-4 py-2 text-sm font-bold text-white shadow hover:bg-sky-400"
+                className="mt-2 inline-flex items-center gap-2 rounded-full bg-brand-600 px-4 py-2 text-sm font-bold text-white shadow hover:bg-sky-400 hover:bg-brand-700"
               >
                 <Volume2 className="h-4 w-4" /> {t("listen")}
               </span>
-              <span className="mt-4 text-xs font-semibold text-slate-400">
+              <span className="mt-4 text-xs font-semibold text-ink-subtle">
                 {t("tapToFlip")}
               </span>
             </button>
-            <div className="vocab-face vocab-face-back flex flex-col gap-3 overflow-y-auto rounded-[28px] bg-white p-6 text-left shadow-[0_14px_40px_rgba(14,116,144,.18)] ring-1 ring-emerald-100">
+            <div className="vocab-face vocab-face-back flex flex-col gap-3 overflow-y-auto rounded-xl bg-white p-6 text-left shadow-sm">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="text-2xl font-black text-brand-950">
+                  <p className="text-2xl font-bold text-ink">
                     {card.word}{" "}
-                    <span className="text-sm font-semibold text-slate-400">
+                    <span className="text-sm font-semibold text-ink-subtle">
                       {card.ipa}
                     </span>
                   </p>
                   <p className="text-lg font-bold text-emerald-700">
                     {card.vi}
                   </p>
-                  <p className="text-sm italic text-slate-500">{card.en}</p>
+                  <p className="text-sm italic text-ink-subtle">{card.en}</p>
                 </div>
                 <button
                   type="button"
@@ -492,7 +492,7 @@ function StudyDeck({
                     speak(card.word);
                     touch();
                   }}
-                  className="rounded-full bg-sky-100 p-2 text-sky-600"
+                  className="rounded-full bg-brand-50 p-2 text-brand-600"
                   aria-label={t("listen")}
                 >
                   <Volume2 className="h-4 w-4" />
@@ -500,18 +500,18 @@ function StudyDeck({
               </div>
               <ul className="space-y-2">
                 {card.examples.slice(0, 2).map((ex, i) => (
-                  <li key={i} className="rounded-2xl bg-slate-50 p-3 text-sm">
+                  <li key={i} className="rounded-lg bg-slate-50 p-3 text-sm">
                     <button
                       type="button"
                       onClick={() => {
                         speak(ex.en, 0.95);
                         touch();
                       }}
-                      className="text-left text-slate-800 hover:text-sky-700"
+                      className="text-left text-ink hover:text-brand-700"
                     >
                       <Highlighted text={ex.en} word={card.word} />
                     </button>
-                    <p className="mt-1 text-slate-500">{ex.vi}</p>
+                    <p className="mt-1 text-ink-subtle">{ex.vi}</p>
                   </li>
                 ))}
               </ul>
@@ -519,14 +519,14 @@ function StudyDeck({
                 <button
                   type="button"
                   onClick={() => answer(false)}
-                  className="rounded-2xl border-2 border-rose-200 bg-rose-50 py-3 font-black text-rose-600 hover:bg-rose-100"
+                  className="rounded-lg border border-red-200 bg-red-50 py-3 font-bold text-red-700 hover:bg-red-50"
                 >
                   {t("notYet")}
                 </button>
                 <button
                   type="button"
                   onClick={() => answer(true)}
-                  className="rounded-2xl bg-emerald-500 py-3 font-black text-white shadow-[0_5px_0_#047857] active:translate-y-1 active:shadow-none"
+                  className="rounded-lg bg-brand-600 py-3 font-bold text-white hover:bg-brand-700"
                 >
                   {t("gotIt")}
                 </button>
@@ -543,7 +543,7 @@ function StudyDeck({
           />
           <p
             className={cn(
-              "rounded-2xl bg-sky-50 px-4 py-3 text-xs leading-relaxed text-sky-800",
+              "rounded-lg bg-brand-50 px-4 py-3 text-xs leading-relaxed text-brand-800",
             )}
           >
             {t("studyRule")}

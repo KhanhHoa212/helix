@@ -657,8 +657,6 @@ export function AiRoleplayWorkspace({
           turns={turns}
           scenario={selectedScenario}
           session={session}
-          speakingText={speakingText}
-          isAiSpeaking={isAiSpeaking}
           onPracticeMistakes={onNavigateToWorkout}
           onRestartSession={handleConfirmReset}
           onChangeTopic={() => setIsChangingTopic(true)}

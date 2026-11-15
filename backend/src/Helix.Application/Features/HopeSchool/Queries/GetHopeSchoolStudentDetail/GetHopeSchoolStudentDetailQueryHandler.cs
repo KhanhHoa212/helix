@@ -65,7 +65,25 @@ public class GetHopeSchoolStudentDetailQueryHandler(
                 r.RejectionReason))
             .ToListAsync(cancellationToken);
 
+        // Placement history: classes left by transfer or drop, most recent change first.
+        var pastPlacements = await context.Enrollments.AsNoTracking()
+            .Where(e => e.StudentId == request.StudentId
+                && (e.Status == EnrollmentStatus.Transferred || e.Status == EnrollmentStatus.Dropped))
+            .OrderByDescending(e => e.UnenrolledAt ?? e.EnrolledAt)
+            .ThenByDescending(e => e.Id)
+            .Take(50)
+            .Select(e => new HopeSchoolPastPlacementDto(
+                e.ClassId,
+                e.Class.Name,
+                e.Class.Course.Name,
+                e.Class.Course.Program.Name,
+                e.EnrolledAt,
+                e.UnenrolledAt,
+                e.Status.ToString(),
+                e.TransferredToClass != null ? e.TransferredToClass.Name : null))
+            .ToListAsync(cancellationToken);
+
         return new HopeSchoolStudentDetailDto(
-            student.Id, student.FullName, student.Email, student.Phone, student.Status, placements, imports);
+            student.Id, student.FullName, student.Email, student.Phone, student.Status, placements, imports, pastPlacements);
     }
 }

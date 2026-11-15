@@ -4106,7 +4106,11 @@
     "openStudentDetail": "Xem chi tiết {{name}}",
     "exportStudents": "Xuất Excel",
     "exporting": "Đang xuất…",
-    "exportDone": "Đã xuất danh sách học viên theo bộ lọc hiện tại."
+    "exportDone": "Đã xuất danh sách học viên theo bộ lọc hiện tại.",
+    "movedOption": "Đã chuyển lớp hoặc rời lớp",
+    "pastClasses": "Lớp đã học trước đây",
+    "transferredTo": "Chuyển sang {{className}} ngày {{date}}",
+    "droppedOn": "Rời lớp ngày {{date}}"
   },
   "mentor": {
     "useWordImage": "Gắn hình này vào câu hỏi",

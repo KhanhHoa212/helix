@@ -4,7 +4,7 @@ namespace Helix.Application.Features.HopeSchool.Queries.ExportHopeSchoolStudents
 
 public class ExportHopeSchoolStudentsQueryValidator : AbstractValidator<ExportHopeSchoolStudentsQuery>
 {
-    private static readonly string[] ValidPlacementStatuses = ["All", "Placed", "Unassigned"];
+    private static readonly string[] ValidPlacementStatuses = ["All", "Placed", "Unassigned", "Moved"];
 
     public ExportHopeSchoolStudentsQueryValidator()
     {

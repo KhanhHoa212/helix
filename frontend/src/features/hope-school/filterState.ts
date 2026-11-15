@@ -17,7 +17,11 @@ function pageSize(params: URLSearchParams, fallback: number): number {
 export function readHopeStudentFilters(params: URLSearchParams) {
   const rawStatus = params.get("status");
   const status =
-    rawStatus === "Placed" || rawStatus === "Unassigned" ? rawStatus : "All";
+    rawStatus === "Placed" ||
+    rawStatus === "Unassigned" ||
+    rawStatus === "Moved"
+      ? rawStatus
+      : "All";
   const rawProgram = positiveId(params.get("programId"));
   const rawCourse = positiveId(params.get("courseId"));
   return {

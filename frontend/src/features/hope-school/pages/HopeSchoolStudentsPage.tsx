@@ -293,6 +293,7 @@ export default function HopeSchoolStudentsPage() {
               <option value="All">{tr("hopeRep:allPlacement")}</option>
               <option value="Placed">{tr("hopeRep:placedOption")}</option>
               <option value="Unassigned">{tr("hopeRep:awaitingOption")}</option>
+              <option value="Moved">{tr("hopeRep:movedOption")}</option>
             </select>
             <ChevronDown
               size={14}

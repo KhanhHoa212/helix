@@ -4106,7 +4106,11 @@
     "openStudentDetail": "Open details for {{name}}",
     "exportStudents": "Export to Excel",
     "exporting": "Exporting…",
-    "exportDone": "Student list exported with the current filters."
+    "exportDone": "Student list exported with the current filters.",
+    "movedOption": "Transferred or dropped",
+    "pastClasses": "Past classes",
+    "transferredTo": "Transferred to {{className}} on {{date}}",
+    "droppedOn": "Left the class on {{date}}"
   },
   "mentor": {
     "useWordImage": "Use this image in the question",

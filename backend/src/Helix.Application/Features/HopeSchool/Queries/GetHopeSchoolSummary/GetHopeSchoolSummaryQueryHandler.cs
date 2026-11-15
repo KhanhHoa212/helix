@@ -67,8 +67,14 @@ public class GetHopeSchoolSummaryQueryHandler(
         var cancelledBatches = batchStats.FirstOrDefault(s => s.Status == ImportBatchStatus.Cancelled)?.Count ?? 0;
         var totalBatches = batchStats.Sum(s => s.Count);
 
-        var totalClasses = await context.Classes.AsNoTracking()
-            .CountAsync(c => c.Course.Program.Status == ProgramStatus.Active, cancellationToken);
+        // Classes that currently hold at least one Hope School student (not the whole catalog).
+        var totalClasses = totalImported == 0
+            ? 0
+            : await context.Enrollments.AsNoTracking()
+                .Where(e => e.Status == EnrollmentStatus.Active && scopedIds.Contains(e.StudentId))
+                .Select(e => e.ClassId)
+                .Distinct()
+                .CountAsync(cancellationToken);
 
         return new HopeSchoolSummaryDto(
             totalImported,

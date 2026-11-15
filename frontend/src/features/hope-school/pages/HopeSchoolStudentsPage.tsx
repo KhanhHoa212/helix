@@ -3,8 +3,10 @@ import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDate } from "@/shared/utils/date";
 import { hopeAccountStatus, hopeProgramStatus } from "../display";
 import { useTranslation } from "@/shared/i18n";
-import { translate as tr } from "@/shared/i18n/config";
-import { useEffect, useId } from "react";
+import { getLanguage, translate as tr } from "@/shared/i18n/config";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import { toast } from "@/shared/utils/toast";
+import { useEffect, useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -17,6 +19,7 @@ import {
   ExternalLink,
   ChevronDown,
   RotateCcw,
+  Download,
 } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext";
 import { useDebounce } from "@/shared/hooks/useDebounce";
@@ -28,12 +31,16 @@ import {
   EmptyState,
 } from "@/components/common/AsyncStates";
 import Pagination from "@/components/common/Pagination";
+import StudentDetailModal from "../components/StudentDetailModal";
 
 export default function HopeSchoolStudentsPage() {
   useTranslation("hopeRep");
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const filters = readHopeStudentFilters(searchParams);
+  const [selectedStudentId, setSelectedStudentId] = useState<number | null>(
+    null,
+  );
   const searchTerm = filters.search;
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
   const placementStatus = filters.status;
@@ -143,6 +150,36 @@ export default function HopeSchoolStudentsPage() {
     programId !== undefined ||
     courseId !== undefined;
 
+  const [exporting, setExporting] = useState(false);
+  async function exportStudents() {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      // Same filters as the list on screen; the server returns every matching student.
+      const blob = await hopeSchoolApi.exportStudents({
+        searchTerm: debouncedSearchTerm.trim() || undefined,
+        placementStatus:
+          placementStatus === "All" ? undefined : placementStatus,
+        programId,
+        courseId,
+        language: getLanguage(),
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "hope_school_students.xlsx";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast.success(tr("hopeRep:exportDone"));
+    } catch (cause) {
+      toast.error(getErrorMessage(normalizeApiError(cause)));
+    } finally {
+      setExporting(false);
+    }
+  }
+
   const totalCount = studentsData?.totalCount ?? 0;
   const totalPages = studentsData?.totalPages ?? 1;
   // A copied URL or a shrinking result set can leave the page past the end.
@@ -179,7 +216,18 @@ export default function HopeSchoolStudentsPage() {
               {tr("hopeRep:trackingIntro")}
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void exportStudents()}
+              disabled={exporting || totalCount === 0}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 py-2 text-xs font-semibold text-ink shadow-2xs transition-all hover:bg-slate-50 hover:border-slate-300 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Download size={15} className="text-brand-600" />
+              {exporting
+                ? tr("hopeRep:exporting")
+                : tr("hopeRep:exportStudents")}
+            </button>
             <Link
               to="/hope-school-rep/import"
               className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 py-2 text-xs font-semibold text-ink shadow-2xs transition-all hover:bg-slate-50 hover:border-slate-300"
@@ -472,12 +520,18 @@ export default function HopeSchoolStudentsPage() {
                       >
                         {/* Student Name & Contact */}
                         <td className="px-5 py-4 max-w-[220px]">
-                          <div
-                            className="font-semibold text-ink truncate"
-                            title={student.fullName}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedStudentId(student.studentId)
+                            }
+                            className="block max-w-full truncate text-left font-semibold text-ink underline-offset-2 hover:text-brand-700 hover:underline"
+                            title={tr("hopeRep:openStudentDetail", {
+                              name: student.fullName,
+                            })}
                           >
                             {student.fullName}
-                          </div>
+                          </button>
                           <div
                             className="text-xs text-ink-muted truncate"
                             title={student.email}
@@ -594,6 +648,11 @@ export default function HopeSchoolStudentsPage() {
           />
         )}
       </div>
+
+      <StudentDetailModal
+        studentId={selectedStudentId}
+        onClose={() => setSelectedStudentId(null)}
+      />
     </div>
   );
 }

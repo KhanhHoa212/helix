@@ -4,12 +4,9 @@ import { translate as tr } from "@/shared/i18n/config";
 import { formatNumber } from "@/shared/i18n/formatting";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ClipboardList,
-  FileSpreadsheet,
   School,
   ShieldCheck,
   Users,
-  BookOpen,
   UserCheck,
   UserX,
   Clock,
@@ -27,6 +24,7 @@ import { LoadingState, ErrorState } from "@/components/common/AsyncStates";
 import { useAuth } from "@/features/auth/AuthContext";
 import { hopeSchoolApi } from "../api/hopeSchoolApi";
 import type { HopeSchoolSummary } from "../types";
+import RecentImportActivity from "../components/RecentImportActivity";
 
 function BatchSummaryWidget({ summary }: { summary: HopeSchoolSummary }) {
   useTranslation("hopeRep");
@@ -383,134 +381,8 @@ export default function HopeSchoolDashboardPage() {
           {/* Batch Summary Widget */}
           <BatchSummaryWidget summary={summary} />
 
-          {/* Quick Action Hub */}
-          <div>
-            <div className="mb-3 flex items-center justify-between">
-              <div>
-                <h2 className="text-base font-bold text-ink">
-                  {tr("hopeRep:quickHeading")}
-                </h2>
-                <p className="text-xs text-ink-muted">
-                  {tr("hopeRep:quickIntro")}
-                </p>
-              </div>
-            </div>
-
-            <div className="grid gap-5 md:grid-cols-3">
-              {/* Action 1: Submit Batch */}
-              <div className="group flex flex-col justify-between rounded-xl border border-line bg-white p-6 shadow-sm transition-all hover:border-brand-200 hover:shadow-md">
-                <div>
-                  <div className="mb-4 flex items-center justify-between">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-100">
-                      <FileSpreadsheet size={24} />
-                    </div>
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-ink-muted">
-                      {tr("hopeRep:intakeTag")}
-                    </span>
-                  </div>
-                  <h3 className="text-base font-bold text-ink">
-                    {tr("hopeRep:submitBatch")}
-                  </h3>
-                  <p className="mt-1.5 text-xs text-ink-muted leading-relaxed">
-                    {tr("hopeRep:submitHelp")}
-                  </p>
-                </div>
-                <div className="mt-5 flex items-center justify-between border-t border-line/80 pt-4">
-                  <Link
-                    to="/hope-school-rep/import"
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-800"
-                  >
-                    {tr("hopeRep:uploadRoster")}
-                    <ArrowRight size={13} />
-                  </Link>
-                  <Link
-                    to="/hope-school-rep/import/history"
-                    className="text-xs font-semibold text-ink-muted transition-colors hover:text-ink"
-                  >
-                    {tr("hopeRep:batchHistoryShort")}
-                  </Link>
-                </div>
-              </div>
-
-              {/* Action 2: Track Placements */}
-              <div className="group flex flex-col justify-between rounded-xl border border-line bg-white p-6 shadow-sm transition-all hover:border-brand-200 hover:shadow-md">
-                <div>
-                  <div className="mb-4 flex items-center justify-between">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-50 text-brand-700 border border-brand-100">
-                      <ClipboardList size={24} />
-                    </div>
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-ink-muted">
-                      {tr("hopeRep:trackingTag")}
-                    </span>
-                  </div>
-                  <h3 className="text-base font-bold text-ink">
-                    {tr("hopeRep:trackHeading")}
-                  </h3>
-                  <p className="mt-1.5 text-xs text-ink-muted leading-relaxed">
-                    {tr("hopeRep:trackHelp")}
-                  </p>
-                </div>
-                <div className="mt-5 flex items-center justify-between border-t border-line/80 pt-4">
-                  <Link
-                    to="/hope-school-rep/students"
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-800"
-                  >
-                    {tr("hopeRep:viewStudents")}
-                    <ArrowRight size={13} />
-                  </Link>
-                  {unassignedStudents > 0 ? (
-                    <Link
-                      to="/hope-school-rep/students?status=Unassigned"
-                      className="text-xs font-semibold text-amber-700 transition-colors hover:underline"
-                    >
-                      {tr("hopeRep:unassignedFilter", {
-                        count: unassignedStudents,
-                      })}
-                    </Link>
-                  ) : (
-                    <Link
-                      to="/hope-school-rep/students?status=Placed"
-                      className="text-xs font-semibold text-emerald-700 transition-colors hover:underline"
-                    >
-                      {tr("hopeRep:placedFilter", { count: assignedStudents })}
-                    </Link>
-                  )}
-                </div>
-              </div>
-
-              {/* Action 3: Explore Programs */}
-              <div className="group flex flex-col justify-between rounded-xl border border-line bg-white p-6 shadow-sm transition-all hover:border-brand-200 hover:shadow-md">
-                <div>
-                  <div className="mb-4 flex items-center justify-between">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-100">
-                      <BookOpen size={24} />
-                    </div>
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-ink-muted">
-                      {tr("hopeRep:curriculum")}
-                    </span>
-                  </div>
-                  <h3 className="text-base font-bold text-ink">
-                    {tr("hopeRep:explorePrograms")}
-                  </h3>
-                  <p className="mt-1.5 text-xs text-ink-muted leading-relaxed">
-                    {tr("hopeRep:exploreHelp")}
-                  </p>
-                </div>
-                <div className="mt-5 flex items-center justify-between border-t border-line/80 pt-4">
-                  <Link
-                    to="/hope-school-rep/programs"
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-800"
-                  >
-                    {tr("hopeRep:browseCatalog")}
-                    <ArrowRight size={13} />
-                  </Link>
-                  <span className="text-xs font-medium text-ink-muted">
-                    {tr("hopeRep:classCount", { count: totalClasses })}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
+          {/* Recent list activity replaces the quick links that repeated the menu. */}
+          <RecentImportActivity />
         </>
       )}
     </div>

@@ -1,6 +1,9 @@
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Common.Exceptions;
+using Helix.Application.Features.HopeSchool.Queries.ExportHopeSchoolStudents;
 using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolPrograms;
+using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolStudentDetail;
 using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolStudentsTracking;
 using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolSummary;
 using Helix.Domain.Entities;
@@ -154,6 +157,88 @@ public class HopeSchoolStudentScopeTests
         var result = await handler.Handle(new GetHopeSchoolStudentsTrackingQuery(), CancellationToken.None);
 
         Assert.Equal(10, result.PageSize);
+    }
+
+    [Fact]
+    public async Task Programs_ListsClassesWithSeatsAndHopeStudents_HidingArchived()
+    {
+        Arrange();
+        var program = _context.Object.Programs.Single();
+        var course = program.Courses.Single();
+        course.Classes.Add(new Class { Id = 27, Name = "ENG-OLD", CourseId = 15, Course = course, Status = ClassStatus.Archived });
+        var handler = new GetHopeSchoolProgramsQueryHandler(_context.Object, _currentUser.Object);
+
+        var result = await handler.Handle(new GetHopeSchoolProgramsQuery(PageNumber: 1, PageSize: 20), CancellationToken.None);
+
+        var courseDto = Assert.Single(Assert.Single(result.Items).Courses);
+        Assert.Equal(2, courseDto.ClassCount); // archived class not counted
+        Assert.Equal(["ENG-A", "ENG-B"], courseDto.Classes.Select(c => c.Name));
+        var classA = courseDto.Classes[0];
+        Assert.Equal(30, classA.Capacity);
+        Assert.Equal(2, classA.ActiveEnrollments); // 101 and 103
+        Assert.Equal(2, classA.HopeStudents);
+        Assert.Equal(1, courseDto.Classes[1].HopeStudents); // 103 only
+    }
+
+    [Fact]
+    public async Task StudentDetail_HopeStudent_ReturnsClassesAndEveryImportNewestFirst()
+    {
+        Arrange();
+        var handler = new GetHopeSchoolStudentDetailQueryHandler(_context.Object, _currentUser.Object);
+
+        var detail = await handler.Handle(new GetHopeSchoolStudentDetailQuery(103), CancellationToken.None);
+
+        Assert.Equal("Matched Existing", detail.FullName);
+        Assert.Equal([26L, 25L], detail.Placements.Select(p => p.ClassId)); // newest enrolment first
+        Assert.Equal([2L, 1L], detail.Imports.Select(i => i.BatchId));
+        Assert.All(detail.Imports, i => Assert.Equal("Accepted", i.ReviewStatus));
+    }
+
+    [Theory]
+    [InlineData(102)] // rejected row only
+    [InlineData(104)] // still pending review
+    [InlineData(10)]  // the representative's own account
+    public async Task StudentDetail_NotAnAcceptedHopeStudent_IsNotFound(long studentId)
+    {
+        Arrange();
+        var handler = new GetHopeSchoolStudentDetailQueryHandler(_context.Object, _currentUser.Object);
+
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            handler.Handle(new GetHopeSchoolStudentDetailQuery(studentId), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Export_WritesSameStudentsAsTheList_WithClassesAndTextPhones()
+    {
+        Arrange();
+        var clock = new Mock<IDateTimeService>();
+        clock.SetupGet(c => c.UtcNow).Returns(new DateTime(2026, 11, 16, 0, 0, 0, DateTimeKind.Utc));
+        var handler = new ExportHopeSchoolStudentsQueryHandler(_context.Object, _currentUser.Object, clock.Object);
+
+        var file = await handler.Handle(new ExportHopeSchoolStudentsQuery(Language: "vi"), CancellationToken.None);
+
+        Assert.Equal("hope_school_students_20261116.xlsx", file.FileName);
+        using var workbook = new ClosedXML.Excel.XLWorkbook(new MemoryStream(file.FileBytes));
+        var sheet = workbook.Worksheets.First();
+        Assert.Equal("Họ và tên", sheet.Cell(1, 1).GetString());
+        Assert.Equal(3, sheet.LastRowUsed()!.RowNumber()); // header + 101 + 103; rejected/pending excluded
+        Assert.Equal("Accepted New", sheet.Cell(2, 1).GetString());
+        Assert.Equal("Matched Existing", sheet.Cell(3, 1).GetString());
+        Assert.Contains("ENG-A", sheet.Cell(3, 5).GetString());
+        Assert.Contains("ENG-B", sheet.Cell(3, 5).GetString());
+        Assert.Equal("#2", sheet.Cell(3, 6).GetString()); // latest accepted list
+    }
+
+    [Fact]
+    public async Task Export_UnassignedFilter_MatchesTheScreenFilter()
+    {
+        Arrange();
+        var handler = new ExportHopeSchoolStudentsQueryHandler(_context.Object, _currentUser.Object, Mock.Of<IDateTimeService>());
+
+        var file = await handler.Handle(new ExportHopeSchoolStudentsQuery(PlacementStatus: "Unassigned"), CancellationToken.None);
+
+        using var workbook = new ClosedXML.Excel.XLWorkbook(new MemoryStream(file.FileBytes));
+        Assert.Equal(1, workbook.Worksheets.First().LastRowUsed()!.RowNumber()); // header only
     }
 
     [Fact]

@@ -4,6 +4,7 @@ import { formatDate } from "@/shared/utils/date";
 import {
   hopeAccountStatus,
   hopeProgramStatus,
+  hopeClassStatus,
   hopeCourseLevel,
   hopeCoursePlacements,
 } from "../display";
@@ -38,7 +39,11 @@ import {
   EmptyState,
 } from "@/components/common/AsyncStates";
 import Pagination from "@/components/common/Pagination";
-import type { HopeSchoolProgram, HopeSchoolProgramCourse } from "../types";
+import type {
+  HopeSchoolProgram,
+  HopeSchoolProgramClass,
+  HopeSchoolProgramCourse,
+} from "../types";
 
 export function CourseStudentsModal({
   course,
@@ -250,6 +255,62 @@ export function CourseStudentsModal({
   );
 }
 
+/** Classes under a course: dates, seats left and how many Hope students each holds. */
+function CourseClassList({ classes }: { classes: HopeSchoolProgramClass[] }) {
+  if (classes.length === 0) {
+    return (
+      <p className="px-5 pb-3 pl-9 text-xs italic text-ink-subtle">
+        {tr("hopeRep:noClassesInCourse")}
+      </p>
+    );
+  }
+  return (
+    <ul className="space-y-1.5 px-5 pb-3 pl-9">
+      {classes.map((cls) => {
+        const free = Math.max(0, cls.capacity - cls.activeEnrollments);
+        return (
+          <li
+            key={cls.id}
+            className="flex flex-col gap-1 rounded-lg border border-line-light bg-slate-50/60 px-3 py-2 text-xs sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <span
+                className="truncate font-semibold text-ink"
+                title={cls.name}
+              >
+                {cls.name}
+              </span>
+              <Badge tone={statusTone(cls.status)} className="shrink-0">
+                {hopeClassStatus(cls.status)}
+              </Badge>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-3 text-ink-muted">
+              <span className="inline-flex items-center gap-1">
+                <Calendar size={12} className="text-ink-subtle" />
+                {cls.startDate
+                  ? formatDate(cls.startDate)
+                  : tr("hopeRep:tbd")}{" "}
+                – {cls.endDate ? formatDate(cls.endDate) : tr("hopeRep:tbd")}
+              </span>
+              <span className={free === 0 ? "font-semibold text-rose-700" : ""}>
+                {free === 0
+                  ? tr("hopeRep:classFull", { capacity: cls.capacity })
+                  : tr("hopeRep:classSeatsFree", {
+                      free,
+                      capacity: cls.capacity,
+                    })}
+              </span>
+              <span className="font-semibold text-emerald-700">
+                {tr("hopeRep:classHopeStudents", { count: cls.hopeStudents })}
+              </span>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function ProgramCard({
   program,
   onSelectCourse,
@@ -258,8 +319,8 @@ function ProgramCard({
   onSelectCourse: (course: HopeSchoolProgramCourse) => void;
 }) {
   useTranslation("hopeRep");
-  // Collapsed by default when user enters the page
-  const [isExpanded, setIsExpanded] = useState(false);
+  // Small programs open by default so their courses and classes are visible at once.
+  const [isExpanded, setIsExpanded] = useState(program.courses.length <= 3);
 
   return (
     <div className="overflow-hidden rounded-xl border border-line bg-white shadow-xs transition-all hover:border-slate-300 hover:shadow-sm">
@@ -377,47 +438,51 @@ function ProgramCard({
           {isExpanded && (
             <div className="divide-y divide-line-light border-t border-line-light bg-white">
               {program.courses.map((course) => (
-                <button
-                  key={course.id}
-                  type="button"
-                  onClick={() => onSelectCourse(course)}
-                  className="group flex w-full max-w-full min-w-0 flex-col justify-between gap-3 overflow-hidden px-5 py-3 text-left transition-colors hover:bg-brand-50/30 sm:flex-row sm:items-center"
-                >
-                  <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden">
-                    <span
-                      className="min-w-0 truncate text-sm font-semibold text-ink transition-colors group-hover:text-brand-700"
-                      title={course.name}
-                    >
-                      {course.name}
-                    </span>
-                    <Badge tone="info" className="shrink-0">
-                      {hopeCourseLevel(course.level)}
-                    </Badge>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-4 text-xs text-ink-muted sm:gap-5">
-                    <span className="shrink-0">
-                      <strong className="font-semibold text-ink">
-                        {formatNumber(course.classCount ?? 0)}
-                      </strong>{" "}
-                      {tr("hopeRep:classesUnit", { count: course.classCount })}
-                    </span>
-                    <span
-                      title={tr("hopeRep:enrolledCountHelp")}
-                      className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-md border border-emerald-200/60 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700 transition-colors group-hover:bg-emerald-100/70"
-                    >
-                      <Users size={12} className="shrink-0" />
-                      <span>
-                        {tr("hopeRep:enrolledCount", {
-                          count: course.enrolledStudents,
+                <div key={course.id}>
+                  <button
+                    type="button"
+                    onClick={() => onSelectCourse(course)}
+                    className="group flex w-full max-w-full min-w-0 flex-col justify-between gap-3 overflow-hidden px-5 py-3 text-left transition-colors hover:bg-brand-50/30 sm:flex-row sm:items-center"
+                  >
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden">
+                      <span
+                        className="min-w-0 truncate text-sm font-semibold text-ink transition-colors group-hover:text-brand-700"
+                        title={course.name}
+                      >
+                        {course.name}
+                      </span>
+                      <Badge tone="info" className="shrink-0">
+                        {hopeCourseLevel(course.level)}
+                      </Badge>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-4 text-xs text-ink-muted sm:gap-5">
+                      <span className="shrink-0">
+                        <strong className="font-semibold text-ink">
+                          {formatNumber(course.classCount ?? 0)}
+                        </strong>{" "}
+                        {tr("hopeRep:classesUnit", {
+                          count: course.classCount,
                         })}
                       </span>
-                      <ExternalLink
-                        size={11}
-                        className="shrink-0 opacity-70 group-hover:opacity-100"
-                      />
-                    </span>
-                  </div>
-                </button>
+                      <span
+                        title={tr("hopeRep:enrolledCountHelp")}
+                        className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-md border border-emerald-200/60 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700 transition-colors group-hover:bg-emerald-100/70"
+                      >
+                        <Users size={12} className="shrink-0" />
+                        <span>
+                          {tr("hopeRep:enrolledCount", {
+                            count: course.enrolledStudents,
+                          })}
+                        </span>
+                        <ExternalLink
+                          size={11}
+                          className="shrink-0 opacity-70 group-hover:opacity-100"
+                        />
+                      </span>
+                    </div>
+                  </button>
+                  <CourseClassList classes={course.classes ?? []} />
+                </div>
               ))}
             </div>
           )}

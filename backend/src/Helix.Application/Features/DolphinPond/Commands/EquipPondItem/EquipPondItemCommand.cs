@@ -11,7 +11,7 @@ namespace Helix.Application.Features.DolphinPond.Commands.EquipPondItem;
 /// <summary>
 /// Puts an owned item on the dolphin, or takes the item in that slot off when
 /// <c>ItemKey</c> is null. For decorations the key is added to or removed from
-/// the pond, up to the slots the dolphin's stage allows.
+/// the pond. All owned decorations can be placed together.
 /// </summary>
 public sealed record EquipPondItemCommand(string Category, string? ItemKey) : IRequest<PondStateDto>;
 
@@ -73,9 +73,6 @@ public sealed class EquipPondItemCommandHandler : IRequestHandler<EquipPondItemC
                     if (key is null) decor.Clear();
                     else if (!decor.Remove(key))
                     {
-                        var stage = PondCatalog.Stage(dolphin);
-                        if (decor.Count >= PondCatalog.DecorSlots(stage))
-                            throw new ConflictException("Your pond is full. Grow your dolphin to place more.", "POND_DECOR_FULL");
                         decor.Add(key);
                     }
                     dolphin.DecorLayout = string.Join(',', decor);

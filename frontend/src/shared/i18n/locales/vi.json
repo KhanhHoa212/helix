@@ -6135,7 +6135,7 @@
     "allGrades": "Tất cả",
     "gradeLabel": "Bậc {{grade}}",
     "decorHint": "Trang trí hồ và thêm bạn bơi cùng. Có bao nhiêu món thì đặt hết bấy nhiêu.",
-    "decorPlaced": "Đã đặt {{placed}}/{{slots}}",
+    "decorPlaced": "Đang đặt {{placed}} món",
     "collection": {
       "title": "Bộ sưu tập",
       "progress": "Đã có {{owned}}/{{total}} món",
@@ -6179,7 +6179,7 @@
       "running": "Đang đột phá…",
       "success": "ĐỘT PHÁ THÀNH CÔNG",
       "failure": "ĐỘT PHÁ THẤT BẠI",
-      "successBody": "Đã mở cấp mới, tăng sức chứa hồ và tiếp tục tăng cân.",
+      "successBody": "Đã mở cấp mới, mở thêm đồ và tiếp tục tăng cân.",
       "confirm": "Xác nhận dùng nguyên liệu cho lượt đột phá này? Kết quả được xác định theo tỷ lệ hiển thị.",
       "back": "Trở về hồ",
       "cancel": "Để sau",

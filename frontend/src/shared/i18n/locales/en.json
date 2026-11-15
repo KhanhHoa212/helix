@@ -6135,7 +6135,7 @@
     "allGrades": "All",
     "gradeLabel": "Grade {{grade}}",
     "decorHint": "Decorate the pond and add companions. Place as many as you own.",
-    "decorPlaced": "{{placed}} of {{slots}} placed",
+    "decorPlaced": "{{placed}} decorations placed",
     "collection": {
       "title": "Collection",
       "progress": "{{owned}} of {{total}} collected",
@@ -6179,7 +6179,7 @@
       "running": "Forging…",
       "success": "BREAKTHROUGH SUCCESSFUL",
       "failure": "BREAKTHROUGH FAILED",
-      "successBody": "New level unlocked. Your pond capacity increases and growth can continue.",
+      "successBody": "New level unlocked. More items are available and growth can continue.",
       "confirm": "Use these materials for this breakthrough attempt? The displayed success rate determines the outcome.",
       "back": "Back to pond",
       "cancel": "Later",

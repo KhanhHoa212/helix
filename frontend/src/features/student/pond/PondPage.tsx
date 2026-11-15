@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Check, Coins, Hammer, Lock, Sparkles } from "lucide-react";
+import { ErrorState } from "@/components/common/AsyncStates";
 import { DolphinLoader } from "@/components/common/DolphinMascot";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
@@ -109,7 +110,9 @@ export default function PondPage() {
         )}
       </header>
 
-      {pond.mode === "loading" || !pond.state ? (
+      {pond.mode === "error" ? (
+        <ErrorState onRetry={pond.retry} />
+      ) : pond.mode === "loading" || !pond.state ? (
         <div className="grid min-h-[50vh] place-items-center">
           <DolphinLoader label={t("loading")} />
         </div>
@@ -533,25 +536,20 @@ function PondHome({
           feedback,
         );
       } else {
-        const canWear =
-          item.category !== "decor" ||
-          dolphin.equipment.decor.length < state.decorSlots;
-        if (canWear) {
-          try {
-            await pond.equip(item.category as WearSlot, item.key);
-          } catch {
-            toast.warning(
-              t("notifications.purchased", {
-                item: t(`items.${item.key}`, { defaultValue: item.key }),
-              }),
-              {
-                ...feedback,
-                duration: 3000,
-                description: t("notifications.equipFailed"),
-              },
-            );
-            return true;
-          }
+        try {
+          await pond.equip(item.category as WearSlot, item.key);
+        } catch {
+          toast.warning(
+            t("notifications.purchased", {
+              item: t(`items.${item.key}`, { defaultValue: item.key }),
+            }),
+            {
+              ...feedback,
+              duration: 3000,
+              description: t("notifications.equipFailed"),
+            },
+          );
+          return true;
         }
         if (item.category === "skin") setCelebrate((n) => n + 1);
         cheer();
@@ -561,9 +559,7 @@ function PondHome({
           }),
           {
             ...feedback,
-            description: t(
-              canWear ? "notifications.equipped" : "notifications.stored",
-            ),
+            description: t("notifications.equipped"),
           },
         );
       }
@@ -858,7 +854,6 @@ function PondHome({
             <ShopPanel
               dolphin={dolphin}
               items={state.items}
-              decorSlots={state.decorSlots}
               busyKey={busyKey}
               onBuy={buy}
               onTryOn={setTryOn}
@@ -868,7 +863,6 @@ function PondHome({
             <WardrobePanel
               dolphin={dolphin}
               items={state.items}
-              decorSlots={state.decorSlots}
               busyKey={busyKey}
               onEquip={equip}
               onOpenShop={() => setTab("shop")}

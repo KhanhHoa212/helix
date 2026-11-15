@@ -35,7 +35,7 @@ import type {
   WearSlot,
 } from "./pondTypes";
 
-export type PondMode = "loading" | "live" | "preview";
+export type PondMode = "loading" | "live" | "preview" | "error";
 
 /** Error codes the page explains in its own words. */
 export type PondErrorCode =
@@ -44,7 +44,6 @@ export type PondErrorCode =
   | "notOwned"
   | "alreadyAdopted"
   | "locked"
-  | "decorFull"
   | "changed"
   | "upgradeRequired"
   | "upgradeWeight"
@@ -66,7 +65,6 @@ const CODE_MAP: Record<string, PondErrorCode> = {
   POND_ITEM_OWNED: "owned",
   POND_ITEM_NOT_OWNED: "notOwned",
   POND_ITEM_LOCKED: "locked",
-  POND_DECOR_FULL: "decorFull",
   DOLPHIN_ALREADY_ADOPTED: "alreadyAdopted",
   DOLPHIN_POND_CHANGED: "changed",
   POND_UPGRADE_REQUIRED: "upgradeRequired",
@@ -85,6 +83,7 @@ function toActionError(error: unknown): PondActionError {
 
 export interface PondController {
   mode: PondMode;
+  retry: () => void;
   state: PondState | null;
   leaderboard: PondLeaderboard | null;
   adopt: (species: string, name: string) => Promise<void>;
@@ -116,7 +115,7 @@ const emptyPreview = (): PondState => ({
   rank: null,
   totalDolphins: 0,
   claimedRewards: [],
-  decorSlots: 3,
+  decorSlots: decorSlots("baby"),
   speciesProfiles: SPECIES_PROFILES,
 });
 
@@ -195,7 +194,7 @@ export function usePond(): PondController {
       ? "loading"
       : live
         ? "live"
-        : "preview";
+        : "error";
 
   const applyLive = useCallback(
     (next: PondState) => {
@@ -414,17 +413,6 @@ export function usePond(): PondController {
         await run(() => pondApi.equip(slot, itemKey));
         return;
       }
-      if (slot === "decor") {
-        const d = preview.dolphin;
-        if (!d) return;
-        const placed = d.equipment.decor;
-        if (
-          itemKey &&
-          !placed.includes(itemKey) &&
-          placed.length >= decorSlots(d.stage)
-        )
-          throw new PondActionError("decorFull");
-      }
       setPreview((s) => {
         if (!s.dolphin) return s;
         if (slot === "decor") {
@@ -454,7 +442,7 @@ export function usePond(): PondController {
         };
       });
     },
-    [mode, run, preview.dolphin],
+    [mode, run],
   );
 
   const upgrade = useCallback(
@@ -588,6 +576,7 @@ export function usePond(): PondController {
 
   return {
     mode,
+    retry: () => void pond.refetch(),
     state,
     leaderboard,
     adopt,

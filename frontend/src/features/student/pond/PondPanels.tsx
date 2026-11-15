@@ -330,19 +330,16 @@ function StackPurchase({
 export function ShopPanel({
   dolphin,
   items,
-  decorSlots,
   busyKey,
   onBuy,
   onTryOn,
 }: {
   dolphin: Dolphin;
   items: PondItem[];
-  decorSlots: number;
   busyKey: string | null;
   onBuy: (item: PondItem, quantity?: number) => Promise<boolean>;
   onTryOn: (item: PondItem | null) => void;
 }) {
-  const decorSlotsLabel = decorSlots;
   const { t } = useTranslation("pond");
   const itemName = useItemName();
   const until = useUntilMidnight();
@@ -654,7 +651,7 @@ export function ShopPanel({
           : category === "skin"
             ? t("skinHint")
             : category === "decor"
-              ? t("decorHint", { slots: decorSlotsLabel })
+              ? t("decorHint")
               : t("tryOnHint")}
       </p>
       {category === "food" && (
@@ -768,14 +765,12 @@ function SkinShowcase({
 export function WardrobePanel({
   dolphin,
   items,
-  decorSlots,
   busyKey,
   onEquip,
   onOpenShop,
 }: {
   dolphin: Dolphin;
   items: PondItem[];
-  decorSlots: number;
   busyKey: string | null;
   onEquip: (slot: WearSlot, key: string | null) => void;
   onOpenShop: () => void;
@@ -810,8 +805,6 @@ export function WardrobePanel({
             <p className="text-xs font-semibold text-slate-500">
               {t("decorPlaced", {
                 placed: dolphin.equipment.decor.length,
-                slots: items.filter((i) => i.category === "decor" && i.owned)
-                  .length,
               })}
             </p>
           </div>
@@ -820,17 +813,14 @@ export function WardrobePanel({
               .filter((i) => i.category === "decor" && i.owned)
               .map((item) => {
                 const on = dolphin.equipment.decor.includes(item.key);
-                const full =
-                  !on && dolphin.equipment.decor.length >= decorSlots;
                 return (
                   <button
                     key={item.key}
                     data-wardrobe-item={item.key}
                     type="button"
-                    disabled={busyKey !== null || full}
+                    disabled={busyKey !== null}
                     onClick={() => onEquip("decor", item.key)}
                     aria-pressed={on}
-                    title={full ? t("errors.decorFull") : undefined}
                     className={cn(
                       "relative flex min-h-[104px] w-28 shrink-0 flex-col items-center rounded-xl border-2 bg-white p-2 transition-colors disabled:opacity-50",
                       on

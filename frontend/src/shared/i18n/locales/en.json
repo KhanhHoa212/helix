@@ -420,7 +420,11 @@
         "playAgain": "Play Again",
         "backToMap": "Quest Map",
         "switchToMeaning": "Bonus: Try Meaning Quest (_____)",
-        "switchToListen": "Bonus: Try Sound Decoder"
+        "switchToListen": "Bonus: Try Sound Decoder",
+        "dolphinCoins": "Dolphin Coins",
+        "dolphinCoinsHint": "Use coins to buy food and items for Phin the dolphin!",
+        "visitPond": "Visit Pond →",
+        "pondWalletTip": "Coins earned here are saved directly into your Dolphin Pond wallet to feed Phin!"
       }
     },
     "exerciseUi": {
@@ -6283,6 +6287,10 @@
       "vocabCoins": "{{perMinute}}/min · {{perTest}}/test",
       "vocabBody": "{{perMinute}} coins per active study minute (up to {{minutes}} minutes, {{studyMax}} coins, per lesson a day), then {{perCorrect}} coins per correct test answer plus bonuses: up to {{max}} coins per test. A perfect score rests the lesson until tomorrow.",
       "vocabCta": "Learn words now",
+      "arcade": "Word Quest Arcade",
+      "arcadeCoins": "15–60/stage",
+      "arcadeBody": "Clear word challenges across 4 modes (Word Shooter, Meaning Rain, Spelling Bee, Meteor Quiz) to earn bonus coins for Phin.",
+      "arcadeCta": "Play Arcade",
       "streakTitle": "Login streak week",
       "streakNow": "{{count}}-day streak · today is day {{day}}",
       "streakStart": "Log in tomorrow to start your streak",
@@ -6708,6 +6716,16 @@
     },
     "openNotebook": "My word notebook ({{count}} words)",
     "pendingNoDolphin": "{{coins}} coins are waiting. Adopt your dolphin in the pond to collect them!",
+    "arcade": {
+      "badge": "Arcade Mini-Games",
+      "title": "Practice Vocabulary via 4 Arcade Modes",
+      "description": "Challenge your reflexes with Word Shooter, Meaning Rain, Spelling Bee, and Meteor Quiz to reinforce words and earn coins for Phin!",
+      "playNow": "Enter Arcade Arena",
+      "modeWord": "Word Shooter",
+      "modeMeaning": "Meaning Rain",
+      "modeSound": "Spelling Bee",
+      "modeMeteor": "Meteor Quiz"
+    },
     "tiers": {
       "shallow": {
         "title": "Shallow waters",

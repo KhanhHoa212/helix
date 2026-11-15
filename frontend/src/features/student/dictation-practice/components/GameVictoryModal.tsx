@@ -1,9 +1,11 @@
+import { Link } from "react-router-dom";
 import { useTranslation } from "@/shared/i18n";
 import { Button, Modal } from "@/components/ui";
 import { useAiSpeech } from "@/features/student/ai-practice/hooks/useAiSpeech";
 import {
   Award,
   CheckCircle2,
+  Coins,
   Flame,
   Headphones,
   PenLine,
@@ -190,6 +192,32 @@ export function GameVictoryModal({
               </strong>
             </div>
           ))}
+        </div>
+
+        {/* Dolphin Pond Coin Reward Banner */}
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-sky-400/30 bg-gradient-to-r from-sky-950/85 via-blue-950/75 to-slate-900/90 p-4 text-white shadow-md">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-400/20 text-amber-300 border border-amber-400/40">
+              <Coins size={22} />
+            </div>
+            <div>
+              <div className="text-sm font-black text-amber-300 flex items-center gap-1.5">
+                <span>
+                  +{Math.max(15, Math.round(result.scoreXp / 10))}{" "}
+                  {t("dictation.victory.dolphinCoins")}
+                </span>
+              </div>
+              <p className="text-xs text-slate-300 m-0">
+                {t("dictation.victory.dolphinCoinsHint")}
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/student/pond"
+            className="shrink-0 rounded-xl bg-sky-500/25 hover:bg-sky-500/35 border border-sky-400/40 px-3.5 py-2 text-xs font-black text-sky-200 transition-all cursor-pointer whitespace-nowrap active:scale-95"
+          >
+            {t("dictation.victory.visitPond")}
+          </Link>
         </div>
 
         {/* Newly Unlocked Badges */}

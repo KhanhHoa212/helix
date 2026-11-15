@@ -420,7 +420,11 @@
         "playAgain": "Chơi Lại",
         "backToMap": "Bản Đồ Màn Chơi",
         "switchToMeaning": "Thử tiếp: Nghĩa Việt Điền _____",
-        "switchToListen": "Thử tiếp: Nghe Giải Mã Âm Thanh"
+        "switchToListen": "Thử tiếp: Nghe Giải Mã Âm Thanh",
+        "dolphinCoins": "Xu Cá Heo",
+        "dolphinCoinsHint": "Dùng xu mua thức ăn và phụ kiện cho chú cá heo Phin!",
+        "visitPond": "Hồ Cá Heo →",
+        "pondWalletTip": "Xu kiếm được từ các màn chơi sẽ tích lũy trực tiếp vào ví Hồ Cá để nuôi Phin!"
       }
     },
     "exerciseUi": {
@@ -6283,6 +6287,10 @@
       "vocabCoins": "{{perMinute}}/phút · {{perTest}}/bài",
       "vocabBody": "{{perMinute}} xu mỗi phút học thẻ thật (tối đa {{minutes}} phút, tức {{studyMax}} xu, mỗi bài mỗi ngày), rồi {{perCorrect}} xu mỗi câu test đúng cộng thưởng: tối đa {{max}} xu mỗi bài. Đúng hết thì bài nghỉ tới ngày mai.",
       "vocabCta": "Học từ vựng ngay",
+      "arcade": "Đấu trường Game Từ vựng",
+      "arcadeCoins": "15–60 xu/màn",
+      "arcadeBody": "Vượt ải 4 chế độ game (Bắn Từ, Mưa Từ, Ong Đánh Vần, Thiên Thạch) để nhận xu nuôi cá heo Phin.",
+      "arcadeCta": "Chơi game ngay",
       "streakTitle": "Tuần chuỗi đăng nhập",
       "streakNow": "Chuỗi {{count}} ngày · hôm nay là ngày {{day}}",
       "streakStart": "Đăng nhập ngày mai để bắt đầu chuỗi",
@@ -6708,6 +6716,16 @@
     },
     "openNotebook": "Sổ từ của tôi ({{count}} từ)",
     "pendingNoDolphin": "Có {{coins}} xu đang chờ. Nhận nuôi cá heo trong hồ để nhận nhé!",
+    "arcade": {
+      "badge": "Đấu trường Mini-Game",
+      "title": "Luyện từ vựng qua 4 Game Arcade",
+      "description": "Thử thách phản xạ với Bắn Từ (Word Shooter), Mưa Từ (Meaning Rain), Ong Đánh Vần (Spelling Bee) và Thiên Thạch (Meteor Quiz) để củng cố từ vựng và nhận xu nuôi Phin!",
+      "playNow": "Vào đấu trường Game",
+      "modeWord": "Bắn Từ",
+      "modeMeaning": "Mưa Từ",
+      "modeSound": "Ong Đánh Vần",
+      "modeMeteor": "Thiên Thạch"
+    },
     "tiers": {
       "shallow": {
         "title": "Vùng nước nông",

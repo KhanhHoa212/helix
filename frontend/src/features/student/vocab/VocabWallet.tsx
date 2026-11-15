@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Wallet } from "lucide-react";
 import {
   createContext,
@@ -15,6 +15,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 import { VOCAB_KEY, vocabApi } from "./vocabApi";
+import type { VocabOverview } from "./vocabTypes";
 
 type Celebrate = (options: {
   amount: number;
@@ -48,6 +49,7 @@ export function VocabWalletProvider({ children }: { children: ReactNode }) {
     queryKey: VOCAB_KEY,
     queryFn: vocabApi.overview,
   });
+  const queryClient = useQueryClient();
   const walletRef = useRef<HTMLAnchorElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
   const [override, setOverride] = useState<{
@@ -82,7 +84,7 @@ export function VocabWalletProvider({ children }: { children: ReactNode }) {
     }
     const start = performance.now();
     const step = (now: number) => {
-      const p = Math.min(1, (now - start) / 700);
+      const p = Math.min(1, (now - start) / 1100);
       const eased = 1 - Math.pow(1 - p, 3);
       setShown(Math.round(from + (to - from) * eased));
       if (p < 1) frame.current = requestAnimationFrame(step);
@@ -102,21 +104,23 @@ export function VocabWalletProvider({ children }: { children: ReactNode }) {
         next !== undefined && next !== null
           ? next
           : (nextPending ?? before + amount);
-      setOverride({
-        balance: next === undefined ? current : next,
-        pending: nextPending ?? waiting,
-      });
-      const land = () => {
-        setGain({ id: Date.now(), amount });
-        setBump((n) => n + 1);
-        countTo(before, after);
-      };
+      const nextBalance = next === undefined ? current : next;
+      const nextWaiting = nextPending ?? waiting;
+      setOverride({ balance: nextBalance, pending: nextWaiting });
+      // Keep the cached overview in step so every vocabulary page shows the new balance.
+      queryClient.setQueryData<VocabOverview>(VOCAB_KEY, (old) =>
+        old
+          ? { ...old, coinBalance: nextBalance, pendingCoins: nextWaiting }
+          : old,
+      );
+      void queryClient.invalidateQueries({ queryKey: ["student-pond"] });
+      // The balance starts counting the moment the server confirms the coins.
+      setGain({ id: Date.now(), amount });
+      setBump((n) => n + 1);
+      countTo(before, after);
       const wallet = walletRef.current;
       const layer = layerRef.current;
-      if (!wallet || !layer || reducedMotion()) {
-        land();
-        return;
-      }
+      if (!wallet || !layer || reducedMotion()) return;
       const from = origin?.getBoundingClientRect();
       const to = wallet.getBoundingClientRect();
       const sx = from ? from.left + from.width / 2 : window.innerWidth / 2;
@@ -124,7 +128,6 @@ export function VocabWalletProvider({ children }: { children: ReactNode }) {
       const ex = to.left + 26;
       const ey = to.top + to.height / 2;
       const count = Math.min(12, Math.max(4, Math.round(amount / 4)));
-      let landed = false;
       for (let i = 0; i < count; i++) {
         const coin = document.createElement("span");
         coin.className = "vocab-coin";
@@ -158,16 +161,12 @@ export function VocabWalletProvider({ children }: { children: ReactNode }) {
             fill: "forwards",
           },
         );
-        animation.onfinish = () => {
-          coin.remove();
-          if (!landed) {
-            landed = true;
-            land();
-          }
-        };
+        animation.onfinish = () => coin.remove();
+        // Paused animations (background tab) must never leave coins on screen.
+        window.setTimeout(() => coin.remove(), 2500);
       }
     },
-    [countTo],
+    [countTo, queryClient],
   );
 
   useEffect(() => {
@@ -201,34 +200,34 @@ export function VocabWalletProvider({ children }: { children: ReactNode }) {
                   : t("wallet.pendingAria", { coins: pending })
               }
               className={cn(
-                "fixed bottom-20 left-auto right-4 z-[60] flex w-auto items-center gap-3 rounded-xl border bg-white py-2 pl-2 pr-4 text-ink shadow-md transition-shadow hover:shadow-lg lg:bottom-6 lg:right-6",
-                hasDolphin ? "border-line" : "border-amber-200",
+                "fixed bottom-20 left-auto right-4 z-[60] flex w-auto items-center gap-2.5 rounded-2xl py-2 pl-2 pr-4 shadow-[0_12px_30px_rgba(180,83,9,.28)] ring-2 transition hover:-translate-y-0.5 lg:bottom-6 lg:right-6",
+                hasDolphin
+                  ? "bg-gradient-to-br from-amber-300 to-amber-400 text-amber-950 ring-white"
+                  : "bg-white text-slate-700 ring-amber-200",
               )}
             >
               <span
                 key={bump}
                 className={cn(
-                  "grid h-9 w-9 place-items-center rounded-lg bg-amber-50 text-amber-600",
+                  "grid h-10 w-10 place-items-center rounded-xl bg-white/70 shadow-inner",
                   bump > 0 && "vocab-wallet-bump",
                 )}
               >
-                <Wallet className="h-5 w-5" />
+                <Wallet className="h-5 w-5 text-amber-700" />
               </span>
               <span className="leading-tight">
-                <span className="block text-[11px] font-medium text-ink-subtle">
+                <span className="block text-[10px] font-black uppercase tracking-widest opacity-75">
                   {hasDolphin ? t("wallet.label") : t("wallet.pendingLabel")}
                 </span>
-                <span className="block text-lg font-bold tabular-nums">
+                <span className="block text-xl font-black tabular-nums">
                   {display.toLocaleString()}{" "}
-                  <span className="text-xs font-medium text-ink-subtle">
-                    {t("wallet.coins")}
-                  </span>
+                  <span className="text-xs font-bold">{t("wallet.coins")}</span>
                 </span>
               </span>
               {gain && (
                 <span
                   key={gain.id}
-                  className="vocab-gain absolute -top-7 right-3 rounded-md bg-emerald-600 px-2 py-0.5 text-sm font-semibold text-white"
+                  className="vocab-gain absolute -top-7 right-3 rounded-full bg-emerald-500 px-2.5 py-0.5 text-sm font-black text-white shadow"
                 >
                   +{gain.amount}
                 </span>

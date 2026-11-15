@@ -413,7 +413,7 @@ function StudyDeck({
         )}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_260px]">
+      <div className="grid gap-4 lg:grid-cols-[240px_1fr]">
         <div
           className="vocab-card h-[360px] sm:h-[380px]"
           onPointerMove={() => {
@@ -525,7 +525,7 @@ function StudyDeck({
             </div>
           </div>
         </div>
-        <aside className="flex flex-col gap-3">
+        <aside className="flex flex-col gap-3 lg:order-first lg:sticky lg:top-24 lg:self-start">
           <VocabPhin
             text={t(TIP_KEYS[tip])}
             mood="happy"

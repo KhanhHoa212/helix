@@ -141,13 +141,7 @@ public class GetHopeSchoolProgramsQueryHandler(
 
     private static IQueryable<long> GetHopeSchoolStudentIdsQuery(
         IApplicationDbContext context)
-    {
-        return context.ImportBatchRows.AsNoTracking()
-            .Where(r => r.CreatedUserId != null
-                && r.ImportBatch.Status == ImportBatchStatus.Approved)
-            .Select(r => r.CreatedUserId!.Value)
-            .Distinct();
-    }
+        => HopeSchoolStudentScope.StudentIds(context);
 
     private static IQueryable<Helix.Domain.Entities.Program> BuildFilteredProgramsQuery(
         IApplicationDbContext context,

@@ -1,0 +1,136 @@
+using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolPrograms;
+using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolStudentsTracking;
+using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolSummary;
+using Helix.Domain.Entities;
+using Helix.Domain.Enums;
+using MockQueryable.Moq;
+using Moq;
+
+namespace Helix.UnitTests.Features.HopeSchool;
+
+using Program = Helix.Domain.Entities.Program;
+
+/// <summary>
+/// Who counts as a Hope School student: accepted rows only (new or matched accounts),
+/// one entry per student even when imported into several classes.
+/// </summary>
+public class HopeSchoolStudentScopeTests
+{
+    private const long RepId = 10;
+    private readonly Mock<IApplicationDbContext> _context = new();
+    private readonly Mock<ICurrentUserService> _currentUser = new();
+
+    private static readonly DateTimeOffset T0 = new(2026, 10, 1, 0, 0, 0, TimeSpan.Zero);
+
+    // 101: new account, accepted. 102: new account, rejected in the same approved batch.
+    // 103: existing account matched and accepted, imported again later into a second class.
+    // 104: still waiting for review in a pending batch.
+    private void Arrange()
+    {
+        _currentUser.SetupGet(c => c.IsAuthenticated).Returns(true);
+        _currentUser.SetupGet(c => c.UserId).Returns(RepId.ToString());
+
+        var users = new List<User>
+        {
+            new() { Id = RepId, FullName = "Rep", Email = "rep@test.com", Role = UserRole.HopeSchoolRepresentative, Status = UserStatus.Active },
+            new() { Id = 101, FullName = "Accepted New", Email = "a@test.com", Role = UserRole.Student, Status = UserStatus.Active },
+            new() { Id = 102, FullName = "Rejected New", Email = "r@test.com", Role = UserRole.Student, Status = UserStatus.Pending },
+            new() { Id = 103, FullName = "Matched Existing", Email = "m@test.com", Role = UserRole.Student, Status = UserStatus.Active },
+            new() { Id = 104, FullName = "Awaiting Review", Email = "w@test.com", Role = UserRole.Student, Status = UserStatus.Pending },
+        };
+        _context.Setup(c => c.Users).Returns(users.BuildMockDbSet().Object);
+
+        var first = new ImportBatch { Id = 1, SubmittedById = RepId, Status = ImportBatchStatus.Approved, CreatedAt = T0 };
+        var second = new ImportBatch { Id = 2, SubmittedById = 99, Status = ImportBatchStatus.Approved, CreatedAt = T0.AddDays(5) };
+        var pending = new ImportBatch { Id = 3, SubmittedById = RepId, Status = ImportBatchStatus.Pending, CreatedAt = T0.AddDays(6) };
+        _context.Setup(c => c.ImportBatches).Returns(new List<ImportBatch> { first, second, pending }.BuildMockDbSet().Object);
+
+        var rows = new List<ImportBatchRow>
+        {
+            new() { Id = 1, ImportBatchId = 1, ImportBatch = first, CreatedUserId = 101, ReviewStatus = ImportRowReviewStatus.Accepted },
+            new() { Id = 2, ImportBatchId = 1, ImportBatch = first, CreatedUserId = 102, ReviewStatus = ImportRowReviewStatus.Rejected },
+            new() { Id = 3, ImportBatchId = 1, ImportBatch = first, MatchedUserId = 103, ReviewStatus = ImportRowReviewStatus.Accepted },
+            new() { Id = 4, ImportBatchId = 2, ImportBatch = second, MatchedUserId = 103, ReviewStatus = ImportRowReviewStatus.Accepted },
+            new() { Id = 5, ImportBatchId = 3, ImportBatch = pending, CreatedUserId = 104, ReviewStatus = ImportRowReviewStatus.Pending },
+        };
+        _context.Setup(c => c.ImportBatchRows).Returns(rows.BuildMockDbSet().Object);
+
+        var program = new Program { Id = 5, Name = "English", Status = ProgramStatus.Active };
+        var course = new Course { Id = 15, Name = "Basic", ProgramId = 5, Program = program };
+        var classA = new Class { Id = 25, Name = "ENG-A", CourseId = 15, Course = course };
+        var classB = new Class { Id = 26, Name = "ENG-B", CourseId = 15, Course = course };
+        var enrollments = new List<Enrollment>
+        {
+            new() { Id = 1, StudentId = 101, ClassId = 25, Class = classA, Status = EnrollmentStatus.Active, EnrolledAt = T0 },
+            new() { Id = 2, StudentId = 103, ClassId = 25, Class = classA, Status = EnrollmentStatus.Active, EnrolledAt = T0 },
+            new() { Id = 3, StudentId = 103, ClassId = 26, Class = classB, Status = EnrollmentStatus.Active, EnrolledAt = T0.AddDays(5) },
+        };
+        classA.Enrollments = enrollments.Where(e => e.ClassId == 25).ToList();
+        classB.Enrollments = enrollments.Where(e => e.ClassId == 26).ToList();
+        course.Classes = new List<Class> { classA, classB };
+        program.Courses = new List<Course> { course };
+        _context.Setup(c => c.Enrollments).Returns(enrollments.BuildMockDbSet().Object);
+        _context.Setup(c => c.Classes).Returns(new List<Class> { classA, classB }.BuildMockDbSet().Object);
+        _context.Setup(c => c.Programs).Returns(new List<Program> { program }.BuildMockDbSet().Object);
+    }
+
+    [Fact]
+    public async Task Tracking_RejectedAndPendingRows_AreExcluded_MatchedAccountsListedOnce()
+    {
+        Arrange();
+        var handler = new GetHopeSchoolStudentsTrackingQueryHandler(_context.Object, _currentUser.Object);
+
+        var result = await handler.Handle(new GetHopeSchoolStudentsTrackingQuery(PageNumber: 1, PageSize: 20), CancellationToken.None);
+
+        Assert.Equal(2, result.TotalCount);
+        Assert.Equal(new long[] { 101, 103 }, result.Items.Select(s => s.StudentId).ToArray());
+
+        var matched = result.Items.Single(s => s.StudentId == 103);
+        Assert.Equal(2, matched.ImportBatchId); // most recent accepted import
+        Assert.Equal(T0.AddDays(5), matched.ImportedAt);
+        Assert.Equal(2, matched.Placements.Count); // both classes, one student entry
+    }
+
+    [Fact]
+    public async Task Tracking_UnassignedFilter_DoesNotReturnRejectedStudents()
+    {
+        Arrange();
+        var handler = new GetHopeSchoolStudentsTrackingQueryHandler(_context.Object, _currentUser.Object);
+
+        var result = await handler.Handle(
+            new GetHopeSchoolStudentsTrackingQuery(PlacementStatus: "Unassigned", PageNumber: 1, PageSize: 20),
+            CancellationToken.None);
+
+        Assert.Equal(0, result.TotalCount);
+        Assert.Empty(result.Items);
+    }
+
+    [Fact]
+    public async Task Summary_CountsAcceptedStudentsOnce_AndReportsAwaitingReview()
+    {
+        Arrange();
+        var handler = new GetHopeSchoolSummaryQueryHandler(_context.Object, _currentUser.Object);
+
+        var result = await handler.Handle(new GetHopeSchoolSummaryQuery(), CancellationToken.None);
+
+        Assert.Equal(2, result.TotalStudentsImported); // 101 and 103; 102 rejected, 104 pending
+        Assert.Equal(2, result.ActiveStudentsCount);
+        Assert.Equal(2, result.AssignedStudentsCount);
+        Assert.Equal(0, result.UnassignedStudentsCount);
+        Assert.Equal(1, result.AwaitingReviewStudentsCount); // 104
+    }
+
+    [Fact]
+    public async Task Programs_CountsMatchedAccountsAsHopeSchoolStudents()
+    {
+        Arrange();
+        var handler = new GetHopeSchoolProgramsQueryHandler(_context.Object, _currentUser.Object);
+
+        var result = await handler.Handle(new GetHopeSchoolProgramsQuery(PageNumber: 1, PageSize: 20), CancellationToken.None);
+
+        var program = Assert.Single(result.Items);
+        Assert.Equal(2, program.HopeSchoolStudentsEnrolled); // 101 and matched 103, counted once
+    }
+}

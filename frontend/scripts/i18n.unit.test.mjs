@@ -1628,7 +1628,7 @@ test("Hope Rep distinguishes account activation from enrollment and preserves us
   client.setQueryData(["hope-school", 99, "summary"], {
     totalStudentsImported: 1234,
     activeStudentsCount: 1200,
-    pendingStudentsCount: 34,
+    awaitingReviewStudentsCount: 34,
     assignedStudentsCount: 1000,
     unassignedStudentsCount: 234,
     totalBatchesSubmitted: 12,

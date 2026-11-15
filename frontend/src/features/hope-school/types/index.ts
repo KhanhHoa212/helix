@@ -1,7 +1,8 @@
 export interface HopeSchoolSummary {
   totalStudentsImported: number;
   activeStudentsCount: number;
-  pendingStudentsCount: number;
+  /** Students whose import rows are still waiting for the coordinator's review. */
+  awaitingReviewStudentsCount: number;
   assignedStudentsCount: number;
   unassignedStudentsCount: number;
   totalBatchesSubmitted: number;

@@ -187,7 +187,7 @@ export default function HopeSchoolDashboardPage() {
   const totalStudents = summary?.totalStudentsImported ?? 0;
   const assignedStudents = summary?.assignedStudentsCount ?? 0;
   const unassignedStudents = summary?.unassignedStudentsCount ?? 0;
-  const pendingStudents = summary?.pendingStudentsCount ?? 0;
+  const pendingStudents = summary?.awaitingReviewStudentsCount ?? 0;
   const totalClasses = summary?.totalClassesCount ?? 0;
 
   return (
@@ -324,9 +324,9 @@ export default function HopeSchoolDashboardPage() {
               </div>
             </Link>
 
-            {/* 4. Pending Activation */}
+            {/* 4. Awaiting coordinator review */}
             <Link
-              to="/hope-school-rep/students"
+              to="/hope-school-rep/import/history?status=Pending"
               aria-label={tr("hopeRep:pendingLink", { count: pendingStudents })}
               className="group flex flex-col justify-between rounded-xl border border-line bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-purple-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2"
             >

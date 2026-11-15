@@ -9,8 +9,8 @@ dotnet run --project backend/tools/Helix.PondAcceptance -- --verify --serve
 
 `--script` prepares the DDL without opening a database connection. `--verify`
 uses `backend/.env` (or `HELIX_ACCEPTANCE_ENV`), creates a uniquely named
-`helix_pond_verify_<guid>` schema on that PostgreSQL server, applies the five
-actual pond migrations, and exercises the real controller, validation,
+`helix_pond_verify_<guid>` schema on that PostgreSQL server, applies the seven
+actual pond/vocabulary migrations, and exercises the real controller, validation,
 authentication, transactions and SQL queries. It does not apply migrations to
 `public`, repair shared migration history, or seed real students. Other application
 tables are empty test fixtures created from the current EF model; this is not a
@@ -52,12 +52,13 @@ Checks include concurrent adoption/check-in/feeding, insufficient funds, stock
 limits, ownership, category validation, all owned decor, upgrade replay,
 ingredient accounting, forged balances/owners/prices/results, modified JWTs,
 AI source read/write after RLS, uncapped completed-practice rewards and replay rejection,
+concurrent vocabulary study/test payments, notebook privacy,
 concurrent species changes, idempotent reset retries and preserved ownership/assets,
 the leaderboard and ledger pagination. Random upgrade
 outcomes are genuine; deterministic odds/boundaries remain covered by unit tests.
 Cleanup verifies that shared schema metadata and migration history did not change.
 
 This suite does **not** approve general deployment over unknown migrations.
-An explicitly reviewed pond-only rollout uses `Helix.PondDeployment`; keep
+An explicitly reviewed pond/vocabulary rollout uses `Helix.PondDeployment`; keep
 automatic startup migration/seeding disabled and recover the missing migration
 source before a future general rollout.

@@ -59,6 +59,10 @@ public static class VocabRules
         return Math.Min(seconds, MaxCreditPerPingSeconds);
     }
 
+    /// <summary>Concurrent sittings share elapsed time instead of multiplying study rewards.</summary>
+    public static int PingCredit(TimeSpan sinceSessionActivity, TimeSpan sinceAnyActivity) =>
+        Math.Min(PingCredit(sinceSessionActivity), Math.Max(0, (int)Math.Floor(sinceAnyActivity.TotalSeconds)));
+
     /// <summary>Whole minutes this session may still pay, after other sessions of the same lesson today.</summary>
     public static int RewardedMinutes(int activeSeconds, int otherSessionsMinutesToday) =>
         Math.Max(0, Math.Min(activeSeconds / 60, MaxStudyMinutesPerLessonPerDay - otherSessionsMinutesToday));

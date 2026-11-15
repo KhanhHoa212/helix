@@ -274,15 +274,20 @@ function StudyDeck({
   const interacted = useRef(false);
   const lastPing = useRef(0);
   const sessionId = useRef<string | null>(null);
+  const sessionCoins = useRef(0);
+  const pingPending = useRef(false);
+  const mounted = useRef(false);
   const coinChip = useRef<HTMLSpanElement>(null);
   const celebrate = useVocabWallet();
 
   useEffect(() => {
+    mounted.current = true;
     let active = true;
     vocabApi.startStudy(lesson.list, lesson.lesson).then(
       (state) => {
         if (!active) return;
         sessionId.current = state.sessionId;
+        sessionCoins.current = state.sessionCoins;
         lastPing.current = Date.now();
         setStudy(state);
       },
@@ -290,28 +295,35 @@ function StudyDeck({
     );
     return () => {
       active = false;
+      mounted.current = false;
+      sessionId.current = null;
     };
   }, [lesson.list, lesson.lesson]);
 
   const ping = useCallback(async () => {
-    if (!sessionId.current || !interacted.current) return;
+    if (!sessionId.current || !interacted.current || pingPending.current)
+      return;
+    pingPending.current = true;
     interacted.current = false;
     lastPing.current = Date.now();
     try {
       const state = await vocabApi.ping(sessionId.current);
-      setStudy((previous) => {
-        const gained = state.sessionCoins - (previous?.sessionCoins ?? 0);
-        if (gained > 0)
-          celebrate({
-            amount: gained,
-            origin: coinChip.current,
-            balance: state.coinBalance,
-            pending: state.pendingCoins,
-          });
-        return state;
-      });
+      if (!mounted.current) return;
+      const gained = state.sessionCoins - sessionCoins.current;
+      sessionCoins.current = state.sessionCoins;
+      setStudy(state);
+      // Keep wallet side effects outside React state updaters, which StrictMode may replay.
+      if (gained > 0)
+        celebrate({
+          amount: gained,
+          origin: coinChip.current,
+          balance: state.coinBalance,
+          pending: state.pendingCoins,
+        });
     } catch {
       // Study keeps working offline; the next heartbeat will catch up within the limits.
+    } finally {
+      pingPending.current = false;
     }
   }, [celebrate]);
 

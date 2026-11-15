@@ -6,6 +6,8 @@ import {
 } from "@tanstack/react-query";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { pondApi } from "./pondApi";
+import { VOCAB_KEY } from "../vocab/vocabApi";
+import type { VocabOverview } from "../vocab/vocabTypes";
 import type {
   PondLeaderboard,
   PondState,
@@ -125,6 +127,12 @@ export function usePond({
   const applyLive = useCallback(
     (next: PondState) => {
       queryClient.setQueryData(POND_KEY, next);
+      queryClient.setQueryData<VocabOverview>(VOCAB_KEY, (old) =>
+        old && next.dolphin
+          ? { ...old, hasDolphin: true, coinBalance: next.dolphin.coinBalance }
+          : old,
+      );
+      void queryClient.invalidateQueries({ queryKey: VOCAB_KEY });
       void queryClient.invalidateQueries({ queryKey: BOARD_KEY });
       void queryClient.invalidateQueries({ queryKey: LEDGER_KEY });
     },

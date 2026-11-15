@@ -244,6 +244,25 @@ public class VocabularyGameTests
         Assert.Equal(50, overview.CoinBalance);
     }
 
+    [Fact]
+    public async Task ConcurrentStudyTabs_CannotMultiplyElapsedTimeOrCoins()
+    {
+        var f = new Fixture();
+        f.Adopt();
+        var first = await f.StartStudy(1, 1);
+        var second = await f.StartStudy(1, 2);
+        for (var i = 0; i < 4; i++)
+        {
+            f.Now = f.Now.AddSeconds(15);
+            await f.Ping(first.SessionId);
+            await f.Ping(second.SessionId);
+        }
+        Assert.Equal(60, f.Sessions.Sum(s => s.ActiveSeconds));
+        Assert.Equal(1, f.Sessions.Sum(s => s.RewardedMinutes));
+        Assert.Equal(2, f.Dolphins[0].CoinBalance);
+        Assert.Equal(2, f.Entries.Sum(e => e.Amount));
+    }
+
     private sealed class Fixture
     {
         public DateTime Now = new(2026, 11, 15, 7, 0, 0, DateTimeKind.Utc);

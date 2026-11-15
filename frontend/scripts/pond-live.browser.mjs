@@ -124,6 +124,16 @@ try {
   );
 
   await page.getByRole("tab", { name: labels.tabs.shop, exact: true }).click();
+  // Populate the vocabulary cache, then spend coins and revisit it through SPA links.
+  await page.getByRole("tab", { name: labels.tabs.earn, exact: true }).click();
+  await page.locator('a[href="/student/vocab"]').first().click();
+  const vocabWallet = page.locator(
+    'a[href="/student/pond"][aria-live="polite"]',
+  );
+  await vocabWallet.waitFor();
+  await vocabWallet.click();
+  await page.locator("[data-pond-scene]").waitFor();
+  await page.getByRole("tab", { name: labels.tabs.shop, exact: true }).click();
   const shrimp = page.locator('[data-shop-item="shrimp"]');
   await shrimp.scrollIntoViewIfNeeded();
   const before = await getPond();
@@ -164,6 +174,20 @@ try {
   assert.ok(await page.locator("[data-pond-shop-balance]").count());
   checks.push(
     "Live bulk purchase spends exact coins, stores food, resets quantity to one and shows shop balance",
+  );
+  await page.getByRole("tab", { name: labels.tabs.earn, exact: true }).click();
+  await page.locator('a[href="/student/vocab"]').first().click();
+  await vocabWallet.waitFor();
+  assert.ok(
+    (await vocabWallet.getAttribute("aria-label")).includes(
+      String(after.dolphin.coinBalance),
+    ),
+    "Vocabulary wallet immediately reflects the real pond purchase",
+  );
+  await vocabWallet.click();
+  await page.locator("[data-pond-scene]").waitFor();
+  checks.push(
+    "Vocabulary and pond share the exact server wallet across immediate SPA navigation after spending",
   );
 
   for (const width of [375, 768, 1440]) {

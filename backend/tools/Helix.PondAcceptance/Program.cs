@@ -13,6 +13,8 @@ using Helix.API.Middlewares;
 using Helix.Application;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Features.DolphinPond;
+using Helix.Application.Features.Vocabulary;
+using Helix.Application.Features.Vocabulary.DTOs;
 using Helix.Application.Features.DolphinPond.Commands.AdoptDolphin;
 using Helix.Application.Features.DolphinPond.Commands.BuyPondItem;
 using Helix.Application.Features.DolphinPond.Commands.CheckInPond;
@@ -43,7 +45,7 @@ DotEnv.Load(new DotEnvOptions(envFilePaths: [Environment.GetEnvironmentVariable(
 var config = new ConfigurationBuilder().AddJsonFile(Path.Combine(root, "backend/src/Helix.API/appsettings.json")).AddEnvironmentVariables().Build();
 var source = config.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("Missing PostgreSQL configuration.");
 var schema = "helix_pond_verify_" + Guid.NewGuid().ToString("N");
-var settings = new NpgsqlConnectionStringBuilder(source) { SearchPath = schema, MaxPoolSize = 4, Timeout = 15, CommandTimeout = 60 };
+var settings = new NpgsqlConnectionStringBuilder(source) { SearchPath = schema, MaxPoolSize = 2, Timeout = 15, CommandTimeout = 60 };
 var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(settings.ConnectionString).Options;
 var output = Path.Combine(root, "frontend/artifacts/pond-live");
 Directory.CreateDirectory(output);
@@ -63,11 +65,11 @@ try
     var statements = Regex.Split(modelSql, @";\s*(?:\r?\n|$)")
         .Where(s => !string.IsNullOrWhiteSpace(s))
         .Where(s => !Regex.IsMatch(s.TrimStart(), @"^CREATE EXTENSION", RegexOptions.IgnoreCase))
-        .Where(s => !Regex.IsMatch(s.TrimStart(), @"^CREATE TABLE (student_dolphins|dolphin_coin_entries|dolphin_inventory_items|dolphin_login_days)\b"))
-        .Where(s => !Regex.IsMatch(s, @"\bON (student_dolphins|dolphin_coin_entries|dolphin_inventory_items|dolphin_login_days)\s*\("));
+        .Where(s => !Regex.IsMatch(s.TrimStart(), @"^CREATE TABLE (student_dolphins|dolphin_coin_entries|dolphin_inventory_items|dolphin_login_days|vocab_study_sessions|vocab_test_attempts|vocab_word_progress)\b"))
+        .Where(s => !Regex.IsMatch(s, @"\bON (student_dolphins|dolphin_coin_entries|dolphin_inventory_items|dolphin_login_days|vocab_study_sessions|vocab_test_attempts|vocab_word_progress)\s*\("));
     var baseSql = string.Join(";\n", statements) + ";\n";
     var pondSql = model.GetService<IMigrator>().GenerateScript("20261113120000_AddSubmissionAiFeedbackRetries",
-        "20261115070727_AddPondWebLoginRewards", MigrationsSqlGenerationOptions.NoTransactions);
+        "20261115124615_RefreshDolphinUpkeepRanks", MigrationsSqlGenerationOptions.NoTransactions);
     Check(!Regex.IsMatch(baseSql + pondSql, @"\b(public\.|DROP SCHEMA|ALTER DATABASE|CREATE EXTENSION)"), "DDL remains unqualified inside the owned search_path");
     await File.WriteAllTextAsync(Path.Combine(output, "schema.sql"), baseSql + "\n" + pondSql);
     if (args.Contains("--script")) { Console.WriteLine("Prepared DDL at frontend/artifacts/pond-live/schema.sql; no database connection or writes."); return; }
@@ -91,7 +93,7 @@ try
         await using (var migrate = new NpgsqlCommand(pondSql, cn, tx)) await migrate.ExecuteNonQueryAsync();
         await tx.CommitAsync();
     }
-    Check((await model.Database.GetAppliedMigrationsAsync()).Count() == 5, "All five pond migrations applied in the owned schema");
+    Check((await model.Database.GetAppliedMigrationsAsync()).Count() == 7, "All seven pond/vocabulary migrations applied in the owned schema");
     // Runtime search_path contains only the owned schema. Missing tables fail rather than
     // falling through to real student records in public.
     Check(settings.SearchPath == schema, "Runtime cannot fall through to shared tables");
@@ -163,7 +165,7 @@ try
     await Status(HttpMethod.Get, "/api/student/pond", HttpStatusCode.Forbidden, token: Token(mentor));
     Check((await Ok<PondStateDto>(HttpMethod.Get, "/api/student/pond")).Dolphin is null, "A new account has no dolphin");
     var logins = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Ok<PondLoginResult>(HttpMethod.Post, "/api/student/pond/check-in")));
-    Check(logins.Sum(r => r.NewLoginCoins) == 20 && logins.All(r => r.PendingCoins == 20 && r.CoinBalance is null),
+    Check(logins.Sum(r => r.NewLoginCoins) == PondCatalog.CheckInWeek[0] && logins.All(r => r.PendingCoins == PondCatalog.CheckInWeek[0] && r.CoinBalance is null),
         "Concurrent web check-ins before adoption bank exactly one daily reward");
     await Status(HttpMethod.Post, "/api/student/pond/adopt", HttpStatusCode.BadRequest,
         new { species = "bottlenose", name = "Forged balance", coinBalance = 999999, growthLevel = 5, studentId = other.Id });
@@ -172,19 +174,65 @@ try
     Check(adoptions.Count(r => r.StatusCode == HttpStatusCode.OK) == 1 && adoptions.Count(r => r.StatusCode == HttpStatusCode.Conflict) == 1, "Concurrent adoption creates exactly one dolphin");
     foreach (var response in adoptions) response.Dispose();
     var claims = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Ok<PondClaimResultDto>(HttpMethod.Post, "/api/student/pond/claim")));
-    Check(claims.Sum(c => c.TotalAdded) == 0 && claims.All(c => c.State.Dolphin!.CoinBalance == 20),
+    Check(claims.Sum(c => c.TotalAdded) == 0 && claims.All(c => c.State.Dolphin!.CoinBalance == PondCatalog.CheckInWeek[0]),
         "Adoption transfers banked login coins; concurrent claims never pay them twice");
     var forgedClaim = await Ok<PondClaimResultDto>(HttpMethod.Post, "/api/student/pond/claim", new { amount = 999999, studentId = other.Id });
-    Check(forgedClaim.TotalAdded == 0 && forgedClaim.State.Dolphin!.CoinBalance == PondCatalog.CheckInBase, "Forged claim body cannot mint coins or target another student");
+    Check(forgedClaim.TotalAdded == 0 && forgedClaim.State.Dolphin!.CoinBalance == PondCatalog.CheckInWeek[0], "Forged claim body cannot mint coins or target another student");
+    using (var anonymousVocab = await Send(HttpMethod.Get, "/api/student/vocab"))
+        Check(anonymousVocab.StatusCode == HttpStatusCode.Unauthorized, "Anonymous vocabulary access denied");
+    await Status(HttpMethod.Get, "/api/student/vocab", HttpStatusCode.Forbidden, token: Token(mentor));
+    var overview = await Ok<VocabOverviewDto>(HttpMethod.Get, "/api/student/vocab");
+    Check(overview.TotalWords == 690 && overview.Lists.Count == 23, "The real word bank has 23 stages and 690 words");
+    await Status(HttpMethod.Post, "/api/student/vocab/study", HttpStatusCode.BadRequest, new { list = 99, lesson = 1 });
+    var studyOne = await Ok<VocabStudyStateDto>(HttpMethod.Post, "/api/student/vocab/study", new { list = 2, lesson = 1 });
+    var studyTwo = await Ok<VocabStudyStateDto>(HttpMethod.Post, "/api/student/vocab/study", new { list = 2, lesson = 2 });
+    await Fixture((_, db) =>
+    {
+        foreach (var study in db.VocabStudySessions.Where(s => s.StudentId == student.Id))
+        {
+            study.ActiveSeconds = 40;
+            study.LastActivityAt = DateTimeOffset.UtcNow.AddSeconds(-20);
+        }
+    });
+    await Status(HttpMethod.Post, $"/api/student/vocab/study/{studyOne.SessionId}/ping", HttpStatusCode.NotFound, token: Token(other));
+    var pings = await Task.WhenAll(new[] { studyOne, studyTwo }.Select(s => Ok<VocabStudyStateDto>(HttpMethod.Post, $"/api/student/vocab/study/{s.SessionId}/ping")));
+    Check(pings.Sum(p => p.CreditedCoins) == 2, "Concurrent study tabs share elapsed time and credit one real minute, not two");
+    var vocabTest = await Ok<VocabTestDto>(HttpMethod.Post, "/api/student/vocab/tests", new { list = 1, lesson = 1 });
+    Check(vocabTest.Questions.Count == 10, "The real server generates ten vocabulary questions");
+    List<VocabQuestion> answerKey;
+    using (var scope = app.Services.CreateScope())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var attempt = await db.VocabTestAttempts.SingleAsync(a => a.Id == vocabTest.AttemptId);
+        // Server-owned test setup exercises timing/payment without waiting in real time.
+        attempt.StartedAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+        answerKey = VocabQuestions.Deserialize(attempt.QuestionsJson);
+        await db.SaveChangesAsync();
+    }
+    foreach (var question in answerKey)
+    {
+        var answer = await Ok<VocabAnswerResultDto>(HttpMethod.Post, $"/api/student/vocab/tests/{vocabTest.AttemptId}/answers",
+            new { questionId = question.Id, choice = question.CorrectOption, text = question.Kind == VocabQuestionKind.Spell ? question.CorrectText : null });
+        Check(answer.Correct, "Vocabulary answers are graded by the real server");
+    }
+    await Status(HttpMethod.Post, $"/api/student/vocab/tests/{vocabTest.AttemptId}/finish", HttpStatusCode.NotFound, token: Token(other));
+    var finishedTests = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Ok<VocabTestResultDto>(HttpMethod.Post, $"/api/student/vocab/tests/{vocabTest.AttemptId}/finish")));
+    Check(finishedTests.Sum(r => r.CreditedCoins) == 50 && finishedTests.All(r => r.Perfect), "Concurrent test completion pays the perfect score exactly once");
+    await Status(HttpMethod.Post, "/api/student/vocab/tests", HttpStatusCode.Conflict, new { list = 1, lesson = 1 });
+    var notebook = await Ok<VocabNotebookDto>(HttpMethod.Get, "/api/student/vocab/notebook");
+    Check(notebook.Words.Count == 10, "Completed answers persist in the student's notebook");
+    var privateNotebook = await (await Send(HttpMethod.Get, "/api/student/vocab/notebook", token: Token(other))).Content.ReadFromJsonAsync<VocabNotebookDto>();
+    Check(privateNotebook!.Words.Count == 0, "Another student cannot see private vocabulary progress");
     await Status(HttpMethod.Post, "/api/student/pond/buy", HttpStatusCode.BadRequest, new { itemKey = "sea_pearl", quantity = 1, price = 0 });
     await Status(HttpMethod.Post, "/api/student/pond/upgrade", HttpStatusCode.BadRequest, new { requestId = Guid.NewGuid(), expectedLevel = 1, success = true });
     using (var forgedJwt = await Send(HttpMethod.Get, "/api/student/pond", token: studentToken[..^8] + "AAAAAAAA"))
         Check(forgedJwt.StatusCode == HttpStatusCode.Unauthorized, "A modified JWT signature is rejected");
     await Status(HttpMethod.Post, "/api/student/pond/buy", HttpStatusCode.BadRequest, new BuyPondItemCommand("fish_snack", 0));
     await Status(HttpMethod.Post, "/api/student/pond/buy", HttpStatusCode.BadRequest, new BuyPondItemCommand("fish_snack", 100));
+    var beforePurchase = await Ok<PondStateDto>(HttpMethod.Get, "/api/student/pond");
     var bought = await Ok<PondStateDto>(HttpMethod.Post, "/api/student/pond/buy", new BuyPondItemCommand("fish_snack", 2));
-    Check(bought.Dolphin!.CoinBalance == 0 && bought.Items.Single(i => i.Key == "fish_snack").Quantity == 2, "Bulk food purchase deducts the exact total");
-    await Status(HttpMethod.Post, "/api/student/pond/buy", HttpStatusCode.Conflict, new BuyPondItemCommand("sea_pearl", 1));
+    Check(bought.Dolphin!.CoinBalance == beforePurchase.Dolphin!.CoinBalance - 20 && bought.Items.Single(i => i.Key == "fish_snack").Quantity == 2, "Bulk food purchase deducts the exact total");
+    await Status(HttpMethod.Post, "/api/student/pond/buy", HttpStatusCode.Conflict, new BuyPondItemCommand("sea_pearl", 99));
     var feeds = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Send(HttpMethod.Post, "/api/student/pond/feed", new FeedDolphinCommand("fish_snack"), studentToken)));
     Check(feeds.Count(r => r.StatusCode == HttpStatusCode.OK) == 2 && feeds.Count(r => r.StatusCode == HttpStatusCode.Conflict) == 3, "Concurrent feeding consumes only available food");
     foreach (var response in feeds) response.Dispose();
@@ -218,8 +266,13 @@ try
         "Species reset persists 5kg/level 1 without changing wallet, earned coins or original adoption date");
     await Fixture((d, _) => { d.WeightGrams = 6500; d.StoredNutritionGrams = 100; });
     var retriedChange = await Ok<PondStateDto>(HttpMethod.Post, "/api/student/pond/change", winner);
-    Check(retriedChange.Dolphin!.WeightGrams == 6500 && retriedChange.Dolphin.StoredNutritionGrams == 100,
-        "Lost-response retry never resets subsequent growth a second time");
+    Check(retriedChange.Dolphin!.WeightGrams == 6600 && retriedChange.Dolphin.StoredNutritionGrams == 0,
+        "Lost-response retry preserves later combined mass under the immediate-growth display rules");
+    using (var scope = app.Services.CreateScope())
+    {
+        var raw = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().StudentDolphins.AsNoTracking().SingleAsync(d => d.StudentId == student.Id);
+        Check(raw.WeightGrams == 6500 && raw.StoredNutritionGrams == 100, "An idempotent change retry does not rewrite subsequent stored growth");
+    }
     await Status(HttpMethod.Post, "/api/student/pond/change", HttpStatusCode.Conflict, winner with { Name = "Altered request" });
     await Status(HttpMethod.Post, "/api/student/pond/change", HttpStatusCode.NotFound, winner with { RequestId = Guid.NewGuid() }, token: Token(other));
     // Server-owned fixtures prove AI tables remain writable/readable after RLS,

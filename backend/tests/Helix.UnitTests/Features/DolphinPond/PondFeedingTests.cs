@@ -125,6 +125,21 @@ public class PondFeedingTests
     }
 
     [Fact]
+    public async Task Standings_PreserveFedDayWeight_WhenProjectingTheLeaderboard()
+    {
+        var f = new Fixture("pink");
+        f.Dolphin.WeightGrams = 15_000;
+        f.Dolphin.WeightUpdatedOn = Today.AddDays(-1);
+        f.Dolphin.LastFedOn = f.Dolphin.WeightUpdatedOn;
+        var standings = await PondStateReader.TopStandingsAsync(f.Db.Object, Today, 10, default);
+        Assert.Equal(15_000, Assert.Single(standings).WeightGrams);
+
+        f.Dolphin.LastFedOn = null;
+        standings = await PondStateReader.TopStandingsAsync(f.Db.Object, Today, 10, default);
+        Assert.Equal(14_900, Assert.Single(standings).WeightGrams);
+    }
+
+    [Fact]
     public void RankScore_KeepsTheSettledOrderOnEveryLaterDay()
     {
         // Heavier but stored long ago versus lighter but stored today: the order must match
@@ -162,9 +177,30 @@ public class PondFeedingTests
         var light = Make(13, 6_000, 900);
         f.Db.SetupGet(c => c.StudentDolphins).Returns(MockDbSetFactory.Create<StudentDolphin>([light, me, heavy, tiedOlder, tiedRich]).Object);
 
-        Assert.Equal(4, await PondStateReader.RankAsync(f.Db.Object, me, default));
+        Assert.Equal(4, await PondStateReader.RankAsync(f.Db.Object, me, Today, default));
         var top = await PondStateReader.TopStandingsAsync(f.Db.Object, Today, 3, default);
         Assert.Equal(new long[] { 10, 11, 5 }, top.Select(s => s.DolphinId));
+    }
+
+    [Fact]
+    public async Task Rank_UsesCurrentMassBeforeTomorrowUpkeep()
+    {
+        var f = new Fixture("pink");
+        var heavier = f.Dolphin;
+        heavier.WeightGrams = 20_000;
+        heavier.LastFedOn = null;
+        heavier.RankScore = PondCatalog.RankScore(heavier);
+        var fed = Dolphin("orca"); fed.Id = 2; fed.StudentId = 8;
+        fed.WeightGrams = 19_900; fed.LastFedOn = Today;
+        fed.RankScore = PondCatalog.RankScore(fed);
+        f.Db.SetupGet(c => c.StudentDolphins).Returns(MockDbSetFactory.Create<StudentDolphin>([fed, heavier]).Object);
+        var top = await PondStateReader.TopStandingsAsync(f.Db.Object, Today, 10, default);
+        Assert.Equal(heavier.Id, top[0].DolphinId);
+        Assert.Equal(1, await PondStateReader.RankAsync(f.Db.Object, heavier, Today, default));
+        Assert.Equal(2, await PondStateReader.RankAsync(f.Db.Object, fed, Today, default));
+        // Tomorrow's 1% upkeep makes the fed dolphin genuinely heavier.
+        top = await PondStateReader.TopStandingsAsync(f.Db.Object, Today.AddDays(1), 10, default);
+        Assert.Equal(fed.Id, top[0].DolphinId);
     }
 
     [Fact]

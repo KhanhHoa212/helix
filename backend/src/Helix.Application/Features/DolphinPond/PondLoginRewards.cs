@@ -30,6 +30,44 @@ internal static class PondLoginRewards
         return daily.Value.Reward.Amount;
     }
 
+    public const string ChestSource = "checkin-chest";
+
+    /// <summary>
+    /// Day 7 of a streak week gives an A-rank skin the dolphin does not own yet, or
+    /// coins once it owns them all. Keyed by date so a chest can never open twice.
+    /// </summary>
+    private static async Task OpenWeeklyChestAsync(IApplicationDbContext context, StudentDolphin dolphin,
+        DolphinLoginDay day, List<DolphinCoinEntry> added, CancellationToken token)
+    {
+        var key = FormattableString.Invariant($"{ChestSource}:{day.Date:yyyy-MM-dd}");
+        if (await context.DolphinCoinEntries.AnyAsync(e => e.DolphinId == dolphin.Id && e.SourceKey == key, token)) return;
+        var inventory = await context.DolphinInventoryItems.Where(i => i.DolphinId == dolphin.Id).ToListAsync(token);
+        var owned = inventory.Where(i => i.Quantity > 0).Select(i => i.ItemKey).ToHashSet(StringComparer.Ordinal);
+        var skin = PondCatalog.NextChestSkin(dolphin, owned);
+        var amount = 0;
+        if (skin is not null)
+        {
+            var existing = inventory.FirstOrDefault(i => i.ItemKey == skin);
+            if (existing is null)
+                context.DolphinInventoryItems.Add(new DolphinInventoryItem { DolphinId = dolphin.Id, ItemKey = skin, Quantity = 1 });
+            else
+                existing.Quantity = 1;
+        }
+        else
+        {
+            amount = PondCatalog.WeeklyChestFallbackCoins;
+            dolphin.CoinBalance = checked(dolphin.CoinBalance + amount);
+            dolphin.CoinsEarnedTotal = checked(dolphin.CoinsEarnedTotal + amount);
+        }
+        var entry = new DolphinCoinEntry
+        {
+            DolphinId = dolphin.Id, SourceKey = key, SourceType = ChestSource, Amount = amount,
+            Detail = skin ?? "coins",
+        };
+        context.DolphinCoinEntries.Add(entry);
+        added.Add(entry);
+    }
+
     public static async Task PayAsync(IApplicationDbContext context, StudentDolphin dolphin,
         List<DolphinCoinEntry> added, CancellationToken token)
     {
@@ -55,6 +93,8 @@ internal static class PondLoginRewards
                 dolphin.CoinBalance = checked(dolphin.CoinBalance + day.Coins);
                 dolphin.CoinsEarnedTotal = checked(dolphin.CoinsEarnedTotal + day.Coins);
             }
+            if (PondCatalog.IsChestDay(day.Streak))
+                await OpenWeeklyChestAsync(context, dolphin, day, added, token);
             day.Paid = true;
             if (dolphin.LastCheckInDate is null || day.Date > dolphin.LastCheckInDate)
             {

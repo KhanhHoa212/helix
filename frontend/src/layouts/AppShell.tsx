@@ -28,6 +28,7 @@ import {
   Fish,
   type LucideIcon,
   ClipboardList,
+  Languages,
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
 import FullscreenToggle from "@/components/common/FullscreenToggle";
@@ -271,6 +272,7 @@ function buildNavigation(
     student: [
       { to: "/student", label: t("overview"), icon: LayoutDashboard },
       { to: "/student/pond", label: t("dolphinPond"), icon: Fish },
+      { to: "/student/vocab", label: t("vocabGame"), icon: Languages },
       {
         to: "/student/courses",
         label: t("classroom"),

@@ -26,7 +26,7 @@ public class HopeSchoolController(ISender sender) : BaseApiController
         [FromQuery] long? programId,
         [FromQuery] long? courseId,
         [FromQuery] int pageNumber = 1,
-        [FromQuery] int pageSize = 20,
+        [FromQuery] int pageSize = 10,
         CancellationToken cancellationToken = default)
         => Ok(await sender.Send(
             new GetHopeSchoolStudentsTrackingQuery(searchTerm, placementStatus, programId, courseId, pageNumber, pageSize),
@@ -40,7 +40,7 @@ public class HopeSchoolController(ISender sender) : BaseApiController
         [FromQuery] bool? hasEnrolledStudents,
         [FromQuery] string? sortBy,
         [FromQuery] int pageNumber = 1,
-        [FromQuery] int pageSize = 20,
+        [FromQuery] int pageSize = 10,
         CancellationToken cancellationToken = default)
         => Ok(await sender.Send(
             new GetHopeSchoolProgramsQuery(searchTerm, status, hasEnrolledStudents, sortBy, pageNumber, pageSize),

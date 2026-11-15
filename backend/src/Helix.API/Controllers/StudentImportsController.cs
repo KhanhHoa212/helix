@@ -72,7 +72,7 @@ public class StudentImportsController : BaseApiController
     [HttpPost("{id:long}/review")]
     [Authorize(Policy = Policies.CoordinatorOrAbove)]
     public async Task<IActionResult> Review(long id, [FromBody] ReviewStudentImportRequest request, CancellationToken cancellationToken)
-        => Ok(await _sender.Send(new ReviewImportBatchCommand(id, request.ExpectedUpdatedAt, request.Decisions, request.DefaultRejectionReason), cancellationToken));
+        => Ok(await _sender.Send(new ReviewImportBatchCommand(id, request.ExpectedUpdatedAt, request.RowDecisions, request.DefaultRejectionReason), cancellationToken));
 
     [HttpPost("{id:long}/cancel")]
     [Authorize(Roles = Roles.HopeSchoolRepresentative)]
@@ -88,7 +88,8 @@ public class ValidateStudentImportFileRequest
 
 public record ReviewStudentImportRequest(
     DateTimeOffset ExpectedUpdatedAt,
-    IReadOnlyList<ReviewImportBatchRowDecision> Decisions,
+    // JSON field "rowDecisions": must match the frontend ReviewImportBatchInput and the command.
+    IReadOnlyList<ReviewImportBatchRowDecision> RowDecisions,
     string? DefaultRejectionReason = null);
 
 public record CancelStudentImportRequest(DateTimeOffset ExpectedUpdatedAt);

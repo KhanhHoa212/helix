@@ -21,7 +21,6 @@ import {
   Save,
   Send,
   Star,
-  XCircle,
 } from "lucide-react";
 import { Badge, Button, PageHeader } from "@/components/ui";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
@@ -164,10 +163,8 @@ function ExerciseForm({
     return new Map(review.questions.map((q) => [q.questionId, q]));
   }, [review]);
 
-  const incorrectCount = useMemo(() => {
-    if (!review?.questions) return 0;
-    return review.questions.filter((q) => q.isCorrect === false).length;
-  }, [review]);
+  // After submitting, the page is a read-only review: answering aids are hidden.
+  const reviewing = Boolean(submissionId);
 
   const isReturned = data.submissionStatus === "Returned";
   const scoreVisible =
@@ -478,31 +475,21 @@ function ExerciseForm({
             <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-indigo-600 text-white shadow-xs">
               <CheckCircle2 size={22} />
             </div>
+            {/* One status line; the explanation only appears when something is still hidden. */}
             <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <strong className="text-sm font-extrabold text-slate-900">
-                  {!scoreVisible
-                    ? "Submission Received · Awaiting Mentor Grading"
-                    : !feedbackVisible
-                      ? "Submission Received · Score Available"
-                      : studentText(
-                          "submissionReceivedReviewExplanationsActive",
-                        )}
-                </strong>
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase bg-emerald-100 text-emerald-800 border border-emerald-200">
-                  {data.submissionStatus === "Returned"
-                    ? studentText("gradeReturned2")
-                    : data.submissionStatus === "Graded"
-                      ? studentText("gradedAwaitingRelease")
-                      : studentText("submittedStatus")}
-                </span>
-              </div>
+              <strong className="block text-sm font-extrabold text-slate-900">
+                {data.submissionStatus === "Returned"
+                  ? studentText("gradeReturned2")
+                  : data.submissionStatus === "Graded"
+                    ? studentText("gradedAwaitingRelease")
+                    : studentText("submittedStatus")}
+              </strong>
               <p className="text-xs text-slate-600 leading-relaxed max-w-2xl">
                 {!scoreVisible
-                  ? "Your answers have been recorded. Your mentor has chosen to hold scores, answer keys, and explanations until the graded assignment is returned."
+                  ? studentText("scoresAfterReturn")
                   : !feedbackVisible
-                    ? "You are viewing your submitted attempt and score breakdown. Detailed explanations will appear after your mentor returns the assignment."
-                    : studentText("youAreViewingYourSubmittedQuizAttemptBelow")}
+                    ? studentText("explanationsAfterReturn")
+                    : studentText("reviewEachQuestionBelow")}
               </p>
             </div>
           </div>
@@ -594,14 +581,55 @@ function ExerciseForm({
                 {studentText("question")} {selected + 1} /{" "}
                 {data.questions.length}
               </h2>
+              {/* The single place for the question's number, points and answer hint. */}
               <p className="text-sm text-ink-muted">
-                {question?.options.length
-                  ? question.kind === "MultipleChoice"
-                    ? studentText("chooseAllAnswersThatApply")
-                    : studentText("chooseOneAnswer")
-                  : studentText("writeYourAnswer")}
+                {question
+                  ? `${question.points} ${studentText("pointUnit", { count: question.points })}`
+                  : null}
+                {!reviewing && question
+                  ? ` · ${
+                      question.options.length
+                        ? question.kind === "MultipleChoice"
+                          ? studentText("chooseAllAnswersThatApply")
+                          : studentText("chooseOneAnswer")
+                        : studentText("writeYourAnswer")
+                    }`
+                  : null}
               </p>
             </div>
+            {question && !reviewing && (
+              <button
+                type="button"
+                onClick={() => toggleStar(question.id)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-all cursor-pointer",
+                  starred[question.id]
+                    ? "border-amber-400 bg-amber-50 text-amber-900 shadow-xs"
+                    : "border-line bg-surface text-ink-muted hover:border-amber-300 hover:text-amber-800",
+                )}
+                title={
+                  starred[question.id]
+                    ? studentText("removeReviewBookmark")
+                    : studentText("markQuestionForReview")
+                }
+                aria-pressed={Boolean(starred[question.id])}
+              >
+                <Star
+                  size={15}
+                  className={cn(
+                    "transition-colors",
+                    starred[question.id]
+                      ? "fill-amber-400 text-amber-500"
+                      : "text-ink-subtle",
+                  )}
+                />
+                <span>
+                  {starred[question.id]
+                    ? studentText("markedForReview2")
+                    : studentText("markForReview")}
+                </span>
+              </button>
+            )}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Button
@@ -661,38 +689,28 @@ function ExerciseForm({
                 {data.instructions}
               </details>
             )}
-            <div className="flex items-center justify-between text-sm">
-              <span>
-                {studentText("answered2")} {answered}/{data.questions.length}{" "}
-                {studentText("questions")}
-              </span>
-              {starredCount > 0 && (
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800">
-                  <Star size={12} className="fill-amber-400 text-amber-500" />{" "}
-                  {starredCount} {studentText("review2")}
-                </span>
-              )}
-            </div>
-            <progress
-              aria-label={studentText("answerProgress")}
-              max={data.questions.length}
-              value={answered}
-              className="h-2 w-full accent-brand-700"
-            />
-            {Boolean(submissionId && scoreVisible && incorrectCount > 0) && (
-              <button
-                type="button"
-                onClick={() => {
-                  const firstWrongIdx = data.questions.findIndex(
-                    (q) => reviewMap.get(q.id)?.isCorrect === false,
-                  );
-                  if (firstWrongIdx !== -1) selectQuestion(firstWrongIdx);
-                }}
-                className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/80 px-3 py-2 text-xs font-bold text-rose-800 hover:bg-rose-100 transition-colors cursor-pointer shadow-xs"
-              >
-                <XCircle size={14} className="text-rose-600 shrink-0" />
-                <span>Jump to mistakes ({incorrectCount} incorrect)</span>
-              </button>
+            {/* Answer progress only matters while answering; the score card covers results. */}
+            {!reviewing && (
+              <>
+                <div className="flex items-center justify-between text-sm">
+                  <span>
+                    {studentText("answered2")} {answered}/{data.questions.length}{" "}
+                    {studentText("questions")}
+                  </span>
+                  {starredCount > 0 && (
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800">
+                      <Star size={12} className="fill-amber-400 text-amber-500" />{" "}
+                      {starredCount} {studentText("review2")}
+                    </span>
+                  )}
+                </div>
+                <progress
+                  aria-label={studentText("answerProgress")}
+                  max={data.questions.length}
+                  value={answered}
+                  className="h-2 w-full accent-brand-700"
+                />
+              </>
             )}
             <nav
               aria-label={studentText("questionNavigation")}
@@ -888,9 +906,11 @@ function ExerciseForm({
                 </span>
               </div>
             )}
-            <p className="text-xs leading-5 text-ink-muted">
-              {studentText("submitBeforeTheDeadlineSavingIsNotSubmitting")}
-            </p>
+            {!reviewing && (
+              <p className="text-xs leading-5 text-ink-muted">
+                {studentText("submitBeforeTheDeadlineSavingIsNotSubmitting")}
+              </p>
+            )}
           </div>
         </aside>
         <section
@@ -1025,46 +1045,7 @@ function ExerciseForm({
             </div>
           )}
 
-          {question && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-5 py-3.5 shadow-xs">
-              <div className="flex items-center gap-2.5">
-                <span className="inline-flex items-center justify-center rounded-lg bg-brand-50 px-3 py-1 text-xs font-extrabold text-brand-900 border border-brand-200/60">
-                  {studentText("question")} {selected + 1} {studentText("of")}{" "}
-                  {data.questions.length}
-                </span>
-                <span className="text-xs font-semibold text-ink-muted">
-                  {question.points}{" "}
-                  {studentText("pointUnit", { count: question.points })}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => toggleStar(question.id)}
-                className={cn(
-                  "inline-flex items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer",
-                  starred[question.id]
-                    ? "border-amber-300 bg-amber-50 text-amber-900 shadow-xs"
-                    : "border-line bg-white text-ink-muted hover:border-amber-300 hover:bg-amber-50/40 hover:text-amber-800",
-                )}
-                aria-pressed={Boolean(starred[question.id])}
-              >
-                <Star
-                  size={16}
-                  className={cn(
-                    "transition-transform",
-                    starred[question.id]
-                      ? "fill-amber-400 text-amber-500 scale-110"
-                      : "text-slate-400 hover:text-amber-500",
-                  )}
-                />
-                <span>
-                  {starred[question.id]
-                    ? studentText("markedForReview2")
-                    : studentText("markForReview")}
-                </span>
-              </button>
-            </div>
-          )}
+          {/* Listening audio (from develop) stays; the duplicate question bar is removed. */}
           {question?.hasAudio && (
             <ExerciseAudioPlayer
               key={`audio-${question.id}`}
@@ -1102,6 +1083,10 @@ function ExerciseForm({
                 scoreVisible
               }
               acceptedAnswers={question.acceptedAnswers}
+              // The result card below already says Correct/Incorrect for this question.
+              hideOptionResultNote={
+                reviewing && scoreVisible && reviewMap.has(question.id)
+              }
             />
           )}
 

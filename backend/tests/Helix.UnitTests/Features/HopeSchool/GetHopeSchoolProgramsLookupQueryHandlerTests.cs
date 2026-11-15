@@ -53,7 +53,7 @@ public class GetHopeSchoolProgramsLookupQueryHandlerTests
     }
 
     [Fact]
-    public async Task Handle_AuthorizedUser_ReturnsActiveAndDraftProgramsWithCourses()
+    public async Task Handle_AuthorizedUser_ReturnsOnlyPublishedProgramsWithCourses()
     {
         // Arrange
         SetupActor(10, UserRole.HopeSchoolRepresentative);
@@ -98,13 +98,10 @@ public class GetHopeSchoolProgramsLookupQueryHandlerTests
         var result = await handler.Handle(new GetHopeSchoolProgramsLookupQuery(), CancellationToken.None);
 
         // Assert
-        Assert.Equal(2, result.Count); // Only Active and Draft
-        Assert.Equal("Advanced English", result[0].Name); // Ordered by Name
-        Assert.Single(result[0].Courses);
-        Assert.Equal("IELTS Prep", result[0].Courses[0].Name);
-
-        Assert.Equal("English Foundation", result[1].Name);
-        Assert.Equal(2, result[1].Courses.Count);
+        // Hope School may only import into published programs: Draft and Archived are excluded.
+        var program = Assert.Single(result);
+        Assert.Equal("English Foundation", program.Name);
+        Assert.Equal(2, program.Courses.Count);
     }
 
     [Fact]

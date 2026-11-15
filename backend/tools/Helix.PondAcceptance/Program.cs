@@ -16,6 +16,7 @@ using Helix.Application.Features.DolphinPond;
 using Helix.Application.Features.DolphinPond.Commands.AdoptDolphin;
 using Helix.Application.Features.DolphinPond.Commands.BuyPondItem;
 using Helix.Application.Features.DolphinPond.Commands.CheckInPond;
+using Helix.Application.Features.DolphinPond.Commands.ChangeDolphin;
 using Helix.Application.Features.DolphinPond.Commands.EquipPondItem;
 using Helix.Application.Features.DolphinPond.Commands.FeedDolphin;
 using Helix.Application.Features.DolphinPond.Commands.UpgradeDolphin;
@@ -201,6 +202,26 @@ try
         change(d, db);
         await db.SaveChangesAsync();
     }
+    var beforeChange = await Ok<PondStateDto>(HttpMethod.Get, "/api/student/pond");
+    await Status(HttpMethod.Post, "/api/student/pond/change", HttpStatusCode.BadRequest,
+        new { requestId = Guid.NewGuid(), species = "pink", name = "Forged", expectedUpdatedAt = beforeChange.Dolphin!.UpdatedAt, coinBalance = 999999 });
+    var switches = new[] { "pink", "orca" }.Select(species => new ChangeDolphinCommand(Guid.NewGuid(), species, "Changed Phin", beforeChange.Dolphin!.UpdatedAt)).ToArray();
+    var switchResponses = await Task.WhenAll(switches.Select(command => Send(HttpMethod.Post, "/api/student/pond/change", command, studentToken)));
+    Check(switchResponses.Count(r => r.StatusCode == HttpStatusCode.OK) == 1 && switchResponses.Count(r => r.StatusCode == HttpStatusCode.Conflict) == 1,
+        "Concurrent species changes from the same view allow exactly one reset");
+    var winner = switches[Array.FindIndex(switchResponses, r => r.StatusCode == HttpStatusCode.OK)];
+    foreach (var r in switchResponses) r.Dispose();
+    var switched = await Ok<PondStateDto>(HttpMethod.Get, "/api/student/pond");
+    Check(switched.Dolphin!.Species == winner.Species && switched.Dolphin.WeightGrams == 5000 && switched.Dolphin.GrowthLevel == 1
+        && switched.Dolphin.StoredNutritionGrams == 0 && switched.Dolphin.CoinBalance == beforeChange.Dolphin!.CoinBalance
+        && switched.Dolphin.CoinsEarnedTotal == beforeChange.Dolphin.CoinsEarnedTotal && switched.Dolphin.AdoptedAt == beforeChange.Dolphin.AdoptedAt,
+        "Species reset persists 5kg/level 1 without changing wallet, earned coins or original adoption date");
+    await Fixture((d, _) => { d.WeightGrams = 6500; d.StoredNutritionGrams = 100; });
+    var retriedChange = await Ok<PondStateDto>(HttpMethod.Post, "/api/student/pond/change", winner);
+    Check(retriedChange.Dolphin!.WeightGrams == 6500 && retriedChange.Dolphin.StoredNutritionGrams == 100,
+        "Lost-response retry never resets subsequent growth a second time");
+    await Status(HttpMethod.Post, "/api/student/pond/change", HttpStatusCode.Conflict, winner with { Name = "Altered request" });
+    await Status(HttpMethod.Post, "/api/student/pond/change", HttpStatusCode.NotFound, winner with { RequestId = Guid.NewGuid() }, token: Token(other));
     // Server-owned fixtures prove AI tables remain writable/readable after RLS,
     // and earnings depend on exchanges rather than idle session duration.
     await Fixture((_, db) =>
@@ -257,6 +278,19 @@ try
         d.GrowthLevel = 3; d.WeightGrams = 150_000; d.StoredNutritionGrams = 0; d.Species = "hector";
         db.DolphinInventoryItems.AddRange(new DolphinInventoryItem { DolphinId = d.Id, ItemKey = "reef_crystal", Quantity = 30 },
             new DolphinInventoryItem { DolphinId = d.Id, ItemKey = "ocean_core", Quantity = 20 });
+    });
+    // Enough genuine fixture rows to verify top ten, a three-place podium and a viewer outside it.
+    await Fixture((_, db) =>
+    {
+        for (var n = 1; n <= 12; n++)
+        {
+            var rival = new User { FullName = $"Ranking student {n}", Email = $"rank-{schema}-{n}@example.test", Role = UserRole.Student, PasswordHash = student.PasswordHash };
+            db.StudentDolphins.Add(new StudentDolphin
+            {
+                Student = rival, Name = $"Rank Phin {n}", Species = PondCatalog.Species[n % PondCatalog.Species.Length],
+                WeightGrams = 30000 + n * 5000, GrowthLevel = 3, WeightUpdatedOn = PondCatalog.VietnamDate(DateTime.UtcNow),
+            });
+        }
     });
     var ledger = await Ok<PondLedgerDto>(HttpMethod.Get, "/api/student/pond/ledger?page=2&pageSize=8");
     Check(ledger.Total > 8 && ledger.Items.Count <= 8 && ledger.Page == 2, "Real coin ledger paginates in PostgreSQL");

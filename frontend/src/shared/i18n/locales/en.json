@@ -5840,6 +5840,7 @@
       "t5": "Watch a short English video with subtitles, then watch it again without them.",
       "t6": "Before a lesson, read the materials once so the class feels familiar."
     },
+    "phinSpeaker": "Phin · Your learning companion",
     "welcomeLabel": "Phin's welcome",
     "welcomeHello": "Hi {{name}}!",
     "welcomeToday": "Here's your day",
@@ -5986,7 +5987,8 @@
       "preview": "Preview coins",
       "set": "Set bonus",
       "milestone": "Milestone bonus",
-      "upgrade": "Breakthrough"
+      "upgrade": "Breakthrough",
+      "change": "Changed dolphin"
     },
     "errors": {
       "notEnoughCoins": "Not enough coins yet.",
@@ -6003,7 +6005,8 @@
       "materialFull": "This material stack already contains 999 items.",
       "digestUnavailable": "No stored meal is ready for another bite.",
       "foodFull": "The locker holds 99 of each food. Feed your dolphin before buying more.",
-      "invalidQuantity": "Purchase quantity is invalid"
+      "invalidQuantity": "Purchase quantity is invalid",
+      "sameSpecies": "Choose a different dolphin species."
     },
     "items": {
       "sailor_cap": "Sailor cap",
@@ -6306,6 +6309,46 @@
     },
     "loginReward": "Daily login: +{{coins}} coins",
     "loginRewardPending": "Your coins are saved. Adopt a dolphin to spend them.",
-    "pendingLoginCoins": "{{coins}} login coins saved. They will enter your wallet when you adopt a dolphin."
+    "pendingLoginCoins": "{{coins}} login coins saved. They will enter your wallet when you adopt a dolphin.",
+    "onboarding": {
+      "progress": "Step {{step}} of 2",
+      "signOut": "Sign out",
+      "label": "Adoption guide with Phin",
+      "hello": "Hi {{name}}! I’m Phin. Before we begin, let’s choose a dolphin companion!",
+      "chooseLine": "Pick a species, discover how to care for it, and give it a name. Your dolphin will grow alongside you!",
+      "title": "A companion for your learning journey",
+      "body": "Adopt a 5 kg dolphin. Visit daily and practise with AI to earn coins, care for your companion and decorate the pond. Choose your companion before entering your learning space.",
+      "start": "Choose my dolphin",
+      "back": "Back to the greeting"
+    },
+    "change": {
+      "open": "Change dolphin",
+      "title": "Choose a new companion",
+      "body": "Your new dolphin starts at 5 kg and level 1, with stored nutrition and growth progress reset. Coins, purchased items and reward history are kept. Items that no longer meet the requirements return to your wardrobe.",
+      "confirm": "Change and start over",
+      "cancel": "Keep my dolphin",
+      "reload": "Close and reload",
+      "done": "Dolphin changed. Your new journey starts at 5 kg.",
+      "history": "Changed dolphin and restarted growth",
+      "lockedItem": "Kept in your wardrobe; the dolphin must meet the species and level requirements.",
+      "current": "Current dolphin",
+      "recover": "The result could not be confirmed. Retry to recover this change; your dolphin will not be reset twice."
+    },
+    "ranking": {
+      "title": "Leaderboard · Top 10",
+      "open": "Leaderboard",
+      "back": "Back to my pond",
+      "description": "Ranked by dolphin weight plus stored nutrition. The three leading dolphins take the podium.",
+      "refresh": "Refresh",
+      "emptyBody": "Raise your dolphin to join the leaderboard.",
+      "podium": "Podium for the three leading dolphins",
+      "place": "Rank {{rank}}",
+      "others": "More rankings",
+      "myRank": "Your rank: #{{rank}}",
+      "outside": "Your rank: #{{rank}} · {{name}} · {{kg}} kg (outside the top 10)",
+      "error": "The leaderboard could not be loaded.",
+      "retry": "Try again",
+      "empty": "No dolphins have been ranked yet."
+    }
   }
 }

@@ -5840,6 +5840,7 @@
       "t5": "Xem một video tiếng Anh ngắn có phụ đề, rồi xem lại lần nữa không phụ đề.",
       "t6": "Trước buổi học, đọc qua tài liệu một lần để vào lớp thấy quen hơn."
     },
+    "phinSpeaker": "Phin · Bạn đồng hành của bạn",
     "welcomeLabel": "Lời chào của Phin",
     "welcomeHello": "Chào {{name}}!",
     "welcomeToday": "Lịch hôm nay của bạn",
@@ -5986,7 +5987,8 @@
       "preview": "Xu xem thử",
       "set": "Thưởng bộ sưu tập",
       "milestone": "Thưởng cột mốc",
-      "upgrade": "Đột phá"
+      "upgrade": "Đột phá",
+      "change": "Đổi cá heo"
     },
     "errors": {
       "notEnoughCoins": "Chưa đủ xu.",
@@ -6003,7 +6005,8 @@
       "materialFull": "Kho đã đủ 999 nguyên liệu loại này.",
       "digestUnavailable": "Không còn phần ăn để dành để ăn tiếp.",
       "foodFull": "Tủ chỉ chứa 99 phần mỗi loại. Cho cá ăn bớt rồi mua thêm nhé.",
-      "invalidQuantity": "Số lượng mua không hợp lệ"
+      "invalidQuantity": "Số lượng mua không hợp lệ",
+      "sameSpecies": "Chọn loài cá khác với cá đang nuôi nhé."
     },
     "items": {
       "sailor_cap": "Mũ thủy thủ",
@@ -6306,6 +6309,46 @@
     },
     "loginReward": "Đăng nhập hôm nay: +{{coins}} xu",
     "loginRewardPending": "Xu đã được giữ cho bạn, nhận nuôi cá để dùng nhé.",
-    "pendingLoginCoins": "Đã tích lũy {{coins}} xu đăng nhập. Xu sẽ vào ví ngay khi nhận nuôi cá."
+    "pendingLoginCoins": "Đã tích lũy {{coins}} xu đăng nhập. Xu sẽ vào ví ngay khi nhận nuôi cá.",
+    "onboarding": {
+      "progress": "Bước {{step}} / 2",
+      "signOut": "Đăng xuất",
+      "label": "Phin hướng dẫn nhận nuôi",
+      "hello": "Chào {{name}}! Mình là Phin. Trước khi bắt đầu, cùng chọn một bạn cá heo đồng hành nhé!",
+      "chooseLine": "Chọn loài bạn thích, xem cách chăm sóc rồi đặt tên. Bạn cá heo này sẽ lớn lên cùng bạn mỗi ngày!",
+      "title": "Một người bạn cho hành trình học tập",
+      "body": "Bạn sẽ nhận nuôi một cá heo 5 kg. Đăng nhập mỗi ngày và luyện tập với AI để kiếm xu, chăm sóc và trang trí hồ. Hãy chọn bạn đồng hành trước khi vào không gian học tập của mình.",
+      "start": "Chọn cá heo của tôi",
+      "back": "Quay lại lời chào"
+    },
+    "change": {
+      "open": "Đổi cá heo",
+      "title": "Chọn bạn đồng hành mới",
+      "body": "Cá mới bắt đầu ở 5 kg, cấp 1; dinh dưỡng và tiến trình nuôi về 0. Giữ nguyên xu, đồ đã mua và lịch sử thưởng. Đồ chưa đủ điều kiện sẽ được cất vào tủ.",
+      "confirm": "Đổi cá và nuôi lại",
+      "cancel": "Giữ cá hiện tại",
+      "reload": "Đóng và tải lại",
+      "done": "Đã đổi cá. Bắt đầu hành trình mới từ 5 kg nhé.",
+      "history": "Đổi cá và bắt đầu nuôi lại",
+      "lockedItem": "Món đồ được giữ trong tủ; cần cá đúng loài và đủ cấp để dùng.",
+      "current": "Đang nuôi",
+      "recover": "Chưa xác nhận được kết quả. Thử lại để lấy kết quả lượt vừa đổi; cá sẽ không bị đặt lại lần thứ hai."
+    },
+    "ranking": {
+      "title": "Bảng xếp hạng · Top 10",
+      "open": "Bảng xếp hạng",
+      "back": "Về hồ cá heo",
+      "description": "Xếp hạng theo tổng cân nặng và dinh dưỡng tích lũy của cá heo. Ba vị trí dẫn đầu đứng trên bục vinh danh.",
+      "refresh": "Làm mới",
+      "emptyBody": "Nuôi lớn cá heo của bạn để cùng xuất hiện trên bảng xếp hạng.",
+      "podium": "Bục vinh danh ba cá heo dẫn đầu",
+      "place": "Hạng {{rank}}",
+      "others": "Các vị trí tiếp theo",
+      "myRank": "Hạng của bạn: #{{rank}}",
+      "outside": "Hạng của bạn: #{{rank}} · {{name}} · {{kg}} kg (ngoài top 10)",
+      "error": "Chưa tải được bảng xếp hạng.",
+      "retry": "Thử lại",
+      "empty": "Chưa có cá heo nào được xếp hạng."
+    }
   }
 }

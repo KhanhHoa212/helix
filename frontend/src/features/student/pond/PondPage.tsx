@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, Coins, Hammer, Lock } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Check, Coins, Hammer, Lock, RefreshCw } from "lucide-react";
+import { Button, Modal } from "@/components/ui";
 import { ErrorState } from "@/components/common/AsyncStates";
 import { DolphinLoader } from "@/components/common/DolphinMascot";
 import { useTranslation } from "@/shared/i18n";
@@ -10,14 +12,11 @@ import { POND_TANK_CSS, PondTank, type FoodDrop } from "./PondTank";
 import {
   CollectionPanel,
   EarnPanel,
-  LeaderboardPanel,
   ShopPanel,
   WardrobePanel,
 } from "./PondPanels";
 import {
   DEFAULT_EQUIPMENT,
-  SPECIES,
-  speciesProfile,
   STAGES,
   formatKg,
   stageProgress,
@@ -32,7 +31,8 @@ import type {
   PondStage,
 } from "./pondTypes";
 import { PondUpgradePanel } from "./PondUpgradePanel";
-import { PondFeedingGuide } from "./PondFeedingGuide";
+import { PondAdoptionForm } from "./PondAdoptionForm";
+import { PondLeaderboardLink } from "./PondLeaderboardLink";
 import {
   PondFoodLocker,
   PondLedgerCard,
@@ -77,17 +77,18 @@ function useTween(target: number, duration = 700) {
   return value;
 }
 
-type Tab =
-  | "upgrade"
-  | "shop"
-  | "wardrobe"
-  | "collection"
-  | "leaderboard"
-  | "earn";
+type Tab = "upgrade" | "shop" | "wardrobe" | "collection" | "earn";
 
 export default function PondPage() {
   const { t } = useTranslation("pond");
-  const pond = usePond();
+  const pond = usePond({ loadLeaderboard: false });
+  const navigate = useNavigate();
+  const [changing, setChanging] = useState<Dolphin | null>(null);
+  const [changeBusy, setChangeBusy] = useState(false);
+  const closeChange = () => {
+    setChanging(null);
+    pond.retry();
+  };
 
   return (
     <div className="pond-page pb-6 text-sm">
@@ -99,6 +100,20 @@ export default function PondPage() {
             {t("subtitle")}
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <PondLeaderboardLink />
+          {pond.mode === "live" && pond.state?.dolphin && (
+            <Button
+              variant="outline"
+              size="sm"
+              icon={RefreshCw}
+              className="hover:bg-slate-200"
+              onClick={() => setChanging(pond.state!.dolphin)}
+            >
+              {t("change.open")}
+            </Button>
+          )}
+        </div>
       </header>
 
       {pond.mode === "error" ? (
@@ -108,143 +123,36 @@ export default function PondPage() {
           <DolphinLoader label={t("loading")} />
         </div>
       ) : pond.state.dolphin ? (
-        <PondHome pond={pond} dolphin={pond.state.dolphin} />
+        <PondHome
+          key={`${pond.state.dolphin.id}:${pond.state.dolphin.species}`}
+          pond={pond}
+          dolphin={pond.state.dolphin}
+          onRank={() => navigate("/student/pond/leaderboard")}
+        />
       ) : (
-        <AdoptView pond={pond} />
+        <PondAdoptionForm pond={pond} />
       )}
+      <Modal
+        open={Boolean(changing)}
+        title={t("change.title")}
+        onClose={changeBusy ? undefined : closeChange}
+        size="lg"
+        closeOnBackdrop={false}
+      >
+        {changing && (
+          <PondAdoptionForm
+            pond={pond}
+            changing={changing}
+            onClose={closeChange}
+            onBusy={setChangeBusy}
+          />
+        )}
+      </Modal>
     </div>
   );
 }
 
 /* ------------------------------------------------------------- adopt */
-
-function AdoptView({ pond }: { pond: PondController }) {
-  const { t } = useTranslation("pond");
-  const [species, setSpecies] = useState<string>(SPECIES[0]);
-  const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const trimmed = name.trim();
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!trimmed) return setError(t("nameRequired"));
-    setSaving(true);
-    setError(null);
-    try {
-      await pond.adopt(species, trimmed);
-      window.requestAnimationFrame(() =>
-        window.scrollTo({ top: 0, behavior: "instant" }),
-      );
-    } catch (e) {
-      setError(
-        t(`errors.${e instanceof PondActionError ? e.reason : "generic"}`),
-      );
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <form
-      onSubmit={submit}
-      data-pond-adoption
-      className="min-w-0 space-y-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200 sm:p-5"
-    >
-      <section className="min-w-0">
-        <h2 className="text-lg font-semibold text-slate-900">
-          {t("adoptTitle")}
-        </h2>
-        <p className="mt-1 text-sm leading-5 text-slate-600">
-          {t("adoptBody")}
-        </p>
-        {(pond.state?.pendingLoginCoins ?? 0) > 0 && (
-          <p className="mt-2 text-sm font-medium text-blue-700" role="status">
-            {t("pendingLoginCoins", { coins: pond.state?.pendingLoginCoins })}
-          </p>
-        )}
-        <div
-          role="radiogroup"
-          aria-label={t("adoptTitle")}
-          className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
-        >
-          {SPECIES.map((s) => {
-            const on = species === s;
-            return (
-              <label
-                key={s}
-                className={cn(
-                  "relative flex min-w-0 cursor-pointer flex-col items-center rounded-xl border p-3 text-center transition-colors focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-blue-500",
-                  on
-                    ? "border-blue-500 bg-blue-50"
-                    : "border-transparent bg-slate-50 hover:border-slate-300",
-                )}
-              >
-                <input
-                  type="radio"
-                  name="dolphin-species"
-                  value={s}
-                  checked={on}
-                  onChange={() => setSpecies(s)}
-                  className="sr-only"
-                />
-                <div className="grid h-16 w-full place-items-center">
-                  <PondDolphin
-                    species={s}
-                    equipment={DEFAULT_EQUIPMENT}
-                    stage="juvenile"
-                    width={112}
-                    swim={on}
-                    className="h-auto max-w-full"
-                  />
-                </div>
-                <span className="mt-1 text-sm font-semibold leading-5 text-slate-800">
-                  {t(`species.${s}.name`)}
-                </span>
-                <span className="mt-0.5 text-xs font-medium leading-4 text-sky-700">
-                  {t(`feeding.styles.${speciesProfile(s).growthStyle}.name`)}
-                </span>
-                <span className="mt-1 hidden text-xs leading-4 text-slate-500 sm:block">
-                  {t(`species.${s}.fact`)}
-                </span>
-              </label>
-            );
-          })}
-        </div>
-      </section>
-      <section className="border-t border-slate-100 pt-3">
-        <PondFeedingGuide species={species} />
-        <p className="mt-1 text-xs leading-4 text-slate-500 sm:hidden">
-          {t(`species.${species}.fact`, { defaultValue: species })}
-        </p>
-        <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
-          <label className="block min-w-0 flex-1 sm:max-w-md">
-            <span className="text-xs font-medium text-slate-700">
-              {t("nameLabel")}
-            </span>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value.slice(0, 20))}
-              maxLength={20}
-              placeholder={t("namePlaceholder")}
-              className="mt-1 h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-base outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 md:h-10 md:text-sm"
-            />
-          </label>
-          <button
-            type="submit"
-            disabled={saving}
-            className="h-11 rounded-lg bg-orange-500 px-5 text-sm font-semibold text-white transition-colors hover:bg-orange-600 disabled:opacity-60 md:h-10"
-          >
-            {saving ? t("adopting") : t("adopt")}
-          </button>
-        </div>
-        {error && (
-          <p className="mt-2 text-sm font-medium text-red-600">{error}</p>
-        )}
-      </section>
-    </form>
-  );
-}
 
 /* -------------------------------------------------------------- home */
 
@@ -378,9 +286,11 @@ function GrowthPath({ dolphin }: { dolphin: Dolphin }) {
 function PondHome({
   pond,
   dolphin,
+  onRank,
 }: {
   pond: PondController;
   dolphin: Dolphin;
+  onRank: () => void;
 }) {
   const { t } = useTranslation("pond");
   const state = pond.state!;
@@ -668,7 +578,6 @@ function PondHome({
     { id: "shop", label: t("tabs.shop") },
     { id: "wardrobe", label: t("tabs.wardrobe") },
     { id: "collection", label: t("tabs.collection") },
-    { id: "leaderboard", label: t("tabs.leaderboard") },
     { id: "earn", label: t("tabs.earn") },
   ];
 
@@ -706,7 +615,7 @@ function PondHome({
             coins={coins}
             rank={state.rank}
             total={state.totalDolphins}
-            onRank={() => setTab("leaderboard")}
+            onRank={onRank}
           />
           <PondFoodLocker
             dolphin={dolphin}
@@ -856,9 +765,6 @@ function PondHome({
           )}
           {tab === "collection" && (
             <CollectionPanel state={state} dolphin={dolphin} />
-          )}
-          {tab === "leaderboard" && (
-            <LeaderboardPanel board={pond.leaderboard} />
           )}
           {tab === "earn" && <EarnPanel />}
         </div>

@@ -39,6 +39,7 @@ export interface PondDolphin {
   checkInStreak: number;
   checkedInToday: boolean;
   adoptedAt: string;
+  updatedAt?: string;
   equipment: PondEquipment;
   hungry: boolean;
   dailyBurnGrams: number;

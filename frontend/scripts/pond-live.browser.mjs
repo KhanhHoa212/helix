@@ -42,6 +42,37 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`${origin}/student/pond?preview=1`);
   await page
+    .getByRole("link", { name: labels.ranking.open, exact: true })
+    .click();
+  await page.waitForURL("**/student/pond/leaderboard");
+  const rankingPage = page.locator("[data-pond-leaderboard-page]");
+  await rankingPage.locator("[data-ranking-podium]").waitFor();
+  assert.equal(await rankingPage.locator("[data-podium-place]").count(), 3);
+  assert.equal(
+    await rankingPage.locator("[data-ranking-list] > li").count(),
+    7,
+  );
+  for (const width of [375, 1440]) {
+    await page.setViewportSize({ width, height: 950 });
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+    );
+    await page.screenshot({
+      path: `${output}/ranking-${width}.png`,
+      fullPage: true,
+    });
+  }
+  await rankingPage
+    .getByRole("link", { name: labels.ranking.back, exact: true })
+    .click();
+  await page.locator("[data-pond-scene]").waitFor();
+  await page.screenshot({ path: `${output}/ranking-header.png` });
+  checks.push(
+    "The compact ranking link opens a real top-ten page; the three-place podium fits mobile and desktop",
+  );
+  await page
     .getByRole("tab", { name: labels.tabs.wardrobe, exact: true })
     .click();
   assert.equal(

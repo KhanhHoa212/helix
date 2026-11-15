@@ -83,6 +83,8 @@ public sealed class PingVocabStudyCommandHandler(IApplicationDbContext context, 
                 session.RewardedMinutes = Math.Max(session.RewardedMinutes, VocabRules.RewardedMinutes(session.ActiveSeconds, others));
             }
 
+            // Save first: paying reads banked coins from the database, inside this same transaction.
+            await context.SaveChangesAsync(token);
             var dolphin = await context.StudentDolphins.FirstOrDefaultAsync(d => d.StudentId == studentId, token);
             if (dolphin is not null)
             {

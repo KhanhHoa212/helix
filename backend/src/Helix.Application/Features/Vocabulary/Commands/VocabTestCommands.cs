@@ -154,6 +154,8 @@ public sealed class FinishVocabTestCommandHandler(IApplicationDbContext context,
                 alreadyToday = await VocabState.TestCoinsTodayAsync(context, studentId, attempt.ListNo, attempt.LessonNo, attempt.StudyDate, token) - attempt.Coins;
             }
 
+            // Save first: paying reads banked coins from the database, inside this same transaction.
+            await context.SaveChangesAsync(token);
             var dolphin = await context.StudentDolphins.FirstOrDefaultAsync(d => d.StudentId == studentId, token);
             if (dolphin is not null)
             {

@@ -67,6 +67,10 @@ export interface StudentAiPracticeSessionSummary {
   turnsCount: number;
   createdAt: string;
   completedAt?: string | null;
+  /** Turn budget and goal counts; 0 for calls made before missions existed. */
+  maxUserTurns?: number;
+  goalsDone?: number;
+  goalsTotal?: number;
 }
 
 export interface StudentAiPracticeSessionDetail {

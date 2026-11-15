@@ -31,6 +31,7 @@ export default {
           500: "var(--orange-500)",
           600: "var(--orange-600)",
           700: "var(--orange-700)",
+          800: "var(--orange-800)",
         },
         ink: {
           DEFAULT: "var(--ink)",

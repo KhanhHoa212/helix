@@ -261,7 +261,10 @@ public sealed record StudentAiPracticeSessionSummaryDto(
     int? OverallScore,
     int TurnsCount,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? CompletedAt);
+    DateTimeOffset? CompletedAt,
+    int MaxUserTurns = 0,
+    int GoalsDone = 0,
+    int GoalsTotal = 0);
 
 public sealed record StudentAiPracticeSessionDetailDto(
     long Id,

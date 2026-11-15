@@ -7,7 +7,6 @@ import {
   Bot,
   CheckCircle2,
   Clock,
-  Compass,
   Loader2,
   MessageSquare,
   Mic,
@@ -19,6 +18,7 @@ import { Badge, Button, Modal } from "@/components/ui";
 import { cn } from "@/shared/utils/cn";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import { useAiSpeech } from "../hooks/useAiSpeech";
+import { formatMistakeTag } from "../utils/formatMistake";
 import { FixItView } from "./FixItView";
 
 interface AiSessionDetailModalProps {
@@ -26,7 +26,6 @@ interface AiSessionDetailModalProps {
   open: boolean;
   onClose: () => void;
   onPracticeMistakes: (sessionId: number) => void;
-  onReturnToTopics?: () => void;
 }
 
 export function AiSessionDetailModal({
@@ -34,7 +33,6 @@ export function AiSessionDetailModal({
   open,
   onClose,
   onPracticeMistakes,
-  onReturnToTopics,
 }: AiSessionDetailModalProps) {
   const [activeTab, setActiveTab] = useState<"summary" | "transcript">(
     "summary",
@@ -84,54 +82,40 @@ export function AiSessionDetailModal({
         onClose={onClose}
         size="lg"
         footer={
-          <div className="flex flex-col-reverse sm:flex-row items-center justify-between gap-3 w-full">
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <Button
-                variant="ghost"
-                onClick={onClose}
-                className="w-full sm:w-auto"
-              >
-                Back to History
-              </Button>
-              {onReturnToTopics && (
+          <div className="flex w-full flex-col-reverse items-center justify-between gap-3 sm:flex-row">
+            <Button
+              variant="ghost"
+              onClick={onClose}
+              className="w-full sm:w-auto"
+            >
+              Close
+            </Button>
+
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+              {hasMistakes && (
                 <Button
-                  variant="outline"
-                  icon={Compass}
+                  variant={fixItItems.length > 0 ? "outline" : "primary"}
+                  icon={ArrowRight}
                   onClick={() => {
                     onClose();
-                    onReturnToTopics();
+                    onPracticeMistakes(sessionId);
                   }}
-                  className="w-full sm:w-auto font-bold"
+                  className="w-full sm:w-auto"
                 >
-                  Return to Speaking Hub
+                  Practise mistakes ({mistakesCount})
+                </Button>
+              )}
+              {fixItItems.length > 0 && (
+                <Button
+                  variant="primary"
+                  icon={Mic}
+                  onClick={() => setIsFixItOpen(true)}
+                  className="w-full sm:w-auto"
+                >
+                  Fix it · say it right ({fixItItems.length})
                 </Button>
               )}
             </div>
-
-            {fixItItems.length > 0 && (
-              <Button
-                variant="outline"
-                icon={Mic}
-                onClick={() => setIsFixItOpen(true)}
-                className="w-full sm:w-auto font-bold"
-              >
-                Fix it ({fixItItems.length})
-              </Button>
-            )}
-
-            {hasMistakes && (
-              <Button
-                variant="primary"
-                icon={ArrowRight}
-                onClick={() => {
-                  onClose();
-                  onPracticeMistakes(sessionId);
-                }}
-                className="w-full sm:w-auto font-bold"
-              >
-                Practice Mistakes ({mistakesCount})
-              </Button>
-            )}
           </div>
         }
       >
@@ -301,8 +285,8 @@ export function AiSessionDetailModal({
                               className="rounded-xl border border-line bg-white p-3.5 space-y-2 shadow-2xs"
                             >
                               <div className="flex items-center justify-between text-xs">
-                                <span className="rounded-md bg-amber-50 px-2 py-0.5 font-bold text-amber-800 border border-amber-200">
-                                  {m.grammarRuleTag || "Grammar Rule"}
+                                <span className="rounded-lg bg-accent-100 px-2.5 py-0.5 text-[13px] font-semibold text-accent-800">
+                                  {formatMistakeTag(m.grammarRuleTag, m.mistakeType)}
                                 </span>
                                 <span className="text-ink-muted font-medium">
                                   {m.mistakeType}

@@ -26,6 +26,16 @@ export const importErrorKeys = {
   IMPORT_FILENAME_LONG: "imports:validation.IMPORT_FILENAME_LONG",
   IMPORT_REQUEST_ID: "imports:validation.IMPORT_REQUEST_ID",
   IMPORT_CHANGED: "imports:validation.IMPORT_CHANGED",
+  IMPORT_PROGRAM_NOT_PUBLISHED:
+    "imports:validation.IMPORT_PROGRAM_NOT_PUBLISHED",
+  IMPORT_CLASS_CLOSED: "imports:validation.IMPORT_CLASS_CLOSED",
+  IMPORT_CLASS_NOT_FOUND: "imports:validation.IMPORT_CLASS_NOT_FOUND",
+  IMPORT_CLASS_REQUIRED: "imports:validation.IMPORT_CLASS_REQUIRED",
+  IMPORT_INACTIVE_USER: "imports:validation.IMPORT_INACTIVE_USER",
+  IMPORT_ROW_NOT_IN_BATCH: "imports:validation.IMPORT_ROW_NOT_IN_BATCH",
+  IMPORT_REVIEW_DECISIONS_REQUIRED:
+    "imports:validation.IMPORT_REVIEW_DECISIONS_REQUIRED",
+  IMPORT_REASON_LONG: "imports:validation.IMPORT_REASON_LONG",
   CLASS_CAPACITY_EXCEEDED: "admin:bulkImport.classCapacityExceeded",
   CLASS_ENDED: "admin:bulkImport.classEnded",
   CLASS_NOT_OPEN: "admin:bulkImport.classNotOpen",

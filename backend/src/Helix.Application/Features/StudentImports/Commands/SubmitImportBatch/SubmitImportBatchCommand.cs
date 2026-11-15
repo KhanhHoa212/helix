@@ -11,10 +11,8 @@ public record SubmitImportBatchCommand(
     List<SubmitImportBatchRow> Rows)
     : IRequest<ImportBatchSummaryDto>, IAuditableCommand
 {
-    public SubmitImportBatchCommand(Guid clientRequestId, string? fileName, List<SubmitImportBatchRow> rows)
-        : this(clientRequestId, 0, fileName, rows)
-    {
-    }
+    // Keep a single public constructor: this command is bound from the JSON request body,
+    // and System.Text.Json cannot choose between several constructors (HTTP 500).
 
     public string AuditAction => "StudentImport.Submitted";
     public string AuditEntityType => "ImportBatch";

@@ -5,7 +5,6 @@ import { ArrowLeft, Layers, Target } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui";
 import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
-import { LEARNING_GOAL_PRESETS } from "@/features/student/constants";
 import { placementApi } from "@/features/student/placement/api/placementApi";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import { AiPracticeHubView } from "../components/AiPracticeHubView";
@@ -63,6 +62,9 @@ export default function AiPracticePage() {
     completeSession,
     clearSessionSummary,
     clearSession,
+    callState,
+    isExtendingCall,
+    extendCall,
   } = useAiRoleplaySession();
 
   // Workout state
@@ -87,16 +89,14 @@ export default function AiPracticePage() {
 
   const contextSummary: StudentAiContextSummary = useMemo(() => {
     if (contextQuery.data) return contextQuery.data;
+    // Neutral stand-in while the real context loads (or if it fails): no invented skills or weaknesses.
     return {
       effectiveCefrLevel: "A2",
       effectiveCourseLevel: "Elementary",
-      learningGoals: [LEARNING_GOAL_PRESETS[0], LEARNING_GOAL_PRESETS[2]],
-      deviceAvailability: ["Laptop"],
-      weakestSkill: { id: 1, name: "Listening", percent: 48 },
-      activeWeaknesses: [
-        "Pay attention to past simple verb forms when narrating events",
-        "Catch key words in daily conversations",
-      ],
+      learningGoals: [],
+      deviceAvailability: [],
+      weakestSkill: null,
+      activeWeaknesses: [],
       lastMentorFeedback: null,
     };
   }, [contextQuery.data]);
@@ -228,6 +228,9 @@ export default function AiPracticePage() {
         onNavigateToWorkout={handleNavigateToWorkout}
         onBackToHub={handleBackToHub}
         onExitToSpeakingHub={handleExitToSpeakingHub}
+        callState={callState}
+        isExtendingCall={isExtendingCall}
+        onExtendCall={extendCall}
       />
     );
   }

@@ -6,24 +6,20 @@ import {
   CheckCircle2,
   Compass,
   Headphones,
-  Lightbulb,
+  Mic,
   RotateCcw,
   Sparkles,
   TrendingUp,
-  User,
   Volume2,
 } from "lucide-react";
 import { Badge, Button } from "@/components/ui";
 import { cn } from "@/shared/utils/cn";
 import { getScenarioPersona } from "../data/scenarios";
-import { PronunciationHeatmap } from "./PronunciationHeatmap";
 import type {
   AiConversationTurn,
   AiPracticeSession,
-  AiRecordedMistakeItem,
   AiScenarioPreset,
   AiSessionSummary,
-  AiWordPronunciation,
   WorkoutMode,
 } from "../types";
 
@@ -39,194 +35,9 @@ interface AiSessionReportViewProps {
   onChangeTopic: () => void;
   onBackToSpeakingHub: () => void;
   onSpeak: (text: string) => void;
-}
-
-const COMMON_IPA_DICT: Record<string, string> = {
-  i: "/aɪ/",
-  you: "/juː/",
-  he: "/hiː/",
-  she: "/ʃiː/",
-  it: "/ɪt/",
-  we: "/wiː/",
-  they: "/ðeɪ/",
-  am: "/æm/",
-  is: "/ɪz/",
-  are: "/ɑːr/",
-  was: "/wɒz/",
-  were: "/wɜːr/",
-  have: "/hæv/",
-  has: "/hæz/",
-  had: "/hæd/",
-  do: "/duː/",
-  does: "/dʌz/",
-  did: "/dɪd/",
-  go: "/ɡoʊ/",
-  went: "/wɛnt/",
-  gone: "/ɡɒn/",
-  want: "/wɑːnt/",
-  wanted: "/ˈwɑːntɪd/",
-  like: "/laɪk/",
-  need: "/niːd/",
-  can: "/kæn/",
-  could: "/kʊd/",
-  would: "/wʊd/",
-  will: "/wɪl/",
-  say: "/seɪ/",
-  said: "/sɛd/",
-  get: "/ɡɛt/",
-  got: "/ɡɒt/",
-  make: "/meɪk/",
-  made: "/meɪd/",
-  know: "/noʊ/",
-  knew: "/njuː/",
-  think: "/θɪŋk/",
-  thought: "/θɔːt/",
-  take: "/teɪk/",
-  took: "/tʊk/",
-  see: "/siː/",
-  saw: "/sɔː/",
-  come: "/kʌm/",
-  came: "/keɪm/",
-  look: "/lʊk/",
-  use: "/juːz/",
-  find: "/faɪnd/",
-  give: "/ɡɪv/",
-  tell: "/tɛl/",
-  work: "/wɜːrk/",
-  call: "/kɔːl/",
-  try: "/traɪ/",
-  ask: "/æsk/",
-  feel: "/fiːl/",
-  help: "/hɛlp/",
-  talk: "/tɔːk/",
-  start: "/stɑːrt/",
-  show: "/ʃoʊ/",
-  play: "/pleɪ/",
-  live: "/lɪv/",
-  write: "/raɪt/",
-  meet: "/miːt/",
-  learn: "/lɜːrn/",
-  speak: "/spiːk/",
-  read: "/riːd/",
-  buy: "/baɪ/",
-  wait: "/weɪt/",
-  send: "/sɛnd/",
-  stay: "/steɪ/",
-  yes: "/jɛs/",
-  no: "/noʊ/",
-  hello: "/həˈloʊ/",
-  hi: "/haɪ/",
-  good: "/ɡʊd/",
-  morning: "/ˈmɔːrnɪŋ/",
-  afternoon: "/ˌæftərˈnuːn/",
-  evening: "/ˈiːvnɪŋ/",
-  night: "/naɪt/",
-  please: "/pliːz/",
-  thank: "/θæŋk/",
-  thanks: "/θæŋks/",
-  welcome: "/ˈwɛlkəm/",
-  coffee: "/ˈkɔːfi/",
-  tea: "/tiː/",
-  latte: "/ˈlɑːteɪ/",
-  milk: "/mɪlk/",
-  water: "/ˈwɔːtər/",
-  drink: "/drɪŋk/",
-  food: "/fuːd/",
-  order: "/ˈɔːrdər/",
-  airport: "/ˈɛərpɔːrt/",
-  flight: "/flaɪt/",
-  passport: "/ˈpæspɔːrt/",
-  ticket: "/ˈtɪkɪt/",
-  hotel: "/hoʊˈtɛl/",
-  room: "/ruːm/",
-  street: "/striːt/",
-  station: "/ˈsteɪʃən/",
-  train: "/treɪn/",
-  bus: "/bʌs/",
-  city: "/ˈsɪti/",
-  museum: "/mjuːˈziːəm/",
-  school: "/skuːl/",
-  class: "/klæs/",
-  student: "/ˈstjuːdənt/",
-  teacher: "/ˈtiːtʃər/",
-  friend: "/frɛnd/",
-  family: "/ˈfæmɪli/",
-  weekend: "/ˈwiːkɛnd/",
-  today: "/təˈdeɪ/",
-  yesterday: "/ˈjɛstərdeɪ/",
-  tomorrow: "/təˈmɒroʊ/",
-  time: "/taɪm/",
-  year: "/jɪər/",
-  day: "/deɪ/",
-  week: "/wiːk/",
-  month: "/mʌnθ/",
-  music: "/ˈmjuːzɪk/",
-  movie: "/ˈmuːvi/",
-  song: "/sɔːŋ/",
-  game: "/ɡeɪm/",
-  book: "/bʊk/",
-  great: "/ɡreɪt/",
-  nice: "/naɪs/",
-  busy: "/ˈbɪzi/",
-  happy: "/ˈhæpi/",
-  english: "/ˈɪŋɡlɪʃ/",
-};
-
-function resolveTurnWordPronunciations(
-  turn: AiConversationTurn,
-  mistakes: AiRecordedMistakeItem[] = [],
-  sessionScore = 80,
-): AiWordPronunciation[] {
-  // If backend provided precomputed words, return them directly
-  if (turn.feedback?.words && turn.feedback.words.length > 0) {
-    return turn.feedback.words;
-  }
-
-  const rawText = turn.content?.trim();
-  if (!rawText || rawText === "[No speech detected]") return [];
-
-  // Split sentence into words
-  const tokens = rawText.match(/[A-Za-z0-9'-]+/g) || [];
-  if (tokens.length === 0) return [];
-
-  // Check if any mistake excerpt matches this turn
-  const matchingMistakes = mistakes.filter((m) =>
-    rawText.toLowerCase().includes(m.originalExcerpt.toLowerCase()),
-  );
-
-  return tokens.map((word) => {
-    const cleanWord = word.toLowerCase().replace(/[^a-z]/g, "");
-    const targetIpa = COMMON_IPA_DICT[cleanWord] ?? `/${cleanWord}/`;
-
-    // Check if this word is inside an identified mistake
-    const matchedMistake = matchingMistakes.find((m) =>
-      m.originalExcerpt.toLowerCase().includes(cleanWord),
-    );
-
-    if (matchedMistake) {
-      return {
-        word,
-        score: Math.max(48, Math.min(68, sessionScore - 25)),
-        status: "bad" as const,
-        issue: matchedMistake.explanation || `Needs correction: "${matchedMistake.correctedExcerpt}"`,
-        targetIpa,
-        actualIpa: `/${cleanWord}ˀ/`,
-      };
-    }
-
-    // Standard accurate word
-    const wordScore = Math.min(98, Math.max(82, sessionScore + Math.floor((cleanWord.length % 5) * 2) - 2));
-    const isGood = wordScore >= 85;
-
-    return {
-      word,
-      score: wordScore,
-      status: isGood ? ("good" as const) : ("warning" as const),
-      issue: isGood ? null : "Notice syllable stress and clear vowel length",
-      targetIpa,
-      actualIpa: targetIpa,
-    };
-  });
+  /** Sentences / sounds ready for the spoken "Fix it" drill. */
+  fixItCount?: number;
+  onStartFixIt?: () => void;
 }
 
 export function AiSessionReportView({
@@ -241,10 +52,11 @@ export function AiSessionReportView({
   onChangeTopic,
   onBackToSpeakingHub,
   onSpeak,
+  fixItCount = 0,
+  onStartFixIt,
 }: AiSessionReportViewProps) {
   const persona = getScenarioPersona(scenario);
   const [playingAudioUrl, setPlayingAudioUrl] = useState<string | null>(null);
-  const [speakingWord, setSpeakingWord] = useState<string | null>(null);
   const activeAudioRef = useRef<HTMLAudioElement | null>(null);
 
   // Play student recorded audio
@@ -277,16 +89,13 @@ export function AiSessionReportView({
     });
   };
 
-  const handleSpeakWord = (word: string) => {
-    setSpeakingWord(word);
-    onSpeak(word);
-    setTimeout(() => {
-      setSpeakingWord(null);
-    }, 1500);
-  };
+  const handleSpeakWord = (word: string) => onSpeak(word);
 
   const mistakesCount = summary.newMistakes?.length ?? 0;
   const hasMistakes = mistakesCount > 0;
+  const canFixIt = fixItCount > 0 && !!onStartFixIt;
+  const visibleMistakes = (summary.newMistakes ?? []).slice(0, 3);
+  const spokenTurns = turns.filter((t) => t.role === "assistant" || (t.content && t.content !== "[No speech detected]"));
 
   const getScoreBadge = (score: number) => {
     if (score >= 80) return { tone: "success" as const, label: "Proficient" };
@@ -357,16 +166,29 @@ export function AiSessionReportView({
         </div>
 
         <div className="flex items-center gap-2">
-          {hasMistakes && onPracticeMistakes && (
+          {canFixIt ? (
             <Button
               variant="primary"
               size="sm"
-              icon={ArrowRight}
-              onClick={() => onPracticeMistakes(summary.sessionId, "adaptive_mix")}
+              icon={Mic}
+              onClick={onStartFixIt}
               className="font-bold shadow-xs cursor-pointer"
             >
-              Practice Mistakes ({mistakesCount})
+              Fix it ({fixItCount})
             </Button>
+          ) : (
+            hasMistakes &&
+            onPracticeMistakes && (
+              <Button
+                variant="primary"
+                size="sm"
+                icon={ArrowRight}
+                onClick={() => onPracticeMistakes(summary.sessionId, "adaptive_mix")}
+                className="font-bold shadow-xs cursor-pointer"
+              >
+                Practice Mistakes ({mistakesCount})
+              </Button>
+            )
           )}
 
           <Button
@@ -517,6 +339,111 @@ export function AiSessionReportView({
           </div>
         )}
 
+        {/* Mission goals of the call */}
+        {summary.objectives && summary.objectives.length > 0 && (
+          <section className="rounded-2xl border border-line bg-white p-5 shadow-xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-black text-ink flex items-center gap-2">
+                <Compass size={16} className="text-brand-600" />
+                Call goals
+              </h3>
+              <span className="text-xs font-semibold text-ink-muted">
+                {summary.objectives.filter((goal) => goal.completed).length}/{summary.objectives.length} reached
+              </span>
+            </div>
+            <ul className="space-y-2">
+              {summary.objectives.map((goal) => (
+                <li key={goal.text} className="flex items-start gap-2 text-sm">
+                  {goal.completed ? (
+                    <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-600" />
+                  ) : (
+                    <span aria-hidden className="mt-1 h-3.5 w-3.5 shrink-0 rounded-full border-2 border-line" />
+                  )}
+                  <span className={goal.completed ? "text-ink" : "text-ink-muted"}>
+                    {goal.text}
+                    {!goal.completed && <span className="sr-only"> (not reached yet)</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {/* Measured pronunciation (pronunciation-service GOP) */}
+        {summary.pronunciation && (
+          <section className="rounded-2xl border border-line bg-white p-5 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-black text-ink flex items-center gap-2">
+                <Volume2 size={16} className="text-brand-600" />
+                Pronunciation
+              </h3>
+              <span className="text-xs text-ink-muted">
+                Measured from your voice · {summary.pronunciation.scoredTurns}{" "}
+                {summary.pronunciation.scoredTurns === 1 ? "turn" : "turns"}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-6">
+              {[
+                { label: "Clarity", value: summary.pronunciation.averageScore },
+                { label: "Smoothness", value: summary.pronunciation.averageFluency },
+              ].map(({ label, value }) => (
+                <div key={label}>
+                  <div className="text-xs font-bold uppercase tracking-wider text-ink-muted">{label}</div>
+                  <div className="flex items-baseline gap-1">
+                    <span
+                      className={cn(
+                        "text-2xl font-black",
+                        value >= 85 ? "text-emerald-700" : value >= 60 ? "text-amber-700" : "text-rose-700",
+                      )}
+                    >
+                      {value}
+                    </span>
+                    <span className="text-xs font-bold text-ink-muted">/ 100</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {summary.pronunciation.weakSounds.length > 0 ? (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-ink-muted">Sounds to practice next:</p>
+                <ul className="space-y-2">
+                  {summary.pronunciation.weakSounds.map((sound) => (
+                    <li
+                      key={sound.phone}
+                      className="flex flex-wrap items-center gap-2 rounded-xl border border-rose-100 bg-rose-50/60 px-3 py-2"
+                    >
+                      <span className="rounded-md bg-white px-2 py-0.5 font-mono text-sm font-bold text-rose-800 border border-rose-200">
+                        /{sound.phone}/
+                      </span>
+                      <span className="text-xs text-ink-muted">avg {sound.averageScore}/100</span>
+                      <span className="flex flex-wrap gap-1.5">
+                        {sound.exampleWords.map((word) => (
+                          <button
+                            key={word}
+                            type="button"
+                            onClick={() => handleSpeakWord(word)}
+                            title={`Hear "${word}"`}
+                            className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-brand-800 border border-brand-200 hover:bg-brand-50 cursor-pointer"
+                          >
+                            <Volume2 size={11} />
+                            {word}
+                          </button>
+                        ))}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="text-sm text-emerald-800">
+                No sound was weak more than once. Nice and clear!
+              </p>
+            )}
+          </section>
+        )}
+
         {/* Identified Improvement Areas (Grammar / Vocabulary Mistakes) */}
         <section className="space-y-3">
           <div className="flex items-center justify-between">
@@ -526,16 +453,16 @@ export function AiSessionReportView({
                 {mistakesCount}
               </span>
             </h3>
-            {hasMistakes && (
+            {mistakesCount > visibleMistakes.length && (
               <span className="text-xs text-ink-muted">
-                Targeted in your personalized workout
+                +{mistakesCount - visibleMistakes.length} more in your practice quiz
               </span>
             )}
           </div>
 
           {hasMistakes ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              {summary.newMistakes.map((mistake, idx) => (
+              {visibleMistakes.map((mistake, idx) => (
                 <div
                   key={mistake.id || idx}
                   className="rounded-2xl border border-line bg-white p-4 shadow-2xs hover:border-brand-200 transition space-y-3"
@@ -593,155 +520,74 @@ export function AiSessionReportView({
           )}
         </section>
 
-        {/* Detailed Dialogue Transcript & Pronunciation Heatmap Review */}
-        <section className="space-y-4 pt-2">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 border-t border-line pt-6">
-            <div>
-              <h2 className="text-base sm:text-lg font-black text-ink">
-                Dialogue Review &amp; Pronunciation Heatmap
-              </h2>
-              <p className="text-xs text-ink-muted">
-                Inspect your spoken turns word-by-word. Click on any word to check IPA, phonetics, and hear the model pronunciation.
+        {/* Fix it: precise, word-by-word pronunciation happens here (scored against the right sentence) */}
+        {canFixIt && (
+          <section className="flex flex-col items-center gap-3 rounded-2xl border border-brand-200 bg-brand-50/60 p-5 text-center sm:flex-row sm:text-left">
+            <div className="flex-1">
+              <h3 className="text-sm font-black text-ink">Fix it in 2 minutes</h3>
+              <p className="mt-0.5 text-xs text-ink-muted">
+                Say {fixItCount === 1 ? "one sentence" : `${fixItCount} sentences`} the better way and see each sound you
+                got right.
               </p>
             </div>
-            <span className="rounded-full bg-surface-muted px-3 py-1 text-xs font-bold text-ink-muted self-start sm:self-center">
-              {turns.length} turns
+            <Button variant="primary" icon={Mic} onClick={onStartFixIt} className="font-bold shadow-xs cursor-pointer">
+              Start Fix it
+            </Button>
+          </section>
+        )}
+
+        {/* Conversation transcript (collapsed: the report stays short) */}
+        <details className="group rounded-2xl border border-line bg-white shadow-xs">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-4 text-sm font-black text-ink">
+            <span>Conversation</span>
+            <span className="text-xs font-semibold text-ink-muted group-open:hidden">
+              Show {spokenTurns.length} lines
             </span>
-          </div>
-
-          {/* Transcript List */}
-          <div className="space-y-5">
-            {turns.map((turn, turnIndex) => {
+            <span className="hidden text-xs font-semibold text-ink-muted group-open:inline">Hide</span>
+          </summary>
+          <ol className="space-y-3 border-t border-line p-4">
+            {spokenTurns.map((turn, turnIndex) => {
               const isAi = turn.role === "assistant";
-
-              if (isAi) {
-                const isSpeakingThis = isAiSpeaking && speakingText === turn.content;
-                return (
-                  <div key={turn.id || turnIndex} className="flex items-start gap-3 sm:gap-4">
-                    <img
-                      src={persona.avatarUrl}
-                      alt={persona.name}
-                      className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl object-cover border border-brand-200 shrink-0 shadow-2xs mt-0.5"
-                    />
-
-                    <div className="flex-1 rounded-2xl border border-line bg-white p-4 shadow-xs space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-brand-950">
-                          {persona.name} <span className="font-normal text-ink-muted">({persona.role})</span>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => onSpeak(turn.content)}
-                          className={cn(
-                            "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold transition cursor-pointer",
-                            isSpeakingThis
-                              ? "bg-brand-100 text-brand-900 ring-2 ring-brand-400"
-                              : "bg-surface-muted text-brand-700 hover:bg-brand-50 hover:text-brand-900",
-                          )}
-                          title="Listen to AI voice"
-                        >
-                          <Volume2 size={13} />
-                          <span>Listen</span>
-                        </button>
-                      </div>
-
-                      <p className="text-[14px] leading-relaxed text-ink font-medium">
-                        {turn.content}
-                      </p>
-                    </div>
-                  </div>
-                );
-              }
-
-              // Student Turn
-              const wordItems = resolveTurnWordPronunciations(
-                turn,
-                summary.newMistakes,
-                summary.overallScore,
-              );
-              const isPlayingAudio = playingAudioUrl === turn.audioUrl;
-
+              const isPlayingAudio = !!turn.audioUrl && playingAudioUrl === turn.audioUrl;
+              const isSpeakingThis = isAi && isAiSpeaking && speakingText === turn.content;
               return (
-                <div key={turn.id || turnIndex} className="flex items-start gap-3 sm:gap-4 pl-3 sm:pl-6">
-                  <div className="grid h-9 w-9 sm:h-10 sm:w-10 place-items-center rounded-xl bg-brand-900 text-white shrink-0 shadow-2xs mt-0.5">
-                    <User size={18} />
-                  </div>
-
-                  <div className="flex-1 rounded-2xl border border-brand-200/80 bg-brand-50/30 p-4 shadow-xs space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-ink">You (Student)</span>
-                        <span className="rounded-md bg-brand-100 px-2 py-0.5 text-[10px] font-bold text-brand-900">
-                          Spoken Turn
-                        </span>
-                      </div>
-
-                      {turn.audioUrl && (
-                        <button
-                          type="button"
-                          onClick={() => handlePlayUserAudio(turn.audioUrl!)}
-                          className={cn(
-                            "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-bold transition cursor-pointer shadow-2xs",
-                            isPlayingAudio
-                              ? "bg-brand-600 text-white ring-2 ring-brand-300 animate-pulse"
-                              : "bg-white border border-brand-300 text-brand-900 hover:bg-brand-50",
-                          )}
-                          title="Listen to your recorded audio"
-                        >
-                          <Headphones size={13} />
-                          <span>{isPlayingAudio ? "Playing..." : "Your Voice"}</span>
-                        </button>
+                <li key={turn.id || turnIndex} className="flex items-start gap-2 text-sm">
+                  <span className={cn("w-14 shrink-0 font-bold", isAi ? "text-brand-800" : "text-ink")}>
+                    {isAi ? persona.name : "You"}
+                  </span>
+                  <span className={cn("flex-1 leading-relaxed", isAi ? "text-ink-muted" : "text-ink")}>{turn.content}</span>
+                  {isAi ? (
+                    <button
+                      type="button"
+                      onClick={() => onSpeak(turn.content)}
+                      aria-label={`Listen to ${persona.name}`}
+                      className={cn(
+                        "shrink-0 rounded-md p-1 text-brand-700 transition hover:bg-brand-50 cursor-pointer",
+                        isSpeakingThis && "bg-brand-100",
                       )}
-                    </div>
-
-                    {/* Recognized Speech Text */}
-                    <div className="rounded-xl bg-white p-3 border border-line text-sm text-ink font-semibold">
-                      &ldquo;{turn.content}&rdquo;
-                    </div>
-
-                    {/* Word-Level Pronunciation Heatmap */}
-                    {wordItems.length > 0 && (
-                      <div className="pt-1">
-                        <PronunciationHeatmap
-                          words={wordItems}
-                          onSpeakWord={handleSpeakWord}
-                          speakingWord={speakingWord}
-                        />
-                      </div>
-                    )}
-
-                    {/* Vietnamese language bridge hint if student spoke Vietnamese */}
-                    {turn.feedback?.detectedLanguage &&
-                      (turn.feedback.detectedLanguage === "vi" ||
-                        turn.feedback.detectedLanguage === "mixed") &&
-                      turn.feedback.correctedSentence && (
-                        <div className="rounded-xl border border-sky-200 bg-sky-50/90 p-3 text-xs text-sky-950 space-y-1.5">
-                          <div className="flex items-center gap-1.5 font-bold text-sky-900">
-                            <Lightbulb size={13} className="text-sky-600" />
-                            <span>Natural English Phrasing:</span>
-                          </div>
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="font-semibold text-brand-950 italic">
-                              &ldquo;{turn.feedback.correctedSentence}&rdquo;
-                            </p>
-                            <button
-                              type="button"
-                              onClick={() => onSpeak(turn.feedback!.correctedSentence!)}
-                              className="inline-flex items-center gap-1 rounded bg-sky-600 px-2 py-0.5 text-[11px] font-bold text-white hover:bg-sky-700 cursor-pointer"
-                              title="Listen to model"
-                            >
-                              <Volume2 size={12} />
-                              <span>Listen</span>
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                  </div>
-                </div>
+                    >
+                      <Volume2 size={14} />
+                    </button>
+                  ) : (
+                    turn.audioUrl && (
+                      <button
+                        type="button"
+                        onClick={() => handlePlayUserAudio(turn.audioUrl!)}
+                        aria-label="Listen to your voice"
+                        className={cn(
+                          "shrink-0 rounded-md p-1 text-brand-700 transition hover:bg-brand-50 cursor-pointer",
+                          isPlayingAudio && "bg-brand-100 animate-pulse",
+                        )}
+                      >
+                        <Headphones size={14} />
+                      </button>
+                    )
+                  )}
+                </li>
               );
             })}
-          </div>
-        </section>
+          </ol>
+        </details>
 
         {/* Bottom Call to Actions */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-line pt-6 pb-8">
@@ -766,12 +612,12 @@ export function AiSessionReportView({
 
             {hasMistakes && onPracticeMistakes && (
               <Button
-                variant="primary"
+                variant={canFixIt ? "outline" : "primary"}
                 icon={ArrowRight}
                 onClick={() => onPracticeMistakes(summary.sessionId, "adaptive_mix")}
-                className="w-full sm:w-auto font-bold shadow-md cursor-pointer"
+                className="w-full sm:w-auto font-bold cursor-pointer"
               >
-                Practice Mistakes ({mistakesCount})
+                {canFixIt ? "Practice quiz" : `Practice Mistakes (${mistakesCount})`}
               </Button>
             )}
           </div>

@@ -146,5 +146,68 @@ export interface HopeSchoolProgram {
   courseCount: number;
   classCount: number;
   hopeSchoolStudentsEnrolled: number;
+  hopeSchoolLink?: string | null;
   courses: HopeSchoolProgramCourse[];
+}
+
+// ── Shared reports (Phase 3) ─────────────────────────────────────
+
+/** Attendance over started, non-cancelled sessions. Rate = (Present + Late) / (Present + Late + Absent). */
+export interface ReportAttendance {
+  present: number;
+  late: number;
+  absent: number;
+  excused: number;
+  notRecorded: number;
+  rate: number | null;
+}
+
+/** Published assignments due since the student joined, and how many were submitted. */
+export interface ReportAssignments {
+  due: number;
+  submitted: number;
+  completionRate: number | null;
+}
+
+export interface ReportStudentRow {
+  studentId: number;
+  fullName: string;
+  attendance: ReportAttendance;
+  assignments: ReportAssignments;
+}
+
+export interface ReportClass {
+  classId: number;
+  className: string;
+  courseName: string;
+  status: string;
+  startDate: string | null;
+  endDate: string | null;
+  hopeStudents: number;
+  attendance: ReportAttendance;
+  assignments: ReportAssignments;
+  students: ReportStudentRow[];
+}
+
+export interface ProgramReport {
+  programId: number;
+  programName: string;
+  programStatus: string;
+  startDate: string | null;
+  endDate: string | null;
+  hopeSchoolLink: string | null;
+  shared: boolean;
+  generatedAt: string;
+  classes: ReportClass[];
+}
+
+export interface SharedProgramReport {
+  programId: number;
+  name: string;
+  status: string;
+  startDate: string | null;
+  endDate: string | null;
+  hopeSchoolLink: string | null;
+  classesWithHopeStudents: number;
+  hopeStudents: number;
 }

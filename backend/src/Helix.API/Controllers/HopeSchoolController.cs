@@ -1,4 +1,5 @@
 using Helix.Application.Features.HopeSchool.Queries.ExportHopeSchoolStudents;
+using Helix.Application.Features.HopeSchool.Reports;
 using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolFilterOptions;
 using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolPrograms;
 using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolProgramsLookup;
@@ -70,6 +71,36 @@ public class HopeSchoolController(ISender sender) : BaseApiController
             new GetHopeSchoolProgramsQuery(searchTerm, status, hasEnrolledStudents, sortBy, pageNumber, pageSize),
             cancellationToken));
 
+    // ── Shared reports ──────────────────────────────────────────────
+
+    [HttpGet("reports/programs")]
+    [Authorize(Roles = $"{Roles.HopeSchoolRepresentative},{Roles.Coordinator},{Roles.Admin}")]
+    public async Task<IActionResult> GetSharedReports(CancellationToken cancellationToken = default)
+        => Ok(await sender.Send(new GetSharedProgramReportsQuery(), cancellationToken));
+
+    [HttpGet("reports/programs/{id:long}")]
+    [Authorize(Roles = $"{Roles.HopeSchoolRepresentative},{Roles.Coordinator},{Roles.Admin}")]
+    public async Task<IActionResult> GetProgramReport(long id, CancellationToken cancellationToken = default)
+        => Ok(await sender.Send(new GetProgramReportQuery(id), cancellationToken));
+
+    [HttpGet("reports/programs/{id:long}/export")]
+    [Authorize(Roles = $"{Roles.HopeSchoolRepresentative},{Roles.Coordinator},{Roles.Admin}")]
+    public async Task<IActionResult> ExportProgramReport(long id, [FromQuery] string? language, CancellationToken cancellationToken = default)
+    {
+        var file = await sender.Send(new ExportProgramReportQuery(id, language), cancellationToken);
+        return File(file.FileBytes, file.ContentType, file.FileName);
+    }
+
+    [HttpGet("programs/{id:long}/report-sharing")]
+    [Authorize(Roles = $"{Roles.Coordinator},{Roles.Admin}")]
+    public async Task<IActionResult> GetReportSharing(long id, CancellationToken cancellationToken = default)
+        => Ok(await sender.Send(new GetProgramReportSharingQuery(id), cancellationToken));
+
+    [HttpPut("programs/{id:long}/report-sharing")]
+    [Authorize(Roles = $"{Roles.Coordinator},{Roles.Admin}")]
+    public async Task<IActionResult> SetReportSharing(long id, [FromBody] SetReportSharingRequest request, CancellationToken cancellationToken = default)
+        => Ok(await sender.Send(new SetProgramReportSharingCommand(id, request.Shared), cancellationToken));
+
     [HttpGet("programs/filter-options")]
     [Authorize(Roles = $"{Roles.HopeSchoolRepresentative},{Roles.Coordinator},{Roles.Admin}")]
     public async Task<IActionResult> GetFilterOptions(CancellationToken cancellationToken = default)
@@ -80,3 +111,6 @@ public class HopeSchoolController(ISender sender) : BaseApiController
     public async Task<IActionResult> GetProgramsLookup(CancellationToken cancellationToken = default)
         => Ok(await sender.Send(new GetHopeSchoolProgramsLookupQuery(), cancellationToken));
 }
+
+/// <summary>Body of PUT /api/hope-school/programs/{id}/report-sharing.</summary>
+public record SetReportSharingRequest(bool Shared);

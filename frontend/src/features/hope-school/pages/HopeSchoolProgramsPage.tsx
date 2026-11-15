@@ -369,6 +369,18 @@ function ProgramCard({
           </p>
         )}
 
+        {program.hopeSchoolLink && (
+          <a
+            href={program.hopeSchoolLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:underline"
+          >
+            <ExternalLink size={12} />
+            {tr("hopeRep:externalResource")}
+          </a>
+        )}
+
         {/* Concise Metrics Pills */}
         <div className="mt-4 flex flex-wrap items-center gap-2.5">
           <div className="inline-flex items-center gap-2 rounded-lg border border-line-light bg-slate-50 px-3 py-1.5 text-xs">

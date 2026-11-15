@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "@/shared/i18n";
 import { Button } from "@/components/ui";
@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ChevronRight,
   CloudRain,
+  Coins,
   Crosshair,
   Flame,
   Gamepad2,
@@ -198,6 +199,13 @@ export default function DictationQuestLobbyPage({
                 })}
               </span>
             </span>
+            <Link
+              to="/student/pond"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 px-3 py-1.5 text-amber-300 transition-all cursor-pointer"
+            >
+              <Coins size={14} className="text-amber-400" />
+              <span>{t("dictation.victory.visitPond")}</span>
+            </Link>
           </div>
         </div>
       </section>

@@ -250,6 +250,22 @@ public sealed record WorkoutMasteryUpdateSummaryDto(
     int ReviewingCount,
     IReadOnlyList<string> NewlyMasteredTags);
 
+/// <summary>Result of one shadowing try: the sentence scored word by word against the exact target text.</summary>
+public sealed record ShadowingAttemptResultDto(
+    string TargetText,
+    int AttemptNumber,
+    bool Passed,
+    IReadOnlyList<AiWordPronunciationDto> Words,
+    AiPronunciationScoresDto Scores);
+
+/// <summary>Best result so far for one sentence of a lesson (drives the progress badge in the lobby).</summary>
+public sealed record ShadowingProgressItemDto(
+    string LessonId,
+    string SegmentId,
+    int BestScore,
+    bool Passed,
+    int Attempts);
+
 public sealed record StudentAiPracticeSessionSummaryDto(
     long Id,
     string ScenarioId,

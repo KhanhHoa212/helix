@@ -149,6 +149,16 @@ public sealed class GetStudentAiContextQueryHandler
                 .ToListAsync(cancellationToken);
         }
 
+        if (_context.DictationGameAttempts is not null)
+        {
+            var recentDictationDates = await _context.DictationGameAttempts
+                .AsNoTracking()
+                .Where(a => a.StudentId == studentId && a.CompletedAt >= DateTimeOffset.UtcNow.AddDays(-30))
+                .Select(a => a.CompletedAt)
+                .ToListAsync(cancellationToken);
+            recentSessionDates.AddRange(recentDictationDates);
+        }
+
         var distinctDates = recentSessionDates
             .Select(d => d.UtcDateTime.Date)
             .Distinct()

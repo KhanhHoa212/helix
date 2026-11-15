@@ -7,6 +7,8 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock3,
+  Gamepad2,
+  PenLine,
   GraduationCap,
   Headphones,
   ListChecks,
@@ -16,6 +18,7 @@ import {
   Video,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "@/shared/i18n";
 import RoleDashboardHero from "@/components/common/RoleDashboardHero";
 import { Button, Progress } from "@/components/ui";
 import { SkeletonState } from "@/components/common/AsyncStates";
@@ -31,6 +34,7 @@ import { studentAssignmentEntry } from "@/features/student/assignmentNavigation"
 
 export default function StudentDashboardPage() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const { user } = useAuth();
   const dashboardResource = useApiResource(async (signal) => {
     const [sessionsPage, assignmentsPage, profileData, skillAreas] =
@@ -846,6 +850,46 @@ export default function StudentDashboardPage() {
               ))}
           </div>
         )}
+      </section>
+
+      {/* Interactive Word Quest Game Spotlight */}
+      <section className="rounded-2xl border border-indigo-200/80 bg-gradient-to-r from-slate-900 via-brand-950 to-indigo-950 p-6 text-white shadow-sm">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-2 max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 border border-amber-300/40 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-200">
+                <Gamepad2 size={12} />
+                {t("dictation.lobby.eyebrow")}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-bold text-sky-200">
+                <Headphones size={11} />
+                {t("dictation.modes.listenTitle")}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-200">
+                <PenLine size={11} />
+                {t("dictation.modes.meaningTitle")}
+              </span>
+            </div>
+            <h2 className="text-lg sm:text-xl font-black text-white m-0">
+              {t("dictation.lobby.featuredTitle")}
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-300 m-0 leading-relaxed">
+              {t("dictation.lobby.dashboardSubtitle")}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 shrink-0">
+            <Button
+              icon={Gamepad2}
+              onClick={() => navigate("/student/ai/dictation")}
+              className="bg-gradient-to-r from-amber-500 to-orange-500 border-amber-500 text-white hover:brightness-110"
+            >
+              {t("dictation.lobby.featuredCta")}
+            </Button>
+            <Button variant="secondary" onClick={() => navigate("/student/ai")}>
+              {t("dictation.lobby.backToAiHub")}
+            </Button>
+          </div>
+        </div>
       </section>
 
       {/* Progress Footer */}

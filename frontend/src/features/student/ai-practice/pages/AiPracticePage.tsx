@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Layers, Target } from "lucide-react";
 import { toast } from "sonner";
+import DictationQuestLobbyPage from "@/features/student/dictation-practice/pages/DictationQuestLobbyPage";
 import { Button } from "@/components/ui";
 import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
 import { LEARNING_GOAL_PRESETS } from "@/features/student/constants";
@@ -222,6 +223,18 @@ export default function AiPracticePage() {
         onBackToHub={handleBackToHub}
         onExitToSpeakingHub={handleExitToSpeakingHub}
       />
+    );
+  }
+
+  // Category 4: Word Quest Dictation & Meaning Recall Game
+  if (activeCategory === "dictation-game") {
+    return (
+      <div className="h-full overflow-y-auto px-4 py-6 sm:px-6">
+        <DictationQuestLobbyPage
+          defaultCefr={contextSummary.effectiveCefrLevel}
+          onBackToHub={handleBackToHub}
+        />
+      </div>
     );
   }
 

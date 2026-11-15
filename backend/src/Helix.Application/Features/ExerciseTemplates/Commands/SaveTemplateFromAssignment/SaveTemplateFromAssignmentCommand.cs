@@ -121,6 +121,10 @@ public class SaveTemplateFromAssignmentCommandHandler : IRequestHandler<SaveTemp
                     }
             }
 
+            if (ExerciseAudio.Keys(draftJson).Any())
+                draftJson = ExerciseJson.Write(await ExerciseAudio.CopyAsync(ExerciseJson.Draft(draftJson), _storage, _reconciliation,
+                    copiedLogs, "template", cancellationToken));
+
             var title = !string.IsNullOrWhiteSpace(request.Title)
                 ? request.Title.Trim()
                 : $"{assignment.Title} (Template)";
@@ -182,6 +186,7 @@ public class SaveTemplateFromAssignmentCommandHandler : IRequestHandler<SaveTemp
         {
             if (!committed)
             {
+                _context.DiscardTrackedChanges();
                 _logger.LogError(ex, "Failed to copy exercise assets to template for assignment {AssignmentId}. Initiating cleanup of uncommitted files.", request.AssignmentId);
                 foreach (var logId in copiedLogs)
                 {

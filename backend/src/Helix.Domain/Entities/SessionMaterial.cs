@@ -8,6 +8,7 @@ public class SessionMaterial
     public long SessionId { get; set; }
     public long MaterialId { get; set; }
     public short DisplayOrder { get; set; }
+    public bool IsPostSession { get; set; }
     public long AttachedBy { get; set; }
     public DateTimeOffset AttachedAt { get; set; } = DateTimeOffset.UtcNow;
 

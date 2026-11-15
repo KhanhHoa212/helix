@@ -5,5 +5,6 @@ public enum FileType
     Pdf = 0,
     Docx = 1,
     Video = 2,
-    Link = 3
+    Link = 3,
+    Audio = 4
 }

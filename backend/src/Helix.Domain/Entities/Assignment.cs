@@ -42,6 +42,10 @@ public class Assignment : BaseEntity
     public long CreatedBy { get; set; }
 
     public string? IdempotencyKey { get; set; }
+    public DateTimeOffset? ScheduledPublishAt { get; set; }
+    public long? ScheduledPublishBy { get; set; }
+    public string? ScheduledContentHash { get; set; }
+    public string? ScheduleFailure { get; set; }
 
     public virtual AssignmentExercise? Exercise { get; set; }
 

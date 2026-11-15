@@ -11,6 +11,30 @@ namespace Helix.UnitTests.Features.Sessions;
 
 public class UpdateSessionTeachingDetailsCommandHandlerTests
 {
+    [Fact]
+    public async Task MeetingLinkChanged_NotifiesOnlyActiveClassStudentsAfterSave()
+    {
+        var f = CreateFixture(2, 2);
+        f.Context.SetupGet(c => c.Enrollments).Returns(MockDbSetFactory.Create(new List<Enrollment>
+        {
+            new() { ClassId = 10, StudentId = 90, Status = EnrollmentStatus.Active },
+            new() { ClassId = 10, StudentId = 91, Status = EnrollmentStatus.Dropped },
+            new() { ClassId = 11, StudentId = 92, Status = EnrollmentStatus.Active }
+        }).Object);
+        await f.Handler.Handle(new(1, "https://meet.example.com/new", null, null, Version), default);
+        f.Publisher.Verify(p => p.EnqueueMany(It.Is<IEnumerable<long>>(ids => ids.SequenceEqual(new long[] { 90 })),
+            NotificationType.SessionChanged, It.IsAny<string>(), It.IsAny<string>(), "/student/classes/10/sessions/1"), Times.Once);
+        f.Publisher.Verify(p => p.DispatchQueuedRealtimeAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task NotesOnlyEdit_DoesNotNotifyStudentsAboutMeetingLink()
+    {
+        var f = CreateFixture(2, 2);
+        await f.Handler.Handle(new(1, null, null, "New note", Version), default);
+        f.Publisher.Verify(p => p.EnqueueMany(It.IsAny<IEnumerable<long>>(), It.IsAny<NotificationType>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+    }
+
     private static readonly DateTimeOffset Version = new(2026, 9, 12, 0, 0, 0, TimeSpan.Zero);
 
     [Fact]
@@ -102,14 +126,16 @@ public class UpdateSessionTeachingDetailsCommandHandlerTests
         var context = new Mock<IApplicationDbContext>();
         context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create(users).Object);
         context.SetupGet(c => c.Sessions).Returns(MockDbSetFactory.Create(new List<Session> { session }).Object);
+        context.SetupGet(c => c.Enrollments).Returns(MockDbSetFactory.Create(new List<Enrollment>()).Object);
         context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
         var currentUser = new Mock<ICurrentUserService>();
         currentUser.SetupGet(u => u.IsAuthenticated).Returns(true);
         currentUser.SetupGet(u => u.UserId).Returns(actorId.ToString());
 
-        return new Fixture(context, new UpdateSessionTeachingDetailsCommandHandler(context.Object, currentUser.Object));
+        var publisher = new Mock<IAppNotificationPublisher>();
+        return new Fixture(context, new UpdateSessionTeachingDetailsCommandHandler(context.Object, currentUser.Object, publisher.Object), publisher);
     }
 
-    private sealed record Fixture(Mock<IApplicationDbContext> Context, UpdateSessionTeachingDetailsCommandHandler Handler);
+    private sealed record Fixture(Mock<IApplicationDbContext> Context, UpdateSessionTeachingDetailsCommandHandler Handler, Mock<IAppNotificationPublisher> Publisher);
 }

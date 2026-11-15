@@ -14,6 +14,36 @@ import type {
 } from "@/features/materials/types";
 
 export const materialsApi = {
+  update: async (
+    id: number,
+    input: MaterialUploadInput & {
+      expectedUpdatedAt: string;
+      replaceSource: boolean;
+    },
+  ): Promise<void> => {
+    const form = new FormData();
+    form.append("Title", input.title);
+    form.append("Description", input.description ?? "");
+    form.append("SkillAreaId", String(input.skillAreaId));
+    form.append("Level", input.level);
+    form.append("ExpectedUpdatedAt", input.expectedUpdatedAt);
+    form.append("ReplaceSource", String(input.replaceSource));
+    form.append("FileType", input.fileType);
+    if (input.replaceSource && input.file) form.append("File", input.file);
+    if (input.replaceSource && input.externalUrl)
+      form.append("ExternalUrl", input.externalUrl);
+    await client.put(`/materials/${id}`, form);
+  },
+  archive: async (
+    id: number,
+    archived: boolean,
+    expectedUpdatedAt: string,
+  ): Promise<void> => {
+    await client.patch(`/materials/${id}/archive`, {
+      archived,
+      expectedUpdatedAt,
+    });
+  },
   list: async (
     classId: number,
     params: MaterialListParams = {},

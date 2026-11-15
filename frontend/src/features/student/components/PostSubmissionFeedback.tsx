@@ -12,13 +12,13 @@ import {
   XCircle,
   HelpCircle,
   Sparkles,
-  Loader2,
   BookOpen,
   AlertTriangle,
   Lightbulb,
   Info,
   Lock,
 } from "lucide-react";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 interface PostSubmissionFeedbackProps {
   submissionId: number;
@@ -140,7 +140,7 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
                   </>
                 ) : (
                   <>
-                    <Loader2 size={13} className="animate-spin text-blue-600 shrink-0" />
+                    <DolphinSpinner size={13} className="text-blue-600 shrink-0" />
                     <span>AI analyzing Essay questions...</span>
                   </>
                 )}

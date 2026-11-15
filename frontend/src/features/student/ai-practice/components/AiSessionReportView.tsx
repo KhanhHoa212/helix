@@ -11,13 +11,14 @@ import { Button } from "@/components/ui";
 import { cn } from "@/shared/utils/cn";
 import { getScenarioPersona, type ScenarioPersona } from "../data/scenarios";
 import { formatMistakeTag } from "../utils/formatMistake";
+import { WORD_STYLE, colourLine, isWeak } from "../utils/wordColour";
+import { WordDetail } from "./ColouredWords";
 import type {
   AiConversationTurn,
   AiObjective,
   AiPracticeSession,
   AiScenarioPreset,
   AiSessionSummary,
-  AiWordPronunciation,
   WorkoutMode,
 } from "../types";
 
@@ -406,72 +407,6 @@ export function AiSessionReportBody({
 }
 
 /* --- Conversation, every word coloured by how clearly it was said ---------------------- */
-
-interface LineToken {
-  text: string;
-  word?: AiWordPronunciation;
-  /** Position of the matched word in the turn's scored words (stable key for selection). */
-  index?: number;
-}
-
-/**
- * Lays the scored words (from pronunciation-service) over the transcript text, keeping the
- * punctuation and spacing of the sentence. Words are matched in order, so a repeated word
- * ("the price price") gets its own score each time.
- */
-function colourLine(
-  content: string,
-  words?: AiWordPronunciation[] | null,
-): LineToken[] {
-  const parts = content.split(/([A-Za-z0-9']+)/).filter((part) => part !== "");
-  let cursor = 0;
-  return parts.map((text) => {
-    if (!words?.length || !/^[A-Za-z0-9']+$/.test(text)) return { text };
-    const key = text.toLowerCase();
-    const found = words.findIndex(
-      (w, i) => i >= cursor && w.word.toLowerCase() === key,
-    );
-    if (found < 0) return { text };
-    cursor = found + 1;
-    return { text, word: words[found], index: found };
-  });
-}
-
-const isWeak = (word: AiWordPronunciation) => word.status !== "good";
-
-const WORD_STYLE: Record<"warning" | "bad", string> = {
-  warning: "bg-yellow-100 shadow-[inset_0_-2px_0_#e0a100] hover:bg-yellow-200",
-  bad: "bg-red-100 underline decoration-red-700 decoration-wavy decoration-[1.5px] underline-offset-[5px] hover:bg-red-200",
-};
-
-function WordDetail({
-  word,
-  onSpeak,
-}: {
-  word: AiWordPronunciation;
-  onSpeak: (text: string) => void;
-}) {
-  return (
-    <div
-      role="status"
-      className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-sm"
-    >
-      <span className="font-semibold text-ink">{word.word}</span>
-      {word.targetIpa && (
-        <span className="font-mono text-ink-muted">{word.targetIpa}</span>
-      )}
-      <span className="text-ink-muted">{word.score} / 100</span>
-      <button
-        type="button"
-        onClick={() => onSpeak(word.word)}
-        className="ml-auto inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-brand-200 bg-white px-3.5 text-[13px] font-semibold text-brand-800 transition-colors hover:bg-brand-100"
-      >
-        <Volume2 size={14} aria-hidden />
-        Hear it
-      </button>
-    </div>
-  );
-}
 
 /** The conversation line by line: your words coloured, tap one to hear it; replay your voice. */
 export function ReportTranscript({

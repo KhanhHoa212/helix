@@ -51,6 +51,22 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<bool>("IsExtended")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_extended");
+
+                    b.Property<int>("MaxUserTurns")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("max_user_turns");
+
+                    b.Property<string>("ObjectivesJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("objectives_json");
+
                     b.Property<int?>("OverallScore")
                         .HasColumnType("integer")
                         .HasColumnName("overall_score");

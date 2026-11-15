@@ -16,6 +16,15 @@ public class AiPracticeSession
     public int? OverallScore { get; set; }
     public string? SummaryFeedbackJson { get; set; }
 
+    /// <summary>Mission goals of the call (JSON list of {text, completed, completedAtTurn}); null for free chat.</summary>
+    public string? ObjectivesJson { get; set; }
+
+    /// <summary>Learner turns before the call wraps up. 0 = no limit (sessions created before missions).</summary>
+    public int MaxUserTurns { get; set; }
+
+    /// <summary>The learner chose "Keep talking" once; goals no longer end the call, only the turn limit.</summary>
+    public bool IsExtended { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 

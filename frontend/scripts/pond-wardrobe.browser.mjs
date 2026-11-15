@@ -185,6 +185,36 @@ try {
             );
           }
         }
+        // A legacy response may still expose the former capacity. It must no
+        // longer disable any owned item in the wardrobe.
+        const decor = state.items.filter((i) => i.category === "decor");
+        assert.ok(decor.length > state.decorSlots);
+        for (const item of decor) {
+          const button = wardrobe.locator(`[data-wardrobe-item="${item.key}"]`);
+          const response = page.waitForResponse((r) =>
+            r.url().endsWith("/equip"),
+          );
+          await button.click();
+          await response;
+          await page.waitForFunction(
+            (key) =>
+              document
+                .querySelector(`[data-wardrobe-item="${key}"]`)
+                ?.getAttribute("aria-pressed") === "true",
+            item.key,
+          );
+        }
+        assert.equal(state.dolphin.equipment.decor.length, decor.length);
+        await page.reload();
+        await page
+          .getByRole("tab", { name: labels.tabs.wardrobe, exact: true })
+          .click();
+        assert.equal(
+          await wardrobe
+            .locator('[data-wardrobe-group="decor"] [aria-pressed="true"]')
+            .count(),
+          decor.length,
+        );
       }
       await page.mouse.move(0, 0);
       await wardrobe.screenshot({

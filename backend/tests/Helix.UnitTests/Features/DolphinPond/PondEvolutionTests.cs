@@ -4,6 +4,7 @@ using Helix.Application.Contracts.Services;
 using Helix.Application.Features.DolphinPond;
 using Helix.Application.Features.DolphinPond.Commands.BuyPondItem;
 using Helix.Application.Features.DolphinPond.Commands.FeedDolphin;
+using Helix.Application.Features.DolphinPond.Commands.EquipPondItem;
 using Helix.Application.Features.DolphinPond.Commands.UpgradeDolphin;
 using Helix.Domain.Entities;
 using Helix.UnitTests.TestSupport;
@@ -205,6 +206,40 @@ public class PondEvolutionTests
     {
         var result = await new UpgradeDolphinCommandValidator().ValidateAsync(new UpgradeDolphinCommand(Guid.NewGuid(), level));
         Assert.Equal(valid, result.IsValid);
+    }
+
+    [Fact]
+    public async Task Equip_AllOwnedDecorations_PersistsTogetherAndCanRemoveOne()
+    {
+        var f = new Fixture(0);
+        f.Dolphin.GrowthLevel = 5;
+        var keys = PondCatalog.Items.Where(i => i.Category == PondItemCategory.Decor).Select(i => i.Key).ToArray();
+        f.Inventory.AddRange(keys.Select(key => new DolphinInventoryItem { DolphinId = f.Dolphin.Id, ItemKey = key, Quantity = 1 }));
+        var handler = new EquipPondItemCommandHandler(f.Db.Object, f.User.Object, f.Clock.Object);
+        foreach (var key in keys)
+            await handler.Handle(new("decor", key), default);
+
+        Assert.Equal(keys, PondCatalog.ParseDecor(f.Dolphin.DecorLayout));
+        Assert.True(f.Dolphin.DecorLayout.Length <= 600);
+        var state = await handler.Handle(new("decor", "kelp"), default);
+        Assert.Equal(keys.Where(key => key != "kelp"), state.Dolphin!.Equipment.Decor);
+        await handler.Handle(new("decor", "kelp"), default);
+        Assert.Equal(keys.Length, PondCatalog.ParseDecor(f.Dolphin.DecorLayout).Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData("seagrass", false, "POND_ITEM_NOT_OWNED")]
+    [InlineData("castle", true, "POND_ITEM_LOCKED")]
+    public async Task Equip_InvalidDecoration_RejectsWithoutChangingExistingLayout(string key, bool owned, string code)
+    {
+        var f = new Fixture(0);
+        f.Dolphin.DecorLayout = "kelp";
+        if (owned) f.Inventory.Add(new() { DolphinId = f.Dolphin.Id, ItemKey = key, Quantity = 1 });
+        var handler = new EquipPondItemCommandHandler(f.Db.Object, f.User.Object, f.Clock.Object);
+        var error = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(new("decor", key), default));
+        Assert.Equal(code, error.Code);
+        Assert.Equal("kelp", f.Dolphin.DecorLayout);
+        f.Db.Verify(db => db.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     private sealed class Fixture

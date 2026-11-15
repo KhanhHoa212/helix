@@ -102,4 +102,15 @@ public class HopeSchoolQuerySqlTranslationTests
         Assert.NotNull(sql);
         Assert.Contains("SELECT", sql);
     }
+
+    [Fact]
+    public void FilterOptionsQuery_ProductionQueryBuilder_TranslatesToSql_WithoutException()
+    {
+        using var context = CreateDbContext();
+
+        var sql = Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolFilterOptions
+            .GetHopeSchoolFilterOptionsQueryHandler.BuildQuery(context).ToQueryString();
+
+        Assert.Contains("SELECT", sql);
+    }
 }

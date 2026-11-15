@@ -57,6 +57,14 @@ export interface HopeSchoolProgramLookup {
   courses: HopeSchoolProgramLookupCourse[];
 }
 
+/** Student-tracking filter choices: Active and Completed programs (never Draft/Archived). */
+export interface HopeSchoolFilterProgram {
+  id: number;
+  name: string;
+  status: "Active" | "Completed";
+  courses: { id: number; name: string }[];
+}
+
 export interface HopeSchoolStudentsTrackingParams {
   searchTerm?: string;
   placementStatus?: string;

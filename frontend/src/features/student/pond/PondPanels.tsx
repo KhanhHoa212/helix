@@ -383,7 +383,7 @@ export function ShopPanel({
   return (
     <div>
       <div className="mb-3 border-b border-slate-100 pb-2">
-        <PondFeedingGuide species={dolphin.species} dolphin={dolphin} />
+        <PondFeedingGuide dolphin={dolphin} />
       </div>
       {deals.length > 0 && (
         <section className="mb-3 overflow-hidden rounded-xl bg-gradient-to-r from-orange-500 to-amber-400 text-white">
@@ -1322,7 +1322,8 @@ export function EarnPanel({ streak = 0 }: { streak?: number }) {
       coins: t("earn.vocabCoins", { perMinute: 2, perTest: 50 }),
       body: t("earn.vocabBody", {
         perMinute: 2,
-        minutes: 10,
+        minutes: 30,
+        studyMax: 60,
         perCorrect: 3,
         max: 50,
       }),
@@ -1333,7 +1334,10 @@ export function EarnPanel({ streak = 0 }: { streak?: number }) {
   const balance = [
     {
       icon: TrendingDown,
-      body: t("earn.burn", { percent: r.burnPercentPerDay }),
+      body: t("earn.burn", {
+        unfed: r.unfedDayPercent,
+        absent: r.absentDayPercent,
+      }),
     },
     {
       icon: UtensilsCrossed,

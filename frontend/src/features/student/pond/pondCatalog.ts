@@ -20,7 +20,9 @@ export const POND_RULES = {
   practiceCompletion: 50,
   practicePerTurn: 10,
   practiceMinimumTurns: 3,
-  burnPercentPerDay: 3,
+  /** Gentle upkeep: share of gained weight lost on a visit day without a meal / a day away. */
+  unfedDayPercent: 1,
+  absentDayPercent: 2,
   halfEfficiencyGrams: 40_000,
   dealCount: 3,
   dealPercentOff: 30,
@@ -204,12 +206,15 @@ export const foodEfficiencyPercent = (weightGrams: number) =>
       (POND_RULES.halfEfficiencyGrams + weightGrams),
   );
 
-export const dailyBurnGrams = (weightGrams: number) =>
-  Math.round(
-    (Math.max(weightGrams - POND_RULES.startWeightGrams, 0) *
-      POND_RULES.burnPercentPerDay) /
-      100,
-  );
+/** Grams lost by tomorrow if nothing more happens today: none once the dolphin has eaten. */
+export const dailyBurnGrams = (weightGrams: number, fedToday = false) =>
+  fedToday
+    ? 0
+    : Math.round(
+        (Math.max(weightGrams - POND_RULES.startWeightGrams, 0) *
+          POND_RULES.unfedDayPercent) /
+          100,
+      );
 
 export const formatKg = (grams: number) =>
   (grams / 1000).toLocaleString(undefined, {

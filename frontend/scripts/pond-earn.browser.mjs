@@ -110,7 +110,7 @@ for (const width of [1440, 390]) {
         coinBalance: 480,
         rules: {
           studyCoinsPerMinute: 2,
-          maxStudyMinutesPerLessonPerDay: 10,
+          maxStudyMinutesPerLessonPerDay: 30,
           coinsPerCorrect: 3,
           passPercent: 80,
           passBonus: 10,

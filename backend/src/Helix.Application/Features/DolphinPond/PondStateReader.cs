@@ -142,7 +142,7 @@ public static class PondStateReader
         return new DolphinDto(
             d.Id, d.Name, d.Species, weight, PondCatalog.Stage(d), d.CoinBalance,
             d.CoinsEarnedTotal, d.CheckInStreak, d.LastCheckInDate == today, d.CreatedAt, Equipment(d),
-            PondCatalog.IsHungry(d.LastFedOn, today), PondCatalog.DailyBurnGrams(total),
+            PondCatalog.IsHungry(d.LastFedOn, today), PondCatalog.DailyBurnGrams(total, d.LastFedOn == today),
             PondCatalog.FoodEfficiencyPercent(total), PondCatalog.Level(d), 100, d.UpgradeAttempts,
             stored, d.FeedingCycle, d.DietHistory, d.UpdatedAt);
     }

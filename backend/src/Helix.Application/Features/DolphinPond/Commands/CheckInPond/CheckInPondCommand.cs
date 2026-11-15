@@ -27,7 +27,11 @@ public sealed class CheckInPondCommandHandler(IApplicationDbContext context, ICu
         {
             newCoins = await PondLoginRewards.RecordAsync(context, studentId, today, token);
             dolphin = await context.StudentDolphins.FirstOrDefaultAsync(d => d.StudentId == studentId, token);
-            if (dolphin is not null) await PondLoginRewards.PayAsync(context, dolphin, added, token);
+            if (dolphin is not null)
+            {
+                PondStateReader.Settle(dolphin, today);
+                await PondLoginRewards.PayAsync(context, dolphin, added, token);
+            }
             await context.SaveChangesAsync(token);
         }, cancellationToken);
         var pending = await context.DolphinLoginDays.AsNoTracking()

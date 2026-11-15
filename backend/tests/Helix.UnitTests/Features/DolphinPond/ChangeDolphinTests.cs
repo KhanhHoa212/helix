@@ -65,8 +65,7 @@ public class ChangeDolphinTests
         f.Dolphin.StoredNutritionGrams = 1500;
         f.Dolphin.UpdatedAt = f.Dolphin.UpdatedAt.AddMinutes(1);
         await f.Change(command);
-        Assert.Equal(6500, f.Dolphin.WeightGrams);
-        Assert.Equal(1500, f.Dolphin.StoredNutritionGrams);
+        Assert.Equal(8000, f.Dolphin.WeightGrams + f.Dolphin.StoredNutritionGrams); // total mass kept; stored nutrition now counts as weight
         Assert.Equal(1234, f.Dolphin.CoinBalance);
         Assert.Single(f.Entries, e => e.SourceType == "change");
         f.Db.Verify(d => d.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);

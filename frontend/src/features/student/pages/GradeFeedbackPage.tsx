@@ -10,12 +10,14 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Button, StatusBadge } from "@/components/ui";
+import { useQuery } from "@tanstack/react-query";
+import { Button, PageHeader, StatusBadge } from "@/components/ui";
 import {
   ErrorState,
   SkeletonState,
 } from "@/components/common/AsyncStates";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
+import { submissionAiFeedbackApi } from "@/features/submissions/api/submissionAiFeedbackApi";
 import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 
 export default function GradeFeedbackPage() {
@@ -36,6 +38,20 @@ export default function GradeFeedbackPage() {
     },
     [assignmentId],
   );
+
+  const aiFeedbackQuery = useQuery({
+    queryKey: ["student-grade-ai-feedback", assignmentId],
+    queryFn: ({ signal }) => {
+      const subId = resource.data?.currentSubmission?.id;
+      if (!subId) throw new Error("No submission");
+      return submissionAiFeedbackApi.getAiFeedback(subId, signal);
+    },
+    enabled: Boolean(
+      resource.data?.hasInteractiveExercise &&
+        resource.data?.currentSubmission?.id,
+    ),
+    retry: false,
+  });
 
   if (resource.loading) return <SkeletonState />;
   if (resource.error)
@@ -99,32 +115,13 @@ export default function GradeFeedbackPage() {
         </Button>
       </div>
 
-      {/* Modern Hero Header */}
-      <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_16px_rgb(6,43,74,0.05)]">
-        {/* Decorative left accent stripe */}
-        <div className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-emerald-500 via-brand-500 to-brand-700 rounded-l-2xl" />
-
-        {/* Subtle radial texture background */}
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgb(236_253_245_/_0.7)_0%,_transparent_65%)] pointer-events-none" />
-
-        <div className="relative flex flex-col gap-4 px-6 py-5 sm:px-7 sm:py-6 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <p className="mb-1 text-[11px] font-semibold uppercase tracking-widest text-emerald-700">
-              STUDENT · EVALUATION · {assignment.className?.toUpperCase()}
-            </p>
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[1.75rem]">
-              {assignment.title}
-            </h1>
-            <p className="mt-1 text-xs sm:text-sm text-slate-600">
-              Skill area: <span className="font-semibold text-slate-800">{assignment.skillAreaName}</span> · Maximum score: {assignment.maxScore} pts
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <StatusBadge status="Returned" />
-          </div>
-        </div>
-      </div>
+      {/* Standardized PageHeader */}
+      <PageHeader
+        eyebrow={`STUDENT · EVALUATION · ${assignment.className?.toUpperCase()}`}
+        title={assignment.title}
+        description={`Skill area: ${assignment.skillAreaName || "General English"} · Maximum score: ${assignment.maxScore} pts`}
+        actions={<StatusBadge status="Returned" />}
+      />
 
       {/* Main Score & Feedback Card */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-start">
@@ -198,6 +195,28 @@ export default function GradeFeedbackPage() {
                   Reason for grade modification: <em>"{grade.changeReason}"</em>
                 </p>
               </div>
+            </div>
+          )}
+
+          {aiFeedbackQuery.data?.overallFeedback && (
+            <div className="rounded-2xl border border-brand-200 bg-brand-50/50 p-5 space-y-2 text-xs text-brand-950 shadow-2xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-brand-900">
+                <div className="flex items-center gap-2">
+                  <Sparkles size={16} className="text-brand-600" />
+                  <span>AI Educational Insights</span>
+                  <span className="text-[10px] font-semibold text-brand-700 bg-brand-100 px-2 py-0.5 rounded-full">
+                    Assistive Summary
+                  </span>
+                </div>
+                {aiFeedbackQuery.data.suggestedScore != null && (
+                  <span className="text-xs font-semibold text-brand-800 bg-white/70 px-2 py-0.5 rounded-md border border-brand-200/60">
+                    AI Suggested: {aiFeedbackQuery.data.suggestedScore} / {assignment.maxScore} pts
+                  </span>
+                )}
+              </div>
+              <p className="leading-relaxed whitespace-pre-wrap">
+                {aiFeedbackQuery.data.overallFeedback}
+              </p>
             </div>
           )}
 

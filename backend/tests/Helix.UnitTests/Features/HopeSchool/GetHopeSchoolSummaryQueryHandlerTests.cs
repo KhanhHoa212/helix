@@ -73,9 +73,11 @@ public class GetHopeSchoolSummaryQueryHandlerTests
 
         var rows = new List<ImportBatchRow>
         {
-            new() { Id = 1, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 101 },
-            new() { Id = 2, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 102 },
-            new() { Id = 3, ImportBatchId = 3, ImportBatch = batch3, CreatedUserId = 103 },
+            new() { Id = 1, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 101, ReviewStatus = ImportRowReviewStatus.Accepted },
+            new() { Id = 2, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 102, ReviewStatus = ImportRowReviewStatus.Accepted },
+            new() { Id = 3, ImportBatchId = 3, ImportBatch = batch3, CreatedUserId = 103, ReviewStatus = ImportRowReviewStatus.Accepted },
+            // Still waiting for the coordinator's review in the pending batch.
+            new() { Id = 4, ImportBatchId = 2, ImportBatch = batch2, CreatedUserId = 104, ReviewStatus = ImportRowReviewStatus.Pending },
         };
         _contextMock.Setup(c => c.ImportBatchRows).Returns(rows.BuildMockDbSet().Object);
 
@@ -103,7 +105,7 @@ public class GetHopeSchoolSummaryQueryHandlerTests
         Assert.NotNull(result);
         Assert.Equal(3, result.TotalStudentsImported); // students from batch1 and the other rep's batch3
         Assert.Equal(2, result.ActiveStudentsCount); // student1 and student3 are Active
-        Assert.Equal(1, result.PendingStudentsCount); // student2 is Pending
+        Assert.Equal(1, result.AwaitingReviewStudentsCount); // row 4 in the pending batch
         Assert.Equal(1, result.AssignedStudentsCount); // student1 is enrolled
         Assert.Equal(2, result.UnassignedStudentsCount); // student2 and student3 are unassigned
         Assert.Equal(3, result.TotalBatchesSubmitted); // batch1, batch2 and batch3
@@ -137,9 +139,9 @@ public class GetHopeSchoolSummaryQueryHandlerTests
 
         var rows = new List<ImportBatchRow>
         {
-            new() { Id = 1, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 101 },
-            new() { Id = 2, ImportBatchId = 2, ImportBatch = batch2, CreatedUserId = 102 },
-            new() { Id = 3, ImportBatchId = 2, ImportBatch = batch2, CreatedUserId = 103 },
+            new() { Id = 1, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 101, ReviewStatus = ImportRowReviewStatus.Accepted },
+            new() { Id = 2, ImportBatchId = 2, ImportBatch = batch2, CreatedUserId = 102, ReviewStatus = ImportRowReviewStatus.Accepted },
+            new() { Id = 3, ImportBatchId = 2, ImportBatch = batch2, CreatedUserId = 103, ReviewStatus = ImportRowReviewStatus.Accepted },
         };
         _contextMock.Setup(c => c.ImportBatchRows).Returns(rows.BuildMockDbSet().Object);
 
@@ -168,7 +170,7 @@ public class GetHopeSchoolSummaryQueryHandlerTests
         Assert.NotNull(result);
         Assert.Equal(3, result.TotalStudentsImported); // all 3 students
         Assert.Equal(2, result.ActiveStudentsCount);
-        Assert.Equal(1, result.PendingStudentsCount);
+        Assert.Equal(0, result.AwaitingReviewStudentsCount);
         Assert.Equal(2, result.AssignedStudentsCount);
         Assert.Equal(1, result.UnassignedStudentsCount);
         Assert.Equal(3, result.TotalBatchesSubmitted);

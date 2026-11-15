@@ -28,6 +28,8 @@ export interface Assignment {
   allowResubmission: boolean;
   maxResubmissionCount: number;
   maxSubmissionFiles: number;
+  showScoreImmediately?: boolean;
+  showFeedbackImmediately?: boolean;
   createdAt: string;
   updatedAt: string;
   sessionId?: number | null;
@@ -36,6 +38,28 @@ export interface Assignment {
   hasInteractiveExercise?: boolean;
   submissionCount?: number;
   pendingGradingCount?: number;
+  scheduledPublishAt?: string | null;
+  scheduleFailure?: string | null;
+}
+
+export interface AssignmentAnalytics {
+  assignmentId: number;
+  participants: number;
+  submitted: number;
+  missing: number;
+  pendingGrading: number;
+  gradedNotReturned: number;
+  returned: number;
+  scored: number;
+  averageScore: number | null;
+  lowestScore: number | null;
+  highestScore: number | null;
+  maxScore: number;
+  distribution: Array<{
+    fromPercent: number;
+    toPercent: number;
+    count: number;
+  }>;
 }
 
 export interface AssignmentSubmission {
@@ -101,4 +125,6 @@ export interface AssignmentInput {
   expectedUpdatedAt?: string;
   sessionId?: number | null;
   clearSession?: boolean;
+  showScoreImmediately?: boolean;
+  showFeedbackImmediately?: boolean;
 }

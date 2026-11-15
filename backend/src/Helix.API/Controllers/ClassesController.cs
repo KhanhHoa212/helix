@@ -11,6 +11,7 @@ using Helix.Application.Features.Classes.DTOs;
 using Helix.Application.Features.Classes.Common;
 using Helix.Application.Features.Classes.Queries.GetAvailableMentors;
 using Helix.Application.Features.Classes.Queries.GetClassDetail;
+using Helix.Application.Features.Classes.Queries.GetClassLookup;
 using Helix.Application.Features.Classes.Queries.GetClasses;
 using Helix.Application.Features.Classes.Queries.GetClassSchedulePreview;
 using Helix.Domain.Enums;
@@ -47,6 +48,15 @@ public class ClassesController : BaseApiController
         var result = await _mediator.Send(query, cancellationToken);
         return Ok(result);
     }
+
+    /// <summary>
+    /// Program → Course → Class options for admin admission flows.
+    /// Only open/upcoming classes are returned, evaluated in Vietnam-local time.
+    /// </summary>
+    [HttpGet("lookup")]
+    [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator}")]
+    public async Task<IActionResult> GetClassLookup(CancellationToken cancellationToken)
+        => Ok(await _mediator.Send(new GetClassLookupQuery(), cancellationToken));
 
     [HttpGet("{id:long}")]
     public async Task<IActionResult> GetClassById(long id, CancellationToken cancellationToken)

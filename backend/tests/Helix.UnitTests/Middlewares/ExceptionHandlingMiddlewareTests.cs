@@ -56,6 +56,18 @@ public class ExceptionHandlingMiddlewareTests
     }
 
     [Fact]
+    public async Task InvokeAsync_WhenInvalidCredentials_ReturnsUnauthorizedWithCode()
+    {
+        var middleware = CreateMiddleware(new UnauthorizedAccessException("Invalid email or password."));
+        var context = CreateContext();
+        await middleware.InvokeAsync(context);
+        using var response = await ReadResponseAsync(context);
+        Assert.Equal(401, context.Response.StatusCode);
+        Assert.Equal("AUTH_INVALID_CREDENTIALS", response.RootElement.GetProperty("code").GetString());
+        Assert.Equal("Invalid email or password.", response.RootElement.GetProperty("message").GetString());
+    }
+
+    [Fact]
     public async Task InvokeAsync_WhenValidationFails_ReturnsFieldCodeAndSafeBoundsWithoutRequestValues()
     {
         var failure = new FluentValidation.Results.ValidationFailure("HopeSchoolLink", "Legacy limit message")

@@ -10,7 +10,6 @@ using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Helix.Application.Features.StudentImports.Commands.ApproveImportBatch;
 
@@ -60,14 +59,27 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
 
         var now = new DateTimeOffset(_clock.UtcNow);
         var users = new List<User>(batch.Rows.Count);
+        var outboxJobs = new List<OutboxEmailJob>(batch.Rows.Count);
         var updatedCount = 0;
+
         foreach (var row in batch.Rows)
         {
             row.PendingEmail = null;
+            if (row.ReviewStatus == ImportRowReviewStatus.Pending)
+            {
+                row.ReviewStatus = ImportRowReviewStatus.Accepted;
+                row.ReviewedById = actor.Id;
+                row.ReviewedAt = now;
+            }
+
             if (existingUserMap.TryGetValue(row.Email, out var existingUser))
             {
                 row.CreatedUser = null;
                 row.CreatedUserId = null;
+                if (row.MatchedUserId == null)
+                {
+                    row.MatchedUserId = existingUser.Id;
+                }
                 if (request.UpdateExistingProfiles && existingUser.Role == UserRole.Student)
                 {
                     if (!string.IsNullOrWhiteSpace(row.FullName)) existingUser.FullName = row.FullName;
@@ -84,23 +96,21 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
                 Role = UserRole.Student, Status = UserStatus.Pending, PasswordHash = null,
                 ActivationToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48))
                     .Replace('+', '-').Replace('/', '_').TrimEnd('='),
-                ActivationTokenExpiresAt = now.AddHours(72)
+                ActivationTokenExpiresAt = now.AddHours(72),
+                CreatedAt = now,
+                UpdatedAt = now
             };
             users.Add(user);
             row.CreatedUser = user;
-        }
 
-        var outboxJobs = new List<OutboxEmailJob>(users.Count);
-        foreach (var user in users)
-        {
-            var (subject, body) = EmailTemplates.AccountActivation(
+            var (userSubject, userBody) = EmailTemplates.AccountActivation(
                 user.FullName, user.Email, _urlService.GetActivationUrl(user.ActivationToken!));
 
             outboxJobs.Add(new OutboxEmailJob
             {
                 ToEmail = user.Email,
-                Subject = subject,
-                Body = body,
+                Subject = userSubject,
+                Body = userBody,
                 Status = OutboxEmailStatus.Pending,
                 CreatedAt = now,
                 UpdatedAt = now
@@ -120,6 +130,9 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
                 if (users.Count > 0)
                 {
                     _context.Users.AddRange(users);
+                }
+                if (outboxJobs.Count > 0)
+                {
                     _context.OutboxEmailJobs.AddRange(outboxJobs);
                 }
                 await _context.SaveChangesAsync(transactionToken);

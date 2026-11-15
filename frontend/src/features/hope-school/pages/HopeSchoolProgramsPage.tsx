@@ -10,7 +10,7 @@ import {
 import { useTranslation } from "@/shared/i18n";
 import { translate as tr } from "@/shared/i18n/config";
 import { formatNumber } from "@/shared/i18n/formatting";
-import { useState, useId } from "react";
+import { useEffect, useState, useId } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -536,6 +536,16 @@ export default function HopeSchoolProgramsPage() {
   const programs = programsData?.items ?? [];
   const totalCount = programsData?.totalCount ?? 0;
   const totalPages = programsData?.totalPages ?? 1;
+  // A copied URL or a shrinking result set can leave the page past the end.
+  const lastPage = programsData ? Math.max(1, programsData.totalPages) : null;
+  useEffect(() => {
+    if (lastPage === null || pageNumber <= lastPage) return;
+    setSearchParams(
+      (current) =>
+        updateHopeFilters(current, { page: String(lastPage) }, false),
+      { replace: true, preventScrollReset: true },
+    );
+  }, [lastPage, pageNumber, setSearchParams]);
 
   return (
     <div className="space-y-6">
@@ -684,9 +694,10 @@ export default function HopeSchoolProgramsPage() {
                 aria-label={tr("hopeRep:filterProgramStatus")}
                 className="h-10 max-w-full appearance-none rounded-xl border border-line bg-slate-50/70 pl-3.5 pr-9 text-xs font-semibold text-ink shadow-2xs transition-all hover:bg-slate-100/70 hover:border-slate-300 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100 cursor-pointer"
               >
-                <option value="All">{tr("hopeRep:activeDraftPrograms")}</option>
-                <option value="Active">{tr("hopeRep:activePrograms")}</option>
-                <option value="Draft">{tr("hopeRep:draftPrograms")}</option>
+                <option value="All">{tr("hopeRep:activePrograms")}</option>
+                <option value="Completed">
+                  {tr("hopeRep:completedPrograms")}
+                </option>
               </select>
               <ChevronDown
                 size={14}

@@ -144,6 +144,8 @@ public class AssignTemplateToSessionCommandHandler : IRequestHandler<AssignTempl
             AllowResubmission = false,
             MaxResubmissionCount = 0,
             MaxSubmissionFiles = 1,
+            ShowScoreImmediately = true,
+            ShowFeedbackImmediately = true,
             CreatedBy = actor.Id,
             CreatedAt = now,
             UpdatedAt = now
@@ -204,6 +206,15 @@ public class AssignTemplateToSessionCommandHandler : IRequestHandler<AssignTempl
                     }
             }
 
+            if (ExerciseAudio.Keys(draftJson).Any())
+            {
+                var audioDraft = await ExerciseAudio.CopyAsync(ExerciseTemplateDraft.Parse(draftJson), _storage, _reconciliation,
+                    copiedLogs, "assignment", cancellationToken);
+                draftJson = ExerciseJson.Write(audioDraft);
+                foreach (var audio in audioDraft.Questions.Where(q => q.Audio is not null).Select(q => q.Audio!).DistinctBy(a => a.StorageKey))
+                    assignment.Attachments.Add(new AssignmentAttachment { FileName = audio.FileName, FileUrl = audio.StorageKey });
+            }
+
             assignment.Exercise = new AssignmentExercise
             {
                 SourceKey = newSourceKey ?? string.Empty,
@@ -224,6 +235,7 @@ public class AssignTemplateToSessionCommandHandler : IRequestHandler<AssignTempl
             }
             catch (DbUpdateException ex) when (cleanIdempotencyKey != null)
             {
+                _context.DiscardTrackedChanges();
                 _logger.LogInformation(ex, "Concurrent duplicate assignment caught by unique constraint for class {ClassId} and key {Key}", request.ClassId, cleanIdempotencyKey);
                 foreach (var logId in copiedLogs)
                 {
@@ -270,6 +282,7 @@ public class AssignTemplateToSessionCommandHandler : IRequestHandler<AssignTempl
         {
             if (!committed)
             {
+                _context.DiscardTrackedChanges();
                 _logger.LogError(ex, "Failed to copy assets when assigning template {TemplateId} to class {ClassId}. Cleaning up uncommitted files.", request.TemplateId, request.ClassId);
                 foreach (var logId in copiedLogs)
                 {

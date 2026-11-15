@@ -1,4 +1,5 @@
 using Helix.Application.Features.Classes.Commands.RebuildSessions;
+using Helix.Application.Features.Classes.Common;
 
 namespace Helix.UnitTests.Features.Classes;
 
@@ -72,6 +73,14 @@ public class RebuildSessionsCommandValidatorTests
         Assert.True(result.IsValid);
     }
 
+    [Fact]
+    public void Validate_WhenSessionPlanVersionIsMissing_IsInvalid()
+    {
+        var result = _validator.Validate(CreateCommand() with { ExpectedSessionsVersion = null });
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, error => error.PropertyName == "ExpectedSessionsVersion");
+    }
+
     private static RebuildSessionsCommand CreateCommand(
         long classId = 1,
         DateTimeOffset? expectedClassUpdatedAt = null,
@@ -80,5 +89,6 @@ public class RebuildSessionsCommandValidatorTests
             classId,
             expectedClassUpdatedAt ?? new DateTimeOffset(2026, 9, 1, 8, 0, 0, TimeSpan.Zero),
             meetingLink,
-            null);
+            null,
+            ClassSessionPlan.SessionsVersion([]));
 }

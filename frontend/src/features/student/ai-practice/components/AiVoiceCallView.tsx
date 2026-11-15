@@ -18,6 +18,7 @@ import type {
   AiConversationTurn,
   AiScenarioPreset,
 } from "../types";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 /** Everything the call screen can be doing, resolved by the workspace. */
 export type CallStatus =
@@ -550,7 +551,7 @@ function EndCard({
             disabled={isExtending}
             className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 disabled:opacity-60"
           >
-            {isExtending && <Loader2 size={14} className="animate-spin" />}
+            {isExtending && <DolphinSpinner size={14} />}
             Keep talking
           </button>
         )}
@@ -724,7 +725,7 @@ function PrimaryButton({
     icon = <Square size={22} className="fill-current" />;
     label = "Send what you said";
   } else if (isBusy) {
-    icon = <Loader2 size={26} className="animate-spin" />;
+    icon = <DolphinSpinner size={26} />;
     label = "Waiting for reply";
   } else {
     label = "Start talking";

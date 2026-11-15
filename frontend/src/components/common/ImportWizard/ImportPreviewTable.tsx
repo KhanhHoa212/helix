@@ -3,10 +3,10 @@ import { useTranslation } from "@/shared/i18n";
 import { translate as tr } from "@/shared/i18n/config";
 import { formatNumber } from "@/shared/i18n/formatting";
 import React, { useState } from "react";
-import { CheckCircle2, XCircle, ArrowLeft, Search } from "lucide-react";
+import { CheckCircle2, XCircle, ArrowLeft, Search, AlertCircle, AlertTriangle, UserCheck, UserPlus } from "lucide-react";
 import Pagination from "@/components/common/Pagination";
-import { Badge, Button, InlineNotice } from "@/components/ui";
-import type { ImportPreviewRowLike, ImportValidationSummary } from "./types";
+import { Badge, Button } from "@/components/ui";
+import type { ImportAccountStatus, ImportPreviewRowLike, ImportValidationSummary } from "./types";
 
 export interface ImportPreviewNotice {
   title: string;
@@ -28,9 +28,34 @@ interface ImportPreviewTableProps {
   errorNotice?: (errorCount: number, validCount: number) => ImportPreviewNotice;
   confirmDisabled?: boolean;
   validRowNote?: string;
+  /** Optional banner rendered above the file summary (e.g. capacity checks). */
+  topNotice?: React.ReactNode;
 }
 
 type FilterTab = "all" | "valid" | "invalid";
+
+/** Student import: tells the representative what submitting this row will do. */
+function AccountStatusNote({ status }: { status: ImportAccountStatus }) {
+  const skipped = status === "AlreadyInClass" || status === "Inactive";
+  const Icon = skipped ? AlertTriangle : status === "Existing" ? UserCheck : UserPlus;
+  const key = (
+    {
+      New: "imports:accountNew",
+      Existing: "imports:accountExisting",
+      AlreadyInClass: "imports:accountAlreadyInClass",
+      Inactive: "imports:accountInactive",
+    } as const
+  )[status];
+  return (
+    <span
+      className={`flex items-center gap-1 text-xs ${
+        skipped ? "font-medium text-amber-700" : status === "Existing" ? "text-brand-700" : "text-emerald-700"
+      }`}
+    >
+      <Icon size={13} className="shrink-0" /> {tr(key)}
+    </span>
+  );
+}
 
 export function ImportPreviewTable({
   fileName,
@@ -45,6 +70,7 @@ export function ImportPreviewTable({
   errorNotice,
   confirmDisabled = false,
   validRowNote = tr("hopeRep:readyCreate"),
+  topNotice,
 }: ImportPreviewTableProps) {
   useTranslation("hopeRep");
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
@@ -97,6 +123,8 @@ export function ImportPreviewTable({
 
   return (
     <div className="space-y-6">
+      {topNotice}
+
       {/* File & Status Summary Card */}
       <div className="rounded-xl border border-line bg-surface p-5 shadow-sm">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -136,21 +164,87 @@ export function ImportPreviewTable({
           </div>
         </div>
 
-        {/* Warning or Success Notice */}
+        {/* Warning, Error or Success Notice */}
         <div className="mt-4">
           {errorRowsCount > 0 && resolvedErrorNotice ? (
-            <InlineNotice tone="warning" title={resolvedErrorNotice.title}>
-              {resolvedErrorNotice.body}
-            </InlineNotice>
+            validRowsCount === 0 ? (
+              <div
+                className="flex flex-col gap-3 rounded-xl border border-rose-200/90 bg-rose-50/80 p-4 text-xs transition-all duration-200 shadow-xs sm:flex-row sm:items-center sm:justify-between"
+                role="alert"
+              >
+                <div className="flex items-center gap-3">
+                  <AlertCircle size={20} className="shrink-0 text-rose-600" aria-hidden="true" />
+                  <div className="space-y-0.5">
+                    <h4 className="text-sm font-bold text-rose-950 leading-snug">
+                      {resolvedErrorNotice.title}
+                    </h4>
+                    <div className="text-rose-800/90 leading-relaxed">
+                      {resolvedErrorNotice.body}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2 sm:self-center">
+                  <button
+                    type="button"
+                    onClick={() => selectTab("invalid")}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-800 shadow-2xs transition-colors hover:bg-rose-100/60"
+                  >
+                    {tr("hopeRep:errorRows", { count: errorRowsCount })}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onBack}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-100/70 px-3 py-1.5 text-xs font-semibold text-rose-900 transition-colors hover:bg-rose-200/80"
+                  >
+                    <ArrowLeft size={13} />
+                    {backLabel ?? tr("hopeRep:anotherFile")}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div
+                className="flex flex-col gap-3 rounded-xl border border-amber-200/90 bg-amber-50/80 p-4 text-xs transition-all duration-200 shadow-xs sm:flex-row sm:items-center sm:justify-between"
+                role="status"
+              >
+                <div className="flex items-center gap-3">
+                  <AlertTriangle size={20} className="shrink-0 text-amber-600" aria-hidden="true" />
+                  <div className="space-y-0.5">
+                    <h4 className="text-sm font-bold text-amber-950 leading-snug">
+                      {resolvedErrorNotice.title}
+                    </h4>
+                    <div className="text-amber-800/90 leading-relaxed">
+                      {resolvedErrorNotice.body}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2 sm:self-center">
+                  <button
+                    type="button"
+                    onClick={() => selectTab("invalid")}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 shadow-2xs transition-colors hover:bg-amber-100/60"
+                  >
+                    {tr("hopeRep:errorRows", { count: errorRowsCount })}
+                  </button>
+                </div>
+              </div>
+            )
           ) : (
-            <InlineNotice
-              tone="success"
-              title={validNotice?.title ?? tr("hopeRep:allValid")}
+            <div
+              className="flex items-center gap-3 rounded-xl border border-emerald-200/90 bg-emerald-50/80 p-4 text-xs transition-all duration-200 shadow-xs"
+              role="status"
             >
-              {validNotice?.body ?? (
-                <>{tr("hopeRep:validRowsReady", { count: validRowsCount })}</>
-              )}
-            </InlineNotice>
+              <CheckCircle2 size={20} className="shrink-0 text-emerald-600" aria-hidden="true" />
+              <div className="space-y-0.5">
+                <h4 className="text-sm font-bold text-emerald-950 leading-snug">
+                  {validNotice?.title ?? tr("hopeRep:allValid")}
+                </h4>
+                <div className="text-emerald-800/90 leading-relaxed">
+                  {validNotice?.body ?? (
+                    <>{tr("hopeRep:validRowsReady", { count: validRowsCount })}</>
+                  )}
+                </div>
+              </div>
+            </div>
           )}
         </div>
       </div>
@@ -166,7 +260,7 @@ export function ImportPreviewTable({
               onClick={() => selectTab("all")}
               className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
                 activeTab === "all"
-                  ? "bg-brand-700 text-white shadow-sm"
+                  ? "bg-brand-600 text-white shadow-sm"
                   : "text-ink-muted hover:text-ink"
               }`}
             >
@@ -210,7 +304,7 @@ export function ImportPreviewTable({
               placeholder={tr("hopeRep:searchPreview")}
               value={searchTerm}
               onChange={(e) => changeSearch(e.target.value)}
-              className="w-full rounded-lg border border-line bg-surface py-1.5 pl-9 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+              className="w-full rounded-lg border border-line bg-surface py-1.5 pl-9 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 transition-colors"
             />
           </div>
         </div>
@@ -276,7 +370,9 @@ export function ImportPreviewTable({
                       )}
                     </td>
                     <td className="px-4 py-3">
-                      {row.isValid ? (
+                      {row.isValid && row.accountStatus ? (
+                        <AccountStatusNote status={row.accountStatus} />
+                      ) : row.isValid ? (
                         <span className="text-emerald-700 text-xs flex items-center gap-1">
                           <CheckCircle2 size={13} /> {validRowNote}
                         </span>

@@ -82,7 +82,10 @@ public class DeploymentConfigurationTests
         using var provider = services.BuildServiceProvider();
         var workers = provider.GetServices<IHostedService>()
             .Where(service => service.GetType().Namespace == typeof(ExerciseImportWorker).Namespace).ToArray();
-        // 5 polling jobs + PronunciationScoringWorker (speaking-turn GOP scoring).
-        Assert.Equal(expected ? 6 : 0, workers.Length);
+        Type[] enabledWorkers = [typeof(ExerciseImportWorker), typeof(ExerciseTemplateImportWorker), typeof(AssignmentFileDeletionWorker),
+            typeof(AttendanceFinalizationWorker), typeof(ScheduledAssignmentWorker), typeof(AttendanceExportWorker), typeof(SubmissionAiFeedbackWorker), typeof(OutboxEmailProcessor),
+            typeof(PronunciationScoringWorker)];
+        var expectedTypes = expected ? enabledWorkers : [];
+        Assert.Equal(expectedTypes.OrderBy(type => type.FullName), workers.Select(worker => worker.GetType()).OrderBy(type => type.FullName));
     }
 }

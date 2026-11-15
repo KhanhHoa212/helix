@@ -6,6 +6,12 @@ export type ImportBatchStatus =
   | "Rejected"
   | "Cancelled";
 
+export type ImportRowReviewStatus =
+  | "Pending"
+  | "Accepted"
+  | "Rejected"
+  | "Skipped";
+
 export interface ImportBatchSummary {
   id: number;
   fileName: string | null;
@@ -13,6 +19,8 @@ export interface ImportBatchSummary {
   totalRecords: number;
   submittedById: number;
   submittedByName: string;
+  classId?: number | null;
+  className?: string | null;
   createdAt: string;
   updatedAt: string;
   reviewedById?: number | null;
@@ -28,9 +36,22 @@ export interface ImportBatchRow {
   email: string;
   phone: string | null;
   createdUserId?: number | null;
+  matchedUserId?: number | null;
+  reviewStatus: ImportRowReviewStatus;
+  reviewedById?: number | null;
+  reviewedByName?: string | null;
+  reviewedAt?: string | null;
+  rejectionReason?: string | null;
+  enrollmentId?: number | null;
+  existingFullName?: string | null;
+  existingPhone?: string | null;
+  hasNameMismatch: boolean;
+  hasPhoneMismatch: boolean;
 }
 
 export interface ImportBatchDetail extends ImportBatchSummary {
+  classCapacity?: number | null;
+  classActiveCount?: number | null;
   rows: ImportBatchRow[];
 }
 
@@ -46,6 +67,7 @@ export interface ImportPreviewRow {
     code?: string | null;
     parameters?: Record<string, unknown> | null;
   }[];
+  accountStatus?: "New" | "Existing" | "AlreadyInClass" | "Inactive" | null;
 }
 
 export interface ImportValidationResult {
@@ -58,12 +80,27 @@ export interface ImportValidationResult {
 export interface SubmitImportBatchInput {
   clientRequestId: string;
   fileName: string;
+  classId?: number | null;
   rows: {
     sourceRowNumber: number;
     fullName: string;
     email: string;
     phone: string | null;
   }[];
+}
+
+export interface ReviewImportBatchRowDecision {
+  rowId: number;
+  accept: boolean;
+  updateName?: boolean;
+  updatePhone?: boolean;
+  rejectionReason?: string | null;
+}
+
+export interface ReviewImportBatchInput {
+  expectedUpdatedAt: string;
+  rowDecisions: ReviewImportBatchRowDecision[];
+  defaultRejectionReason?: string | null;
 }
 
 export interface ImportBatchListParams extends PaginationParams {

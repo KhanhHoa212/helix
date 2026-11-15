@@ -19,12 +19,17 @@ export const importErrorKeys = {
   IMPORT_EMAIL_EXISTS: "imports:validation.IMPORT_EMAIL_EXISTS",
   IMPORT_EMAIL_DUPLICATE: "imports:validation.IMPORT_EMAIL_DUPLICATE",
   IMPORT_EMAIL_PENDING: "imports:validation.IMPORT_EMAIL_PENDING",
+  IMPORT_EMAIL_NOT_STUDENT: "imports:validation.IMPORT_EMAIL_NOT_STUDENT",
   IMPORT_PHONE_LONG: "imports:validation.IMPORT_PHONE_LONG",
   IMPORT_PHONE_FORMAT: "imports:validation.IMPORT_PHONE_FORMAT",
   IMPORT_ROW_NUMBER: "imports:validation.IMPORT_ROW_NUMBER",
   IMPORT_FILENAME_LONG: "imports:validation.IMPORT_FILENAME_LONG",
   IMPORT_REQUEST_ID: "imports:validation.IMPORT_REQUEST_ID",
   IMPORT_CHANGED: "imports:validation.IMPORT_CHANGED",
+  CLASS_CAPACITY_EXCEEDED: "admin:bulkImport.classCapacityExceeded",
+  CLASS_ENDED: "admin:bulkImport.classEnded",
+  CLASS_NOT_OPEN: "admin:bulkImport.classNotOpen",
+  CLASS_NOT_FOUND: "admin:bulkImport.classNotFound",
 } as const;
 export function formatImportIssue(issue: {
   message: string;

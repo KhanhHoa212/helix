@@ -14,5 +14,5 @@ public record StudentPlacementHistoryItem(
     string CefrLevel,
     DateTimeOffset TestedAt);
 
-public record GetStudentPlacementHistoryQuery(long StudentId)
+public record GetStudentPlacementHistoryQuery(long StudentId, long? ProgramId = null)
     : IRequest<IReadOnlyList<StudentPlacementHistoryItem>>;

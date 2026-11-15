@@ -1,0 +1,795 @@
+.pond-breakthrough {
+  --ritual-cyan: #6ee7f0;
+  --ritual-gold: #f5d789;
+  background: #071421;
+  color: #e2e8f0;
+  isolation: isolate;
+}
+.pond-breakthrough-topline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 24px;
+}
+.pond-breakthrough-topline > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pond-breakthrough-topline > div:first-child > strong {
+  font-size: 30px;
+  line-height: 1;
+  font-weight: 800;
+  color: var(--ritual-gold);
+}
+.pond-breakthrough-kicker {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #a5bdcf;
+}
+.pond-breakthrough-ocean {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: clamp(230px, 39vh, 350px);
+  overflow: hidden;
+  background: #092a40;
+  perspective: 800px;
+}
+.pond-breakthrough-scenery {
+  position: absolute;
+  inset: 0;
+  opacity: 0.65;
+  filter: saturate(0.7) brightness(0.65);
+}
+.pond-breakthrough-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    transparent 10%,
+    #061320c9 95%
+  );
+  z-index: 1;
+}
+.pond-breakthrough-shafts {
+  position: absolute;
+  inset: -40%;
+  background: conic-gradient(
+    from 155deg at 50% 0%,
+    transparent 0deg,
+    #a1eaf426 8deg,
+    transparent 14deg,
+    transparent 20deg,
+    #b7ebf21a 24deg,
+    transparent 31deg
+  );
+  transform: rotate(-12deg);
+  opacity: 0.7;
+  z-index: 1;
+}
+.pond-breakthrough-floor {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: 13%;
+  height: 20%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #46d2e829, transparent 65%);
+  transform: rotateX(65deg);
+  z-index: 1;
+}
+.pond-breakthrough-ring {
+  position: absolute;
+  width: 290px;
+  height: 290px;
+  border-radius: 50%;
+  border: 1px solid #8ad9e233;
+  box-shadow: inset 0 0 35px #4adfe40c;
+  z-index: 1;
+  pointer-events: none;
+}
+.pond-breakthrough-ring--outer {
+  width: 350px;
+  height: 350px;
+  border-style: dashed;
+  border-color: #a2e8ef1f;
+}
+.pond-breakthrough-ring--inner:after {
+  content: "";
+  position: absolute;
+  inset: 12px;
+  border: 1px solid #8ad9e21a;
+  border-radius: 50%;
+}
+.pond-breakthrough-fish-wrap {
+  position: relative;
+  width: min(66%, 350px);
+  z-index: 3;
+  margin-top: -20px;
+  pointer-events: none;
+}
+.pond-breakthrough-fish {
+  transform: scale(var(--evolution-scale));
+  transform-origin: 50% 50%;
+  transition:
+    transform 1.8s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 1.2s;
+  filter: drop-shadow(0 12px 10px #020a18b3) drop-shadow(0 0 14px #74e8f126);
+}
+.pond-breakthrough-fish-caption {
+  position: absolute;
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 5;
+  max-width: 85%;
+  text-shadow: 0 2px 8px #021321;
+}
+.pond-breakthrough-fish-caption > span {
+  font-size: 16px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pond-breakthrough-fish-caption > strong {
+  font-size: 22px;
+  font-weight: 800;
+}
+.pond-breakthrough-controls {
+  position: absolute;
+  inset: 12px 12px auto;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  z-index: 7;
+}
+.pond-breakthrough-sound,
+.pond-breakthrough-skip {
+  border: 1px solid #88bfdb44;
+  border-radius: 8px;
+  background: #071421b3;
+  color: #daeaf3;
+  min-height: 32px;
+  font-size: 12px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.pond-breakthrough-sound:hover,
+.pond-breakthrough-skip:hover {
+  background: #17384e;
+}
+.pond-breakthrough-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #8da7ba;
+  font-size: 12px;
+}
+.pond-breakthrough-step i {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid #40586c;
+  font-size: 10px;
+  font-style: normal;
+}
+.pond-breakthrough-step--active {
+  color: #c7f3f6;
+}
+.pond-breakthrough-step--active i {
+  background: #1b5865;
+  border-color: #70cbd5;
+  color: #e7fbfb;
+}
+.pond-breakthrough-timeline {
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+  padding: 14px 16px 0;
+}
+.pond-breakthrough-status {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 112px;
+  padding: 12px 24px;
+  text-align: center;
+}
+.pond-breakthrough-status p {
+  margin-bottom: 0;
+}
+.pond-breakthrough-energy {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  opacity: 0;
+  pointer-events: none;
+}
+.pond-breakthrough-energy i {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 155%;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #bafaff 47%,
+    #e6fdff,
+    transparent
+  );
+  transform: translate(-50%, -50%) rotate(-22deg);
+  box-shadow: 0 0 18px #5bf4ff;
+}
+.pond-breakthrough-energy i:nth-child(2) {
+  transform: translate(-50%, -50%) rotate(40deg);
+}
+.pond-breakthrough-energy i:nth-child(3) {
+  transform: translate(-50%, -50%) rotate(92deg);
+}
+.pond-breakthrough-bubbles {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+.pond-breakthrough-bubbles i {
+  position: absolute;
+  left: var(--bubble-x);
+  bottom: -14px;
+  width: var(--bubble-size);
+  height: var(--bubble-size);
+  border-radius: 50%;
+  border: 1px solid #b4edfa66;
+  opacity: 0.3;
+}
+.pond-breakthrough-beat {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 4;
+  pointer-events: none;
+}
+.pond-breakthrough-beat-ring {
+  position: absolute;
+  width: 180px;
+  height: 180px;
+  border: 2px solid #b8fbff;
+  border-radius: 50%;
+  box-shadow: 0 0 25px #7ce9f344;
+}
+
+.pond-breakthrough-ripples {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  z-index: 4;
+}
+.pond-breakthrough-ripples i {
+  position: absolute;
+  width: 190px;
+  height: 190px;
+  border-radius: 50%;
+  border: 2px solid #f8e8ad;
+  opacity: 0;
+}
+.pond-breakthrough-bloom {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 45%, #fff2c17a, transparent 65%);
+  z-index: 4;
+  opacity: 0;
+  pointer-events: none;
+}
+.pond-breakthrough-hammer {
+  position: absolute;
+  top: 12%;
+  left: 58%;
+  width: 70px;
+  height: 70px;
+  color: #f7dfa1;
+  z-index: 5;
+  transform-origin: 70% 80%;
+  filter: drop-shadow(0 3px 12px #010e1d);
+}
+.pond-breakthrough-sparks {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  z-index: 5;
+}
+.pond-breakthrough-sparks i {
+  position: absolute;
+  width: 4px;
+  height: 9px;
+  background: #f8dd8e;
+  border-radius: 1px;
+  opacity: 0;
+  box-shadow: 0 0 6px #f4cc70;
+}
+[data-breakthrough-phase="charging"] .pond-breakthrough-energy {
+  opacity: 0.2;
+}
+[data-breakthrough-phase="beat1"] .pond-breakthrough-energy {
+  opacity: 0.35;
+}
+[data-breakthrough-phase="beat2"] .pond-breakthrough-energy {
+  opacity: 0.55;
+}
+[data-breakthrough-phase="beat3"] .pond-breakthrough-energy {
+  opacity: 0.8;
+}
+[data-breakthrough-phase="impact"] .pond-breakthrough-energy {
+  opacity: 1;
+}
+[data-breakthrough-phase="waiting"] .pond-breakthrough-ring {
+  border-color: #80dfe56b;
+}
+[data-breakthrough-phase="revealing"] .pond-breakthrough-bloom {
+  opacity: 0.8;
+}
+[data-breakthrough-phase="success"] .pond-breakthrough-scenery {
+  filter: saturate(1) brightness(0.9);
+  opacity: 0.85;
+}
+[data-breakthrough-phase="success"] .pond-breakthrough-ring {
+  border-color: #e8d29b66;
+  box-shadow:
+    0 0 45px #e8b55226,
+    inset 0 0 55px #f4d99a12;
+}
+[data-breakthrough-phase="success"] .pond-breakthrough-fish {
+  filter: drop-shadow(0 10px 12px #010d1c) drop-shadow(0 0 20px #f5dfab80);
+}
+[data-breakthrough-phase="failure"] .pond-breakthrough-fish {
+  filter: drop-shadow(0 10px 12px #010d1c) saturate(0.55);
+}
+[data-breakthrough-phase="failure"] .pond-breakthrough-ring {
+  border-color: #9aacc126;
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pond-breakthrough-fish-sway {
+    animation: pond-ritual-drift 4s ease-in-out infinite;
+  }
+  .pond-breakthrough-ring--outer {
+    animation: pond-ritual-orbit 35s linear infinite;
+  }
+  .pond-breakthrough-bubbles i {
+    animation: pond-ritual-bubble 6s linear infinite;
+    animation-delay: var(--bubble-delay);
+  }
+  .pond-breakthrough-beat-ring {
+    animation: pond-ritual-pulse var(--ritual-pulse, 1.1s)
+      cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  }
+  [data-breakthrough-phase="beat1"] .pond-breakthrough-fish,
+  [data-breakthrough-phase="beat2"] .pond-breakthrough-fish,
+  [data-breakthrough-phase="beat3"] .pond-breakthrough-fish {
+    animation: pond-ritual-recoil var(--ritual-pulse, 1.1s) ease-in-out infinite;
+  }
+  [data-breakthrough-phase="charging"] .pond-breakthrough-energy {
+    animation: pond-ritual-gather 1.8s ease-out both;
+  }
+  [data-breakthrough-phase="impact"] .pond-breakthrough-hammer {
+    animation: pond-ritual-strike 0.5s cubic-bezier(0.3, 0.1, 0.7, 1) both;
+  }
+  [data-breakthrough-phase="impact"] .pond-breakthrough-fish-wrap {
+    animation: pond-ritual-impact 0.5s ease-out both;
+  }
+  [data-breakthrough-phase="success"] .pond-breakthrough-ripples i {
+    animation: pond-ritual-ripple 1.6s ease-out both;
+  }
+  [data-breakthrough-phase="success"]
+    .pond-breakthrough-ripples
+    i:nth-child(2) {
+    animation-delay: 0.22s;
+  }
+  [data-breakthrough-phase="success"] .pond-breakthrough-sparks i {
+    animation: pond-ritual-spark 1.8s ease-out both;
+    animation-delay: var(--spark-delay);
+  }
+  [data-breakthrough-phase="success"] .pond-breakthrough-bloom {
+    animation: pond-ritual-bloom 1.6s ease-out both;
+  }
+  [data-breakthrough-phase="failure"] .pond-breakthrough-energy {
+    animation: pond-ritual-fizzle 0.6s ease-out both;
+  }
+}
+@keyframes pond-ritual-drift {
+  0%,
+  100% {
+    transform: translateY(4px) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-8px) rotate(1deg);
+  }
+}
+@keyframes pond-ritual-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes pond-ritual-bubble {
+  to {
+    transform: translateY(-370px) translateX(16px);
+    opacity: 0;
+  }
+}
+@keyframes pond-ritual-pulse {
+  from {
+    transform: scale(0.5);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+@keyframes pond-ritual-recoil {
+  0% {
+    transform: scale(0.98);
+    filter: drop-shadow(0 0 26px #9af3ff);
+  }
+  50% {
+    transform: scale(1.035);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes pond-ritual-gather {
+  from {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 0.25;
+  }
+}
+@keyframes pond-ritual-strike {
+  0% {
+    transform: translate(30px, -35px) rotate(-55deg);
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+  75% {
+    transform: translate(-30px, 20px) rotate(35deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-25px, 15px) rotate(20deg);
+    opacity: 0;
+  }
+}
+@keyframes pond-ritual-impact {
+  25% {
+    transform: translateY(5px) rotate(2deg);
+  }
+  60% {
+    transform: translateY(-3px) rotate(-1deg);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+@keyframes pond-ritual-ripple {
+  from {
+    transform: scale(0.8);
+    opacity: 0.8;
+  }
+  to {
+    transform: scale(3);
+    opacity: 0;
+  }
+}
+@keyframes pond-ritual-spark {
+  0% {
+    transform: translate(0, 0) rotate(0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--spark-x), var(--spark-y))
+      rotate(var(--spark-rotation));
+    opacity: 0;
+  }
+}
+@keyframes pond-ritual-bloom {
+  0% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes pond-ritual-fizzle {
+  from {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+@media (max-width: 540px) {
+  .pond-breakthrough-topline {
+    padding: 12px 16px;
+  }
+  .pond-breakthrough-kicker {
+    font-size: 9px;
+    letter-spacing: 0.08em;
+  }
+  .pond-breakthrough-topline > div:first-child {
+    gap: 8px;
+  }
+  .pond-breakthrough-topline > div:first-child > strong {
+    font-size: 24px;
+  }
+  .pond-breakthrough-topline > div:first-child > span:last-child {
+    display: none;
+  }
+  .pond-breakthrough-timeline {
+    gap: 12px;
+    padding: 12px 10px 0;
+  }
+  .pond-breakthrough-step {
+    font-size: 11px;
+    gap: 4px;
+  }
+  .pond-breakthrough-status {
+    min-height: 148px;
+    padding: 10px 16px;
+  }
+  .pond-breakthrough-ring {
+    width: 220px;
+    height: 220px;
+  }
+  .pond-breakthrough-ring--outer {
+    width: 280px;
+    height: 280px;
+  }
+  .pond-breakthrough-fish-wrap {
+    width: 76%;
+  }
+  .pond-breakthrough-fish-caption {
+    bottom: 18px;
+  }
+  .pond-breakthrough-fish-caption > span {
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pond-breakthrough * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .pond-breakthrough-energy,
+  .pond-breakthrough-bloom,
+  .pond-breakthrough-ripples,
+  .pond-breakthrough-sparks,
+  .pond-breakthrough-hammer {
+    display: none;
+  }
+  .pond-breakthrough-fish {
+    transform: scale(var(--evolution-scale));
+  }
+}
+
+.pond-breakthrough-fireworks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  overflow: hidden;
+}
+.pond-breakthrough-firework {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+}
+.pond-breakthrough-firework i {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--burst-color);
+  box-shadow: 0 0 7px var(--burst-color);
+  opacity: 0;
+}
+[data-breakthrough-phase="failure"] .pond-breakthrough-fish-drift {
+  transform: translateY(12px) rotate(7deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-breakthrough-phase="success"] .pond-breakthrough-fish-wrap {
+    animation: pond-ritual-leap 2.8s cubic-bezier(0.3, 0.1, 0.25, 1) 0.7s both;
+  }
+  [data-breakthrough-phase="success"] .pond-breakthrough-firework i {
+    animation: pond-ritual-firework 2.1s ease-out both;
+    animation-delay: var(--burst-delay);
+  }
+  [data-breakthrough-phase="failure"] .pond-breakthrough-fish-drift {
+    animation: pond-ritual-sad 2.4s ease-in-out both;
+  }
+}
+@keyframes pond-ritual-leap {
+  0% {
+    transform: translateY(0) rotate(0);
+  }
+  24% {
+    transform: translateY(8px) rotate(-5deg);
+  }
+  48% {
+    transform: translateY(-48px) rotate(-14deg);
+  }
+  68% {
+    transform: translateY(-28px) rotate(8deg);
+  }
+  85% {
+    transform: translateY(7px) rotate(3deg);
+  }
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+}
+@keyframes pond-ritual-firework {
+  0% {
+    transform: translate(0, 0) scale(0.3);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  65% {
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate(var(--burst-x), calc(var(--burst-y) + 18px)) scale(0.4);
+    opacity: 0;
+  }
+}
+@keyframes pond-ritual-sad {
+  from {
+    transform: translateY(0) rotate(0);
+  }
+  to {
+    transform: translateY(12px) rotate(7deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pond-breakthrough-fireworks {
+    display: none;
+  }
+}
+
+.pond-breakthrough-step-light {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+[data-breakthrough-phase="beat1"] {
+  --ritual-pulse: 1.1s;
+}
+[data-breakthrough-phase="beat2"] {
+  --ritual-pulse: 0.9s;
+}
+[data-breakthrough-phase="beat3"] {
+  --ritual-pulse: 0.65s;
+}
+[data-breakthrough-phase="beat2"] .pond-breakthrough-ring {
+  border-color: #83eaf180;
+  box-shadow:
+    inset 0 0 35px #4adfe430,
+    0 0 22px #7ce9f32b;
+}
+[data-breakthrough-phase="beat3"] .pond-breakthrough-ring {
+  border-color: #f5d7899c;
+  box-shadow:
+    inset 0 0 45px #f5d78936,
+    0 0 35px #f5d78942;
+}
+[data-breakthrough-phase="beat3"] .pond-breakthrough-energy {
+  filter: drop-shadow(0 0 12px #f5d789);
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-breakthrough-phase="revealing"] .pond-breakthrough-bloom {
+    animation: pond-ritual-suspense 1.3s ease-in-out both;
+  }
+}
+@keyframes pond-ritual-suspense {
+  0% {
+    opacity: 0.65;
+    transform: scale(1.1);
+  }
+  50% {
+    opacity: 0.12;
+    transform: scale(0.3);
+  }
+  100% {
+    opacity: 0.9;
+    transform: scale(1.6);
+  }
+}
+
+.pond-breakthrough-fish {
+  position: relative;
+}
+.pond-breakthrough-before {
+  transition: opacity 1.2s ease-in-out;
+}
+.pond-breakthrough-after {
+  position: absolute;
+  inset: 0;
+  opacity: 1;
+}
+[data-breakthrough-phase="success"] .pond-breakthrough-before,
+[data-breakthrough-phase="failure"] .pond-breakthrough-before {
+  opacity: 0;
+}
+.pond-breakthrough-scenery {
+  transition:
+    opacity 1.2s,
+    filter 1.2s;
+}
+.pond-breakthrough-ring {
+  transition:
+    border-color 0.8s,
+    box-shadow 0.8s;
+}
+.pond-breakthrough-energy {
+  transition: opacity 0.6s;
+}
+.pond-breakthrough-sound {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pond-breakthrough-after {
+    animation: pond-ritual-materialize 1.2s ease-in-out both;
+  }
+  [data-breakthrough-phase="success"] .pond-breakthrough-status,
+  [data-breakthrough-phase="failure"] .pond-breakthrough-status {
+    animation: pond-ritual-result 0.65s ease-out 0.25s both;
+  }
+}
+@keyframes pond-ritual-materialize {
+  from {
+    opacity: 0;
+    filter: brightness(1.5);
+  }
+  to {
+    opacity: 1;
+    filter: brightness(1);
+  }
+}
+@keyframes pond-ritual-result {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

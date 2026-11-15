@@ -41,7 +41,16 @@ public class RejectImportBatchCommandHandler : IRequestHandler<RejectImportBatch
         batch.ReviewedAt = new DateTimeOffset(_clock.UtcNow);
         batch.RejectionReason = request.RejectionReason.Trim();
         foreach (var row in batch.Rows)
+        {
             row.PendingEmail = null;
+            if (row.ReviewStatus == ImportRowReviewStatus.Pending)
+            {
+                row.ReviewStatus = ImportRowReviewStatus.Rejected;
+                row.RejectionReason = batch.RejectionReason;
+                row.ReviewedById = actor.Id;
+                row.ReviewedAt = batch.ReviewedAt;
+            }
+        }
         _auditScope.Enrich(batch.Id.ToString(), $"Student rows: {batch.TotalRecords}; status: Rejected. Reason: {batch.RejectionReason}");
         try
         {

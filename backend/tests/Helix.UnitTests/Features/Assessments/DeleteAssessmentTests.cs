@@ -55,7 +55,7 @@ public class DeleteAssessmentTests
     {
         const long actorId = 2;
         var actor = new User { Id = actorId, Role = UserRole.Student, Status = UserStatus.Active };
-        var assessment = new Assessment { Id = 1, Title = "Test" };
+        var assessment = new Assessment { Id = 1, Title = "Test", Purpose = AssessmentPurpose.Practice, CreatedBy = 99 };
         var context = new Mock<IApplicationDbContext>();
         context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create(new List<User> { actor }).Object);
         context.SetupGet(c => c.Assessments).Returns(MockDbSetFactory.Create(new List<Assessment> { assessment }).Object);
@@ -77,7 +77,7 @@ public class DeleteAssessmentTests
         const long actorId = 1;
         var actor = new User { Id = actorId, Role = UserRole.Coordinator, Status = UserStatus.Active };
         const long assessmentId = 10;
-        var assessment = new Assessment { Id = assessmentId, Title = "Test to Delete" };
+        var assessment = new Assessment { Id = assessmentId, Title = "Test to Delete", Purpose = AssessmentPurpose.Practice, CreatedBy = actorId };
         var assessments = new List<Assessment> { assessment };
 
         var attempt = new AssessmentAttempt { Id = 100, AssessmentId = assessmentId };

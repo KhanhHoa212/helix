@@ -1,7 +1,8 @@
 export interface HopeSchoolSummary {
   totalStudentsImported: number;
   activeStudentsCount: number;
-  pendingStudentsCount: number;
+  /** Students whose import rows are still waiting for the coordinator's review. */
+  awaitingReviewStudentsCount: number;
   assignedStudentsCount: number;
   unassignedStudentsCount: number;
   totalBatchesSubmitted: number;
@@ -9,6 +10,8 @@ export interface HopeSchoolSummary {
   approvedBatchesCount: number;
   rejectedBatchesCount: number;
   totalClassesCount?: number;
+  /** Included in totalBatchesSubmitted. */
+  cancelledBatchesCount?: number;
 }
 
 export interface HopeSchoolStudentPlacement {
@@ -32,9 +35,20 @@ export interface HopeSchoolStudentTracking {
   placements: HopeSchoolStudentPlacement[];
 }
 
+export interface HopeSchoolProgramLookupClass {
+  id: number;
+  name: string;
+  capacity: number;
+  activeEnrollmentsCount: number;
+  status: "Upcoming" | "InProgress" | "Completed" | "Archived";
+  startDate?: string | null;
+  endDate?: string | null;
+}
+
 export interface HopeSchoolProgramLookupCourse {
   id: number;
   name: string;
+  classes?: HopeSchoolProgramLookupClass[];
 }
 
 export interface HopeSchoolProgramLookup {

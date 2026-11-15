@@ -1,4 +1,5 @@
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Features.AiFeedback;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Domain.Common;
@@ -15,6 +16,24 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         : base(options)
     {
     }
+
+    public void DiscardTrackedChanges() => ChangeTracker.Clear();
+
+    public Task<bool> IsExerciseAssetInUseAsync(string key, CancellationToken cancellationToken = default) =>
+        // Assignment JSON is jsonb, while template JSON is text. Search decoded
+        // JSON values so escaped Vietnamese filenames also retain their files.
+        Database.SqlQuery<bool>($"""
+            SELECT (
+                EXISTS (SELECT 1 FROM assignment_exercises
+                    WHERE source_key = {key}
+                       OR jsonb_path_exists(jsonb_build_array(pages_json, question_images_json, draft_json),
+                           '$.** ? (@ == $asset)', jsonb_build_object('asset', {key})))
+                OR EXISTS (SELECT 1 FROM exercise_templates
+                    WHERE source_key = {key}
+                       OR jsonb_path_exists(jsonb_build_array(pages_json::jsonb, question_images_json::jsonb, draft_json::jsonb),
+                           '$.** ? (@ == $asset)', jsonb_build_object('asset', {key})))
+            ) AS "Value"
+            """).SingleAsync(cancellationToken);
 
     // Module 1: Users & Auth
     public DbSet<User> Users => Set<User>();
@@ -36,6 +55,15 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     // Module 3: Enrollment & Attendance
     public DbSet<Enrollment> Enrollments => Set<Enrollment>();
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
+    public DbSet<AttendanceExport> AttendanceExports => Set<AttendanceExport>();
+    public async Task ExecuteAttendanceExportAsync(long ownerId, Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+        var key = FormattableString.Invariant($"attendance-export:{ownerId}");
+        await Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken);
+        await operation(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
 
     // Module 4: Materials
     public DbSet<SkillArea> SkillAreas => Set<SkillArea>();
@@ -68,14 +96,133 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<SubmissionFile> SubmissionFiles => Set<SubmissionFile>();
     public DbSet<Grade> Grades => Set<Grade>();
     public DbSet<GradeComment> GradeComments => Set<GradeComment>();
+    public DbSet<ExerciseQuestionFeedback> ExerciseQuestionFeedbacks => Set<ExerciseQuestionFeedback>();
+    public DbSet<ExerciseQuestionFeedbackVersion> ExerciseQuestionFeedbackVersions => Set<ExerciseQuestionFeedbackVersion>();
+    public DbSet<SubmissionAiFeedback> SubmissionAiFeedbacks => Set<SubmissionAiFeedback>();
 
     // Module 6: Notifications & Outbox
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<OutboxEmailJob> OutboxEmailJobs => Set<OutboxEmailJob>();
 
+    // Versioned learning delivery; legacy assessment records remain readable.
+    public DbSet<PlacementBlueprintVersion> PlacementBlueprintVersions => Set<PlacementBlueprintVersion>();
+    public DbSet<StudySession> StudySessions => Set<StudySession>();
+    public DbSet<PlacementItemPresentation> PlacementItemPresentations => Set<PlacementItemPresentation>();
+    public DbSet<PlacementResultFeedback> PlacementResultFeedback => Set<PlacementResultFeedback>();
+    public DbSet<DeliveryBlock> DeliveryBlocks => Set<DeliveryBlock>();
+    public DbSet<DeliveryItem> DeliveryItems => Set<DeliveryItem>();
+    public DbSet<DeliveryResponseDraft> DeliveryResponseDrafts => Set<DeliveryResponseDraft>();
+    public DbSet<DeliveryResponse> DeliveryResponses => Set<DeliveryResponse>();
+    public DbSet<ResponseSelectedOption> ResponseSelectedOptions => Set<ResponseSelectedOption>();
+    public DbSet<ResponseEvaluation> ResponseEvaluations => Set<ResponseEvaluation>();
+    public DbSet<ContentAudioAccess> ContentAudioAccesses => Set<ContentAudioAccess>();
+    public DbSet<StudentContentExposure> StudentContentExposures => Set<StudentContentExposure>();
+
+    public DbSet<AssessmentDeliveryConfig> AssessmentDeliveryConfigs => Set<AssessmentDeliveryConfig>();
+    public DbSet<AttemptDeliverySnapshot> AttemptDeliverySnapshots => Set<AttemptDeliverySnapshot>();
+    public DbSet<ResultEstimate> ResultEstimates => Set<ResultEstimate>();
+
+    public DbSet<LearningActivityVersion> LearningActivityVersions => Set<LearningActivityVersion>();
+    public DbSet<LearningActivityStep> LearningActivitySteps => Set<LearningActivityStep>();
+    public DbSet<LearningActivityReviewDecision> LearningActivityReviewDecisions => Set<LearningActivityReviewDecision>();
+    public DbSet<StudentLearningPlan> StudentLearningPlans => Set<StudentLearningPlan>();
+    public DbSet<StudentPlanStep> StudentPlanSteps => Set<StudentPlanStep>();
+
     // Module 7: Audit
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     // Module 7: Assessments (Placement / ClassTest / Practice, 3 logical banks, 1 schema)
+    public DbSet<LearningObjective> LearningObjectives => Set<LearningObjective>();
+    public DbSet<ContentTopic> ContentTopics => Set<ContentTopic>();
+    public DbSet<CatalogBank> CatalogBanks => Set<CatalogBank>();
+    public DbSet<SourceDocumentVersion> SourceDocumentVersions => Set<SourceDocumentVersion>();
+    public DbSet<SourceSegment> SourceSegments => Set<SourceSegment>();
+    public DbSet<ContentStimulus> ContentStimuli => Set<ContentStimulus>();
+    public DbSet<ContentStimulusVersion> ContentStimulusVersions => Set<ContentStimulusVersion>();
+    public DbSet<QuestionFamily> QuestionFamilies => Set<QuestionFamily>();
+    public DbSet<ContentJob> ContentJobs => Set<ContentJob>();
+    public DbSet<ContentQualityCheck> ContentQualityChecks => Set<ContentQualityCheck>();
+    public DbSet<ContentJobSource> ContentJobSources => Set<ContentJobSource>();
+    public DbSet<ContentSourceReference> ContentSourceReferences => Set<ContentSourceReference>();
+
+    public Task<bool> HasPlacementCompletionSchemaAsync(CancellationToken cancellationToken = default) =>
+        Database.SqlQueryRaw<bool>("""
+            SELECT to_regclass('public.placement_item_presentations') IS NOT NULL
+               AND to_regclass('public.placement_result_feedback') IS NOT NULL AS "Value"
+            """).SingleAsync(cancellationToken);
+
+    public Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default) =>
+        Database.SqlQueryRaw<bool>("""
+            SELECT EXISTS (SELECT 1 FROM information_schema.columns
+              WHERE table_schema='public' AND table_name='question_content_versions' AND column_name='deleted_at')
+              AND to_regclass('public.content_quality_checks') IS NOT NULL
+            AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'source_document_versions' AND column_name = 'byte_size')
+            AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'catalog_banks' AND column_name = 'legacy_placement_retired_at')
+            AND to_regclass('public.question_detail_labels') IS NOT NULL AS "Value"
+            """).SingleAsync(cancellationToken);
+
+    public Task ExecuteCatalogAuthoringAsync(Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default) =>
+        ExecuteInTransactionAsync(async token =>
+        {
+            // A shared lock also serializes cross-bank duplicate checks and first initialization.
+            // External AI/storage calls must complete before taking this short database lock.
+            await Database.ExecuteSqlRawAsync(
+                "SELECT pg_advisory_xact_lock(hashtextextended('helix:catalog-authoring', 0))", token);
+            await operation(token);
+        }, cancellationToken);
+
+    public async Task ReloadCatalogSealedContentAsync(long setVersionId, CancellationToken cancellationToken = default)
+    {
+        var set = QuestionSetVersions.Local.Single(x => x.Id == setVersionId);
+        await Entry(set).ReloadAsync(cancellationToken);
+        var questionIds = await QuestionSetItems.AsNoTracking().Where(i => i.SetVersionId == setVersionId)
+            .Select(i => i.QuestionVersionId).ToArrayAsync(cancellationToken);
+        foreach (var version in QuestionContentVersions.Local.Where(q => questionIds.Contains(q.Id)).ToArray())
+            await Entry(version).ReloadAsync(cancellationToken);
+    }
+
+    public async Task ExecuteDolphinPondAsync(long studentId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await ExecuteLockedAsync(async token =>
+            {
+                var key = FormattableString.Invariant($"dolphin-pond:student:{studentId}");
+                await Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key},0))", token);
+                await operation(token);
+            }, cancellationToken);
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: "23505" or "40001" or "40P01" })
+        {
+            throw new ConflictException("The pond changed while saving. Refresh and try again.", "DOLPHIN_POND_CHANGED");
+        }
+    }
+
+    public async Task ExecutePlacementSessionAsync(long studentId,Func<CancellationToken,Task> operation,CancellationToken cancellationToken=default)
+    {
+        try
+        {
+            await ExecuteInTransactionAsync(async token=>
+            {
+                var key=FormattableString.Invariant($"adaptive-placement:student:{studentId}");
+                await Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key},0))",token);
+                await operation(token);
+            },cancellationToken);
+        }
+        catch(DbUpdateException e) when(e.InnerException is PostgresException p &&
+            (p.SqlState is "23505" or "40001" or "40P01" || p.MessageText.StartsWith("DELIVERY_",StringComparison.Ordinal)))
+        {throw new ConflictException("The test or question bank changed. Refresh the current test state and retry.","ADAPTIVE_CONTENT_CHANGED");}
+    }
+    public DbSet<QuestionContentVersion> QuestionContentVersions => Set<QuestionContentVersion>();
+    public DbSet<QuestionDetailLabel> QuestionDetailLabels => Set<QuestionDetailLabel>();
+    public DbSet<QuestionVersionOption> QuestionVersionOptions => Set<QuestionVersionOption>();
+    public DbSet<QuestionObjectiveLink> QuestionObjectiveLinks => Set<QuestionObjectiveLink>();
+    public DbSet<QuestionTopicLink> QuestionTopicLinks => Set<QuestionTopicLink>();
+    public DbSet<QuestionReviewDecision> QuestionReviewDecisions => Set<QuestionReviewDecision>();
+    public DbSet<QuestionSetVersion> QuestionSetVersions => Set<QuestionSetVersion>();
+    public DbSet<QuestionSetItem> QuestionSetItems => Set<QuestionSetItem>();
+    public DbSet<QuestionSetReviewDecision> QuestionSetReviewDecisions => Set<QuestionSetReviewDecision>();
     public DbSet<QuestionBank> QuestionBanks => Set<QuestionBank>();
     public DbSet<Question> Questions => Set<Question>();
     public DbSet<QuestionOption> QuestionOptions => Set<QuestionOption>();
@@ -90,6 +237,15 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<AiPracticeSession> AiPracticeSessions => Set<AiPracticeSession>();
     public DbSet<AiPracticeTurn> AiPracticeTurns => Set<AiPracticeTurn>();
     public DbSet<ShadowingAttempt> ShadowingAttempts => Set<ShadowingAttempt>();
+
+    // Dolphin pond
+    public DbSet<StudentDolphin> StudentDolphins => Set<StudentDolphin>();
+    public DbSet<DolphinLoginDay> DolphinLoginDays => Set<DolphinLoginDay>();
+    public DbSet<VocabStudySession> VocabStudySessions => Set<VocabStudySession>();
+    public DbSet<VocabTestAttempt> VocabTestAttempts => Set<VocabTestAttempt>();
+    public DbSet<VocabWordProgress> VocabWordProgress => Set<VocabWordProgress>();
+    public DbSet<DolphinCoinEntry> DolphinCoinEntries => Set<DolphinCoinEntry>();
+    public DbSet<DolphinInventoryItem> DolphinInventoryItems => Set<DolphinInventoryItem>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -174,6 +330,16 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             await operation(token);
         }, cancellationToken);
 
+    public Task ExecuteScheduledPublicationAsync(long assignmentId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default) => ExecuteAssignmentRevisionAsync(assignmentId, async token =>
+        {
+            // Keep the authorization and cancellation facts stable until publication commits.
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM classes WHERE class_id = (SELECT class_id FROM assignments WHERE assignment_id = {assignmentId}) FOR SHARE", token);
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM users WHERE user_id = (SELECT scheduled_publish_by FROM assignments WHERE assignment_id = {assignmentId}) FOR SHARE", token);
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sessions WHERE session_id = (SELECT session_id FROM assignments WHERE assignment_id = {assignmentId}) FOR SHARE", token);
+            await operation(token);
+        }, cancellationToken);
+
     public Task ExecuteAttendanceAsync(long actorId, long sessionId, long studentId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default) =>
         ExecuteLockedAsync(async token =>
@@ -196,6 +362,27 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM enrollments WHERE class_id IN ({sourceClassId}, {targetClassId}) ORDER BY enrollment_id FOR UPDATE", token);
             await operation(token);
         }, cancellationToken);
+
+    public Task ExecuteAttendanceSheetAsync(long actorId, long sessionId,
+        Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default) =>
+        ExecuteLockedAsync(async token =>
+        {
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM users WHERE user_id = {actorId} FOR SHARE", token);
+            // Serialize whole-sheet edits against row saves, finalization and session changes.
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sessions WHERE session_id = {sessionId} FOR UPDATE", token);
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM enrollments WHERE class_id = (SELECT class_id FROM sessions WHERE session_id = {sessionId}) ORDER BY enrollment_id FOR SHARE", token);
+            await operation(token);
+        }, cancellationToken);
+
+    public Task LockUsersAsync(long[] userIds, CancellationToken cancellationToken = default)
+    {
+        var sortedUserIds = userIds.Distinct().OrderBy(id => id).ToArray();
+        if (sortedUserIds.Length == 0) return Task.CompletedTask;
+
+        return Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM users WHERE user_id = ANY({sortedUserIds}) ORDER BY user_id FOR UPDATE",
+            cancellationToken);
+    }
 
     public Task ExecuteAttendanceFinalizationAsync(long sessionId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default) =>
@@ -299,7 +486,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                 activation_token_expires_at = NULL,
                 updated_at = {timestamp}
             WHERE activation_token = {token}
-              AND status = 'pending'
+              AND (status = 'pending' OR status = 'active')
               AND activation_token_expires_at IS NOT NULL
               AND activation_token_expires_at >= {timestamp}
             """, cancellationToken);
@@ -417,6 +604,103 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             """, cancellationToken);
     }
 
+    public Task<int> HeartbeatSubmissionAiFeedbackClaimAsync(
+        long feedbackId,
+        string claimantId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE submission_ai_feedbacks
+            SET claimed_at = {timestamp}
+            WHERE ai_feedback_id = {feedbackId}
+              AND claimed_by = {claimantId}
+              AND generation_status = 'processing'
+            """, cancellationToken);
+    }
+
+    public Task<int> ReleaseSubmissionAiFeedbackClaimAsync(
+        long feedbackId,
+        string claimantId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE submission_ai_feedbacks
+            SET generation_status = 'pending',
+                attempt_count = GREATEST(attempt_count - 1, 0),
+                claimed_at = NULL,
+                claimed_by = NULL,
+                next_attempt_at = NULL,
+                updated_at = {timestamp}
+            WHERE ai_feedback_id = {feedbackId}
+              AND claimed_by = {claimantId}
+              AND generation_status = 'processing'
+            """, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<long>> ClaimPendingSubmissionAiFeedbacksAsync(
+        string claimantId,
+        int batchSize,
+        TimeSpan lease,
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        var maxAttempts = SubmissionEssayEvaluationPolicy.MaxAttempts;
+
+        await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE submission_ai_feedbacks
+            SET generation_status = CASE
+                    WHEN attempt_count >= {maxAttempts} AND per_question_json IS NOT NULL AND per_question_json <> '[]'::jsonb THEN 'generated'
+                    WHEN attempt_count >= {maxAttempts} THEN 'failed'
+                    ELSE 'pending'
+                END,
+                failure_reason = CASE
+                    WHEN attempt_count >= {maxAttempts} AND per_question_json IS NOT NULL AND per_question_json <> '[]'::jsonb THEN 'Some essay questions could not be evaluated after the maximum number of attempts.'
+                    WHEN attempt_count >= {maxAttempts} THEN 'AI essay evaluation failed after the maximum number of attempts.'
+                    ELSE failure_reason
+                END,
+                generated_at = CASE
+                    WHEN attempt_count >= {maxAttempts} AND per_question_json IS NOT NULL AND per_question_json <> '[]'::jsonb THEN COALESCE(generated_at, {timestamp})
+                    ELSE generated_at
+                END,
+                claimed_at = NULL,
+                claimed_by = NULL
+            WHERE generation_status = 'processing'
+              AND claimed_at < {timestamp} - make_interval(secs => {lease.TotalSeconds})
+            """, cancellationToken);
+
+        await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE submission_ai_feedbacks
+            SET generation_status = 'processing',
+                claimed_at = {timestamp},
+                claimed_by = {claimantId},
+                attempt_count = attempt_count + 1,
+                next_attempt_at = NULL
+            WHERE ai_feedback_id IN (
+                SELECT ai_feedback_id
+                FROM submission_ai_feedbacks
+                WHERE generation_status = 'pending'
+                  AND attempt_count < {maxAttempts}
+                  AND (next_attempt_at IS NULL OR next_attempt_at <= {timestamp})
+                ORDER BY created_at, ai_feedback_id
+                LIMIT {batchSize}
+                FOR UPDATE SKIP LOCKED)
+            """, cancellationToken);
+
+        return await SubmissionAiFeedbacks
+            .Where(f => f.ClaimedBy == claimantId &&
+                        f.ClaimedAt == timestamp &&
+                        f.GenerationStatus == AiFeedbackGenerationStatus.Processing)
+            .OrderBy(f => f.CreatedAt)
+            .ThenBy(f => f.Id)
+            .Select(f => f.SubmissionId)
+            .ToListAsync(cancellationToken);
+    }
+
     // The claim is the UPDATE itself: pushing RetryAt forward by the lease gives every row
     // a visibility timeout, and the read-back matches the exact claimed timestamp so an
     // instance only ever processes rows it just won.
@@ -459,7 +743,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             await transaction.CommitAsync(cancellationToken);
         }
         catch (Exception exception) when (exception.GetBaseException() is PostgresException
-               { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure })
+        { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure })
         {
             throw new ConflictException("The academic data changed concurrently. Refresh and try again.", exception);
         }
@@ -532,6 +816,12 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     private async Task<int> SaveCoreAsync(CancellationToken cancellationToken)
     {
         var now = PersistenceTimestamp.ToDatabasePrecision(DateTimeOffset.UtcNow);
+        foreach (var entry in ChangeTracker.Entries<StudentDolphin>()
+                     .Where(entry => entry.State is EntityState.Added or EntityState.Modified))
+        {
+            entry.Entity.RankScore = Helix.Application.Features.DolphinPond.PondCatalog.RankScore(entry.Entity);
+        }
+
         foreach (var entry in ChangeTracker.Entries<BaseEntity>())
         {
             // Assignment/submission versions are returned by a database trigger.
@@ -624,6 +914,12 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             conflict.ConstraintName is "uq_submission_attempt" or "uq_submission_idempotency" or "uq_grades_one_current")
         {
             throw new ConflictException("A competing submission or grade changed this record. Refresh and try again.", exception);
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } conflict &&
+            conflict.ConstraintName is "uq_exercise_question_feedbacks_assignment_question" or "uq_eqfv_feedback_version")
+        {
+            throw new ConflictException("A feedback record or version changed concurrently. Refresh and try again.", exception);
         }
         catch (DbUpdateException exception) when (
             exception.InnerException is PostgresException

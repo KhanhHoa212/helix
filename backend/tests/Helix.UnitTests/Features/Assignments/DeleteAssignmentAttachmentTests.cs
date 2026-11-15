@@ -5,6 +5,7 @@ using Helix.Application.Features.Assignments.Commands.DeleteAssignmentAttachment
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Helix.UnitTests.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using Moq;
 
 namespace Helix.UnitTests.Features.Assignments;
@@ -12,7 +13,7 @@ namespace Helix.UnitTests.Features.Assignments;
 public class DeleteAssignmentAttachmentTests
 {
     [Fact]
-    public async Task Handle_OwnedDraftAttachment_DeletesStorageAndDatabaseRecord()
+    public async Task Handle_OwnedDraftAttachment_RemovesMetadataAndQueuesStorageCleanupTogether()
     {
         var fixture = CreateFixture(mentorId: 2, AssignmentStatus.Draft);
 
@@ -21,9 +22,10 @@ public class DeleteAssignmentAttachmentTests
             CancellationToken.None);
 
         Assert.Empty(fixture.Attachments);
+        Assert.Equal("assignments/prompt.pdf", Assert.Single(fixture.Cleanup).StorageKey);
         fixture.Storage.Verify(
             service => service.DeleteFileAsync("assignments/prompt.pdf", It.IsAny<CancellationToken>()),
-            Times.Once);
+            Times.Never);
         fixture.Context.Verify(
             context => context.SaveChangesAsync(It.IsAny<CancellationToken>()),
             Times.Once);
@@ -59,19 +61,26 @@ public class DeleteAssignmentAttachmentTests
     }
 
     [Fact]
-    public async Task Handle_StorageFailure_KeepsDatabaseRecord()
+    public async Task Handle_StorageUnavailable_StillQueuesDurableCleanupWithoutDeletingFile()
     {
         var fixture = CreateFixture(mentorId: 2, AssignmentStatus.Draft, storageDeleteResult: false);
 
-        var exception = await Record.ExceptionAsync(() => fixture.Handler.Handle(
+        await fixture.Handler.Handle(
             new DeleteAssignmentAttachmentCommand(10, 7),
-            CancellationToken.None));
+            CancellationToken.None);
 
-        Assert.IsType<ConflictException>(exception);
-        Assert.Single(fixture.Attachments);
-        fixture.Context.Verify(
-            context => context.SaveChangesAsync(It.IsAny<CancellationToken>()),
-            Times.Never);
+        Assert.Empty(fixture.Attachments);
+        Assert.Single(fixture.Cleanup);
+        fixture.Storage.Verify(s => s.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_DatabaseFailure_DoesNotDeleteStorageBeforeCommit()
+    {
+        var fixture = CreateFixture(2, AssignmentStatus.Draft);
+        fixture.Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new DbUpdateException());
+        await Assert.ThrowsAsync<DbUpdateException>(() => fixture.Handler.Handle(new(10, 7), CancellationToken.None));
+        fixture.Storage.Verify(s => s.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     private static Fixture CreateFixture(
@@ -103,10 +112,14 @@ public class DeleteAssignmentAttachmentTests
             .Callback<AssignmentAttachment>(item => attachments.Remove(item));
 
         var context = new Mock<IApplicationDbContext>();
+        var cleanup = new List<AssignmentFileDeletion>();
+        context.SetupGet(c => c.AssignmentFileDeletions).Returns(MockDbSetFactory.Create(cleanup).Object);
         context.SetupGet(item => item.Users)
             .Returns(MockDbSetFactory.Create(new List<User> { actor }).Object);
         context.SetupGet(item => item.AssignmentAttachments).Returns(attachmentSet.Object);
         context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        context.Setup(c => c.ExecuteAssignmentRevisionAsync(It.IsAny<long>(), It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns((long _, Func<CancellationToken, Task> operation, CancellationToken token) => operation(token));
 
         var currentUser = new Mock<ICurrentUserService>();
         currentUser.SetupGet(item => item.IsAuthenticated).Returns(true);
@@ -121,15 +134,16 @@ public class DeleteAssignmentAttachmentTests
             context,
             storage,
             attachments,
+            cleanup,
             new DeleteAssignmentAttachmentCommandHandler(
                 context.Object,
-                currentUser.Object,
-                storage.Object));
+                currentUser.Object));
     }
 
     private sealed record Fixture(
         Mock<IApplicationDbContext> Context,
         Mock<IFileStorageService> Storage,
         IList<AssignmentAttachment> Attachments,
+        IList<AssignmentFileDeletion> Cleanup,
         DeleteAssignmentAttachmentCommandHandler Handler);
 }

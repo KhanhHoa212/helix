@@ -1,8 +1,29 @@
 import client from "@/shared/api/client";
-import type { ApiRequestConfig } from "@/shared/types/api";
+import type { ApiRequestConfig, PagedResponse } from "@/shared/types/api";
 import type { Grade, GradeInput } from "@/features/grades/types";
 
 export const gradesApi = {
+  comments: async (
+    submissionId: number,
+    pageNumber: number,
+    config: ApiRequestConfig = {},
+  ): Promise<PagedResponse<SubmissionComment>> =>
+    (
+      await client.get<PagedResponse<SubmissionComment>>(
+        `/grades/submissions/${submissionId}/comments`,
+        { ...config, params: { pageNumber, pageSize: 10 } },
+      )
+    ).data,
+  postComment: async (
+    submissionId: number,
+    text: string,
+  ): Promise<SubmissionComment> =>
+    (
+      await client.post<SubmissionComment>(
+        `/grades/submissions/${submissionId}/comments`,
+        { text },
+      )
+    ).data,
   history: async (
     submissionId: number,
     config: ApiRequestConfig = {},
@@ -38,3 +59,12 @@ export const gradesApi = {
       )
     ).data,
 };
+
+export interface SubmissionComment {
+  id: number;
+  userId: number;
+  authorName: string;
+  authorRole: "Mentor" | "Student";
+  text: string;
+  createdAt: string;
+}

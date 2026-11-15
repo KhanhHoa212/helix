@@ -14,7 +14,15 @@ public record PlacementOverviewRow(
     decimal? Percent,
     CourseLevel? SuggestedLevel,
     CefrLevel? CefrLevel,
-    DateTimeOffset? TestedAt);
+    DateTimeOffset? TestedAt,
+    string? SkillScores = null,
+    bool HasResult = false,
+    decimal? TotalScore = null,
+    decimal? MaxScore = null,
+    DateTimeOffset? StartedAt = null,
+    bool IsAdaptive = false,
+    string? EstimatedCefr = null,
+    string? EstimationStatus = null);
 
 public enum PlacementProgressStatus
 {
@@ -33,7 +41,9 @@ public record PlacementOverviewSummary(
     int BeginnerCount,
     int ElementaryCount,
     int IntermediateCount,
-    decimal AveragePercent);
+    decimal? AveragePercent,
+    int ResultCount = 0,
+    int AdaptiveResultCount = 0);
 
 public record PlacementOverviewResponse(
     IReadOnlyList<PlacementOverviewRow> Items,
@@ -49,4 +59,5 @@ public record GetPlacementOverviewQuery(
     PlacementProgressStatus? Status = null,
     int PageNumber = 1,
     int PageSize = 20,
-    long? ProgramId = null) : IRequest<PlacementOverviewResponse>;
+    long? ProgramId = null,
+    bool? HasResult = null) : IRequest<PlacementOverviewResponse>;

@@ -108,6 +108,8 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
             throw new ConflictException($"Assignment cannot transition from {assignment.Status} to {request.Status}.");
         }
 
+        if (request.Status == AssignmentStatus.Published && assignment.SessionId.HasValue && await _context.Sessions.AnyAsync(s => s.Id == assignment.SessionId && s.Status == SessionStatus.Cancelled, cancellationToken))
+            throw new ConflictException("Assignments cannot be published in a cancelled session.");
         var now = UtcNow(_clock);
         if (request.Status == AssignmentStatus.Published
             && (string.IsNullOrWhiteSpace(assignment.Title)
@@ -129,11 +131,10 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
                     createdImages.UnionWith(ExerciseJson.Read<Dictionary<string, string>>(exercise.QuestionImagesJson)
                         .Values.Where(key => !previousImages.Contains(key)));
             }
-            var errors = ExerciseRules.PublicationErrors(ExerciseJson.Draft(exercise.DraftJson),
-                ExerciseJson.Pages(exercise.PagesJson).Count, assignment.MaxScore);
-            if (exercise.Status != "approved" || exercise.ApprovedAt is null || errors.Count > 0)
-                throw new ConflictException("Finish importing the exercise and provide valid questions and answers before publishing.");
+
         }
+        if (request.Status == AssignmentStatus.Published) AssignmentPublicationReadiness.Require(assignment, now);
+        AssignmentPublicationReadiness.ClearSchedule(assignment);
         assignment.Status = request.Status;
 
         if (request.Status == AssignmentStatus.Published)

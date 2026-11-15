@@ -1,11 +1,13 @@
 import type { KeyboardEvent } from "react";
 import { useTranslation } from "@/shared/i18n";
 import { formatNumber } from "@/shared/i18n/formatting";
+import { cn } from "@/shared/utils/cn";
 
 export interface StatusFilterItem {
   label: string;
   value: string;
   count?: number;
+  badgeClassName?: string;
 }
 
 interface StatusFilterTabsProps {
@@ -71,11 +73,12 @@ export default function StatusFilterTabs({
             <span>{item.label}</span>
             {typeof item.count === "number" ? (
               <span
-                className={`min-w-6 rounded-full px-1.5 py-0.5 text-[11px] ${
+                className={cn(
+                  "min-w-6 rounded-full px-1.5 py-0.5 text-[11px] font-bold transition-colors",
                   selected
                     ? "bg-brand-100 text-brand-800"
-                    : "bg-surface-muted text-ink-muted"
-                }`}
+                    : item.badgeClassName ?? "bg-surface-muted text-ink-muted",
+                )}
               >
                 {formatNumber(item.count)}
               </span>

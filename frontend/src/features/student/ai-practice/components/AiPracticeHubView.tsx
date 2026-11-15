@@ -14,7 +14,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui";
-import { CEFR_LABEL, type CefrLevel } from "@/features/student/placement/types";
+import {
+  CEFR_LABEL,
+  type CefrLevel,
+} from "@/features/assessments/types/proficiency";
 import { cn } from "@/shared/utils/cn";
 import type {
   PracticeCategory,

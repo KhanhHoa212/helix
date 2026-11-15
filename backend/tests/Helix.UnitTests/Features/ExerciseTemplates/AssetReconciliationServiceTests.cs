@@ -41,6 +41,7 @@ public class AssetReconciliationServiceTests
         var submissionFiles = new List<SubmissionFile>();
 
         var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(c => c.Questions).Returns(MockDbSetFactory.Create(new List<Question>()).Object);
         context.SetupGet(c => c.AssetOperationLogs).Returns(MockDbSetFactory.Create(logs).Object);
         context.SetupGet(c => c.AssignmentExercises).Returns(MockDbSetFactory.Create(exercises).Object);
         context.SetupGet(c => c.ExerciseTemplates).Returns(MockDbSetFactory.Create(templates).Object);
@@ -48,6 +49,7 @@ public class AssetReconciliationServiceTests
         context.SetupGet(c => c.Materials).Returns(MockDbSetFactory.Create(materials).Object);
         context.SetupGet(c => c.SubmissionFiles).Returns(MockDbSetFactory.Create(submissionFiles).Object);
         context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        context.Setup(c => c.IsExerciseAssetInUseAsync(activeKey, It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
         var storage = new Mock<IFileStorageService>();
 
@@ -88,6 +90,7 @@ public class AssetReconciliationServiceTests
         var submissionFiles = new List<SubmissionFile>();
 
         var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(c => c.Questions).Returns(MockDbSetFactory.Create(new List<Question>()).Object);
         context.SetupGet(c => c.AssetOperationLogs).Returns(MockDbSetFactory.Create(logs).Object);
         context.SetupGet(c => c.AssignmentExercises).Returns(MockDbSetFactory.Create(exercises).Object);
         context.SetupGet(c => c.ExerciseTemplates).Returns(MockDbSetFactory.Create(templates).Object);

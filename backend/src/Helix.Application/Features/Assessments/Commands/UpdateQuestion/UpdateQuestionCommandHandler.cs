@@ -45,7 +45,7 @@ public class UpdateQuestionCommandHandler : IRequestHandler<UpdateQuestionComman
 
         if (bank.Type == BankType.Placement)
         {
-            AssessmentAccess.RequireCoordinator(actor);
+            throw AssessmentAccess.LegacyPlacementRetired();
         }
         else if (bank.Type == BankType.Class)
         {

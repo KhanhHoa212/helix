@@ -15,4 +15,6 @@ public record CreateAssignmentCommand(
     bool AllowResubmission,
     short MaxResubmissionCount,
     short MaxSubmissionFiles,
-    long? SessionId = null) : IRequest<AssignmentDto>;
+    long? SessionId = null,
+    bool ShowScoreImmediately = true,
+    bool ShowFeedbackImmediately = true) : IRequest<AssignmentDto>;

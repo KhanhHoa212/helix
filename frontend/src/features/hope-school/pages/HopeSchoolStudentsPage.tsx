@@ -144,6 +144,16 @@ export default function HopeSchoolStudentsPage() {
 
   const totalCount = studentsData?.totalCount ?? 0;
   const totalPages = studentsData?.totalPages ?? 1;
+  // A copied URL or a shrinking result set can leave the page past the end.
+  const lastPage = studentsData ? Math.max(1, studentsData.totalPages) : null;
+  useEffect(() => {
+    if (lastPage === null || pageNumber <= lastPage) return;
+    setSearchParams(
+      (current) =>
+        updateHopeFilters(current, { page: String(lastPage) }, false),
+      { replace: true, preventScrollReset: true },
+    );
+  }, [lastPage, pageNumber, setSearchParams]);
 
   return (
     <div className="space-y-6">

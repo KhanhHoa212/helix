@@ -68,7 +68,7 @@ export function useAiSpeech() {
   const [currentText, setCurrentText] = useState<string | null>(null);
   const [autoSpeechEnabled, setAutoSpeechEnabled] = useState<boolean>(() => {
     if (typeof window === "undefined") return true;
-    const saved = localStorage.getItem(STORAGE_KEY);
+    const saved = sessionStorage.getItem(STORAGE_KEY);
     return saved !== null ? saved === "true" : true;
   });
 
@@ -87,7 +87,7 @@ export function useAiSpeech() {
   const toggleAutoSpeech = useCallback(() => {
     setAutoSpeechEnabled((prev) => {
       const next = !prev;
-      localStorage.setItem(STORAGE_KEY, String(next));
+      sessionStorage.setItem(STORAGE_KEY, String(next));
       return next;
     });
   }, []);

@@ -69,7 +69,7 @@ public class ValidateStudentImportTests
     public async Task Preview_ExistingAccountAndDuplicateWithinWorkbook_ReportsErrorsWithOriginalRowNumbers()
     {
         var fixture = new StudentImportTestFixture();
-        fixture.Users.Add(new User { Id = 90, Email = "registered@example.com", Status = UserStatus.Pending, Role = UserRole.Student });
+        fixture.Users.Add(new User { Id = 90, Email = "registered@example.com", Status = UserStatus.Inactive, Role = UserRole.Student });
         using var workbook = Workbook(
             ("Registered", "registered@example.com", ""),
             ("First", "new@example.com", ""),
@@ -77,14 +77,74 @@ public class ValidateStudentImportTests
 
         var result = await Handler(fixture).Handle(new(workbook), CancellationToken.None);
 
-        Assert.Equal(1, result.ValidCount);
-        Assert.Equal(2, result.ErrorCount);
-        Assert.Equal([2, 4], result.Rows.Where(row => !row.IsValid).Select(row => row.RowNumber));
-        Assert.Contains(result.Rows[0].Errors, error => error.Code == "IMPORT_EMAIL_EXISTS");
+        // Inactive user in row 2 is valid to submit (marked Skipped at submit time);
+        // only duplicate email in row 4 is a validation error.
+        Assert.Equal(2, result.ValidCount);
+        Assert.Equal(1, result.ErrorCount);
+        Assert.True(result.Rows[0].IsValid);
+        Assert.True(result.Rows[1].IsValid);
+        Assert.False(result.Rows[2].IsValid);
+        Assert.Equal([4], result.Rows.Where(row => !row.IsValid).Select(row => row.RowNumber));
         var duplicate = Assert.Single(result.Rows[2].Errors, error => error.Code == "IMPORT_EMAIL_DUPLICATE");
         Assert.Equal(3, duplicate.Parameters!["row"]);
         Assert.Contains("3", duplicate.Message);
-        Assert.All(result.Rows.Where(row => !row.IsValid), row => Assert.Contains(row.Errors, error => error.Field == "email"));
+        Assert.Equal("email", duplicate.Field);
+    }
+
+    [Fact]
+    public async Task Preview_WithClass_ReportsWhatSubmitWillDoForEachAccount()
+    {
+        var fixture = new StudentImportTestFixture();
+        fixture.Users.Add(new User { Id = 90, Email = "inactive@example.com", Status = UserStatus.Inactive, Role = UserRole.Student });
+        fixture.Users.Add(new User { Id = 91, Email = "existing@example.com", Status = UserStatus.Active, Role = UserRole.Student });
+        fixture.Users.Add(new User { Id = 92, Email = "member@example.com", Status = UserStatus.Active, Role = UserRole.Student });
+        fixture.Enrollments.Add(new Enrollment { Id = 1, StudentId = 92, ClassId = 1, Status = EnrollmentStatus.Active });
+        // A dropped enrollment does not count as "already in this class".
+        fixture.Enrollments.Add(new Enrollment { Id = 2, StudentId = 91, ClassId = 1, Status = EnrollmentStatus.Dropped });
+        using var workbook = Workbook(
+            ("New Student", "new@example.com", ""),
+            ("Existing", "existing@example.com", ""),
+            ("Member", "member@example.com", ""),
+            ("Inactive", "inactive@example.com", ""));
+
+        var result = await Handler(fixture).Handle(new(workbook, 1), CancellationToken.None);
+
+        Assert.All(result.Rows, row => Assert.True(row.IsValid));
+        Assert.Equal(
+            [ImportAccountStatus.New, ImportAccountStatus.Existing, ImportAccountStatus.AlreadyInClass, ImportAccountStatus.Inactive],
+            result.Rows.Select(row => row.AccountStatus));
+        fixture.VerifyNoSave();
+    }
+
+    [Fact]
+    public async Task Preview_WithoutClass_DoesNotClaimClassMembership()
+    {
+        var fixture = new StudentImportTestFixture();
+        fixture.Users.Add(new User { Id = 92, Email = "member@example.com", Status = UserStatus.Active, Role = UserRole.Student });
+        fixture.Enrollments.Add(new Enrollment { Id = 1, StudentId = 92, ClassId = 1, Status = EnrollmentStatus.Active });
+        using var workbook = Workbook(("Member", "member@example.com", ""));
+
+        var result = await Handler(fixture).Handle(new(workbook), CancellationToken.None);
+
+        Assert.Equal(ImportAccountStatus.Existing, Assert.Single(result.Rows).AccountStatus);
+    }
+
+    [Theory]
+    [InlineData(UserRole.Mentor)]
+    [InlineData(UserRole.Coordinator)]
+    [InlineData(UserRole.HopeSchoolRepresentative)]
+    public async Task Preview_EmailOfNonStudentAccount_IsInvalid(UserRole role)
+    {
+        var fixture = new StudentImportTestFixture();
+        fixture.Users.Add(new User { Id = 93, Email = "staff@example.com", Status = UserStatus.Active, Role = role });
+        using var workbook = Workbook(("Staff", "staff@example.com", ""));
+
+        var result = await Handler(fixture).Handle(new(workbook, 1), CancellationToken.None);
+
+        var row = Assert.Single(result.Rows);
+        Assert.False(row.IsValid);
+        Assert.Contains(row.Errors, error => error.Code == "IMPORT_EMAIL_NOT_STUDENT");
+        Assert.Null(row.AccountStatus);
     }
 
     [Fact]

@@ -8,15 +8,8 @@ import {
   ShieldCheck,
   UserCheck,
 } from 'lucide-react'
+import { useTranslation } from '@/shared/i18n'
 import { type UserRole } from '../types'
-
-const ROLES: { value: UserRole; label: string; icon: typeof GraduationCap }[] = [
-  { value: 'Student', label: 'Student', icon: GraduationCap },
-  { value: 'Mentor', label: 'Mentor', icon: UserCheck },
-  { value: 'Coordinator', label: 'Coordinator', icon: Layers },
-  { value: 'Admin', label: 'Administrator', icon: ShieldCheck },
-  { value: 'HopeSchoolRepresentative', label: 'Hope School Rep', icon: School },
-]
 
 interface RoleSelectDropdownProps {
   value: UserRole
@@ -31,10 +24,19 @@ export function RoleSelectDropdown({
   disabled = false,
   error,
 }: RoleSelectDropdownProps) {
+  const { t } = useTranslation('admin')
   const [isOpen, setIsOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
 
-  const currentRole = ROLES.find((r) => r.value === value) || ROLES[0]
+  const roles: { value: UserRole; label: string; icon: typeof GraduationCap }[] = [
+    { value: 'Student', label: t('dropdowns.roleLabels.student'), icon: GraduationCap },
+    { value: 'Mentor', label: t('dropdowns.roleLabels.mentor'), icon: UserCheck },
+    { value: 'Coordinator', label: t('dropdowns.roleLabels.coordinator'), icon: Layers },
+    { value: 'Admin', label: t('dropdowns.roleLabels.admin'), icon: ShieldCheck },
+    { value: 'HopeSchoolRepresentative', label: t('dropdowns.roleLabels.hopeRep'), icon: School },
+  ]
+
+  const currentRole = roles.find((r) => r.value === value) || roles[0]
   const CurrentIcon = currentRole.icon
 
   useEffect(() => {
@@ -105,7 +107,7 @@ export function RoleSelectDropdown({
       {/* Clean Single-Line Dropdown Menu */}
       {isOpen && (
         <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-50 rounded-xl border border-slate-200 bg-white shadow-lg p-1 animate-in fade-in zoom-in-95 duration-100">
-          {ROLES.map(({ value: roleKey, label, icon: RoleIcon }) => {
+          {roles.map(({ value: roleKey, label, icon: RoleIcon }) => {
             const isSelected = roleKey === value
 
             return (
@@ -137,3 +139,5 @@ export function RoleSelectDropdown({
     </div>
   )
 }
+
+export default RoleSelectDropdown

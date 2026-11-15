@@ -5,7 +5,8 @@ import { ArrowLeft, Layers, Target } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui";
 import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
-import { placementApi } from "@/features/student/placement/api/placementApi";
+import { LEARNING_GOAL_PRESETS } from "@/features/student/constants";
+import { lookupsApi } from "@/features/lookups/api/lookupsApi";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import { AiPracticeHubView } from "../components/AiPracticeHubView";
 import { AiRoleplayWorkspace } from "../components/AiRoleplayWorkspace";
@@ -81,7 +82,7 @@ export default function AiPracticePage() {
 
   const skillAreasQuery = useQuery({
     queryKey: ["skill-areas"],
-    queryFn: placementApi.getSkillAreas,
+    queryFn: lookupsApi.skillAreas,
     staleTime: 10 * 60 * 1000,
   });
 

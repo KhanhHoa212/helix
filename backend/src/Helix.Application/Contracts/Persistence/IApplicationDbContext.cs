@@ -22,6 +22,8 @@ public interface IApplicationDbContext
     DbSet<SessionMaterial> SessionMaterials { get; }
     DbSet<Enrollment> Enrollments { get; }
     DbSet<AttendanceRecord> AttendanceRecords { get; }
+    DbSet<AttendanceExport> AttendanceExports { get; }
+    Task ExecuteAttendanceExportAsync(long ownerId, Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     DbSet<SkillArea> SkillAreas { get; }
     DbSet<Material> Materials { get; }
     DbSet<MaterialFolder> MaterialFolders { get; }
@@ -39,7 +41,38 @@ public interface IApplicationDbContext
     DbSet<SubmissionFile> SubmissionFiles { get; }
     DbSet<Grade> Grades { get; }
     DbSet<GradeComment> GradeComments { get; }
+    DbSet<ExerciseQuestionFeedback> ExerciseQuestionFeedbacks { get; }
+    DbSet<ExerciseQuestionFeedbackVersion> ExerciseQuestionFeedbackVersions { get; }
+    DbSet<SubmissionAiFeedback> SubmissionAiFeedbacks { get; }
     DbSet<Notification> Notifications { get; }
+    DbSet<LearningObjective> LearningObjectives { get; }
+    DbSet<ContentTopic> ContentTopics { get; }
+    DbSet<CatalogBank> CatalogBanks { get; }
+    DbSet<SourceDocumentVersion> SourceDocumentVersions { get; }
+    DbSet<SourceSegment> SourceSegments { get; }
+    DbSet<ContentStimulus> ContentStimuli { get; }
+    DbSet<ContentStimulusVersion> ContentStimulusVersions { get; }
+    DbSet<QuestionFamily> QuestionFamilies { get; }
+    DbSet<ContentJob> ContentJobs { get; }
+    DbSet<ContentQualityCheck> ContentQualityChecks { get; }
+    DbSet<ContentJobSource> ContentJobSources { get; }
+    DbSet<ContentSourceReference> ContentSourceReferences { get; }
+    Task<bool> HasPlacementCompletionSchemaAsync(CancellationToken cancellationToken = default);
+    Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default);
+    Task ExecuteCatalogAuthoringAsync(Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
+    Task ReloadCatalogSealedContentAsync(long setVersionId, CancellationToken cancellationToken = default);
+    Task ExecutePlacementSessionAsync(long studentId,Func<CancellationToken,Task> operation,
+        CancellationToken cancellationToken=default);
+    DbSet<QuestionContentVersion> QuestionContentVersions { get; }
+    DbSet<QuestionDetailLabel> QuestionDetailLabels { get; }
+    DbSet<QuestionVersionOption> QuestionVersionOptions { get; }
+    DbSet<QuestionObjectiveLink> QuestionObjectiveLinks { get; }
+    DbSet<QuestionTopicLink> QuestionTopicLinks { get; }
+    DbSet<QuestionReviewDecision> QuestionReviewDecisions { get; }
+    DbSet<QuestionSetVersion> QuestionSetVersions { get; }
+    DbSet<QuestionSetItem> QuestionSetItems { get; }
+    DbSet<QuestionSetReviewDecision> QuestionSetReviewDecisions { get; }
     DbSet<QuestionBank> QuestionBanks { get; }
     DbSet<Question> Questions { get; }
     DbSet<QuestionOption> QuestionOptions { get; }
@@ -54,6 +87,41 @@ public interface IApplicationDbContext
     DbSet<AiPracticeTurn> AiPracticeTurns { get; }
     DbSet<ShadowingAttempt> ShadowingAttempts { get; }
 
+    // Dolphin pond: a pet each student raises with coins earned from study.
+    DbSet<StudentDolphin> StudentDolphins { get; }
+    DbSet<DolphinCoinEntry> DolphinCoinEntries { get; }
+    DbSet<DolphinInventoryItem> DolphinInventoryItems { get; }
+    DbSet<DolphinLoginDay> DolphinLoginDays { get; }
+
+    // TOEIC vocabulary game: study time, server-graded tests and word memory.
+    DbSet<VocabStudySession> VocabStudySessions { get; }
+    DbSet<VocabTestAttempt> VocabTestAttempts { get; }
+    DbSet<VocabWordProgress> VocabWordProgress { get; }
+
+    // Versioned learning delivery; legacy assessment records remain readable.
+    DbSet<PlacementBlueprintVersion> PlacementBlueprintVersions { get; }
+    DbSet<StudySession> StudySessions { get; }
+    DbSet<PlacementItemPresentation> PlacementItemPresentations { get; }
+    DbSet<PlacementResultFeedback> PlacementResultFeedback { get; }
+    DbSet<DeliveryBlock> DeliveryBlocks { get; }
+    DbSet<DeliveryItem> DeliveryItems { get; }
+    DbSet<DeliveryResponseDraft> DeliveryResponseDrafts { get; }
+    DbSet<DeliveryResponse> DeliveryResponses { get; }
+    DbSet<ResponseSelectedOption> ResponseSelectedOptions { get; }
+    DbSet<ResponseEvaluation> ResponseEvaluations { get; }
+    DbSet<ContentAudioAccess> ContentAudioAccesses { get; }
+    DbSet<StudentContentExposure> StudentContentExposures { get; }
+
+    DbSet<AssessmentDeliveryConfig> AssessmentDeliveryConfigs { get; }
+    DbSet<AttemptDeliverySnapshot> AttemptDeliverySnapshots { get; }
+    DbSet<ResultEstimate> ResultEstimates { get; }
+
+    DbSet<LearningActivityVersion> LearningActivityVersions { get; }
+    DbSet<LearningActivityStep> LearningActivitySteps { get; }
+    DbSet<LearningActivityReviewDecision> LearningActivityReviewDecisions { get; }
+    DbSet<StudentLearningPlan> StudentLearningPlans { get; }
+    DbSet<StudentPlanStep> StudentPlanSteps { get; }
+
     // Module 7: Audit
     DbSet<AuditLog> AuditLogs { get; }
 
@@ -61,23 +129,39 @@ public interface IApplicationDbContext
         Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Runs a pond change for one student under a lock, so coins are never paid or spent twice.</summary>
+    Task ExecuteDolphinPondAsync(long studentId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+    /// <summary>Detach uncommitted tracked state after a failed transaction, before persisting cleanup metadata.</summary>
+    void DiscardTrackedChanges();
+    /// <summary>Check source, page, image and question references using the database's JSON storage types.</summary>
+    Task<bool> IsExerciseAssetInUseAsync(string key, CancellationToken cancellationToken = default);
     Task ExecuteClassScheduleAsync(long classId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
     Task ExecuteProgramConfigurationAsync(long programId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
     Task ExecuteAttendanceAsync(long actorId, long sessionId, long studentId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
+    Task ExecuteAttendanceSheetAsync(long actorId, long sessionId, Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAttendanceFinalizationAsync(long sessionId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task<int> InsertMissingAttendanceAsync(long sessionId, long[] studentIds, DateTimeOffset recordedAt,
         CancellationToken cancellationToken = default);
     Task ExecuteClassEnrollmentAsync(long actorId, long sourceClassId, long targetClassId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Locks the specified user rows in stable ascending order (FOR UPDATE) within the current transaction
+    /// to serialize concurrent user state transitions (such as Pending -> Active activation across different classes).
+    /// </summary>
+    Task LockUsersAsync(long[] userIds, CancellationToken cancellationToken = default);
     Task ExecuteSubmissionAsync(long assignmentId, long studentId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAssignmentDeletionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAssignmentRevisionAsync(long assignmentId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
+    Task ExecuteScheduledPublicationAsync(long assignmentId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -154,6 +238,32 @@ public interface IApplicationDbContext
     /// failed jobs are untouched.
     /// </summary>
     Task<int> ReleaseOutboxClaimsAsync(string claimantId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Extends the claim timestamp of a submission AI feedback job still held by <paramref name="claimantId"/>.
+    /// Called between essay question evaluations so long essay responses cannot let another instance
+    /// reclaim the job while it is actively being evaluated.
+    /// Returns the number of affected rows (1 if still held, 0 if lost).
+    /// </summary>
+    Task<int> HeartbeatSubmissionAiFeedbackClaimAsync(long feedbackId, string claimantId, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Releases a processing claim only if it is still owned by <paramref name="claimantId"/>.
+    /// Used during graceful shutdown to return the job to pending without overwriting a newer claim.
+    /// The reserved attempt is decremented only when the conditional release succeeds.
+    /// </summary>
+    Task<int> ReleaseSubmissionAiFeedbackClaimAsync(long feedbackId, string claimantId, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atomically claims up to <paramref name="batchSize"/> pending submission AI feedback generation jobs
+    /// for one worker instance. Expired leases are recovered first, then due rows are marked 'processing'
+    /// with FOR UPDATE SKIP LOCKED, so multiple replicas never process the same submission concurrently.
+    /// Returns the SubmissionIds claimed by <paramref name="claimantId"/>.
+    /// </summary>
+    Task<IReadOnlyList<long>> ClaimPendingSubmissionAiFeedbacksAsync(string claimantId, int batchSize,
+        TimeSpan lease, DateTimeOffset now, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Atomically claims up to <paramref name="batchSize"/> due file-deletion rows by pushing

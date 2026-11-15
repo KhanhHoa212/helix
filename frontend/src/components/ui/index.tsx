@@ -23,10 +23,12 @@ import {
   ChevronRight,
   UploadCloud,
   Loader2,
+  LoaderCircle,
 } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
 import AutoGrowTextarea from "@/components/ui/AutoGrowTextarea";
 import { toast as notify } from "@/shared/utils/toast";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 const buttonBaseClasses =
   "inline-flex min-h-11 max-w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-solid border-transparent px-4 py-2 text-center text-sm font-semibold leading-5 no-underline transition-colors duration-150 md:min-h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
@@ -147,10 +149,15 @@ export function Button({
       {...props}
       disabled={isLoading || props.disabled}
     >
-      {isLoading ? (
-        <Loader2 size={17} className="animate-spin" aria-hidden="true" />
+      {isLoading ? <DolphinSpinner size={17} /> : null}
+      {!isLoading && Icon ? (
+        // Callers pass Loader2 as the busy icon; show the mascot instead.
+        Icon === Loader2 || Icon === LoaderCircle ? (
+          <DolphinSpinner size={17} />
+        ) : (
+          <Icon size={17} aria-hidden="true" />
+        )
       ) : null}
-      {!isLoading && Icon ? <Icon size={17} aria-hidden="true" /> : null}
       {!isLoading && leadingIcon ? leadingIcon : null}
       <span className="inline-flex min-w-0 items-center justify-center gap-2 [&>svg]:shrink-0">
         {children}

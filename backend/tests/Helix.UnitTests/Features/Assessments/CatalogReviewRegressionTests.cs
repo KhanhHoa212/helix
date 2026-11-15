@@ -217,6 +217,36 @@ public class CatalogReviewRegressionTests
         reviewer.Verify(x => x.ReviewAsync(It.Is<IReadOnlyList<CatalogReviewQuestion>>(q => q.Count == 2), It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Fact]
+    public async Task CheckCatalogEntry_DoesNotQueryTheRetiredPracticeBank_AndKeepsExactDuplicateBlocking()
+    {
+        var fixture = new Fixture();
+        fixture.ConfigureValidPublishableQuestion(fixture.Question, fixture.Set);
+        // An approved copy in the same bank still blocks: exact-duplicate detection is the fingerprint lookup, not the old Practice scan.
+        var approvedCopy = new QuestionContentVersion { Id = 99, QuestionId = 98, BankId = 4, FamilyId = 97, SkillAreaId = 6,
+            ReviewStatus = "Approved", DuplicateFingerprint = fixture.Question.DuplicateFingerprint };
+        fixture.Db.Setup(x => x.QuestionContentVersions).Returns(new[] { fixture.Question, approvedCopy }.BuildMockDbSet().Object);
+        var checks = new List<ContentQualityCheck>();
+        var checkSet = checks.BuildMockDbSet();
+        checkSet.Setup(x => x.Add(It.IsAny<ContentQualityCheck>())).Callback<ContentQualityCheck>(c =>
+        {
+            c.Id = checks.Count + 1;
+            checks.Add(c);
+        });
+        fixture.Db.Setup(x => x.ContentQualityChecks).Returns(checkSet.Object);
+        var reviewer = new Mock<ICatalogAiReviewer>();
+
+        var result = await new CheckCatalogEntryHandler(fixture.Db.Object, fixture.User.Object, reviewer.Object)
+            .Handle(new(BankType.Placement, "q-11"), default);
+
+        Assert.Contains(result.Findings, f => f.Code == "CATALOG_DUPLICATE_IN_BANK" && f.Severity == "blocker");
+        Assert.DoesNotContain(result.Findings, f => f.Code == "CATALOG_PREVIOUS_PRACTICE_EXPOSURE");
+        // Legacy Practice rows are no longer read, so a review costs no extra round trip for them.
+        fixture.Db.VerifyGet(x => x.Questions, Times.Never);
+        fixture.Db.VerifyGet(x => x.AssessmentQuestions, Times.Never);
+        reviewer.Verify(x => x.ReviewAsync(It.IsAny<IReadOnlyList<CatalogReviewQuestion>>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     private sealed class Fixture
     {
         public Mock<IApplicationDbContext> Db { get; } = new();

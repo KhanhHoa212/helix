@@ -121,10 +121,8 @@ public sealed class SubmitFixItAttemptCommandHandler
         if (isFinal)
         {
             var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
-            if (MistakeMastery.Apply(mistake, passed, now) && !string.IsNullOrWhiteSpace(mistake.GrammarRuleTag))
-            {
-                payload.ActiveWeaknesses.RemoveAll(w => w.Contains(mistake.GrammarRuleTag, StringComparison.OrdinalIgnoreCase));
-            }
+            if (MistakeMastery.Apply(mistake, passed, now))
+                MistakeMastery.ForgetWeaknesses(payload.ActiveWeaknesses, [mistake.GrammarRuleTag]);
 
             memory.LearningMemoryJson = JsonSerializer.Serialize(payload);
             memory.UpdatedAt = now;

@@ -33,6 +33,37 @@ public static class MistakeMastery
         return !wasMastered && mistake.MasteryStatus == "Mastered";
     }
 
+    /// <summary>Most weaknesses kept in memory (and sent to Gemini as "recurring mistakes").</summary>
+    public const int MaxActiveWeaknesses = 12;
+
+    /// <summary>
+    /// The weakness line stored for a mistake: "rule_tag: explanation". Starting with the tag lets
+    /// a mastered mistake remove its own line again (<see cref="ForgetWeaknesses"/>).
+    /// </summary>
+    public static string WeaknessText(AiRecordedMistakeItem mistake) =>
+        string.IsNullOrWhiteSpace(mistake.GrammarRuleTag)
+            ? mistake.Explanation
+            : $"{mistake.GrammarRuleTag}: {mistake.Explanation}";
+
+    /// <summary>Puts the newest weaknesses first, dropping older lines of the same rule.</summary>
+    public static List<string> AddWeaknesses(IEnumerable<string> current, IReadOnlyCollection<AiRecordedMistakeItem> mistakes) =>
+        mistakes.Select(WeaknessText)
+            .Concat(current.Where(w => !mistakes.Any(m => IsLineOf(w, m.GrammarRuleTag))))
+            .Where(w => !string.IsNullOrWhiteSpace(w))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(MaxActiveWeaknesses)
+            .ToList();
+
+    /// <summary>Removes the weakness lines of rules that were just mastered.</summary>
+    public static void ForgetWeaknesses(List<string> weaknesses, IEnumerable<string> masteredTags)
+    {
+        var tags = masteredTags.Where(t => !string.IsNullOrWhiteSpace(t)).ToList();
+        weaknesses.RemoveAll(w => tags.Any(t => w.Contains(t, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private static bool IsLineOf(string weakness, string? tag) =>
+        !string.IsNullOrWhiteSpace(tag) && weakness.StartsWith(tag + ":", StringComparison.OrdinalIgnoreCase);
+
     public static bool IsMastered(AiRecordedMistakeItem mistake) =>
         string.Equals(mistake.MasteryStatus, "Mastered", StringComparison.OrdinalIgnoreCase);
 

@@ -12,7 +12,11 @@ import {
   XCircle,
 } from "lucide-react";
 import { filterControlClassName } from "@/components/ui";
-import { EmptyState, SkeletonState } from "@/components/common/AsyncStates";
+import {
+  EmptyState,
+  ErrorState,
+  SkeletonState,
+} from "@/components/common/AsyncStates";
 import { attendanceApi } from "@/features/attendance/api/attendanceApi";
 import { useAuth } from "@/features/auth/AuthContext";
 import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
@@ -84,19 +88,16 @@ export default function StudentAttendanceReport({
       if (!sortedSessions.length) return new Map<number, Attendance>();
       const entries = await Promise.all(
         sortedSessions.map(async (session) => {
-          try {
-            const paged = await attendanceApi.list(
-              session.id,
-              { pageSize: 100 },
-              { signal },
-            );
-            const list = pageItems<Attendance>(paged);
-            const record =
-              list.find((a) => !user?.id || a.studentId === user.id) || null;
-            return [session.id, record] as const;
-          } catch {
-            return [session.id, null] as const;
-          }
+          const paged = await attendanceApi.list(
+            session.id,
+            { pageSize: 100 },
+            { signal },
+          );
+          const record =
+            pageItems<Attendance>(paged).find(
+              (a) => a.studentId === user?.id && a.isRecorded,
+            ) ?? null;
+          return [session.id, record] as const;
         }),
       );
       const map = new Map<number, Attendance>();
@@ -160,6 +161,16 @@ export default function StudentAttendanceReport({
     );
   }
 
+  if (attendanceMapResource.loading) return <SkeletonState />;
+
+  // An outage is not an unrecorded attendance result. Do not show misleading totals.
+  if (attendanceMapResource.error)
+    return (
+      <ErrorState
+        error={attendanceMapResource.error}
+        onRetry={attendanceMapResource.reload}
+      />
+    );
   return (
     <div className="space-y-4">
       {showClassFilter && (

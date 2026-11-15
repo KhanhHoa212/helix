@@ -73,6 +73,8 @@ public class GetMaterialsQueryHandler : IRequestHandler<GetMaterialsQuery, Paged
                 item.UploadedBy, item.CreatedAt)
             {
                 FolderId = item.FolderId,
+                UpdatedAt = item.UpdatedAt,
+                IsArchived = item.ArchivedAt != null,
                 IsShared = item.LibraryOwnerId == 0,
                 IsAttachedToClass = item.ClassMaterials.Any(link => link.ClassId == request.ClassId)
             })

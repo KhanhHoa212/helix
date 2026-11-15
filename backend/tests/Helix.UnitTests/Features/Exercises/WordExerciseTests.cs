@@ -9,6 +9,31 @@ namespace Helix.UnitTests.Features.Exercises;
 
 public class WordExerciseTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Extract_EmbeddedImage_PreservesPrivateEvidenceAndNeverFetchesExternalImages(bool external)
+    {
+        using var source = Doc("<w:p><w:r><w:t>Question with a picture</w:t><w:drawing xmlns:a='http://schemas.openxmlformats.org/drawingml/2006/main' xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><a:blip r:embed='image1'/></w:drawing></w:r></w:p>", types: Types);
+        using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
+        {
+            using (var writer = new StreamWriter(zip.CreateEntry("word/_rels/document.xml.rels").Open()))
+                writer.Write($"<Relationships xmlns='http://schemas.openxmlformats.org/package/2006/relationships'><Relationship Id='image1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/image' Target='{(external ? "https://external.invalid/picture.png" : "media/picture.png")}' {(external ? "TargetMode='External'" : "")}/></Relationships>");
+            using var image = zip.CreateEntry("word/media/picture.png").Open();
+            image.Write(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP1cAAAAASUVORK5CYII="));
+        }
+        source.Position = 0;
+        var storage = new Mock<Helix.Application.Contracts.Services.IFileStorageService>();
+        storage.Setup(x => x.DownloadFileAsync("source.docx", It.IsAny<CancellationToken>())).ReturnsAsync(source);
+        storage.Setup(x => x.UploadFileAsync(It.IsAny<Stream>(), "picture.png", "image/png", It.IsAny<CancellationToken>())).ReturnsAsync("private/image.png");
+        var pages = await new LocalExerciseWordService(storage.Object).ExtractAsync("source.docx", default);
+        Assert.Equal("docx-manual", pages[0].Method);
+        Assert.Equal(external ? 1 : 2, pages.Count);
+        if (!external) { Assert.Equal("docx-image", pages[1].Method); Assert.Equal("private/image.png", pages[1].ImageKey); }
+        storage.Verify(x => x.UploadFileAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), external ? Times.Never : Times.Once);
+        storage.Verify(x => x.DownloadFileAsync(It.Is<string>(key => key != "source.docx"), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     private const string W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private const string Types = """
         <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>

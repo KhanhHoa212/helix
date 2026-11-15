@@ -16,6 +16,10 @@ export interface ExerciseOption {
   id: string;
   text: string;
 }
+export interface ExerciseAudio {
+  storageKey: string;
+  fileName: string;
+}
 export interface ExerciseQuestion {
   id: string;
   kind: QuestionKind;
@@ -29,6 +33,7 @@ export interface ExerciseQuestion {
   image: SourceRegion | null;
   explanation: string | null;
   sourceAnswerEvidence?: string | null;
+  audio?: ExerciseAudio | null;
 }
 export interface ExerciseDraft {
   questions: ExerciseQuestion[];
@@ -71,6 +76,7 @@ export interface StudentQuestion {
   options: ExerciseOption[];
   points: number;
   hasImage: boolean;
+  hasAudio?: boolean;
   acceptedAnswers?: string[];
   explanation?: string | null;
 }

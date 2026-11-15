@@ -255,6 +255,27 @@ public class WordAnswerDetectionTests
         var q5 = draft.Questions[4];
         Assert.Equal("MultipleChoice", q5.Kind);
         Assert.Equal(["A", "C"], q5.AcceptedAnswers);
+        Assert.Equal("She ____ a student.", draft.Questions[0].Prompt);
+        Assert.DoesNotContain("MẪU ĐỀ", draft.Questions[0].Context);
+        Assert.StartsWith("SECTION 1", draft.Questions[0].Context);
+    }
+
+    [Fact]
+    public void Parse_DocumentHeaderBeforeFirstSection_IsNotShownAsPassage()
+    {
+        var draft = Parse("SỞ GD&ĐT - ĐỀ KIỂM TRA UNIT 1", "Read the following passage", "Passage ONE",
+            "Question 1: Pick", "A. one B. two", "Read the following passage", "Passage TWO", "Question 2: Pick", "A. x B. y");
+        Assert.Equal("Pick", draft.Questions[0].Prompt);
+        Assert.DoesNotContain("ĐỀ KIỂM TRA", draft.Questions[0].Context);
+        Assert.Contains("Passage ONE", draft.Questions[0].Context);
+        Assert.Contains("Passage TWO", draft.Questions[1].Context);
+    }
+
+    [Fact]
+    public void Parse_QuestionWithoutStem_UsesDefaultInstruction()
+    {
+        var question = Assert.Single(Parse("Question 1:", "A. one B. two").Questions);
+        Assert.Equal("Choose the best answer.", question.Prompt);
     }
 
     [Theory]

@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   Filter,
   Flame,
-  Loader2,
   RefreshCw,
   Sparkles,
   Target,
@@ -20,6 +19,7 @@ import type {
   WorkoutMasteryUpdateSummary,
   WorkoutMode,
 } from "../types";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 interface AiSkillWorkoutViewProps {
   context: StudentAiContextSummary | null;
@@ -273,7 +273,7 @@ export function AiSkillWorkoutView({
         {isGenerating && questions.length === 0 && (
           <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-line bg-white p-12 text-center shadow-xs">
             <div className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-900 text-white">
-              <Loader2 size={24} className="animate-spin" />
+              <DolphinSpinner size={24} />
             </div>
             <div className="space-y-1">
               <h4 className="text-sm font-extrabold text-brand-950">

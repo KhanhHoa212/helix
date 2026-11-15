@@ -159,6 +159,8 @@ public static class DependencyInjection
             services.AddHostedService<ExerciseTemplateImportWorker>();
             services.AddHostedService<AssignmentFileDeletionWorker>();
             services.AddHostedService<AttendanceFinalizationWorker>();
+            services.AddHostedService<ScheduledAssignmentWorker>();
+            services.AddHostedService<AttendanceExportWorker>();
             services.AddHostedService<SubmissionAiFeedbackWorker>();
         }
 

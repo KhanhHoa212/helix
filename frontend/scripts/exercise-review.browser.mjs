@@ -1798,10 +1798,27 @@ try {
       buffer: Buffer.alloc(0),
     });
     await page
-      .getByText("Choose a nonempty PDF or Word file, up to 50 MiB.", {
-        exact: true,
-      })
+      .getByText(
+        "Choose a nonempty Word (.docx, .doc) or PDF file up to 50 MB.",
+        {
+          exact: true,
+        },
+      )
       .waitFor();
+    await input.setInputFiles({
+      name: "too-small.docx",
+      mimeType: "application/octet-stream",
+      buffer: Buffer.alloc(4),
+    });
+    await page
+      .getByText(
+        "Choose a nonempty Word (.docx, .doc) or PDF file up to 50 MB.",
+        {
+          exact: true,
+        },
+      )
+      .waitFor();
+    assert.equal(uploads, 0, "Undersized files must not reach the import API");
     await input.setInputFiles({
       name: "source.pdf",
       mimeType: "application/pdf",

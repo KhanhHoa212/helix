@@ -7,9 +7,31 @@ import type {
   AssignmentInput,
   AssignmentListParams,
   AssignmentOptions,
+  AssignmentAnalytics,
 } from "@/features/assignments/types";
 
 export const assignmentsApi = {
+  schedule: async (
+    id: number,
+    publishAt: string | null,
+    expectedUpdatedAt: string,
+  ): Promise<Assignment> =>
+    (
+      await client.put<Assignment>(`/assignments/${id}/schedule`, {
+        publishAt,
+        expectedUpdatedAt,
+      })
+    ).data,
+  analytics: async (
+    id: number,
+    config: ApiRequestConfig = {},
+  ): Promise<AssignmentAnalytics> =>
+    (
+      await client.get<AssignmentAnalytics>(
+        `/assignments/${id}/analytics`,
+        config,
+      )
+    ).data,
   delete: async (id: number, expectedUpdatedAt: string): Promise<void> => {
     await client.delete(`/assignments/${id}`, { data: { expectedUpdatedAt } });
   },

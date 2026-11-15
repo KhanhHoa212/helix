@@ -6,12 +6,12 @@ import { submissionAiFeedbackApi } from "@/features/submissions/api/submissionAi
 import type { EssayQuestionResult, SubmissionAiFeedback } from "@/features/submissions/types";
 import {
   Sparkles,
-  Loader2,
   CheckCircle,
   AlertCircle,
   BookOpen,
   ArrowDownToLine,
 } from "lucide-react";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 interface MentorEssayGradingPanelProps {
   submissionId: number;
@@ -46,7 +46,7 @@ export const MentorEssayGradingPanel: React.FC<MentorEssayGradingPanelProps> = (
   if (isLoading) {
     return (
       <div className="rounded-xl border border-line bg-surface-muted p-3 text-xs text-ink-muted flex items-center gap-2">
-        <Loader2 size={15} className="animate-spin text-brand-600" />
+        <DolphinSpinner size={15} className="text-brand-600" />
         <span>Loading AI essay assessment...</span>
       </div>
     );
@@ -93,7 +93,7 @@ export const MentorEssayGradingPanel: React.FC<MentorEssayGradingPanelProps> = (
         {isTakingLonger ? (
           <AlertCircle size={15} className="text-amber-600 shrink-0" />
         ) : (
-          <Loader2 size={15} className="animate-spin text-blue-600 shrink-0" />
+          <DolphinSpinner size={15} className="text-blue-600 shrink-0" />
         )}
         <span>
           {isTakingLonger

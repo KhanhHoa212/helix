@@ -38,6 +38,28 @@ export interface Assignment {
   hasInteractiveExercise?: boolean;
   submissionCount?: number;
   pendingGradingCount?: number;
+  scheduledPublishAt?: string | null;
+  scheduleFailure?: string | null;
+}
+
+export interface AssignmentAnalytics {
+  assignmentId: number;
+  participants: number;
+  submitted: number;
+  missing: number;
+  pendingGrading: number;
+  gradedNotReturned: number;
+  returned: number;
+  scored: number;
+  averageScore: number | null;
+  lowestScore: number | null;
+  highestScore: number | null;
+  maxScore: number;
+  distribution: Array<{
+    fromPercent: number;
+    toPercent: number;
+    count: number;
+  }>;
 }
 
 export interface AssignmentSubmission {

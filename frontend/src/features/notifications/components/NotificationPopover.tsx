@@ -8,7 +8,6 @@ import {
   BellOff,
   CheckCheck,
   ChevronRight,
-  Loader2,
   RefreshCw,
 } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -23,6 +22,7 @@ import { fromNow, formatDateTime } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
 import { useNotificationActions } from "../hooks/useNotificationActions";
 import { NotificationDetailModal } from "./NotificationDetailModal";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 interface NotificationPopoverProps {
   unreadCount?: number;
@@ -180,7 +180,7 @@ export function NotificationPopover({
                 title={t("notifications:markAll")}
               >
                 {isMarkingAll ? (
-                  <Loader2 size={13} className="animate-spin" />
+                  <DolphinSpinner size={13} />
                 ) : (
                   <CheckCheck size={13} />
                 )}

@@ -255,8 +255,8 @@ export function AiPracticeHubView({
                 />
                 <ActionCard
                   icon={Headphones}
-                  title="Listening Quest"
-                  description="Watch short YouTube clips, then dictate and shadow."
+                  title="Shadowing"
+                  description="Say sentences from real YouTube videos and see which words were not clear."
                   tag="YouTube"
                   onClick={() => onSelectCategory("listening")}
                 />

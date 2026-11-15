@@ -181,6 +181,23 @@ export interface FixItAttemptResult {
   masteryStatus: "New" | "Reviewing" | "Mastered";
 }
 
+export interface ShadowingAttemptResult {
+  targetText: string;
+  attemptNumber: number;
+  passed: boolean;
+  words: AiWordPronunciation[];
+  scores: AiPronunciationScores;
+}
+
+/** Best result so far for one shadowed sentence of a listening lesson. */
+export interface ShadowingProgressItem {
+  lessonId: string;
+  segmentId: string;
+  bestScore: number;
+  passed: boolean;
+  attempts: number;
+}
+
 export interface AiObjective {
   text: string;
   completed: boolean;

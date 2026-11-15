@@ -3,6 +3,8 @@ import type { ApiRequestConfig, PagedResponse } from "@/shared/types/api";
 import type {
   AiCallState,
   FixItAttemptResult,
+  ShadowingAttemptResult,
+  ShadowingProgressItem,
   FixItItem,
   AiConversationTurn,
   AiPracticeSession,
@@ -93,6 +95,30 @@ export const aiPracticeApi = {
     );
     return (await client.post<FixItAttemptResult>("/student/ai-practice/fix-it/attempts", form)).data;
   },
+
+  submitShadowingAttempt: async (input: {
+    targetText: string;
+    lessonId?: string;
+    segmentId?: string;
+    attemptNumber: number;
+    audioBlob: Blob;
+    fileName?: string;
+  }): Promise<ShadowingAttemptResult> => {
+    const form = new FormData();
+    form.append("TargetText", input.targetText);
+    if (input.lessonId) form.append("LessonId", input.lessonId);
+    if (input.segmentId) form.append("SegmentId", input.segmentId);
+    form.append("AttemptNumber", String(input.attemptNumber));
+    form.append(
+      "Audio",
+      input.audioBlob,
+      input.fileName || (input.audioBlob.type.includes("mp4") ? "speech.m4a" : "speech.webm"),
+    );
+    return (await client.post<ShadowingAttemptResult>("/student/ai-practice/shadowing/attempts", form)).data;
+  },
+
+  getShadowingProgress: async (): Promise<ShadowingProgressItem[]> =>
+    (await client.get<ShadowingProgressItem[]>("/student/ai-practice/shadowing/progress")).data,
 
   extendSession: async (sessionId: number): Promise<AiCallState> =>
     (

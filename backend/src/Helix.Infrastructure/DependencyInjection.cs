@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text;
 using Amazon.Runtime;
 using Amazon.S3;
@@ -16,6 +17,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using Npgsql;
 
 namespace Helix.Infrastructure;
 
@@ -27,7 +29,7 @@ public static class DependencyInjection
         IHostEnvironment environment)
     {
         // Database
-        var connectionString = configuration.GetConnectionString("DefaultConnection");
+        var connectionString = ApplyPoolLimits(configuration.GetConnectionString("DefaultConnection"), configuration);
 
         services.AddDbContext<ApplicationDbContext>(options =>
             options.UseNpgsql(connectionString));
@@ -184,4 +186,33 @@ public static class DependencyInjection
     private static bool IsPlaceholderSecret(string secret) =>
         secret.Contains("YourSuperSecretKeyHere", StringComparison.OrdinalIgnoreCase)
         || secret.Contains("YourDevelopmentSecretKeyHere", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Keeps one API host inside a small shared database pooler. The Supabase session pooler allows only 15 clients for
+    /// every developer and worker together, while Npgsql would otherwise open up to 100 per process (EMAXCONNSESSION).
+    /// Applies only the limits configured under <c>Database:</c>, and never overrides a value written in the
+    /// connection string itself, so deployments that set nothing keep their current behaviour.
+    /// </summary>
+    internal static string? ApplyPoolLimits(string? connectionString, IConfiguration configuration)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString)) return connectionString;
+        var maxPoolSize = configuration.GetValue<int?>("Database:MaxPoolSize");
+        var idleLifetime = configuration.GetValue<int?>("Database:ConnectionIdleLifetimeSeconds");
+        if (maxPoolSize is not > 0 && idleLifetime is not > 0) return connectionString;
+        try
+        {
+            var written = new DbConnectionStringBuilder { ConnectionString = connectionString };
+            var builder = new NpgsqlConnectionStringBuilder(connectionString);
+            if (maxPoolSize is > 0 && !written.ContainsKey("Maximum Pool Size") && !written.ContainsKey("MaxPoolSize"))
+                builder.MaxPoolSize = maxPoolSize.Value;
+            if (idleLifetime is > 0 && !written.ContainsKey("Connection Idle Lifetime") && !written.ContainsKey("ConnectionIdleLifetime"))
+                builder.ConnectionIdleLifetime = idleLifetime.Value;
+            return builder.ConnectionString;
+        }
+        catch (ArgumentException)
+        {
+            // Not a key/value connection string; leave it exactly as configured.
+            return connectionString;
+        }
+    }
 }

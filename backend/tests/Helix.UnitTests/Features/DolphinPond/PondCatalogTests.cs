@@ -123,11 +123,31 @@ public class PondCatalogTests
     }
 
     [Fact]
-    public void SettleWeight_BurnsAShareOfGainedWeightEachDay()
+    public void SettleWeight_GentleUpkeep_DependsOnVisitsAndMeals()
     {
-        Assert.Equal(102_000, PondCatalog.SettleWeight(105_000, Today.AddDays(-1), Today));
-        Assert.Equal(105_000, PondCatalog.SettleWeight(105_000, Today, Today));
-        Assert.Equal(PondCatalog.StartWeightGrams, PondCatalog.SettleWeight(5_200, Today.AddDays(-400), Today));
+        var yesterday = Today.AddDays(-1);
+        // Visited and fed yesterday: nothing lost.
+        Assert.Equal(105_000, PondCatalog.SettleWeight(105_000, yesterday, yesterday, Today));
+        // Visited yesterday without a meal: 1% of the 100 kg gained.
+        Assert.Equal(104_000, PondCatalog.SettleWeight(105_000, yesterday, null, Today));
+        // Fed, then away for one more day: 2% of the gain for the away day.
+        Assert.Equal(103_000, PondCatalog.SettleWeight(105_000, Today.AddDays(-2), Today.AddDays(-2), Today));
+        Assert.Equal(105_000, PondCatalog.SettleWeight(105_000, Today, null, Today));
+        Assert.Equal(PondCatalog.StartWeightGrams, PondCatalog.SettleWeight(5_200, Today.AddDays(-400), null, Today));
+    }
+
+    [Fact]
+    public void SettleWeight_AWeekAway_CostsLessThanAQuarterOfTheGain()
+    {
+        var settled = PondCatalog.SettleWeight(105_000, Today.AddDays(-7), Today.AddDays(-7), Today);
+        Assert.InRange(settled, 5_000 + 75_000, 5_000 + 90_000);
+    }
+
+    [Fact]
+    public void DailyBurn_IsZeroOnceFedToday()
+    {
+        Assert.Equal(0, PondCatalog.DailyBurnGrams(105_000, fedToday: true));
+        Assert.Equal(1_000, PondCatalog.DailyBurnGrams(105_000, fedToday: false));
     }
 
     [Fact]
@@ -138,23 +158,27 @@ public class PondCatalogTests
         Assert.Equal(50, PondCatalog.FoodEfficiencyPercent(PondCatalog.HalfEfficiencyGrams));
     }
 
-    [Theory]
-    [InlineData(100, 50_000, 90_000)]
-    [InlineData(300, 110_000, 150_000)]
-    public void Economy_SteadyStudySettlesAtABoundedWeight(int coinsPerDay, int min, int max)
+    [Fact]
+    public void Economy_DailyFeedingNeverLosesWeight_AndGrowthSlowsDown()
     {
         var weight = PondCatalog.StartWeightGrams;
         var day = Today;
         var fish = PondCatalog.Find("fish_snack")!;
+        var firstWeek = 0;
         for (var i = 0; i < 200; i++)
         {
-            weight = PondCatalog.SettleWeight(weight, day, day.AddDays(1));
+            var before = weight;
+            weight = PondCatalog.SettleWeight(weight, day, day, day.AddDays(1));
+            Assert.Equal(before, weight);
             day = day.AddDays(1);
-            for (var spent = 0; spent + fish.Price <= coinsPerDay; spent += fish.Price)
+            for (var spent = 0; spent + fish.Price <= 100; spent += fish.Price)
                 weight += PondCatalog.FoodGrowth(fish.GrowthGrams, weight);
+            if (i == 6) firstWeek = weight - PondCatalog.StartWeightGrams;
         }
-
-        Assert.InRange(weight, min, max);
+        var lastWeekGain = weight - PondCatalog.SettleWeight(weight, day, day, day);
+        Assert.True(weight > firstWeek);
+        Assert.True(PondCatalog.FoodGrowth(fish.GrowthGrams, weight) < PondCatalog.FoodGrowth(fish.GrowthGrams, PondCatalog.StartWeightGrams));
+        Assert.Equal(0, lastWeekGain);
     }
 
     [Theory]

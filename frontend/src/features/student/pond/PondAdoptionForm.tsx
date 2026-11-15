@@ -4,7 +4,7 @@ import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 import { toast } from "@/shared/utils/toast";
 import { PondDolphin } from "./PondArt";
-import { DEFAULT_EQUIPMENT, SPECIES, speciesProfile } from "./pondCatalog";
+import { DEFAULT_EQUIPMENT, SPECIES } from "./pondCatalog";
 import type { PondDolphin as Dolphin } from "./pondTypes";
 import { PondFeedingGuide } from "./PondFeedingGuide";
 import { PondActionError, type PondController } from "./usePond";
@@ -144,9 +144,7 @@ export function PondAdoptionForm({
                   {t(`species.${s}.name`)}
                 </span>
                 <span className="mt-0.5 text-xs font-medium leading-4 text-sky-700">
-                  {changing?.species === s
-                    ? t("change.current")
-                    : t(`feeding.styles.${speciesProfile(s).growthStyle}.name`)}
+                  {changing?.species === s ? t("change.current") : null}
                 </span>
                 <span className="mt-1 hidden text-xs leading-4 text-slate-500 sm:block">
                   {t(`species.${s}.fact`)}
@@ -157,7 +155,7 @@ export function PondAdoptionForm({
         </div>
       </section>
       <section className="border-t border-slate-100 pt-3">
-        <PondFeedingGuide species={species} />
+        <PondFeedingGuide />
         <p className="mt-1 text-xs leading-4 text-slate-500 sm:hidden">
           {t(`species.${species}.fact`, { defaultValue: species })}
         </p>

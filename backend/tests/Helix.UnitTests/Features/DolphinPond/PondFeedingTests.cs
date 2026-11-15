@@ -29,16 +29,16 @@ public class PondFeedingTests
     }
 
     [Fact]
-    public void Feeding_SameFoodSequence_AllSpeciesRetainEqualTotalNutrition()
+    public void Feeding_AnySpecies_AddsFoodStraightToWeight()
     {
         var dolphins = PondCatalog.Species.Select(Dolphin).ToList();
         foreach (var key in new[] { "fish_snack", "shrimp", "squid", "shrimp", "golden_fish", "fish_snack" })
         {
             foreach (var dolphin in dolphins) Feed(dolphin, key);
-            Assert.Single(dolphins.Select(PondCatalog.NutritionWeight).Distinct());
-            Assert.All(dolphins, d => Assert.InRange(PondCatalog.NutritionWeight(d), 5000, 20_000));
+            Assert.Single(dolphins.Select(d => d.WeightGrams).Distinct());
+            Assert.All(dolphins, d => Assert.Equal(0, d.StoredNutritionGrams));
         }
-        Assert.True(dolphins.Select(d => d.WeightGrams).Distinct().Count() > 1);
+        Assert.All(dolphins, d => Assert.True(d.WeightGrams > 5000));
     }
 
     [Fact]
@@ -52,59 +52,13 @@ public class PondFeedingTests
     }
 
     [Fact]
-    public void Irrawaddy_RepeatsKeepNutrition_ThreeDistinctFoodsReleaseIt()
-    {
-        var dolphin = Dolphin("irrawaddy");
-        Feed(dolphin, "fish_snack");
-        Feed(dolphin, "fish_snack");
-        Assert.Equal(5000, dolphin.WeightGrams);
-        Assert.Equal("fish_snack", dolphin.DietHistory);
-        Feed(dolphin, "shrimp");
-        Assert.Equal(5000, dolphin.WeightGrams);
-        Feed(dolphin, "squid");
-        Assert.True(dolphin.WeightGrams > 5000);
-        Assert.Equal(0, dolphin.StoredNutritionGrams);
-        Assert.Empty(dolphin.DietHistory);
-    }
-
-    [Fact]
-    public void Pink_ThirdMeal_ReleasesStoredNutrition()
-    {
-        var dolphin = Dolphin("pink");
-        Feed(dolphin, "shrimp"); Feed(dolphin, "shrimp");
-        Assert.Equal(5000, dolphin.WeightGrams);
-        Assert.Equal(2, dolphin.FeedingCycle);
-        Feed(dolphin, "shrimp");
-        Assert.True(dolphin.WeightGrams > 5000);
-        Assert.Equal(0, dolphin.FeedingCycle);
-        Assert.Equal(0, dolphin.StoredNutritionGrams);
-    }
-
-    [Fact]
-    public void Spinner_SmallThenLarge_ReleasesNutritionWhileSamePortionStoresIt()
-    {
-        var dolphin = Dolphin("spinner");
-        Feed(dolphin, "fish_snack"); Feed(dolphin, "shrimp");
-        Assert.Equal(5000, dolphin.WeightGrams);
-        Feed(dolphin, "squid");
-        var weight = dolphin.WeightGrams;
-        Assert.True(weight > 5000);
-        Assert.Equal(0, dolphin.StoredNutritionGrams);
-        Feed(dolphin, "golden_fish");
-        Assert.Equal(weight, dolphin.WeightGrams);
-        Assert.True(dolphin.StoredNutritionGrams > 0);
-    }
-
-    [Fact]
-    public void Orca_StoredMeal_GrowsInFiveKilogramBursts()
+    public void Feeding_LegacyStoredNutrition_IsAddedToWeightWithTheMeal()
     {
         var dolphin = Dolphin("orca");
-        Feed(dolphin, "golden_fish");
-        Assert.Equal(5000, dolphin.WeightGrams);
-        Assert.Equal(4889, dolphin.StoredNutritionGrams);
-        Feed(dolphin, "shrimp");
-        Assert.Equal(10_000, dolphin.WeightGrams);
-        Assert.InRange(dolphin.StoredNutritionGrams, 1, 4999);
+        dolphin.StoredNutritionGrams = 3000;
+        var meal = Feed(dolphin, "fish_snack");
+        Assert.Equal(5000 + 3000 + meal.NutritionAddedGrams, dolphin.WeightGrams);
+        Assert.Equal(0, dolphin.StoredNutritionGrams);
     }
 
     [Theory]
@@ -113,59 +67,50 @@ public class PondFeedingTests
     [InlineData("pink")]
     [InlineData("spinner")]
     [InlineData("orca")]
-    public void Feeding_PartialCycleAtWeightGate_CompletesItWithoutGettingStuck(string species)
+    public void Feeding_AtTheWeightGate_StopsExactlyAtTheGate(string species)
     {
         var dolphin = Dolphin(species);
         dolphin.WeightGrams = 19_999;
         Feed(dolphin, "golden_fish");
         Assert.Equal(20_000, dolphin.WeightGrams);
         Assert.Equal(0, dolphin.StoredNutritionGrams);
-        Assert.Equal(0, dolphin.FeedingCycle);
-        Assert.Empty(dolphin.DietHistory);
         Assert.Equal(1, dolphin.GrowthLevel);
     }
 
     [Fact]
-    public void DailyBurn_BodyAndStoredNutrition_UsesEqualTotalLossForAllSpecies()
+    public void Settle_LegacyStoredNutrition_CountsAsWeight()
     {
-        var direct = Dolphin("bottlenose"); direct.WeightGrams = 10_000;
         var stored = Dolphin("pink"); stored.StoredNutritionGrams = 5000;
-        PondStateReader.Settle(direct, Today.AddDays(1));
         PondStateReader.Settle(stored, Today.AddDays(1));
-        Assert.Equal(PondCatalog.NutritionWeight(direct), PondCatalog.NutritionWeight(stored));
-        Assert.Equal(9850, PondCatalog.NutritionWeight(stored));
-        Assert.True(stored.StoredNutritionGrams < 5000);
+        // 10 kg total, 5 kg gained; a visit without a meal costs 1% of the gain.
+        Assert.Equal(9950, stored.WeightGrams);
+        Assert.Equal(0, stored.StoredNutritionGrams);
     }
 
     [Fact]
-    public async Task Hector_KeepEating_ConsumesStoredMealWithoutChargingAgain()
+    public async Task Feed_GrowsImmediately_AndNoDigestStepRemains()
     {
         var f = new Fixture("hector");
         await new BuyPondItemCommandHandler(f.Db.Object, f.User.Object, f.Clock.Object).Handle(new("golden_fish"), default);
-        Assert.Equal(5000, f.Dolphin.WeightGrams);
         var state = await new FeedDolphinCommandHandler(f.Db.Object, f.User.Object, f.Clock.Object).Handle(new("golden_fish"), default);
-        Assert.Equal(5500, state.Dolphin!.WeightGrams);
-        Assert.Equal(4389, state.Dolphin.StoredNutritionGrams);
-        var digest = new DigestPondMealCommandHandler(f.Db.Object, f.User.Object, f.Clock.Object);
-        while (f.Dolphin.StoredNutritionGrams > 0) await digest.Handle(new(), default);
-        Assert.Equal(9889, f.Dolphin.WeightGrams);
+        Assert.Equal(9889, state.Dolphin!.WeightGrams);
+        Assert.Equal(0, state.Dolphin.StoredNutritionGrams);
         Assert.Equal(910, f.Dolphin.CoinBalance);
-        Assert.Single(f.Entries);
-        var error = await Assert.ThrowsAsync<ConflictException>(() => digest.Handle(new(), default));
+        var error = await Assert.ThrowsAsync<ConflictException>(() =>
+            new DigestPondMealCommandHandler(f.Db.Object, f.User.Object, f.Clock.Object).Handle(new(), default));
         Assert.Equal("POND_DIGEST_UNAVAILABLE", error.Code);
     }
 
     [Fact]
-    public async Task Digest_OtherSpecies_IsRejectedWithoutSaving()
+    public async Task Digest_IsRejectedWithoutSaving()
     {
         var f = new Fixture("orca"); f.Dolphin.StoredNutritionGrams = 4000;
         await Assert.ThrowsAsync<ConflictException>(() => new DigestPondMealCommandHandler(f.Db.Object, f.User.Object, f.Clock.Object).Handle(new(), default));
         f.Db.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
-        Assert.Equal(4000, f.Dolphin.StoredNutritionGrams);
     }
 
     [Fact]
-    public async Task Standings_StoredNutrition_CountsEquallyWithBodyWeight()
+    public async Task Standings_LegacyStoredNutrition_CountsAsWeight()
     {
         var f = new Fixture("pink");
         f.Dolphin.StoredNutritionGrams = 5000;
@@ -175,8 +120,8 @@ public class PondFeedingTests
         f.Db.SetupGet(c => c.StudentDolphins).Returns(MockDbSetFactory.Create<StudentDolphin>([direct, f.Dolphin]).Object);
         var standings = await PondStateReader.TopStandingsAsync(f.Db.Object, Today, 10, default);
         Assert.Equal(1, standings[0].DolphinId);
-        Assert.Equal(5000, standings[0].StoredNutritionGrams);
-        Assert.Equal(10_000, standings[0].WeightGrams + standings[0].StoredNutritionGrams);
+        Assert.Equal(10_000, standings[0].WeightGrams);
+        Assert.Equal(0, standings[0].StoredNutritionGrams);
     }
 
     [Fact]

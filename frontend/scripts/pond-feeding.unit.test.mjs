@@ -25,7 +25,7 @@ vm.runInNewContext(compiled.outputText, {
     return catalog;
   },
 });
-const { planMeal, digestNibble, nutritionWeight } = module.exports;
+const { planMeal, nutritionWeight } = module.exports;
 const dolphin = (species) => ({
   species,
   stage: "baby",
@@ -49,7 +49,7 @@ test("species have six distinct silhouettes and fins", () => {
   assert.ok(SPECIES_ART.hector.sx < SPECIES_ART.bottlenose.sx);
 });
 
-test("every species receives exactly equal nutrition for the same feeding budget", () => {
+test("every species gains the same weight straight away for the same meals", () => {
   let all = catalog.SPECIES.map(dolphin);
   for (const key of [
     "fish_snack",
@@ -60,52 +60,29 @@ test("every species receives exactly equal nutrition for the same feeding budget
     "fish_snack",
   ]) {
     all = all.map((d) => feed(d, key));
-    assert.equal(new Set(all.map(nutritionWeight)).size, 1);
-    for (const d of all) assert.ok(nutritionWeight(d) <= 20000);
+    assert.equal(new Set(all.map((d) => d.weightGrams)).size, 1);
+    for (const d of all) {
+      assert.equal(d.storedNutritionGrams, 0);
+      assert.ok(d.weightGrams <= 20000);
+    }
   }
-  assert.ok(new Set(all.map((d) => d.weightGrams)).size > 1);
 });
 
-test("bottlenose grows each meal and Irrawaddy needs three distinct foods", () => {
+test("a meal adds its weight at once and old stored nutrition joins it", () => {
   assert.equal(feed(dolphin("bottlenose"), "golden_fish").weightGrams, 9889);
-  let d = dolphin("irrawaddy");
-  for (const key of ["fish_snack", "fish_snack", "shrimp"]) d = feed(d, key);
-  assert.equal(d.weightGrams, 5000);
-  assert.equal(d.dietHistory, "fish_snack,shrimp");
-  d = feed(d, "squid");
-  assert.ok(d.weightGrams > 5000);
-  assert.equal(d.storedNutritionGrams, 0);
+  const legacy = feed(
+    { ...dolphin("orca"), storedNutritionGrams: 3000 },
+    "golden_fish",
+  );
+  assert.equal(legacy.storedNutritionGrams, 0);
+  assert.ok(legacy.weightGrams > 8000);
 });
 
-test("pink grows on meal three and spinner releases food by alternating portions", () => {
-  let pink = dolphin("pink");
-  pink = feed(feed(pink, "shrimp"), "shrimp");
-  assert.equal(pink.weightGrams, 5000);
-  assert.equal(pink.feedingCycle, 2);
-  pink = feed(pink, "shrimp");
-  assert.ok(pink.weightGrams > 5000);
-  assert.equal(pink.feedingCycle, 0);
-  let spinner = feed(feed(dolphin("spinner"), "fish_snack"), "shrimp");
-  assert.equal(spinner.weightGrams, 5000);
-  spinner = feed(spinner, "squid");
-  assert.ok(spinner.weightGrams > 5000);
-  assert.equal(spinner.storedNutritionGrams, 0);
-  assert.equal(feed(spinner, "golden_fish").weightGrams, spinner.weightGrams);
-});
-
-test("Hector eats purchased food in free small bites and orca grows in large bursts", () => {
-  let hector = feed(dolphin("hector"), "golden_fish");
-  assert.equal(hector.weightGrams, 5500);
-  assert.equal(hector.storedNutritionGrams, 4389);
-  while (hector.storedNutritionGrams > 0) hector = digestNibble(hector);
-  assert.equal(hector.weightGrams, 9889);
-  assert.equal(hector.coinBalance, 1000);
-  let orca = feed(dolphin("orca"), "golden_fish");
-  assert.equal(orca.weightGrams, 5000);
-  assert.equal(orca.storedNutritionGrams, 4889);
-  orca = feed(orca, "shrimp");
-  assert.equal(orca.weightGrams, 10000);
-  assert.ok(orca.storedNutritionGrams > 0 && orca.storedNutritionGrams < 5000);
+test("after a meal nothing is lost today", () => {
+  const fed = feed({ ...dolphin("pink"), weightGrams: 15000 }, "shrimp");
+  assert.equal(fed.dailyBurnGrams, 0);
+  assert.equal(catalog.dailyBurnGrams(105000), 1000);
+  assert.equal(catalog.dailyBurnGrams(105000, true), 0);
 });
 
 test("partial cycles cannot block a breakthrough and no nutrition is lost at a cap", () => {

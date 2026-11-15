@@ -117,9 +117,10 @@ public class VocabularyGameTests
     public void RewardedMinutes_AreCappedPerLessonPerDay()
     {
         Assert.Equal(3, VocabRules.RewardedMinutes(200, 0));
-        Assert.Equal(10, VocabRules.RewardedMinutes(3600, 0));
-        Assert.Equal(2, VocabRules.RewardedMinutes(3600, 8));
-        Assert.Equal(0, VocabRules.RewardedMinutes(3600, 12));
+        Assert.Equal(30, VocabRules.RewardedMinutes(3600, 0));
+        Assert.Equal(2, VocabRules.RewardedMinutes(3600, 28));
+        Assert.Equal(0, VocabRules.RewardedMinutes(3600, 30));
+        Assert.Equal(60, VocabRules.MaxStudyMinutesPerLessonPerDay * VocabRules.StudyCoinsPerMinute);
     }
 
     [Fact]

@@ -327,9 +327,6 @@ function PondHome({
   };
   const gate = state.nextUpgrade ?? nextUpgrade(dolphin.stage);
   const needsUpgrade = Boolean(gate && dolphin.weightGrams >= gate.weightGrams);
-  const needsDigest = Boolean(
-    gate && !needsUpgrade && nutritionWeight(dolphin) >= gate.weightGrams,
-  );
   const openUpgrade = () => {
     setTab("upgrade");
     panels.current?.scrollIntoView({
@@ -371,16 +368,6 @@ function PondHome({
           duration: 2800,
         },
       );
-      return true;
-    } else if (
-      nutritionWeight(next) >= cap.weightGrams &&
-      nutritionWeight(dolphin) < cap.weightGrams
-    ) {
-      toast.info(t("notifications.digestReady"), {
-        ...feedback,
-        duration: 2800,
-        description: t("notifications.digestHint"),
-      });
       return true;
     }
     return false;
@@ -535,29 +522,6 @@ function PondHome({
     cheer();
   };
 
-  const digest = async () => {
-    if (actionPending.current) return;
-    actionPending.current = true;
-    setBusyKey("digest");
-    try {
-      const next = (await pond.digest()).dolphin;
-      if (!next) throw new PondActionError("generic");
-      if (!remindGrowth(next))
-        toast.success(
-          t("notifications.weightGain", {
-            kg: formatKg(Math.max(0, next.weightGrams - dolphin.weightGrams)),
-          }),
-          feedback,
-        );
-      cheer();
-    } catch (e) {
-      fail(e);
-    } finally {
-      actionPending.current = false;
-      setBusyKey(null);
-    }
-  };
-
   const equip = async (slot: WearSlot, key: string | null) => {
     if (actionPending.current) return;
     actionPending.current = true;
@@ -616,12 +580,7 @@ function PondHome({
             onInteract={cheer}
           />
 
-          <PondStatsHud
-            dolphin={dolphin}
-            busy={busyKey !== null}
-            onDigest={() => void digest()}
-            onLevel={openUpgrade}
-          />
+          <PondStatsHud dolphin={dolphin} onLevel={openUpgrade} />
           <PondWalletHud
             dolphin={dolphin}
             coins={coins}
@@ -677,7 +636,7 @@ function PondHome({
         </div>
       </section>
 
-      {(needsUpgrade || needsDigest) && (
+      {needsUpgrade && (
         <div
           data-pond-growth-reminder
           className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-amber-950"
@@ -686,29 +645,23 @@ function PondHome({
             <Hammer className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
             <div>
               <p className="text-sm font-semibold">
-                {needsUpgrade
-                  ? t("notifications.upgradeReady", {
-                      name: dolphin.name,
-                      kg: formatKg(gate!.weightGrams),
-                    })
-                  : t("notifications.digestReady")}
+                {t("notifications.upgradeReady", {
+                  name: dolphin.name,
+                  kg: formatKg(gate!.weightGrams),
+                })}
               </p>
               <p className="mt-0.5 text-xs leading-5">
-                {t(
-                  needsUpgrade
-                    ? "notifications.upgradeHint"
-                    : "notifications.digestHint",
-                )}
+                {t("notifications.upgradeHint")}
               </p>
             </div>
           </div>
           <button
             type="button"
             disabled={busyKey !== null}
-            onClick={needsUpgrade ? openUpgrade : () => void digest()}
+            onClick={openUpgrade}
             className="min-h-8 shrink-0 rounded-lg bg-amber-200 px-3 text-xs font-semibold hover:bg-amber-300 disabled:opacity-50"
           >
-            {t(needsUpgrade ? "tabs.upgrade" : "feeding.digest")}
+            {t("tabs.upgrade")}
           </button>
         </div>
       )}

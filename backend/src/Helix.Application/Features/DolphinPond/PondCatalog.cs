@@ -66,7 +66,10 @@ public static partial class PondCatalog
     public const int PracticeMinimumTurns = 3;
 
     /// <summary>Share of the weight above the starting weight burned each Vietnam day.</summary>
-    public const int BurnPercentPerDay = 3;
+    /// <summary>Share of the gained weight lost on a day the student visited but did not feed.</summary>
+    public const int UnfedDayPercent = 1;
+    /// <summary>Share of the gained weight lost on a day the student did not visit at all.</summary>
+    public const int AbsentDayPercent = 2;
 
     /// <summary>Weight at which food gives half of its listed growth.</summary>
     public const int HalfEfficiencyGrams = 40_000;
@@ -256,21 +259,29 @@ public static partial class PondCatalog
         Array.IndexOf(Stages, StageFor(weightGrams)) >= Array.IndexOf(Stages, requiredStage);
 
     /// <summary>
-    /// The dolphin burns <see cref="BurnPercentPerDay"/>% of the weight it has
-    /// gained every day, so weight follows how much the student keeps studying
-    /// instead of piling up forever. It never drops below the starting weight.
+    /// Gentle daily upkeep. A day with a visit and a meal costs nothing; a visit without a
+    /// meal costs <see cref="UnfedDayPercent"/>% of the gained weight; a day away costs
+    /// <see cref="AbsentDayPercent"/>%. Every visit (daily login) and every meal settles the
+    /// dolphin, so the day it was last settled was a visit day and the days after it were
+    /// away days. Weight never drops below the starting weight.
     /// </summary>
-    public static int SettleWeight(int weightGrams, DateOnly settledOn, DateOnly today)
+    public static int SettleWeight(int weightGrams, DateOnly settledOn, DateOnly? lastFedOn, DateOnly today)
     {
         var days = today.DayNumber - settledOn.DayNumber;
         if (days <= 0 || weightGrams <= StartWeightGrams) return Math.Max(weightGrams, StartWeightGrams);
-        var kept = Math.Pow(1 - BurnPercentPerDay / 100d, Math.Min(days, 3_650));
+        var kept = SettledDayKeep(settledOn, lastFedOn) * Math.Pow(AbsentKeep, Math.Min(days - 1, 3_650));
         return StartWeightGrams + (int)Math.Round((weightGrams - StartWeightGrams) * kept, MidpointRounding.AwayFromZero);
     }
 
-    /// <summary>Grams the dolphin will burn by tomorrow at its current weight.</summary>
-    public static int DailyBurnGrams(int weightGrams) =>
-        (int)Math.Round(Math.Max(weightGrams - StartWeightGrams, 0) * BurnPercentPerDay / 100d, MidpointRounding.AwayFromZero);
+    private const double AbsentKeep = 1 - AbsentDayPercent / 100d;
+
+    /// <summary>What the last settled (visited) day keeps: everything if the dolphin was fed that day.</summary>
+    public static double SettledDayKeep(DateOnly settledOn, DateOnly? lastFedOn) =>
+        lastFedOn == settledOn ? 1 : 1 - UnfedDayPercent / 100d;
+
+    /// <summary>Grams the dolphin will lose by tomorrow if the student does nothing more today.</summary>
+    public static int DailyBurnGrams(int weightGrams, bool fedToday) =>
+        fedToday ? 0 : (int)Math.Round(Math.Max(weightGrams - StartWeightGrams, 0) * UnfedDayPercent / 100d, MidpointRounding.AwayFromZero);
 
     /// <summary>Food helps less as the dolphin gets bigger: half as much at <see cref="HalfEfficiencyGrams"/>.</summary>
     public static int FoodEfficiencyPercent(int weightGrams) =>

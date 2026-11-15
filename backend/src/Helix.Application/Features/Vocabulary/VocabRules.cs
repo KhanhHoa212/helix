@@ -8,7 +8,7 @@ public static class VocabRules
 {
     // Study time: only minutes with real card interaction count.
     public const int StudyCoinsPerMinute = 2;
-    public const int MaxStudyMinutesPerLessonPerDay = 10;
+    public const int MaxStudyMinutesPerLessonPerDay = 30;
     /// <summary>A heartbeat closer than this to the previous one adds no time.</summary>
     public const int MinPingGapSeconds = 5;
     /// <summary>The most time one heartbeat can add.</summary>

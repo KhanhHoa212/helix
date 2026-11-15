@@ -34,7 +34,7 @@ const word = (w, progress = {}) => ({
 });
 const rules = {
   studyCoinsPerMinute: 2,
-  maxStudyMinutesPerLessonPerDay: 10,
+  maxStudyMinutesPerLessonPerDay: 30,
   coinsPerCorrect: 3,
   passPercent: 80,
   passBonus: 10,

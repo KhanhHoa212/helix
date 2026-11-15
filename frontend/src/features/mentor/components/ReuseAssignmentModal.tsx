@@ -1,3 +1,13 @@
+import {
+  mentorStatus,
+  formatMentorMessage,
+  mentorMessage,
+  mentorText,
+} from "@/features/mentor/i18n";
+
+import type { UiError } from "@/shared/i18n/message";
+import { useTranslation } from "@/shared/i18n";
+
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy } from "lucide-react";
@@ -29,6 +39,7 @@ export default function ReuseAssignmentModal({
   onClose,
   onSuccess,
 }: ReuseAssignmentModalProps) {
+  useTranslation("mentor");
   const cache = useQueryClient();
   const [source, setSource] = useState<Assignment | ExerciseTemplate | null>(
     sourceAssignment ?? null,
@@ -59,7 +70,7 @@ export default function ReuseAssignmentModal({
   const [busy, setBusy] = useState(false);
   const [assignmentStarted, setAssignmentStarted] = useState(false);
   const [createdId, setCreatedId] = useState<number | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<UiError | string>("");
   const form = useRef<HTMLFormElement>(null);
   const lock = useRef(false);
   // Retain completed stages on retry; do not create another snapshot or draft.
@@ -118,9 +129,7 @@ export default function ReuseAssignmentModal({
       !Number.isFinite(date.getTime()) ||
       date <= new Date()
     ) {
-      setError(
-        "Enter a title, choose a class and slot, and set a future deadline.",
-      );
+      setError(mentorMessage("enterATitleChooseAClassAndSlotAndSetAFuture"));
       return;
     }
     lock.current = true;
@@ -146,7 +155,9 @@ export default function ReuseAssignmentModal({
         );
         if (!total || !Number.isFinite(total) || total <= 0 || total > 9999.99)
           throw new Error(
-            "This saved exercise has no valid question score. Choose an assignment with saved questions instead.",
+            mentorText(
+              "thisSavedExerciseHasNoValidQuestionScoreChooseAnAssignmentWith",
+            ),
           );
         savedScore.current = Math.round(total * 100) / 100;
       }
@@ -201,14 +212,7 @@ export default function ReuseAssignmentModal({
       onSuccess(result);
     } catch (failure) {
       const value = normalizeApiError(failure);
-      setError(
-        (created.current
-          ? "A draft was created, but copying its settings failed. Retry to finish the same draft. "
-          : "") +
-          [value.message, ...Object.values(value.fieldErrors).flat()]
-            .filter(Boolean)
-            .join("\n"),
-      );
+      setError(value);
     } finally {
       lock.current = false;
       setBusy(false);
@@ -217,15 +221,17 @@ export default function ReuseAssignmentModal({
   return (
     <Modal
       open
-      title="Reuse assignment"
+      title={mentorText("reuseAssignment")}
       size="lg"
       closeOnBackdrop={false}
       onClose={busy ? undefined : onClose}
-      description="Copy an existing exercise to a new draft. The original, student submissions and grades stay unchanged."
+      description={mentorText(
+        "copyAnExistingExerciseToANewDraftTheOriginalStudentSubmissions",
+      )}
       footer={
         <>
           <Button variant="secondary" disabled={busy} onClick={onClose}>
-            Cancel
+            {mentorText("cancel")}{" "}
           </Button>
           {source && (
             <Button
@@ -240,7 +246,7 @@ export default function ReuseAssignmentModal({
               }
               isLoading={busy}
             >
-              Create draft copy
+              {mentorText("createDraftCopy")}{" "}
             </Button>
           )}
         </>
@@ -251,7 +257,12 @@ export default function ReuseAssignmentModal({
           role="alert"
           className="mb-4 whitespace-pre-wrap rounded-lg bg-red-50 p-3 text-sm text-red-700"
         >
-          {error}
+          {createdId
+            ? mentorText(
+                "aDraftWasCreatedButCopyingItsSettingsFailedRetryToFinish",
+              )
+            : ""}
+          {formatMentorMessage(error)}
         </p>
       )}
       {source ? (
@@ -265,7 +276,9 @@ export default function ReuseAssignmentModal({
           }}
         >
           <div className="rounded-lg border border-line bg-surface-muted p-4">
-            <p className="text-xs text-ink-muted">Copying from</p>
+            <p className="text-xs text-ink-muted">
+              {mentorText("copyingFrom")}
+            </p>
             <p className="mt-1 break-words text-sm font-semibold [overflow-wrap:anywhere]">
               {source.title}
             </p>
@@ -273,15 +286,16 @@ export default function ReuseAssignmentModal({
               {source.skillAreaName}
               {"className" in source
                 ? ` · ${source.className}`
-                : " · Previously saved exercise"}
+                : mentorText("previouslySavedExercise")}
             </p>
           </div>
           <p className="text-sm text-ink-muted">
-            Questions and their source document are copied. Student work, grades
-            and extra attachments are not copied.
+            {mentorText(
+              "questionsAndTheirSourceDocumentAreCopiedStudentWorkGradesAndExtra",
+            )}{" "}
           </p>
           {options.isPending ? (
-            <p role="status">Loading your classes…</p>
+            <p role="status">{mentorText("loadingYourClasses")}</p>
           ) : options.isError ? (
             <ErrorState
               error={normalizeApiError(options.error)}
@@ -289,8 +303,9 @@ export default function ReuseAssignmentModal({
             />
           ) : !options.data.classes.length ? (
             <p role="status" className="text-sm">
-              No eligible classes available. Ask your Coordinator to assign you
-              to an active class.
+              {mentorText(
+                "noEligibleClassesAvailableAskYourCoordinatorToAssignYouToAn",
+              )}{" "}
             </p>
           ) : null}
           <fieldset
@@ -299,9 +314,9 @@ export default function ReuseAssignmentModal({
             }
             className="min-w-0 space-y-4"
           >
-            <Field label="Class" required>
+            <Field label={mentorText("class")} required>
               <select
-                aria-label="Class"
+                aria-label={mentorText("class")}
                 required
                 value={targetClass}
                 disabled={Boolean(classId)}
@@ -311,7 +326,7 @@ export default function ReuseAssignmentModal({
                   setSlotPage(1);
                 }}
               >
-                <option value="">Select a class</option>
+                <option value="">{mentorText("selectAClass")}</option>
                 {options.data?.classes.map((item) => (
                   <option value={item.id} key={item.id}>
                     {item.name}
@@ -321,23 +336,26 @@ export default function ReuseAssignmentModal({
             </Field>
             {!sessionId && (
               <div className="space-y-2">
-                <Field label="Slot" required>
+                <Field label={mentorText("slot")} required>
                   <select
                     required
-                    aria-label="Slot"
+                    aria-label={mentorText("slot")}
                     value={targetSlot}
                     disabled={!targetClass || slots.isFetching}
                     onChange={(event) => setTargetSlot(event.target.value)}
                   >
                     <option value="">
-                      {slots.isFetching ? "Loading slots…" : "Select a slot"}
+                      {slots.isFetching
+                        ? mentorText("loadingSlots")
+                        : mentorText("selectASlot")}
                     </option>
                     {targetSlot &&
                       !slots.data?.items.some(
                         (item) => String(item.id) === targetSlot,
                       ) && (
                         <option value={targetSlot}>
-                          Selected session #{targetSlot}
+                          {mentorText("selectedSession")}
+                          {targetSlot}
                         </option>
                       )}
                     {slots.data?.items
@@ -367,9 +385,9 @@ export default function ReuseAssignmentModal({
                 )}
               </div>
             )}
-            <Field label="Assignment title" required>
+            <Field label={mentorText("assignmentTitle")} required>
               <input
-                aria-label="Assignment title"
+                aria-label={mentorText("assignmentTitle")}
                 required
                 maxLength={255}
                 value={title}
@@ -377,12 +395,12 @@ export default function ReuseAssignmentModal({
               />
             </Field>
             <Field
-              label="New deadline"
-              hint="Your local date and time. The copy starts as a draft, not a published assignment."
+              label={mentorText("newDeadline")}
+              hint={mentorText("yourLocalDateAndTimeTheCopyStartsAsADraftNot")}
               required
             >
               <input
-                aria-label="New deadline"
+                aria-label={mentorText("newDeadline")}
                 required
                 type="datetime-local"
                 value={deadline}
@@ -392,8 +410,11 @@ export default function ReuseAssignmentModal({
           </fieldset>
           {createdId && (
             <p className="text-sm text-ink-muted">
-              Draft #{createdId} already exists. Retrying will finish this
-              draft, not create another.
+              {mentorText("draft")}
+              {createdId}{" "}
+              {mentorText(
+                "alreadyExistsRetryingWillFinishThisDraftNotCreateAnother",
+              )}{" "}
             </p>
           )}
           {!sourceAssignment && !assignmentStarted && (
@@ -406,36 +427,40 @@ export default function ReuseAssignmentModal({
                 setError("");
               }}
             >
-              Choose another exercise
+              {mentorText("chooseAnotherExercise")}{" "}
             </Button>
           )}
         </form>
       ) : (
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Find an exercise">
+            <Field label={mentorText("findAnExercise")}>
               <input
                 type="search"
-                aria-label="Find an exercise"
+                aria-label={mentorText("findAnExercise")}
                 value={search}
                 onChange={(event) => {
                   setSearch(event.target.value);
                   setPage(1);
                 }}
-                placeholder="Search by title"
+                placeholder={mentorText("searchByTitle")}
               />
             </Field>
-            <Field label="Source">
+            <Field label={mentorText("source")}>
               <select
-                aria-label="Source"
+                aria-label={mentorText("source")}
                 value={sourceKind}
                 onChange={(event) => {
                   setSourceKind(event.target.value as "assignments" | "saved");
                   setPage(1);
                 }}
               >
-                <option value="assignments">Existing assignments</option>
-                <option value="saved">Previously saved exercises</option>
+                <option value="assignments">
+                  {mentorText("existingAssignments")}
+                </option>
+                <option value="saved">
+                  {mentorText("previouslySavedExercises")}
+                </option>
               </select>
             </Field>
           </div>
@@ -449,15 +474,16 @@ export default function ReuseAssignmentModal({
           ) : (
             <>
               <p className="text-sm text-ink-muted">
-                Choose an online exercise with saved questions.
-                File-submission-only assignments cannot be reused here.
+                {mentorText(
+                  "chooseAnOnlineExerciseWithSavedQuestionsFileSubmissionOnlyAssignmentsCannot",
+                )}{" "}
               </p>
               {!list.data?.items.length ? (
                 <p
                   role="status"
                   className="py-6 text-center text-sm text-ink-muted"
                 >
-                  No exercises found. Try another search or source.
+                  {mentorText("noExercisesFoundTryAnotherSearchOrSource")}{" "}
                 </p>
               ) : (
                 <ul className="divide-y divide-line rounded-lg border border-line">
@@ -479,11 +505,15 @@ export default function ReuseAssignmentModal({
                             {item.skillAreaName}
                             {"className" in item
                               ? ` · ${item.className}`
-                              : ` · ${item.status}`}
+                              : mentorText("statusSuffix", {
+                                  status: mentorStatus(item.status),
+                                })}
                           </p>
                           {!available && (
                             <p className="mt-1 text-xs text-ink-muted">
-                              No saved online exercise available.
+                              {mentorText(
+                                "noSavedOnlineExerciseAvailable",
+                              )}{" "}
                             </p>
                           )}
                         </div>
@@ -493,7 +523,7 @@ export default function ReuseAssignmentModal({
                           disabled={!available}
                           onClick={() => choose(item)}
                         >
-                          Use exercise
+                          {mentorText("useExercise")}{" "}
                         </Button>
                       </li>
                     );

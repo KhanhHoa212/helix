@@ -42,6 +42,8 @@ export interface SubmissionListParams extends PaginationParams {
   assignmentId?: number;
   studentId?: number;
   status?: SubmissionStatus | "";
+  search?: string;
+  latestOnly?: boolean;
 }
 
 export interface CreateSubmissionInput {

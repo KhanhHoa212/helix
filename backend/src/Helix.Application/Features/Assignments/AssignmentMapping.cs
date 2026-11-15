@@ -38,6 +38,7 @@ internal static class AssignmentMapping
             SessionId: assignment.SessionId,
             SessionTitle: sessionTitle ?? assignment.Session?.Title,
             ShowScoreImmediately: assignment.ShowScoreImmediately,
-            ShowFeedbackImmediately: assignment.ShowFeedbackImmediately);
+            ShowFeedbackImmediately: assignment.ShowFeedbackImmediately)
+            { ScheduledPublishAt = assignment.ScheduledPublishAt, ScheduleFailure = assignment.ScheduleFailure };
     }
 }

@@ -14,6 +14,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 interface ImportDropZoneProps {
   onFileSelected: (file: File) => void;
@@ -247,7 +248,7 @@ export function ImportDropZone({
           {isValidating ? (
             <div className="space-y-3 py-3 animate-in fade-in">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-brand-100 text-brand-700">
-                <Loader2 size={30} className="animate-spin text-brand-600" />
+                <DolphinSpinner size={30} className="text-brand-600" />
               </div>
               <div>
                 <p className="text-base font-bold text-ink">

@@ -3,13 +3,14 @@ import { useLanguage } from "@/shared/i18n";
 import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { GoogleLogin } from "@react-oauth/google";
-import { AlertCircle, ArrowUpSquare, Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { AlertCircle, ArrowUpSquare, Eye, EyeOff } from "lucide-react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import LoginShell from "@/features/auth/components/LoginShell";
 import { Button, Field, InlineNotice } from "@/components/ui";
 import { useAuth } from "@/features/auth/AuthContext";
 import { ApiError, normalizeApiError } from "@/shared/api/apiError";
 import type { AuthUser, UserRole } from "@/features/auth/types";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 const routeRole: Record<string, UserRole> = {
   "/admin": "Admin",
@@ -277,11 +278,7 @@ export default function LoginPage() {
           aria-busy={busy || undefined}
           leadingIcon={
             busy ? (
-              <LoaderCircle
-                size={18}
-                className="animate-spin motion-reduce:animate-none"
-                aria-hidden="true"
-              />
+              <DolphinSpinner size={18} />
             ) : undefined
           }
         >

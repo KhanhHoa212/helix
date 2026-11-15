@@ -12,6 +12,22 @@ namespace Helix.UnitTests.Features.ExerciseTemplates;
 
 public class AssignTemplateToSessionTests
 {
+    [Fact]
+    public async Task Handle_ListeningTemplate_CreatesIndependentAudioAttachmentForTheNewAssignment()
+    {
+        var f = CreateFixture(2, 2, 2, "ready");
+        var audio = new Helix.Application.Features.Exercises.DTOs.ExerciseAudioDto("uploads/template.wav", "clip.wav");
+        f.Template.DraftJson = Helix.Application.Features.Exercises.ExerciseJson.Write(
+            new Helix.Application.Features.Exercises.DTOs.ExerciseDraftDto([
+                new("q1", "Essay", "Listen", "", [], [], 10, 1, Audio: audio)]));
+        await f.Handler.Handle(new(10, 1, 100, "Listening", Deadline, "audio-copy"), CancellationToken.None);
+        var assignment = Assert.Single(f.Assignments);
+        var attachment = Assert.Single(assignment.Attachments);
+        Assert.Equal("uploads/assignments/clip.wav", attachment.FileUrl);
+        Assert.Equal(attachment.FileUrl, Assert.Single(Helix.Application.Features.Exercises.ExerciseJson.Draft(assignment.Exercise!.DraftJson).Questions).Audio!.StorageKey);
+        Assert.Contains(audio.StorageKey, f.Template.DraftJson);
+    }
+
     private static readonly DateTimeOffset Deadline = new(2026, 10, 15, 0, 0, 0, TimeSpan.Zero);
 
     [Fact]

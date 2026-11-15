@@ -25,6 +25,7 @@ import {
   ChevronRight,
   ScrollText,
   ChartNoAxesCombined,
+  Fish,
   type LucideIcon,
   ClipboardList,
 } from "lucide-react";
@@ -269,6 +270,7 @@ function buildNavigation(
     ],
     student: [
       { to: "/student", label: t("overview"), icon: LayoutDashboard },
+      { to: "/student/pond", label: t("dolphinPond"), icon: Fish },
       {
         to: "/student/courses",
         label: t("classroom"),

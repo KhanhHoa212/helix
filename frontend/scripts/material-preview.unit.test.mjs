@@ -21,6 +21,7 @@ test("Word preview is rejected before opening a tab or requesting an access URL"
   const original = globalThis.window;
   try {
     globalThis.window = {
+      location: { origin: "http://localhost:5173" },
       open: () => assert.fail("Word must never open a preview tab"),
     };
     await assert.rejects(
@@ -45,6 +46,7 @@ test("preview opens synchronously before waiting for authorized URL", async () =
   };
   try {
     globalThis.window = {
+      location: { origin: "http://localhost:5173" },
       open: () => {
         events.push("open");
         return tab;
@@ -85,6 +87,7 @@ test("failed access or unsafe URL closes the blank tab", async () => {
   let closed = 0;
   try {
     globalThis.window = {
+      location: { origin: "http://localhost:5173" },
       open: () => ({
         location: { replace: () => assert.fail("must not navigate") },
         close: () => closed++,

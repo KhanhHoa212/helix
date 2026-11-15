@@ -1,9 +1,10 @@
 import { useRef, useState } from "react";
-import { FileUp, Loader2 } from "lucide-react";
+import { FileUp } from "lucide-react";
 import { useTranslation } from "@/shared/i18n";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { aiWorkspaceStore as store } from "./aiWorkspaceStore";
 import { inputsLocked, type AiRun } from "./aiWorkspaceModel";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 export function AiDocumentUpload({
   run,
@@ -50,7 +51,7 @@ export function AiDocumentUpload({
         className="flex w-full flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-sky-200 bg-sky-50/50 px-5 py-10 text-center text-slate-700 hover:border-sky-400 hover:bg-sky-50 disabled:opacity-60"
       >
         {pending ? (
-          <Loader2 className="animate-spin text-sky-600" size={30} />
+          <DolphinSpinner className="text-sky-600" size={30} />
         ) : (
           <FileUp className="text-sky-600" size={30} />
         )}

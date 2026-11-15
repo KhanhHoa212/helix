@@ -141,13 +141,7 @@ public class GetHopeSchoolProgramsQueryHandler(
 
     private static IQueryable<long> GetHopeSchoolStudentIdsQuery(
         IApplicationDbContext context)
-    {
-        return context.ImportBatchRows.AsNoTracking()
-            .Where(r => r.CreatedUserId != null
-                && r.ImportBatch.Status == ImportBatchStatus.Approved)
-            .Select(r => r.CreatedUserId!.Value)
-            .Distinct();
-    }
+        => HopeSchoolStudentScope.StudentIds(context);
 
     private static IQueryable<Helix.Domain.Entities.Program> BuildFilteredProgramsQuery(
         IApplicationDbContext context,
@@ -164,8 +158,9 @@ public class GetHopeSchoolProgramsQueryHandler(
         }
         else
         {
-            // Default: show active and draft programs
-            query = query.Where(p => p.Status == ProgramStatus.Active || p.Status == ProgramStatus.Draft);
+            // Default: published programs only. Hope School never sees Draft programs
+            // (they cannot be imported into), and the validator rejects draft/archived.
+            query = query.Where(p => p.Status == ProgramStatus.Active);
         }
 
         // Search term filter

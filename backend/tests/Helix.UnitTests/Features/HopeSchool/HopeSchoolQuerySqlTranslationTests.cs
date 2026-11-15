@@ -18,6 +18,19 @@ public class HopeSchoolQuerySqlTranslationTests
         return new ApplicationDbContext(options);
     }
 
+    [Fact]
+    public void TrackingQuery_SearchWithWildcardCharacters_IsMatchedLiterally()
+    {
+        using var context = CreateDbContext();
+        var request = new GetHopeSchoolStudentsTrackingQuery(SearchTerm: "50%_off", PageNumber: 1, PageSize: 10);
+
+        var sql = GetHopeSchoolStudentsTrackingQueryHandler.BuildCountQuery(context, request).ToQueryString();
+
+        // Npgsql escapes "%" and "_" inside the bound pattern (backslash is PostgreSQL's
+        // default LIKE escape), so they match literally instead of acting as wildcards.
+        Assert.Contains(@"50\%\_off", sql);
+    }
+
     [Theory]
     [InlineData("All", null, null)]
     [InlineData("Placed", 5L, null)]

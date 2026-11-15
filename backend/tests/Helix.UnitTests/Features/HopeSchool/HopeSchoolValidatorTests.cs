@@ -94,6 +94,8 @@ public class HopeSchoolValidatorTests
     [InlineData("InvalidStatus")]
     [InlineData("Deleted")]
     [InlineData("Inactive")]
+    [InlineData("Draft")] // drafts are not shared with Hope School
+    [InlineData("Archived")]
     public void ProgramsValidator_InvalidStatus_Fails(string status)
     {
         var query = new GetHopeSchoolProgramsQuery(Status: status, PageNumber: 1, PageSize: 20);

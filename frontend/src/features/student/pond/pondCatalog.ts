@@ -13,9 +13,10 @@ import type {
 export const POND_RULES = {
   startWeightGrams: 5_000,
   maxWeightGrams: 2_147_483_647,
-  checkInBase: 20,
-  checkInStreakStep: 5,
-  checkInStreakCap: 10,
+  /** Coins for day 1 to 7 of the repeating login streak week; day 7 also opens the weekly chest. */
+  checkInWeek: [15, 20, 25, 30, 35, 40, 50],
+  /** Paid by the weekly chest once every A-rank chest skin is owned. */
+  weeklyChestFallbackCoins: 100,
   practiceCompletion: 50,
   practicePerTurn: 10,
   practiceMinimumTurns: 3,

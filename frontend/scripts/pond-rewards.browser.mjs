@@ -44,7 +44,7 @@ try {
   let response = checkInResponse();
   await page.goto(`${origin}/student`);
   const daily = await (await response).json();
-  assert.equal(daily.newLoginCoins, 20);
+  assert.equal(daily.newLoginCoins, 15);
   assert.equal(daily.pendingCoins, 20);
   assert.equal(daily.coinBalance, null);
   checks.push(
@@ -166,7 +166,19 @@ try {
   const panel = page.getByRole("tabpanel");
   await panel.getByText(labels.earn.checkin, { exact: true }).waitFor();
   await panel.getByText(labels.earn.practice, { exact: true }).waitFor();
-  await panel.getByText(labels.earn.gamesLater, { exact: true }).waitFor();
+  await panel.getByText(labels.earn.vocab, { exact: true }).waitFor();
+  assert.equal(
+    await panel
+      .getByRole("link", { name: new RegExp(labels.earn.vocab) })
+      .getAttribute("href"),
+    "/student/vocab",
+  );
+  assert.equal(
+    await panel
+      .getByRole("link", { name: new RegExp(labels.earn.practice) })
+      .getAttribute("href"),
+    "/student/ai",
+  );
   assert.equal(await panel.getByText("Đi học", { exact: true }).count(), 0);
   assert.equal(
     await panel.getByText("Nộp bài tập", { exact: true }).count(),

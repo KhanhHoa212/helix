@@ -7,7 +7,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Helix.Application.Features.DolphinPond.Commands.CheckInPond;
 
 public sealed record CheckInPondCommand : IRequest<PondLoginResult>;
-public sealed record PondLoginResult(int NewLoginCoins, int CreditedCoins, int PendingCoins, int? CoinBalance);
+/// <param name="Streak">Current login streak; <paramref name="StreakDay"/> is its day in the 7-day week.</param>
+/// <param name="ChestSkin">A-rank skin the weekly chest just gave, if any.</param>
+/// <param name="ChestCoins">Coins the weekly chest gave instead of a skin.</param>
+public sealed record PondLoginResult(int NewLoginCoins, int CreditedCoins, int PendingCoins, int? CoinBalance,
+    int Streak = 0, int StreakDay = 0, string? ChestSkin = null, int ChestCoins = 0);
 
 public sealed class CheckInPondCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser, IDateTimeService clock)
     : IRequestHandler<CheckInPondCommand, PondLoginResult>
@@ -28,6 +32,12 @@ public sealed class CheckInPondCommandHandler(IApplicationDbContext context, ICu
         }, cancellationToken);
         var pending = await context.DolphinLoginDays.AsNoTracking()
             .Where(d => d.StudentId == studentId && !d.Paid).SumAsync(d => d.Coins, cancellationToken);
-        return new(newCoins, added.Sum(e => e.Amount), pending, dolphin?.CoinBalance);
+        var streak = await context.DolphinLoginDays.AsNoTracking()
+            .Where(d => d.StudentId == studentId).OrderByDescending(d => d.Date)
+            .Select(d => d.Streak).FirstOrDefaultAsync(cancellationToken);
+        var chest = added.FirstOrDefault(e => e.SourceType == PondLoginRewards.ChestSource);
+        return new(newCoins, added.Where(e => e.SourceType != PondLoginRewards.ChestSource).Sum(e => e.Amount), pending,
+            dolphin?.CoinBalance, streak, streak == 0 ? 0 : PondCatalog.StreakWeekDay(streak),
+            chest is { Detail: not "coins" } ? chest.Detail : null, chest?.Amount ?? 0);
     }
 }

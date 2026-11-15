@@ -37,9 +37,30 @@ public sealed record PondActivity(string SourceKey, string SourceType, int Amoun
 public static partial class PondCatalog
 {
     public const int StartWeightGrams = 5_000;
-    public const int CheckInBase = 20;
-    public const int CheckInStreakStep = 5;
-    public const int CheckInStreakCap = 10;
+    /// <summary>
+    /// Daily login coins for each day of a repeating 7-day streak week. Day 7 also opens the
+    /// weekly chest. A long streak pays about 215 coins a week instead of growing forever.
+    /// </summary>
+    public static readonly IReadOnlyList<int> CheckInWeek = [15, 20, 25, 30, 35, 40, 50];
+    public const int CheckInWeekLength = 7;
+    /// <summary>Paid instead of a skin once every weekly-chest A-rank skin is owned.</summary>
+    public const int WeeklyChestFallbackCoins = 100;
+    /// <summary>A-rank skins the weekly chest gives, in order; the dolphin's own species skin is added after these.</summary>
+    public static readonly IReadOnlyList<string> WeeklyChestSkins = ["sunset", "mint", "lavender"];
+
+    /// <summary>Day 1 to 7 of the current streak week.</summary>
+    public static int StreakWeekDay(int streak) => (Math.Max(1, streak) - 1) % CheckInWeekLength + 1;
+
+    public static bool IsChestDay(int streak) => streak > 0 && streak % CheckInWeekLength == 0;
+
+    /// <summary>Next A-rank skin the weekly chest can give this dolphin, or null when it owns them all.</summary>
+    public static string? NextChestSkin(Helix.Domain.Entities.StudentDolphin dolphin, ISet<string> owned)
+    {
+        var speciesSkin = Items.FirstOrDefault(i => i.Category == PondItemCategory.Skin && i.Rarity == "rare" &&
+                                                    i.RequiredSpecies == dolphin.Species)?.Key;
+        var pool = speciesSkin is null ? WeeklyChestSkins : WeeklyChestSkins.Append(speciesSkin);
+        return pool.FirstOrDefault(key => !owned.Contains(key) && Find(key) is { } item && CanUse(item, dolphin));
+    }
     public const int PracticeCompletion = 50;
     public const int PracticePerTurn = 10;
     public const int PracticeMinimumTurns = 3;
@@ -276,15 +297,15 @@ public static partial class PondCatalog
         deals.Contains(item.Key) ? item.Price * (100 - DealPercentOff) / 100 : item.Price;
 
     /// <summary>
-    /// Coins for today's first visit. Coming back on consecutive days adds a
-    /// bonus that stops growing after <see cref="CheckInStreakCap"/> days.
+    /// Coins for today's first visit, by the day of the 7-day streak week.
+    /// Missing a day starts the week again from day 1.
     /// Returns null when the student has already checked in today.
     /// </summary>
     public static (PondReward Reward, int Streak)? CheckIn(DateOnly today, DateOnly? lastCheckIn, int streak)
     {
         if (lastCheckIn == today) return null;
         var nextStreak = lastCheckIn == today.AddDays(-1) ? streak + 1 : 1;
-        var amount = CheckInBase + Math.Min(nextStreak - 1, CheckInStreakCap) * CheckInStreakStep;
+        var amount = CheckInWeek[StreakWeekDay(nextStreak) - 1];
         var key = FormattableString.Invariant($"checkin:{today:yyyy-MM-dd}");
         return (new PondReward(key, "checkin", amount, FormattableString.Invariant($"{nextStreak}")), nextStreak);
     }

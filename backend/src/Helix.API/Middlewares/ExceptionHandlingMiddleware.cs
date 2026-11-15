@@ -32,7 +32,7 @@ public class ExceptionHandlingMiddleware
             }
 
             if (ex is ValidationException or NotFoundException or UnauthorizedAccessException
-                or ForbiddenAccessException or ConflictException)
+                or ForbiddenAccessException or ConflictException or AiQuotaExceededException)
             {
                 _logger.LogWarning(
                     "Request rejected by {ExceptionType}: {Message}",
@@ -70,6 +70,10 @@ public class ExceptionHandlingMiddleware
                 HttpStatusCode.Forbidden,
                 exception.Message,
                 (IDictionary<string, string[]>?)null),
+            AiQuotaExceededException => (
+                HttpStatusCode.TooManyRequests,
+                exception.Message,
+                (IDictionary<string, string[]>?)null),
             ConflictException => (
                 HttpStatusCode.Conflict,
                 exception.Message,
@@ -90,6 +94,7 @@ public class ExceptionHandlingMiddleware
             code = exception switch
             {
                 ConflictException conflict => conflict.Code,
+                AiQuotaExceededException quota => quota.Code,
                 NotFoundException missing => missing.Code,
                 ForbiddenAccessException forbidden => forbidden.Code,
                 _ => null

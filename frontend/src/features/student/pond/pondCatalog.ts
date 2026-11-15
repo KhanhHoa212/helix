@@ -9,20 +9,16 @@ import type {
 } from "./pondTypes";
 
 /** Mirrors PondCatalog on the server. The server is the source of truth; these
- * numbers explain the rules on screen and drive the offline preview. */
+ * numbers explain the rules on screen; the browser never awards coins. */
 export const POND_RULES = {
   startWeightGrams: 5_000,
   maxWeightGrams: 2_147_483_647,
   checkInBase: 20,
   checkInStreakStep: 5,
   checkInStreakCap: 10,
-  attendancePresent: 30,
-  attendanceLate: 15,
-  submission: 25,
-  scoreMax: 40,
-  practiceCompletion: 10,
-  practicePerMinute: 2,
-  practiceMinuteCap: 60,
+  practiceCompletion: 50,
+  practicePerTurn: 10,
+  practiceMinimumTurns: 3,
   burnPercentPerDay: 3,
   halfEfficiencyGrams: 40_000,
   dealCount: 3,

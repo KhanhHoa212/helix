@@ -89,12 +89,14 @@ public static class PondStateReader
 
         if (dolphin is null)
         {
+            var pending = await context.DolphinLoginDays.AsNoTracking()
+                .Where(d => d.StudentId == studentId && !d.Paid).SumAsync(d => d.Coins, cancellationToken);
             var total = await context.StudentDolphins.CountAsync(cancellationToken);
             var catalog = PondCatalog.Items
                 .Select(i => ToItem(i, PondCatalog.FreeItems.Contains(i.Key) ? 1 : 0, deals, null, PondCatalog.StartWeightGrams))
                 .ToList();
             return new PondStateDto(null, PondCatalog.Species, catalog, [], null, total, [],
-                PondCatalog.DecorSlots("baby"), null, PondCatalog.SpeciesProfiles);
+                PondCatalog.DecorSlots("baby"), null, PondCatalog.SpeciesProfiles, pending);
         }
 
         // This entity is untracked. Settle a view of its mass for accurate food previews.

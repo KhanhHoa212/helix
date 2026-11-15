@@ -2569,6 +2569,38 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.DolphinLoginDay", b =>
+                {
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("student_id");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<int>("Coins")
+                        .HasColumnType("integer")
+                        .HasColumnName("coins");
+
+                    b.Property<bool>("Paid")
+                        .HasColumnType("boolean")
+                        .HasColumnName("paid");
+
+                    b.Property<int>("Streak")
+                        .HasColumnType("integer")
+                        .HasColumnName("streak");
+
+                    b.HasKey("StudentId", "Date");
+
+                    b.ToTable("dolphin_login_days", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_dolphin_login_days_coins", "coins > 0");
+
+                            t.HasCheckConstraint("ck_dolphin_login_days_streak", "streak > 0");
+                        });
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.Enrollment", b =>
                 {
                     b.Property<long>("Id")
@@ -7251,6 +7283,15 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Dolphin");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.DolphinLoginDay", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.Enrollment", b =>

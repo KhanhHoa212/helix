@@ -5850,7 +5850,7 @@
   },
   "pond": {
     "title": "Dolphin pond",
-    "subtitle": "Raise your own dolphin. Every check-in, class, assignment and practice session earns coins to feed it and dress it up.",
+    "subtitle": "Raise your own dolphin. Log in daily and practise with AI to earn coins for food and accessories.",
     "previewBadge": "Preview.",
     "previewNote": "Dolphin, coins and items are held in browser memory for this preview. Reloading resets it.",
     "loading": "Filling the pond",
@@ -5956,32 +5956,27 @@
     "boardTotal_one": "{{count}} dolphin in the pond",
     "boardTotal_other": "{{count}} dolphins in the pond",
     "earn": {
-      "intro": "There is no daily limit: the more you study, the more coins you collect. Press Collect coins after studying, or just open the pond.",
-      "checkin": "Daily check-in",
-      "checkinBody": "Open the pond once a day. Each day in a row adds {{step}} more, for up to {{cap}} days.",
-      "attendance": "Attend class",
-      "attendanceBody": "{{present}} coins when you are present, {{late}} when you are late.",
-      "submission": "Submit an assignment",
-      "submissionBody": "For every assignment you hand in.",
-      "score": "Get a grade back",
-      "scoreBody": "Up to {{max}} coins, in proportion to your score.",
+      "intro": "AI practice has no daily coin limit. Complete a session, then open the pond or press Collect coins. Class attendance, lateness, submissions and grades do not earn coins.",
+      "checkin": "Daily web login",
+      "checkinBody": "Collected automatically on your first web visit each Vietnam day. Consecutive days add {{step}} coins, up to {{bonus}} extra coins above the first day's reward.",
       "practice": "Practise with AI",
-      "practiceBody": "{{base}} coins for finishing plus {{perMinute}} per minute, counted up to {{cap}} minutes a session.",
+      "practiceBody": "{{base}} coins for a completed session with at least {{minimum}} distinct exchanges, plus {{perTurn}} per valid turn. Each message needs at least 3 words and saved AI feedback. Idle time earns nothing; each session pays once.",
       "growth": "Coins buy food, and food is the only way to gain weight. Rankings go by weight.",
       "burn": "Every day the dolphin burns {{percent}}% of the weight it has gained, so the leaderboard shows who keeps studying, not who studied once.",
       "efficiency": "Food works half as well once a dolphin reaches {{kg}} kg, so a big lead is hard to keep without steady study.",
       "locks": "Epic items need a juvenile dolphin; legendary and mythic items need an adult; the crown needs a legend.",
       "deals": "Three items are {{percent}}% off each day, the same for everyone.",
       "balanceTitle": "Why coins keep their value",
-      "balanceIntro": "Coins never expire, but nothing can be bought once and kept forever on the leaderboard."
+      "balanceIntro": "Coins never expire, but nothing can be bought once and kept forever on the leaderboard.",
+      "gamesLater": "Topic-based vocabulary games will follow when the official word lists are available."
     },
     "ledgerTitle": "Coin history",
     "earnedSoFar": "{{coins}} coins earned in total",
-    "ledgerEmpty": "No coins yet. Collect today's check-in to start.",
+    "ledgerEmpty": "No coin transactions yet.",
     "streakDay_one": "Day {{count}} in a row",
     "streakDay_other": "Day {{count}} in a row",
     "sources": {
-      "checkin": "Daily check-in",
+      "checkin": "Daily web login",
       "attendance": "Class attendance",
       "submission": "Assignment submitted",
       "score": "Grade returned",
@@ -6308,6 +6303,9 @@
       "increase": "Increase {{item}} quantity",
       "buyManyLabel": "Buy {{count}} {{item}} for {{price}} coins",
       "limit": "Choose between 1 and {{max}} items"
-    }
+    },
+    "loginReward": "Daily login: +{{coins}} coins",
+    "loginRewardPending": "Your coins are saved. Adopt a dolphin to spend them.",
+    "pendingLoginCoins": "{{coins}} login coins saved. They will enter your wallet when you adopt a dolphin."
   }
 }

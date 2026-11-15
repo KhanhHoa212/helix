@@ -3,6 +3,7 @@ import type {
   PondClaimResult,
   PondLeaderboard,
   PondLedgerPage,
+  PondLoginResult,
   PondState,
   PondUpgradeResult,
   WearSlot,
@@ -13,6 +14,12 @@ const base = "/student/pond";
 export const pondApi = {
   getMine: async (): Promise<PondState> =>
     (await client.get<PondState>(base)).data,
+  checkIn: async (signal?: AbortSignal): Promise<PondLoginResult> =>
+    (
+      await client.post<PondLoginResult>(`${base}/check-in`, undefined, {
+        signal,
+      })
+    ).data,
   adopt: async (species: string, name: string): Promise<PondState> =>
     (await client.post<PondState>(`${base}/adopt`, { species, name })).data,
   claim: async (): Promise<PondClaimResult> =>

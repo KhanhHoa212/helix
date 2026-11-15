@@ -68,7 +68,8 @@ public sealed record PondStateDto(
     IReadOnlyList<string> ClaimedRewards,
     int DecorSlots,
     PondUpgradeRule? NextUpgrade = null,
-    IReadOnlyList<PondSpeciesProfile>? SpeciesProfiles = null);
+    IReadOnlyList<PondSpeciesProfile>? SpeciesProfiles = null,
+    int PendingLoginCoins = 0);
 
 public sealed record PondUpgradeOutcome(bool Success, int FromLevel, int ToLevel, int SuccessPercent);
 public sealed record PondUpgradeResultDto(PondUpgradeOutcome Outcome, PondStateDto State);

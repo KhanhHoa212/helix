@@ -158,6 +158,11 @@ function AdoptView({ pond }: { pond: PondController }) {
         <p className="mt-1 text-sm leading-5 text-slate-600">
           {t("adoptBody")}
         </p>
+        {(pond.state?.pendingLoginCoins ?? 0) > 0 && (
+          <p className="mt-2 text-sm font-medium text-blue-700" role="status">
+            {t("pendingLoginCoins", { coins: pond.state?.pendingLoginCoins })}
+          </p>
+        )}
         <div
           role="radiogroup"
           aria-label={t("adoptTitle")}

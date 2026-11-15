@@ -90,6 +90,7 @@ public interface IApplicationDbContext
     DbSet<StudentDolphin> StudentDolphins { get; }
     DbSet<DolphinCoinEntry> DolphinCoinEntries { get; }
     DbSet<DolphinInventoryItem> DolphinInventoryItems { get; }
+    DbSet<DolphinLoginDay> DolphinLoginDays { get; }
 
     // Versioned learning delivery; legacy assessment records remain readable.
     DbSet<PlacementBlueprintVersion> PlacementBlueprintVersions { get; }

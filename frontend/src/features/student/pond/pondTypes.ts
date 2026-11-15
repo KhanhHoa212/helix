@@ -121,6 +121,14 @@ export interface PondState {
   decorSlots: number;
   nextUpgrade?: PondUpgradeRule | null;
   speciesProfiles?: PondSpeciesProfile[];
+  pendingLoginCoins?: number;
+}
+
+export interface PondLoginResult {
+  newLoginCoins: number;
+  creditedCoins: number;
+  pendingCoins: number;
+  coinBalance: number | null;
 }
 
 export interface PondClaimResult {

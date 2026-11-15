@@ -1125,38 +1125,17 @@ export function EarnPanel() {
       coins: `${r.checkInBase}–${r.checkInBase + r.checkInStreakCap * r.checkInStreakStep}`,
       body: t("earn.checkinBody", {
         step: r.checkInStreakStep,
-        cap: r.checkInStreakCap,
+        bonus: r.checkInStreakCap * r.checkInStreakStep,
       }),
-    },
-    {
-      icon: GraduationCap,
-      title: t("earn.attendance"),
-      coins: `${r.attendanceLate}–${r.attendancePresent}`,
-      body: t("earn.attendanceBody", {
-        present: r.attendancePresent,
-        late: r.attendanceLate,
-      }),
-    },
-    {
-      icon: NotebookPen,
-      title: t("earn.submission"),
-      coins: String(r.submission),
-      body: t("earn.submissionBody"),
-    },
-    {
-      icon: Star,
-      title: t("earn.score"),
-      coins: `≤ ${r.scoreMax}`,
-      body: t("earn.scoreBody", { max: r.scoreMax }),
     },
     {
       icon: MessageCircle,
       title: t("earn.practice"),
-      coins: `${r.practiceCompletion}–${r.practiceCompletion + r.practiceMinuteCap * r.practicePerMinute}`,
+      coins: `${r.practiceCompletion + r.practiceMinimumTurns * r.practicePerTurn}+`,
       body: t("earn.practiceBody", {
         base: r.practiceCompletion,
-        perMinute: r.practicePerMinute,
-        cap: r.practiceMinuteCap,
+        perTurn: r.practicePerTurn,
+        minimum: r.practiceMinimumTurns,
       }),
     },
   ];
@@ -1194,6 +1173,9 @@ export function EarnPanel() {
           </li>
         ))}
       </ul>
+      <p className="mt-3 max-w-[68ch] text-sm text-slate-600">
+        {t("earn.gamesLater")}
+      </p>
       <h3 className="mt-6 text-base font-black text-slate-900">
         {t("earn.balanceTitle")}
       </h3>

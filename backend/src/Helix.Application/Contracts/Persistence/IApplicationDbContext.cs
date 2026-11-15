@@ -52,6 +52,7 @@ public interface IApplicationDbContext
     DbSet<StudentAiMemory> StudentAiMemories { get; }
     DbSet<AiPracticeSession> AiPracticeSessions { get; }
     DbSet<AiPracticeTurn> AiPracticeTurns { get; }
+    DbSet<ShadowingAttempt> ShadowingAttempts { get; }
 
     // Module 7: Audit
     DbSet<AuditLog> AuditLogs { get; }

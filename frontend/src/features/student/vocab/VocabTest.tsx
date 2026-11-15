@@ -137,20 +137,20 @@ export function VocabTestRunner({
         <button
           type="button"
           onClick={onExit}
-          className="rounded-full p-2 text-ink-subtle hover:bg-slate-100"
+          className="rounded-full p-2 text-slate-400 hover:bg-slate-100"
           aria-label={t("quitTest")}
         >
           <X className="h-5 w-5" />
         </button>
         <div className="h-4 flex-1 overflow-hidden rounded-full bg-slate-200">
           <div
-            className="h-full rounded-full transition-all duration-500"
+            className="h-full rounded-full bg-emerald-500 transition-all duration-500"
             style={{
               width: `${((index + (feedback ? 1 : 0)) / total) * 100}%`,
             }}
           />
         </div>
-        <span className="text-sm font-bold text-ink-subtle">
+        <span className="text-sm font-black text-slate-500">
           {index + 1}/{total}
         </span>
       </div>
@@ -179,12 +179,12 @@ export function VocabTestRunner({
         <form
           onSubmit={check}
           className={cn(
-            "vocab-rise rounded-xl bg-white p-5 shadow-sm sm:p-7",
+            "vocab-rise rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-100 sm:p-7",
             feedback && !feedback.correct && "vocab-shake",
           )}
           key={question.id}
         >
-          <p className="text-xs font-bold uppercase tracking-widest text-brand-600">
+          <p className="text-xs font-black uppercase tracking-widest text-sky-600">
             {t(`kinds.${question.kind}`)}
           </p>
           <QuestionPrompt
@@ -205,12 +205,12 @@ export function VocabTestRunner({
               spellCheck={false}
               placeholder={t("typeHere")}
               className={cn(
-                "mt-5 w-full rounded-lg border px-4 py-4 text-center text-2xl font-bold tracking-wide outline-none transition",
+                "mt-5 w-full rounded-2xl border-2 px-4 py-4 text-center text-2xl font-black tracking-wide outline-none transition",
                 feedback
                   ? feedback.correct
                     ? "border-emerald-400 bg-emerald-50 text-emerald-700"
-                    : "border-red-300 bg-red-50 text-red-700"
-                  : "border-line-dark focus:border-brand-600",
+                    : "border-rose-300 bg-rose-50 text-rose-600"
+                  : "border-slate-200 focus:border-sky-400",
               )}
             />
           ) : (
@@ -226,18 +226,18 @@ export function VocabTestRunner({
                     disabled={!!feedback}
                     onClick={() => setChoice(i)}
                     className={cn(
-                      "flex min-h-[64px] items-center gap-3 rounded-lg border px-4 py-3 text-left font-semibold transition",
+                      "flex min-h-[64px] items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left font-semibold transition",
                       !feedback &&
                         (choice === i
-                          ? "border-brand-600 bg-brand-50 text-brand-900"
-                          : "border-line-dark bg-white text-ink-muted hover:bg-slate-50"),
+                          ? "border-sky-400 bg-sky-50 text-sky-900 shadow-[0_4px_0_#7dd3fc]"
+                          : "border-slate-200 bg-white text-slate-700 shadow-[0_4px_0_#e2e8f0] hover:bg-slate-50"),
                       isCorrect &&
                         "border-emerald-400 bg-emerald-50 text-emerald-800",
                       isWrongPick && "border-rose-300 bg-rose-50 text-rose-700",
                       feedback && !isCorrect && !isWrongPick && "opacity-50",
                     )}
                   >
-                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-current text-xs font-bold">
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border-2 border-current text-xs font-black">
                       {i + 1}
                     </span>
                     <span className="line-clamp-3">{option}</span>
@@ -251,7 +251,7 @@ export function VocabTestRunner({
             <button
               type="submit"
               disabled={!canCheck || busy}
-              className="mt-6 w-full rounded-lg bg-brand-600 py-4 text-lg font-bold text-white transition disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-ink-subtle disabled:shadow-none hover:bg-brand-700"
+              className="mt-6 w-full rounded-2xl bg-emerald-500 py-4 text-lg font-black text-white shadow-[0_6px_0_#047857] transition active:translate-y-1 active:shadow-none disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none"
             >
               {t("check")}
             </button>
@@ -262,27 +262,27 @@ export function VocabTestRunner({
       {feedback && (
         <div
           className={cn(
-            "vocab-rise sticky bottom-3 z-10 flex flex-col gap-3 rounded-xl p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between",
+            "vocab-rise sticky bottom-3 z-10 flex flex-col gap-3 rounded-3xl p-4 shadow-xl sm:flex-row sm:items-center sm:justify-between",
             feedback.correct
-              ? "bg-emerald-50 text-emerald-900"
-              : "bg-red-50 text-red-900",
+              ? "bg-emerald-100 text-emerald-900"
+              : "bg-rose-100 text-rose-900",
           )}
         >
           <div className="flex items-start gap-3">
             {feedback.correct ? (
               <CheckCircle2 className="h-8 w-8 shrink-0 text-emerald-600" />
             ) : (
-              <XCircle className="h-8 w-8 shrink-0 text-red-600" />
+              <XCircle className="h-8 w-8 shrink-0 text-rose-500" />
             )}
             <div>
-              <p className="text-lg font-bold">
+              <p className="text-lg font-black">
                 {feedback.correct ? t("correct") : t("incorrect")}
               </p>
               <p className="text-sm">
                 <button
                   type="button"
                   onClick={() => speak(feedback.word.word)}
-                  className="inline-flex items-center gap-1 font-bold underline decoration-dotted"
+                  className="inline-flex items-center gap-1 font-black underline decoration-dotted"
                 >
                   {feedback.word.word} <Volume2 className="h-3.5 w-3.5" />
                 </button>{" "}
@@ -297,10 +297,10 @@ export function VocabTestRunner({
             onClick={() => void next()}
             disabled={busy}
             className={cn(
-              "rounded-lg px-8 py-3 font-bold text-white transition",
+              "rounded-2xl px-8 py-3 font-black text-white transition active:translate-y-1 active:shadow-none",
               feedback.correct
-                ? "bg-brand-600 hover:bg-brand-700"
-                : "bg-red-600",
+                ? "bg-emerald-500 shadow-[0_5px_0_#047857]"
+                : "bg-rose-500 shadow-[0_5px_0_#be123c]",
             )}
           >
             {index + 1 < total ? t("continue") : t("seeResult")}
@@ -325,12 +325,14 @@ function QuestionPrompt({
     case "meaning":
       return (
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <h2 className="text-4xl font-bold text-ink">{question.prompt}</h2>
-          <span className="text-lg text-ink-subtle">{question.hint}</span>
+          <h2 className="text-4xl font-black text-brand-950">
+            {question.prompt}
+          </h2>
+          <span className="text-lg text-slate-400">{question.hint}</span>
           <button
             type="button"
             onClick={() => speak(question.prompt ?? "")}
-            className="rounded-full bg-brand-50 p-2.5 text-brand-600"
+            className="rounded-full bg-sky-100 p-2.5 text-sky-600"
             aria-label={t("listen")}
           >
             <Volume2 className="h-5 w-5" />
@@ -343,7 +345,7 @@ function QuestionPrompt({
           <button
             type="button"
             onClick={() => speak(question.speak ?? "")}
-            className="grid h-20 w-20 place-items-center rounded-xl bg-brand-600 text-white hover:bg-brand-700"
+            className="grid h-20 w-20 place-items-center rounded-3xl bg-sky-500 text-white shadow-[0_6px_0_#0369a1] active:translate-y-1 active:shadow-none"
             aria-label={t("listen")}
           >
             <Headphones className="h-9 w-9" />
@@ -351,7 +353,7 @@ function QuestionPrompt({
           <button
             type="button"
             onClick={() => speak(question.speak ?? "", 0.6)}
-            className="rounded-lg border border-line-dark px-3 py-2 text-sm font-bold text-ink-muted"
+            className="rounded-2xl border-2 border-slate-200 px-3 py-2 text-sm font-bold text-slate-600"
           >
             {t("slower")}
           </button>
@@ -360,10 +362,10 @@ function QuestionPrompt({
     case "word":
       return (
         <div className="mt-3">
-          <h2 className="text-2xl font-bold leading-snug text-ink">
+          <h2 className="text-2xl font-black leading-snug text-brand-950">
             {question.prompt}
           </h2>
-          <span className="mt-1 inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-ink-subtle">
+          <span className="mt-1 inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-500">
             {question.hint}
           </span>
         </div>
@@ -371,12 +373,12 @@ function QuestionPrompt({
     case "cloze":
       return (
         <div className="mt-3 space-y-2">
-          <h2 className="text-xl font-bold leading-relaxed text-ink">
+          <h2 className="text-xl font-bold leading-relaxed text-brand-950">
             {(question.sentence ?? "").split("_____").map((part, i, all) => (
               <span key={i}>
                 {part}
                 {i < all.length - 1 && (
-                  <span className="mx-1 inline-block min-w-[90px] border-b-4 border-dashed border-brand-600 align-bottom" />
+                  <span className="mx-1 inline-block min-w-[90px] border-b-4 border-dashed border-sky-400 align-bottom" />
                 )}
               </span>
             ))}
@@ -399,10 +401,10 @@ function QuestionPrompt({
     case "spell":
       return (
         <div className="mt-3 space-y-2">
-          <h2 className="text-2xl font-bold leading-snug text-ink">
+          <h2 className="text-2xl font-black leading-snug text-brand-950">
             {question.prompt}
           </h2>
-          <p className="font-mono text-2xl tracking-[0.2em] text-brand-600">
+          <p className="font-mono text-2xl tracking-[0.2em] text-sky-600">
             {question.hint}
           </p>
         </div>
@@ -433,7 +435,7 @@ export function VocabResult({
         balance: result.coinBalance,
         pending: result.pendingCoins,
       });
-    }, 650);
+    }, 150);
     return () => window.clearTimeout(timer);
   }, [celebrate, result]);
   const percent = Math.round(
@@ -461,7 +463,7 @@ export function VocabResult({
 
   return (
     <section className="vocab-pop space-y-5">
-      <div className="relative overflow-hidden rounded-xl border border-line bg-white p-6 text-center">
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-brand-50 to-white p-6 text-center shadow-sm ring-1 ring-brand-100">
         <VocabPhin
           text={line}
           mood={result.passed ? "excited" : "worried"}
@@ -477,13 +479,13 @@ export function VocabResult({
             <VocabStars stars={result.stars} size={34} className="vocab-pop" />
             <p
               ref={coinBadge}
-              className="inline-flex items-center gap-2 rounded-full bg-amber-50 px-4 py-2 text-xl font-bold text-amber-800"
+              className="inline-flex items-center gap-2 rounded-full bg-amber-400 px-4 py-2 text-xl font-black text-amber-950 shadow-[0_5px_0_#b45309]"
             >
               <Coins className="h-5 w-5" /> +{result.earnedCoins}
             </p>
-            <p className="max-w-xs text-sm text-ink-muted">{coinNote}</p>
+            <p className="max-w-xs text-sm text-slate-600">{coinNote}</p>
             {result.doneForToday && (
-              <p className="text-sm font-bold text-ink-muted">
+              <p className="text-sm font-bold text-indigo-600">
                 {t("lockedTomorrow")}
               </p>
             )}
@@ -491,30 +493,32 @@ export function VocabResult({
         </div>
       </div>
 
-      <div className="rounded-xl bg-white p-5 shadow-sm">
-        <h3 className="mb-3 font-bold text-ink">{t("reviewTitle")}</h3>
+      <div className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-100">
+        <h3 className="mb-3 font-black text-brand-950">{t("reviewTitle")}</h3>
         <ul className="grid gap-2 sm:grid-cols-2">
           {result.review.map((item) => (
             <li
               key={item.questionId}
               className={cn(
-                "flex items-center gap-3 rounded-lg border border-line bg-white px-3 py-2.5",
-                !item.correct && "border-red-200",
+                "flex items-center gap-3 rounded-2xl px-3 py-2.5",
+                item.correct ? "bg-emerald-50" : "bg-rose-50",
               )}
             >
               {item.correct ? (
                 <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-500" />
               ) : (
-                <XCircle className="h-5 w-5 shrink-0 text-red-600" />
+                <XCircle className="h-5 w-5 shrink-0 text-rose-500" />
               )}
               <button
                 type="button"
                 onClick={() => speak(item.word.word)}
                 className="min-w-0 flex-1 text-left"
               >
-                <span className="font-bold text-ink">{item.word.word}</span>{" "}
-                <span className="text-xs text-ink-subtle">{item.word.ipa}</span>
-                <span className="block truncate text-sm text-ink-muted">
+                <span className="font-black text-brand-950">
+                  {item.word.word}
+                </span>{" "}
+                <span className="text-xs text-slate-400">{item.word.ipa}</span>
+                <span className="block truncate text-sm text-slate-600">
                   {item.word.vi}
                 </span>
               </button>
@@ -531,7 +535,7 @@ export function VocabResult({
       <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
         <Link
           to="/student/pond"
-          className="rounded-lg border border-amber-200 bg-amber-50 px-5 py-3 text-center font-bold text-amber-800"
+          className="rounded-2xl border-2 border-amber-200 bg-amber-50 px-5 py-3 text-center font-bold text-amber-800"
         >
           {t("feedPhin")}
         </Link>
@@ -539,7 +543,7 @@ export function VocabResult({
           <button
             type="button"
             onClick={onRetry}
-            className="rounded-lg border border-line-dark px-5 py-3 font-bold text-ink-muted"
+            className="rounded-2xl border-2 border-slate-200 px-5 py-3 font-bold text-slate-700"
           >
             {t("practiceAgain")}
           </button>
@@ -550,14 +554,14 @@ export function VocabResult({
             onClick={() =>
               navigate(`/student/vocab/${next.list}/${next.lesson}`)
             }
-            className="rounded-lg bg-brand-600 px-6 py-3 font-bold text-white hover:bg-brand-700"
+            className="rounded-2xl bg-brand-600 px-6 py-3 font-black text-white shadow-[0_6px_0_#0c4a7a] active:translate-y-1 active:shadow-none"
           >
             {t("nextLesson")}
           </button>
         ) : (
           <Link
             to="/student/vocab"
-            className="rounded-lg bg-brand-600 px-6 py-3 text-center font-bold text-white hover:bg-brand-700"
+            className="rounded-2xl bg-brand-600 px-6 py-3 text-center font-black text-white"
           >
             {t("backToMap")}
           </Link>

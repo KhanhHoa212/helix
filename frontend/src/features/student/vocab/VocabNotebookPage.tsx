@@ -56,12 +56,14 @@ function VocabNotebook() {
       <style>{VOCAB_CSS}</style>
       <Link
         to="/student/vocab"
-        className="inline-flex items-center gap-1.5 text-sm font-bold text-brand-700 hover:underline"
+        className="inline-flex items-center gap-1.5 text-sm font-bold text-sky-700 hover:underline"
       >
         <ArrowLeft className="h-4 w-4" /> {t("backToMap")}
       </Link>
-      <header className="rounded-xl bg-white p-5 shadow-sm sm:p-6">
-        <h1 className="text-2xl font-bold text-ink">{t("notebook.title")}</h1>
+      <header className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-100 sm:p-6">
+        <h1 className="text-2xl font-black text-brand-950">
+          {t("notebook.title")}
+        </h1>
         <VocabPhin
           className="mt-3"
           size={80}
@@ -84,27 +86,27 @@ function VocabNotebook() {
               className={cn(
                 "rounded-full px-4 py-1.5 text-sm font-bold transition",
                 filter === f
-                  ? "bg-brand-600 text-white hover:bg-brand-700"
-                  : "bg-slate-100 text-ink-muted hover:bg-slate-200",
+                  ? "bg-sky-500 text-white"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200",
               )}
             >
               {t(`notebook.filters.${f}`)}
             </button>
           ))}
           <label className="relative ml-auto w-full sm:w-64">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-subtle" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t("notebook.search")}
-              className="w-full rounded-full border border-line-dark py-2 pl-9 pr-3 text-sm outline-none focus:border-brand-600"
+              className="w-full rounded-full border border-slate-200 py-2 pl-9 pr-3 text-sm outline-none focus:border-sky-400"
             />
           </label>
         </div>
       </header>
 
       {words.length === 0 ? (
-        <p className="rounded-xl bg-white p-8 text-center text-ink-subtle">
+        <p className="rounded-3xl bg-white p-8 text-center text-slate-500">
           {t("notebook.empty")}
         </p>
       ) : (
@@ -112,40 +114,40 @@ function VocabNotebook() {
           {words.map((w) => (
             <li
               key={w.key}
-              className="vocab-rise flex flex-col gap-2 rounded-lg bg-white p-4 shadow-sm"
+              className="vocab-rise flex flex-col gap-2 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="font-bold text-ink">
+                  <p className="font-black text-brand-950">
                     {w.word}{" "}
-                    <span className="text-xs font-semibold text-ink-subtle">
+                    <span className="text-xs font-semibold text-slate-400">
                       {w.type}
                     </span>
                   </p>
-                  <p className="text-xs text-ink-subtle">{w.ipa}</p>
+                  <p className="text-xs text-slate-400">{w.ipa}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => speak(w.word)}
-                  className="rounded-full bg-brand-50 p-2 text-brand-600"
+                  className="rounded-full bg-sky-100 p-2 text-sky-600"
                   aria-label={t("listen")}
                 >
                   <Volume2 className="h-4 w-4" />
                 </button>
               </div>
-              <p className="text-sm text-ink-muted">{w.vi}</p>
+              <p className="text-sm text-slate-700">{w.vi}</p>
               <div className="mt-auto flex items-center justify-between text-xs">
                 <span
                   className={cn(
                     "rounded-full px-2 py-0.5 font-bold",
                     w.remembered
-                      ? "bg-emerald-50 text-emerald-700"
+                      ? "bg-emerald-100 text-emerald-700"
                       : "bg-amber-100 text-amber-700",
                   )}
                 >
                   {w.remembered ? t("remembered") : t("learning")}
                 </span>
-                <span className="text-ink-subtle">
+                <span className="text-slate-400">
                   {t("notebook.score", {
                     correct: w.correctCount,
                     wrong: w.wrongCount,
@@ -153,7 +155,7 @@ function VocabNotebook() {
                 </span>
                 <Link
                   to={`/student/vocab/${w.list}/${w.lesson}`}
-                  className="font-bold text-brand-600 hover:underline"
+                  className="font-bold text-sky-600 hover:underline"
                 >
                   {t("notebook.open", { list: w.list, lesson: w.lesson })}
                 </Link>

@@ -1,3 +1,12 @@
+import { MaterialAudioButton } from "@/features/materials/components/MaterialAudioButton";
+import {
+  MentorNotice,
+  mentorMessage,
+  mentorText,
+} from "@/features/mentor/i18n";
+
+import { useTranslation } from "@/shared/i18n";
+
 import React, { useState } from "react";
 import {
   FileText,
@@ -8,7 +17,6 @@ import {
   FolderPlus,
   Eye,
   ExternalLink,
-  Loader2,
 } from "lucide-react";
 import { Button, Modal, Toast } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
@@ -28,10 +36,12 @@ import {
   materialDownloadName,
 } from "@/features/materials/utils/downloadMaterial";
 import { MaterialLibraryPicker } from "@/features/materials/components/MaterialLibraryPicker";
+import ActionMenu from "@/components/common/ActionMenu";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import type { Material } from "@/features/materials/types";
-import type { FeedbackMessage } from "@/shared/types/api";
+import type { MentorFeedback as FeedbackMessage } from "@/features/mentor/i18n";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 interface SessionMaterialsTabProps {
   sessionId: number;
@@ -44,6 +54,7 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
   classId,
   isSessionMentor,
 }) => {
+  const { t } = useTranslation();
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
   const [showAttachModal, setShowAttachModal] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -90,11 +101,14 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
     setFeedback(null);
     try {
       await sessionsApi.attachMaterial(sessionId, materialId);
-      setFeedback({ tone: "success", text: "Material attached to session." });
+      setFeedback({
+        tone: "success",
+        text: mentorMessage("materialAttachedToSession"),
+      });
       void attached.reload();
       setShowAttachModal(false);
     } catch (err) {
-      setFeedback({ tone: "danger", text: normalizeApiError(err).message });
+      setFeedback({ tone: "danger", text: normalizeApiError(err) });
     } finally {
       setBusy(false);
     }
@@ -106,11 +120,14 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
     setFeedback(null);
     try {
       await sessionsApi.detachMaterial(sessionId, unlinkingMaterial.id);
-      setFeedback({ tone: "success", text: "Material removed from session." });
+      setFeedback({
+        tone: "success",
+        text: mentorMessage("materialRemovedFromSession"),
+      });
       attached.reload();
       setUnlinkingMaterial(null);
     } catch (err) {
-      setFeedback({ tone: "danger", text: normalizeApiError(err).message });
+      setFeedback({ tone: "danger", text: normalizeApiError(err) });
     } finally {
       setBusy(false);
     }
@@ -124,7 +141,7 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
         item.fileType,
       );
     } catch (err) {
-      setFeedback({ tone: "danger", text: normalizeApiError(err).message });
+      setFeedback({ tone: "danger", text: normalizeApiError(err) });
     } finally {
       setPreviewingId(null);
     }
@@ -138,7 +155,7 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
       if (!res?.url) {
         setFeedback({
           tone: "danger",
-          text: "File download link is unavailable.",
+          text: mentorMessage("fileDownloadLinkIsUnavailable"),
         });
         return;
       }
@@ -147,7 +164,7 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
         materialDownloadName(item.title, item.fileType),
       );
     } catch (err) {
-      setFeedback({ tone: "danger", text: normalizeApiError(err).message });
+      setFeedback({ tone: "danger", text: normalizeApiError(err) });
     } finally {
       setAccessingId(null);
     }
@@ -157,14 +174,14 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
   const attachedIds = new Set(attachedItems.map((m) => m.material.id));
 
   const availableToAttach = (classMaterials.data?.items || []).filter(
-    (m) => !attachedIds.has(m.id),
+    (m) => !attachedIds.has(m.id) && !m.isArchived,
   );
 
   return (
     <div className="space-y-4">
       {feedback && (
         <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>
-          {feedback.text}
+          <MentorNotice message={feedback.text} />
         </Toast>
       )}
 
@@ -172,11 +189,12 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
       <div className="flex min-w-0 flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
         <div>
           <h3 className="text-base font-semibold text-ink">
-            Session Materials
+            {mentorText("sessionMaterials")}{" "}
           </h3>
           <p className="mt-1 text-sm leading-5 text-ink-muted text-pretty">
-            Reference materials, readings, and handouts attached to this
-            session.
+            {mentorText(
+              "referenceMaterialsReadingsAndHandoutsAttachedToThisSession",
+            )}{" "}
           </p>
         </div>
         {isSessionMentor && (
@@ -188,14 +206,14 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
               className="hover:bg-slate-100"
               onClick={() => setLibraryOpen(true)}
             >
-              From library
+              {mentorText("fromLibrary")}{" "}
             </Button>
             <Button
               size="sm"
               icon={Plus}
               onClick={() => setShowAttachModal(true)}
             >
-              Attach material
+              {mentorText("attachMaterial")}{" "}
             </Button>
           </div>
         )}
@@ -209,10 +227,12 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
         <div className="rounded-xl border border-line bg-surface p-4 text-center sm:p-6">
           <FileText className="w-8 h-8 text-ink-muted mx-auto mb-2" />
           <p className="text-sm font-bold text-ink">
-            No materials attached yet
+            {mentorText("noMaterialsAttachedYet")}{" "}
           </p>
           <p className="text-pretty text-xs text-ink-muted mt-1 max-w-sm mx-auto">
-            Attach class materials or handouts for students in this session.
+            {mentorText(
+              "attachClassMaterialsOrHandoutsForStudentsInThisSession",
+            )}{" "}
           </p>
         </div>
       ) : (
@@ -220,23 +240,36 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
           materials={attachedItems.map((item) => item.material)}
           actions={(m) => (
             <>
-              {m.fileType !== "Docx" && m.fileType !== "Link" && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="size-9 min-h-9 shrink-0 p-0"
-                  title={`Preview ${m.title}`}
-                  aria-label={`Preview file ${m.title}`}
-                  onClick={() => void handlePreviewMaterial(m)}
-                  disabled={previewingId !== null}
-                >
-                  {previewingId === m.id ? (
-                    <Loader2 className="size-4 animate-spin" aria-hidden />
-                  ) : (
-                    <Eye className="size-4" aria-hidden />
-                  )}
-                </Button>
-              )}
+              <span className="rounded-full bg-surface-muted px-2 py-1 text-xs text-ink-muted">
+                {t(
+                  attachedItems.find((item) => item.material.id === m.id)
+                    ?.isPostSession
+                    ? "materials:postSession"
+                    : "materials:preSession",
+                )}
+              </span>
+              {m.fileType === "Audio" && <MaterialAudioButton material={m} />}
+              {m.fileType !== "Audio" &&
+                m.fileType !== "Docx" &&
+                m.fileType !== "Link" && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="size-9 min-h-9 shrink-0 p-0"
+                    title={mentorText("previewMaterial", { title: m.title })}
+                    aria-label={mentorText("previewMaterialFile", {
+                      title: m.title,
+                    })}
+                    onClick={() => void handlePreviewMaterial(m)}
+                    disabled={previewingId !== null}
+                  >
+                    {previewingId === m.id ? (
+                      <DolphinSpinner className="size-4" />
+                    ) : (
+                      <Eye className="size-4" aria-hidden />
+                    )}
+                  </Button>
+                )}
               <Button
                 variant="outline"
                 size="sm"
@@ -245,19 +278,54 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
                 onClick={() => void handleDownloadMaterial(m)}
                 disabled={accessingId !== null}
               >
-                {m.fileType === "Link" ? "Open link" : "Download"}
+                {m.fileType === "Link"
+                  ? mentorText("openLink")
+                  : mentorText("download")}
               </Button>
               {isSessionMentor && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="size-9 min-h-9 shrink-0 border-transparent bg-rose-500/10 p-0 text-rose-700 hover:bg-rose-500/15 hover:text-rose-700"
-                  title="Remove from session"
-                  aria-label={`Remove ${m.title} from session`}
-                  onClick={() => setUnlinkingMaterial(m)}
-                >
-                  <Trash2 className="size-4" aria-hidden />
-                </Button>
+                <ActionMenu
+                  label={t("materials:actionsFor", { name: m.title })}
+                  items={[
+                    {
+                      label: t(
+                        attachedItems.find((item) => item.material.id === m.id)
+                          ?.isPostSession
+                          ? "materials:movePreSession"
+                          : "materials:movePostSession",
+                      ),
+                      disabled: busy,
+                      onSelect: () => {
+                        const previous = !!attachedItems.find(
+                          (item) => item.material.id === m.id,
+                        )?.isPostSession;
+                        setBusy(true);
+                        setFeedback(null);
+                        void sessionsApi
+                          .setMaterialPlacement(
+                            sessionId,
+                            m.id,
+                            !previous,
+                            previous,
+                          )
+                          .then(() => attached.reload())
+                          .catch((err) =>
+                            setFeedback({
+                              tone: "danger",
+                              text: normalizeApiError(err),
+                            }),
+                          )
+                          .finally(() => setBusy(false));
+                      },
+                    },
+                    {
+                      label: mentorText("removeFromSession"),
+                      icon: Trash2,
+                      tone: "danger",
+                      disabled: busy,
+                      onSelect: () => setUnlinkingMaterial(m),
+                    },
+                  ]}
+                />
               )}
             </>
           )}
@@ -277,8 +345,8 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
             setFeedback({
               tone: "success",
               text: count
-                ? `${count} materials added.`
-                : "The selected materials are already attached.",
+                ? mentorMessage("materialsAdded", { count })
+                : mentorMessage("theSelectedMaterialsAreAlreadyAttached"),
             });
           }}
         />
@@ -287,8 +355,10 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
       {showAttachModal && (
         <Modal
           open={showAttachModal}
-          title="Attach Class Material"
-          description="Select a material from this class to link to the session."
+          title={mentorText("attachClassMaterial")}
+          description={mentorText(
+            "selectAMaterialFromThisClassToLinkToTheSession",
+          )}
           size="sm"
           onClose={busy ? undefined : () => setShowAttachModal(false)}
           closeOnBackdrop={false}
@@ -305,8 +375,8 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
                   setPickerPage(1);
                 }}
                 maxLength={255}
-                aria-label="Search class materials"
-                placeholder="Search materials by title..."
+                aria-label={mentorText("searchClassMaterials")}
+                placeholder={mentorText("searchMaterialsByTitle3")}
                 className="h-10 w-full text-base md:text-sm placeholder:text-ink-muted pl-8 pr-3 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 bg-white"
               />
             </div>
@@ -322,7 +392,7 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
               />
             ) : availableToAttach.length === 0 ? (
               <div className="text-center py-8 text-xs text-ink-muted">
-                No additional materials available to attach.
+                {mentorText("noAdditionalMaterialsAvailableToAttach")}{" "}
               </div>
             ) : (
               availableToAttach.map((mat) => {
@@ -340,7 +410,9 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
                         <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
                           <MaterialTypeBadge type={mat.fileType} />
                           <span>•</span>
-                          <span>{mat.skillAreaName || "General"}</span>
+                          <span>
+                            {mat.skillAreaName || mentorText("general")}
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -352,7 +424,7 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
                       onClick={() => void handleAttach(mat.id)}
                       disabled={busy}
                     >
-                      Attach
+                      {mentorText("attach")}{" "}
                     </Button>
                   </div>
                 );
@@ -381,7 +453,7 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
               disabled={busy}
               onClick={() => setShowAttachModal(false)}
             >
-              Close
+              {mentorText("close")}{" "}
             </Button>
           </div>
         </Modal>
@@ -390,9 +462,11 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
       {/* Detach Confirm Dialog */}
       <ConfirmDialog
         open={Boolean(unlinkingMaterial)}
-        title="Remove Material from Session?"
-        description={`This will detach "${unlinkingMaterial?.title}" from this session. The material will remain safe in the class library and can be re-attached anytime.`}
-        confirmLabel="Remove"
+        title={mentorText("removeMaterialFromSession")}
+        description={mentorText("detachMaterialDescription", {
+          title: unlinkingMaterial?.title ?? "",
+        })}
+        confirmLabel={mentorText("remove")}
         tone="danger"
         busy={busy}
         onConfirm={handleDetach}

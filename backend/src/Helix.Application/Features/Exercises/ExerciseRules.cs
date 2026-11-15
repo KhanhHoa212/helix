@@ -12,7 +12,7 @@ public static class ExerciseRules
         draft.Questions is not null && draft.Questions.Count <= MaxQuestions && draft.Questions.All(q => q is not null &&
             q.Id is not null && q.Id.Length <= 64 && q.Kind is not null && Kinds.Contains(q.Kind) &&
             q.Prompt is not null && q.Prompt.Length <= 10000 && q.Context is not null && q.Context.Length <= 30000 &&
-            (q.Explanation is null || q.Explanation.Length <= 10000) && q.Points is >= 0 and <= 10000 &&
+            (q.Explanation is null || q.Explanation.Length <= 10000) && ExerciseAudio.IsBounded(q.Audio) && q.Points is >= 0 and <= 10000 &&
             (q.SourceAnswerEvidence is null || q.SourceAnswerEvidence.Length <= 5000) &&
             q.Options is not null && q.Options.Count <= 8 && q.Options.All(o => o is not null && o.Id is not null && o.Id.Length <= 64 && o.Text is not null && o.Text.Length <= 5000) &&
             q.AcceptedAnswers is not null && q.AcceptedAnswers.Count <= 20 && q.AcceptedAnswers.All(a => a is not null && a.Length <= 2000));
@@ -222,7 +222,7 @@ public static class ExerciseRules
     public static StudentExerciseQuestionDto ForStudent(ExerciseQuestionDto question, bool revealAnswers) => new(
         question.Id, question.Kind, question.Prompt, question.Context, question.Options, question.Points, question.Image is not null,
         revealAnswers ? question.AcceptedAnswers : null,
-        null); // F-20: Never leak unreviewed DraftJson.Explanation. Approved pedagogical explanations are served exclusively via GetSubmissionExerciseReviewQuery for incorrect answers.
+        null, question.Audio is not null); // Approved explanations are served through the submission review endpoint.
 
     private static string Normalize(string value) => value.Trim().Normalize(NormalizationForm.FormC);
 }

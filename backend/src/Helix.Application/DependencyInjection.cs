@@ -19,6 +19,8 @@ public static class DependencyInjection
         });
 
         services.AddValidatorsFromAssembly(assembly);
+        services.AddSingleton<Features.DolphinPond.Commands.UpgradeDolphin.IPondUpgradeRandom,
+            Features.DolphinPond.Commands.UpgradeDolphin.PondUpgradeRandom>();
 
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(UnhandledExceptionBehavior<,>));
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));

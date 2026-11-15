@@ -12,6 +12,20 @@ import type {
 } from "@/features/submissions/types";
 
 export const submissionsApi = {
+  missing: async (
+    params: {
+      assignmentId: number;
+      pageNumber: number;
+      pageSize: number;
+      search?: string;
+    },
+    config: ApiRequestConfig = {},
+  ) =>
+    (
+      await client.get<
+        PagedResponse<{ studentId: number; studentName: string }>
+      >("/submissions/missing", { ...config, params })
+    ).data,
   list: async (
     params: SubmissionListParams = {},
     config: ApiRequestConfig = {},

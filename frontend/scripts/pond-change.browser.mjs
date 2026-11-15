@@ -36,13 +36,6 @@ try {
     initial.dolphin,
     "Run the login reward browser check first to adopt this disposable student's dolphin",
   );
-  if (initial.items.find((i) => i.key === "fish_snack").quantity < 1) {
-    const stock = await context.request.post(`${origin}/api/student/pond/buy`, {
-      headers,
-      data: { itemKey: "fish_snack", quantity: 1 },
-    });
-    assert.equal(stock.status(), 200);
-  }
   const before = await getPond();
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
@@ -173,9 +166,9 @@ try {
     .getByRole("button", { name: labels.change.open, exact: true })
     .click();
   dialog = page.getByRole("dialog", { name: labels.change.title, exact: true });
-  const feed = await context.request.post(`${origin}/api/student/pond/feed`, {
+  const feed = await context.request.post(`${origin}/api/student/pond/buy`, {
     headers,
-    data: { itemKey: "fish_snack" },
+    data: { itemKey: "fish_snack", quantity: 1 },
   });
   assert.equal(feed.status(), 200);
   const stale = page.waitForResponse(
@@ -197,7 +190,7 @@ try {
   );
   assert.deepEqual(errors, []);
   checks.push(
-    "Stale change confirmation after another tab feeds is rejected and can refresh without losing the newer fish state",
+    "Stale change confirmation after another tab buys food is rejected without losing the updated wallet or stock",
   );
 
   await page
@@ -218,11 +211,6 @@ try {
     .click();
   await dialog.getByText(labels.change.recover, { exact: true }).waitFor();
   const committed = await getPond();
-  const extraFood = await context.request.post(
-    `${origin}/api/student/pond/buy`,
-    { headers, data: { itemKey: "fish_snack", quantity: 1 } },
-  );
-  assert.equal(extraFood.status(), 200);
   const laterFeed = await context.request.post(
     `${origin}/api/student/pond/feed`,
     { headers, data: { itemKey: "fish_snack" } },

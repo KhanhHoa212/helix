@@ -72,8 +72,14 @@ public sealed class PingVocabStudyCommandHandler(IApplicationDbContext context, 
             var since = now - session.LastActivityAt;
             if (since.TotalSeconds >= VocabRules.MinPingGapSeconds)
             {
+                // Several tabs may study at once, but the same wall-clock second earns only once.
+                var latestOther = await context.VocabStudySessions.AsNoTracking()
+                    .Where(s => s.StudentId == studentId && s.StudyDate == today && s.Id != session.Id)
+                    .MaxAsync(s => (DateTimeOffset?)s.LastActivityAt, token);
+                var latestActivity = latestOther is { } other && other > session.LastActivityAt
+                    ? other : session.LastActivityAt;
                 var done = await VocabState.DoneTodayAsync(context, studentId, session.ListNo, session.LessonNo, today, token);
-                if (!done) session.ActiveSeconds = checked(session.ActiveSeconds + VocabRules.PingCredit(since));
+                if (!done) session.ActiveSeconds = checked(session.ActiveSeconds + VocabRules.PingCredit(since, now - latestActivity));
                 session.LastActivityAt = now;
 
                 var others = await context.VocabStudySessions.AsNoTracking()

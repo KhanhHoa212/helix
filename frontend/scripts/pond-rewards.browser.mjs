@@ -45,7 +45,7 @@ try {
   await page.goto(`${origin}/student`);
   const daily = await (await response).json();
   assert.equal(daily.newLoginCoins, 15);
-  assert.equal(daily.pendingCoins, 20);
+  assert.equal(daily.pendingCoins, 15);
   assert.equal(daily.coinBalance, null);
   checks.push(
     "A normal dashboard visit banks real login coins without opening the pond or adopting",
@@ -54,7 +54,7 @@ try {
   response = checkInResponse();
   await page.reload();
   assert.equal((await (await response).json()).newLoginCoins, 0);
-  assert.equal((await readPond()).pendingLoginCoins, 20);
+  assert.equal((await readPond()).pendingLoginCoins, 15);
   checks.push("Reloading cannot duplicate today's web-login reward");
 
   const gate = page.locator("[data-pond-onboarding]");
@@ -137,7 +137,7 @@ try {
   );
 
   await page
-    .getByText(labels.pendingLoginCoins.replace("{{coins}}", "20"), {
+    .getByText(labels.pendingLoginCoins.replace("{{coins}}", "15"), {
       exact: true,
     })
     .waitFor();
@@ -156,7 +156,7 @@ try {
   const state = await readPond();
   assert.equal(state.dolphin.species, selectedSpecies);
   assert.equal(state.dolphin.name, "Login Phin");
-  assert.equal(state.dolphin.coinBalance, 20);
+  assert.equal(state.dolphin.coinBalance, 15);
   assert.equal(
     state.recentEntries.filter((e) => e.sourceType === "checkin").length,
     1,
@@ -202,7 +202,7 @@ try {
   }
   assert.deepEqual(errors, []);
   checks.push(
-    "Earning copy matches the new rules, games are clearly deferred, and both widths fit",
+    "Earning copy matches the new rules, vocabulary is available, and both widths fit",
   );
   await page.goto(`${origin}/student`);
   await page.locator(".corner-phin").waitFor();

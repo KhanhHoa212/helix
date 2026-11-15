@@ -27,6 +27,8 @@ import {
   ChartNoAxesCombined,
   type LucideIcon,
   ClipboardList,
+  Gamepad2,
+  Sparkles,
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
 import FullscreenToggle from "@/components/common/FullscreenToggle";
@@ -316,6 +318,29 @@ function buildNavigation(
             description: t("placementDescription"),
             tags: ["Reading", "Writing", "Listening", "Speaking"],
             accent: "purple",
+          },
+        ],
+      },
+      {
+        to: "/student/ai",
+        label: t("aiPractice"),
+        icon: Sparkles,
+        children: [
+          {
+            to: "/student/ai",
+            label: t("aiPractice"),
+            icon: Sparkles,
+            description: t("aiPracticeDescription"),
+            tags: ["AI", "Speaking"],
+            accent: "indigo",
+          },
+          {
+            to: "/student/ai/dictation",
+            label: t("wordQuest"),
+            icon: Gamepad2,
+            description: t("wordQuestDescription"),
+            tags: ["Game", "Dictation"],
+            accent: "emerald",
           },
         ],
       },

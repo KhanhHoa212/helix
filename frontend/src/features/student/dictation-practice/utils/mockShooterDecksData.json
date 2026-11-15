@@ -1,0 +1,2042 @@
+[
+  {
+    "id": 1,
+    "slug": "daily-life-coffee",
+    "title": "Morning Coffee & Cafe",
+    "titleVi": "Cà phê sáng & Đời sống",
+    "description": "Từ vựng gọi đồ uống, gọi món và giao tiếp thường nhật tại quán cà phê.",
+    "icon": "☕",
+    "category": "DailyLife",
+    "cefrLevel": "A1",
+    "topicTag": "Daily Life",
+    "estimatedMinutes": 2,
+    "items": [
+      {
+        "id": 101,
+        "orderIndex": 1,
+        "englishText": "I would like an iced coffee with sweet milk.",
+        "vietnameseMeaning": "Tôi muốn một ly cà phê sữa đá ngọt ngào.",
+        "ipaTranscription": "/aɪst ˈkɔːfi wɪð swiːt mɪlk/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "coffee",
+            "ipa": "/ˈkɔːfi/",
+            "meaningVi": "cà phê"
+          },
+          {
+            "word": "milk",
+            "ipa": "/mɪlk/",
+            "meaningVi": "sữa tươi"
+          },
+          {
+            "word": "sugar",
+            "ipa": "/ˈʃʊɡər/",
+            "meaningVi": "đường ngọt"
+          }
+        ]
+      },
+      {
+        "id": 102,
+        "orderIndex": 2,
+        "englishText": "The fresh bakery serves warm breakfast bread every morning.",
+        "vietnameseMeaning": "Tiệm bánh phục vụ bánh mì ăn sáng nóng hổi mỗi sáng.",
+        "ipaTranscription": "/freʃ ˈbeɪkəri sɜːrvz wɔːrm ˈbrekfəst bred/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "bakery",
+            "ipa": "/ˈbeɪkəri/",
+            "meaningVi": "tiệm bánh mì"
+          },
+          {
+            "word": "breakfast",
+            "ipa": "/ˈbrekfəst/",
+            "meaningVi": "bữa sáng"
+          },
+          {
+            "word": "morning",
+            "ipa": "/ˈmɔːrnɪŋ/",
+            "meaningVi": "buổi sáng"
+          }
+        ]
+      },
+      {
+        "id": 103,
+        "orderIndex": 3,
+        "englishText": "Can I get a table near the sunny window?",
+        "vietnameseMeaning": "Cho tôi xin một bàn gần cửa sổ nhiều nắng được không?",
+        "ipaTranscription": "/kæn aɪ ɡet ə ˈteɪbl nɪr ðə ˈsʌni ˈwɪndoʊ/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "table",
+            "ipa": "/ˈteɪbl/",
+            "meaningVi": "bàn ăn"
+          },
+          {
+            "word": "window",
+            "ipa": "/ˈwɪndoʊ/",
+            "meaningVi": "cửa sổ"
+          },
+          {
+            "word": "flavor",
+            "ipa": "/ˈfleɪvər/",
+            "meaningVi": "hương vị"
+          }
+        ]
+      },
+      {
+        "id": 104,
+        "orderIndex": 4,
+        "englishText": "The barista steams fresh creamy milk for my morning cappuccino.",
+        "vietnameseMeaning": "Thợ pha cà phê đánh bọt sữa tươi béo ngậy cho ly cappuccino buổi sáng của tôi.",
+        "ipaTranscription": "/bəˈriːstə stiːmz freʃ ˈkriːmi mɪlk/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "barista",
+            "ipa": "/bəˈriːstə/",
+            "meaningVi": "thợ pha chế"
+          },
+          {
+            "word": "creamy",
+            "ipa": "/ˈkriːmi/",
+            "meaningVi": "béo ngậy"
+          },
+          {
+            "word": "morning",
+            "ipa": "/ˈmɔːrnɪŋ/",
+            "meaningVi": "buổi sáng"
+          }
+        ]
+      },
+      {
+        "id": 105,
+        "orderIndex": 5,
+        "englishText": "Can you pass me a napkin and the sweet caramel syrup?",
+        "vietnameseMeaning": "Bạn có thể chuyển cho tôi khăn ăn và lọ xi-rô caramel ngọt được không?",
+        "ipaTranscription": "/pæs miː ə ˈnæpkɪn ænd swiːt ˈkærəmel ˈsɪrəp/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "napkin",
+            "ipa": "/ˈnæpkɪn/",
+            "meaningVi": "khăn ăn"
+          },
+          {
+            "word": "syrup",
+            "ipa": "/ˈsɪrəp/",
+            "meaningVi": "xi-rô"
+          },
+          {
+            "word": "caramel",
+            "ipa": "/ˈkærəmel/",
+            "meaningVi": "đường thắng"
+          }
+        ]
+      },
+      {
+        "id": 106,
+        "orderIndex": 6,
+        "englishText": "I love reading a quiet book near the cafe sunny window.",
+        "vietnameseMeaning": "Tôi thích đọc một cuốn sách yên tĩnh bên khung cửa sổ ngập nắng của quán cà phê.",
+        "ipaTranscription": "/ˈkwaɪət bʊk nɪr ðə ˈkæfeɪ ˈsʌni ˈwɪndoʊ/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "quiet",
+            "ipa": "/ˈkwaɪət/",
+            "meaningVi": "yên tĩnh"
+          },
+          {
+            "word": "sunny",
+            "ipa": "/ˈsʌni/",
+            "meaningVi": "ngập nắng"
+          },
+          {
+            "word": "window",
+            "ipa": "/ˈwɪndoʊ/",
+            "meaningVi": "cửa sổ"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "slug": "school-campus-life",
+    "title": "School & Student Life",
+    "titleVi": "Trường học & Sinh viên",
+    "description": "Các từ vựng thiết yếu về lớp học, bài tập, giảng đường và thư viện.",
+    "icon": "🏫",
+    "category": "DailyLife",
+    "cefrLevel": "A1",
+    "topicTag": "Campus",
+    "estimatedMinutes": 2,
+    "items": [
+      {
+        "id": 201,
+        "orderIndex": 1,
+        "englishText": "The teacher wrote the new lesson on the classroom board.",
+        "vietnameseMeaning": "Giáo viên ghi bài học mới lên bảng trong lớp học.",
+        "ipaTranscription": "/ˈtiːtʃər roʊt njuː ˈlesn klæsruːm bɔːrd/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "teacher",
+            "ipa": "/ˈtiːtʃər/",
+            "meaningVi": "thầy cô giáo"
+          },
+          {
+            "word": "student",
+            "ipa": "/ˈstuːdnt/",
+            "meaningVi": "học sinh, sinh viên"
+          },
+          {
+            "word": "lesson",
+            "ipa": "/ˈlesn/",
+            "meaningVi": "bài học"
+          }
+        ]
+      },
+      {
+        "id": 202,
+        "orderIndex": 2,
+        "englishText": "Students study quiet books inside the modern library.",
+        "vietnameseMeaning": "Học sinh đọc sách yên tĩnh bên trong thư viện hiện đại.",
+        "ipaTranscription": "/ˈstuːdnts ˈstʌdi ˈkwaɪət bʊks laɪbreri/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "library",
+            "ipa": "/ˈlaɪbreri/",
+            "meaningVi": "thư viện"
+          },
+          {
+            "word": "homework",
+            "ipa": "/ˈhoʊmwɜːrk/",
+            "meaningVi": "bài tập về nhà"
+          },
+          {
+            "word": "exam",
+            "ipa": "/ɪɡˈzæm/",
+            "meaningVi": "kỳ thi kiểm tra"
+          }
+        ]
+      },
+      {
+        "id": 203,
+        "orderIndex": 3,
+        "englishText": "Remember to bring your pencil and notebook to campus tomorrow.",
+        "vietnameseMeaning": "Nhớ mang theo bút chì và vở ghi chép đến trường ngày mai.",
+        "ipaTranscription": "/rɪˈmembər brɪŋ ˈpensl ˈnoʊtbʊk/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "pencil",
+            "ipa": "/ˈpensl/",
+            "meaningVi": "bút chì"
+          },
+          {
+            "word": "notebook",
+            "ipa": "/ˈnoʊtbʊk/",
+            "meaningVi": "vở ghi chép"
+          },
+          {
+            "word": "campus",
+            "ipa": "/ˈkæmpəs/",
+            "meaningVi": "khuôn viên trường"
+          }
+        ]
+      },
+      {
+        "id": 204,
+        "orderIndex": 4,
+        "englishText": "The professor assigned a difficult reading chapter for tomorrow.",
+        "vietnameseMeaning": "Giáo sư đã giao một chương đọc hiểu khá khó cho buổi học ngày mai.",
+        "ipaTranscription": "/prəˈfesər əˈsaɪnd ə ˈdɪfɪkəlt ˈriːdɪŋ ˈtʃæptər/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "professor",
+            "ipa": "/prəˈfesər/",
+            "meaningVi": "giáo sư"
+          },
+          {
+            "word": "assigned",
+            "ipa": "/əˈsaɪnd/",
+            "meaningVi": "giao bài"
+          },
+          {
+            "word": "chapter",
+            "ipa": "/ˈtʃæptər/",
+            "meaningVi": "chương sách"
+          }
+        ]
+      },
+      {
+        "id": 205,
+        "orderIndex": 5,
+        "englishText": "Students gather in the main laboratory to conduct physics experiments.",
+        "vietnameseMeaning": "Sinh viên tập hợp tại phòng thí nghiệm chính để tiến hành các thí nghiệm vật lý.",
+        "ipaTranscription": "/ˈstjuːdnts ˈɡæðər ləˈbɒrətri kənˈdʌkt ɪkˈsperɪmənts/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "laboratory",
+            "ipa": "/ləˈbɒrətri/",
+            "meaningVi": "phòng thí nghiệm"
+          },
+          {
+            "word": "conduct",
+            "ipa": "/kənˈdʌkt/",
+            "meaningVi": "tiến hành"
+          },
+          {
+            "word": "experiments",
+            "ipa": "/ɪkˈsperɪmənts/",
+            "meaningVi": "thí nghiệm"
+          }
+        ]
+      },
+      {
+        "id": 206,
+        "orderIndex": 6,
+        "englishText": "Our study group discusses homework problems together every afternoon.",
+        "vietnameseMeaning": "Nhóm học tập của chúng tôi cùng nhau thảo luận bài tập về nhà mỗi buổi chiều.",
+        "ipaTranscription": "/ˈstʌdi ɡruːp dɪˈskʌsɪz ˈhoʊmwɜːrk/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "discusses",
+            "ipa": "/dɪˈskʌsɪz/",
+            "meaningVi": "thảo luận"
+          },
+          {
+            "word": "homework",
+            "ipa": "/ˈhoʊmwɜːrk/",
+            "meaningVi": "bài tập về nhà"
+          },
+          {
+            "word": "together",
+            "ipa": "/təˈɡeðər/",
+            "meaningVi": "cùng nhau"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 3,
+    "slug": "shopping-market-deals",
+    "title": "Shopping & Market Deals",
+    "titleVi": "Mua sắm & Siêu thị",
+    "description": "Bộ từ vựng săn sale, hóa đơn, nhãn giá và quầy thu ngân chuẩn Parroto.",
+    "icon": "🛒",
+    "category": "DailyLife",
+    "cefrLevel": "A2",
+    "topicTag": "Shopping",
+    "estimatedMinutes": 2,
+    "items": [
+      {
+        "id": 301,
+        "orderIndex": 1,
+        "englishText": "Check the price label before putting that jacket in your basket.",
+        "vietnameseMeaning": "Hãy kiểm tra nhãn giá trước khi bỏ chiếc áo khoác đó vào giỏ.",
+        "ipaTranscription": "/tʃek ðə praɪs ˈleɪbl ˈbæskɪt/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "market",
+            "ipa": "/ˈmɑːrkɪt/",
+            "meaningVi": "chợ, thị trường"
+          },
+          {
+            "word": "label",
+            "ipa": "/ˈleɪbl/",
+            "meaningVi": "nhãn mác, nhãn giá"
+          },
+          {
+            "word": "basket",
+            "ipa": "/ˈbæskɪt/",
+            "meaningVi": "giỏ đựng hàng"
+          }
+        ]
+      },
+      {
+        "id": 302,
+        "orderIndex": 2,
+        "englishText": "Does this weekend shopping festival offer a student discount?",
+        "vietnameseMeaning": "Lễ hội mua sắm cuối tuần này có giảm giá cho học sinh không?",
+        "ipaTranscription": "/ˈʃɑːpɪŋ ˈfestɪvl ˈdɪskaʊnt/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "shopping",
+            "ipa": "/ˈʃɑːpɪŋ/",
+            "meaningVi": "mua sắm hàng hóa"
+          },
+          {
+            "word": "discount",
+            "ipa": "/ˈdɪskaʊnt/",
+            "meaningVi": "mức giảm giá"
+          },
+          {
+            "word": "wallet",
+            "ipa": "/ˈwɑːlɪt/",
+            "meaningVi": "chiếc ví tiền"
+          }
+        ]
+      },
+      {
+        "id": 303,
+        "orderIndex": 3,
+        "englishText": "The friendly cashier printed the bill and handed me a paper receipt.",
+        "vietnameseMeaning": "Người thu ngân in hóa đơn và đưa cho tôi biên lai giấy.",
+        "ipaTranscription": "/kæˈʃɪr prɪntɪd bɪl rɪˈsiːt/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "cashier",
+            "ipa": "/kæˈʃɪr/",
+            "meaningVi": "nhân viên thu ngân"
+          },
+          {
+            "word": "bill",
+            "ipa": "/bɪl/",
+            "meaningVi": "hóa đơn thanh toán"
+          },
+          {
+            "word": "receipt",
+            "ipa": "/rɪˈsiːt/",
+            "meaningVi": "biên lai mua hàng"
+          }
+        ]
+      },
+      {
+        "id": 304,
+        "orderIndex": 4,
+        "englishText": "The cashier gives me coins and paper receipt after payment.",
+        "vietnameseMeaning": "Nhân viên thu ngân đưa cho tôi tiền thừa và biên lai giấy sau khi thanh toán.",
+        "ipaTranscription": "/kæˈʃɪr ɡɪvz kɔɪnz ˈpeɪpər rɪˈsiːt ˈpeɪmənt/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "cashier",
+            "ipa": "/kæˈʃɪr/",
+            "meaningVi": "nhân viên thu ngân"
+          },
+          {
+            "word": "payment",
+            "ipa": "/ˈpeɪmənt/",
+            "meaningVi": "sự thanh toán"
+          },
+          {
+            "word": "receipt",
+            "ipa": "/rɪˈsiːt/",
+            "meaningVi": "biên lai hóa đơn"
+          }
+        ]
+      },
+      {
+        "id": 305,
+        "orderIndex": 5,
+        "englishText": "Shoppers browse colorful clothes hanging on the fashion rack.",
+        "vietnameseMeaning": "Khách mua hàng lướt xem quần áo nhiều màu sắc được treo trên giá thời trang.",
+        "ipaTranscription": "/ˈʃɑːpərz braʊz ˈkʌlərfəl kloʊðz ˈfæʃn ræk/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "browse",
+            "ipa": "/braʊz/",
+            "meaningVi": "xem lướt qua"
+          },
+          {
+            "word": "colorful",
+            "ipa": "/ˈkʌlərfəl/",
+            "meaningVi": "nhiều màu sắc"
+          },
+          {
+            "word": "fashion",
+            "ipa": "/ˈfæʃn/",
+            "meaningVi": "thời trang"
+          }
+        ]
+      },
+      {
+        "id": 306,
+        "orderIndex": 6,
+        "englishText": "You can return defective products within thirty days with warranty.",
+        "vietnameseMeaning": "Bạn có thể đổi trả các sản phẩm lỗi trong vòng 30 ngày kèm phiếu bảo hành.",
+        "ipaTranscription": "/rɪˈtɜːrn dɪˈfektɪv ˈprɑːdʌkts ˈwɔːrənti/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "return",
+            "ipa": "/rɪˈtɜːrn/",
+            "meaningVi": "đổi trả lại"
+          },
+          {
+            "word": "defective",
+            "ipa": "/dɪˈfektɪv/",
+            "meaningVi": "bị lỗi hỏng"
+          },
+          {
+            "word": "warranty",
+            "ipa": "/ˈwɔːrənti/",
+            "meaningVi": "phiếu bảo hành"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 4,
+    "slug": "food-and-restaurant",
+    "title": "Food & Tasty Restaurant",
+    "titleVi": "Ẩm thực & Nhà hàng",
+    "description": "Khám phá thực đơn, gọi món ngon miệng và cảm nhận hương vị ẩm thực.",
+    "icon": "🍔",
+    "category": "DailyLife",
+    "cefrLevel": "A2",
+    "topicTag": "Food",
+    "estimatedMinutes": 2,
+    "items": [
+      {
+        "id": 401,
+        "orderIndex": 1,
+        "englishText": "The waiter handed us the dinner menu with delicious soup.",
+        "vietnameseMeaning": "Bồi bàn đưa thực đơn bữa tối với món súp thơm ngon.",
+        "ipaTranscription": "/ˈweɪtər ˈmenjuː dɪˈlɪʃəs suːp/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "menu",
+            "ipa": "/ˈmenjuː/",
+            "meaningVi": "thực đơn gọi món"
+          },
+          {
+            "word": "dinner",
+            "ipa": "/ˈdɪnər/",
+            "meaningVi": "bữa ăn tối"
+          },
+          {
+            "word": "delicious",
+            "ipa": "/dɪˈlɪʃəs/",
+            "meaningVi": "ngon miệng tuyệt vời"
+          }
+        ]
+      },
+      {
+        "id": 402,
+        "orderIndex": 2,
+        "englishText": "We decided to order grilled chicken and spicy pepper sauce.",
+        "vietnameseMeaning": "Chúng tôi quyết định gọi gà nướng và sốt tiêu cay.",
+        "ipaTranscription": "/ˈɔːrdər ɡrɪld ˈtʃɪkɪn ˈspaɪsi ˈpepər sɔːs/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "order",
+            "ipa": "/ˈɔːrdər/",
+            "meaningVi": "gọi món ăn"
+          },
+          {
+            "word": "chicken",
+            "ipa": "/ˈtʃɪkɪn/",
+            "meaningVi": "thịt gà"
+          },
+          {
+            "word": "sauce",
+            "ipa": "/sɔːs/",
+            "meaningVi": "nước sốt chấm"
+          }
+        ]
+      },
+      {
+        "id": 403,
+        "orderIndex": 3,
+        "englishText": "The waiter recommends the grilled salmon with olive oil sauce.",
+        "vietnameseMeaning": "Người bồi bàn giới thiệu món cá hồi nướng kèm sốt dầu ô liu.",
+        "ipaTranscription": "/ˈweɪtər ˌrekəˈmendz ɡrɪld ˈsæmən ˈɔːlɪv sɔːs/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "waiter",
+            "ipa": "/ˈweɪtər/",
+            "meaningVi": "người phục vụ"
+          },
+          {
+            "word": "grilled",
+            "ipa": "/ɡrɪld/",
+            "meaningVi": "nướng chín"
+          },
+          {
+            "word": "salmon",
+            "ipa": "/ˈsæmən/",
+            "meaningVi": "cá hồi tươi"
+          }
+        ]
+      },
+      {
+        "id": 404,
+        "orderIndex": 4,
+        "englishText": "We reserved a cozy dinner table for four guests tonight.",
+        "vietnameseMeaning": "Chúng tôi đã đặt trước một bàn ăn tối ấm cúng cho 4 vị khách tối nay.",
+        "ipaTranscription": "/rɪˈzɜːrvd ə ˈkoʊzi ˈdɪnər ˈteɪbl fɔːr ɡests/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "reserved",
+            "ipa": "/rɪˈzɜːrvd/",
+            "meaningVi": "đã đặt trước"
+          },
+          {
+            "word": "cozy",
+            "ipa": "/ˈkoʊzi/",
+            "meaningVi": "ấm cúng dễ chịu"
+          },
+          {
+            "word": "dinner",
+            "ipa": "/ˈdɪnər/",
+            "meaningVi": "bữa ăn tối"
+          }
+        ]
+      },
+      {
+        "id": 405,
+        "orderIndex": 5,
+        "englishText": "The spicy noodle soup brings warm comfort on cold rainy days.",
+        "vietnameseMeaning": "Tô mì cay nóng hổi mang lại cảm giác ấm lòng vào những ngày mưa lạnh.",
+        "ipaTranscription": "/ˈspaɪsi ˈnuːdl suːp brɪŋz wɔːrm ˈkʌmfərt/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "spicy",
+            "ipa": "/ˈspaɪsi/",
+            "meaningVi": "cay nồng"
+          },
+          {
+            "word": "noodle",
+            "ipa": "/ˈnuːdl/",
+            "meaningVi": "mì sợi"
+          },
+          {
+            "word": "comfort",
+            "ipa": "/ˈkʌmfərt/",
+            "meaningVi": "ấm áp, an ủi"
+          }
+        ]
+      },
+      {
+        "id": 406,
+        "orderIndex": 6,
+        "englishText": "Would you like some sweet chocolate dessert after main course?",
+        "vietnameseMeaning": "Bạn có muốn dùng món tráng miệng sô-cô-la ngọt ngào sau món chính không?",
+        "ipaTranscription": "/swiːt ˈtʃɑːklət dɪˈzɜːrt ˈmeɪn kɔːrs/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "chocolate",
+            "ipa": "/ˈtʃɑːklət/",
+            "meaningVi": "sô-cô-la"
+          },
+          {
+            "word": "dessert",
+            "ipa": "/dɪˈzɜːrt/",
+            "meaningVi": "món tráng miệng"
+          },
+          {
+            "word": "course",
+            "ipa": "/kɔːrs/",
+            "meaningVi": "phần món ăn"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 5,
+    "slug": "travel-airport-journey",
+    "title": "Travel & Airport Flight",
+    "titleVi": "Du lịch & Chuyến bay",
+    "description": "Hành trình sân bay, vé máy bay, hành lý và thủ tục qua cửa hải quan.",
+    "icon": "✈️",
+    "category": "Travel",
+    "cefrLevel": "A2",
+    "topicTag": "Travel",
+    "estimatedMinutes": 2,
+    "items": [
+      {
+        "id": 501,
+        "orderIndex": 1,
+        "englishText": "Please show your flight ticket and passport at the airport gate.",
+        "vietnameseMeaning": "Vui lòng xuất trình vé chuyến bay và hộ chiếu tại cổng sân bay.",
+        "ipaTranscription": "/flaɪt ˈtɪkɪt ˈpæspɔːrt ˈerpɔːrt ɡeɪt/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "ticket",
+            "ipa": "/ˈtɪkɪt/",
+            "meaningVi": "vé máy bay"
+          },
+          {
+            "word": "passport",
+            "ipa": "/ˈpæspɔːrt/",
+            "meaningVi": "hộ chiếu du lịch"
+          },
+          {
+            "word": "airport",
+            "ipa": "/ˈerpɔːrt/",
+            "meaningVi": "sân bay"
+          }
+        ]
+      },
+      {
+        "id": 502,
+        "orderIndex": 2,
+        "englishText": "Check your heavy luggage before walking to the hotel lobby.",
+        "vietnameseMeaning": "Kiểm tra hành lý nặng của bạn trước khi đi vào sảnh khách sạn.",
+        "ipaTranscription": "/ˈlʌɡɪdʒ hoʊˈtel ˈlɑːbi/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "luggage",
+            "ipa": "/ˈlʌɡɪdʒ/",
+            "meaningVi": "hành lý vali"
+          },
+          {
+            "word": "hotel",
+            "ipa": "/hoʊˈtel/",
+            "meaningVi": "khách sạn nghỉ dưỡng"
+          },
+          {
+            "word": "journey",
+            "ipa": "/ˈdʒɜːrni/",
+            "meaningVi": "hành trình du lịch"
+          }
+        ]
+      },
+      {
+        "id": 503,
+        "orderIndex": 3,
+        "englishText": "Passengers queue at the boarding gate before entering the airplane.",
+        "vietnameseMeaning": "Hành khách xếp hàng tại cửa lên máy bay trước khi bước vào khoang máy bay.",
+        "ipaTranscription": "/ˈpæsɪndʒərz kjuː ˈbɔːrdɪŋ ɡeɪt ˈerpleɪn/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "passengers",
+            "ipa": "/ˈpæsɪndʒərz/",
+            "meaningVi": "các hành khách"
+          },
+          {
+            "word": "queue",
+            "ipa": "/kjuː/",
+            "meaningVi": "xếp hàng nối đuôi"
+          },
+          {
+            "word": "airplane",
+            "ipa": "/ˈerpleɪn/",
+            "meaningVi": "máy bay"
+          }
+        ]
+      },
+      {
+        "id": 504,
+        "orderIndex": 4,
+        "englishText": "The flight attendant shows emergency safety exits before takeoff.",
+        "vietnameseMeaning": "Tiếp viên hàng không hướng dẫn lối thoát hiểm khẩn cấp trước khi cất cánh.",
+        "ipaTranscription": "/flaɪt əˈtendənt ɪˈmɜːrdʒənsi ˈseɪfti ˈteɪkɔːf/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "attendant",
+            "ipa": "/əˈtendənt/",
+            "meaningVi": "tiếp viên phục vụ"
+          },
+          {
+            "word": "safety",
+            "ipa": "/ˈseɪfti/",
+            "meaningVi": "sự an toàn"
+          },
+          {
+            "word": "takeoff",
+            "ipa": "/ˈteɪkɔːf/",
+            "meaningVi": "chuyến cất cánh"
+          }
+        ]
+      },
+      {
+        "id": 505,
+        "orderIndex": 5,
+        "englishText": "My heavy luggage was weighed at the airport check-in counter.",
+        "vietnameseMeaning": "Hành lý nặng của tôi được cân tại quầy làm thủ tục sân bay.",
+        "ipaTranscription": "/ˈhevi ˈlʌɡɪdʒ weɪd ˈerpɔːrt ˈtʃekaʊt/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "luggage",
+            "ipa": "/ˈlʌɡɪdʒ/",
+            "meaningVi": "hành lý vali"
+          },
+          {
+            "word": "weighed",
+            "ipa": "/weɪd/",
+            "meaningVi": "được cân ký"
+          },
+          {
+            "word": "counter",
+            "ipa": "/ˈkaʊntər/",
+            "meaningVi": "quầy thủ tục"
+          }
+        ]
+      },
+      {
+        "id": 506,
+        "orderIndex": 6,
+        "englishText": "Remember to bring your valid passport and hotel reservation voucher.",
+        "vietnameseMeaning": "Hãy nhớ mang theo hộ chiếu hợp lệ và phiếu xác nhận đặt phòng khách sạn.",
+        "ipaTranscription": "/ˈvælɪd ˈpæspɔːrt hoʊˈtel ˌrezərˈveɪʃn ˈvaʊtʃər/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "valid",
+            "ipa": "/ˈvælɪd/",
+            "meaningVi": "hợp lệ, còn hạn"
+          },
+          {
+            "word": "passport",
+            "ipa": "/ˈpæspɔːrt/",
+            "meaningVi": "hộ chiếu cá nhân"
+          },
+          {
+            "word": "voucher",
+            "ipa": "/ˈvaʊtʃər/",
+            "meaningVi": "phiếu xác nhận"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 6,
+    "slug": "tech-coding-ai",
+    "title": "Technology, AI & Coding",
+    "titleVi": "Công nghệ & Lập trình",
+    "description": "Bộ từ vựng máy tính, mạng internet, phần mềm và trí tuệ nhân tạo.",
+    "icon": "💻",
+    "category": "Work",
+    "cefrLevel": "B1",
+    "topicTag": "Technology",
+    "estimatedMinutes": 2,
+    "items": [
+      {
+        "id": 601,
+        "orderIndex": 1,
+        "englishText": "Modern software connects smart computers across a fast digital network.",
+        "vietnameseMeaning": "Phần mềm hiện đại kết nối các máy tính qua mạng số tốc độ cao.",
+        "ipaTranscription": "/ˈsɔːftwer kəmˈpjuːtərz ˈdɪdʒɪtl ˈnetwɜːrk/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "software",
+            "ipa": "/ˈsɔːftwer/",
+            "meaningVi": "phần mềm ứng dụng"
+          },
+          {
+            "word": "computer",
+            "ipa": "/kəmˈpjuːtər/",
+            "meaningVi": "máy vi tính"
+          },
+          {
+            "word": "network",
+            "ipa": "/ˈnetwɜːrk/",
+            "meaningVi": "hệ thống mạng"
+          }
+        ]
+      },
+      {
+        "id": 602,
+        "orderIndex": 2,
+        "englishText": "The developer writes clean code to train a helpful artificial intelligence model.",
+        "vietnameseMeaning": "Lập trình viên viết mã nguồn sạch để huấn luyện mô hình trí tuệ nhân tạo.",
+        "ipaTranscription": "/dɪˈveləpər kliːn koʊd treɪn ˈmoʊdl/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "developer",
+            "ipa": "/dɪˈveləpər/",
+            "meaningVi": "lập trình viên"
+          },
+          {
+            "word": "website",
+            "ipa": "/ˈwebsaɪt/",
+            "meaningVi": "trang web điện tử"
+          },
+          {
+            "word": "digital",
+            "ipa": "/ˈdɪdʒɪtl/",
+            "meaningVi": "thuộc về kỹ thuật số"
+          }
+        ]
+      },
+      {
+        "id": 603,
+        "orderIndex": 3,
+        "englishText": "Developers debug software code to fix application performance bottlenecks.",
+        "vietnameseMeaning": "Các lập trình viên dò lỗi mã phần mềm để xử lý các điểm nghẽn hiệu năng.",
+        "ipaTranscription": "/dɪˈveləpərz diːˈbʌɡ ˈsɔːftwer koʊd ˌæplɪˈkeɪʃn ˈbɑːtlnek/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 4,
+        "focusWords": [
+          {
+            "word": "debug",
+            "ipa": "/diːˈbʌɡ/",
+            "meaningVi": "dò tìm và sửa lỗi"
+          },
+          {
+            "word": "software",
+            "ipa": "/ˈsɔːftwer/",
+            "meaningVi": "phần mềm"
+          },
+          {
+            "word": "bottlenecks",
+            "ipa": "/ˈbɑːtlneks/",
+            "meaningVi": "điểm nghẽn cổ chai"
+          }
+        ]
+      },
+      {
+        "id": 604,
+        "orderIndex": 4,
+        "englishText": "Cloud servers store large database records safely with encryption.",
+        "vietnameseMeaning": "Máy chủ đám mây lưu trữ các bản ghi cơ sở dữ liệu an toàn bằng mã hóa.",
+        "ipaTranscription": "/klaʊd ˈsɜːrvərz stɔːr ˈdeɪtəbeɪs ɪnˈkrɪpʃn/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 4,
+        "focusWords": [
+          {
+            "word": "servers",
+            "ipa": "/ˈsɜːrvərz/",
+            "meaningVi": "hệ thống máy chủ"
+          },
+          {
+            "word": "database",
+            "ipa": "/ˈdeɪtəbeɪs/",
+            "meaningVi": "cơ sở dữ liệu"
+          },
+          {
+            "word": "encryption",
+            "ipa": "/ɪnˈkrɪpʃn/",
+            "meaningVi": "công nghệ mã hóa"
+          }
+        ]
+      },
+      {
+        "id": 605,
+        "orderIndex": 5,
+        "englishText": "The artificial intelligence model predicts user behavior very accurately.",
+        "vietnameseMeaning": "Mô hình trí tuệ nhân tạo dự đoán hành vi người dùng cực kỳ chính xác.",
+        "ipaTranscription": "/ˌɑːrtɪˈfɪʃl ɪnˈtelɪdʒəns ˈmɑːdl prɪˈdɪkts bɪˈheɪvjər/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 4,
+        "focusWords": [
+          {
+            "word": "artificial",
+            "ipa": "/ˌɑːrtɪˈfɪʃl/",
+            "meaningVi": "nhân tạo"
+          },
+          {
+            "word": "predicts",
+            "ipa": "/prɪˈdɪkts/",
+            "meaningVi": "dự đoán xu hướng"
+          },
+          {
+            "word": "behavior",
+            "ipa": "/bɪˈheɪvjər/",
+            "meaningVi": "hành vi thói quen"
+          }
+        ]
+      },
+      {
+        "id": 606,
+        "orderIndex": 6,
+        "englishText": "Modern frontend frameworks render interactive web components smoothly.",
+        "vietnameseMeaning": "Các framework frontend hiện đại kết xuất các thành phần web tương tác rất mượt mà.",
+        "ipaTranscription": "/ˈmɑːdərn ˈfreɪmwɜːrks ˈrendər ˌɪntərˈæktɪv kəmˈpoʊnənts/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 4,
+        "focusWords": [
+          {
+            "word": "frameworks",
+            "ipa": "/ˈfreɪmwɜːrks/",
+            "meaningVi": "khung phát triển"
+          },
+          {
+            "word": "interactive",
+            "ipa": "/ˌɪntərˈæktɪv/",
+            "meaningVi": "có tính tương tác"
+          },
+          {
+            "word": "components",
+            "ipa": "/kəmˈpoʊnənts/",
+            "meaningVi": "các thành phần"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 7,
+    "slug": "sports-health-fitness",
+    "title": "Sports, Body & Energy",
+    "titleVi": "Thể thao & Sức khỏe",
+    "description": "Luyện tập thể dục, chạy bộ, năng lượng và lối sống khỏe khoắn.",
+    "icon": "🏃",
+    "category": "DailyLife",
+    "cefrLevel": "A2",
+    "topicTag": "Fitness",
+    "estimatedMinutes": 2,
+    "items": [
+      {
+        "id": 701,
+        "orderIndex": 1,
+        "englishText": "Daily running outdoors boosts physical fitness and natural body energy.",
+        "vietnameseMeaning": "Chạy bộ ngoài trời hàng ngày tăng cường thể lực và năng lượng cơ thể.",
+        "ipaTranscription": "/ˈdeɪli ˈrʌnɪŋ ˈfɪtnəs ˈenərdʒi/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "running",
+            "ipa": "/ˈrʌnɪŋ/",
+            "meaningVi": "môn chạy bộ"
+          },
+          {
+            "word": "fitness",
+            "ipa": "/ˈfɪtnəs/",
+            "meaningVi": "sự khỏe khoắn, thể hình"
+          },
+          {
+            "word": "energy",
+            "ipa": "/ˈenərdʒi/",
+            "meaningVi": "năng lượng cơ thể"
+          }
+        ]
+      },
+      {
+        "id": 702,
+        "orderIndex": 2,
+        "englishText": "Drink fresh water after every hard workout session at the gym.",
+        "vietnameseMeaning": "Uống nước tươi mát sau mỗi buổi tập luyện chăm chỉ tại phòng gym.",
+        "ipaTranscription": "/drɪŋk freʃ ˈwɔːtər hɑːrd ˈwɜːrkaʊt dʒɪm/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "workout",
+            "ipa": "/ˈwɜːrkaʊt/",
+            "meaningVi": "buổi tập luyện"
+          },
+          {
+            "word": "healthy",
+            "ipa": "/ˈhelθi/",
+            "meaningVi": "lành mạnh, bổ ích"
+          },
+          {
+            "word": "exercise",
+            "ipa": "/ˈeksərsaɪz/",
+            "meaningVi": "bài tập thể dục"
+          }
+        ]
+      },
+      {
+        "id": 703,
+        "orderIndex": 3,
+        "englishText": "Athletes stretch their leg muscles before running the marathon.",
+        "vietnameseMeaning": "Các vận động viên giãn cơ chân kỹ lưỡng trước khi chạy marathon.",
+        "ipaTranscription": "/ˈæθliːts stretʃ leɡ ˈmʌslz ˈmærəθɑːn/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "athletes",
+            "ipa": "/ˈæθliːts/",
+            "meaningVi": "vận động viên"
+          },
+          {
+            "word": "stretch",
+            "ipa": "/stretʃ/",
+            "meaningVi": "giãn cơ bắp"
+          },
+          {
+            "word": "muscles",
+            "ipa": "/ˈmʌslz/",
+            "meaningVi": "các khối cơ"
+          }
+        ]
+      },
+      {
+        "id": 704,
+        "orderIndex": 4,
+        "englishText": "Drinking enough mineral water prevents dehydration during football matches.",
+        "vietnameseMeaning": "Uống đủ nước khoáng giúp ngăn ngừa mất nước trong các trận đá bóng.",
+        "ipaTranscription": "/ˈmɪnərəl ˈwɔːtər prɪˈvents ˌdiːhaɪˈdreɪʃn ˈmætʃɪz/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "mineral",
+            "ipa": "/ˈmɪnərəl/",
+            "meaningVi": "khoáng chất"
+          },
+          {
+            "word": "prevents",
+            "ipa": "/prɪˈvents/",
+            "meaningVi": "ngăn chặn trước"
+          },
+          {
+            "word": "matches",
+            "ipa": "/ˈmætʃɪz/",
+            "meaningVi": "các trận thi đấu"
+          }
+        ]
+      },
+      {
+        "id": 705,
+        "orderIndex": 5,
+        "englishText": "Daily swimming exercise boosts heart health and physical stamina.",
+        "vietnameseMeaning": "Tập bơi mỗi ngày giúp tăng cường sức khỏe tim mạch và sức bền thể lực.",
+        "ipaTranscription": "/ˈswɪmɪŋ ˈeksərsaɪz buːsts hɑːrt ˈstæmɪnə/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "swimming",
+            "ipa": "/ˈswɪmɪŋ/",
+            "meaningVi": "môn bơi lội"
+          },
+          {
+            "word": "boosts",
+            "ipa": "/buːsts/",
+            "meaningVi": "thúc đẩy, nâng cao"
+          },
+          {
+            "word": "stamina",
+            "ipa": "/ˈstæmɪnə/",
+            "meaningVi": "sức bền thể lực"
+          }
+        ]
+      },
+      {
+        "id": 706,
+        "orderIndex": 6,
+        "englishText": "The championship trophy was awarded to the winning basketball team.",
+        "vietnameseMeaning": "Chiếc cúp vô địch đã được trao cho đội bóng rổ chiến thắng.",
+        "ipaTranscription": "/ˈtʃæmpiənʃɪp ˈtroʊfi əˈwɔːrdɪd ˈbæskɪtbɔːl tiːm/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "championship",
+            "ipa": "/ˈtʃæmpiənʃɪp/",
+            "meaningVi": "giải vô địch"
+          },
+          {
+            "word": "trophy",
+            "ipa": "/ˈtroʊfi/",
+            "meaningVi": "cúp vinh quang"
+          },
+          {
+            "word": "awarded",
+            "ipa": "/əˈwɔːrdɪd/",
+            "meaningVi": "được trao thưởng"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 8,
+    "slug": "workplace-team-standup",
+    "title": "Workplace & Team Standup",
+    "titleVi": "Công sở & Họp nhóm",
+    "description": "Họp nhóm standup, báo cáo tiến độ, thời hạn deadline và đồng nghiệp.",
+    "icon": "💼",
+    "category": "Work",
+    "cefrLevel": "B1",
+    "topicTag": "Workplace",
+    "estimatedMinutes": 2,
+    "items": [
+      {
+        "id": 801,
+        "orderIndex": 1,
+        "englishText": "Our agile team meets every morning for a quick project standup.",
+        "vietnameseMeaning": "Nhóm chúng tôi họp mỗi sáng cho buổi standup dự án nhanh gọn.",
+        "ipaTranscription": "/ˈædʒl tiːm kwiːk ˈprɑːdʒekt ˈstændʌp/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "project",
+            "ipa": "/ˈprɑːdʒekt/",
+            "meaningVi": "dự án công việc"
+          },
+          {
+            "word": "meeting",
+            "ipa": "/ˈmiːtɪŋ/",
+            "meaningVi": "buổi họp nhóm"
+          },
+          {
+            "word": "standup",
+            "ipa": "/ˈstændʌp/",
+            "meaningVi": "cuộc họp nhanh đầu ngày"
+          }
+        ]
+      },
+      {
+        "id": 802,
+        "orderIndex": 2,
+        "englishText": "Please finish your progress report before the Friday project deadline.",
+        "vietnameseMeaning": "Vui lòng hoàn thành báo cáo tiến độ trước thời hạn ngày thứ Sáu.",
+        "ipaTranscription": "/ˈprɑːɡres rɪˈpɔːrt ˈdedlaɪn/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "deadline",
+            "ipa": "/ˈdedlaɪn/",
+            "meaningVi": "hạn chót hoàn thành"
+          },
+          {
+            "word": "report",
+            "ipa": "/rɪˈpɔːrt/",
+            "meaningVi": "bản báo cáo tiến độ"
+          },
+          {
+            "word": "colleague",
+            "ipa": "/ˈkɑːliːɡ/",
+            "meaningVi": "đồng nghiệp làm cùng"
+          }
+        ]
+      },
+      {
+        "id": 803,
+        "orderIndex": 3,
+        "englishText": "The product manager presented quarterly revenue goals to investors.",
+        "vietnameseMeaning": "Giám đốc sản phẩm đã thuyết trình các mục tiêu doanh thu quý cho các nhà đầu tư.",
+        "ipaTranscription": "/ˈprɑːdʌkt ˈmænɪdʒər prɪˈzentɪd ˈkwɔːrtərli ˈrevənuː/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "manager",
+            "ipa": "/ˈmænɪdʒər/",
+            "meaningVi": "người quản lý"
+          },
+          {
+            "word": "presented",
+            "ipa": "/prɪˈzentɪd/",
+            "meaningVi": "đã thuyết trình"
+          },
+          {
+            "word": "revenue",
+            "ipa": "/ˈrevənuː/",
+            "meaningVi": "doanh thu tài chính"
+          }
+        ]
+      },
+      {
+        "id": 804,
+        "orderIndex": 4,
+        "englishText": "Our remote team collaborates on project tasks via online meetings.",
+        "vietnameseMeaning": "Nhóm làm việc từ xa của chúng tôi cộng tác các đầu việc dự án qua họp trực tuyến.",
+        "ipaTranscription": "/rɪˈmoʊt tiːm kəˈlæbəreɪts ˈprɑːdʒekt ˈmiːtɪŋz/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "remote",
+            "ipa": "/rɪˈmoʊt/",
+            "meaningVi": "làm việc từ xa"
+          },
+          {
+            "word": "collaborates",
+            "ipa": "/kəˈlæbəreɪts/",
+            "meaningVi": "hợp tác làm việc"
+          },
+          {
+            "word": "meetings",
+            "ipa": "/ˈmiːtɪŋz/",
+            "meaningVi": "các buổi họp"
+          }
+        ]
+      },
+      {
+        "id": 805,
+        "orderIndex": 5,
+        "englishText": "Please review the updated contract terms before signing the agreement.",
+        "vietnameseMeaning": "Xin vui lòng xem lại các điều khoản hợp đồng mới trước khi ký kết thỏa thuận.",
+        "ipaTranscription": "/rɪˈvjuː ˈkɑːntrækt tɜːrmz ˈsaɪnɪŋ əˈɡriːmənt/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "review",
+            "ipa": "/rɪˈvjuː/",
+            "meaningVi": "xem xét đánh giá"
+          },
+          {
+            "word": "contract",
+            "ipa": "/ˈkɑːntrækt/",
+            "meaningVi": "hợp đồng pháp lý"
+          },
+          {
+            "word": "agreement",
+            "ipa": "/əˈɡriːmənt/",
+            "meaningVi": "sự thỏa thuận"
+          }
+        ]
+      },
+      {
+        "id": 806,
+        "orderIndex": 6,
+        "englishText": "Employees receive valuable feedback during annual performance reviews.",
+        "vietnameseMeaning": "Nhân viên nhận được phản hồi quý giá trong các kỳ đánh giá hiệu suất hàng năm.",
+        "ipaTranscription": "/ɪmˈplɔɪiːz rɪˈsiːv ˈvæljuəbl ˈfiːdbæk ˈænjuəl/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "employees",
+            "ipa": "/ɪmˈplɔɪiːz/",
+            "meaningVi": "các nhân viên"
+          },
+          {
+            "word": "valuable",
+            "ipa": "/ˈvæljuəbl/",
+            "meaningVi": "rất có giá trị"
+          },
+          {
+            "word": "annual",
+            "ipa": "/ˈænjuəl/",
+            "meaningVi": "định kỳ hàng năm"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 9,
+    "slug": "music-art-hobbies",
+    "title": "Music, Guitar & Hobbies",
+    "titleVi": "Âm nhạc & Sở thích",
+    "description": "Nhạc cụ, đàn guitar, hòa nhạc và những niềm đam mê giải trí.",
+    "icon": "🎸",
+    "category": "DailyLife",
+    "cefrLevel": "A2",
+    "topicTag": "Music",
+    "estimatedMinutes": 2,
+    "items": [
+      {
+        "id": 901,
+        "orderIndex": 1,
+        "englishText": "He plays the acoustic guitar and sings a sweet melody tonight.",
+        "vietnameseMeaning": "Anh ấy chơi đàn guitar mộc và hát một giai điệu ngọt ngào tối nay.",
+        "ipaTranscription": "/ɡɪˈtɑːr sɪŋz swiːt ˈmelədi/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "guitar",
+            "ipa": "/ɡɪˈtɑːr/",
+            "meaningVi": "cây đàn guitar"
+          },
+          {
+            "word": "melody",
+            "ipa": "/ˈmelədi/",
+            "meaningVi": "giai điệu bài hát"
+          },
+          {
+            "word": "concert",
+            "ipa": "/ˈkɑːnsərt/",
+            "meaningVi": "buổi hòa nhạc biểu diễn"
+          }
+        ]
+      },
+      {
+        "id": 902,
+        "orderIndex": 2,
+        "englishText": "Taking photos with a vintage camera is my favorite weekend hobby.",
+        "vietnameseMeaning": "Chụp ảnh bằng máy ảnh cổ điển là sở thích cuối tuần của tôi.",
+        "ipaTranscription": "/ˈfoʊtoʊz ˈkæmərə ˈfeɪvərɪt ˈhɑːbi/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "camera",
+            "ipa": "/ˈkæmərə/",
+            "meaningVi": "máy ảnh chụp hình"
+          },
+          {
+            "word": "artist",
+            "ipa": "/ˈɑːrtɪst/",
+            "meaningVi": "nghệ sĩ sáng tạo"
+          },
+          {
+            "word": "hobby",
+            "ipa": "/ˈhɑːbi/",
+            "meaningVi": "sở thích lúc rảnh rỗi"
+          }
+        ]
+      },
+      {
+        "id": 903,
+        "orderIndex": 3,
+        "englishText": "The acoustic guitar produces melodious acoustic sounds on stage.",
+        "vietnameseMeaning": "Cây đàn guitar mộc tạo ra những âm thanh du dương trên sân khấu.",
+        "ipaTranscription": "/əˈkuːstɪk ɡɪˈtɑːr prəˈduːsɪz məˈloʊdiəs steɪdʒ/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "acoustic",
+            "ipa": "/əˈkuːstɪk/",
+            "meaningVi": "mộc, âm thanh mộc"
+          },
+          {
+            "word": "melodious",
+            "ipa": "/məˈloʊdiəs/",
+            "meaningVi": "du dương, êm dịu"
+          },
+          {
+            "word": "produces",
+            "ipa": "/prəˈduːsɪz/",
+            "meaningVi": "tạo ra âm điệu"
+          }
+        ]
+      },
+      {
+        "id": 904,
+        "orderIndex": 4,
+        "englishText": "Musicians practice rhythm and harmony before the live concert.",
+        "vietnameseMeaning": "Các nhạc sĩ luyện tập nhịp điệu và hòa âm trước buổi biểu diễn hòa nhạc trực tiếp.",
+        "ipaTranscription": "/mjuːˈzɪʃnz ˈpræktɪs ˈrɪðəm ˈhɑːrməni ˈkɑːnsərt/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "musicians",
+            "ipa": "/mjuːˈzɪʃnz/",
+            "meaningVi": "nhạc sĩ, nghệ sĩ"
+          },
+          {
+            "word": "rhythm",
+            "ipa": "/ˈrɪðəm/",
+            "meaningVi": "tiết tấu nhịp điệu"
+          },
+          {
+            "word": "concert",
+            "ipa": "/ˈkɑːnsərt/",
+            "meaningVi": "buổi hòa nhạc"
+          }
+        ]
+      },
+      {
+        "id": 905,
+        "orderIndex": 5,
+        "englishText": "She plays classic piano songs with deep artistic passion.",
+        "vietnameseMeaning": "Cô ấy chơi những bản dương cầm cổ điển với niềm đam mê nghệ thuật sâu sắc.",
+        "ipaTranscription": "/pleɪz ˈklæsɪk piˈænoʊ sɔːŋz ɑːrˈtɪstɪk ˈpæʃn/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "classic",
+            "ipa": "/ˈklæsɪk/",
+            "meaningVi": "kinh điển, cổ điển"
+          },
+          {
+            "word": "piano",
+            "ipa": "/piˈænoʊ/",
+            "meaningVi": "đàn dương cầm"
+          },
+          {
+            "word": "passion",
+            "ipa": "/ˈpæʃn/",
+            "meaningVi": "niềm đam mê"
+          }
+        ]
+      },
+      {
+        "id": 906,
+        "orderIndex": 6,
+        "englishText": "Recording studios use high quality microphones for clear vocals.",
+        "vietnameseMeaning": "Các phòng thu âm sử dụng micro chất lượng cao để bắt giọng hát trong trẻo.",
+        "ipaTranscription": "/rɪˈkɔːrdɪŋ ˈstuːdioʊz ˈmaɪkrəfoʊnz ˈvoʊklz/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "recording",
+            "ipa": "/rɪˈkɔːrdɪŋ/",
+            "meaningVi": "việc thu âm"
+          },
+          {
+            "word": "studios",
+            "ipa": "/ˈstuːdioʊz/",
+            "meaningVi": "phòng thu chuyên nghiệp"
+          },
+          {
+            "word": "vocals",
+            "ipa": "/ˈvoʊklz/",
+            "meaningVi": "giọng hát vocal"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 10,
+    "slug": "nature-forest-animals",
+    "title": "Nature, Forest & Animals",
+    "titleVi": "Thiên nhiên & Động vật",
+    "description": "Khám phá cánh rừng xanh, dòng sông, ngọn núi và các loài động vật hoang dã.",
+    "icon": "🌲",
+    "category": "DailyLife",
+    "cefrLevel": "B1",
+    "topicTag": "Nature",
+    "estimatedMinutes": 2,
+    "items": [
+      {
+        "id": 1001,
+        "orderIndex": 1,
+        "englishText": "The quiet river flows through the green forest near high mountains.",
+        "vietnameseMeaning": "Dòng sông yên bình chảy qua cánh rừng xanh gần dãy núi cao.",
+        "ipaTranscription": "/ˈkwaɪət ˈrɪvər ɡriːn ˈfɔːrɪst ˈmaʊntnz/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "forest",
+            "ipa": "/ˈfɔːrɪst/",
+            "meaningVi": "khu rừng cây cối"
+          },
+          {
+            "word": "river",
+            "ipa": "/ˈrɪvər/",
+            "meaningVi": "dòng sông chảy"
+          },
+          {
+            "word": "mountain",
+            "ipa": "/ˈmaʊntn/",
+            "meaningVi": "ngọn núi cao"
+          }
+        ]
+      },
+      {
+        "id": 1002,
+        "orderIndex": 2,
+        "englishText": "Wild animals find safe shelter under sunny weather and tall trees.",
+        "vietnameseMeaning": "Động vật hoang dã tìm nơi trú ẩn an toàn dưới thời tiết nắng ấm.",
+        "ipaTranscription": "/waɪld ˈænɪmlz ˈʃeltər ˈweðər triːz/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "animal",
+            "ipa": "/ˈænɪml/",
+            "meaningVi": "động vật muông thú"
+          },
+          {
+            "word": "weather",
+            "ipa": "/ˈweðər/",
+            "meaningVi": "thời tiết khí hậu"
+          },
+          {
+            "word": "shelter",
+            "ipa": "/ˈʃeltər/",
+            "meaningVi": "chỗ trú ẩn an toàn"
+          }
+        ]
+      },
+      {
+        "id": 1003,
+        "orderIndex": 3,
+        "englishText": "Tall green pine trees provide shade along mountain hiking trails.",
+        "vietnameseMeaning": "Những hàng thông xanh cao vút tạo bóng mát dọc theo đường mòn leo núi.",
+        "ipaTranscription": "/tɔːl paɪn triːz prəˈvaɪd ʃeɪd ˈhaɪkɪŋ treɪlz/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "pine",
+            "ipa": "/paɪn/",
+            "meaningVi": "cây thông xanh"
+          },
+          {
+            "word": "shade",
+            "ipa": "/ʃeɪd/",
+            "meaningVi": "bóng râm che mát"
+          },
+          {
+            "word": "trails",
+            "ipa": "/treɪlz/",
+            "meaningVi": "đường mòn leo núi"
+          }
+        ]
+      },
+      {
+        "id": 1004,
+        "orderIndex": 4,
+        "englishText": "Wild birds sing pleasant melodies high in the forest canopy.",
+        "vietnameseMeaning": "Những chú chim hoang dã hót những giai điệu êm dịu tít trên vòm lá rừng.",
+        "ipaTranscription": "/waɪld bɜːrdz sɪŋ ˈpleznt ˈmelədiz ˈkænəpi/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "pleasant",
+            "ipa": "/ˈpleznt/",
+            "meaningVi": "êm dịu, dễ chịu"
+          },
+          {
+            "word": "melodies",
+            "ipa": "/ˈmelədiz/",
+            "meaningVi": "những giai điệu"
+          },
+          {
+            "word": "canopy",
+            "ipa": "/ˈkænəpi/",
+            "meaningVi": "tán cây vòm lá"
+          }
+        ]
+      },
+      {
+        "id": 1005,
+        "orderIndex": 5,
+        "englishText": "Crystal clear rivers flow through peaceful countryside valleys.",
+        "vietnameseMeaning": "Những con sông trong vắt chảy qua các thung lũng miền quê thanh bình.",
+        "ipaTranscription": "/ˈkrɪstl klɪr ˈrɪvərz floʊ ˈpiːsfəl ˈvæliz/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "rivers",
+            "ipa": "/ˈrɪvərz/",
+            "meaningVi": "những con sông"
+          },
+          {
+            "word": "peaceful",
+            "ipa": "/ˈpiːsfəl/",
+            "meaningVi": "thanh bình yên ả"
+          },
+          {
+            "word": "valleys",
+            "ipa": "/ˈvæliz/",
+            "meaningVi": "các thung lũng"
+          }
+        ]
+      },
+      {
+        "id": 1006,
+        "orderIndex": 6,
+        "englishText": "Environmental conservation protects endangered wildlife species from extinction.",
+        "vietnameseMeaning": "Công tác bảo tồn môi trường bảo vệ các loài động vật hoang dã nguy cấp khỏi tuyệt chủng.",
+        "ipaTranscription": "/kɑːnsərˈveɪʃn prəˈtekts ɪnˈdeɪndʒərd ˈwaɪldlaɪf ɪkˈstɪŋkʃn/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "conservation",
+            "ipa": "/ˌkɑːnsərˈveɪʃn/",
+            "meaningVi": "công tác bảo tồn"
+          },
+          {
+            "word": "endangered",
+            "ipa": "/ɪnˈdeɪndʒərd/",
+            "meaningVi": "đang bị đe dọa"
+          },
+          {
+            "word": "wildlife",
+            "ipa": "/ˈwaɪldlaɪf/",
+            "meaningVi": "động vật hoang dã"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 11,
+    "slug": "daily-slang-expressions",
+    "title": "Cool Slang & Expressions",
+    "titleVi": "Tiếng lóng & Khẩu ngữ",
+    "description": "Các cụm từ tiếng lóng thông dụng giúp bạn nói tiếng Anh tự nhiên như người bản xứ.",
+    "icon": "🔥",
+    "category": "Pronunciation",
+    "cefrLevel": "B1",
+    "topicTag": "Expressions",
+    "estimatedMinutes": 2,
+    "items": [
+      {
+        "id": 1101,
+        "orderIndex": 1,
+        "englishText": "That music festival was truly awesome and gave off a chill vibe.",
+        "vietnameseMeaning": "Lễ hội âm nhạc đó thực sự tuyệt vời và mang lại cảm giác rất thư thái.",
+        "ipaTranscription": "/ˈɔːsəm tʃɪl vaɪb/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "awesome",
+            "ipa": "/ˈɔːsəm/",
+            "meaningVi": "tuyệt vời, đỉnh chóp"
+          },
+          {
+            "word": "chill",
+            "ipa": "/tʃɪl/",
+            "meaningVi": "thư giãn, thoải mái"
+          },
+          {
+            "word": "vibe",
+            "ipa": "/vaɪb/",
+            "meaningVi": "tâm trạng, bầu không khí"
+          }
+        ]
+      },
+      {
+        "id": 1102,
+        "orderIndex": 2,
+        "englishText": "Passing that English exam was an easy breeze for prepared students.",
+        "vietnameseMeaning": "Vượt qua kỳ thi tiếng Anh đó là chuyện dễ như ăn bánh đối với bạn đã ôn tập.",
+        "ipaTranscription": "/briːz prɪˈperd/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "breeze",
+            "ipa": "/briːz/",
+            "meaningVi": "việc dễ dàng như gió thoảng"
+          },
+          {
+            "word": "casual",
+            "ipa": "/ˈkæʒuəl/",
+            "meaningVi": "bình thường, tự nhiên"
+          },
+          {
+            "word": "piece",
+            "ipa": "/piːs/",
+            "meaningVi": "một phần nhỏ, dễ xơi"
+          }
+        ]
+      },
+      {
+        "id": 1103,
+        "orderIndex": 3,
+        "englishText": "That new game is absolutely fire and super addictive.",
+        "vietnameseMeaning": "Trò chơi mới đó thực sự cực đỉnh và cuốn hút vô cùng.",
+        "ipaTranscription": "/ˈæbsəluːtli ˈfaɪər ˈsuːpər əˈdɪktɪv/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 4,
+        "focusWords": [
+          {
+            "word": "fire",
+            "ipa": "/ˈfaɪər/",
+            "meaningVi": "cực cháy, đỉnh chóp"
+          },
+          {
+            "word": "super",
+            "ipa": "/ˈsuːpər/",
+            "meaningVi": "siêu cấp, rất"
+          },
+          {
+            "word": "addictive",
+            "ipa": "/əˈdɪktɪv/",
+            "meaningVi": "gây nghiện, cuốn hút"
+          }
+        ]
+      },
+      {
+        "id": 1104,
+        "orderIndex": 4,
+        "englishText": "Do not spill the tea before the surprise party starts.",
+        "vietnameseMeaning": "Đừng có làm lộ bí mật trước khi bữa tiệc bất ngờ bắt đầu nhé.",
+        "ipaTranscription": "/spɪl ðə tiː bɪˈfɔːr sərˈpraɪz ˈpɑːrti/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 4,
+        "focusWords": [
+          {
+            "word": "spill",
+            "ipa": "/spɪl/",
+            "meaningVi": "làm đổ, tiết lộ"
+          },
+          {
+            "word": "surprise",
+            "ipa": "/sərˈpraɪz/",
+            "meaningVi": "sự bất ngờ"
+          },
+          {
+            "word": "party",
+            "ipa": "/ˈpɑːrti/",
+            "meaningVi": "bữa tiệc vui vẻ"
+          }
+        ]
+      },
+      {
+        "id": 1105,
+        "orderIndex": 5,
+        "englishText": "He always keeps it real and never fakes anything.",
+        "vietnameseMeaning": "Anh ấy luôn sống chân thật và không bao giờ giả tạo bất cứ điều gì.",
+        "ipaTranscription": "/kiːps ɪt ˈriːəl ˈnevər feɪks/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 4,
+        "focusWords": [
+          {
+            "word": "keeps",
+            "ipa": "/kiːps/",
+            "meaningVi": "luôn giữ vững"
+          },
+          {
+            "word": "real",
+            "ipa": "/ˈriːəl/",
+            "meaningVi": "chân thật, mộc mạc"
+          },
+          {
+            "word": "fakes",
+            "ipa": "/feɪks/",
+            "meaningVi": "làm màu, giả tạo"
+          }
+        ]
+      },
+      {
+        "id": 1106,
+        "orderIndex": 6,
+        "englishText": "We decided to ghost that boring online conference early.",
+        "vietnameseMeaning": "Chúng tôi quyết định chuồn êm khỏi hội thảo trực tuyến tẻ nhạt đó từ sớm.",
+        "ipaTranscription": "/dɪˈsaɪdɪd tuː ɡoʊst ˈbɔːrɪŋ ˈkɑːnfərəns/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 4,
+        "focusWords": [
+          {
+            "word": "ghost",
+            "ipa": "/ɡoʊst/",
+            "meaningVi": "chuồn êm, biến mất"
+          },
+          {
+            "word": "boring",
+            "ipa": "/ˈbɔːrɪŋ/",
+            "meaningVi": "nhàm chán"
+          },
+          {
+            "word": "conference",
+            "ipa": "/ˈkɑːnfərəns/",
+            "meaningVi": "buổi hội thảo"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 12,
+    "slug": "academic-ielts-core",
+    "title": "Academic & IELTS Essentials",
+    "titleVi": "Từ vựng Học thuật & IELTS",
+    "description": "Bộ từ vựng cốt lõi nâng cao điểm thi viết luận và lập luận học thuật.",
+    "icon": "🎯",
+    "category": "Academic",
+    "cefrLevel": "B2",
+    "topicTag": "Academic",
+    "estimatedMinutes": 3,
+    "items": [
+      {
+        "id": 1201,
+        "orderIndex": 1,
+        "englishText": "The research analysis revealed a significant factor affecting climate change.",
+        "vietnameseMeaning": "Phân tích nghiên cứu tiết lộ một nhân tố quan trọng ảnh hưởng biến đổi khí hậu.",
+        "ipaTranscription": "/əˈnæləsɪs rɪˈviːld sɪɡˈnɪfɪkənt ˈfæktər/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 4,
+        "focusWords": [
+          {
+            "word": "factor",
+            "ipa": "/ˈfæktər/",
+            "meaningVi": "nhân tố ảnh hưởng"
+          },
+          {
+            "word": "analysis",
+            "ipa": "/əˈnæləsɪs/",
+            "meaningVi": "sự phân tích chi tiết"
+          },
+          {
+            "word": "impact",
+            "ipa": "/ˈɪmpækt/",
+            "meaningVi": "tác động, ảnh hưởng mạnh"
+          }
+        ]
+      },
+      {
+        "id": 1202,
+        "orderIndex": 2,
+        "englishText": "Strong scientific evidence supports the original economic theory.",
+        "vietnameseMeaning": "Bằng chứng khoa học vững chắc củng cố lý thuyết kinh tế ban đầu.",
+        "ipaTranscription": "/ˈsaɪənˈtɪfɪk ˈevɪdəns səˈpɔːrts ˈθiːəri/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 4,
+        "focusWords": [
+          {
+            "word": "evidence",
+            "ipa": "/ˈevɪdəns/",
+            "meaningVi": "chứng cứ, bằng chứng rõ ràng"
+          },
+          {
+            "word": "theory",
+            "ipa": "/ˈθiːəri/",
+            "meaningVi": "học thuyết, lý luận"
+          },
+          {
+            "word": "concept",
+            "ipa": "/ˈkɑːnsept/",
+            "meaningVi": "khái niệm cơ bản"
+          }
+        ]
+      },
+      {
+        "id": 1203,
+        "orderIndex": 3,
+        "englishText": "Empirical methodology provides rigorous proof for research hypotheses.",
+        "vietnameseMeaning": "Phương pháp luận thực nghiệm cung cấp bằng chứng nghiêm ngặt cho các giả thuyết nghiên cứu.",
+        "ipaTranscription": "/ɪmˈpɪrɪkl ˌmeθəˈdɑːlədʒi ˈrɪɡərəs haɪˈpɑːθəsiːz/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 5,
+        "focusWords": [
+          {
+            "word": "empirical",
+            "ipa": "/ɪmˈpɪrɪkl/",
+            "meaningVi": "thuộc thực nghiệm"
+          },
+          {
+            "word": "methodology",
+            "ipa": "/ˌmeθəˈdɑːlədʒi/",
+            "meaningVi": "phương pháp luận"
+          },
+          {
+            "word": "rigorous",
+            "ipa": "/ˈrɪɡərəs/",
+            "meaningVi": "chặt chẽ, nghiêm ngặt"
+          }
+        ]
+      },
+      {
+        "id": 1204,
+        "orderIndex": 4,
+        "englishText": "Urbanization significantly influences socioeconomic development across developing nations.",
+        "vietnameseMeaning": "Đô thị hóa có ảnh hưởng đáng kể đến sự phát triển kinh tế xã hội ở các nước đang phát triển.",
+        "ipaTranscription": "/ˌɜːrbənəˈzeɪʃn sɪɡˈnɪfɪkəntli ˈɪnfluənsɪz ˈneɪʃnz/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 5,
+        "focusWords": [
+          {
+            "word": "urbanization",
+            "ipa": "/ˌɜːrbənəˈzeɪʃn/",
+            "meaningVi": "sự đô thị hóa"
+          },
+          {
+            "word": "influences",
+            "ipa": "/ˈɪnfluənsɪz/",
+            "meaningVi": "tác động, ảnh hưởng"
+          },
+          {
+            "word": "nations",
+            "ipa": "/ˈneɪʃnz/",
+            "meaningVi": "các quốc gia dân tộc"
+          }
+        ]
+      },
+      {
+        "id": 1205,
+        "orderIndex": 5,
+        "englishText": "Scholars scrutinize published literature to identify critical research gaps.",
+        "vietnameseMeaning": "Các học giả soi xét kỹ lưỡng các tài liệu đã xuất bản để nhận diện khoảng trống nghiên cứu quan trọng.",
+        "ipaTranscription": "/ˈskɑːlərz ˈskruːtənaɪz ˈlɪtrətʃʊr ˈkrɪtɪkl ɡæps/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 5,
+        "focusWords": [
+          {
+            "word": "scholars",
+            "ipa": "/ˈskɑːlərz/",
+            "meaningVi": "các học giả nghiên cứu"
+          },
+          {
+            "word": "scrutinize",
+            "ipa": "/ˈskruːtənaɪz/",
+            "meaningVi": "xem xét tỉ mỉ"
+          },
+          {
+            "word": "literature",
+            "ipa": "/ˈlɪtrətʃʊr/",
+            "meaningVi": "tài liệu học thuật"
+          }
+        ]
+      },
+      {
+        "id": 1206,
+        "orderIndex": 6,
+        "englishText": "Substantial statistical correlation does not necessarily imply direct causation.",
+        "vietnameseMeaning": "Sự tương quan thống kê đáng kể không nhất thiết ngụ ý mối quan hệ nhân quả trực tiếp.",
+        "ipaTranscription": "/səbˈstænʃl stəˈtɪstɪkl ˌkɔːrəˈleɪʃn kɔːˈzeɪʃn/",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 5,
+        "focusWords": [
+          {
+            "word": "statistical",
+            "ipa": "/stəˈtɪstɪkl/",
+            "meaningVi": "thuộc về thống kê"
+          },
+          {
+            "word": "correlation",
+            "ipa": "/ˌkɔːrəˈleɪʃn/",
+            "meaningVi": "mối tương quan"
+          },
+          {
+            "word": "causation",
+            "ipa": "/kɔːˈzeɪʃn/",
+            "meaningVi": "quan hệ nhân quả"
+          }
+        ]
+      }
+    ]
+  }
+]

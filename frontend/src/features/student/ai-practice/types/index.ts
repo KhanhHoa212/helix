@@ -4,7 +4,11 @@ import type {
   QuestionType,
 } from "@/features/assessments/types/proficiency";
 
-export type PracticeCategory = "roleplay" | "workout" | "skill-drill";
+export type PracticeCategory =
+  | "roleplay"
+  | "workout"
+  | "skill-drill"
+  | "dictation-game";
 
 export type SkillFocus = "grammar-vocabulary" | "listening-reading";
 

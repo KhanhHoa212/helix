@@ -187,6 +187,9 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<StudentAiMemory> StudentAiMemories => Set<StudentAiMemory>();
     public DbSet<AiPracticeSession> AiPracticeSessions => Set<AiPracticeSession>();
     public DbSet<AiPracticeTurn> AiPracticeTurns => Set<AiPracticeTurn>();
+    public DbSet<PracticeDeck> PracticeDecks => Set<PracticeDeck>();
+    public DbSet<PracticeItem> PracticeItems => Set<PracticeItem>();
+    public DbSet<DictationGameAttempt> DictationGameAttempts => Set<DictationGameAttempt>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

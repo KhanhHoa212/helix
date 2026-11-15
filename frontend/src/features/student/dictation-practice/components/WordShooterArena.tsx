@@ -1,0 +1,1326 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "@/shared/i18n";
+import {
+  Eye,
+  Flag,
+  Flame,
+  Heart,
+  Infinity as InfinityIcon,
+  Pause,
+  Play,
+  Shuffle,
+  Sparkles,
+  Trophy,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
+import { useAiSpeech } from "@/features/student/ai-practice/hooks/useAiSpeech";
+import type {
+  DictationPlayStyle,
+  PracticeItem,
+  SubmitDictationItemInput,
+} from "../types";
+import { gameSfx, isSfxMuted, setSfxMuted } from "../utils/gameSfx";
+import {
+  extractWordShooterTargets,
+  generateMeteorChoices,
+  shuffleTargets,
+  type MeteorChoiceOption,
+  type ShooterPace,
+  type ShooterSubMode,
+  type WordShooterTarget,
+} from "../utils/wordShooterTargets";
+
+interface FallingWordEntity {
+  uid: string;
+  target: WordShooterTarget;
+  xPct: number;
+  yPct: number;
+  typedCount: number;
+  variant: "emerald" | "violet" | "amber";
+  wrongFlashAt: number;
+  choices?: MeteorChoiceOption[];
+}
+
+interface LaserBeam {
+  id: string;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  bornAt: number;
+}
+
+interface MeaningBurstPopup {
+  id: string;
+  xPct: number;
+  yPct: number;
+  word: string;
+  icon: string;
+  ipa?: string;
+  meaningVi: string;
+  xpDelta: number;
+  isHit: boolean;
+  bornAt: number;
+}
+
+interface ExplosionParticle {
+  id: string;
+  xPct: number;
+  yPct: number;
+  vx: number;
+  vy: number;
+  color: string;
+  size: number;
+  bornAt: number;
+}
+
+interface SimState {
+  active: FallingWordEntity[];
+  lockedUid: string | null;
+  lasers: LaserBeam[];
+  popups: MeaningBurstPopup[];
+  particles: ExplosionParticle[];
+  queueIdx: number;
+  lastSpawnAt: number;
+  hits: number;
+  misses: number;
+  hearts: number;
+  combo: number;
+  maxCombo: number;
+  scoreXp: number;
+  hintsUsed: number;
+  turretAngleDeg: number;
+  turretFlashAt: number;
+  damageFlashAt: number;
+  itemHits: Map<number, number>;
+  itemMisses: Map<number, number>;
+  finished: boolean;
+}
+
+interface FrameSnapshot {
+  active: FallingWordEntity[];
+  lockedUid: string | null;
+  lasers: LaserBeam[];
+  popups: MeaningBurstPopup[];
+  particles: ExplosionParticle[];
+  progressIndex: number;
+  totalTargets: number;
+  hearts: number;
+  combo: number;
+  scoreXp: number;
+  turretAngleDeg: number;
+  turretFlashAt: number;
+  damageFlashAt: number;
+}
+
+interface WordShooterArenaProps {
+  deckTitle: string;
+  items: PracticeItem[];
+  subMode: ShooterSubMode;
+  pace: ShooterPace;
+  playStyle: DictationPlayStyle;
+  targetCount?: number;
+  isShuffled?: boolean;
+  onExit: () => void;
+  onReshuffle?: () => void;
+  onCompleteRound: (payload: {
+    durationSeconds: number;
+    hintsUsedCount: number;
+    heartsRemaining: number;
+    isCompleted: boolean;
+    items: SubmitDictationItemInput[];
+  }) => void;
+}
+
+const MAX_HEARTS = 5;
+const FLOOR_Y_PCT = 85;
+const LANE_X_POSITIONS = [22, 42, 62, 78, 32, 54, 72] as const;
+
+function paceConfig(pace: ShooterPace, subMode: ShooterSubMode) {
+  const baseSpeed = pace === "easy" ? 4.2 : pace === "normal" ? 6.0 : 8.4;
+  // Slightly gentler drop speed for meaning reading & listening comprehension
+  const factor =
+    subMode === "word" ? 1 : subMode === "meteor" ? 0.82 : 0.78;
+  const maxConcurrent =
+    subMode === "sound" || subMode === "meteor"
+      ? 1
+      : subMode === "meaning"
+        ? pace === "hard"
+          ? 2
+          : 1
+        : pace === "easy"
+          ? 2
+          : pace === "normal"
+            ? 3
+            : 4;
+  const spawnIntervalMs =
+    subMode === "word"
+      ? pace === "easy"
+        ? 2300
+        : pace === "normal"
+          ? 1850
+          : 1350
+      : subMode === "meteor"
+        ? 600
+        : 700;
+
+  return {
+    speedPerSec: baseSpeed * factor,
+    maxConcurrent,
+    spawnIntervalMs,
+  };
+}
+
+function createInitialSim(totalTargets: number): SimState {
+  return {
+    active: [],
+    lockedUid: null,
+    lasers: [],
+    popups: [],
+    particles: [],
+    queueIdx: 0,
+    lastSpawnAt: 0,
+    hits: 0,
+    misses: 0,
+    hearts: MAX_HEARTS,
+    combo: 0,
+    maxCombo: 0,
+    scoreXp: 0,
+    hintsUsed: 0,
+    turretAngleDeg: 0,
+    turretFlashAt: 0,
+    damageFlashAt: 0,
+    itemHits: new Map(),
+    itemMisses: new Map(),
+    finished: totalTargets === 0,
+  };
+}
+
+function makeSnapshot(sim: SimState, totalTargets: number): FrameSnapshot {
+  return {
+    active: sim.active.map((w) => ({ ...w })),
+    lockedUid: sim.lockedUid,
+    lasers: [...sim.lasers],
+    popups: [...sim.popups],
+    particles: [...sim.particles],
+    progressIndex: Math.min(totalTargets, sim.hits + sim.misses),
+    totalTargets,
+    hearts: sim.hearts,
+    combo: sim.combo,
+    scoreXp: sim.scoreXp,
+    turretAngleDeg: sim.turretAngleDeg,
+    turretFlashAt: sim.turretFlashAt,
+    damageFlashAt: sim.damageFlashAt,
+  };
+}
+
+export function WordShooterArena({
+  deckTitle,
+  items,
+  subMode,
+  pace,
+  playStyle,
+  targetCount,
+  isShuffled = true,
+  onExit,
+  onReshuffle,
+  onCompleteRound,
+}: WordShooterArenaProps) {
+  const { t } = useTranslation();
+  const { speak, stop } = useAiSpeech();
+
+  const rawTargets = useMemo(() => {
+    const list = extractWordShooterTargets(items);
+    return isShuffled ? shuffleTargets(list) : list;
+  }, [items, isShuffled]);
+  const targets = useMemo(() => {
+    if (targetCount && targetCount > 0) {
+      return rawTargets.slice(0, targetCount);
+    }
+    return rawTargets;
+  }, [rawTargets, targetCount]);
+  const cfg = useMemo(() => paceConfig(pace, subMode), [pace, subMode]);
+
+  const [isPaused, setIsPaused] = useState(false);
+  const [sfxMuted, setLocalSfxMuted] = useState(() => isSfxMuted());
+  const [nowClock, setNowClock] = useState(() => 0);
+
+  const simRef = useRef<SimState>(createInitialSim(targets.length));
+  const startedAtRef = useRef<number>(0);
+  const lastFrameAtRef = useRef<number>(0);
+  const pausedRef = useRef<boolean>(false);
+
+  const [frame, setFrame] = useState<FrameSnapshot>(() =>
+    makeSnapshot(createInitialSim(targets.length), targets.length),
+  );
+
+  // Clean up audio on unmount
+  useEffect(() => {
+    startedAtRef.current = Date.now();
+    return () => stop();
+  }, [stop]);
+
+  const speakTargetWord = useCallback(
+    (word: string, voiceName: string) => {
+      if (subMode === "sound") {
+        gameSfx.playTargetChime();
+      }
+      void speak(word, { voiceName, rate: "-12%" });
+    },
+    [speak, subMode],
+  );
+
+  const finishRound = useCallback(
+    (isCompleted: boolean) => {
+      const sim = simRef.current;
+      if (sim.finished) return;
+      sim.finished = true;
+      stop();
+
+      if (isCompleted) {
+        gameSfx.playVictoryFanfare();
+      } else {
+        gameSfx.playErrorBuzz();
+      }
+
+      const itemResults: SubmitDictationItemInput[] = items.map((item) => {
+        const hitCount = sim.itemHits.get(item.id) ?? 0;
+        const missCount = sim.itemMisses.get(item.id) ?? 0;
+        const isCorrect = hitCount > 0 && missCount === 0;
+        return {
+          itemId: item.id,
+          submittedText: isCorrect ? item.englishText : "",
+          usedHint: sim.hintsUsed > 0,
+          usedSpeedBonus: sim.combo >= 3,
+        };
+      });
+
+      const elapsedSec = Math.max(
+        1,
+        Math.round((Date.now() - startedAtRef.current) / 1000),
+      );
+
+      onCompleteRound({
+        durationSeconds: elapsedSec,
+        hintsUsedCount: sim.hintsUsed,
+        heartsRemaining: playStyle === "Challenge" ? sim.hearts : MAX_HEARTS,
+        isCompleted,
+        items: itemResults,
+      });
+    },
+    [items, onCompleteRound, playStyle, stop],
+  );
+
+  const spawnNextTarget = useCallback(
+    (now: number) => {
+      const sim = simRef.current;
+      if (sim.queueIdx >= targets.length) return;
+      if (sim.active.length >= cfg.maxConcurrent) return;
+
+      const nextTarget = targets[sim.queueIdx];
+      // Pick an x lane that avoids crowding active capsules
+      const candidateLane =
+        subMode === "word"
+          ? LANE_X_POSITIONS[
+              (sim.queueIdx * 3 + Math.floor(Math.random() * 2)) %
+                LANE_X_POSITIONS.length
+            ]
+          : 50;
+
+      const variants = ["emerald", "violet", "amber"] as const;
+      const entity: FallingWordEntity = {
+        uid: `${nextTarget.id}-${sim.queueIdx}`,
+        target: nextTarget,
+        xPct: candidateLane,
+        yPct: 8,
+        typedCount: 0,
+        variant:
+          subMode === "sound"
+            ? "amber"
+            : subMode === "meaning"
+              ? "emerald"
+              : subMode === "meteor"
+                ? "amber"
+                : variants[sim.queueIdx % 2],
+        wrongFlashAt: 0,
+        choices:
+          subMode === "meteor"
+            ? generateMeteorChoices(nextTarget.word, targets)
+            : undefined,
+      };
+
+      sim.active.push(entity);
+      sim.queueIdx += 1;
+      sim.lastSpawnAt = now;
+
+      // Mode 1 (Sound Shooter): automatically speak word as it starts falling!
+      if (subMode === "sound") {
+        speakTargetWord(nextTarget.word, nextTarget.voiceName);
+      }
+    },
+    [cfg.maxConcurrent, speakTargetWord, subMode, targets],
+  );
+
+  // Main 60FPS Arcade Loop
+  useEffect(() => {
+    pausedRef.current = isPaused;
+  }, [isPaused]);
+
+  useEffect(() => {
+    simRef.current = createInitialSim(targets.length);
+    lastFrameAtRef.current = performance.now();
+
+    let rafId = 0;
+
+    const tick = (now: number) => {
+      const sim = simRef.current;
+      if (sim.finished) return;
+
+      const rawDtSec = (now - lastFrameAtRef.current) / 1000;
+      lastFrameAtRef.current = now;
+      const dtSec = pausedRef.current ? 0 : Math.min(rawDtSec, 0.08);
+
+      if (!pausedRef.current) {
+        // Spawn initial or queued words
+        if (
+          sim.queueIdx < targets.length &&
+          (sim.active.length === 0 ||
+            (sim.active.length < cfg.maxConcurrent &&
+              now - sim.lastSpawnAt >= cfg.spawnIntervalMs))
+        ) {
+          spawnNextTarget(now);
+        }
+
+        // Advance falling Y coordinates & check floor hits
+        const remaining: FallingWordEntity[] = [];
+        for (const wordObj of sim.active) {
+          wordObj.yPct += cfg.speedPerSec * dtSec;
+          if (wordObj.yPct >= FLOOR_Y_PCT) {
+            sim.misses += 1;
+            sim.combo = 0;
+            sim.damageFlashAt = now;
+            if (sim.lockedUid === wordObj.uid) {
+              sim.lockedUid = null;
+            }
+            const prevMiss =
+              sim.itemMisses.get(wordObj.target.sourceItemId) ?? 0;
+            sim.itemMisses.set(wordObj.target.sourceItemId, prevMiss + 1);
+
+            if (playStyle === "Challenge") {
+              sim.hearts = Math.max(0, sim.hearts - 1);
+            }
+            gameSfx.playErrorBuzz();
+
+            sim.popups.push({
+              id: `miss-${wordObj.uid}-${now}`,
+              xPct: wordObj.xPct,
+              yPct: FLOOR_Y_PCT - 8,
+              word: wordObj.target.word,
+              icon: wordObj.target.icon,
+              ipa: wordObj.target.ipa,
+              meaningVi: wordObj.target.meaningVi,
+              xpDelta: 0,
+              isHit: false,
+              bornAt: now,
+            });
+          } else {
+            remaining.push(wordObj);
+          }
+        }
+        sim.active = remaining;
+
+        // Expire transient laser beams, particles & floating meaning bursts
+        sim.lasers = sim.lasers.filter((l) => now - l.bornAt < 180);
+        sim.popups = sim.popups.filter((p) => now - p.bornAt < 2100);
+        sim.particles = sim.particles.filter((p) => now - p.bornAt < 550);
+        for (const p of sim.particles) {
+          p.xPct += p.vx * dtSec;
+          p.yPct += p.vy * dtSec;
+          p.vy += 16 * dtSec;
+        }
+
+        if (playStyle === "Challenge" && sim.hearts <= 0) {
+          setFrame(makeSnapshot(sim, targets.length));
+          finishRound(false);
+          return;
+        }
+
+        if (
+          sim.queueIdx >= targets.length &&
+          sim.active.length === 0 &&
+          sim.hits + sim.misses >= targets.length
+        ) {
+          setFrame(makeSnapshot(sim, targets.length));
+          finishRound(true);
+          return;
+        }
+      }
+
+      setNowClock(now);
+      setFrame(makeSnapshot(sim, targets.length));
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [
+    cfg.maxConcurrent,
+    cfg.spawnIntervalMs,
+    cfg.speedPerSec,
+    finishRound,
+    playStyle,
+    spawnNextTarget,
+    targets.length,
+  ]);
+
+  // Helper to apply 1 typed character (from physical keyboard or hint booster)
+  const handleShootCharacter = useCallback(
+    (charLower: string) => {
+      const sim = simRef.current;
+      if (sim.finished || pausedRef.current || sim.active.length === 0) return;
+
+      const now = performance.now();
+      let locked = sim.active.find((w) => w.uid === sim.lockedUid) ?? null;
+
+      // Auto-lock lowest falling word matching the first character
+      if (!locked) {
+        const candidates = sim.active
+          .filter((w) => w.target.cleanKey.startsWith(charLower))
+          .sort((a, b) => b.yPct - a.yPct);
+        locked = candidates[0] ?? null;
+        if (locked) {
+          sim.lockedUid = locked.uid;
+        }
+      }
+
+      if (!locked) {
+        sim.turretFlashAt = now;
+        return;
+      }
+
+      const expectedChar = locked.target.cleanKey[locked.typedCount];
+      if (charLower !== expectedChar) {
+        locked.wrongFlashAt = now;
+        sim.turretFlashAt = now;
+        return;
+      }
+
+      // Valid shot! Aim turret & spawn laser beam
+      const dx = locked.xPct - 50;
+      const dy = 88 - locked.yPct;
+      sim.turretAngleDeg = Math.round((Math.atan2(dx, dy) * 180) / Math.PI);
+      locked.typedCount += 1;
+
+      sim.lasers.push({
+        id: `laser-${now}-${locked.typedCount}`,
+        fromX: 50,
+        fromY: 88,
+        toX: locked.xPct,
+        toY: locked.yPct + 2,
+        bornAt: now,
+      });
+
+      gameSfx.playLaserShot(locked.typedCount);
+
+      // Word completely destroyed!
+      if (locked.typedCount >= locked.target.cleanKey.length) {
+        sim.active = sim.active.filter((w) => w.uid !== locked.uid);
+        sim.lockedUid = null;
+        sim.hits += 1;
+        sim.combo += 1;
+        sim.maxCombo = Math.max(sim.maxCombo, sim.combo);
+        const xpGain = 20 + Math.min(sim.combo * 3, 25);
+        sim.scoreXp += xpGain;
+
+        const prevHits = sim.itemHits.get(locked.target.sourceItemId) ?? 0;
+        sim.itemHits.set(locked.target.sourceItemId, prevHits + 1);
+
+        gameSfx.playWordExplosion(sim.combo);
+
+        // Spawn sparkling burst particles around destroyed capsule
+        const sparkColors = [
+          "#fde047",
+          "#38bdf8",
+          "#4ade80",
+          "#f472b6",
+          "#fb923c",
+        ];
+        for (let i = 0; i < 14; i += 1) {
+          const angle = (i / 14) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+          const speed = 20 + Math.random() * 24;
+          sim.particles.push({
+            id: `spark-${now}-${i}`,
+            xPct: locked.xPct,
+            yPct: locked.yPct,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            color: sparkColors[i % sparkColors.length],
+            size: 0.9 + Math.random() * 0.9,
+            bornAt: now,
+          });
+        }
+
+        // Speak full English word upon finishing Sound / Meaning burst
+        if (subMode === "meaning" || subMode === "word") {
+          speakTargetWord(locked.target.word, locked.target.voiceName);
+        }
+
+        sim.popups.push({
+          id: `hit-${locked.uid}-${now}`,
+          xPct: locked.xPct,
+          yPct: locked.yPct,
+          word: locked.target.word,
+          icon: locked.target.icon,
+          ipa: locked.target.ipa,
+          meaningVi: locked.target.meaningVi,
+          xpDelta: xpGain,
+          isHit: true,
+          bornAt: now,
+        });
+      }
+
+      setFrame(makeSnapshot(sim, targets.length));
+    },
+    [speakTargetWord, subMode, targets.length],
+  );
+
+  const handlePeekNextLetter = useCallback(() => {
+    const sim = simRef.current;
+    if (sim.finished || pausedRef.current || sim.active.length === 0) return;
+
+    const targetEntity =
+      sim.active.find((w) => w.uid === sim.lockedUid) ??
+      [...sim.active].sort((a, b) => b.yPct - a.yPct)[0];
+    if (!targetEntity) return;
+
+    const nextChar = targetEntity.target.cleanKey[targetEntity.typedCount];
+    if (!nextChar) return;
+    sim.hintsUsed += 1;
+    handleShootCharacter(nextChar);
+  }, [handleShootCharacter]);
+
+  const handleReplayActiveAudio = useCallback(() => {
+    const sim = simRef.current;
+    const targetEntity =
+      sim.active.find((w) => w.uid === sim.lockedUid) ??
+      [...sim.active].sort((a, b) => b.yPct - a.yPct)[0];
+    if (targetEntity) {
+      speakTargetWord(targetEntity.target.word, targetEntity.target.voiceName);
+    }
+  }, [speakTargetWord]);
+
+  const handleSelectMeteorChoice = useCallback(
+    (choiceKey: "1" | "2" | "3" | "4") => {
+      const sim = simRef.current;
+      if (sim.finished || pausedRef.current || sim.active.length === 0) return;
+      const meteor = sim.active[0];
+      if (!meteor || !meteor.choices) return;
+
+      const chosen = meteor.choices.find((c) => c.key === choiceKey);
+      if (!chosen) return;
+
+      const now = performance.now();
+      if (chosen.isCorrect) {
+        sim.turretAngleDeg = 0;
+        sim.turretFlashAt = now;
+        sim.lasers.push({
+          id: `meteor-laser-${now}`,
+          fromX: 50,
+          fromY: 88,
+          toX: meteor.xPct,
+          toY: meteor.yPct + 4,
+          bornAt: now,
+        });
+
+        sim.active = [];
+        sim.lockedUid = null;
+        sim.hits += 1;
+        sim.combo += 1;
+        sim.maxCombo = Math.max(sim.maxCombo, sim.combo);
+        const xpGain = 25 + Math.min(sim.combo * 4, 30);
+        sim.scoreXp += xpGain;
+
+        const prevHits = sim.itemHits.get(meteor.target.sourceItemId) ?? 0;
+        sim.itemHits.set(meteor.target.sourceItemId, prevHits + 1);
+
+        gameSfx.playWordExplosion(sim.combo);
+
+        const sparkColors = [
+          "#fde047",
+          "#f97316",
+          "#ef4444",
+          "#38bdf8",
+          "#ec4899",
+        ];
+        for (let i = 0; i < 20; i += 1) {
+          const angle = (i / 20) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+          const speed = 25 + Math.random() * 30;
+          sim.particles.push({
+            id: `spark-meteor-${now}-${i}`,
+            xPct: meteor.xPct,
+            yPct: meteor.yPct,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            color: sparkColors[i % sparkColors.length],
+            size: 1.2 + Math.random() * 1.2,
+            bornAt: now,
+          });
+        }
+
+        speakTargetWord(meteor.target.word, meteor.target.voiceName);
+
+        sim.popups.push({
+          id: `hit-${meteor.uid}-${now}`,
+          xPct: meteor.xPct,
+          yPct: meteor.yPct,
+          word: meteor.target.word,
+          icon: meteor.target.icon,
+          ipa: meteor.target.ipa,
+          meaningVi: meteor.target.meaningVi,
+          xpDelta: xpGain,
+          isHit: true,
+          bornAt: now,
+        });
+      } else {
+        meteor.wrongFlashAt = now;
+        sim.damageFlashAt = now;
+        gameSfx.playErrorBuzz();
+        if (playStyle === "Challenge") {
+          sim.hearts = Math.max(0, sim.hearts - 1);
+        }
+        sim.combo = 0;
+      }
+      setFrame(makeSnapshot(sim, targets.length));
+    },
+    [playStyle, speakTargetWord, targets.length],
+  );
+
+  // Global physical keyboard capture (no need to click an input box!)
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const targetEl = event.target as HTMLElement | null;
+      if (
+        targetEl &&
+        (targetEl.tagName === "INPUT" ||
+          targetEl.tagName === "TEXTAREA" ||
+          targetEl.tagName === "SELECT" ||
+          targetEl.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+      if (event.key === " " || event.code === "Space") {
+        event.preventDefault();
+        handleReplayActiveAudio();
+        return;
+      }
+
+      if (event.key === "Tab") {
+        event.preventDefault();
+        handlePeekNextLetter();
+        return;
+      }
+
+      if (event.key === "Escape") {
+        simRef.current.lockedUid = null;
+        return;
+      }
+
+      if (event.key.toLowerCase() === "p" && isPaused) {
+        setIsPaused(false);
+        return;
+      }
+
+      if (subMode === "meteor") {
+        if (
+          event.key === "1" ||
+          event.key === "2" ||
+          event.key === "3" ||
+          event.key === "4"
+        ) {
+          event.preventDefault();
+          handleSelectMeteorChoice(event.key as "1" | "2" | "3" | "4");
+          return;
+        }
+      }
+
+      if (/^[a-z0-9]$/i.test(event.key)) {
+        event.preventDefault();
+        handleShootCharacter(event.key.toLowerCase());
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    handlePeekNextLetter,
+    handleReplayActiveAudio,
+    handleSelectMeteorChoice,
+    handleShootCharacter,
+    isPaused,
+    subMode,
+  ]);
+
+  const toggleMute = () => {
+    const next = !sfxMuted;
+    setLocalSfxMuted(next);
+    setSfxMuted(next);
+  };
+
+  // Visual theme per mode (matching Parroto screenshots!)
+  const stageBackdropClass =
+    subMode === "sound"
+      ? "from-[#2d1e07] via-[#1f1508] to-[#120c05] border-amber-500/40"
+      : subMode === "meaning"
+        ? "from-[#062436] via-[#0b3342] to-[#081c29] border-emerald-400/40"
+        : "from-[#12163b] via-[#1a1847] to-[#0b0e26] border-indigo-400/40";
+
+  const lockedTarget = frame.active.find((w) => w.uid === frame.lockedUid);
+  const damageFlashing =
+    frame.damageFlashAt > 0 && nowClock - frame.damageFlashAt < 260;
+
+  return (
+    <div
+      className={`relative overflow-hidden rounded-3xl border-2 bg-gradient-to-b shadow-2xl select-none transition-transform ${stageBackdropClass} ${
+        damageFlashing ? "ring-4 ring-rose-500/80" : ""
+      }`}
+      style={{ minHeight: "560px" }}
+    >
+      {/* Decorative Starfield & Theme Planet */}
+      <div
+        className="pointer-events-none absolute inset-0 opacity-60"
+        style={{
+          backgroundImage:
+            "radial-gradient(1.5px 1.5px at 14% 22%, #fff 100%, transparent), radial-gradient(1.5px 1.5px at 38% 12%, #fef08a 100%, transparent), radial-gradient(1px 1px at 66% 28%, #fff 100%, transparent), radial-gradient(2px 2px at 84% 44%, #93c5fd 100%, transparent), radial-gradient(1.5px 1.5px at 24% 64%, #fff 100%, transparent), radial-gradient(1px 1px at 74% 72%, #fde68a 100%, transparent)",
+        }}
+        aria-hidden="true"
+      />
+
+      {subMode === "word" && (
+        <div
+          className="pointer-events-none absolute top-14 right-14 hidden sm:block"
+          aria-hidden="true"
+        >
+          <div className="relative h-20 w-20 rounded-full bg-gradient-to-br from-amber-300 via-orange-500 to-rose-700 shadow-[0_0_40px_rgba(249,115,22,0.45)]">
+            <div className="absolute -inset-x-6 top-7 h-5 -rotate-12 rounded-full border-4 border-amber-200/45" />
+          </div>
+        </div>
+      )}
+
+      {/* Top HUD Ribbon (Score, Milestone Flag, Hearts) */}
+      <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 pt-4">
+        <div className="flex items-center gap-2">
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/75 border border-white/15 px-3 py-1.5 text-xs font-black text-amber-300 backdrop-blur-xs">
+            <Trophy size={14} className="text-amber-400" />
+            <span className="tabular-nums">{frame.scoreXp}</span>
+          </div>
+          {frame.combo >= 2 && (
+            <div className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-500 to-rose-500 px-3 py-1 text-xs font-black text-white shadow-md animate-pulse">
+              <Sparkles size={12} />
+              <span>{frame.combo}x COMBO</span>
+            </div>
+          )}
+        </div>
+
+        <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/75 border border-white/15 px-3.5 py-1.5 text-xs font-bold text-white backdrop-blur-xs">
+          <Flag size={13} className="text-emerald-400" />
+          <span>
+            {t("dictation.shooter.milestoneProgress", {
+              current: frame.progressIndex,
+              total: frame.totalTargets,
+            })}
+          </span>
+          <span className="text-slate-400">·</span>
+          <span className="text-sky-200">{deckTitle}</span>
+        </div>
+
+        {playStyle === "Challenge" ? (
+          <div className="inline-flex items-center gap-1 rounded-full bg-slate-950/75 border border-white/15 px-3 py-1.5 backdrop-blur-xs">
+            {Array.from({ length: MAX_HEARTS }, (_, i) => (
+              <Heart
+                key={i}
+                size={15}
+                className={
+                  i < frame.hearts
+                    ? "fill-rose-500 text-rose-500"
+                    : "text-slate-600"
+                }
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="inline-flex items-center gap-1 rounded-full bg-slate-950/75 border border-emerald-400/30 px-3 py-1.5 text-xs font-extrabold text-emerald-300">
+            <InfinityIcon size={14} />
+            <span>{t("dictation.arena.chillMode")}</span>
+          </div>
+        )}
+      </div>
+
+      {/* Right-Side Vertical Arcade Dock (exact Parroto layout) */}
+      <div className="absolute top-18 right-3.5 z-20 flex flex-col gap-2">
+        <button
+          type="button"
+          onClick={onExit}
+          title={t("dictation.shooter.exitBtn")}
+          aria-label={t("dictation.shooter.exitBtn")}
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/70 border border-white/20 text-white hover:bg-rose-600 transition-colors cursor-pointer"
+        >
+          <X size={16} />
+        </button>
+        <button
+          type="button"
+          onClick={() => setIsPaused((p) => !p)}
+          title={t("dictation.shooter.resumeBtn")}
+          aria-label={isPaused ? "Resume" : "Pause"}
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/70 border border-white/20 text-white hover:bg-white/20 transition-colors cursor-pointer"
+        >
+          {isPaused ? <Play size={15} /> : <Pause size={15} />}
+        </button>
+        <button
+          type="button"
+          onClick={handleReplayActiveAudio}
+          title={t("dictation.shooter.replayAudioBtn")}
+          aria-label={t("dictation.shooter.replayAudioBtn")}
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/70 border border-white/20 text-sky-300 hover:bg-sky-500/30 transition-colors cursor-pointer"
+        >
+          <Volume2 size={16} />
+        </button>
+        <button
+          type="button"
+          onClick={handlePeekNextLetter}
+          title={t("dictation.shooter.peekNextBtn")}
+          aria-label={t("dictation.shooter.peekNextBtn")}
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/70 border border-white/20 text-amber-300 hover:bg-amber-500/30 transition-colors cursor-pointer"
+        >
+          <Eye size={16} />
+        </button>
+        {onReshuffle && (
+          <button
+            type="button"
+            onClick={onReshuffle}
+            title={t("dictation.shooter.reshuffleBtn")}
+            aria-label={t("dictation.shooter.reshuffleBtn")}
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/70 border border-white/20 text-indigo-300 hover:bg-indigo-500/30 transition-colors cursor-pointer"
+          >
+            <Shuffle size={15} />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={toggleMute}
+          title={t(
+            sfxMuted ? "dictation.arena.unmuteSfx" : "dictation.arena.muteSfx",
+          )}
+          aria-label={t(
+            sfxMuted ? "dictation.arena.unmuteSfx" : "dictation.arena.muteSfx",
+          )}
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/70 border border-white/20 text-slate-300 hover:bg-white/20 transition-colors cursor-pointer"
+        >
+          {sfxMuted ? <VolumeX size={15} /> : <Sparkles size={15} />}
+        </button>
+      </div>
+
+      {/* Laser Beams & Spark Particles SVG Layer */}
+      <svg
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+        className="pointer-events-none absolute inset-0 z-10 h-full w-full"
+        aria-hidden="true"
+      >
+        {/* Neon Glow Underlay */}
+        {frame.lasers.map((laser) => (
+          <line
+            key={`glow-${laser.id}`}
+            x1={laser.fromX}
+            y1={laser.fromY}
+            x2={laser.toX}
+            y2={laser.toY}
+            stroke={subMode === "sound" ? "#f59e0b" : "#0284c7"}
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            opacity="0.55"
+          />
+        ))}
+
+        {/* Crisp Laser Beam Core */}
+        {frame.lasers.map((laser) => (
+          <line
+            key={laser.id}
+            x1={laser.fromX}
+            y1={laser.fromY}
+            x2={laser.toX}
+            y2={laser.toY}
+            stroke={subMode === "sound" ? "#fef08a" : "#e0f2fe"}
+            strokeWidth="0.85"
+            strokeLinecap="round"
+            opacity="0.95"
+          />
+        ))}
+
+        {/* Turret Muzzle Flash */}
+        {nowClock - frame.turretFlashAt < 120 && (
+          <circle
+            cx={50}
+            cy={88}
+            r={2.5}
+            fill={subMode === "sound" ? "#fde047" : "#38bdf8"}
+            opacity="0.85"
+          />
+        )}
+
+        {/* Burst Explosion Particles */}
+        {frame.particles.map((p) => {
+          const ageRatio = Math.min(1, (nowClock - p.bornAt) / 550);
+          const opacity = Math.max(0, 1 - ageRatio);
+          return (
+            <circle
+              key={p.id}
+              cx={p.xPct}
+              cy={p.yPct}
+              r={p.size * (1 - ageRatio * 0.4)}
+              fill={p.color}
+              opacity={opacity}
+            />
+          );
+        })}
+      </svg>
+
+      {/* Falling Word Capsules */}
+      <div className="relative z-10 h-[440px] w-full">
+        {frame.active.map((entity) => {
+          const isLocked = entity.uid === frame.lockedUid;
+          const isWrongFlash =
+            entity.wrongFlashAt > 0 && nowClock - entity.wrongFlashAt < 200;
+          const letters = entity.target.cleanKey.split("");
+
+          const pillTheme =
+            entity.variant === "amber"
+              ? "bg-amber-950/90 border-amber-400 shadow-[0_0_22px_rgba(251,191,36,0.35)]"
+              : entity.variant === "violet"
+                ? "bg-fuchsia-950/90 border-fuchsia-400 shadow-[0_0_20px_rgba(217,70,239,0.35)]"
+                : "bg-emerald-950/90 border-emerald-400 shadow-[0_0_20px_rgba(52,211,153,0.35)]";
+
+          return (
+            <div
+              key={entity.uid}
+              style={{
+                left: `${entity.xPct}%`,
+                top: `${entity.yPct}%`,
+              }}
+              className={`absolute -translate-x-1/2 -translate-y-1/2 transition-transform ${
+                isWrongFlash ? "scale-95 border-rose-500" : ""
+              }`}
+            >
+              {/* Mode 3: Meaning ABOVE + _____ Blanks BELOW inside falling card */}
+              {subMode === "meaning" ? (
+                <div
+                  className={`flex flex-col items-center gap-1.5 rounded-2xl border-2 px-4 py-2.5 backdrop-blur-xs ${pillTheme} ${
+                    isLocked ? "ring-3 ring-amber-300 scale-105" : ""
+                  }`}
+                >
+                  <span className="text-sm sm:text-base font-black text-white text-center max-w-[200px]">
+                    {entity.target.meaningVi}
+                  </span>
+                  <div className="flex items-center gap-1 font-mono text-base sm:text-lg font-black tracking-wider">
+                    {letters.map((ch, idx) => (
+                      <span
+                        key={idx}
+                        className={
+                          idx < entity.typedCount
+                            ? "text-amber-300"
+                            : "text-slate-300/80"
+                        }
+                      >
+                        {idx < entity.typedCount ? ch : "_"}
+                      </span>
+                    ))}
+                    <span className="ml-1.5 rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-200">
+                      {letters.length}
+                    </span>
+                  </div>
+                </div>
+              ) : subMode === "sound" ? (
+                /* Mode 1: Audio Icon + Visual Hint Clue + Hidden _ _ _ _ _ tiles */
+                <div
+                  className={`flex flex-col items-center gap-1 rounded-2xl border-2 px-4 py-2.5 backdrop-blur-xs ${pillTheme} ${
+                    isLocked ? "ring-3 ring-amber-300 scale-105" : ""
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      speakTargetWord(
+                        entity.target.word,
+                        entity.target.voiceName,
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-amber-200 hover:text-white cursor-pointer"
+                  >
+                    <Volume2
+                      size={14}
+                      className="animate-pulse text-amber-300"
+                    />
+                    <span>
+                      {t("dictation.shooter.soundFallPrompt", {
+                        count: letters.length,
+                      })}
+                    </span>
+                  </button>
+                  <div className="flex items-center gap-1.5 font-mono text-lg font-black tracking-widest">
+                    {letters.map((ch, idx) => (
+                      <span
+                        key={idx}
+                        className={
+                          idx < entity.typedCount
+                            ? "text-amber-300"
+                            : "text-amber-100/45"
+                        }
+                      >
+                        {idx < entity.typedCount ? ch : "_"}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ) : subMode === "meteor" ? (
+                /* Mode 4: Flaming Cyber Plasma Meteor with Cratered Asteroid & Visual Recognition Card */
+                <div className="relative flex flex-col items-center">
+                  <div className="absolute -top-12 h-20 w-16 -translate-y-1 bg-gradient-to-t from-orange-500 via-amber-400 to-transparent blur-md opacity-90 animate-pulse pointer-events-none" />
+
+                  {/* 3D Cratered Asteroid SVG */}
+                  <div className="relative z-10 -mb-3 flex items-center justify-center filter drop-shadow-[0_0_18px_rgba(245,158,11,0.7)] animate-bounce">
+                    <svg
+                      className="h-16 w-16"
+                      viewBox="0 0 100 100"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M 50 10 C 75 10 90 28 88 52 C 86 74 72 90 48 88 C 24 86 10 72 12 48 C 14 26 28 10 50 10 Z"
+                        fill="#78716c"
+                        stroke="#ea580c"
+                        strokeWidth="3.5"
+                      />
+                      <path
+                        d="M 48 88 C 72 90 86 74 88 52 C 78 58 60 70 48 88 Z"
+                        fill="#57534e"
+                        opacity="0.8"
+                      />
+                      <circle
+                        cx="36"
+                        cy="38"
+                        r="9"
+                        fill="#44403c"
+                        stroke="#292524"
+                        strokeWidth="1.5"
+                      />
+                      <circle
+                        cx="64"
+                        cy="42"
+                        r="11"
+                        fill="#44403c"
+                        stroke="#292524"
+                        strokeWidth="1.5"
+                      />
+                      <circle
+                        cx="48"
+                        cy="66"
+                        r="7"
+                        fill="#44403c"
+                        stroke="#292524"
+                        strokeWidth="1.5"
+                      />
+                      <path
+                        d="M 32 30 Q 42 42 54 36"
+                        stroke="#f59e0b"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d="M 52 52 Q 62 60 70 50"
+                        stroke="#f97316"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </div>
+
+                  {/* Prompt Card */}
+                  <div className="relative z-20 flex flex-col items-center rounded-2xl border-2 border-amber-400 bg-slate-950/95 px-5 py-2.5 shadow-[0_0_24px_rgba(245,158,11,0.5)] backdrop-blur-md">
+                    <span className="text-base sm:text-lg font-black text-white text-center max-w-[260px] drop-shadow-md leading-tight">
+                      {entity.target.meaningVi}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                /* Mode 2 (Word Shooter): Clean Bright Word Capsule */
+                <div
+                  className={`inline-flex items-center rounded-full border-2 px-4 py-1.5 text-base sm:text-lg font-black tracking-wide backdrop-blur-xs ${pillTheme} ${
+                    isLocked ? "ring-3 ring-sky-300 scale-110" : ""
+                  }`}
+                >
+                  <div>
+                    <span className="text-emerald-300">
+                      {entity.target.cleanKey.slice(0, entity.typedCount)}
+                    </span>
+                    <span className="text-white">
+                      {entity.target.cleanKey.slice(entity.typedCount)}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+
+        {/* Floating Meaning Popups when a Word Explodes (Mode 1/2/3) */}
+        {frame.popups.map((popup) => (
+          <div
+            key={popup.id}
+            style={{
+              left: `${popup.xPct}%`,
+              top: `${Math.max(18, popup.yPct - 4)}%`,
+            }}
+            className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-2xl border px-3.5 py-2 text-center shadow-xl animate-bounce ${
+              popup.isHit
+                ? "border-emerald-300 bg-slate-950/90 text-white"
+                : "border-rose-400 bg-rose-950/95 text-rose-100"
+            }`}
+          >
+            <div className="flex items-center justify-center gap-1.5 text-sm font-black">
+              <span
+                className={popup.isHit ? "text-amber-300" : "text-rose-300"}
+              >
+                {popup.word}
+              </span>
+              {popup.xpDelta > 0 && (
+                <span className="rounded-full bg-emerald-500/25 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                  +{popup.xpDelta} XP
+                </span>
+              )}
+            </div>
+            <p className="text-xs font-extrabold text-sky-200 m-0">
+              {popup.meaningVi}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      {/* Meteor Mode 1-2-3-4 Choice Pads */}
+      {subMode === "meteor" && frame.active[0]?.choices && (
+        <div className="relative z-20 border-t-2 border-amber-500/75 bg-slate-950/85 px-4 py-3 backdrop-blur-md">
+          <div className="mx-auto max-w-3xl grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {frame.active[0].choices.map((choice) => (
+              <button
+                key={choice.key}
+                type="button"
+                onClick={() => handleSelectMeteorChoice(choice.key)}
+                className="group flex items-center gap-2 rounded-2xl border-2 border-slate-700/80 bg-slate-900/90 hover:border-amber-400 hover:bg-slate-800 p-2.5 text-left transition-all active:scale-95 cursor-pointer shadow-md"
+              >
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-amber-400 text-slate-950 font-black text-xs group-hover:bg-amber-300 shadow-2xs">
+                  {choice.key}
+                </span>
+                <span className="text-xs sm:text-sm font-black text-white group-hover:text-amber-200 truncate">
+                  {choice.word}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Bottom Red Laser Line + Turret + Live Typing Bar */}
+      <div className="relative z-20 border-t-2 border-rose-500/75 bg-slate-950/70 px-4 py-3 backdrop-blur-xs">
+        {/* Spaceship / Bee Turret sitting centered on the defense line */}
+        <div
+          className="pointer-events-none absolute left-1/2 -top-7 -translate-x-1/2 transition-transform duration-100"
+          style={{ transform: `rotate(${frame.turretAngleDeg}deg)` }}
+          aria-hidden="true"
+        >
+          {subMode === "sound" ? (
+            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-amber-400 border-2 border-amber-100 shadow-[0_0_24px_rgba(251,191,36,0.85)]">
+              <Volume2 size={20} className="text-amber-950" />
+            </div>
+          ) : (
+            <svg
+              viewBox="0 0 48 48"
+              className="h-12 w-12 drop-shadow-[0_0_16px_rgba(56,189,248,0.8)]"
+              fill="none"
+            >
+              <polygon
+                points="24,4 38,38 24,31 10,38"
+                fill="#38BDF8"
+                stroke="#E0F2FE"
+                strokeWidth="2"
+              />
+              <ellipse cx="24" cy="22" rx="4.5" ry="7" fill="#FDE047" />
+            </svg>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs">
+          <div className="flex items-center gap-2">
+            {lockedTarget ? (
+              <span className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500/20 border border-sky-400/40 px-2.5 py-1 font-extrabold text-sky-200">
+                <span>{t("dictation.shooter.lockedLabel")}</span>
+                <span className="font-mono text-amber-300">
+                  {lockedTarget.target.cleanKey.slice(
+                    0,
+                    lockedTarget.typedCount,
+                  )}
+                  {lockedTarget.target.cleanKey
+                    .slice(lockedTarget.typedCount)
+                    .replace(/./g, "_")}
+                </span>
+              </span>
+            ) : (
+              <span className="font-semibold text-slate-300">
+                {t("dictation.shooter.typeDirectHint")}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 text-[11px] font-bold text-slate-300">
+            <button
+              type="button"
+              onClick={handleReplayActiveAudio}
+              className="rounded-lg bg-white/10 px-2.5 py-1 hover:bg-white/20 cursor-pointer"
+            >
+              {t("dictation.shooter.replayAudioBtn")}
+            </button>
+            <button
+              type="button"
+              onClick={handlePeekNextLetter}
+              className="rounded-lg bg-amber-500/20 border border-amber-400/35 px-2.5 py-1 text-amber-200 hover:bg-amber-500/30 cursor-pointer"
+            >
+              {t("dictation.shooter.peekNextBtn")}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Pause Overlay */}
+      {isPaused && (
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/80 backdrop-blur-xs text-center p-6">
+          <p className="text-2xl font-black text-white m-0">
+            {t("dictation.shooter.pausedTitle")}
+          </p>
+          <p className="mt-1 text-sm text-slate-300">
+            {t("dictation.shooter.pausedHint")}
+          </p>
+          <button
+            type="button"
+            onClick={() => setIsPaused(false)}
+            className="mt-4 inline-flex items-center gap-2 rounded-2xl bg-amber-400 px-6 py-2.5 text-sm font-black text-slate-950 shadow-lg hover:bg-amber-300 cursor-pointer"
+          >
+            <Play size={16} />
+            {t("dictation.shooter.resumeBtn")}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

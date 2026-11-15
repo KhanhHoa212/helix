@@ -80,6 +80,9 @@ public interface IApplicationDbContext
     DbSet<StudentAiMemory> StudentAiMemories { get; }
     DbSet<AiPracticeSession> AiPracticeSessions { get; }
     DbSet<AiPracticeTurn> AiPracticeTurns { get; }
+    DbSet<PracticeDeck> PracticeDecks { get; }
+    DbSet<PracticeItem> PracticeItems { get; }
+    DbSet<DictationGameAttempt> DictationGameAttempts { get; }
 
     // Versioned learning delivery; legacy assessment records remain readable.
     DbSet<PlacementBlueprintVersion> PlacementBlueprintVersions { get; }

@@ -27,12 +27,20 @@ run from `frontend`:
 ```powershell
 $env:HELIX_UI_ORIGIN = 'http://127.0.0.1:5178'
 node scripts/pond-rewards.browser.mjs
+node scripts/pond-change.browser.mjs
 node scripts/pond-live.browser.mjs
 ```
 
-The reward browser check verifies dashboard login before adoption, saved coins,
-one payment per day, adoption transfer and the earning UI. Run it first; the live
+The reward browser check verifies the mandatory Phin adoption guide before the
+student dashboard or a direct pond link can mount, saved login coins, logout,
+one payment per day, adoption transfer, the earning UI and the corner speech
+bubble at mobile/tablet/desktop widths. It deliberately injects one failed GET
+to test retry; all successful adoption and reward responses use the real API.
+Run it first; the live
 pond browser check shuts down the fixture when finished.
+The change check uses the second disposable student: cancel, responsive modal,
+species reset, wallet/inventory preservation, stale-view protection and top-ten
+ranking with exactly three podium places. It never resets a real account's pet.
 The browser uses the disposable student's real login, cookies and API; no routes
 are intercepted. It verifies decor persistence after reload, a bulk purchase,
 quantity reset, wallet, responsive layouts and a real breakthrough result.
@@ -44,6 +52,7 @@ Checks include concurrent adoption/check-in/feeding, insufficient funds, stock
 limits, ownership, category validation, all owned decor, upgrade replay,
 ingredient accounting, forged balances/owners/prices/results, modified JWTs,
 AI source read/write after RLS, uncapped completed-practice rewards and replay rejection,
+concurrent species changes, idempotent reset retries and preserved ownership/assets,
 the leaderboard and ledger pagination. Random upgrade
 outcomes are genuine; deterministic odds/boundaries remain covered by unit tests.
 Cleanup verifies that shared schema metadata and migration history did not change.

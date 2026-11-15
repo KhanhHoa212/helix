@@ -57,7 +57,85 @@ try {
   assert.equal((await readPond()).pendingLoginCoins, 20);
   checks.push("Reloading cannot duplicate today's web-login reward");
 
+  const gate = page.locator("[data-pond-onboarding]");
+  await gate.getByRole("heading", { name: labels.onboarding.title }).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("[data-view]").count(), 0);
+  assert.equal(await gate.isVisible(), true);
+  checks.push(
+    "A student without a dolphin must complete Phin's guide before the dashboard mounts",
+  );
+
+  // Deliberate transport failure only; every successful adoption/reward uses the real API.
+  await page.route("**/api/student/pond", (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ code: "TEST_UNAVAILABLE" }),
+    }),
+  );
+  await page.reload();
+  await gate.getByRole("alert").waitFor();
+  assert.equal(await page.locator("[data-pond-adoption]").count(), 0);
+  await page.unroute("**/api/student/pond");
+  await gate.getByRole("alert").getByRole("button").click();
+  await gate.getByRole("heading", { name: labels.onboarding.title }).waitFor();
+  checks.push(
+    "A failed pond lookup shows retry rather than inventing an unadopted fish; retry recovers from the real server",
+  );
+
+  await gate
+    .getByRole("button", { name: labels.onboarding.signOut, exact: true })
+    .click();
+  await page.waitForURL("**/login");
+  const relogin = await context.request.post(`${origin}/api/auth/login`, {
+    data: { email: fixture.loginEmail, password: fixture.password },
+  });
+  assert.equal(relogin.status(), 200);
+
   await page.goto(`${origin}/student/pond`);
+  await gate
+    .getByRole("button", { name: labels.onboarding.start, exact: true })
+    .click();
+  const beforeTyping = await page.locator("[data-pond-adoption]").boundingBox();
+  await page.waitForTimeout(2500);
+  const afterTyping = await page.locator("[data-pond-adoption]").boundingBox();
+  assert.equal(Math.round(beforeTyping.y), Math.round(afterTyping.y));
+  for (const width of [375, 768, 1440]) {
+    await page.setViewportSize({ width, height: 950 });
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+    );
+    await page.screenshot({
+      path: `${output}/adoption-${width}.png`,
+      fullPage: true,
+    });
+  }
+  await gate
+    .getByRole("button", { name: labels.onboarding.back, exact: true })
+    .click();
+  await gate
+    .getByRole("button", { name: labels.onboarding.start, exact: true })
+    .click();
+  assert.equal(await page.getByRole("radio").count(), 6);
+  await page.getByRole("radio", { name: /./ }).first().focus();
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await page.getByRole("radio").nth(1).isChecked(), true);
+  const selectedSpecies = await page.getByRole("radio").nth(1).inputValue();
+  await page
+    .locator("[data-pond-adoption]")
+    .getByRole("button", { name: labels.adopt, exact: true })
+    .click();
+  await page
+    .getByRole("alert")
+    .filter({ hasText: labels.nameRequired })
+    .waitFor();
+  checks.push(
+    "Deep links cannot skip adoption; six species, keyboard selection, back navigation and name validation work at all three widths",
+  );
+
   await page
     .getByText(labels.pendingLoginCoins.replace("{{coins}}", "20"), {
       exact: true,
@@ -72,8 +150,12 @@ try {
     .getByRole("button", { name: labels.adopt, exact: true })
     .click();
   assert.equal((await adopted).status(), 200);
+  await gate.waitFor({ state: "detached" });
+  assert.equal(new URL(page.url()).pathname, "/student/pond");
   await page.getByRole("tab", { name: labels.tabs.earn, exact: true }).click();
   const state = await readPond();
+  assert.equal(state.dolphin.species, selectedSpecies);
+  assert.equal(state.dolphin.name, "Login Phin");
   assert.equal(state.dolphin.coinBalance, 20);
   assert.equal(
     state.recentEntries.filter((e) => e.sourceType === "checkin").length,
@@ -109,6 +191,33 @@ try {
   assert.deepEqual(errors, []);
   checks.push(
     "Earning copy matches the new rules, games are clearly deferred, and both widths fit",
+  );
+  await page.goto(`${origin}/student`);
+  await page.locator(".corner-phin").waitFor();
+  assert.equal(await gate.count(), 0);
+  for (const width of [375, 768, 1440]) {
+    await page.setViewportSize({ width, height: 950 });
+    const toggle = page.locator(".corner-phin button[aria-expanded]");
+    if ((await toggle.getAttribute("aria-expanded")) === "false")
+      await toggle.click();
+    const speech = page.locator("[data-phin-speech]");
+    await speech.waitFor();
+    const box = await speech.boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= width + 1);
+    assert.ok(box.y >= 0 && box.y + box.height <= 950);
+    assert.equal(await page.locator("[data-phin-tail]").count(), 1);
+    assert.ok(
+      await page
+        .locator("[data-phin-facing]")
+        .evaluate((n) => getComputedStyle(n).transform.startsWith("matrix(-1")),
+    );
+    await page.screenshot({ path: `${output}/phin-speech-${width}.png` });
+  }
+  await page.reload();
+  await page.locator(".corner-phin").waitFor();
+  assert.equal(await gate.count(), 0);
+  checks.push(
+    "Saved adoption survives dashboard navigation and reload; Phin faces its speech bubble and fits mobile/tablet/desktop",
   );
   await writeFile(
     `${output}/rewards-browser-report.json`,

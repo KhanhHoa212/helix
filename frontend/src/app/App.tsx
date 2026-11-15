@@ -12,6 +12,7 @@ import {
 import type { AuthSession, UserRole } from "@/features/auth/types";
 import AiPracticePage from "@/features/student/ai-practice/pages/AiPracticePage";
 import ScrollToHash from "@/components/common/ScrollToHash";
+import StudentPondGate from "@/features/student/pond/StudentPondGate";
 import PondLoginReward from "@/features/student/pond/PondLoginReward";
 import { useTranslation } from "@/shared/i18n";
 
@@ -125,6 +126,9 @@ const StudentDashboardPage = lazy(
   () => import("@/features/student/pages/StudentDashboardPage"),
 );
 const PondPage = lazy(() => import("@/features/student/pond/PondPage"));
+const PondLeaderboardPage = lazy(
+  () => import("@/features/student/pond/PondLeaderboardPage"),
+);
 const HopeSchoolDashboardPage = lazy(
   () => import("@/features/hope-school/pages/HopeSchoolDashboardPage"),
 );
@@ -232,18 +236,20 @@ const Shell = ({ children, view }: { children: ReactNode; view: string }) => {
     view === "coordinator-content-editor";
 
   return (
-    <AppShell containedContent={isContained}>
-      <div
-        className={
-          isFullBleed
-            ? "relative isolate h-full min-h-0 w-full max-w-none [&>*]:w-full [&>*]:max-w-none [&>*]:h-full"
-            : "relative isolate mx-auto w-full max-w-[1480px] [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1480px]"
-        }
-        data-view={view}
-      >
-        {children}
-      </div>
-    </AppShell>
+    <StudentPondGate>
+      <AppShell containedContent={isContained}>
+        <div
+          className={
+            isFullBleed
+              ? "relative isolate h-full min-h-0 w-full max-w-none [&>*]:w-full [&>*]:max-w-none [&>*]:h-full"
+              : "relative isolate mx-auto w-full max-w-[1480px] [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1480px]"
+          }
+          data-view={view}
+        >
+          {children}
+        </div>
+      </AppShell>
+    </StudentPondGate>
   );
 };
 const Guarded = ({
@@ -743,6 +749,14 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.student} view="student-pond">
             <PondPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/pond/leaderboard"
+        element={
+          <Guarded allow={roles.student} view="student-pond-leaderboard">
+            <PondLeaderboardPage />
           </Guarded>
         }
       />

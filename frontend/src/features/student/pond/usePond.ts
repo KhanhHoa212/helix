@@ -30,6 +30,7 @@ export type PondErrorCode =
   | "foodFull"
   | "digestUnavailable"
   | "invalidQuantity"
+  | "sameSpecies"
   | "generic";
 
 export class PondActionError extends Error {
@@ -51,6 +52,7 @@ const CODE_MAP: Record<string, PondErrorCode> = {
   POND_UPGRADE_MATERIALS: "upgradeMaterials",
   POND_MATERIAL_FULL: "materialFull",
   POND_FOOD_FULL: "foodFull",
+  POND_SAME_SPECIES: "sameSpecies",
 };
 
 function toActionError(error: unknown): PondActionError {
@@ -64,7 +66,16 @@ export interface PondController {
   retry: () => void;
   state: PondState | null;
   leaderboard: PondLeaderboard | null;
+  leaderboardLoading: boolean;
+  leaderboardError: boolean;
+  retryLeaderboard: () => void;
   adopt: (species: string, name: string) => Promise<void>;
+  change: (
+    requestId: string,
+    species: string,
+    name: string,
+    expectedUpdatedAt: string,
+  ) => Promise<void>;
   claim: () => Promise<number>;
   buy: (itemKey: string, quantity?: number) => Promise<void>;
   feed: (itemKey: string) => Promise<PondState>;
@@ -80,26 +91,36 @@ const POND_KEY = ["student-pond"] as const;
 const BOARD_KEY = ["student-pond", "leaderboard"] as const;
 const LEDGER_KEY = ["student-pond", "ledger"] as const;
 
+/** The server owns ordering and the viewer's rank; the page displays at most ten. */
+export function usePondLeaderboard(enabled = true) {
+  return useQuery({
+    queryKey: BOARD_KEY,
+    queryFn: () => pondApi.leaderboard(10),
+    enabled,
+    retry: false,
+  });
+}
+
 /** All balances, inventory and growth come from the authenticated server account. */
-export function usePond(): PondController {
+export function usePond({
+  loadLeaderboard = true,
+  verifyOnMount = false,
+} = {}): PondController {
   const queryClient = useQueryClient();
   const pond = useQuery({
     queryKey: POND_KEY,
     queryFn: pondApi.getMine,
     retry: false,
     staleTime: 30_000,
+    refetchOnMount: verifyOnMount ? "always" : true,
+    refetchOnWindowFocus: verifyOnMount,
   });
   const mode: PondMode = pond.isPending
     ? "loading"
     : pond.isSuccess
       ? "live"
       : "error";
-  const board = useQuery({
-    queryKey: BOARD_KEY,
-    queryFn: () => pondApi.leaderboard(20),
-    enabled: mode === "live" && Boolean(pond.data?.dolphin),
-    retry: false,
-  });
+  const board = usePondLeaderboard(loadLeaderboard && mode === "live");
 
   const applyLive = useCallback(
     (next: PondState) => {
@@ -136,6 +157,19 @@ export function usePond(): PondController {
       throw toActionError(error);
     }
   }, [applyLive]);
+  const change = useCallback(
+    async (
+      requestId: string,
+      species: string,
+      name: string,
+      expectedUpdatedAt: string,
+    ) => {
+      await run(() =>
+        pondApi.change(requestId, species, name, expectedUpdatedAt),
+      );
+    },
+    [run],
+  );
   const buy = useCallback(
     async (itemKey: string, quantity = 1) => {
       if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 999)
@@ -172,7 +206,11 @@ export function usePond(): PondController {
     retry: () => void pond.refetch(),
     state: pond.data ?? null,
     leaderboard: board.data ?? null,
+    leaderboardLoading: board.isPending,
+    leaderboardError: board.isError,
+    retryLeaderboard: () => void board.refetch(),
     adopt,
+    change,
     claim,
     buy,
     feed,

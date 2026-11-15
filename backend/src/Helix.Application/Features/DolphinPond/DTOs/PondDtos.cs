@@ -30,7 +30,8 @@ public sealed record DolphinDto(
     int UpgradeAttempts = 0,
     int StoredNutritionGrams = 0,
     int FeedingCycle = 0,
-    string DietHistory = "");
+    string DietHistory = "",
+    DateTimeOffset UpdatedAt = default);
 
 public sealed record PondItemDto(
     string Key,

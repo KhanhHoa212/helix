@@ -75,7 +75,7 @@ export function WelcomePhin({
   return (
     <aside
       aria-label={t("welcomeLabel")}
-      className="corner-phin pointer-events-none fixed bottom-[5.25rem] right-3 z-30 flex items-end justify-end gap-1 md:bottom-4 md:right-4"
+      className="corner-phin pointer-events-none fixed bottom-[5.25rem] right-3 z-30 flex max-w-[calc(100vw-1.5rem)] flex-col items-end justify-end gap-3 md:bottom-4 md:right-4 md:flex-row md:items-end md:gap-4"
     >
       <style>{`
         @media (prefers-reduced-motion:no-preference){
@@ -94,14 +94,23 @@ export function WelcomePhin({
 
       {open && (
         <div
-          className="card pointer-events-auto relative mb-14 w-[min(19rem,calc(100vw-7.5rem))] rounded-2xl rounded-br-sm border border-[var(--blue-100)] bg-white p-4 pr-9 text-ink shadow-[0_16px_40px_rgb(8,46,79,0.18)]"
-          role="status"
+          className="card pointer-events-auto relative w-[min(21rem,calc(100vw-1.5rem))] rounded-[22px] border-2 border-[var(--blue-200)] bg-white p-4 text-ink shadow-[0_12px_32px_rgb(8,46,79,0.22)] md:mb-7"
+          id="phin-speech"
+          data-phin-speech
         >
+          <span
+            aria-hidden="true"
+            data-phin-tail
+            className="absolute -bottom-[9px] right-10 size-4 rotate-45 border-b-2 border-r-2 border-[var(--blue-200)] bg-white md:-right-[9px] md:bottom-10 md:top-auto md:border-b-0 md:border-t-2"
+          />
+          <p className="m-0 mb-3 pr-8 text-xs font-bold text-[var(--blue-700)]">
+            {t("phinSpeaker")}
+          </p>
           <button
             type="button"
             onClick={toggle}
             aria-label={t("welcomeClose")}
-            className="absolute right-1.5 top-1.5 grid h-7 w-7 place-items-center rounded-full text-ink-subtle hover:bg-surface-muted hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--blue-700)]"
+            className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full text-ink-subtle hover:bg-slate-200 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--blue-700)]"
           >
             <X size={14} aria-hidden="true" />
           </button>
@@ -116,20 +125,21 @@ export function WelcomePhin({
             </>
           ) : (
             <>
-              <p className="m-0 text-[15px] font-bold">
+              <p className="m-0 text-base font-bold">
                 {t("welcomeHello", { name })}
               </p>
               <p className="m-0 mt-0.5 text-xs font-medium text-[var(--blue-700)]">
                 {t("welcomeToday")}
               </p>
               {items.length ? (
-                <ul className="m-0 mt-2.5 grid list-none gap-1.5 p-0">
+                <ul className="m-0 mt-2.5 grid min-w-0 grid-cols-1 list-none gap-1.5 p-0">
                   {items.slice(0, 3).map((item) => (
-                    <li key={item.key}>
+                    <li key={item.key} className="min-w-0">
                       <button
                         type="button"
                         onClick={item.onOpen}
-                        className="flex w-full items-center gap-2.5 rounded-xl bg-[var(--blue-50)]/70 px-2.5 py-2 text-left hover:bg-[var(--blue-50)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--blue-700)]"
+                        title={item.label}
+                        className="flex w-full min-w-0 max-w-full items-center gap-2.5 rounded-xl bg-[var(--blue-50)]/70 px-2.5 py-2 text-left hover:bg-[var(--blue-50)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--blue-700)]"
                       >
                         <span
                           className={cn(
@@ -145,7 +155,7 @@ export function WelcomePhin({
                             <BookOpen size={14} aria-hidden="true" />
                           )}
                         </span>
-                        <span className="min-w-0">
+                        <span className="min-w-0 flex-1">
                           <span className="block text-xs font-bold tabular-nums text-[var(--blue-800)]">
                             {item.time}
                           </span>
@@ -164,58 +174,67 @@ export function WelcomePhin({
               )}
             </>
           )}
-          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <div className="mt-3 grid justify-items-start gap-2">
             {action && tip < 0 && (
               <button
                 type="button"
                 onClick={action.onClick}
-                className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-[var(--orange-500)] px-3 text-xs font-semibold text-white shadow-[0_2px_0_var(--orange-700)] hover:bg-[var(--orange-600)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue-700)]"
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-[var(--blue-700)] px-3 text-xs font-semibold text-white hover:bg-[var(--blue-800)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue-700)]"
               >
                 {action.icon}
                 <span className="max-w-[10rem] truncate">{action.label}</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setTip((value) => value + 1)}
-              className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-[var(--blue-50)] px-2.5 text-xs font-semibold text-[var(--blue-800)] hover:bg-[var(--blue-100)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--blue-700)]"
-            >
-              <Lightbulb size={13} aria-hidden="true" />
-              {tip >= 0 ? t("phinAnotherTip") : t("phinTip")}
-            </button>
-            {tip >= 0 ? (
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setTip(-1)}
-                className="inline-flex min-h-8 items-center rounded-lg px-2 text-xs font-semibold text-[var(--blue-700)] hover:bg-[var(--blue-50)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--blue-700)]"
+                disabled={!tips.length}
+                onClick={() => {
+                  setGreeted(true);
+                  setTip((value) => value + 1);
+                }}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-[var(--blue-50)] px-2.5 text-xs font-semibold text-[var(--blue-800)] hover:bg-[var(--blue-100)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--blue-700)]"
               >
-                {t("phinBack")}
+                <Lightbulb size={13} aria-hidden="true" />
+                {tip >= 0 ? t("phinAnotherTip") : t("phinTip")}
               </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenTimetable}
-                className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[var(--blue-700)] hover:bg-[var(--blue-50)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--blue-700)]"
-              >
-                <CalendarDays size={13} aria-hidden="true" />
-                {t("openTimetable")}
-              </button>
-            )}
-            {tip < 0 && onOpenPond && (
-              <button
-                type="button"
-                onClick={onOpenPond}
-                className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[var(--blue-700)] hover:bg-[var(--blue-50)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--blue-700)]"
-              >
-                <Fish size={13} aria-hidden="true" />
-                {t("phinPond")}
-              </button>
+              {tip >= 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setTip(-1)}
+                  className="inline-flex min-h-8 items-center rounded-lg px-2 text-xs font-semibold text-[var(--blue-700)] hover:bg-[var(--blue-50)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--blue-700)]"
+                >
+                  {t("phinBack")}
+                </button>
+              ) : null}
+            </div>
+            {tip < 0 && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={onOpenTimetable}
+                  className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[var(--blue-700)] hover:bg-[var(--blue-50)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--blue-700)]"
+                >
+                  <CalendarDays size={13} aria-hidden="true" />
+                  {t("openTimetable")}
+                </button>
+                {tip < 0 && onOpenPond && (
+                  <button
+                    type="button"
+                    onClick={onOpenPond}
+                    className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[var(--blue-700)] hover:bg-[var(--blue-50)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--blue-700)]"
+                  >
+                    <Fish size={13} aria-hidden="true" />
+                    {t("phinPond")}
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </div>
       )}
 
-      <div className="arrive relative shrink-0">
+      <div className="arrive relative mr-3 shrink-0 md:mr-0">
         <span
           aria-hidden="true"
           className="ripple absolute bottom-0.5 left-1/2 h-4 w-16 -translate-x-1/2 rounded-[50%] border-2 border-[var(--blue-300)]"
@@ -224,18 +243,21 @@ export function WelcomePhin({
           type="button"
           onClick={toggle}
           aria-expanded={open}
+          aria-controls={open ? "phin-speech" : undefined}
           aria-label={open ? t("welcomeClose") : t("phinOpen")}
-          className="pointer-events-auto relative block w-[72px] rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue-700)] sm:w-[84px]"
+          className="pointer-events-auto relative block w-24 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue-700)] sm:w-28"
         >
           <span key={hops} className={cn("block", hops > 0 && "hop")}>
             <span className="bob block">
-              <DolphinMascot
-                swim
-                pop
-                mood={mood}
-                size={84}
-                className="h-auto w-full"
-              />
+              <span data-phin-facing="speech" className="block -scale-x-100">
+                <DolphinMascot
+                  swim
+                  pop
+                  mood={mood}
+                  size={112}
+                  className="h-auto w-full"
+                />
+              </span>
             </span>
           </span>
           {!open && items.length > 0 && (

@@ -144,7 +144,7 @@ public static class PondStateReader
             d.CoinsEarnedTotal, d.CheckInStreak, d.LastCheckInDate == today, d.CreatedAt, Equipment(d),
             PondCatalog.IsHungry(d.LastFedOn, today), PondCatalog.DailyBurnGrams(total),
             PondCatalog.FoodEfficiencyPercent(total), PondCatalog.Level(d), 100, d.UpgradeAttempts,
-            stored, d.FeedingCycle, d.DietHistory);
+            stored, d.FeedingCycle, d.DietHistory, d.UpdatedAt);
     }
 
     private static PondItemDto ToItem(PondItem item, int quantity, IReadOnlySet<string> deals, StudentDolphin? dolphin, int weightGrams)

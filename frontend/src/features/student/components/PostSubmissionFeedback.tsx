@@ -9,7 +9,6 @@ import type {
   SubmissionExerciseReview,
 } from "@/features/submissions/types";
 import {
-  CheckCircle2,
   XCircle,
   HelpCircle,
   Sparkles,
@@ -186,18 +185,7 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
                 </p>
               </div>
             </div>
-          ) : currentQReview.isCorrect === true ? (
-            /* Correct Answer Display (E.3: Badge only, no explanation needed) */
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-emerald-900 font-bold text-sm">
-                <CheckCircle2 size={18} className="text-emerald-600" />
-                <span>Correct!</span>
-              </div>
-              <span className="text-xs font-extrabold text-emerald-800 bg-white px-2.5 py-1 rounded-lg border border-emerald-200">
-                +{currentQReview.earnedPoints ?? 0} / {currentQReview.points} pts
-              </span>
-            </div>
-          ) : currentQReview.isCorrect === false ? (
+          ) : currentQReview.isCorrect === true ? null /* Correct: the green option badge and question list already say so. */ : currentQReview.isCorrect === false ? (
             /* Incorrect Answer Display with Approved Explanations */
             <div className="rounded-xl border border-rose-200 bg-rose-50/40 p-4 space-y-3">
               <div className="flex items-center justify-between">

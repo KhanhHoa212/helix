@@ -7,12 +7,12 @@ public class PondCatalogTests
     private static readonly DateOnly Today = new(2026, 11, 14);
 
     [Fact]
-    public void CheckIn_FirstVisit_PaysBaseAndStartsStreak()
+    public void CheckIn_FirstVisit_PaysDayOneAndStartsStreak()
     {
         var result = PondCatalog.CheckIn(Today, null, 0);
 
         Assert.NotNull(result);
-        Assert.Equal(PondCatalog.CheckInBase, result.Value.Reward.Amount);
+        Assert.Equal(15, result.Value.Reward.Amount);
         Assert.Equal(1, result.Value.Streak);
         Assert.Equal("checkin:2026-11-14", result.Value.Reward.SourceKey);
     }
@@ -23,32 +23,52 @@ public class PondCatalogTests
         Assert.Null(PondCatalog.CheckIn(Today, Today, 3));
     }
 
-    [Fact]
-    public void CheckIn_ConsecutiveDay_GrowsStreakBonus()
+    [Theory]
+    [InlineData(0, 1, 15)]
+    [InlineData(3, 4, 30)]
+    [InlineData(6, 7, 50)]
+    [InlineData(7, 8, 15)]
+    [InlineData(13, 14, 50)]
+    public void CheckIn_ConsecutiveDays_FollowTheRepeatingStreakWeek(int streak, int next, int coins)
     {
-        var result = PondCatalog.CheckIn(Today, Today.AddDays(-1), 3);
+        var result = PondCatalog.CheckIn(Today, Today.AddDays(-1), streak);
 
-        Assert.Equal(4, result!.Value.Streak);
-        Assert.Equal(PondCatalog.CheckInBase + 3 * PondCatalog.CheckInStreakStep, result.Value.Reward.Amount);
+        Assert.Equal(next, result!.Value.Streak);
+        Assert.Equal(coins, result.Value.Reward.Amount);
     }
 
     [Fact]
-    public void CheckIn_AfterAGap_RestartsStreak()
+    public void CheckIn_AfterAGap_RestartsTheWeek()
     {
         var result = PondCatalog.CheckIn(Today, Today.AddDays(-3), 9);
 
         Assert.Equal(1, result!.Value.Streak);
-        Assert.Equal(PondCatalog.CheckInBase, result.Value.Reward.Amount);
+        Assert.Equal(15, result.Value.Reward.Amount);
     }
 
     [Fact]
-    public void CheckIn_LongStreak_BonusIsCapped()
+    public void CheckIn_LongStreak_StaysWithinTheWeeklyBudget()
     {
-        var result = PondCatalog.CheckIn(Today, Today.AddDays(-1), 40);
+        Assert.Equal(215, PondCatalog.CheckInWeek.Sum());
+        Assert.True(PondCatalog.IsChestDay(7));
+        Assert.True(PondCatalog.IsChestDay(21));
+        Assert.False(PondCatalog.IsChestDay(8));
+        Assert.Equal(3, PondCatalog.StreakWeekDay(45));
+    }
 
-        Assert.Equal(
-            PondCatalog.CheckInBase + PondCatalog.CheckInStreakCap * PondCatalog.CheckInStreakStep,
-            result!.Value.Reward.Amount);
+    [Fact]
+    public void NextChestSkin_GivesUnownedARankSkinsThenRunsOut()
+    {
+        var dolphin = new Helix.Domain.Entities.StudentDolphin { Species = "orca", WeightGrams = 5000, GrowthLevel = 1 };
+        var owned = new HashSet<string>();
+        var given = new List<string>();
+        for (string? skin; (skin = PondCatalog.NextChestSkin(dolphin, owned)) is not null;)
+        {
+            given.Add(skin);
+            owned.Add(skin);
+        }
+        Assert.Equal(["sunset", "mint", "lavender", "polar_night"], given);
+        Assert.All(given, key => Assert.Equal("rare", PondCatalog.Find(key)!.Rarity));
     }
 
     [Fact]
@@ -103,11 +123,31 @@ public class PondCatalogTests
     }
 
     [Fact]
-    public void SettleWeight_BurnsAShareOfGainedWeightEachDay()
+    public void SettleWeight_GentleUpkeep_DependsOnVisitsAndMeals()
     {
-        Assert.Equal(102_000, PondCatalog.SettleWeight(105_000, Today.AddDays(-1), Today));
-        Assert.Equal(105_000, PondCatalog.SettleWeight(105_000, Today, Today));
-        Assert.Equal(PondCatalog.StartWeightGrams, PondCatalog.SettleWeight(5_200, Today.AddDays(-400), Today));
+        var yesterday = Today.AddDays(-1);
+        // Visited and fed yesterday: nothing lost.
+        Assert.Equal(105_000, PondCatalog.SettleWeight(105_000, yesterday, yesterday, Today));
+        // Visited yesterday without a meal: 1% of the 100 kg gained.
+        Assert.Equal(104_000, PondCatalog.SettleWeight(105_000, yesterday, null, Today));
+        // Fed, then away for one more day: 2% of the gain for the away day.
+        Assert.Equal(103_000, PondCatalog.SettleWeight(105_000, Today.AddDays(-2), Today.AddDays(-2), Today));
+        Assert.Equal(105_000, PondCatalog.SettleWeight(105_000, Today, null, Today));
+        Assert.Equal(PondCatalog.StartWeightGrams, PondCatalog.SettleWeight(5_200, Today.AddDays(-400), null, Today));
+    }
+
+    [Fact]
+    public void SettleWeight_AWeekAway_CostsLessThanAQuarterOfTheGain()
+    {
+        var settled = PondCatalog.SettleWeight(105_000, Today.AddDays(-7), Today.AddDays(-7), Today);
+        Assert.InRange(settled, 5_000 + 75_000, 5_000 + 90_000);
+    }
+
+    [Fact]
+    public void DailyBurn_IsZeroOnceFedToday()
+    {
+        Assert.Equal(0, PondCatalog.DailyBurnGrams(105_000, fedToday: true));
+        Assert.Equal(1_000, PondCatalog.DailyBurnGrams(105_000, fedToday: false));
     }
 
     [Fact]
@@ -118,23 +158,27 @@ public class PondCatalogTests
         Assert.Equal(50, PondCatalog.FoodEfficiencyPercent(PondCatalog.HalfEfficiencyGrams));
     }
 
-    [Theory]
-    [InlineData(100, 50_000, 90_000)]
-    [InlineData(300, 110_000, 150_000)]
-    public void Economy_SteadyStudySettlesAtABoundedWeight(int coinsPerDay, int min, int max)
+    [Fact]
+    public void Economy_DailyFeedingNeverLosesWeight_AndGrowthSlowsDown()
     {
         var weight = PondCatalog.StartWeightGrams;
         var day = Today;
         var fish = PondCatalog.Find("fish_snack")!;
+        var firstWeek = 0;
         for (var i = 0; i < 200; i++)
         {
-            weight = PondCatalog.SettleWeight(weight, day, day.AddDays(1));
+            var before = weight;
+            weight = PondCatalog.SettleWeight(weight, day, day, day.AddDays(1));
+            Assert.Equal(before, weight);
             day = day.AddDays(1);
-            for (var spent = 0; spent + fish.Price <= coinsPerDay; spent += fish.Price)
+            for (var spent = 0; spent + fish.Price <= 100; spent += fish.Price)
                 weight += PondCatalog.FoodGrowth(fish.GrowthGrams, weight);
+            if (i == 6) firstWeek = weight - PondCatalog.StartWeightGrams;
         }
-
-        Assert.InRange(weight, min, max);
+        var lastWeekGain = weight - PondCatalog.SettleWeight(weight, day, day, day);
+        Assert.True(weight > firstWeek);
+        Assert.True(PondCatalog.FoodGrowth(fish.GrowthGrams, weight) < PondCatalog.FoodGrowth(fish.GrowthGrams, PondCatalog.StartWeightGrams));
+        Assert.Equal(0, lastWeekGain);
     }
 
     [Theory]

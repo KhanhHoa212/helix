@@ -281,6 +281,19 @@ export default function StudentImportPage() {
       (row) => row.isValid && row.fullName?.trim() && row.email?.trim(),
     );
 
+  // Existing accounts are reused; rows already in the class or deactivated are skipped on submit.
+  const accountCounts = {
+    existing:
+      preview?.rows.filter((row) => row.accountStatus === "Existing").length ??
+      0,
+    skipped:
+      preview?.rows.filter(
+        (row) =>
+          row.accountStatus === "AlreadyInClass" ||
+          row.accountStatus === "Inactive",
+      ).length ?? 0,
+  };
+
   const steps = [
     { num: 1, label: tr("hopeRep:uploadStep"), icon: FileUp },
     { num: 2, label: tr("hopeRep:previewStep"), icon: ListChecks },
@@ -712,7 +725,14 @@ export default function StudentImportPage() {
           validNotice={{
             title: tr("hopeRep:allValid"),
             body: (
-              <>{tr("hopeRep:previewReady", { count: preview.validCount })}</>
+              <>
+                {tr("hopeRep:previewReady", { count: preview.validCount })}
+                {accountCounts.existing + accountCounts.skipped > 0 && (
+                  <span className="mt-1 block font-semibold">
+                    {tr("imports:accountSummary", accountCounts)}
+                  </span>
+                )}
+              </>
             ),
           }}
           errorNotice={(errorCount) => ({

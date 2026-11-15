@@ -52,6 +52,7 @@ public class CreateMaterialCommandValidator : AbstractValidator<CreateMaterialCo
             FileType.Pdf => extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase),
             FileType.Docx => extension.Equals(".docx", StringComparison.OrdinalIgnoreCase),
             FileType.Video => extension.Equals(".mp4", StringComparison.OrdinalIgnoreCase),
+            FileType.Audio => Helix.Application.Features.Exercises.ExerciseAudio.ContentType(command.FileName) is not null,
             _ => false
         };
     }

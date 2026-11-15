@@ -1,3 +1,13 @@
+import { AssignmentAnalyticsPanel } from "@/features/assignments/components/AssignmentAnalyticsPanel";
+import {
+  MentorNotice,
+  mentorText,
+  mentorMessage,
+  mentorStatus,
+} from "@/features/mentor/i18n";
+
+import { useTranslation } from "@/shared/i18n";
+
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
@@ -16,6 +26,8 @@ import {
   DataTable,
   Modal,
   StatusBadge,
+  Field,
+  fieldControlClassName,
   Toast,
   type DataTableColumn,
 } from "@/components/ui";
@@ -41,10 +53,14 @@ import {
 import { normalizeApiError } from "@/shared/api/apiError";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import { formatDateTime } from "@/shared/utils/date";
-import type { Submission } from "@/features/submissions/types";
-import type { FeedbackMessage } from "@/shared/types/api";
+import type {
+  Submission,
+  SubmissionStatus,
+} from "@/features/submissions/types";
+import type { MentorFeedback as FeedbackMessage } from "@/features/mentor/i18n";
 
 export default function GradingPage() {
+  useTranslation("mentor");
   const [params] = useSearchParams();
   // Browser back/forward must not carry a review or return dialog into another queue.
   return (
@@ -55,6 +71,7 @@ export default function GradingPage() {
 }
 
 function GradingWorkspace() {
+  useTranslation("mentor");
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const assignmentId = searchParams.get("assignmentId") || "";
@@ -69,6 +86,9 @@ function GradingWorkspace() {
   const [assignmentSearch, setAssignmentSearch] = useState("");
   const [pageNumber, setPageNumber] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [queueSearch, setQueueSearch] = useState("");
+  const [analyticsRevision, setAnalyticsRevision] = useState(0);
+  const [queueStatus, setQueueStatus] = useState<SubmissionStatus | "">("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [returning, setReturning] = useState<Submission | null>(null);
   const [historyFor, setHistoryFor] = useState<Submission | null>(null);
@@ -128,7 +148,7 @@ function GradingWorkspace() {
     classDetail.data ??
     pageItems(classes.data).find((item) => item.id === classId);
   const className =
-    selectedAssignment?.className || selectedClass?.name || "Class";
+    selectedAssignment?.className || selectedClass?.name || mentorText("class");
   useEffect(() => {
     if (resolvedClassId && !classParam)
       setSearchParams(
@@ -182,11 +202,46 @@ function GradingWorkspace() {
   const submissions = useApiResource(
     (signal) =>
       submissionsApi.list(
-        { assignmentId: Number(assignmentId), pageNumber, pageSize },
+        {
+          assignmentId: Number(assignmentId),
+          pageNumber,
+          pageSize,
+          search: queueSearch.trim() || undefined,
+          status: queueStatus || undefined,
+          latestOnly: true,
+        },
         { signal },
       ),
-    [assignmentId, queueEnabled, pageNumber, pageSize],
-    { enabled: queueEnabled },
+    [
+      assignmentId,
+      queueEnabled,
+      pageNumber,
+      pageSize,
+      queueSearch,
+      queueStatus,
+    ],
+    { enabled: queueEnabled && queueStatus !== "NotSubmitted" },
+  );
+  const missing = useApiResource(
+    (signal) =>
+      submissionsApi.missing(
+        {
+          assignmentId: Number(assignmentId),
+          pageNumber,
+          pageSize,
+          search: queueSearch.trim() || undefined,
+        },
+        { signal },
+      ),
+    [
+      assignmentId,
+      queueEnabled,
+      pageNumber,
+      pageSize,
+      queueSearch,
+      queueStatus,
+    ],
+    { enabled: queueEnabled && queueStatus === "NotSubmitted" },
   );
   const history = useQuery({
     queryKey: ["grading-history", historyFor?.id],
@@ -210,11 +265,11 @@ function GradingWorkspace() {
       const latest = await submissionsApi.get(row.id);
       if (latest.status !== "Graded")
         throw new Error(
-          "This submission is no longer awaiting release. Refresh the list.",
+          mentorText("thisSubmissionIsNoLongerAwaitingReleaseRefreshTheList"),
         );
       setReturning(latest);
     } catch (failure) {
-      setNotice({ tone: "danger", text: normalizeApiError(failure).message });
+      setNotice({ tone: "danger", text: normalizeApiError(failure) });
     } finally {
       lock.current = false;
       setBusy(false);
@@ -227,11 +282,15 @@ function GradingWorkspace() {
     try {
       await gradesApi.returnResult(returning.id, returning.updatedAt);
       setReturning(null);
-      setNotice({ tone: "success", text: "Result returned to the student." });
+      setNotice({
+        tone: "success",
+        text: mentorMessage("resultReturnedToTheStudent"),
+      });
       submissions.reload();
       single.reload();
+      setAnalyticsRevision((value) => value + 1);
     } catch (failure) {
-      setNotice({ tone: "danger", text: normalizeApiError(failure).message });
+      setNotice({ tone: "danger", text: normalizeApiError(failure) });
     } finally {
       lock.current = false;
       setBusy(false);
@@ -253,51 +312,55 @@ function GradingWorkspace() {
   const columns: DataTableColumn<Submission>[] = [
     {
       key: "studentName",
-      label: "Student",
+      label: mentorText("student"),
       render: (row) => (
         <span className="font-semibold text-ink">{row.studentName}</span>
       ),
     },
-    { key: "attemptNumber", label: "Attempt" },
+    { key: "attemptNumber", label: mentorText("attempt") },
     {
       key: "submittedAt",
-      label: "Submitted",
+      label: mentorText("submitted"),
       render: (row) => (
         <span className="whitespace-nowrap">
-          {formatDateTime(row.submittedAt) || "Not submitted"}
+          {formatDateTime(row.submittedAt) || mentorText("notSubmitted")}
         </span>
       ),
     },
     {
       key: "status",
-      label: "Status",
+      label: mentorText("status"),
       render: (row) => <StatusBadge status={row.status} />,
     },
     {
       key: "score",
-      label: "Score",
+      label: mentorText("score"),
       render: (row) =>
         row.currentGrade ? (
           <span className="font-semibold tabular-nums text-ink">
             {row.currentGrade.score} / {selectedAssignment?.maxScore ?? "—"}
           </span>
         ) : (
-          "Not graded"
+          mentorText("notGraded")
         ),
     },
-    { key: "actions", label: "Actions", render: renderActions },
+    { key: "actions", label: mentorText("actions"), render: renderActions },
   ];
   return (
     <div className="flex min-h-[calc(100dvh-170px)] min-w-0 flex-col gap-5">
       <header className="flex items-start justify-between gap-4 border-b border-line/60 pb-4">
         <div className="min-w-0">
-          <h1 className="text-xl font-bold tracking-tight text-ink">Grading</h1>
+          <h1 className="text-xl font-bold tracking-tight text-ink">
+            {mentorText("grading")}
+          </h1>
           <p className="mt-1 text-sm text-ink-muted">
             {assignmentId
-              ? "Review submissions, save grades, and return results to students."
+              ? mentorText(
+                  "reviewSubmissionsSaveGradesAndReturnResultsToStudents",
+                )
               : classId
-                ? "Choose an assignment to review student work."
-                : "Choose a class, then an assignment to start grading."}
+                ? mentorText("chooseAnAssignmentToReviewStudentWork")
+                : mentorText("chooseAClassThenAnAssignmentToStartGrading")}
           </p>
         </div>
         <Button
@@ -326,12 +389,12 @@ function GradingWorkspace() {
             } else classes.reload();
           }}
         >
-          Refresh
+          {mentorText("refresh")}{" "}
         </Button>
       </header>
       {(classId > 0 || assignmentId || invalidSelection) && (
         <nav
-          aria-label="Grading navigation"
+          aria-label={mentorText("gradingNavigation")}
           className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"
         >
           <button
@@ -340,7 +403,7 @@ function GradingWorkspace() {
             onClick={() => selectClass()}
             className="min-h-9 rounded-lg font-medium text-brand-800 hover:underline disabled:opacity-50"
           >
-            Classes
+            {mentorText("classes")}{" "}
           </button>
           <ChevronRight
             aria-hidden="true"
@@ -364,7 +427,7 @@ function GradingWorkspace() {
                 className="h-4 w-4 shrink-0 text-ink-muted"
               />
               <span aria-current="page" className="font-medium text-ink">
-                Submissions
+                {mentorText("submissions")}{" "}
               </span>
             </>
           ) : (
@@ -373,7 +436,7 @@ function GradingWorkspace() {
               className="min-w-0 break-words font-medium text-ink [overflow-wrap:anywhere]"
             >
               {invalidSelection || classMismatch
-                ? "Invalid selection"
+                ? mentorText("invalidSelection")
                 : className}
             </span>
           )}
@@ -381,15 +444,17 @@ function GradingWorkspace() {
       )}
       {!assignmentId && invalidSelection ? (
         <EmptyState
-          title="Invalid class"
-          description="Choose a class from your grading workspace."
+          title={mentorText("invalidClass")}
+          description={mentorText("chooseAClassFromYourGradingWorkspace")}
         />
       ) : (
         !assignmentId && (
           <>
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <h2 className="text-base font-semibold text-ink">
-                {classId ? "Assignments" : "Your classes"}
+                {classId
+                  ? mentorText("assignments")
+                  : mentorText("yourClasses")}
                 {(classId ? assignments.data : classes.data) && (
                   <span className="ml-2 rounded-md border border-brand-200/70 bg-brand-50 px-2 py-0.5 text-xs text-brand-800">
                     {classId
@@ -405,9 +470,15 @@ function GradingWorkspace() {
                 />
                 <input
                   type="search"
-                  aria-label={classId ? "Search assignments" : "Search classes"}
+                  aria-label={
+                    classId
+                      ? mentorText("searchAssignments2")
+                      : mentorText("searchClasses")
+                  }
                   placeholder={
-                    classId ? "Search assignments…" : "Search classes…"
+                    classId
+                      ? mentorText("searchAssignments")
+                      : mentorText("searchClasses2")
                   }
                   className="h-10 w-full rounded-xl border border-line bg-white pl-10 pr-3 text-sm text-ink placeholder:text-ink-muted placeholder:opacity-100"
                   value={classId ? assignmentSearch : classSearch}
@@ -442,18 +513,20 @@ function GradingWorkspace() {
                   <EmptyState
                     title={
                       assignmentSearch.trim()
-                        ? "No matching assignments"
-                        : "No assignments yet"
+                        ? mentorText("noMatchingAssignments")
+                        : mentorText("noAssignmentsYet")
                     }
                     description={
                       assignmentSearch.trim()
-                        ? "Try another assignment title in this class."
-                        : "Assignments for this class will appear here when they are created."
+                        ? mentorText("tryAnotherAssignmentTitleInThisClass")
+                        : mentorText(
+                            "assignmentsForThisClassWillAppearHereWhenTheyAreCreated",
+                          )
                     }
                   />
                 ) : (
                   <ul
-                    aria-label="Class assignments"
+                    aria-label={mentorText("classAssignments2")}
                     className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
                   >
                     {pageItems(assignments.data).map((item) => (
@@ -463,7 +536,7 @@ function GradingWorkspace() {
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="rounded-md border border-brand-200/70 bg-brand-50 px-2 py-1 text-xs font-semibold text-brand-800">
-                            {item.skillAreaName || "Assignment"}
+                            {item.skillAreaName || mentorText("assignment")}
                           </span>
                           <StatusBadge status={item.status} />
                         </div>
@@ -471,18 +544,24 @@ function GradingWorkspace() {
                           {item.title}
                         </h3>
                         <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-sm">
-                          <dt className="text-ink-muted">Deadline</dt>
+                          <dt className="text-ink-muted">
+                            {mentorText("deadline")}
+                          </dt>
                           <dd className="text-right font-medium text-ink">
                             {formatDateTime(item.deadline)}
                           </dd>
-                          <dt className="text-ink-muted">Max score</dt>
+                          <dt className="text-ink-muted">
+                            {mentorText("maxScore")}
+                          </dt>
                           <dd className="text-right font-medium tabular-nums text-ink">
-                            {item.maxScore} points
+                            {item.maxScore} {mentorText("points")}{" "}
                           </dd>
                         </dl>
                         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
                           {item.submissionCount !== undefined && (
-                            <span>{item.submissionCount} submitted</span>
+                            <span>
+                              {item.submissionCount} {mentorText("submitted3")}
+                            </span>
                           )}
                           {item.pendingGradingCount !== undefined && (
                             <span
@@ -492,7 +571,8 @@ function GradingWorkspace() {
                                   : ""
                               }
                             >
-                              {item.pendingGradingCount} awaiting grading
+                              {item.pendingGradingCount}{" "}
+                              {mentorText("awaitingGrading")}{" "}
                             </span>
                           )}
                         </div>
@@ -505,8 +585,8 @@ function GradingWorkspace() {
                             onClick={() => selectAssignment(item.id)}
                           >
                             {item.status === "Draft"
-                              ? "Not published"
-                              : "View submissions"}
+                              ? mentorText("notPublished")
+                              : mentorText("viewSubmissions2")}
                           </Button>
                         </div>
                       </li>
@@ -521,18 +601,20 @@ function GradingWorkspace() {
                 <EmptyState
                   title={
                     classSearch.trim()
-                      ? "No matching classes"
-                      : "No assigned classes"
+                      ? mentorText("noMatchingClasses")
+                      : mentorText("noAssignedClasses")
                   }
                   description={
                     classSearch.trim()
-                      ? "Try another class or course name."
-                      : "Classes assigned to your mentor account will appear here."
+                      ? mentorText("tryAnotherClassOrCourseName")
+                      : mentorText(
+                          "classesAssignedToYourMentorAccountWillAppearHere",
+                        )
                   }
                 />
               ) : (
                 <ul
-                  aria-label="Grading classes"
+                  aria-label={mentorText("gradingClasses")}
                   className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
                 >
                   {pageItems(classes.data).map((item) => (
@@ -561,7 +643,8 @@ function GradingWorkspace() {
                           aria-hidden="true"
                           className="h-4 w-4 shrink-0"
                         />
-                        {item.activeEnrollmentsCount} / {item.capacity} students
+                        {item.activeEnrollmentsCount} / {item.capacity}{" "}
+                        {mentorText("students")}{" "}
                       </p>
                       <div className="mt-auto flex justify-end border-t border-line pt-3">
                         <Button
@@ -570,7 +653,7 @@ function GradingWorkspace() {
                           icon={ArrowRight}
                           onClick={() => selectClass(item.id)}
                         >
-                          View assignments
+                          {mentorText("viewAssignments")}{" "}
                         </Button>
                       </div>
                     </li>
@@ -612,7 +695,7 @@ function GradingWorkspace() {
       )}
       {assignmentId && (
         <section
-          aria-label="Submission queue"
+          aria-label={mentorText("submissionQueue")}
           className="min-w-0 overflow-hidden rounded-2xl border border-line bg-white"
         >
           {queueEnabled && selectedAssignment && (
@@ -622,22 +705,85 @@ function GradingWorkspace() {
                   {selectedAssignment.title}
                 </h2>
                 <p className="text-sm text-ink-muted">
-                  Due {formatDateTime(selectedAssignment.deadline)} ·{" "}
-                  {selectedAssignment.maxScore} points
+                  {mentorText("due")}{" "}
+                  {formatDateTime(selectedAssignment.deadline)} ·{" "}
+                  {selectedAssignment.maxScore} {mentorText("points")}{" "}
                 </p>
               </div>
               <span className="text-sm text-ink-muted">
-                {submissions.data?.totalCount ?? "—"}{" "}
-                {submissions.data?.totalCount === 1
-                  ? "submission"
-                  : "submissions"}
+                {queueStatus === "NotSubmitted" ? (
+                  mentorText("missingStudentsCount", {
+                    count: missing.data?.totalCount ?? 0,
+                  })
+                ) : (
+                  <>
+                    {submissions.data?.totalCount ?? "—"}{" "}
+                    {submissions.data?.totalCount === 1
+                      ? mentorText("submission")
+                      : mentorText("submissions2")}
+                  </>
+                )}
               </span>
+            </div>
+          )}
+          {queueEnabled && (
+            <AssignmentAnalyticsPanel
+              key={assignmentId}
+              assignmentId={Number(assignmentId)}
+              revision={analyticsRevision}
+            />
+          )}
+          {queueEnabled && (
+            <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-[minmax(0,1fr)_220px] sm:p-5">
+              <Field label={mentorText("searchStudents")}>
+                <input
+                  className={fieldControlClassName}
+                  type="search"
+                  maxLength={100}
+                  value={queueSearch}
+                  onChange={(e) => {
+                    setQueueSearch(e.target.value);
+                    setPageNumber(1);
+                  }}
+                />
+              </Field>
+              <Field label={mentorText("status")}>
+                <select
+                  className={fieldControlClassName}
+                  value={queueStatus}
+                  onChange={(e) => {
+                    setQueueStatus(e.target.value as SubmissionStatus | "");
+                    setPageNumber(1);
+                  }}
+                >
+                  {(
+                    [
+                      "",
+                      "NotSubmitted",
+                      "Submitted",
+                      "Late",
+                      "Graded",
+                      "Returned",
+                    ] as const
+                  ).map((s) => (
+                    <option key={s} value={s}>
+                      {s === "NotSubmitted"
+                        ? mentorText("notSubmitted")
+                        : s
+                          ? mentorStatus(s)
+                          : mentorText("all")}
+                    </option>
+                  ))}
+                </select>
+              </Field>
             </div>
           )}
           {invalidSelection || classMismatch ? (
             <EmptyState
-              title="Invalid assignment selection"
-              description="Return to Classes and choose an assignment in the correct class."
+              title={mentorText("invalidAssignmentSelection")}
+              description={mentorText(
+                "returnToClassesAndChooseAnAssignmentInTheCorrectClass",
+              )}
             />
           ) : single.error ? (
             <ErrorState error={single.error} onRetry={single.reload} />
@@ -645,9 +791,37 @@ function GradingWorkspace() {
             <SkeletonState />
           ) : !selectedAssignment ? (
             <EmptyState
-              title="Assignment not found"
-              description="This assignment is unavailable. Return to Classes to choose another assignment."
+              title={mentorText("assignmentNotFound")}
+              description={mentorText(
+                "thisAssignmentIsUnavailableReturnToClassesToChooseAnotherAssignment",
+              )}
             />
+          ) : queueStatus === "NotSubmitted" ? (
+            missing.loading ? (
+              <SkeletonState />
+            ) : missing.error ? (
+              <ErrorState error={missing.error} onRetry={missing.reload} />
+            ) : (
+              <>
+                <DataTable
+                  rows={pageItems(missing.data).map((row) => ({
+                    ...row,
+                    id: row.studentId,
+                  }))}
+                  columns={[
+                    { key: "studentName", label: mentorText("student") },
+                  ]}
+                  emptyTitle={mentorText("noMatchingStudents")}
+                />
+                <Pagination
+                  page={pageNumber}
+                  pageSize={pageSize}
+                  totalPages={pageCount(missing.data)}
+                  totalCount={missing.data?.totalCount}
+                  onChange={setPageNumber}
+                />
+              </>
+            )
           ) : submissions.loading ? (
             <SkeletonState />
           ) : submissions.error ? (
@@ -661,7 +835,7 @@ function GradingWorkspace() {
                 <DataTable
                   columns={columns}
                   rows={pageItems(submissions.data)}
-                  emptyTitle="No submissions yet"
+                  emptyTitle={mentorText("noSubmissionsYet")}
                 />
               </div>
               <div className="lg:hidden">
@@ -676,14 +850,15 @@ function GradingWorkspace() {
                           <StatusBadge status={row.status} />
                         </div>
                         <p className="text-xs text-ink-muted">
-                          Attempt {row.attemptNumber} ·{" "}
-                          {formatDateTime(row.submittedAt) || "Not submitted"}
+                          {mentorText("attempt")} {row.attemptNumber} ·{" "}
+                          {formatDateTime(row.submittedAt) ||
+                            mentorText("notSubmitted")}
                         </p>
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <p className="text-sm font-medium tabular-nums text-ink">
                             {row.currentGrade
                               ? `${row.currentGrade.score} / ${selectedAssignment?.maxScore ?? "—"}`
-                              : "Not graded"}
+                              : mentorText("notGraded")}
                           </p>
                           {renderActions(row)}
                         </div>
@@ -691,7 +866,7 @@ function GradingWorkspace() {
                     ))}
                   </ul>
                 ) : (
-                  <EmptyState title="No submissions yet" />
+                  <EmptyState title={mentorText("noSubmissionsYet")} />
                 )}
               </div>
               {(submissions.data?.totalCount ?? 0) > 10 && (
@@ -723,26 +898,34 @@ function GradingWorkspace() {
             setNotice({
               tone: "success",
               text: wasReturned
-                ? "Grade corrected. The student can view the updated result."
-                : "Grade saved. Return the result when you are ready to share it with the student.",
+                ? mentorMessage(
+                    "gradeCorrectedTheStudentCanViewTheUpdatedResult",
+                  )
+                : mentorMessage(
+                    "gradeSavedReturnTheResultWhenYouAreReadyToShareIt",
+                  ),
             });
             submissions.reload();
             single.reload();
+            setAnalyticsRevision((value) => value + 1);
           }}
         />
       )}
       <Modal
         open={Boolean(historyFor)}
         onClose={() => setHistoryFor(null)}
-        title="Grade history"
+        title={mentorText("gradeHistory")}
         description={
           historyFor
-            ? `${historyFor.studentName} · Attempt ${historyFor.attemptNumber}`
+            ? mentorText("studentAttempt", {
+                name: historyFor.studentName,
+                number: historyFor.attemptNumber,
+              })
             : undefined
         }
         footer={
           <Button variant="secondary" onClick={() => setHistoryFor(null)}>
-            Close
+            {mentorText("close")}{" "}
           </Button>
         }
       >
@@ -754,7 +937,7 @@ function GradingWorkspace() {
             onRetry={() => void history.refetch()}
           />
         ) : !history.data?.length ? (
-          <EmptyState title="No grade history" />
+          <EmptyState title={mentorText("noGradeHistory")} />
         ) : (
           <div className="space-y-3">
             {history.data.map((item) => (
@@ -764,11 +947,11 @@ function GradingWorkspace() {
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <strong className="text-base text-ink">
-                    {item.score} points
+                    {item.score} {mentorText("points")}{" "}
                   </strong>
                   {item.isCurrent && (
                     <span className="text-xs font-medium text-brand-700">
-                      Current grade
+                      {mentorText("currentGrade")}{" "}
                     </span>
                   )}
                 </div>
@@ -780,7 +963,7 @@ function GradingWorkspace() {
                 </p>
                 {item.changeReason && (
                   <p className="break-words text-sm text-ink-muted [overflow-wrap:anywhere]">
-                    Reason: {item.changeReason}
+                    {mentorText("reason")} {item.changeReason}
                   </p>
                 )}
               </article>
@@ -790,9 +973,16 @@ function GradingWorkspace() {
       </Modal>
       <ConfirmDialog
         open={Boolean(returning)}
-        title="Return result?"
-        description={`The student will be able to view the grade and feedback.${returning?.currentGrade ? ` Score: ${returning.currentGrade.score} / ${selectedAssignment?.maxScore ?? "—"}.` : ""}`}
-        confirmLabel="Return result"
+        title={mentorText("returnResult")}
+        description={mentorText("returnGradeDescription", {
+          score: returning?.currentGrade
+            ? mentorText("returnGradeScore", {
+                score: returning.currentGrade.score,
+                max: selectedAssignment?.maxScore ?? "—",
+              })
+            : "",
+        })}
+        confirmLabel={mentorText("returnResult2")}
         tone="primary"
         busy={busy}
         onCancel={() => setReturning(null)}
@@ -800,7 +990,7 @@ function GradingWorkspace() {
       />
       {notice && (
         <Toast tone={notice.tone} onClose={() => setNotice(null)}>
-          {notice.text}
+          <MentorNotice message={notice.text} />
         </Toast>
       )}
     </div>
@@ -825,6 +1015,7 @@ function SubmissionActions({
   onHistory: () => void;
   onReturn: () => void;
 }) {
+  useTranslation("mentor");
   return (
     <div className="flex items-center gap-2">
       <Button
@@ -833,12 +1024,12 @@ function SubmissionActions({
         disabled={disabled || !canReview}
         onClick={onReview}
       >
-        Review & grade
+        {mentorText("reviewGrade")}{" "}
       </Button>
       <ActionMenu
         items={[
           {
-            label: "Grade history",
+            label: mentorText("gradeHistory"),
             icon: History,
             onSelect: onHistory,
             disabled,
@@ -846,7 +1037,7 @@ function SubmissionActions({
           ...(row.status === "Graded"
             ? [
                 {
-                  label: "Return result",
+                  label: mentorText("returnResult2"),
                   icon: CheckCheck,
                   onSelect: onReturn,
                   disabled,

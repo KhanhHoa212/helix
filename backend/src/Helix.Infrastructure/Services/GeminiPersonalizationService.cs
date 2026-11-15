@@ -3,7 +3,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AiFeedback.DTOs;
 using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Application.Features.Exercises.DTOs;
 using Helix.Infrastructure.Options;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -30,6 +32,11 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         _options = options.Value;
         _logger = logger;
     }
+
+    public string EffectiveFeedbackModel =>
+        !string.IsNullOrWhiteSpace(_options.FeedbackModel) ? _options.FeedbackModel
+        : !string.IsNullOrWhiteSpace(_options.Model) ? _options.Model
+        : "gemini-2.5-flash";
 
     public async Task<GeminiRoleplayEvaluationResult> EvaluateAndReplyTurnAsync(
         AiRoleplayPromptContext context,
@@ -200,7 +207,10 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         var systemPrompt = $"""
             You are an English assessment designer for Hope School (HELIX platform).
             Create 5 single-choice practice questions tailored to this student:
-            - CEFR Level: {context.EffectiveCefrLevel} ({context.EffectiveCourseLevel})
+            - Existing learning level setting: {context.EffectiveCefrLevel} ({context.EffectiveCourseLevel})
+            - Provisional placement evidence: {AdaptivePlacementPracticeContext(context)}
+            Use placement evidence only for the skills it covers. Do not infer Speaking/Writing ability,
+            convert raw scores directly to CEFR, or treat this evidence as a certified overall level.
             - Target Weak Skill: {targetSkillName}
             - Student Interests/Goals: {string.Join(", ", context.LearningGoals)}
             - Recurring Mistakes to target: {string.Join("; ", context.ActiveWeaknesses)}
@@ -356,7 +366,10 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         var systemPrompt = $"""
             You are an English assessment designer for Hope School (HELIX platform).
             Generate exactly 5 multiple-choice workout questions targeted at these student mistakes:
-            - CEFR Level: {context.EffectiveCefrLevel} ({context.EffectiveCourseLevel})
+            - Existing learning level setting: {context.EffectiveCefrLevel} ({context.EffectiveCourseLevel})
+            - Provisional placement evidence: {AdaptivePlacementPracticeContext(context)}
+            Use placement evidence only for the skills it covers. Do not infer Speaking/Writing ability,
+            convert raw scores directly to CEFR, or treat this evidence as a certified overall level.
             - Practice Mode: {mode} ({modeInstruction})
             - Target Mistakes to address:
             {(targetMistakes.Count > 0 ? string.Join("\n", mistakesContext) : "No previous mistakes recorded yet. Target general weaknesses: " + string.Join("; ", context.ActiveWeaknesses))}
@@ -525,26 +538,34 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         string systemInstruction,
         List<object> userParts,
         object responseSchema,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? apiKeyOverride = null,
+        string? modelOverride = null,
+        double? temperature = null)
     {
-        if (string.IsNullOrWhiteSpace(_options.ApiKey))
+        var apiKey = !string.IsNullOrWhiteSpace(apiKeyOverride) ? apiKeyOverride : _options.ApiKey;
+        if (string.IsNullOrWhiteSpace(apiKey))
         {
             throw new ConflictException("Dịch vụ AI chưa được cấu hình API Key. Vui lòng liên hệ quản trị viên.");
         }
 
-        var model = kind == GeminiCallKind.Turn ? _options.FastModel : _options.AnalysisModel;
+        // An explicit override (assignment feedback uses FeedbackModel, else Model) wins; otherwise the
+        // call kind picks the AI practice model.
+        var model = !string.IsNullOrWhiteSpace(modelOverride)
+            ? modelOverride
+            : kind == GeminiCallKind.Turn ? _options.FastModel : _options.AnalysisModel;
         TimeSpan? attemptTimeout = kind == GeminiCallKind.Turn && _options.TurnTimeoutSeconds > 0
             ? TimeSpan.FromSeconds(_options.TurnTimeoutSeconds)
             : null;
 
         // A turn transcribes what the learner said: the same audio must give the same words, or
         // the grammar feedback and the GOP reference text change from one try to the next.
-        var temperature = kind == GeminiCallKind.Turn ? 0.0 : 0.3;
+        var effectiveTemperature = temperature ?? (kind == GeminiCallKind.Turn ? 0.0 : 0.3);
 
         try
         {
             return await ExecuteWithRetryAsync(
-                () => SendGeminiAttemptAsync<TResult>(model, attemptTimeout, temperature, systemInstruction, userParts, responseSchema, cancellationToken),
+                () => SendGeminiAttemptAsync<TResult>(model, attemptTimeout, effectiveTemperature, systemInstruction, userParts, responseSchema, apiKey, cancellationToken),
                 cancellationToken);
         }
         catch (GeminiTransientException ex)
@@ -622,9 +643,10 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         string systemInstruction,
         List<object> userParts,
         object responseSchema,
+        string apiKey,
         CancellationToken cancellationToken)
     {
-        var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={_options.ApiKey}";
+        var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent";
 
         // The fixed system instruction goes first so Gemini's implicit prefix caching can reuse it.
         var payload = new
@@ -648,7 +670,13 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         HttpResponseMessage response;
         try
         {
-            response = await _httpClient.PostAsJsonAsync(endpoint, payload, attemptCts.Token);
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+            {
+                Content = JsonContent.Create(payload)
+            };
+            request.Headers.Add("x-goog-api-key", apiKey);
+
+            response = await _httpClient.SendAsync(request, attemptCts.Token);
         }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
@@ -712,6 +740,264 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
                 ?? throw new ConflictException("Không thể phân tích dữ liệu phản hồi từ AI.");
         }
     }
+
+    public async Task<QuestionExplanationDto> GenerateQuestionExplanationAsync(
+        string questionKind,
+        string prompt,
+        string context,
+        IReadOnlyList<ExerciseOptionDto> options,
+        IReadOnlyList<string> acceptedAnswers,
+        string skillAreaName,
+        string? assignmentInstructions,
+        CancellationToken cancellationToken = default)
+    {
+        var isMcq = string.Equals(questionKind, "SingleChoice", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(questionKind, "MultipleChoice", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(questionKind, "TrueFalse", StringComparison.OrdinalIgnoreCase);
+
+        if (isMcq)
+        {
+            var systemInstruction = $"""
+                You are an expert English language teacher creating educational feedback for Hope School students (HELIX platform).
+                Skill Area: {skillAreaName}.
+                Assignment Instructions: {(!string.IsNullOrWhiteSpace(assignmentInstructions) ? assignmentInstructions : "Not specified")}.
+
+                Generate a structured explanation for this {questionKind} question.
+                Output valid JSON only.
+
+                RULES:
+                1. Keep everything brief, simple, and direct for A1-B2 English learners. Do NOT repeat the full question text.
+                2. explanation: Why the correct answer is right in 1-2 short sentences (max 25 words). State the rule directly.
+                3. incorrectOptionExplanations: 1 very short sentence per wrong option (max 12 words). Key: option ID string. Only include wrong options.
+                4. NEVER change or suggest a different correct answer than provided.
+                5. Do NOT include student names or personal information.
+                """;
+
+            var userParts = new List<object>
+            {
+                new { text = $"Question Type: {questionKind}" },
+                new { text = $"Question: {prompt}" },
+                new { text = $"Context: {(!string.IsNullOrWhiteSpace(context) ? context : "None")}" },
+                new { text = $"Options: {JsonSerializer.Serialize(options, JsonOptions)}" },
+                new { text = $"Correct Answer(s): {JsonSerializer.Serialize(acceptedAnswers, JsonOptions)}" }
+            };
+
+            var acceptedSet = (acceptedAnswers ?? Array.Empty<string>())
+                .Where(a => !string.IsNullOrWhiteSpace(a))
+                .Select(a => a.Trim())
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var wrongOptionIds = (options ?? Array.Empty<ExerciseOptionDto>())
+                .Where(o => !string.IsNullOrWhiteSpace(o.Id) && !acceptedSet.Contains(o.Id.Trim()))
+                .Select(o => o.Id.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var schemaProperties = new Dictionary<string, object>
+            {
+                ["explanation"] = new { type = "STRING" }
+            };
+            var requiredFields = new List<string> { "explanation" };
+
+            if (wrongOptionIds.Count > 0)
+            {
+                var wrongOptionProps = wrongOptionIds.ToDictionary(
+                    id => id,
+                    _ => (object)new { type = "STRING" },
+                    StringComparer.Ordinal);
+
+                schemaProperties["incorrectOptionExplanations"] = new
+                {
+                    type = "OBJECT",
+                    properties = wrongOptionProps,
+                    required = wrongOptionIds.ToArray()
+                };
+                requiredFields.Add("incorrectOptionExplanations");
+            }
+
+            var mcqSchema = new
+            {
+                type = "OBJECT",
+                properties = schemaProperties,
+                required = requiredFields.ToArray()
+            };
+
+            return await SendGeminiStructuredRequestAsync<QuestionExplanationDto>(
+                GeminiCallKind.Analysis,
+                systemInstruction,
+                userParts,
+                mcqSchema,
+                cancellationToken,
+                apiKeyOverride: _options.FeedbackApiKey,
+                modelOverride: EffectiveFeedbackModel,
+                temperature: 0.2);
+        }
+        else
+        {
+            var systemInstruction = $"""
+                You are an expert English writing coach for Hope School (HELIX platform).
+                Skill Area: {skillAreaName}.
+                Assignment Instructions: {(!string.IsNullOrWhiteSpace(assignmentInstructions) ? assignmentInstructions : "Not specified")}.
+
+                Analyze this open-ended question and generate a grading guide for Mentors.
+                This guide will help Mentor evaluate student essays consistently.
+                Output valid JSON only.
+
+                RULES:
+                1. Keep guidance concise and easy to scan.
+                2. scoringGuide: How to distribute points across criteria (1-2 short sentences).
+                3. keyExpectedPoints: 2-4 short bullet phrases (max 10 words each).
+                4. commonStudentErrors: 2-3 short phrases of common mistakes (max 10 words each).
+                5. feedbackGuidance: Short template guidance (1-2 sentences).
+                6. explanation: Brief summary of the target concept (1-2 short sentences, max 25 words).
+                7. Do NOT generate a sample answer that students could copy verbatim.
+                """;
+
+            var userParts = new List<object>
+            {
+                new { text = $"Question Type: {questionKind}" },
+                new { text = $"Question: {prompt}" },
+                new { text = $"Context: {(!string.IsNullOrWhiteSpace(context) ? context : "None")}" },
+                new { text = $"Accepted Sample/Key Answers: {JsonSerializer.Serialize(acceptedAnswers, JsonOptions)}" }
+            };
+
+            var essayGuideSchema = new
+            {
+                type = "OBJECT",
+                properties = new
+                {
+                    explanation = new { type = "STRING" },
+                    scoringGuide = new { type = "STRING" },
+                    keyExpectedPoints = new { type = "ARRAY", items = new { type = "STRING" } },
+                    commonStudentErrors = new { type = "ARRAY", items = new { type = "STRING" } },
+                    feedbackGuidance = new { type = "STRING" }
+                },
+                required = new[] { "explanation", "scoringGuide", "keyExpectedPoints", "commonStudentErrors", "feedbackGuidance" }
+            };
+
+            return await SendGeminiStructuredRequestAsync<QuestionExplanationDto>(
+                GeminiCallKind.Analysis,
+                systemInstruction,
+                userParts,
+                essayGuideSchema,
+                cancellationToken,
+                apiKeyOverride: _options.FeedbackApiKey,
+                modelOverride: EffectiveFeedbackModel,
+                temperature: 0.2);
+        }
+    }
+
+    public async Task<EssaySubmissionFeedbackDto> AnalyzeEssaySubmissionAsync(
+        string questionPrompt,
+        string questionContext,
+        string studentAnswer,
+        decimal maxPoints,
+        string skillAreaName,
+        string? scoringGuide,
+        IReadOnlyList<string>? keyExpectedPoints,
+        CancellationToken cancellationToken = default)
+    {
+        var systemInstruction = $"""
+            You are an expert English writing evaluator for Hope School (HELIX platform).
+            Evaluate the student's essay objectively based on the rubric provided.
+            You MUST NOT modify the official grade — only suggest a score.
+            Skill Area: {skillAreaName}.
+            Output valid JSON only.
+
+            EVALUATION CRITERIA:
+            - Content & Task Achievement: Does the student address the question adequately?
+            - Grammar & Accuracy: Correct use of English grammar structures
+            - Vocabulary Range: Appropriate and varied word choice
+            - Coherence & Organization: Logical structure and cohesive flow
+            - Keep evaluationSummary qualitative. Do not include numerical scores, points, or grades in it; suggestedPoints is the only score field.
+            """;
+
+        var userParts = new List<object>
+        {
+            new { text = $"Question: {questionPrompt}" },
+            new { text = $"Context: {(!string.IsNullOrWhiteSpace(questionContext) ? questionContext : "None")}" },
+            new { text = $"Max Points: {maxPoints}" },
+            new { text = $"Grading Guide: {(!string.IsNullOrWhiteSpace(scoringGuide) ? scoringGuide : "Evaluate holistically based on the criteria above")}" },
+            new { text = $"Expected Key Points: {(keyExpectedPoints is { Count: > 0 } ? string.Join("; ", keyExpectedPoints) : "Not specified")}" },
+            new { text = $"Student Answer:\n{studentAnswer}" }
+        };
+
+        var essaySubmissionSchema = new
+        {
+            type = "OBJECT",
+            properties = new
+            {
+                suggestedPoints = new { type = "NUMBER" },
+                evaluationSummary = new { type = "STRING" },
+                grammarIssues = new { type = "ARRAY", items = new { type = "STRING" } },
+                vocabularyNotes = new { type = "ARRAY", items = new { type = "STRING" } },
+                strengths = new { type = "ARRAY", items = new { type = "STRING" } },
+                improvements = new { type = "ARRAY", items = new { type = "STRING" } },
+                contentAnalysis = new { type = "STRING" }
+            },
+            required = new[] { "suggestedPoints", "evaluationSummary", "grammarIssues", "vocabularyNotes", "strengths", "improvements" }
+        };
+
+        var rawResult = await SendGeminiStructuredRequestAsync<EssaySubmissionFeedbackDto>(
+            GeminiCallKind.Analysis,
+            systemInstruction,
+            userParts,
+            essaySubmissionSchema,
+            cancellationToken,
+            apiKeyOverride: _options.FeedbackApiKey,
+            modelOverride: EffectiveFeedbackModel,
+            temperature: 0.3);
+
+        var clampedScore = Math.Clamp(rawResult.SuggestedPoints, 0m, maxPoints);
+        return rawResult with { SuggestedPoints = Math.Round(clampedScore, 2) };
+    }
+
+    public async Task<string> GenerateMisconceptionNoteAsync(
+        string questionPrompt,
+        string studentOptionText,
+        string correctOptionText,
+        string? approvedExplanation,
+        CancellationToken cancellationToken = default)
+    {
+        var systemInstruction = """
+            You are a brief, encouraging English learning assistant.
+            Given a student's wrong answer, suggest ONE likely misconception in 1 sentence.
+            Write in English. Be encouraging, not critical.
+            Output valid JSON only.
+            """;
+
+        var userParts = new List<object>
+        {
+            new { text = $"Question: {questionPrompt}" },
+            new { text = $"Student chose: {studentOptionText}" },
+            new { text = $"Correct answer: {correctOptionText}" },
+            new { text = $"Reason correct answer is right: {(!string.IsNullOrWhiteSpace(approvedExplanation) ? approvedExplanation : "Standard rule applies.")}" }
+        };
+
+        var misconceptionSchema = new
+        {
+            type = "OBJECT",
+            properties = new
+            {
+                possibleMisconception = new { type = "STRING" }
+            },
+            required = new[] { "possibleMisconception" }
+        };
+
+        var result = await SendGeminiStructuredRequestAsync<GeminiMisconceptionResult>(
+            GeminiCallKind.Analysis,
+            systemInstruction,
+            userParts,
+            misconceptionSchema,
+            cancellationToken,
+            apiKeyOverride: _options.FeedbackApiKey,
+            modelOverride: EffectiveFeedbackModel,
+            temperature: 0.2);
+
+        return result.PossibleMisconception;
+    }
+
+    private sealed record GeminiMisconceptionResult(string PossibleMisconception);
 
     private sealed class GeminiTransientException : Exception
     {
@@ -789,4 +1075,13 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
                 retryDelay);
         }
     }
+    internal static string AdaptivePlacementPracticeContext(StudentAiContextSummaryDto context)
+    {
+        var evidence=context.PlacementEvidence;
+        if(evidence?.Skills is null) return "No structured adaptive-placement evidence is available.";
+        return JsonSerializer.Serialize(new { evidence.EstimationStatus, evidence.MethodVersion,
+            meaning="Provisional question-level evidence; never reuse protected Placement content for practice.",
+            skills=evidence.Skills.Select(s=>new {s.SkillCode,s.Count,s.SupportedQuestionLevel,s.Bands}) });
+    }
+
 }

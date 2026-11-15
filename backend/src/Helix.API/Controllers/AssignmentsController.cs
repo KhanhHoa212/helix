@@ -15,6 +15,8 @@ using Helix.Shared.Constants;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Helix.Application.Features.Assignments.Commands.ScheduleAssignment;
+using Helix.Application.Features.Assignments.Queries.GetAssignmentAnalytics;
 
 namespace Helix.API.Controllers;
 
@@ -27,6 +29,16 @@ public class AssignmentsController : BaseApiController
     {
         _mediator = mediator;
     }
+
+    [HttpPut("{assignmentId:long}/schedule")]
+    [Authorize(Roles = Roles.Mentor)]
+    public async Task<IActionResult> Schedule(long assignmentId, [FromBody] AssignmentScheduleRequest request, CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(new ScheduleAssignmentCommand(assignmentId, request.PublishAt, request.ExpectedUpdatedAt), cancellationToken));
+
+    [HttpGet("{assignmentId:long}/analytics")]
+    [Authorize(Roles = Roles.Mentor)]
+    public async Task<IActionResult> Analytics(long assignmentId, CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(new GetAssignmentAnalyticsQuery(assignmentId), cancellationToken));
 
     [HttpPost]
     [Authorize(Roles = Roles.Mentor)]
@@ -67,7 +79,9 @@ public class AssignmentsController : BaseApiController
             request.MaxSubmissionFiles,
             request.ExpectedUpdatedAt,
             request.SessionId,
-            request.ClearSession), cancellationToken));
+            request.ClearSession,
+            request.ShowScoreImmediately,
+            request.ShowFeedbackImmediately), cancellationToken));
 
     [HttpDelete("{assignmentId:long}")]
     [Authorize(Roles = Roles.Mentor)]
@@ -184,7 +198,9 @@ public record UpdateAssignmentRequest(
     short MaxSubmissionFiles,
     DateTimeOffset ExpectedUpdatedAt,
     long? SessionId = null,
-    bool ClearSession = false);
+    bool ClearSession = false,
+    bool ShowScoreImmediately = true,
+    bool ShowFeedbackImmediately = true);
 
 public record UpdateAssignmentDeadlineRequest(DateTimeOffset NewDeadline, DateTimeOffset ExpectedUpdatedAt);
 
@@ -192,3 +208,5 @@ public class AddAssignmentAttachmentRequest
 {
     public IFormFile File { get; set; } = null!;
 }
+
+public record AssignmentScheduleRequest([property: System.Text.Json.Serialization.JsonRequired] DateTimeOffset? PublishAt, DateTimeOffset ExpectedUpdatedAt);

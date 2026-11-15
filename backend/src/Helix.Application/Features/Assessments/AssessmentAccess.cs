@@ -22,6 +22,14 @@ internal static class AssessmentAccess
         }
     }
 
+    // The older fixed-paper Placement test is retired. Its assessments, attempts and results stay in the database and
+    // stay readable, but nothing may create, change or take one. Adaptive Placement is the only placement flow.
+    public const string LegacyPlacementRetiredCode = "CATALOG_LEGACY_PLACEMENT_RETIRED";
+
+    public static ConflictException LegacyPlacementRetired() => new(
+        "The older Placement test is retired. It can no longer be created, edited or taken. Existing attempts and results are kept.",
+        LegacyPlacementRetiredCode);
+
     public static void RequireStudent(AuthenticatedActor actor)
     {
         if (actor.Role != UserRole.Student)

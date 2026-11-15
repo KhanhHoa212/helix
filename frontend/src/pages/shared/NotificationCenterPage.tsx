@@ -29,6 +29,7 @@ import { NotificationDetailModal } from "@/features/notifications/components/Not
 import { NotificationErrorBoundary } from "@/features/notifications/components/NotificationErrorBoundary";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import { formatDateTime, fromNow } from "@/shared/utils/date";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 export default function NotificationCenterPage() {
   const { t } = useTranslation();
@@ -192,7 +193,7 @@ export default function NotificationCenterPage() {
       >
         {isLoading ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-line bg-white p-16 text-center shadow-xs">
-            <Loader2 className="animate-spin text-brand-600 mb-3" size={32} />
+            <DolphinSpinner className="text-brand-600 mb-3" size={32} />
             <p className="text-xs font-bold text-ink-muted">
               {t("notifications:loading")}
             </p>
@@ -350,7 +351,7 @@ export default function NotificationCenterPage() {
                       className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-ink-muted hover:border-brand-300 hover:text-brand-700 hover:shadow-2xs transition-colors cursor-pointer"
                     >
                       {markingId === item.id ? (
-                        <Loader2 size={14} className="animate-spin" />
+                        <DolphinSpinner size={14} />
                       ) : (
                         <Check size={14} />
                       )}

@@ -61,6 +61,13 @@ AddOverride("Smtp:EnableSsl", "Smtp__EnableSsl", "SMTP_ENABLE_SSL");
 AddOverride("Smtp:CheckCertificateRevocation", "Smtp__CheckCertificateRevocation", "SMTP_CHECK_CERTIFICATE_REVOCATION");
 AddOverride("Smtp:TimeoutSeconds", "Smtp__TimeoutSeconds", "SMTP_TIMEOUT_SECONDS");
 
+// Gemini AI configuration (supports both hierarchical Gemini__* and flat GEMINI_* aliases)
+AddOverride("Gemini:ApiKey", "Gemini__ApiKey", "GEMINI_API_KEY");
+AddOverride("Gemini:Model", "Gemini__Model", "GEMINI_MODEL");
+AddOverride("Gemini:FeedbackApiKey", "Gemini__FeedbackApiKey", "GEMINI_FEEDBACK_API_KEY");
+AddOverride("Gemini:FeedbackModel", "Gemini__FeedbackModel", "GEMINI_FEEDBACK_MODEL");
+AddOverride("Gemini:TimeoutSeconds", "Gemini__TimeoutSeconds", "GEMINI_TIMEOUT_SECONDS");
+
 if (inMemoryOverrides.Count > 0)
 {
     builder.Configuration.AddInMemoryCollection(inMemoryOverrides);
@@ -105,7 +112,7 @@ if (!app.Configuration.GetValue("BackgroundJobs:Enabled", true))
 app.UseForwardedHeaders();
 
 // Local startup is convenient during development; deployment applies migrations explicitly.
-if (app.Environment.IsDevelopment())
+if (app.Environment.IsDevelopment() && app.Configuration.GetValue("Database:InitializeOnStartup", true))
 {
     try
     {
@@ -141,10 +148,10 @@ app.UseFrontendHosting();
 
 app.UseCors(CorsExtensions.AllowFrontend);
 
-app.UseRateLimiter();
-
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.UseRateLimiter();
 
 app.MapControllers();
 app.MapHub<Helix.API.Hubs.NotificationHub>("/hubs/notifications");

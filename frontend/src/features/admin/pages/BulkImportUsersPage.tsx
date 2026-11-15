@@ -1,17 +1,51 @@
-import React, { useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { ArrowLeft, Check, FileUp, ListChecks, PartyPopper, Loader2, UserCheck } from "lucide-react";
+import { ArrowLeft, Check, FileUp, ListChecks, PartyPopper, Loader2, UserCheck, AlertCircle } from "lucide-react";
 import { toast } from "@/shared/utils/toast";
-import { PageHeader, InlineNotice, Button } from "@/components/ui";
+import { PageHeader, Button } from "@/components/ui";
 import { ImportDropZone } from "@/components/common/ImportWizard/ImportDropZone";
 import { ImportPreviewTable } from "@/components/common/ImportWizard/ImportPreviewTable";
+import { useTranslation } from "@/shared/i18n";
 import { ImportResultSummary } from "../components/ImportResultSummary";
-import { useValidateImport, useConfirmBulkImport, downloadStudentImportTemplate } from "../hooks/useBulkImport";
+import {
+  ClassAdmissionSelector,
+  EMPTY_CLASS_ADMISSION,
+  type ClassAdmissionValue,
+} from "../components/ClassAdmissionSelector";
+import { ClassCapacityBanner } from "../components/ClassCapacityBanner";
+import {
+  useValidateImport,
+  useConfirmBulkImport,
+  useClassLookup,
+  downloadStudentImportTemplate,
+} from "../hooks/useBulkImport";
 import { getAdminApiErrorMessage } from "../hooks/useUsers";
-import type { BulkImportValidationResult, BulkImportResult } from "../types";
+import type {
+  BulkImportValidationResult,
+  BulkImportResult,
+  ClassLookupProgram,
+} from "../types";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
+
+function findSelectedClass(
+  programs: ClassLookupProgram[] | undefined,
+  classId: number | null,
+) {
+  if (!programs || classId === null) return null;
+  for (const program of programs) {
+    for (const course of program.courses) {
+      const match = course.classes.find(
+        (classItem) => classItem.id === classId,
+      );
+      if (match) return match;
+    }
+  }
+  return null;
+}
 
 export default function BulkImportUsersPage() {
   const navigate = useNavigate();
+  const { t } = useTranslation("admin");
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [validationResult, setValidationResult] =
@@ -20,28 +54,58 @@ export default function BulkImportUsersPage() {
     null,
   );
   const [generalError, setGeneralError] = useState<string | null>(null);
+  const [classAdmission, setClassAdmission] = useState<ClassAdmissionValue>(
+    EMPTY_CLASS_ADMISSION,
+  );
   // Idempotency key: generated once per validated file, reused across
   // confirm retries so a lost response never creates duplicate accounts.
   const confirmRequestId = useRef<string | null>(null);
 
   const validateMutation = useValidateImport();
   const confirmMutation = useConfirmBulkImport();
+  const classLookup = useClassLookup();
+
+  const selectedClass = useMemo(
+    () => findSelectedClass(classLookup.data, classAdmission.classId),
+    [classLookup.data, classAdmission.classId],
+  );
+  const classSelectionReady =
+    classAdmission.skipClassAssignment || selectedClass !== null;
+  const capacityExceeded = Boolean(
+    selectedClass &&
+      validationResult &&
+      validationResult.validCount + selectedClass.enrolledCount >
+        selectedClass.capacity,
+  );
+  const confirmDisabled =
+    !validationResult ||
+    !classSelectionReady ||
+    validationResult.validCount === 0 ||
+    capacityExceeded ||
+    confirmMutation.isPending;
 
   const handleFileSelected = async (file: File) => {
+    if (!classSelectionReady) {
+      const errorMsg = t("bulkImport.classAdmission.selectionRequired");
+      setGeneralError(errorMsg);
+      toast.error(errorMsg);
+      return;
+    }
+
     setGeneralError(null);
     setUploadedFile(file);
-    toast.loading("Analyzing and validating Excel file...", { id: "validate-file" });
+    toast.loading(t("bulkImport.validatingToast"), { id: "validate-file" });
 
     try {
       const result = await validateMutation.mutateAsync(file);
       setValidationResult(result);
       confirmRequestId.current = crypto.randomUUID();
       setCurrentStep(2);
-      toast.success("File validation complete! Please preview the data.", { id: "validate-file" });
+      toast.success(t("bulkImport.validationSuccessToast"), { id: "validate-file" });
     } catch (err) {
       const errorMsg = getAdminApiErrorMessage(
         err,
-        "Unable to validate file. Please ensure the file matches the template format and try again.",
+        t("bulkImport.validationErrorToast"),
       );
       setGeneralError(errorMsg);
       toast.error(errorMsg, { id: "validate-file" });
@@ -50,6 +114,20 @@ export default function BulkImportUsersPage() {
 
   const handleConfirmImport = async () => {
     if (!validationResult) return;
+
+    if (!classSelectionReady) {
+      const errorMsg = t("bulkImport.classAdmission.selectionRequired");
+      setGeneralError(errorMsg);
+      toast.error(errorMsg);
+      return;
+    }
+
+    if (capacityExceeded) {
+      const errorMsg = t("bulkImport.classCapacity.exceeded");
+      setGeneralError(errorMsg);
+      toast.error(errorMsg);
+      return;
+    }
 
     setGeneralError(null);
     const validRows = validationResult.rows
@@ -61,12 +139,12 @@ export default function BulkImportUsersPage() {
       }));
 
     if (validRows.length === 0) {
-      setGeneralError("No valid rows found to import.");
-      toast.error("No valid rows found to import.");
+      setGeneralError(t("bulkImport.noValidRows"));
+      toast.error(t("bulkImport.noValidRows"));
       return;
     }
 
-    toast.loading(`Creating ${validRows.length} student accounts...`, { id: "confirm-import" });
+    toast.loading(t("bulkImport.creatingToast", { count: validRows.length }), { id: "confirm-import" });
 
     try {
       const result = await confirmMutation.mutateAsync({
@@ -74,14 +152,17 @@ export default function BulkImportUsersPage() {
           confirmRequestId.current ?? (confirmRequestId.current = crypto.randomUUID()),
         rows: validRows,
         fileName: uploadedFile?.name,
+        classId: classAdmission.skipClassAssignment
+          ? null
+          : classAdmission.classId,
       });
       setImportResult(result);
       setCurrentStep(3);
-      toast.success(`Created ${result.createdCount} student accounts. Activation emails were queued.`, { id: "confirm-import" });
+      toast.success(t("bulkImport.confirmSuccessToast", { count: result.createdCount }), { id: "confirm-import" });
     } catch (err) {
       const errorMsg = getAdminApiErrorMessage(
         err,
-        "Unable to create student accounts. Please try again later.",
+        t("bulkImport.confirmErrorToast"),
       );
       setGeneralError(errorMsg);
       toast.error(errorMsg, { id: "confirm-import" });
@@ -102,13 +183,14 @@ export default function BulkImportUsersPage() {
     setValidationResult(null);
     setImportResult(null);
     setGeneralError(null);
+    setClassAdmission(EMPTY_CLASS_ADMISSION);
     confirmRequestId.current = null;
   };
 
   const steps = [
-    { num: 1, label: "Upload & Template", icon: FileUp },
-    { num: 2, label: "Preview & Verify", icon: ListChecks },
-    { num: 3, label: "Complete Import", icon: PartyPopper },
+    { num: 1, label: t("bulkImport.stepUpload"), icon: FileUp },
+    { num: 2, label: t("bulkImport.stepPreview"), icon: ListChecks },
+    { num: 3, label: t("bulkImport.stepComplete"), icon: PartyPopper },
   ];
 
   return (
@@ -120,12 +202,12 @@ export default function BulkImportUsersPage() {
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-muted transition-colors hover:text-ink mb-2"
         >
           <ArrowLeft size={14} />
-          <span>Back to User Management</span>
+          <span>{t("bulkImport.backLink")}</span>
         </Link>
         <PageHeader
-          eyebrow="ADMINISTRATOR"
-          title="Bulk student import"
-          description="Quickly import students from an Excel (.xlsx) file. The system validates the data and queues account activation emails after creation."
+          eyebrow={t("bulkImport.eyebrow")}
+          title={t("bulkImport.title")}
+          description={t("bulkImport.description")}
         />
       </div>
 
@@ -176,20 +258,45 @@ export default function BulkImportUsersPage() {
         </div>
       </div>
 
-      {/* General Error Notice */}
-      {generalError && (
-        <InlineNotice tone="danger" title="Processing error">
-          {generalError}
-        </InlineNotice>
+      {/* General Error Notice in Step 2 or 3 */}
+      {currentStep !== 1 && generalError && (
+        <div
+          className="flex items-start gap-2.5 rounded-xl border border-rose-200/90 bg-rose-50/80 p-3.5 text-xs text-rose-800 transition-all duration-200 shadow-xs"
+          role="alert"
+        >
+          <AlertCircle size={16} className="mt-0.5 shrink-0 text-rose-600 -translate-y-px" aria-hidden="true" />
+          <div className="flex-1 space-y-0.5">
+            <h4 className="text-xs font-bold text-rose-950 leading-snug">{t("bulkImport.processingError")}</h4>
+            <p className="mb-0 text-rose-800/90 leading-relaxed font-normal">
+              {generalError}
+            </p>
+          </div>
+        </div>
       )}
 
       {/* Wizard Step Content */}
       {currentStep === 1 && (
-        <ImportDropZone
-          onFileSelected={handleFileSelected}
-          isValidating={validateMutation.isPending}
-          onDownloadTemplate={downloadStudentImportTemplate}
-        />
+        <div className="space-y-6">
+          <ClassAdmissionSelector
+            programs={classLookup.data ?? []}
+            value={classAdmission}
+            onChange={setClassAdmission}
+            loading={classLookup.isPending}
+            fetching={classLookup.isFetching}
+            hasError={classLookup.isError}
+            onRetry={() => void classLookup.refetch()}
+            disabled={validateMutation.isPending}
+          />
+          <ImportDropZone
+            onFileSelected={handleFileSelected}
+            isValidating={validateMutation.isPending}
+            onDownloadTemplate={downloadStudentImportTemplate}
+            serverError={generalError}
+            onClearServerError={() => setGeneralError(null)}
+            proceedDisabled={!classSelectionReady}
+            proceedHint={t("bulkImport.classAdmission.selectionRequired")}
+          />
+        </div>
       )}
 
       {currentStep === 2 && validationResult && (
@@ -203,35 +310,53 @@ export default function BulkImportUsersPage() {
           rows={validationResult.rows}
           isConfirming={confirmMutation.isPending}
           onBack={handleBackToStep1}
+          topNotice={
+            selectedClass ? (
+              <ClassCapacityBanner
+                className={selectedClass.name}
+                enrolledCount={selectedClass.enrolledCount}
+                capacity={selectedClass.capacity}
+                incomingCount={validationResult.validCount}
+              />
+            ) : undefined
+          }
           validNotice={{
-            title: "All data is valid",
+            title: t("bulkImport.allDataValidTitle"),
             body: (
               <>
-                All <strong>{validationResult.validCount} students</strong> are valid and ready for account creation.
+                {t("bulkImport.allDataValidBody", { count: validationResult.validCount })}
               </>
             ),
           }}
           errorNotice={(errorCount, validCount) => ({
-            title: "Rows with errors detected",
-            body: (
-              <>
-                There are <strong>{errorCount} invalid rows</strong> that will be skipped.
-                If you proceed, the system will only create accounts for{" "}
-                <strong>{validCount} valid students</strong>. You can also go back to correct the file and upload again.
-              </>
-            ),
+            title:
+              validCount === 0
+                ? t("bulkImport.allRowsInvalidTitle")
+                : t("bulkImport.errorsDetectedTitle"),
+            body:
+              validCount === 0 ? (
+                <>
+                  {t("bulkImport.allRowsInvalidBody", { count: errorCount })}
+                </>
+              ) : (
+                <>
+                  {t("bulkImport.errorsDetectedBody", { errorCount, validCount })}
+                </>
+              ),
           })}
           headerAction={
             <Button
               variant="primary"
               icon={confirmMutation.isPending ? Loader2 : UserCheck}
               onClick={handleConfirmImport}
-              disabled={validationResult.validCount === 0 || confirmMutation.isPending}
+              disabled={confirmDisabled}
               className="ml-auto min-w-[190px]"
             >
               {confirmMutation.isPending
-                ? "Creating accounts..."
-                : `Create ${validationResult.validCount} accounts →`}
+                ? t("bulkImport.creatingAccountsBtn")
+                : validationResult.validCount === 0
+                  ? t("bulkImport.noValidAccounts")
+                  : t("bulkImport.createAccountsBtn", { count: validationResult.validCount })}
             </Button>
           }
           footerActions={
@@ -239,12 +364,14 @@ export default function BulkImportUsersPage() {
               variant="primary"
               icon={confirmMutation.isPending ? Loader2 : UserCheck}
               onClick={handleConfirmImport}
-              disabled={validationResult.validCount === 0 || confirmMutation.isPending}
+              disabled={confirmDisabled}
               className="min-w-[210px]"
             >
               {confirmMutation.isPending
-                ? "Creating accounts..."
-                : `Create ${validationResult.validCount} student accounts →`}
+                ? t("bulkImport.creatingAccountsBtn")
+                : validationResult.validCount === 0
+                  ? t("bulkImport.noValidAccounts")
+                  : t("bulkImport.createStudentAccountsBtn", { count: validationResult.validCount })}
             </Button>
           }
         />
@@ -255,6 +382,11 @@ export default function BulkImportUsersPage() {
           result={importResult}
           onReset={handleReset}
           onNavigateToUsers={() => navigate("/admin/users")}
+          onNavigateToClass={
+            importResult.classId
+              ? () => navigate(`/admin/classes/${importResult.classId}`)
+              : undefined
+          }
         />
       )}
 
@@ -265,22 +397,22 @@ export default function BulkImportUsersPage() {
             <div className="relative mx-auto flex h-16 w-16 items-center justify-center">
               <div className="absolute inset-0 rounded-full border-4 border-brand-200 animate-ping opacity-25" />
               <div className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-50 text-brand-700">
-                <Loader2 size={30} className="animate-spin text-brand-600" />
+                <DolphinSpinner size={30} className="text-brand-600" />
               </div>
             </div>
             <div className="space-y-1">
               <h3 className="text-lg font-bold text-ink">
-                Importing students in progress...
+                {t("bulkImport.modalTitle")}
               </h3>
               <p className="text-xs text-ink-muted leading-relaxed">
-                The system is initializing accounts, generating secure activation tokens, and queuing an activation email for each student. Please do not close this page.
+                {t("bulkImport.modalDesc")}
               </p>
             </div>
             <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
               <div className="h-full bg-brand-600 rounded-full animate-pulse w-full" />
             </div>
             <p className="text-[11px] font-semibold text-brand-700 uppercase tracking-wider">
-              Saving to database & queuing activation emails
+              {t("bulkImport.modalStatus")}
             </p>
           </div>
         </div>

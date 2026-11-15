@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, Loader2, X } from "lucide-react";
+import { AlertCircle, X } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import { DEFAULT_SCENARIOS, getScenarioPersona } from "../data/scenarios";
 import { useAiSpeech } from "../hooks/useAiSpeech";
 import { FixItView } from "./FixItView";
 import { AiSessionReportBody, ReportTranscript } from "./AiSessionReportView";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 interface AiSessionDetailModalProps {
   sessionId: number | null;
@@ -109,7 +110,7 @@ export function AiSessionDetailModal({
 
         {isLoading ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 py-24 text-center">
-            <Loader2 size={30} className="animate-spin text-brand-600" />
+            <DolphinSpinner size={30} className="text-brand-600" />
             <p className="text-sm text-ink-muted">Loading your report…</p>
           </div>
         ) : error || !session ? (

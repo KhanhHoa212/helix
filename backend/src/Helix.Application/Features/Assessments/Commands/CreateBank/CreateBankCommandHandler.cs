@@ -28,8 +28,7 @@ public class CreateBankCommandHandler : IRequestHandler<CreateBankCommand, BankD
         long? classId = request.ClassId;
         if (request.Type == BankType.Placement)
         {
-            AssessmentAccess.RequireCoordinator(actor);
-            classId = null;
+            throw AssessmentAccess.LegacyPlacementRetired();
         }
         else if (request.Type == BankType.Class)
         {

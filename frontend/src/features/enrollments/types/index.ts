@@ -50,34 +50,6 @@ export interface ClassEnrollment {
   returnedAssignmentsCount?: number;
 }
 
-export interface BatchEnrollmentResult {
-  batchId: number;
-  classId: number;
-  className: string;
-  enrolledCount: number;
-  alreadyEnrolledCount: number;
-  totalActiveInClass: number;
-  classCapacity: number;
-}
-
-export interface EnrollBatchRequest {
-  expectedPreviewVersion?: string;
-  classId: number;
-  studentUserIds?: number[];
-}
-
-export interface BatchEnrollmentPreview {
-  className: string;
-  candidateCount: number;
-  alreadyEnrolledCount: number;
-  toEnrollCount: number;
-  activeCount: number;
-  capacity: number;
-  canEnroll: boolean;
-  blockedReason: string | null;
-  version: string;
-}
-
 export interface GetEnrollmentsParams {
   classId: number;
   status?: EnrollmentStatus;

@@ -19,11 +19,12 @@ public static class DependencyInjection
         });
 
         services.AddValidatorsFromAssembly(assembly);
+        services.AddSingleton<Features.DolphinPond.Commands.UpgradeDolphin.IPondUpgradeRandom,
+            Features.DolphinPond.Commands.UpgradeDolphin.PondUpgradeRandom>();
 
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(UnhandledExceptionBehavior<,>));
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(AuditBehavior<,>));
-        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(LoggingBehavior<,>));
 
         // Per-request audit enrichment bridge (scoped: carries the pending AuditLog row).
         services.AddScoped<IAuditScope, AuditScope>();

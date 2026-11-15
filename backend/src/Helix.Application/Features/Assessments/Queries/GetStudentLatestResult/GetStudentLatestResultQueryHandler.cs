@@ -27,8 +27,12 @@ public class GetStudentLatestResultQueryHandler : IRequestHandler<GetStudentLate
 
         var row = await _context.AssessmentResults.AsNoTracking()
             .Where(r => r.StudentId == request.StudentId && r.UsedForMatching
-                && (!request.AttemptId.HasValue || r.AttemptId == request.AttemptId.Value))
-            .OrderByDescending(r => r.CreatedAt)
+                && (!request.AttemptId.HasValue || r.AttemptId == request.AttemptId.Value)
+                && r.Assessment.Purpose == AssessmentPurpose.Placement
+                && (r.Attempt.Status == AttemptStatus.Graded || r.Attempt.Status == AttemptStatus.Expired)
+                && r.MaxScore > 0 && r.TotalScore >= 0 && r.TotalScore <= r.MaxScore
+                && r.Percent >= 0 && r.Percent <= 100)
+            .OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id)
             .Select(r => new
             {
                 r.AttemptId, r.AssessmentId, r.TotalScore, r.MaxScore,
@@ -41,9 +45,19 @@ public class GetStudentLatestResultQueryHandler : IRequestHandler<GetStudentLate
             return null;
         }
 
+        Dictionary<int, SkillScoreDto> skills;
+        try
+        {
+            skills = JsonSerializer.Deserialize<Dictionary<int, SkillScoreDto>>(row.SkillScores,
+                new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? new();
+        }
+        catch (JsonException)
+        {
+            skills = new();
+        }
         return new AttemptResultDto(row.AttemptId, row.AssessmentId, row.TotalScore, row.MaxScore,
             row.Percent, row.SuggestedLevel, row.CefrLevel,
-            JsonSerializer.Deserialize<Dictionary<int, SkillScoreDto>>(row.SkillScores) ?? new Dictionary<int, SkillScoreDto>(),
+            skills,
             true);
     }
 }

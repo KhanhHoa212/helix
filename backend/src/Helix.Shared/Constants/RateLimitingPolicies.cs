@@ -6,6 +6,8 @@ namespace Helix.Shared.Constants;
 /// </summary>
 public static class RateLimitingPolicies
 {
+    /// <summary>Authenticated per-student budget for pond mutations.</summary>
+    public const string PondWrite = "PondWriteRateLimit";
     /// <summary>
     /// Strict sliding-window rate limit partitioned by client IP for authentication endpoints
     /// (login, forgot-password, reset-password, activation).
@@ -20,4 +22,17 @@ public static class RateLimitingPolicies
     /// stolen cookie stay bounded before reaching the database.
     /// </summary>
     public const string AuthSession = "AuthSessionRateLimit";
+
+    /// <summary>
+    /// Rate limit for outbound AI generative calls (question explanation generation, regenerate, essay grading).
+    /// Partitioned by authenticated Mentor User ID (with IP fallback) to prevent flooding provider quotas.
+    /// </summary>
+    public const string AiGeneration = "AiGenerationRateLimit";
+
+    /// <summary>
+    /// Rate limit for student submission creation endpoints to prevent spamming submissions
+    /// and overloading background AI essay evaluation queues.
+    /// Partitioned by authenticated Student User ID (with IP fallback).
+    /// </summary>
+    public const string SubmissionSubmit = "SubmissionSubmitRateLimit";
 }

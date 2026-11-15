@@ -35,9 +35,17 @@ public class Assignment : BaseEntity
 
     public short MaxSubmissionFiles { get; set; } = 1;
 
+    public bool ShowScoreImmediately { get; set; } = true;
+
+    public bool ShowFeedbackImmediately { get; set; } = true;
+
     public long CreatedBy { get; set; }
 
     public string? IdempotencyKey { get; set; }
+    public DateTimeOffset? ScheduledPublishAt { get; set; }
+    public long? ScheduledPublishBy { get; set; }
+    public string? ScheduledContentHash { get; set; }
+    public string? ScheduleFailure { get; set; }
 
     public virtual AssignmentExercise? Exercise { get; set; }
 
@@ -53,4 +61,6 @@ public class Assignment : BaseEntity
     public virtual ICollection<AssignmentAttachment> Attachments { get; set; } = new List<AssignmentAttachment>();
 
     public virtual ICollection<Submission> Submissions { get; set; } = new List<Submission>();
+
+    public virtual ICollection<ExerciseQuestionFeedback> QuestionFeedbacks { get; set; } = new List<ExerciseQuestionFeedback>();
 }

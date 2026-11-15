@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Compass, Flame, Loader2 } from "lucide-react";
+import { Check, Compass, Flame } from "lucide-react";
 import Pagination from "@/components/common/Pagination";
 import { Button } from "@/components/ui";
 import { cn } from "@/shared/utils/cn";
@@ -11,6 +11,7 @@ import type {
   StudentAiContextSummary,
   StudentAiPracticeSessionSummary,
 } from "../types";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 interface AiSessionHistoryViewProps {
   context?: StudentAiContextSummary | null;
@@ -302,14 +303,14 @@ export function AiSessionHistoryView({
           >
             {data?.totalCount ?? 0} calls
             {isFetching && (
-              <Loader2 size={13} className="animate-spin text-brand-600" />
+              <DolphinSpinner size={13} className="text-brand-600" />
             )}
           </p>
         </div>
 
         {isLoading ? (
           <div className="flex flex-col items-center gap-3 py-16 text-center">
-            <Loader2 size={30} className="animate-spin text-brand-600" />
+            <DolphinSpinner size={30} className="text-brand-600" />
             <p className="text-sm text-ink-muted">Loading your calls…</p>
           </div>
         ) : sessions.length === 0 ? (

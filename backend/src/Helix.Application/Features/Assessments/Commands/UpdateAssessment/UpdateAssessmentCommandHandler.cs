@@ -45,8 +45,7 @@ public class UpdateAssessmentCommandHandler : IRequestHandler<UpdateAssessmentCo
         switch (assessment.Purpose)
         {
             case AssessmentPurpose.Placement:
-                AssessmentAccess.RequireCoordinator(actor);
-                break;
+                throw AssessmentAccess.LegacyPlacementRetired();
             case AssessmentPurpose.ClassTest:
                 var mentorId = await _context.Classes.AsNoTracking()
                     .Where(c => c.Id == assessment.ClassId)
@@ -59,17 +58,12 @@ public class UpdateAssessmentCommandHandler : IRequestHandler<UpdateAssessmentCo
                 break;
         }
 
-        if (assessment.Purpose == AssessmentPurpose.Placement && request.IsStaged)
-        {
-            throw new ConflictException("Placement assessments use a fixed question set and cannot be staged.");
-        }
-
         assessment.Title = request.Title.Trim();
         assessment.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
         assessment.TimeLimitMinutes = request.TimeLimitMinutes;
         assessment.ElementaryThreshold = request.ElementaryThreshold;
         assessment.IntermediateThreshold = request.IntermediateThreshold;
-        assessment.IsStaged = assessment.Purpose != AssessmentPurpose.Placement && request.IsStaged;
+        assessment.IsStaged = request.IsStaged;
         assessment.BranchThreshold = request.BranchThreshold;
         assessment.Deadline = request.Deadline;
 

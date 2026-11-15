@@ -40,14 +40,10 @@ public class AddQuestionCommandHandler : IRequestHandler<AddQuestionCommand, lon
             throw new ConflictException("Questions can only be added to draft assessments.");
         }
 
-        // Placement bank isolation: PlacementOnly; ClassTest: ClassOnly/Public; Practice: Private/Public.
+        // ClassTest: ClassOnly/Public; Practice: Private/Public. The retired Placement test accepts no new questions.
         if (assessment.Purpose == AssessmentPurpose.Placement)
         {
-            AssessmentAccess.RequireCoordinator(actor);
-            if (request.Visibility != QuestionVisibility.PlacementOnly)
-            {
-                throw new ValidationException("Visibility", "Placement questions must use PlacementOnly visibility.");
-            }
+            throw AssessmentAccess.LegacyPlacementRetired();
         }
         else if (assessment.Purpose == AssessmentPurpose.ClassTest)
         {
@@ -89,10 +85,7 @@ public class AddQuestionCommandHandler : IRequestHandler<AddQuestionCommand, lon
                 .ToList()
         };
 
-        // Placement always uses one fixed question set. Other assessment types may use stages.
-        var stage = assessment.Purpose == AssessmentPurpose.Placement
-            ? AssessmentStaging.RoutingStage
-            : request.Stage;
+        var stage = request.Stage;
 
         var maxOrder = await _context.AssessmentQuestions.AsNoTracking()
             .Where(aq => aq.AssessmentId == request.AssessmentId && aq.Stage == stage)

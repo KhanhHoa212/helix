@@ -1,3 +1,17 @@
+import {
+  materialFileType,
+  MATERIAL_FILE_ACCEPT,
+} from "@/features/materials/utils/materialFileType";
+import { MaterialAudioButton } from "@/features/materials/components/MaterialAudioButton";
+import { normalizeUiError } from "@/shared/i18n/message";
+import {
+  MentorNotice,
+  mentorMessage,
+  mentorText,
+} from "@/features/mentor/i18n";
+
+import { useTranslation } from "@/shared/i18n";
+
 import { useState, useId } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -13,6 +27,8 @@ import {
 } from "lucide-react";
 import { materialsApi } from "@/features/materials/api/materialsApi";
 import { MaterialTable } from "@/features/materials/components/MaterialTable";
+import { MaterialEditDialog } from "@/features/materials/components/MaterialEditDialog";
+import { useAuth } from "@/features/auth/AuthContext";
 import { openMaterialPreview } from "@/features/materials/utils/openMaterialPreview";
 import {
   downloadMaterial,
@@ -31,8 +47,10 @@ import { Button, Modal } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
 import { SkeletonState, ErrorState } from "@/components/common/AsyncStates";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import ActionMenu from "@/components/common/ActionMenu";
 import { toast } from "@/shared/utils/toast";
 import { normalizeApiError } from "@/shared/api/apiError";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 
 interface ClassMaterialsViewProps {
@@ -44,6 +62,14 @@ export function ClassMaterialsView({
   currentClass,
   isMentor = true,
 }: ClassMaterialsViewProps) {
+  const { t } = useTranslation();
+  const { user } = useAuth();
+  const [editingMaterial, setEditingMaterial] = useState<Material | null>(null);
+  const [archivingMaterial, setArchivingMaterial] = useState<Material | null>(
+    null,
+  );
+  const [archivingBusy, setArchivingBusy] = useState(false);
+  const [archiveError, setArchiveError] = useState("");
   const queryClient = useQueryClient();
   const titleInputId = useId();
   const fileTypeSelectId = useId();
@@ -89,6 +115,7 @@ export function ClassMaterialsView({
   const {
     data: materialsPage,
     isLoading,
+    isFetching,
     isError,
     error,
     refetch,
@@ -127,7 +154,11 @@ export function ClassMaterialsView({
         material.fileType,
       );
     } catch (err) {
-      toast.error(normalizeApiError(err, "Unable to preview file.").message);
+      toast.error(
+        <MentorNotice
+          message={normalizeUiError(err, mentorMessage("unableToPreviewFile"))}
+        />,
+      );
     } finally {
       setPreviewingId(null);
     }
@@ -140,7 +171,11 @@ export function ClassMaterialsView({
     try {
       const response = await materialsApi.download(material.id);
       if (!response?.url) {
-        toast.error("File download link is unavailable.");
+        toast.error(
+          <MentorNotice
+            message={mentorMessage("fileDownloadLinkIsUnavailable")}
+          />,
+        );
         return;
       }
       await downloadMaterial(
@@ -148,7 +183,11 @@ export function ClassMaterialsView({
         materialDownloadName(material.title, material.fileType),
       );
     } catch (err) {
-      toast.error(normalizeApiError(err, "Unable to download file.").message);
+      toast.error(
+        <MentorNotice
+          message={normalizeUiError(err, mentorMessage("unableToDownloadFile"))}
+        />,
+      );
     } finally {
       setAccessingId(null);
     }
@@ -162,11 +201,19 @@ export function ClassMaterialsView({
       if (deletingMaterial.isAttachedToClass) {
         await materialsApi.detachClass(currentClass.id, deletingMaterial.id);
         toast.success(
-          "Removed from this class. The original file is unchanged.",
+          <MentorNotice
+            message={mentorMessage(
+              "removedFromThisClassTheOriginalFileIsUnchanged",
+            )}
+          />,
         );
       } else {
         await materialsApi.delete(deletingMaterial.id);
-        toast.success("Material deleted successfully.");
+        toast.success(
+          <MentorNotice
+            message={mentorMessage("materialDeletedSuccessfully")}
+          />,
+        );
       }
       if (materials.length === 1 && page > 1) setPage(page - 1);
       await queryClient.invalidateQueries({
@@ -177,7 +224,14 @@ export function ClassMaterialsView({
       });
       setDeletingMaterial(null);
     } catch (err) {
-      toast.error(normalizeApiError(err, "Failed to delete material.").message);
+      toast.error(
+        <MentorNotice
+          message={normalizeUiError(
+            err,
+            mentorMessage("failedToDeleteMaterial"),
+          )}
+        />,
+      );
     } finally {
       setDeletingBusy(false);
     }
@@ -188,20 +242,30 @@ export function ClassMaterialsView({
     e.preventDefault();
     if (uploadBusy) return;
     if (!uploadTitle.trim()) {
-      toast.error("Please enter a title.");
+      toast.error(
+        <MentorNotice message={mentorMessage("pleaseEnterATitle")} />,
+      );
       return;
     }
     const targetSkillId = uploadSkillAreaId || skillAreas[0]?.id;
     if (!targetSkillId) {
-      toast.error("Please select a skill area.");
+      toast.error(
+        <MentorNotice message={mentorMessage("pleaseSelectASkillArea")} />,
+      );
       return;
     }
     if (uploadFileType === "Link" && !uploadExternalUrl.trim()) {
-      toast.error("Please provide an external URL for link materials.");
+      toast.error(
+        <MentorNotice
+          message={mentorMessage("pleaseProvideAnExternalUrlForLinkMaterials")}
+        />,
+      );
       return;
     }
     if (uploadFileType !== "Link" && !uploadFile) {
-      toast.error("Please choose a file to upload.");
+      toast.error(
+        <MentorNotice message={mentorMessage("pleaseChooseAFileToUpload")} />,
+      );
       return;
     }
 
@@ -219,7 +283,11 @@ export function ClassMaterialsView({
           uploadFileType === "Link" ? uploadExternalUrl.trim() : undefined,
       });
 
-      toast.success("Material uploaded successfully.");
+      toast.success(
+        <MentorNotice
+          message={mentorMessage("materialUploadedSuccessfully")}
+        />,
+      );
       setUploadModalOpen(false);
       // Reset form
       setUploadTitle("");
@@ -234,7 +302,14 @@ export function ClassMaterialsView({
         queryKey: ["class-material-count", currentClass.id],
       });
     } catch (err) {
-      toast.error(normalizeApiError(err, "Failed to upload material.").message);
+      toast.error(
+        <MentorNotice
+          message={normalizeUiError(
+            err,
+            mentorMessage("failedToUploadMaterial"),
+          )}
+        />,
+      );
     } finally {
       setUploadBusy(false);
     }
@@ -251,18 +326,18 @@ export function ClassMaterialsView({
             </span>
             <span className="text-ink-muted">•</span>
             <span className="text-xs tabular-nums text-ink-muted">
-              {materialsPage?.totalCount ?? materials.length}{" "}
-              {(materialsPage?.totalCount ?? materials.length) === 1
-                ? "material"
-                : "materials"}
+              {t("academic:classSessions.materialCount", {
+                count: materialsPage?.totalCount ?? materials.length,
+              })}
             </span>
           </div>
           <h2 className="mt-2 text-xl font-semibold text-ink">
-            Class Materials
+            {mentorText("classMaterials")}{" "}
           </h2>
           <p className="mt-1 text-sm leading-5 text-ink-muted text-pretty">
-            Documents, audio files, lecture notes, and learning resources for
-            this class.
+            {mentorText(
+              "documentsAudioFilesLectureNotesAndLearningResourcesForThisClass",
+            )}{" "}
           </p>
         </div>
 
@@ -274,7 +349,7 @@ export function ClassMaterialsView({
               icon={FolderOpen}
               onClick={() => setLibraryOpen(true)}
             >
-              From library
+              {mentorText("fromLibrary")}{" "}
             </Button>
             <Button
               size="sm"
@@ -285,7 +360,7 @@ export function ClassMaterialsView({
                 setUploadModalOpen(true);
               }}
             >
-              Upload Material
+              {mentorText("uploadMaterial")}{" "}
             </Button>
           </div>
         )}
@@ -303,8 +378,8 @@ export function ClassMaterialsView({
               setSearch(e.target.value);
               setPage(1);
             }}
-            aria-label="Search materials by title"
-            placeholder="Search materials by title…"
+            aria-label={mentorText("searchMaterialsByTitle")}
+            placeholder={mentorText("searchMaterialsByTitle2")}
             className="h-10 w-full pl-9 pr-3 text-base md:text-sm rounded-xl border border-line bg-white text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-700 transition-all"
           />
         </div>
@@ -316,10 +391,10 @@ export function ClassMaterialsView({
               setSkillAreaId(e.target.value ? Number(e.target.value) : "");
               setPage(1);
             }}
-            aria-label="Filter by skill area"
+            aria-label={mentorText("filterBySkillArea")}
             className="h-11 w-full rounded-xl border border-line-dark bg-surface px-3 text-base text-ink md:h-10 md:text-sm"
           >
-            <option value="">All Skill Areas</option>
+            <option value="">{mentorText("allSkillAreas")}</option>
             {skillAreas.map((skill) => (
               <option key={skill.id} value={skill.id}>
                 {skill.name}
@@ -342,12 +417,12 @@ export function ClassMaterialsView({
           <div className="rounded-xl border border-line bg-surface p-4 text-center sm:p-6 my-2">
             <FolderOpen className="h-10 w-10 text-slate-300 mx-auto mb-2" />
             <div className="text-base font-semibold text-ink">
-              No materials uploaded
+              {mentorText("noMaterialsUploaded")}{" "}
             </div>
             <p className="text-xs text-ink-muted mt-1 max-w-sm mx-auto">
               {search || skillAreaId
-                ? "No materials matched your search query or skill filter."
-                : "No learning resources have been added to this class yet."}
+                ? mentorText("noMaterialsMatchedYourSearchQueryOrSkillFilter")
+                : mentorText("noLearningResourcesHaveBeenAddedToThisClassYet")}
             </p>
           </div>
         ) : (
@@ -355,23 +430,53 @@ export function ClassMaterialsView({
             materials={materials}
             actions={(m) => (
               <>
-                {m.fileType !== "Docx" && m.fileType !== "Link" && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="size-9 min-h-9 shrink-0 p-0"
-                    title={`Preview ${m.title}`}
-                    aria-label={`Preview file ${m.title}`}
-                    onClick={() => void handlePreview(m)}
-                    disabled={previewingId !== null}
-                  >
-                    {previewingId === m.id ? (
-                      <Loader2 className="size-4 animate-spin" aria-hidden />
-                    ) : (
-                      <Eye className="size-4" aria-hidden />
-                    )}
-                  </Button>
-                )}
+                {isMentor &&
+                  !m.isShared &&
+                  m.updatedAt &&
+                  (m.uploadedBy === user?.id ||
+                    m.classId === currentClass.id) && (
+                    <ActionMenu
+                      label={t("materials:actionsFor", { name: m.title })}
+                      items={[
+                        {
+                          label: t("materials:editMaterial"),
+                          disabled: isFetching || !!m.isArchived,
+                          onSelect: () => setEditingMaterial(m),
+                        },
+                        {
+                          label: t(
+                            m.isArchived
+                              ? "materials:restore"
+                              : "materials:archive",
+                          ),
+                          disabled: isFetching,
+                          onSelect: () => {
+                            setArchiveError("");
+                            setArchivingMaterial(m);
+                          },
+                        },
+                      ]}
+                    />
+                  )}
+                {m.fileType === "Audio" && <MaterialAudioButton material={m} />}
+                {m.fileType !== "Audio" &&
+                  m.fileType !== "Docx" &&
+                  m.fileType !== "Link" && (
+                    <Button
+                      variant="light"
+                      size="sm"
+                      className="min-h-9 text-xs text-brand-700"
+                      title={mentorText("previewMaterial", { title: m.title })}
+                      aria-label={mentorText("previewMaterialFile", {
+                        title: m.title,
+                      })}
+                      icon={previewingId === m.id ? Loader2 : Eye}
+                      onClick={() => void handlePreview(m)}
+                      disabled={previewingId !== null}
+                    >
+                      {mentorText("preview")}
+                    </Button>
+                  )}
                 <Button
                   variant="outline"
                   size="sm"
@@ -386,7 +491,9 @@ export function ClassMaterialsView({
                   onClick={() => void handleAccess(m)}
                   disabled={accessingId !== null}
                 >
-                  {m.fileType === "Link" ? "Open link" : "Download"}
+                  {m.fileType === "Link"
+                    ? mentorText("openLink")
+                    : mentorText("download")}
                 </Button>
                 {isMentor &&
                   (m.isAttachedToClass || m.classId === currentClass.id) && (
@@ -397,13 +504,17 @@ export function ClassMaterialsView({
                       onClick={() => setDeletingMaterial(m)}
                       title={
                         m.isAttachedToClass
-                          ? "Remove from class"
-                          : "Delete material"
+                          ? mentorText("removeFromClass")
+                          : mentorText("deleteMaterial")
                       }
                       aria-label={
                         m.isAttachedToClass
-                          ? `Remove ${m.title} from class`
-                          : `Delete ${m.title}`
+                          ? mentorText("removeMaterialFromClass", {
+                              title: m.title,
+                            })
+                          : mentorText("deleteMaterialNamed", {
+                              title: m.title,
+                            })
                       }
                     >
                       <Trash2 className="size-4" aria-hidden />
@@ -414,6 +525,24 @@ export function ClassMaterialsView({
           />
         )}
 
+        {editingMaterial && (
+          <MaterialEditDialog
+            key={editingMaterial.id}
+            material={editingMaterial}
+            onClose={() => setEditingMaterial(null)}
+            onRefresh={() => {
+              void queryClient.invalidateQueries({
+                queryKey: ["class-materials"],
+              });
+              void queryClient.invalidateQueries({
+                queryKey: ["material-library"],
+              });
+              void queryClient.invalidateQueries({
+                queryKey: ["session-materials"],
+              });
+            }}
+          />
+        )}
         {/* Pagination */}
         {materialsPage && (
           <div className="pt-2">
@@ -442,9 +571,13 @@ export function ClassMaterialsView({
               queryKey: ["class-material-count", currentClass.id],
             });
             toast.success(
-              count
-                ? `${count} materials added.`
-                : "The selected materials are already attached.",
+              <MentorNotice
+                message={
+                  count
+                    ? mentorMessage("materialsAdded", { count })
+                    : mentorMessage("theSelectedMaterialsAreAlreadyAttached")
+                }
+              />,
             );
           }}
         />
@@ -452,7 +585,7 @@ export function ClassMaterialsView({
       {uploadModalOpen && (
         <Modal
           open={uploadModalOpen}
-          title="Upload Class Material"
+          title={mentorText("uploadClassMaterial")}
           size="sm"
           closeOnBackdrop={false}
           onClose={uploadBusy ? undefined : () => setUploadModalOpen(false)}
@@ -468,7 +601,7 @@ export function ClassMaterialsView({
                   htmlFor={titleInputId}
                   className="block text-xs font-bold text-ink mb-1"
                 >
-                  Material Title *
+                  {mentorText("materialTitle")}{" "}
                 </label>
                 <input
                   id={titleInputId}
@@ -476,7 +609,7 @@ export function ClassMaterialsView({
                   required
                   value={uploadTitle}
                   onChange={(e) => setUploadTitle(e.target.value)}
-                  placeholder="e.g. Unit 3 Reading Comprehension Handout"
+                  placeholder={mentorText("eGUnit3ReadingComprehensionHandout")}
                   className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
                 />
               </div>
@@ -487,7 +620,7 @@ export function ClassMaterialsView({
                     htmlFor={fileTypeSelectId}
                     className="block text-xs font-bold text-ink mb-1"
                   >
-                    Type
+                    {mentorText("type")}{" "}
                   </label>
                   <select
                     id={fileTypeSelectId}
@@ -497,10 +630,13 @@ export function ClassMaterialsView({
                     }
                     className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
                   >
-                    <option value="Pdf">PDF Document</option>
-                    <option value="Docx">Word Document</option>
-                    <option value="Video">Video</option>
-                    <option value="Link">External Web Link</option>
+                    <option value="Pdf">{mentorText("pdfDocument")}</option>
+                    <option value="Docx">{mentorText("wordDocument")}</option>
+                    <option value="Audio">{t("materials:audio")}</option>
+                    <option value="Video">{mentorText("video")}</option>
+                    <option value="Link">
+                      {mentorText("externalWebLink")}
+                    </option>
                   </select>
                 </div>
 
@@ -509,7 +645,7 @@ export function ClassMaterialsView({
                     htmlFor={skillAreaSelectId}
                     className="block text-xs font-bold text-ink mb-1"
                   >
-                    Skill Area
+                    {mentorText("skillArea2")}{" "}
                   </label>
                   <select
                     id={skillAreaSelectId}
@@ -535,7 +671,7 @@ export function ClassMaterialsView({
                   htmlFor={levelSelectId}
                   className="block text-xs font-bold text-ink mb-1"
                 >
-                  Difficulty Level
+                  {mentorText("difficultyLevel")}{" "}
                 </label>
                 <select
                   id={levelSelectId}
@@ -545,10 +681,12 @@ export function ClassMaterialsView({
                   }
                   className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
                 >
-                  <option value="Beginner">Beginner</option>
-                  <option value="Elementary">Elementary</option>
-                  <option value="Intermediate">Intermediate</option>
-                  <option value="All">All Levels</option>
+                  <option value="Beginner">{mentorText("beginner")}</option>
+                  <option value="Elementary">{mentorText("elementary")}</option>
+                  <option value="Intermediate">
+                    {mentorText("intermediate")}
+                  </option>
+                  <option value="All">{mentorText("allLevels")}</option>
                 </select>
               </div>
 
@@ -558,7 +696,7 @@ export function ClassMaterialsView({
                     htmlFor={externalUrlInputId}
                     className="block text-xs font-bold text-ink mb-1"
                   >
-                    External Resource URL *
+                    {mentorText("externalResourceUrl")}{" "}
                   </label>
                   <input
                     key="external-resource-url"
@@ -577,14 +715,20 @@ export function ClassMaterialsView({
                     htmlFor={fileUploadInputId}
                     className="block text-xs font-bold text-ink mb-1"
                   >
-                    File Binary *
+                    {mentorText("fileBinary")}{" "}
                   </label>
                   <input
                     key="material-file"
                     id={fileUploadInputId}
                     type="file"
                     required
-                    onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+                    accept={MATERIAL_FILE_ACCEPT}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] || null;
+                      setUploadFile(file);
+                      const detected = file && materialFileType(file.name);
+                      if (detected) setUploadFileType(detected);
+                    }}
                     className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink file:mr-3 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100"
                   />
                 </div>
@@ -595,14 +739,16 @@ export function ClassMaterialsView({
                   htmlFor={descInputId}
                   className="block text-xs font-bold text-ink mb-1"
                 >
-                  Description (Optional)
+                  {mentorText("descriptionOptional")}{" "}
                 </label>
                 <textarea
                   id={descInputId}
                   rows={2}
                   value={uploadDescription}
                   onChange={(e) => setUploadDescription(e.target.value)}
-                  placeholder="Notes for students on how to use this material…"
+                  placeholder={mentorText(
+                    "notesForStudentsOnHowToUseThisMaterial",
+                  )}
                   className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
                 />
               </div>
@@ -614,7 +760,7 @@ export function ClassMaterialsView({
                 disabled={uploadBusy}
                 onClick={() => setUploadModalOpen(false)}
               >
-                Cancel
+                {mentorText("cancel")}{" "}
               </Button>
               <Button
                 type="submit"
@@ -622,28 +768,81 @@ export function ClassMaterialsView({
                 disabled={uploadBusy}
                 icon={uploadBusy ? Loader2 : Upload}
               >
-                {uploadBusy ? "Uploading…" : "Upload Material"}
+                {uploadBusy
+                  ? mentorText("uploading")
+                  : mentorText("uploadMaterial")}
               </Button>
             </div>
           </form>
         </Modal>
       )}
 
+      <ConfirmDialog
+        open={!!archivingMaterial}
+        title={t(
+          archivingMaterial?.isArchived
+            ? "materials:restore"
+            : "materials:archive",
+        )}
+        description={archivingMaterial?.title}
+        helpText={t("materials:archiveHelp")}
+        confirmLabel={t(
+          archivingMaterial?.isArchived
+            ? "materials:restore"
+            : "materials:archive",
+        )}
+        busy={archivingBusy}
+        error={archiveError}
+        onCancel={() => setArchivingMaterial(null)}
+        onConfirm={() => {
+          if (!archivingMaterial?.updatedAt || archivingBusy) return;
+          setArchivingBusy(true);
+          setArchiveError("");
+          void materialsApi
+            .archive(
+              archivingMaterial.id,
+              !archivingMaterial.isArchived,
+              archivingMaterial.updatedAt,
+            )
+            .then(() => {
+              setArchivingMaterial(null);
+              void queryClient.invalidateQueries({
+                queryKey: ["class-materials"],
+              });
+              void queryClient.invalidateQueries({
+                queryKey: ["material-library"],
+              });
+              void queryClient.invalidateQueries({
+                queryKey: ["session-materials"],
+              });
+            })
+            .catch((err) =>
+              setArchiveError(getErrorMessage(normalizeApiError(err))),
+            )
+            .finally(() => setArchivingBusy(false));
+        }}
+      />
       {/* Delete Confirmation */}
       <ConfirmDialog
         open={!!deletingMaterial}
         title={
           deletingMaterial?.isAttachedToClass
-            ? "Remove from class?"
-            : "Delete material?"
+            ? mentorText("removeFromClass2")
+            : mentorText("deleteMaterial2")
         }
         description={deletingMaterial?.title}
         helpText={
           deletingMaterial?.isAttachedToClass
-            ? "Only this class link will be removed. The original file and session links stay unchanged."
-            : "This cannot be undone."
+            ? mentorText(
+                "onlyThisClassLinkWillBeRemovedTheOriginalFileAndSession",
+              )
+            : mentorText("thisCannotBeUndone")
         }
-        confirmLabel={deletingMaterial?.isAttachedToClass ? "Remove" : "Delete"}
+        confirmLabel={
+          deletingMaterial?.isAttachedToClass
+            ? mentorText("remove")
+            : mentorText("delete")
+        }
         tone="danger"
         busy={deletingBusy}
         onConfirm={handleDeleteConfirm}

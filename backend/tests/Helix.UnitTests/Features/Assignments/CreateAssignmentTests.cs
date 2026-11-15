@@ -34,6 +34,29 @@ public class CreateAssignmentTests
         Assert.False(result.IsValid);
     }
 
+    [Theory]
+    [InlineData((short)1)]
+    [InlineData((short)5)]
+    [InlineData((short)99)]
+    public void Validate_WhenResubmissionEnabledWithinRange_IsValid(short count)
+    {
+        var result = new CreateAssignmentCommandValidator().Validate(
+            ValidCommand() with { AllowResubmission = true, MaxResubmissionCount = count });
+
+        Assert.True(result.IsValid);
+    }
+
+    [Theory]
+    [InlineData((short)0)]
+    [InlineData((short)100)]
+    public void Validate_WhenResubmissionEnabledOutOfRange_IsInvalid(short count)
+    {
+        var result = new CreateAssignmentCommandValidator().Validate(
+            ValidCommand() with { AllowResubmission = true, MaxResubmissionCount = count });
+
+        Assert.False(result.IsValid);
+    }
+
     [Fact]
     public void Validate_WhenSessionIdIsZeroOrNegative_IsInvalid()
     {
@@ -100,6 +123,28 @@ public class CreateAssignmentTests
         // Assert
         Assert.IsType<ForbiddenAccessException>(exception);
         Assert.Empty(fixture.Assignments);
+    }
+
+    [Fact]
+    public async Task Handle_DefaultsVisibilityFlagsToTrue_AndPersistsCustomVisibilitySettings()
+    {
+        // Arrange
+        var fixture = CreateFixture(mentorId: 2, actorId: 2);
+        var handler = fixture.CreateHandler();
+
+        // Act
+        var defaultResult = await handler.Handle(ValidCommand(), CancellationToken.None);
+        var hiddenResult = await handler.Handle(
+            ValidCommand() with { ShowScoreImmediately = false, ShowFeedbackImmediately = false },
+            CancellationToken.None);
+
+        // Assert
+        Assert.True(defaultResult.ShowScoreImmediately);
+        Assert.True(defaultResult.ShowFeedbackImmediately);
+        Assert.False(hiddenResult.ShowScoreImmediately);
+        Assert.False(hiddenResult.ShowFeedbackImmediately);
+        Assert.False(fixture.Assignments[1].ShowScoreImmediately);
+        Assert.False(fixture.Assignments[1].ShowFeedbackImmediately);
     }
 
     private static CreateAssignmentCommand ValidCommand() => new(

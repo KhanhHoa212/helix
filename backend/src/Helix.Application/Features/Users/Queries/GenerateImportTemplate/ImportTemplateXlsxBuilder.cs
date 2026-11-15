@@ -3,9 +3,9 @@ using ClosedXML.Excel;
 namespace Helix.Application.Features.Users.Queries.GenerateImportTemplate;
 
 /// <summary>
-/// Builds a styled .xlsx template for bulk student import.
+/// Builds a styled, well-proportioned .xlsx template for bulk student import.
 /// Two sheets: "Students" (data entry) and "Instructions" (format guide).
-/// Follows the same ClosedXML pattern as <see cref="Audit.Queries.ExportAuditLogs.AuditLogXlsxBuilder"/>.
+/// Follows HELIX design tokens (Deep sapphire navy #0C4A7A, Segoe UI typography, balanced column widths).
 /// </summary>
 internal static class ImportTemplateXlsxBuilder
 {
@@ -13,6 +13,16 @@ internal static class ImportTemplateXlsxBuilder
     public const string FileName = "helix_student_import_template.xlsx";
 
     private const int MaxRows = 500;
+    private const string HeaderNavy = "#0C4A7A";
+    private const string HeaderNavyBorder = "#083355";
+    private const string BrandBlueLight = "#EFF8FE";
+    private const string BrandBlueBorder = "#BFDBFE";
+    private const string DarkInk = "#0F172A";
+    private const string SlateDark = "#1E293B";
+    private const string SlateText = "#334155";
+    private const string MutedSlate = "#64748B";
+    private const string SampleZebraFill = "#F8FAFC";
+    private const string BorderGray = "#E2E8F0";
 
     public static byte[] Build(bool requiresApproval = false, string? language = null)
     {
@@ -20,6 +30,9 @@ internal static class ImportTemplateXlsxBuilder
 
         BuildStudentsSheet(workbook);
         BuildInstructionsSheet(workbook, requiresApproval, string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase));
+
+        // Ensure "Students" sheet is active when the user opens the file.
+        workbook.Worksheet("Students").SetTabActive();
 
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
@@ -29,22 +42,25 @@ internal static class ImportTemplateXlsxBuilder
     private static void BuildStudentsSheet(XLWorkbook workbook)
     {
         var sheet = workbook.Worksheets.Add("Students");
+        sheet.ShowGridLines = true;
 
         // ── Header row ────────────────────────────────────────────────
         string[] headers = ["Full Name *", "Email *", "Phone"];
+        sheet.Row(1).Height = 26;
 
         for (var col = 0; col < headers.Length; col++)
         {
             var cell = sheet.Cell(1, col + 1);
             cell.Value = headers[col];
-            cell.Style.Font.SetBold().Font.SetFontColor(XLColor.White);
-            cell.Style.Fill.SetBackgroundColor(XLColor.FromHtml("#1D4ED8"));
+            cell.Style.Font.SetFontName("Segoe UI").Font.SetBold().Font.SetFontSize(10.5).Font.SetFontColor(XLColor.White);
+            cell.Style.Fill.SetBackgroundColor(XLColor.FromHtml(HeaderNavy));
             cell.Style.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
-            cell.Style.Border.SetOutsideBorderColor(XLColor.FromHtml("#BFDBFE"));
-            cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            cell.Style.Border.SetOutsideBorderColor(XLColor.FromHtml(HeaderNavyBorder));
+            cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+            cell.Style.Alignment.Horizontal = col == 2 ? XLAlignmentHorizontalValues.Center : XLAlignmentHorizontalValues.Left;
         }
 
-        // ── Sample data rows (2 examples to guide the admin) ──────────
+        // ── Sample data rows (2 examples to guide user) ──────────────
         var samples = new[]
         {
             ("Nguyen Van A", "nguyenvana@example.com", "0901234567"),
@@ -54,113 +70,202 @@ internal static class ImportTemplateXlsxBuilder
         for (var i = 0; i < samples.Length; i++)
         {
             var row = i + 2;
-            sheet.Cell(row, 1).Value = samples[i].Item1;
-            sheet.Cell(row, 2).Value = samples[i].Item2;
-            sheet.Cell(row, 3).Value = samples[i].Item3;
+            sheet.Row(row).Height = 22;
 
-            // Light fill to indicate these are examples
+            var c1 = sheet.Cell(row, 1);
+            c1.SetValue(samples[i].Item1);
+            c1.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+
+            var c2 = sheet.Cell(row, 2);
+            c2.SetValue(samples[i].Item2);
+            c2.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+
+            var c3 = sheet.Cell(row, 3);
+            c3.SetValue(samples[i].Item3);
+            c3.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+            // Clean styling with subtle zebra contrast for row 2 and 3
+            var rowBg = i == 0 ? XLColor.White : XLColor.FromHtml(SampleZebraFill);
             for (var col = 1; col <= headers.Length; col++)
             {
-                sheet.Cell(row, col).Style.Font.SetFontColor(XLColor.FromHtml("#9CA3AF"));
-                sheet.Cell(row, col).Style.Font.SetItalic();
+                var cell = sheet.Cell(row, col);
+                cell.Style.Font.SetFontName("Segoe UI").Font.SetFontSize(10);
+                cell.Style.Font.SetFontColor(XLColor.FromHtml(SlateDark));
+                cell.Style.Fill.SetBackgroundColor(rowBg);
+                cell.Style.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
+                cell.Style.Border.SetOutsideBorderColor(XLColor.FromHtml(BorderGray));
+                cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+                cell.Style.NumberFormat.Format = "@";
             }
         }
 
-        // ── Column widths ─────────────────────────────────────────────
-        sheet.Column(1).Width = 30; // Full Name
-        sheet.Column(2).Width = 40; // Email
-        sheet.Column(3).Width = 20; // Phone
+        // ── Pre-styled input grid for rows 4 to 20 ─────────────────────
+        // Ensures user-entered data maintains proper font, vertical centering,
+        // clean borders, and text format (preserving leading zeros in phone).
+        for (var row = 4; row <= 20; row++)
+        {
+            sheet.Row(row).Height = 22;
+            for (var col = 1; col <= headers.Length; col++)
+            {
+                var cell = sheet.Cell(row, col);
+                cell.Style.Font.SetFontName("Segoe UI").Font.SetFontSize(10);
+                cell.Style.Font.SetFontColor(XLColor.FromHtml(SlateDark));
+                cell.Style.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
+                cell.Style.Border.SetOutsideBorderColor(XLColor.FromHtml(BorderGray));
+                cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+                cell.Style.Alignment.Horizontal = col == 3 ? XLAlignmentHorizontalValues.Center : XLAlignmentHorizontalValues.Left;
+                cell.Style.NumberFormat.Format = "@";
+            }
+        }
 
-        // ── Freeze header ─────────────────────────────────────────────
+        // ── Fitted, well-proportioned column widths ───────────────────
+        // Neither too narrow nor excessively wide:
+        // - Full Name: 26 (comfortably fits Vietnamese names up to ~25 chars)
+        // - Email: 30 (fits standard education/corporate email addresses)
+        // - Phone: 16 (fits 10-12 digit Vietnamese or international phone numbers)
+        sheet.Column(1).Width = 26;
+        sheet.Column(2).Width = 30;
+        sheet.Column(3).Width = 16;
+
+        // ── Freeze header row ─────────────────────────────────────────
         sheet.SheetView.FreezeRows(1);
-        sheet.Range(1, 1, 1, headers.Length).SetAutoFilter();
     }
 
     private static void BuildInstructionsSheet(XLWorkbook workbook, bool requiresApproval, bool vietnamese)
     {
         var sheet = workbook.Worksheets.Add("Instructions");
+        sheet.ShowGridLines = true;
 
         string T(string text) => vietnamese ? ImportTemplateVietnamese.Translate(text) : text;
         var row = 1;
-        void AddLine(string text, bool bold = false, string? color = null)
+
+        void AddTitle(string text)
         {
             var cell = sheet.Cell(row, 1);
             cell.Value = T(text);
-            if (bold) cell.Style.Font.SetBold();
-            if (color != null) cell.Style.Font.SetFontColor(XLColor.FromHtml(color));
+            cell.Style.Font.SetFontName("Segoe UI").Font.SetBold().Font.SetFontSize(13).Font.SetFontColor(XLColor.FromHtml(DarkInk));
+            sheet.Row(row).Height = 26;
+            cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
             row++;
         }
 
-        AddLine("HELIX — Student Import Template Instructions", bold: true);
+        void AddSectionHeader(string text)
+        {
+            var cell = sheet.Cell(row, 1);
+            cell.Value = T(text);
+            cell.Style.Font.SetFontName("Segoe UI").Font.SetBold().Font.SetFontSize(10.5).Font.SetFontColor(XLColor.FromHtml(HeaderNavy));
+            sheet.Row(row).Height = 22;
+            cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+            row++;
+        }
+
+        void AddBullet(string text)
+        {
+            var cell = sheet.Cell(row, 1);
+            cell.Value = T(text);
+            cell.Style.Font.SetFontName("Segoe UI").Font.SetFontSize(9.5).Font.SetFontColor(XLColor.FromHtml(SlateText));
+            sheet.Row(row).Height = 20;
+            cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+            row++;
+        }
+
+        AddTitle("HELIX — Student Import Template Instructions");
         row++;
-        AddLine("GENERAL RULES", bold: true, color: "#1D4ED8");
-        AddLine("• Enter student data in the 'Students' sheet only.");
-        AddLine("• Do NOT rename, reorder, or delete the column headers.");
-        AddLine("• Delete the 2 sample rows before importing your data.");
-        AddLine($"• Maximum {MaxRows} rows per import.");
-        AddLine(requiresApproval
+
+        AddSectionHeader("GENERAL RULES");
+        AddBullet("• Enter student data in the 'Students' sheet only.");
+        AddBullet("• Do NOT rename, reorder, or delete the column headers.");
+        AddBullet("• Delete the 2 sample rows before importing your data.");
+        AddBullet($"• Maximum {MaxRows} rows per import.");
+        AddBullet(requiresApproval
             ? "• Student accounts are created only after a Coordinator or Admin approves the entire list."
             : "• All imported students will receive role = Student and status = Pending.");
-        AddLine(requiresApproval
+        AddBullet(requiresApproval
             ? "• Activation emails are queued after approval. Contact an Admin if an email needs to be resent."
             : "• Each student will receive an activation email to set up their password.");
         row++;
-        AddLine("COLUMN DETAILS", bold: true, color: "#1D4ED8");
+
+        AddSectionHeader("COLUMN DETAILS");
         row++;
 
         // Table header
         string[] tableHeaders = ["Column", "Required", "Rules", "Example"];
+        sheet.Row(row).Height = 24;
         for (var col = 0; col < tableHeaders.Length; col++)
         {
             var cell = sheet.Cell(row, col + 1);
             cell.Value = T(tableHeaders[col]);
-            cell.Style.Font.SetBold();
-            cell.Style.Fill.SetBackgroundColor(XLColor.FromHtml("#EFF6FF"));
+            cell.Style.Font.SetFontName("Segoe UI").Font.SetBold().Font.SetFontSize(10).Font.SetFontColor(XLColor.FromHtml(HeaderNavy));
+            cell.Style.Fill.SetBackgroundColor(XLColor.FromHtml(BrandBlueLight));
+            cell.Style.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
+            cell.Style.Border.SetOutsideBorderColor(XLColor.FromHtml(BrandBlueBorder));
+            cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+            if (col == 1) cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
         }
         row++;
 
-        // Full Name
-        sheet.Cell(row, 1).Value = "Full Name";
-        sheet.Cell(row, 2).Value = T("Yes");
-        sheet.Cell(row, 3).Value = T("1–150 characters. Cannot be empty.");
-        sheet.Cell(row, 4).Value = "Nguyen Van A";
-        row++;
+        // Table data definitions
+        var details = new[]
+        {
+            ("Full Name", "Yes", "1–150 characters. Cannot be empty.", "Nguyen Van A"),
+            ("Email", "Yes", "Valid email format. Max 150 chars. Must be unique (not already in system and not duplicated in file).", "student@example.com"),
+            ("Phone", "No", "Vietnamese format (0901234567) or international (+84901234567). Max 20 chars.", "0901234567"),
+        };
 
-        // Email
-        sheet.Cell(row, 1).Value = "Email";
-        sheet.Cell(row, 2).Value = T("Yes");
-        sheet.Cell(row, 3).Value = T("Valid email format. Max 150 chars. Must be unique (not already in system and not duplicated in file).");
-        sheet.Cell(row, 4).Value = "student@example.com";
-        row++;
+        foreach (var (colName, req, rules, eg) in details)
+        {
+            sheet.Row(row).Height = 22;
 
-        // Phone
-        sheet.Cell(row, 1).Value = "Phone";
-        sheet.Cell(row, 2).Value = T("No");
-        sheet.Cell(row, 3).Value = T("Vietnamese format (0901234567) or international (+84901234567). Max 20 chars.");
-        sheet.Cell(row, 4).Value = "0901234567";
-        row++;
+            var c1 = sheet.Cell(row, 1);
+            c1.Value = colName;
+            c1.Style.Font.SetFontName("Segoe UI").Font.SetBold().Font.SetFontSize(9.5).Font.SetFontColor(XLColor.FromHtml(DarkInk));
+
+            var c2 = sheet.Cell(row, 2);
+            var isYes = req == "Yes";
+            c2.Value = T(req);
+            c2.Style.Font.SetFontName("Segoe UI").Font.SetFontSize(9.5).Font.SetFontColor(XLColor.FromHtml(isYes ? HeaderNavy : MutedSlate));
+            if (isYes) c2.Style.Font.SetBold();
+            c2.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+            var c3 = sheet.Cell(row, 3);
+            c3.Value = T(rules);
+            c3.Style.Font.SetFontName("Segoe UI").Font.SetFontSize(9.5).Font.SetFontColor(XLColor.FromHtml(SlateText));
+
+            var c4 = sheet.Cell(row, 4);
+            c4.Value = eg;
+            c4.Style.Font.SetFontName("Segoe UI").Font.SetFontSize(9.5).Font.SetFontColor(XLColor.FromHtml(MutedSlate));
+
+            for (var col = 1; col <= 4; col++)
+            {
+                var cell = sheet.Cell(row, col);
+                cell.Style.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
+                cell.Style.Border.SetOutsideBorderColor(XLColor.FromHtml(BorderGray));
+                cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+            }
+            row++;
+        }
 
         row++;
-        AddLine("WHAT HAPPENS AFTER IMPORT?", bold: true, color: "#1D4ED8");
-        AddLine(requiresApproval
+        AddSectionHeader("WHAT HAPPENS AFTER IMPORT?");
+        AddBullet(requiresApproval
             ? "1. The Hope School representative uploads this file on the Student Import page."
             : "1. Admin uploads this file on the Bulk Import page.");
-        AddLine("2. System validates every row and shows a preview.");
-        AddLine(requiresApproval
+        AddBullet("2. System validates every row and shows a preview.");
+        AddBullet(requiresApproval
             ? "3. Correct every error before submitting the entire list for review. Emails must also be absent from other pending lists."
             : "3. Admin reviews errors (if any) and confirms import for valid rows.");
-        AddLine(requiresApproval
+        AddBullet(requiresApproval
             ? "4. A Coordinator or Admin reviews the whole list. Approval creates accounts where needed; existing accounts are not duplicated. Rejection creates no accounts."
             : "4. System creates student accounts with status = Pending.");
-        AddLine(requiresApproval
+        AddBullet(requiresApproval
             ? "5. Activation emails are queued for new accounts after approval. Students use the link to set their password. Contact an Admin if an email has not arrived."
             : "5. Each student receives an activation email with a link to set their password.");
-        AddLine("6. Student clicks the link, sets a password, and the account becomes Active.");
+        AddBullet("6. Student clicks the link, sets a password, and the account becomes Active.");
 
-        // Column widths
-        sheet.Column(1).Width = 15;
+        // Clean, well-proportioned column widths for Instructions sheet
+        sheet.Column(1).Width = 16;
         sheet.Column(2).Width = 12;
-        sheet.Column(3).Width = 80;
-        sheet.Column(4).Width = 25;
+        sheet.Column(3).Width = 72;
+        sheet.Column(4).Width = 24;
     }
 }

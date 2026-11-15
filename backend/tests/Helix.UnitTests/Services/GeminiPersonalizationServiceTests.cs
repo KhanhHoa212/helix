@@ -1,7 +1,10 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Features.AiFeedback.DTOs;
 using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Application.Features.Exercises.DTOs;
 using Helix.Infrastructure.Options;
 using Helix.Infrastructure.Services;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -376,6 +379,241 @@ public class GeminiPersonalizationServiceTests
         Assert.Single(result);
         Assert.Equal("q1", result[0].Id);
         Assert.Equal("Grammar", result[0].SkillAreaName);
+    }
+
+    [Fact]
+    public async Task GenerateQuestionExplanationAsync_MissingApiKey_ThrowsConflictException()
+    {
+        var options = Options.Create(new GeminiOptions { ApiKey = "", FeedbackApiKey = null });
+        var service = new GeminiPersonalizationService(new HttpClient(), options, NullLogger<GeminiPersonalizationService>.Instance);
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            service.GenerateQuestionExplanationAsync("SingleChoice", "What is X?", "", new List<ExerciseOptionDto>(), new List<string>(), "Grammar", null));
+    }
+
+    [Fact]
+    public async Task GenerateQuestionExplanationAsync_McqQuestion_ReturnsParsedExplanation()
+    {
+        var jsonResponse = """
+        {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {
+                                "text": "{\"explanation\":\"Option A is correct because of rule Y.\",\"incorrectOptionExplanations\":{\"B\":\"B is incorrect.\"},\"relatedKnowledge\":\"Past Simple\",\"commonMisconceptions\":\"Confusing did with done\"}"
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+        """;
+
+        string? capturedBody = null;
+        var handler = new TestHttpMessageHandler(req =>
+        {
+            capturedBody = req.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(jsonResponse, Encoding.UTF8, "application/json")
+            };
+        });
+
+        var options = Options.Create(new GeminiOptions { ApiKey = "test-key" });
+        var service = new GeminiPersonalizationService(new HttpClient(handler), options, NullLogger<GeminiPersonalizationService>.Instance);
+
+        var optionsList = new List<ExerciseOptionDto>
+        {
+            new("A", "Option A text"),
+            new("B", "Option B text")
+        };
+
+        var result = await service.GenerateQuestionExplanationAsync(
+            "SingleChoice", "Choose the correct sentence.", "In 1999...", optionsList, new[] { "A" }, "Grammar", "Read carefully");
+
+        Assert.NotNull(result);
+        Assert.Equal("Option A is correct because of rule Y.", result.Explanation);
+        Assert.NotNull(result.IncorrectOptionExplanations);
+        Assert.Equal("B is incorrect.", result.IncorrectOptionExplanations["B"]);
+        Assert.Equal("Past Simple", result.RelatedKnowledge);
+        Assert.Equal("Confusing did with done", result.CommonMisconceptions);
+        Assert.NotNull(capturedBody);
+        Assert.DoesNotContain("additionalProperties", capturedBody, StringComparison.Ordinal);
+
+        using var sentDoc = JsonDocument.Parse(capturedBody);
+        var schemaProps = sentDoc.RootElement
+            .GetProperty("generationConfig")
+            .GetProperty("responseSchema")
+            .GetProperty("properties");
+        Assert.True(schemaProps.TryGetProperty("explanation", out _));
+        Assert.False(schemaProps.TryGetProperty("relatedKnowledge", out _));
+        Assert.False(schemaProps.TryGetProperty("commonMisconceptions", out _));
+        var incorrectProps = schemaProps
+            .GetProperty("incorrectOptionExplanations")
+            .GetProperty("properties");
+        Assert.True(incorrectProps.TryGetProperty("B", out _));
+        Assert.False(incorrectProps.TryGetProperty("A", out _));
+    }
+
+    [Fact]
+    public async Task GenerateQuestionExplanationAsync_McqWithNoWrongOptions_OmitsEmptyIncorrectOptionsSchema()
+    {
+        var jsonResponse = """
+        {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {
+                                "text": "{\"explanation\":\"Both options are correct.\",\"relatedKnowledge\":\"Usage\",\"commonMisconceptions\":\"None\"}"
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+        """;
+
+        string? capturedBody = null;
+        var handler = new TestHttpMessageHandler(req =>
+        {
+            capturedBody = req.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(jsonResponse, Encoding.UTF8, "application/json")
+            };
+        });
+
+        var options = Options.Create(new GeminiOptions { ApiKey = "test-key" });
+        var service = new GeminiPersonalizationService(new HttpClient(handler), options, NullLogger<GeminiPersonalizationService>.Instance);
+
+        var result = await service.GenerateQuestionExplanationAsync(
+            "MultipleChoice",
+            "Select all valid options.",
+            "",
+            new List<ExerciseOptionDto> { new("A", "Option A") },
+            new[] { "A" },
+            "Grammar",
+            null);
+
+        Assert.NotNull(result);
+        Assert.NotNull(capturedBody);
+        Assert.DoesNotContain("additionalProperties", capturedBody, StringComparison.Ordinal);
+        using var sentDoc = JsonDocument.Parse(capturedBody);
+        var schemaProps = sentDoc.RootElement
+            .GetProperty("generationConfig")
+            .GetProperty("responseSchema")
+            .GetProperty("properties");
+        Assert.False(schemaProps.TryGetProperty("incorrectOptionExplanations", out _));
+    }
+
+    [Fact]
+    public async Task GenerateQuestionExplanationAsync_EssayQuestion_ReturnsGradingGuide()
+    {
+        var jsonResponse = """
+        {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {
+                                "text": "{\"explanation\":\"A complete essay should clearly outline advantages and disadvantages.\",\"scoringGuide\":\"Award 4 points for task response, 3 for grammar, 3 for vocabulary.\",\"keyExpectedPoints\":[\"Point 1\",\"Point 2\"],\"commonStudentErrors\":[\"Error 1\"],\"feedbackGuidance\":\"Focus on structure.\"}"
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+        """;
+
+        var handler = new TestHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(jsonResponse, Encoding.UTF8, "application/json")
+        });
+
+        var options = Options.Create(new GeminiOptions { ApiKey = "test-key" });
+        var service = new GeminiPersonalizationService(new HttpClient(handler), options, NullLogger<GeminiPersonalizationService>.Instance);
+
+        var result = await service.GenerateQuestionExplanationAsync(
+            "Essay", "Discuss the pros and cons of AI.", "Modern era", new List<ExerciseOptionDto>(), new[] { "Sample answer" }, "Writing", null);
+
+        Assert.NotNull(result);
+        Assert.Equal("Award 4 points for task response, 3 for grammar, 3 for vocabulary.", result.ScoringGuide);
+        Assert.NotNull(result.KeyExpectedPoints);
+        Assert.Equal(2, result.KeyExpectedPoints.Count);
+        Assert.Equal("Focus on structure.", result.FeedbackGuidance);
+    }
+
+    [Fact]
+    public async Task AnalyzeEssaySubmissionAsync_SuccessfulResponse_ClampsPointsAndReturnsEvaluation()
+    {
+        var jsonResponse = """
+        {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {
+                                "text": "{\"suggestedPoints\":12.5,\"evaluationSummary\":\"Strong effort with clear arguments.\",\"grammarIssues\":[\"Minor comma splice\"],\"vocabularyNotes\":[\"Varied transitions\"],\"strengths\":[\"Logical flow\"],\"improvements\":[\"Add conclusion\"],\"contentAnalysis\":\"Solid coverage.\"}"
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+        """;
+
+        var handler = new TestHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(jsonResponse, Encoding.UTF8, "application/json")
+        });
+
+        var options = Options.Create(new GeminiOptions { ApiKey = "test-key" });
+        var service = new GeminiPersonalizationService(new HttpClient(handler), options, NullLogger<GeminiPersonalizationService>.Instance);
+
+        // maxPoints = 10m, AI suggested 12.5m -> should clamp to 10m
+        var result = await service.AnalyzeEssaySubmissionAsync(
+            "Write an essay about nature.", "", "Nature is vital because...", 10m, "Writing", "Standard rubric", new[] { "Ecosystem", "Protection" });
+
+        Assert.NotNull(result);
+        Assert.Equal(10.0m, result.SuggestedPoints);
+        Assert.Equal("Strong effort with clear arguments.", result.EvaluationSummary);
+        Assert.Single(result.GrammarIssues);
+        Assert.Single(result.Strengths);
+    }
+
+    [Fact]
+    public async Task GenerateMisconceptionNoteAsync_SuccessfulResponse_ReturnsNote()
+    {
+        var jsonResponse = """
+        {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {
+                                "text": "{\"possibleMisconception\":\"The student may have assumed that 'since' refers to a duration rather than a starting point in time.\"}"
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+        """;
+
+        var handler = new TestHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(jsonResponse, Encoding.UTF8, "application/json")
+        });
+
+        var options = Options.Create(new GeminiOptions { ApiKey = "test-key" });
+        var service = new GeminiPersonalizationService(new HttpClient(handler), options, NullLogger<GeminiPersonalizationService>.Instance);
+
+        var note = await service.GenerateMisconceptionNoteAsync(
+            "I haven't seen him _____ last week.", "for", "since", "Since is used with a specific point in time.");
+
+        Assert.Equal("The student may have assumed that 'since' refers to a duration rather than a starting point in time.", note);
     }
 
     private sealed class TestHttpMessageHandler : HttpMessageHandler

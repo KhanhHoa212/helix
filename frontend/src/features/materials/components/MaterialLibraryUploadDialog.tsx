@@ -9,7 +9,10 @@ import { materialsApi } from "@/features/materials/api/materialsApi";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { toast } from "@/shared/utils/toast";
-import type { FileType } from "@/features/materials/types";
+import {
+  materialFileType,
+  MATERIAL_FILE_ACCEPT,
+} from "@/features/materials/utils/materialFileType";
 
 export function MaterialLibraryUploadDialog({
   shared,
@@ -37,15 +40,7 @@ export function MaterialLibraryUploadDialog({
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!file || !skillId || busy) return;
-    const extension = file.name.split(".").at(-1)?.toLowerCase();
-    const fileType: FileType | null =
-      extension === "pdf"
-        ? "Pdf"
-        : extension === "docx"
-          ? "Docx"
-          : extension === "mp4"
-            ? "Video"
-            : null;
+    const fileType = materialFileType(file.name);
     if (!fileType) {
       setError({ key: "materials:invalidType" });
       return;
@@ -101,7 +96,7 @@ export function MaterialLibraryUploadDialog({
           <UploadZone
             title={t("materials:chooseFile")}
             description={t("materials:formats")}
-            accept=".pdf,.docx,.mp4"
+            accept={MATERIAL_FILE_ACCEPT}
             onChange={(next) => {
               setFile(next);
               if (next && !title) setTitle(next.name);

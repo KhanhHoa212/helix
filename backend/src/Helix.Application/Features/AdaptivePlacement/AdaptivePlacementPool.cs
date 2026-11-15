@@ -1,0 +1,81 @@
+using Helix.Application.Contracts.Persistence;
+using Helix.Domain.Entities;
+using Helix.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
+
+namespace Helix.Application.Features.AdaptivePlacement;
+
+internal static class AdaptivePlacementPool
+{
+    internal static async Task<Dictionary<string,int>> SkillsAsync(IApplicationDbContext db,CancellationToken ct)
+    {
+        var skills=await db.SkillAreas.AsNoTracking().Where(s=>AdaptivePlacementPolicy.Skills.Contains(s.Name)).ToDictionaryAsync(s=>s.Name,s=>s.Id,ct);
+        if(skills.Count!=4) throw AdaptivePlacementPolicy.Error("ADAPTIVE_SKILLS_MISSING");
+        return skills;
+    }
+    internal static IQueryable<QuestionSetVersion> Eligible(IApplicationDbContext db,long bankId,PlacementPolicyInput policy,long? studentId=null,long? attemptId=null)
+    {
+        var query=db.QuestionSetVersions.AsNoTracking().Where(s=>s.BankId==bankId && s.DeletedAt==null && s.ReviewStatus=="Approved" &&
+            s.EligibilityStatus=="Eligible" && s.IsCurrentForSelection && s.SealedAt!=null && s.Items.Any() && s.Items.Count<=policy.MaximumItems &&
+            !s.Items.Any(i=>i.QuestionVersion.DeletedAt!=null || i.QuestionVersion.ReviewStatus!="Approved" ||
+                i.QuestionVersion.EligibilityStatus!="Eligible" || i.QuestionVersion.SealedAt==null ||
+                !policy.AllowedLevels.Contains(i.QuestionVersion.TargetCefr!) ||
+                (i.QuestionVersion.Type!="SingleChoice" && i.QuestionVersion.Type!="MultipleChoice") ||
+                i.QuestionVersion.GradingPolicyVersion!="objective-v1" || i.QuestionVersion.Family.ProtectedPurpose!="Placement"))
+            .Where(s=>s.StimulusVersionId==null || db.ContentStimulusVersions.Any(v=>v.Id==s.StimulusVersionId && v.SealedAt!=null &&
+                db.ContentStimuli.Any(c=>c.Id==v.StimulusId && (c.Status=="Draft" || c.Status=="Active"))));
+        if(studentId is long learner)
+            query=query.Where(s=>!s.Items.Any(i=>db.StudentContentExposures.Any(e=>e.StudentId==learner && e.QuestionFamilyId!=null &&
+                    (e.QuestionFamilyId==i.QuestionVersion.FamilyId || i.QuestionVersion.DuplicateFingerprint!="" &&
+                        db.QuestionContentVersions.Any(p=>p.FamilyId==e.QuestionFamilyId && p.DuplicateFingerprint==i.QuestionVersion.DuplicateFingerprint)))) &&
+                (s.StimulusVersionId==null || !db.ContentStimulusVersions.Where(v=>v.Id==s.StimulusVersionId)
+                    .Any(v=>db.StudentContentExposures.Any(e=>e.StudentId==learner && e.StimulusId!=null &&
+                        (e.StimulusId==v.StimulusId || db.ContentStimulusVersions.Any(p=>p.StimulusId==e.StimulusId && p.ContentHash==v.ContentHash))))));
+        if (attemptId is long attempt)
+            query = query.Where(set => !set.Items.Any(member => db.DeliveryItems.Any(item =>
+                db.DeliveryBlocks.Any(block => block.Id == item.BlockId && block.AssessmentAttemptId == attempt) &&
+                db.QuestionContentVersions.Any(previous => previous.Id == item.QuestionVersionId &&
+                    (previous.FamilyId == member.QuestionVersion.FamilyId ||
+                     member.QuestionVersion.DuplicateFingerprint != "" && previous.DuplicateFingerprint == member.QuestionVersion.DuplicateFingerprint)))) &&
+                (set.StimulusVersionId == null || !db.ContentStimulusVersions.Any(stimulus => stimulus.Id == set.StimulusVersionId &&
+                    db.DeliveryBlocks.Any(block => block.AssessmentAttemptId == attempt &&
+                        db.QuestionSetVersions.Any(previous => previous.Id == block.QuestionSetVersionId &&
+                            db.ContentStimulusVersions.Any(context => context.Id == previous.StimulusVersionId &&
+                                (context.StimulusId == stimulus.StimulusId || context.ContentHash == stimulus.ContentHash)))))));
+        return query;
+    }
+    internal static IQueryable<QuestionSetVersion> ForSkill(IApplicationDbContext db,long bankId,PlacementPolicyInput p,string skill,int skillId,long? student=null,long? attemptId=null)
+    {
+        var query=Eligible(db,bankId,p,student,attemptId).Where(s=>s.Items.All(i=>i.QuestionVersion.SkillAreaId==skillId));
+        return skill is "Grammar" or "Vocabulary" ? query.Where(s=>s.StimulusVersionId==null && s.Items.Count==1) : query.Where(s=>
+            db.ContentStimulusVersions.Any(v=>v.Id==s.StimulusVersionId && v.Kind==skill &&
+                (skill!="Listening" || v.AudioStorageKey!=null && v.AudioStorageKey!="")));
+    }
+    internal static async Task<int?> MinimumLoadAsync(IQueryable<QuestionSetVersion> sets,int required,int maximum,CancellationToken ct)
+    {
+        if(required<=0) return 0;
+        var sizes=await sets.GroupBy(s=>s.Items.Count).Select(g=>new{Size=g.Key,Count=g.Count()}).ToArrayAsync(ct);
+        return AdaptivePlacementPolicy.MinimumLoad(sizes.SelectMany(g=>Enumerable.Repeat(g.Size,Math.Min(g.Count,maximum/Math.Max(1,g.Size)))),required,maximum);
+    }
+    internal static async Task<PlacementCapacity[]> CapacityAsync(IApplicationDbContext db,long bank,PlacementPolicyInput p,CancellationToken ct)
+    {
+        var skills=await SkillsAsync(db,ct);var result=new List<PlacementCapacity>();
+        foreach(var skill in AdaptivePlacementPolicy.Skills)
+        {
+            var query=ForSkill(db,bank,p,skill,skills[skill]);
+            result.Add(new(skill,await query.SelectMany(s=>s.Items).Select(i=>i.QuestionVersionId).Distinct().CountAsync(ct),
+                await query.CountAsync(ct),await MinimumLoadAsync(query,p.MinimumItemsPerSkill,p.MaximumItems,ct),
+                await query.SelectMany(s=>s.Items).Where(i=>i.QuestionVersion.TargetCefr==p.StartingLevel).Select(i=>i.QuestionVersionId).Distinct().CountAsync(ct)));
+        }
+        return result.ToArray();
+    }
+    internal static async Task RequireReadyAsync(IApplicationDbContext db,long bank,PlacementPolicyInput p,CancellationToken ct)
+    {
+        var capacity=await CapacityAsync(db,bank,p,ct);
+        if(capacity.Any(c=>c.MinimumGroupLoad is null) || capacity.Sum(c=>c.MinimumGroupLoad!.Value)>p.MaximumItems ||
+            capacity.Sum(c=>c.QuestionCount)<p.MinimumItems)
+            throw AdaptivePlacementPolicy.Error("ADAPTIVE_POOL_INCOMPLETE");
+        if(capacity.Any(c=>c.StartingLevelQuestionCount==0))
+            throw AdaptivePlacementPolicy.Error("ADAPTIVE_START_LEVEL_MISSING");
+    }
+}

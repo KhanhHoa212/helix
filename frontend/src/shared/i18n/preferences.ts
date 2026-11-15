@@ -43,3 +43,28 @@ export function subscribeLanguagePreference(
   window.addEventListener("storage", handler);
   return () => window.removeEventListener("storage", handler);
 }
+
+const POND_SOUND_STORAGE_KEY = "helix.pond.sound.v1";
+
+/** UI preference only: whether pond celebration sounds may play on this device. */
+export function readPondSoundEnabled(): boolean {
+  try {
+    if (typeof window === "undefined") return true;
+    return window.localStorage.getItem(POND_SOUND_STORAGE_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+export function savePondSoundEnabled(enabled: boolean): void {
+  try {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(
+        POND_SOUND_STORAGE_KEY,
+        enabled ? "on" : "off",
+      );
+    }
+  } catch {
+    // The current session can still change sound without storage permission.
+  }
+}

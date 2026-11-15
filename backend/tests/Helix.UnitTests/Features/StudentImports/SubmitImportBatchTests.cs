@@ -10,6 +10,48 @@ namespace Helix.UnitTests.Features.StudentImports;
 public class SubmitImportBatchTests
 {
     [Fact]
+    public void Command_DeserializesFromFrontendRequestBody()
+    {
+        // Same shape the import page posts to /api/student-imports/submit (camelCase, web defaults).
+        const string body = """
+            {
+              "clientRequestId": "6f9619ff-8b86-d011-b42d-00c04fc964ff",
+              "fileName": "student_import_template.xlsx",
+              "classId": 7,
+              "rows": [
+                { "sourceRowNumber": 2, "fullName": "Nguyen Van A", "email": "nguyenvana@example.com", "phone": "0901234567" }
+              ]
+            }
+            """;
+
+        var command = System.Text.Json.JsonSerializer.Deserialize<SubmitImportBatchCommand>(
+            body, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+
+        Assert.NotNull(command);
+        Assert.Equal(7, command!.ClassId);
+        Assert.Equal("student_import_template.xlsx", command.FileName);
+        var row = Assert.Single(command.Rows);
+        Assert.Equal("nguyenvana@example.com", row.Email);
+    }
+
+    [Fact]
+    public async Task Handle_EmailOfNonStudentAccount_RejectsWithoutWriting()
+    {
+        var fixture = new StudentImportTestFixture();
+        fixture.Users.Add(new User { Id = 93, Email = "mentor@example.com", Status = UserStatus.Active, Role = UserRole.Mentor });
+        var command = StudentImportTestFixture.ValidSubmit() with
+        {
+            Rows = [new(2, "Mentor Account", "mentor@example.com", null)]
+        };
+
+        var ex = await Assert.ThrowsAsync<ValidationException>(() => Handler(fixture).Handle(command, CancellationToken.None));
+
+        Assert.Contains("non-student", ex.Message + string.Join(" ", ex.Errors.SelectMany(e => e.Value)));
+        Assert.Empty(fixture.Batches);
+        fixture.VerifyNoSave();
+    }
+
+    [Fact]
     public async Task Handle_TargetClassInDraftProgram_RejectsWithoutWriting()
     {
         var fixture = new StudentImportTestFixture();

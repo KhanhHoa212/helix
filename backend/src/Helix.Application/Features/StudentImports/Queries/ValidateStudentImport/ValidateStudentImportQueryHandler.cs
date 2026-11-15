@@ -6,6 +6,7 @@ using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Users;
 using Helix.Application.Features.Users.DTOs;
 using Helix.Application.Features.Users.Queries.ValidateBulkImport;
+using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using ValidationException = Helix.Application.Common.Exceptions.ValidationException;
@@ -70,6 +71,15 @@ public class ValidateStudentImportQueryHandler : IRequestHandler<ValidateStudent
                 .ToDictionaryAsync(u => u.Email.ToLower(), u => u, cancellationToken)
             : new Dictionary<string, Domain.Entities.User>();
 
+        // Students already actively enrolled in the selected class are skipped by Submit,
+        // so the preview tells the representative before they submit.
+        var enrolledInClass = request.ClassId is > 0 && existingUsers.Count > 0
+            ? (await _context.Enrollments.AsNoTracking()
+                .Where(e => e.ClassId == request.ClassId.Value && e.Status == EnrollmentStatus.Active)
+                .Select(e => e.StudentId)
+                .ToListAsync(cancellationToken)).ToHashSet()
+            : [];
+
         var pendingEmails = emails.Count > 0
             ? await _context.ImportBatchRows
                 .AsNoTracking()
@@ -91,6 +101,7 @@ public class ValidateStudentImportQueryHandler : IRequestHandler<ValidateStudent
         {
             var row = rows[i];
             var errors = new List<ImportRowErrorDto>();
+            string? accountStatus = null;
 
             if (i >= 500)
             {
@@ -134,8 +145,31 @@ public class ValidateStudentImportQueryHandler : IRequestHandler<ValidateStudent
                     {
                         errors.Add(new ImportRowErrorDto("email", "Email is already included in a pending import.", "IMPORT_EMAIL_PENDING"));
                     }
-                    // Existing users (Active, Inactive, Pending) are NOT validation errors;
-                    // they are accepted by Submit and handled accordingly (reused or skipped).
+                    else if (existingUsers.TryGetValue(normalizedEmail, out var existingUser))
+                    {
+                        // Existing student accounts are not errors: Submit reuses or skips them.
+                        // An email owned by staff or a representative must never be enrolled as a student.
+                        if (existingUser.Role != UserRole.Student)
+                        {
+                            errors.Add(new ImportRowErrorDto("email", "This email belongs to a non-student account and cannot be imported.", "IMPORT_EMAIL_NOT_STUDENT"));
+                        }
+                        else if (existingUser.Status == UserStatus.Inactive)
+                        {
+                            accountStatus = ImportAccountStatus.Inactive;
+                        }
+                        else if (enrolledInClass.Contains(existingUser.Id))
+                        {
+                            accountStatus = ImportAccountStatus.AlreadyInClass;
+                        }
+                        else
+                        {
+                            accountStatus = ImportAccountStatus.Existing;
+                        }
+                    }
+                    else
+                    {
+                        accountStatus = ImportAccountStatus.New;
+                    }
                 }
             }
 
@@ -154,7 +188,8 @@ public class ValidateStudentImportQueryHandler : IRequestHandler<ValidateStudent
             validatedRows.Add(row with
             {
                 IsValid = errors.Count == 0,
-                Errors = errors
+                Errors = errors,
+                AccountStatus = errors.Count == 0 ? accountStatus : null
             });
         }
 

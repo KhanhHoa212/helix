@@ -36,7 +36,8 @@ public class GetHopeSchoolProgramsLookupQueryHandler(
     {
         var currentDate = today ?? DateOnly.FromDateTime(DateTime.UtcNow);
         return context.Programs.AsNoTracking()
-            .Where(p => p.Status == ProgramStatus.Active || p.Status == ProgramStatus.Draft)
+            // Hope School may only import into published programs; drafts are never offered.
+            .Where(p => p.Status == ProgramStatus.Active)
             .OrderBy(p => p.Name)
             .ThenBy(p => p.Id)
             .Select(p => new HopeSchoolProgramLookupDto(

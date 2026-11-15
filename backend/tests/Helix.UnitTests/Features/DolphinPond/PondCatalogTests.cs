@@ -7,12 +7,12 @@ public class PondCatalogTests
     private static readonly DateOnly Today = new(2026, 11, 14);
 
     [Fact]
-    public void CheckIn_FirstVisit_PaysBaseAndStartsStreak()
+    public void CheckIn_FirstVisit_PaysDayOneAndStartsStreak()
     {
         var result = PondCatalog.CheckIn(Today, null, 0);
 
         Assert.NotNull(result);
-        Assert.Equal(PondCatalog.CheckInBase, result.Value.Reward.Amount);
+        Assert.Equal(15, result.Value.Reward.Amount);
         Assert.Equal(1, result.Value.Streak);
         Assert.Equal("checkin:2026-11-14", result.Value.Reward.SourceKey);
     }
@@ -23,32 +23,52 @@ public class PondCatalogTests
         Assert.Null(PondCatalog.CheckIn(Today, Today, 3));
     }
 
-    [Fact]
-    public void CheckIn_ConsecutiveDay_GrowsStreakBonus()
+    [Theory]
+    [InlineData(0, 1, 15)]
+    [InlineData(3, 4, 30)]
+    [InlineData(6, 7, 50)]
+    [InlineData(7, 8, 15)]
+    [InlineData(13, 14, 50)]
+    public void CheckIn_ConsecutiveDays_FollowTheRepeatingStreakWeek(int streak, int next, int coins)
     {
-        var result = PondCatalog.CheckIn(Today, Today.AddDays(-1), 3);
+        var result = PondCatalog.CheckIn(Today, Today.AddDays(-1), streak);
 
-        Assert.Equal(4, result!.Value.Streak);
-        Assert.Equal(PondCatalog.CheckInBase + 3 * PondCatalog.CheckInStreakStep, result.Value.Reward.Amount);
+        Assert.Equal(next, result!.Value.Streak);
+        Assert.Equal(coins, result.Value.Reward.Amount);
     }
 
     [Fact]
-    public void CheckIn_AfterAGap_RestartsStreak()
+    public void CheckIn_AfterAGap_RestartsTheWeek()
     {
         var result = PondCatalog.CheckIn(Today, Today.AddDays(-3), 9);
 
         Assert.Equal(1, result!.Value.Streak);
-        Assert.Equal(PondCatalog.CheckInBase, result.Value.Reward.Amount);
+        Assert.Equal(15, result.Value.Reward.Amount);
     }
 
     [Fact]
-    public void CheckIn_LongStreak_BonusIsCapped()
+    public void CheckIn_LongStreak_StaysWithinTheWeeklyBudget()
     {
-        var result = PondCatalog.CheckIn(Today, Today.AddDays(-1), 40);
+        Assert.Equal(215, PondCatalog.CheckInWeek.Sum());
+        Assert.True(PondCatalog.IsChestDay(7));
+        Assert.True(PondCatalog.IsChestDay(21));
+        Assert.False(PondCatalog.IsChestDay(8));
+        Assert.Equal(3, PondCatalog.StreakWeekDay(45));
+    }
 
-        Assert.Equal(
-            PondCatalog.CheckInBase + PondCatalog.CheckInStreakCap * PondCatalog.CheckInStreakStep,
-            result!.Value.Reward.Amount);
+    [Fact]
+    public void NextChestSkin_GivesUnownedARankSkinsThenRunsOut()
+    {
+        var dolphin = new Helix.Domain.Entities.StudentDolphin { Species = "orca", WeightGrams = 5000, GrowthLevel = 1 };
+        var owned = new HashSet<string>();
+        var given = new List<string>();
+        for (string? skin; (skin = PondCatalog.NextChestSkin(dolphin, owned)) is not null;)
+        {
+            given.Add(skin);
+            owned.Add(skin);
+        }
+        Assert.Equal(["sunset", "mint", "lavender", "polar_night"], given);
+        Assert.All(given, key => Assert.Equal("rare", PondCatalog.Find(key)!.Rarity));
     }
 
     [Fact]

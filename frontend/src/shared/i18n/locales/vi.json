@@ -5851,7 +5851,7 @@
   },
   "pond": {
     "title": "Hồ cá heo",
-    "subtitle": "Nuôi cá heo của riêng bạn. Đăng nhập mỗi ngày và luyện tập với AI để kiếm xu cho ăn và sắm đồ.",
+    "subtitle": "Nuôi cá heo của riêng bạn. Giữ chuỗi đăng nhập, học từ vựng TOEIC và luyện tập với AI để kiếm xu cho ăn và sắm đồ.",
     "previewBadge": "Xem thử.",
     "previewNote": "Cá, xu và đồ đang được thử trong bộ nhớ trình duyệt. Tải lại trang sẽ đặt lại bản thử.",
     "loading": "Đang bơm nước vào hồ",
@@ -5957,9 +5957,9 @@
     "boardTotal_one": "{{count}} cá heo trong hồ",
     "boardTotal_other": "{{count}} cá heo trong hồ",
     "earn": {
-      "intro": "Không giới hạn xu luyện AI mỗi ngày. Hoàn thành phiên rồi mở hồ hoặc bấm Nhận xu. Điểm danh lớp, đi trễ, nộp bài và điểm số không thưởng xu.",
-      "checkin": "Đăng nhập mỗi ngày",
-      "checkinBody": "Tự nhận khi vào web, một lần mỗi ngày theo giờ Việt Nam. Mỗi ngày liên tiếp thêm {{step}} xu, tối đa thêm {{bonus}} xu so với ngày đầu.",
+      "intro": "Không giới hạn xu mỗi ngày cho luyện AI và trò chơi từ vựng TOEIC. Bấm vào thẻ để bắt đầu kiếm xu. Điểm danh lớp, đi trễ, nộp bài và điểm số không thưởng xu.",
+      "checkin": "Chuỗi đăng nhập mỗi ngày",
+      "checkinBody": "Tự nhận khi vào web lần đầu mỗi ngày (giờ Việt Nam). Chuỗi 7 ngày trả từ {{first}} đến {{last}} xu, và ngày thứ 7 mở rương có skin bậc A (đã có đủ skin thì nhận {{fallback}} xu). Bỏ lỡ một ngày thì tuần chuỗi bắt đầu lại.",
       "practice": "Luyện tập với AI",
       "practiceBody": "{{base}} xu khi hoàn thành phiên có ít nhất {{minimum}} lượt trao đổi khác nhau, cộng {{perTurn}} xu mỗi lượt hợp lệ. Mỗi câu có ít nhất 3 từ và phản hồi AI đã lưu. Không tính thời gian để tab chờ; mỗi phiên nhận một lần.",
       "growth": "Xu dùng để mua thức ăn, và chỉ thức ăn mới giúp cá heo tăng cân. Bảng xếp hạng tính theo cân nặng.",
@@ -5969,7 +5969,17 @@
       "deals": "Mỗi ngày có ba món giảm {{percent}}%, giống nhau cho mọi người.",
       "balanceTitle": "Vì sao xu không bị mất giá",
       "balanceIntro": "Xu không bao giờ hết hạn, nhưng không món nào mua một lần mà giữ top mãi được.",
-      "gamesLater": "Trò chơi từ vựng TOEIC: học 10 từ để nhận xu theo phút học thật, rồi vượt bài test trí nhớ để nhận thêm. Không giới hạn mỗi ngày."
+      "practiceCta": "Luyện với AI",
+      "vocab": "Từ vựng TOEIC",
+      "vocabCoins": "{{perMinute}}/phút · {{perTest}}/bài",
+      "vocabBody": "{{perMinute}} xu mỗi phút học thẻ thật (tối đa {{minutes}} phút mỗi bài mỗi ngày), rồi {{perCorrect}} xu mỗi câu test đúng cộng thưởng: tối đa {{max}} xu mỗi bài. Đúng hết thì bài nghỉ tới ngày mai.",
+      "vocabCta": "Học từ vựng ngay",
+      "streakTitle": "Tuần chuỗi đăng nhập",
+      "streakNow": "Chuỗi {{count}} ngày · hôm nay là ngày {{day}}",
+      "streakStart": "Đăng nhập ngày mai để bắt đầu chuỗi",
+      "streakDayShort": "Ngày {{day}}",
+      "chestBadge": "Skin A",
+      "streakNote": "Ghé mỗi ngày nhé: ngày thứ 7 tặng một skin bậc A bạn chưa có. Sau đó tuần chuỗi lặp lại, nên xu luôn giữ giá trị."
     },
     "ledgerTitle": "Lịch sử xu",
     "earnedSoFar": "Tổng cộng đã kiếm {{coins}} xu",
@@ -5989,7 +5999,8 @@
       "milestone": "Thưởng cột mốc",
       "upgrade": "Đột phá",
       "vocab-test": "Bài test từ vựng",
-      "vocab-study": "Học thẻ từ vựng"
+      "vocab-study": "Học thẻ từ vựng",
+      "checkin-chest": "Rương chuỗi tuần"
     },
     "errors": {
       "notEnoughCoins": "Chưa đủ xu.",
@@ -6310,7 +6321,15 @@
     "loginReward": "Đăng nhập hôm nay: +{{coins}} xu",
     "loginRewardPending": "Xu đã được giữ cho bạn, nhận nuôi cá để dùng nhé.",
     "pendingLoginCoins": "Đã tích lũy {{coins}} xu đăng nhập. Xu sẽ vào ví ngay khi nhận nuôi cá.",
-    "vocabDetail": "Chặng {{list}} · Bài {{lesson}}"
+    "vocabDetail": "Chặng {{list}} · Bài {{lesson}}",
+    "chestSkin": "Skin bậc A: {{item}}",
+    "chestCoins": "Đã có đủ skin trong rương: thưởng xu",
+    "loginRewardStreak": "Chuỗi ngày {{day}}: +{{coins}} xu",
+    "loginChestCountdown_one": "Còn {{count}} ngày nữa là mở rương skin bậc A!",
+    "loginChestCountdown_other": "Còn {{count}} ngày nữa là mở rương skin bậc A!",
+    "loginChestTitle": "Chuỗi {{streak}} ngày! Rương tuần đã mở",
+    "loginChestSkin": "+{{coins}} xu và skin bậc A {{item}}. Vào tủ đồ mặc thử ngay!",
+    "loginChestCoins": "Bạn đã có đủ skin trong rương nên nhận +{{coins}} xu thay thế."
   },
   "vocab": {
     "loading": "Phin đang tải bản đồ từ vựng...",

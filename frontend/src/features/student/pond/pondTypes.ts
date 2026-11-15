@@ -129,6 +129,12 @@ export interface PondLoginResult {
   creditedCoins: number;
   pendingCoins: number;
   coinBalance: number | null;
+  /** Current login streak and its day (1 to 7) in the streak week. */
+  streak: number;
+  streakDay: number;
+  /** A-rank skin the weekly chest just gave, or coins instead once all are owned. */
+  chestSkin: string | null;
+  chestCoins: number;
 }
 
 export interface PondClaimResult {

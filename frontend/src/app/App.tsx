@@ -181,11 +181,6 @@ const PlacementIntroPage = lazy(() =>
 const AdaptivePlacementPage = lazy(
   () => import("@/features/student/placement/pages/AdaptivePlacementPage"),
 );
-const HistoricalPlacementResultPage = lazy(() =>
-  import(
-    "@/features/student/placement/pages/HistoricalPlacementResultPage"
-  ).then(({ HistoricalPlacementResultPage: page }) => ({ default: page })),
-);
 const AssessmentsManagementPage = lazy(() =>
   import(
     "@/features/coordinator/assessments/pages/AssessmentsManagementPage"
@@ -775,14 +770,6 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.student} view="student-placement-adaptive">
             <AdaptivePlacementPage />
-          </Guarded>
-        }
-      />
-      <Route
-        path="/student/placement/attempt/:attemptId/result"
-        element={
-          <Guarded allow={roles.student} view="student-placement-result">
-            <HistoricalPlacementResultPage />
           </Guarded>
         }
       />

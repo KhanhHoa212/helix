@@ -29,8 +29,7 @@ public sealed record FinishAdaptivePlacementCommand(long AttemptId,long Expected
 public sealed record RequestAdaptivePlacementAudioCommand(long AttemptId,long BlockId,string RequestKey) : IRequest<PlacementAudioGrant>;
 public sealed record GetAdaptivePlacementResultQuery(long AttemptId) : IRequest<AdaptivePlacementResult>;
 public sealed record PlacementHistoryRow(long AttemptId,long AssessmentId,string AssessmentTitle,decimal? TotalScore,
-    decimal? MaxScore,decimal? Percent,string? SuggestedLevel,string? CefrLevel,DateTimeOffset TestedAt,
-    bool IsAdaptive,string? EstimatedCefr,string? EstimationStatus);
+    decimal? MaxScore,decimal? Percent,DateTimeOffset TestedAt,string? EstimatedCefr,string? EstimationStatus);
 public sealed record GetPlacementHistoryQuery(long StudentId,long? ProgramId=null,int PageNumber=1,int PageSize=10)
     : IRequest<PagedResponse<PlacementHistoryRow>>;
 public sealed record PlacementOption(string OptionKey,string Content);

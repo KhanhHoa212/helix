@@ -3511,7 +3511,6 @@
         "CATALOG_CONTENT_INVALID": "Cần hoàn thiện thông tin bắt buộc của câu hỏi trước khi duyệt.",
         "CATALOG_DUPLICATE_IN_BANK": "Đã có câu được duyệt trùng trong ngân hàng này. Hãy dùng câu hiện có hoặc viết nội dung khác.",
         "CATALOG_DUPLICATE_OTHER_BANK": "Câu đã được duyệt ở ngân hàng còn lại. Hãy chỉ giữ ở một ngân hàng hoặc viết nội dung thực sự khác.",
-        "CATALOG_PREVIOUS_PRACTICE_EXPOSURE": "Nội dung này đã được đưa vào bài luyện. Không nên dùng như câu Placement mà học viên chưa từng gặp.",
         "AI_AMBIGUOUS_QUESTION": "AI chưa xác định được đáp án rõ ràng. Hãy xem lại cách đặt câu và các lựa chọn.",
         "AI_ANSWER_DISAGREEMENT": "Đáp án AI giải khác với đáp án đã đánh dấu. Hãy kiểm chứng đáp án và lời giải.",
         "AI_UNVERIFIED_QUOTE": "Chưa tìm thấy dẫn chứng AI đề xuất trong tài liệu. Hãy đối chiếu lại đoạn nguồn.",

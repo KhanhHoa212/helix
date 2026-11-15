@@ -3511,7 +3511,6 @@
         "CATALOG_CONTENT_INVALID": "Complete the required question information before approval.",
         "CATALOG_DUPLICATE_IN_BANK": "An approved copy already exists in this bank. Use the existing question or write different content.",
         "CATALOG_DUPLICATE_OTHER_BANK": "An approved copy exists in the other bank. Keep the question in one bank or write genuinely different content.",
-        "CATALOG_PREVIOUS_PRACTICE_EXPOSURE": "This content has been included in practice. It cannot be treated as an unseen Placement question.",
         "AI_AMBIGUOUS_QUESTION": "The AI reviewer could not identify a clear answer. Check the wording and options.",
         "AI_ANSWER_DISAGREEMENT": "The AI solution differs from the answer key. Verify the answer and explanation.",
         "AI_UNVERIFIED_QUOTE": "The suggested evidence was not found in the source. Check the cited passage.",

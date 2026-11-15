@@ -62,15 +62,15 @@ internal static class CatalogReviewReader
         return new(set,questions,kind=="question" ? questions.Single(q=>q.Id==id) : null,stimulus);
     }
 
-    internal static async Task<List<CatalogQualityFinding>> FindingsAsync(IApplicationDbContext db, ReviewTarget target, long bankId, CancellationToken ct, bool placement = true, bool includeCrossBankSimilarity = true)
+    internal static async Task<List<CatalogQualityFinding>> FindingsAsync(IApplicationDbContext db, ReviewTarget target, long bankId, CancellationToken ct, bool includeCrossBankSimilarity = true)
     {
-        var map = await FindingsForTargetsAsync(db, [target], bankId, ct, placement, includeCrossBankSimilarity);
+        var map = await FindingsForTargetsAsync(db, [target], bankId, ct, includeCrossBankSimilarity);
         return map.TryGetValue(target.EntryId, out var findings) ? findings : [];
     }
 
     internal static async Task<Dictionary<string, List<CatalogQualityFinding>>> FindingsForTargetsAsync(
         IApplicationDbContext db, IReadOnlyList<ReviewTarget> targets, long bankId, CancellationToken ct,
-        bool placement = true, bool includeCrossBankSimilarity = true)
+        bool includeCrossBankSimilarity = true)
     {
         var result = targets.ToDictionary(t => t.EntryId, _ => new List<CatalogQualityFinding>(), StringComparer.Ordinal);
         var allQuestions = targets.SelectMany(t => t.Questions).ToArray();
@@ -116,14 +116,6 @@ internal static class CatalogReviewReader
             sharedStimulusHashes = shared.ToHashSet(StringComparer.Ordinal);
         }
 
-        var loweredPrompts = allQuestions.Select(q => q.Prompt.ToLower()).Distinct().ToArray();
-        var legacyCandidates = (placement && db.Questions is not null && loweredPrompts.Length > 0)
-            ? await db.Questions.AsNoTracking().Include(old => old.Options)
-                .Where(old => loweredPrompts.Contains(old.Content.ToLower()) && db.AssessmentQuestions.Any(aq => aq.QuestionId == old.Id &&
-                    db.Assessments.Any(a => a.Id == aq.AssessmentId && a.Purpose == AssessmentPurpose.Practice)))
-                .Take(100).ToArrayAsync(ct)
-            : [];
-
         foreach (var target in targets)
         {
             var findings = result[target.EntryId];
@@ -157,20 +149,6 @@ internal static class CatalogReviewReader
                     findings.Add(new("CATALOG_SHARED_SOURCE_OTHER_BANK", "warning",
                         "The same passage or recording is used in the other bank. Consider what students may already have seen.",
                         null, $"questions.{q.Id}.source"));
-
-                // Historical Practice assessments may reference a question that still belongs to a Placement bank.
-                // Inspect actual use, not only the bank label, when flagging previously exposed material.
-                if (placement && legacyCandidates.Length > 0)
-                {
-                    var text = q.Prompt.ToLower();
-                    if (legacyCandidates.Any(old => old.Content.ToLower() == text &&
-                        CatalogWorkflowPolicy.Fingerprint(old.Content, old.Options.Select(o => o.Content), target.Stimulus?.Text ?? target.Stimulus?.ContentHash) == q.DuplicateFingerprint))
-                    {
-                        findings.Add(new("CATALOG_PREVIOUS_PRACTICE_EXPOSURE", "blocker",
-                            "This question was previously included in practice. Do not reuse it as an unseen Placement question.",
-                            null, $"questions.{q.Id}"));
-                    }
-                }
             }
         }
         return result;
@@ -240,7 +218,7 @@ public sealed class CheckCatalogEntryHandler(IApplicationDbContext db, ICurrentU
         var bank=await CatalogAuthoringAccess.BankAsync(db,request.BankType,ct);
         var target=await CatalogReviewReader.LoadAsync(db,bank.BankId,request.EntryId,ct,track:false);
         var fingerprint=target.Fingerprint;
-        var findings=await CatalogReviewReader.FindingsAsync(db,target,bank.BankId,ct,request.BankType==BankType.Placement);
+        var findings=await CatalogReviewReader.FindingsAsync(db,target,bank.BankId,ct);
 
         CatalogAiCheckResult result;
         if (findings.Any(f => f.Severity == "blocker"))
@@ -310,7 +288,7 @@ public sealed class CheckCatalogEntriesBatchHandler(IApplicationDbContext db, IC
         var targets = targetsByRequestedId.Values.DistinctBy(t => t.EntryId).ToArray();
         var fingerprints = targets.ToDictionary(t => t.EntryId, t => t.Fingerprint, StringComparer.Ordinal);
         var findingsByTarget = await CatalogReviewReader.FindingsForTargetsAsync(
-            db, targets, bank.BankId, ct, request.BankType == BankType.Placement);
+            db, targets, bank.BankId, ct);
 
         var resultsByEntryId = new Dictionary<string, CatalogCheckDto>(StringComparer.Ordinal);
         var targetsNeedingAi = new List<ReviewTarget>();
@@ -427,7 +405,7 @@ public sealed class ApproveCatalogEntryHandler(IApplicationDbContext db,ICurrent
             if(report.ExecutionStatus!="Succeeded")
                 throw new ConflictException("The AI check did not complete. The content remains a draft.",report.ErrorCode ?? "CATALOG_CHECK_FAILED");
             var findings=JsonSerializer.Deserialize<CatalogQualityFinding[]>(report.FindingsJson) ?? [];
-            var currentIssues=await CatalogReviewReader.FindingsAsync(db,target,bank.BankId,ct,request.BankType==BankType.Placement,includeCrossBankSimilarity:false);
+            var currentIssues=await CatalogReviewReader.FindingsAsync(db,target,bank.BankId,ct,includeCrossBankSimilarity:false);
             if(findings.Concat(currentIssues).Any(f=>f.Severity=="blocker"))
                 throw new ConflictException("Resolve the blocking issues before approving this content.","CATALOG_REVIEW_BLOCKED");
             if(findings.Concat(currentIssues).Any(f=>f.Severity=="warning") && string.IsNullOrWhiteSpace(request.ReviewComment))

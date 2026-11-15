@@ -11,7 +11,7 @@ HOST = os.getenv("HOST", "0.0.0.0")
 PORT = int(os.getenv("PORT", "5050"))
 
 # Default Voice Configuration
-DEFAULT_VOICE = os.getenv("DEFAULT_VOICE", "en-US-JennyNeural")
+DEFAULT_VOICE = os.getenv("DEFAULT_VOICE", "en-US-AvaMultilingualNeural")
 DEFAULT_RATE = os.getenv("DEFAULT_RATE", "+0%")
 DEFAULT_PITCH = os.getenv("DEFAULT_PITCH", "+0Hz")
 

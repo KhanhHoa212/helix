@@ -9,7 +9,6 @@ import numpy as np
 from transformers import Wav2Vec2Processor, Wav2Vec2ForCTC
 
 from app.config import MODEL_ID, DEVICE, GOP_SIGMOID_THETA, GOP_SIGMOID_K
-from app.services.g2p_service import ARPA_TO_IPA
 
 logger = logging.getLogger("pronunciation_service.gop_engine")
 
@@ -18,52 +17,52 @@ FFMPEG_BINARY = PROJECT_ROOT / "tools" / "ffmpeg" / "bin" / "ffmpeg.exe"
 
 # Bảng ánh xạ nghiêm ngặt (Strict Allophone Mapping) từ IPA chuẩn sang token của eSpeak Wav2Vec2.
 # TUYỆT ĐỐI KHÔNG gộp các cặp âm tối thiểu mà người Việt hay phát âm sai (như θ/t/s, s/ʃ, p/b, d/t).
-ALLOPHONE_GROUPS: Dict[str, List[str]] = {
-    # Nguyên âm nhấn trọng âm (Stressed Vowels)
-    "ɑ": ["ɑ", "ɑː", "ɒ", "ɐ"],
-    "æ": ["æ", "a", "ɐ"],
-    "ʌ": ["ʌ", "ɐ", "ə"],
-    "ɔ": ["ɔ", "ɔː", "ɒ", "ɑ"],
-    "ɛ": ["ɛ", "e"],
-    "ɜ": ["ɜ", "ɜː", "ɝ", "ɚ"],
-    "ɪ": ["ɪ", "ɨ"],
+# Các nhóm đồng vị âm học (Isotope Groups) trong vocab của facebook/wav2vec2-lv-60-espeak-cv-ft:
+# Gom cặp nguyên âm ngắn/dài (có và không có 'ː') của cùng một âm để chúng không tự triệt tiêu nhau khi tính GOP.
+ESPEAK_ISOTOPE_GROUPS: Dict[str, List[str]] = {
     "i": ["i", "iː"],
-    "ʊ": ["ʊ"],
+    "iː": ["iː", "i"],
     "u": ["u", "uː"],
-    # Nguyên âm không nhấn trọng âm (Unstressed Schwa): cho phép giảm âm tự nhiên về ə, ɪ, ʌ, ɐ
-    "ə": ["ə", "ʌ", "ɐ", "ɪ", "ɨ", "ɚ"],
-    # Nguyên âm đôi (Diphthongs)
-    "aʊ": ["aʊ", "a", "ɑ", "ʊ"],
+    "uː": ["uː", "u"],
+    "ɑ": ["ɑ", "ɑː", "ɒ", "ɐ"],
+    "ɑː": ["ɑː", "ɑ", "ɒ", "ɐ"],
+    # Giọng Mỹ gộp /ɔ/ và /ɑ/ (cot–caught merger): "coffee", "talk", "water" thường đọc bằng /ɑː/.
+    # Thiếu "ɑː" thì mọi /ɔ/ của người nói giọng Mỹ chuẩn đều bị chấm ~20 điểm.
+    "ɔ": ["ɔ", "ɔː", "ɒ", "ɑ", "ɑː"],
+    "ɔː": ["ɔː", "ɔ", "ɒ", "ɑ", "ɑː"],
+    "ɒ": ["ɒ", "ɑ", "ɑː", "ɔ"],
+    "ɜ": ["ɜ", "ɜː", "ɝ", "ɚ"],
+    "ɜː": ["ɜː", "ɜ", "ɝ", "ɚ"],
+    "ɚ": ["ɚ", "ɝ", "ɜ", "ɜː", "ə"],
+    "ə": ["ə", "ɐ", "ʌ", "ᵻ", "ɪ", "ɚ"],
+    "ɐ": ["ɐ", "ə", "ʌ", "ɑ"],
+    "ʌ": ["ʌ", "ɐ", "ə"],
+    "ᵻ": ["ᵻ", "ɪ", "ə", "ɨ"],
+    "ɪ": ["ɪ", "ᵻ", "ɨ", "i"],
+    "ɛ": ["ɛ", "e"],
+    "æ": ["æ", "a", "ɐ"],
+    "ʊ": ["ʊ", "u"],
     "aɪ": ["aɪ", "a", "ɑ", "ɪ"],
     "eɪ": ["eɪ", "e", "ɛ", "ɪ"],
-    "oʊ": ["oʊ", "əʊ", "o", "ə", "ʊ"],
+    "aʊ": ["aʊ", "a", "ɑ", "ʊ"],
+    "oʊ": ["oʊ", "əʊ", "o", "ʊ"],
     "ɔɪ": ["ɔɪ", "ɔ", "o", "ɪ"],
-    # Phụ âm (Consonants)
-    "b": ["b"],
     "tʃ": ["tʃ", "t", "ʃ"],
-    "d": ["d", "ɾ"],
-    "ð": ["ð"],
-    "f": ["f"],
-    "ɡ": ["ɡ", "g"],
-    "h": ["h", "ɦ"],
     "dʒ": ["dʒ", "d", "ʒ"],
-    "k": ["k"],
-    "l": ["l", "ɫ"],
-    "m": ["m"],
-    "n": ["n"],
-    "ŋ": ["ŋ"],
-    "p": ["p"],
-    "r": ["ɹ", "r", "ɚ", "ɝ"],
-    "ɹ": ["ɹ", "r", "ɚ", "ɝ"],
-    "s": ["s"],
-    "ʃ": ["ʃ"],
+    "ɾ": ["ɾ", "t", "d"],
     "t": ["t", "ɾ"],
-    "θ": ["θ"],
-    "v": ["v"],
-    "w": ["w"],
-    "j": ["j"],
-    "z": ["z"],
-    "ʒ": ["ʒ"],
+    "d": ["d", "ɾ"],
+    "ɡ": ["ɡ", "g"],
+    "ɹ": ["ɹ", "r", "ɚ", "ɝ"],
+    "r": ["ɹ", "r", "ɚ", "ɝ"],
+    # Nguyên âm có âm r (rhotic, giọng Mỹ): "near", "care", "tour", "car", "more".
+    # Trước vị trí /ɹ/, nguyên âm bị kéo căng tự nhiên (near → [niːɹ]) nên chấp nhận biến thể căng.
+    # Lưu ý: /ɪ/ ↔ /iː/ ở vị trí thường (ship/sheep) VẪN tách biệt.
+    "ɪɹ": ["ɪɹ", "ɪ", "iː", "i", "ɹ", "ɚ"],
+    "ɛɹ": ["ɛɹ", "ɛ", "e", "eə", "ɹ", "ɚ"],
+    "ʊɹ": ["ʊɹ", "ʊ", "u", "uː", "ɔː", "ɹ", "ɚ"],
+    "ɑːɹ": ["ɑːɹ", "ɑː", "ɑ", "ɹ", "ɚ"],
+    "ɔːɹ": ["ɔːɹ", "ɔː", "ɔ", "o", "oː", "ɹ", "ɚ"],
 }
 
 FUNCTION_WORDS: Set[str] = {
@@ -71,12 +70,16 @@ FUNCTION_WORDS: Set[str] = {
     "CAN", "HAVE", "HAS", "HAD", "WAS", "WERE", "THE", "A", "FROM"
 }
 
-MONOPHTHONGS: Set[str] = {"ɑ", "æ", "ʌ", "ə", "ɔ", "ɛ", "ɜ", "ɪ", "i", "ʊ", "u"}
+MONOPHTHONGS: Set[str] = {
+    "ɑ", "ɑː", "æ", "ʌ", "ə", "ɐ", "ɔ", "ɔː", "ɛ",
+    "ɜ", "ɜː", "ɚ", "ɪ", "ᵻ", "i", "iː", "ʊ", "u", "uː"
+}
 DIPHTHONGS: Set[str] = {"aʊ", "aɪ", "eɪ", "oʊ", "ɔɪ"}
 VOWEL_PHONES: Set[str] = MONOPHTHONGS | DIPHTHONGS
 
-# Các phụ âm cuối từ mà người Việt thường xuyên bỏ sót hoặc đọc sai
-CRITICAL_CODA_CONSONANTS: Set[str] = {"t", "d", "k", "p", "s", "z", "ʃ", "tʃ", "dʒ", "θ", "ð", "v", "f", "l"}
+CRITICAL_CODA_CONSONANTS: Set[str] = {
+    "t", "d", "k", "p", "s", "z", "ʃ", "tʃ", "dʒ", "θ", "ð", "v", "f", "l"
+}
 
 
 class PronunciationScorer:
@@ -90,7 +93,10 @@ class PronunciationScorer:
         logger.info("Initializing Wav2Vec2 model: %s on device: %s", model_id, self.device)
 
         self.processor = Wav2Vec2Processor.from_pretrained(model_id)
-        self.model = Wav2Vec2ForCTC.from_pretrained(model_id).to(self.device)
+        self.model = Wav2Vec2ForCTC.from_pretrained(
+            model_id,
+            use_safetensors=False,
+        ).to(self.device)
         self.model.eval()
 
         self.tokenizer = self.processor.tokenizer
@@ -102,8 +108,15 @@ class PronunciationScorer:
         self.phone_to_valid_tids: Dict[str, List[int]] = {}
         all_english_tids: Set[int] = set()
 
-        all_known_phones = set(ARPA_TO_IPA.values()) | set(ALLOPHONE_GROUPS.keys())
-        for ph in all_known_phones:
+        # Quét toàn bộ các âm vị tiếng Anh chuẩn và các nhóm đồng vị eSpeak
+        base_english_phones = (
+            set(ESPEAK_ISOTOPE_GROUPS.keys())
+            | MONOPHTHONGS
+            | DIPHTHONGS
+            | CRITICAL_CODA_CONSONANTS
+            | {"b", "h", "j", "m", "n", "ŋ", "ɹ", "r", "w", "ʒ"}
+        )
+        for ph in base_english_phones:
             tids = self._resolve_phone_token_ids(ph)
             self.phone_to_valid_tids[ph] = tids
             all_english_tids.update(tids)
@@ -118,9 +131,19 @@ class PronunciationScorer:
         )
 
     def _resolve_phone_token_ids(self, phone: str) -> List[int]:
-        candidates = ALLOPHONE_GROUPS.get(phone, [phone])
-        matched_tids: Set[int] = set()
+        """
+        Tra cứu token IDs cho âm vị eSpeak (bao gồm cả biến thể có/không có dấu trường âm 'ː').
+        """
+        candidates = ESPEAK_ISOTOPE_GROUPS.get(phone, [phone])
+        # Tự động thêm phiên bản bỏ dấu 'ː' hoặc thêm dấu 'ː' để không bị tự cạnh tranh
+        stripped = phone.replace("ː", "")
+        if stripped and stripped not in candidates:
+            candidates = list(candidates) + [stripped]
+        with_colon = f"{stripped}ː"
+        if with_colon not in candidates:
+            candidates = list(candidates) + [with_colon]
 
+        matched_tids: Set[int] = set()
         for cand in candidates:
             if cand in self.vocab:
                 tid = self.vocab[cand]
@@ -128,13 +151,10 @@ class PronunciationScorer:
                     matched_tids.add(tid)
             else:
                 for ch in cand:
-                    if ch in self.vocab:
+                    if ch != "ː" and ch in self.vocab:
                         tid = self.vocab[ch]
                         if tid not in (self.pad_token_id, self.unk_token_id):
                             matched_tids.add(tid)
-
-        if not matched_tids and phone in self.vocab:
-            matched_tids.add(self.vocab[phone])
 
         return sorted(matched_tids) if matched_tids else [self.unk_token_id]
 

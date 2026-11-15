@@ -152,6 +152,12 @@ public class SubmitImportBatchCommandHandler : IRequestHandler<SubmitImportBatch
             else
             {
                 // Reuse existing account (BR-05 / BR-08)
+                if (existingUser.Role != UserRole.Student)
+                {
+                    // Never enroll a staff or representative account as a student.
+                    throw new ValidationException(nameof(request.Rows), $"Row {row.SourceRowNumber}: this email belongs to a non-student account and cannot be imported.", "IMPORT_EMAIL_NOT_STUDENT");
+                }
+
                 if (existingUser.Status == UserStatus.Inactive)
                 {
                     // Inactive accounts cannot be reactivated by Coordinator (Admin only)

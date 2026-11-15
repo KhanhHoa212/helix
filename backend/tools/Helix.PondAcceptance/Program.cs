@@ -65,7 +65,7 @@ try
         .Where(s => !Regex.IsMatch(s, @"\bON (student_dolphins|dolphin_coin_entries|dolphin_inventory_items)\s*\("));
     var baseSql = string.Join(";\n", statements) + ";\n";
     var pondSql = model.GetService<IMigrator>().GenerateScript("20261113120000_AddSubmissionAiFeedbackRetries",
-        "20261114170213_AddDolphinRankScore", MigrationsSqlGenerationOptions.NoTransactions);
+        "20261115061618_SecureDolphinPondAccess", MigrationsSqlGenerationOptions.NoTransactions);
     Check(!Regex.IsMatch(baseSql + pondSql, @"\b(public\.|DROP SCHEMA|ALTER DATABASE|CREATE EXTENSION)"), "DDL remains unqualified inside the owned search_path");
     await File.WriteAllTextAsync(Path.Combine(output, "schema.sql"), baseSql + "\n" + pondSql);
     if (args.Contains("--script")) { Console.WriteLine("Prepared DDL at frontend/artifacts/pond-live/schema.sql; no database connection or writes."); return; }
@@ -89,7 +89,7 @@ try
         await using (var migrate = new NpgsqlCommand(pondSql, cn, tx)) await migrate.ExecuteNonQueryAsync();
         await tx.CommitAsync();
     }
-    Check((await model.Database.GetAppliedMigrationsAsync()).Count() == 3, "All three pond migrations applied in the owned schema");
+    Check((await model.Database.GetAppliedMigrationsAsync()).Count() == 4, "All four pond migrations applied in the owned schema");
     // Runtime search_path contains only the owned schema. Missing tables fail rather than
     // falling through to real student records in public.
     Check(settings.SearchPath == schema, "Runtime cannot fall through to shared tables");
@@ -114,9 +114,9 @@ try
     builder.Services.RemoveAll<IHostedService>();
     app = builder.Build();
     app.UseMiddleware<ExceptionHandlingMiddleware>();
-    app.UseRateLimiter();
     app.UseAuthentication();
     app.UseAuthorization();
+    app.UseRateLimiter();
     app.MapControllers();
     app.MapPost("/__pond-verification/finish", (HttpContext request) => {
         if (request.Request.Headers["X-Finish-Key"] != finishKey) return Results.Unauthorized();
@@ -159,12 +159,20 @@ try
     using (var anonymous = await Send(HttpMethod.Get, "/api/student/pond")) Check(anonymous.StatusCode == HttpStatusCode.Unauthorized, "Anonymous pond access denied");
     await Status(HttpMethod.Get, "/api/student/pond", HttpStatusCode.Forbidden, token: Token(mentor));
     Check((await Ok<PondStateDto>(HttpMethod.Get, "/api/student/pond")).Dolphin is null, "A new account has no dolphin");
+    await Status(HttpMethod.Post, "/api/student/pond/adopt", HttpStatusCode.BadRequest,
+        new { species = "bottlenose", name = "Forged balance", coinBalance = 999999, growthLevel = 5, studentId = other.Id });
     await Status(HttpMethod.Post, "/api/student/pond/adopt", HttpStatusCode.BadRequest, new AdoptDolphinCommand("invalid", "Phin"));
     var adoptions = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Send(HttpMethod.Post, "/api/student/pond/adopt", new AdoptDolphinCommand("bottlenose", "Phin live"), studentToken)));
     Check(adoptions.Count(r => r.StatusCode == HttpStatusCode.OK) == 1 && adoptions.Count(r => r.StatusCode == HttpStatusCode.Conflict) == 1, "Concurrent adoption creates exactly one dolphin");
     foreach (var response in adoptions) response.Dispose();
     var claims = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Ok<PondClaimResultDto>(HttpMethod.Post, "/api/student/pond/claim")));
     Check(claims.Sum(c => c.TotalAdded) == PondCatalog.CheckInBase, "Concurrent check-ins pay only once");
+    var forgedClaim = await Ok<PondClaimResultDto>(HttpMethod.Post, "/api/student/pond/claim", new { amount = 999999, studentId = other.Id });
+    Check(forgedClaim.TotalAdded == 0 && forgedClaim.State.Dolphin!.CoinBalance == PondCatalog.CheckInBase, "Forged claim body cannot mint coins or target another student");
+    await Status(HttpMethod.Post, "/api/student/pond/buy", HttpStatusCode.BadRequest, new { itemKey = "sea_pearl", quantity = 1, price = 0 });
+    await Status(HttpMethod.Post, "/api/student/pond/upgrade", HttpStatusCode.BadRequest, new { requestId = Guid.NewGuid(), expectedLevel = 1, success = true });
+    using (var forgedJwt = await Send(HttpMethod.Get, "/api/student/pond", token: studentToken[..^8] + "AAAAAAAA"))
+        Check(forgedJwt.StatusCode == HttpStatusCode.Unauthorized, "A modified JWT signature is rejected");
     await Status(HttpMethod.Post, "/api/student/pond/buy", HttpStatusCode.BadRequest, new BuyPondItemCommand("fish_snack", 0));
     await Status(HttpMethod.Post, "/api/student/pond/buy", HttpStatusCode.BadRequest, new BuyPondItemCommand("fish_snack", 100));
     var bought = await Ok<PondStateDto>(HttpMethod.Post, "/api/student/pond/buy", new BuyPondItemCommand("fish_snack", 2));

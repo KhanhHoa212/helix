@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using FluentValidation;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
@@ -13,6 +14,7 @@ namespace Helix.Application.Features.DolphinPond.Commands.EquipPondItem;
 /// <c>ItemKey</c> is null. For decorations the key is added to or removed from
 /// the pond. All owned decorations can be placed together.
 /// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record EquipPondItemCommand(string Category, string? ItemKey) : IRequest<PondStateDto>;
 
 public sealed class EquipPondItemCommandValidator : AbstractValidator<EquipPondItemCommand>

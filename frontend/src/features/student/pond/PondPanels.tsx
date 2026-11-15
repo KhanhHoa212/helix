@@ -12,7 +12,6 @@ import {
   MessageCircle,
   NotebookPen,
   ShoppingBag,
-  Sparkles,
   Star,
   Tag,
   TrendingDown,
@@ -958,13 +957,7 @@ const PODIUM = [
   },
 ];
 
-export function LeaderboardPanel({
-  board,
-  preview,
-}: {
-  board: PondLeaderboard | null;
-  preview: boolean;
-}) {
+export function LeaderboardPanel({ board }: { board: PondLeaderboard | null }) {
   const { t } = useTranslation("pond");
   const itemName = useItemName();
   const [selected, setSelected] = useState<number | null>(null);
@@ -984,11 +977,7 @@ export function LeaderboardPanel({
       <p className="mb-4 text-sm leading-6 text-slate-600">
         {t("feeding.ranking")}
       </p>
-      {preview && (
-        <p className="mb-4 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          {t("boardPreviewNote")}
-        </p>
-      )}
+
       <div className="flex items-end justify-center gap-3 sm:gap-6">
         {PODIUM.map(({ place, height, tone, width }) => {
           const entry = byPlace(place);
@@ -1241,7 +1230,6 @@ const SOURCE_ICON: Record<string, typeof Coins> = {
   practice: MessageCircle,
   purchase: ShoppingBag,
   feed: UtensilsCrossed,
-  preview: Sparkles,
   upgrade: Hammer,
 };
 

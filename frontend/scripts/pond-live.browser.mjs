@@ -40,12 +40,18 @@ try {
   page.setDefaultTimeout(30000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto(`${origin}/student/pond`);
+  await page.goto(`${origin}/student/pond?preview=1`);
   await page
     .getByRole("tab", { name: labels.tabs.wardrobe, exact: true })
     .click();
   assert.equal(
     await page.getByText(labels.previewBadge, { exact: true }).count(),
+    0,
+  );
+  assert.equal(
+    await page
+      .getByRole("button", { name: labels.previewCoins, exact: true })
+      .count(),
     0,
   );
   const wardrobe = page.locator("[data-pond-wardrobe]");

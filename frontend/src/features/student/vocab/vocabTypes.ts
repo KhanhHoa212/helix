@@ -55,6 +55,7 @@ export type VocabOverview = {
   coinsToday: number;
   pendingCoins: number;
   hasDolphin: boolean;
+  coinBalance: number | null;
   rules: VocabRules;
 };
 

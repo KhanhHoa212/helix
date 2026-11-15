@@ -22,8 +22,18 @@ import type {
 } from "./vocabTypes";
 import { OceanBubbles, VOCAB_CSS, VocabPhin, VocabStars } from "./VocabPhin";
 import { StageEmblem } from "./StageEmblem";
+import { VocabRulesGrid } from "./VocabRulesPanel";
+import { VocabWalletProvider } from "./VocabWallet";
 
 export default function VocabHubPage() {
+  return (
+    <VocabWalletProvider>
+      <VocabHub />
+    </VocabWalletProvider>
+  );
+}
+
+function VocabHub() {
   const { t } = useTranslation("vocab");
   const overview = useQuery({
     queryKey: VOCAB_KEY,
@@ -41,9 +51,18 @@ export default function VocabHubPage() {
   const data = overview.data;
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-8 pb-16">
+    <div className="mx-auto w-full max-w-6xl space-y-8 pb-28 lg:pb-24">
       <style>{VOCAB_CSS}</style>
       <Hero data={data} />
+      <section className="vocab-rise space-y-3" aria-labelledby="vocab-rules">
+        <div>
+          <h2 id="vocab-rules" className="text-xl font-black text-brand-950">
+            {t("rules.title")}
+          </h2>
+          <p className="text-sm text-slate-500">{t("rules.intro")}</p>
+        </div>
+        <VocabRulesGrid rules={data.rules} />
+      </section>
       {VOCAB_TIERS.map(({ tier, lists }) => (
         <section
           key={tier}

@@ -6475,6 +6475,42 @@
       "resultTryAgain": "Good effort! Let's flip the cards once more and try again.",
       "notebook": "You remember {{remembered}} words and are still learning {{learning}}. Words you miss are at the top.",
       "notebookEmpty": "Your notebook is empty. Finish a test and the words will appear here!"
+    },
+    "rules": {
+      "button": "Rules",
+      "title": "Game rules and how coins work",
+      "intro": "Every coin is counted by the server, so the rules are the same for everyone.",
+      "study": {
+        "title": "Study the cards",
+        "rate": "{{coins}} coins for every full minute of active study.",
+        "active": "Only flipping, listening and answering count. An idle or hidden tab earns nothing.",
+        "cap": "Up to {{minutes}} minutes ({{coins}} coins) per lesson each day."
+      },
+      "test": {
+        "title": "Memory test",
+        "correct": "{{coins}} coins for each correct answer out of 10 questions.",
+        "pass": "+{{coins}} bonus when you score {{percent}}% or more.",
+        "perfect": "+{{coins}} more for a perfect score: up to {{max}} coins per test."
+      },
+      "fair": {
+        "title": "Fair play",
+        "perfectLock": "A perfect score closes that lesson until tomorrow, so you move on to new words.",
+        "topUp": "Retrying the same day only pays the coins above your earlier score.",
+        "tooFast": "Answers rushed in under 2 seconds each earn no coins."
+      },
+      "wallet": {
+        "title": "Your wallet",
+        "instant": "Coins fly straight into your dolphin's wallet, shown in the corner.",
+        "pending": "No dolphin yet? Coins are kept safe until you adopt one.",
+        "unlimited": "No daily limit across lessons: more lessons, more coins."
+      }
+    },
+    "wallet": {
+      "label": "Dolphin wallet",
+      "pendingLabel": "Coins waiting",
+      "coins": "coins",
+      "aria": "Dolphin wallet: {{coins}} coins. Open the pond.",
+      "pendingAria": "{{coins}} coins waiting for your dolphin. Open the pond to adopt one."
     }
   }
 }

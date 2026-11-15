@@ -240,6 +240,7 @@ public class VocabularyGameTests
         Assert.True(lesson.DoneToday);
         Assert.Equal(50, overview.CoinsToday);
         Assert.Equal(0, overview.PendingCoins);
+        Assert.Equal(50, overview.CoinBalance);
     }
 
     private sealed class Fixture

@@ -10,4 +10,6 @@ public record HopeSchoolSummaryDto(
     int PendingBatchesCount,
     int ApprovedBatchesCount,
     int RejectedBatchesCount,
-    int TotalClassesCount = 0);
+    int TotalClassesCount = 0,
+    // TotalBatchesSubmitted = Pending + Approved + Rejected + Cancelled.
+    int CancelledBatchesCount = 0);

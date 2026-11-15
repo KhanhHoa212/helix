@@ -29,7 +29,7 @@ export function readHopeStudentFilters(params: URLSearchParams) {
       status === "Unassigned" &&
       (params.has("programId") || params.has("courseId")),
     page: page(params),
-    pageSize: pageSize(params, 20),
+    pageSize: pageSize(params, 10),
   };
 }
 export function readHopeProgramFilters(params: URLSearchParams) {
@@ -38,7 +38,9 @@ export function readHopeProgramFilters(params: URLSearchParams) {
   const sort = params.get("sort");
   return {
     search: params.get("search") ?? "",
-    status: status === "Active" || status === "Draft" ? status : "All",
+    // Hope School never sees Draft programs; the default ("All") is Active programs.
+    // Old links with status=Active or status=Draft fall back to that default.
+    status: status === "Completed" ? status : "All",
     enrollment:
       enrollment === "with-students" || enrollment === "without-students"
         ? enrollment

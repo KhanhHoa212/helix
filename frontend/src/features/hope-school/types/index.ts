@@ -10,6 +10,8 @@ export interface HopeSchoolSummary {
   approvedBatchesCount: number;
   rejectedBatchesCount: number;
   totalClassesCount?: number;
+  /** Included in totalBatchesSubmitted. */
+  cancelledBatchesCount?: number;
 }
 
 export interface HopeSchoolStudentPlacement {

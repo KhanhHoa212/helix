@@ -123,6 +123,40 @@ public class HopeSchoolStudentScopeTests
     }
 
     [Fact]
+    public async Task Summary_ReportsCancelledBatches_SoBatchTotalsAddUp()
+    {
+        Arrange();
+        var batches = new List<ImportBatch>
+        {
+            new() { Id = 1, Status = ImportBatchStatus.Approved },
+            new() { Id = 2, Status = ImportBatchStatus.Pending },
+            new() { Id = 3, Status = ImportBatchStatus.Rejected },
+            new() { Id = 4, Status = ImportBatchStatus.Cancelled },
+            new() { Id = 5, Status = ImportBatchStatus.Cancelled },
+        };
+        _context.Setup(c => c.ImportBatches).Returns(batches.BuildMockDbSet().Object);
+        var handler = new GetHopeSchoolSummaryQueryHandler(_context.Object, _currentUser.Object);
+
+        var result = await handler.Handle(new GetHopeSchoolSummaryQuery(), CancellationToken.None);
+
+        Assert.Equal(5, result.TotalBatchesSubmitted);
+        Assert.Equal(2, result.CancelledBatchesCount);
+        Assert.Equal(result.TotalBatchesSubmitted,
+            result.PendingBatchesCount + result.ApprovedBatchesCount + result.RejectedBatchesCount + result.CancelledBatchesCount);
+    }
+
+    [Fact]
+    public async Task Tracking_DefaultPageSize_IsTen()
+    {
+        Arrange();
+        var handler = new GetHopeSchoolStudentsTrackingQueryHandler(_context.Object, _currentUser.Object);
+
+        var result = await handler.Handle(new GetHopeSchoolStudentsTrackingQuery(), CancellationToken.None);
+
+        Assert.Equal(10, result.PageSize);
+    }
+
+    [Fact]
     public async Task Programs_CountsMatchedAccountsAsHopeSchoolStudents()
     {
         Arrange();

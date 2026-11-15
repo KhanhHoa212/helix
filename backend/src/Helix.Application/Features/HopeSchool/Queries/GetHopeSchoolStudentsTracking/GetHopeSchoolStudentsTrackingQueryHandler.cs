@@ -104,8 +104,9 @@ public class GetHopeSchoolStudentsTrackingQueryHandler(
         if (!string.IsNullOrWhiteSpace(request.SearchTerm))
         {
             var search = request.SearchTerm.Trim().ToLower();
-            query = query.Where(u => EF.Functions.Like(u.FullName.ToLower(), $"%{search}%")
-                || EF.Functions.Like(u.Email.ToLower(), $"%{search}%"));
+            // Contains is translated with escaped wildcards, so "%" or "_" match literally.
+            query = query.Where(u => u.FullName.ToLower().Contains(search)
+                || u.Email.ToLower().Contains(search));
         }
 
         if (!string.IsNullOrWhiteSpace(request.PlacementStatus) && !string.Equals(request.PlacementStatus, "All", StringComparison.OrdinalIgnoreCase))

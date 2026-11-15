@@ -69,6 +69,13 @@ function BatchSummaryWidget({ summary }: { summary: HopeSchoolSummary }) {
             <p className="text-xs font-medium text-ink-muted">
               {tr("hopeRep:totalBatches")}
             </p>
+            {(summary.cancelledBatchesCount ?? 0) > 0 && (
+              <p className="text-xs text-ink-subtle">
+                {tr("hopeRep:cancelledIncluded", {
+                  count: summary.cancelledBatchesCount,
+                })}
+              </p>
+            )}
           </div>
         </Link>
 

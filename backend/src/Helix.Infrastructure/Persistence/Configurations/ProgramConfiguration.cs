@@ -34,6 +34,9 @@ public class ProgramConfiguration : IEntityTypeConfiguration<Domain.Entities.Pro
         builder.Property(p => p.EndDate).HasColumnName("end_date");
         builder.Property(p => p.CoordinatorId).HasColumnName("coordinator_id");
         builder.Property(p => p.HopeSchoolLink).HasColumnName("hope_school_link").HasMaxLength(255);
+        builder.Property(p => p.ShareReportWithHopeSchool)
+            .HasColumnName("share_report_with_hope_school")
+            .HasDefaultValue(false);
         builder.Property(p => p.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
         builder.Property(p => p.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
 

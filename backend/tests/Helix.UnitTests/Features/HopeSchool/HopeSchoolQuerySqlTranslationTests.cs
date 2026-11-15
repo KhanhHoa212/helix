@@ -104,6 +104,17 @@ public class HopeSchoolQuerySqlTranslationTests
     }
 
     [Fact]
+    public void SharedReportsQuery_ProductionQueryBuilder_TranslatesToSql_WithoutException()
+    {
+        using var context = CreateDbContext();
+
+        var sql = Helix.Application.Features.HopeSchool.Reports
+            .GetSharedProgramReportsQueryHandler.BuildQuery(context).ToQueryString();
+
+        Assert.Contains("share_report_with_hope_school", sql);
+    }
+
+    [Fact]
     public void FilterOptionsQuery_ProductionQueryBuilder_TranslatesToSql_WithoutException()
     {
         using var context = CreateDbContext();

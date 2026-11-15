@@ -10,7 +10,9 @@ public record HopeSchoolProgramDto(
     int CourseCount,
     int ClassCount,
     int HopeSchoolStudentsEnrolled,
-    IReadOnlyList<HopeSchoolProgramCourseDto> Courses);
+    IReadOnlyList<HopeSchoolProgramCourseDto> Courses,
+    // Optional external resource a coordinator attached to the program.
+    string? HopeSchoolLink = null);
 
 public record HopeSchoolProgramCourseDto(
     long Id,

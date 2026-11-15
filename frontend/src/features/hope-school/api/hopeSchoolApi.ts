@@ -9,6 +9,8 @@ import type {
   HopeSchoolProgramLookup,
   HopeSchoolFilterProgram,
   HopeSchoolStudentDetail,
+  ProgramReport,
+  SharedProgramReport,
 } from "../types";
 
 export const hopeSchoolApi = {
@@ -43,6 +45,31 @@ export const hopeSchoolApi = {
       params,
       responseType: "blob",
     });
+    return res.data;
+  },
+
+  /** Programs a coordinator has shared with Hope School (Active or Completed). */
+  getSharedReports: async (signal?: AbortSignal) => {
+    const res = await axiosInstance.get<SharedProgramReport[]>(
+      "/hope-school/reports/programs",
+      { signal },
+    );
+    return res.data;
+  },
+
+  getProgramReport: async (programId: number, signal?: AbortSignal) => {
+    const res = await axiosInstance.get<ProgramReport>(
+      `/hope-school/reports/programs/${programId}`,
+      { signal },
+    );
+    return res.data;
+  },
+
+  exportProgramReport: async (programId: number, language: string) => {
+    const res = await axiosInstance.get<Blob>(
+      `/hope-school/reports/programs/${programId}/export`,
+      { params: { language }, responseType: "blob" },
+    );
     return res.data;
   },
 

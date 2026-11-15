@@ -153,7 +153,8 @@ public class GetHopeSchoolProgramsQueryHandler(
                         c.ClassCount,
                         c.EnrolledStudents,
                         c.Classes))
-                    .ToList()));
+                    .ToList(),
+                x.Program.HopeSchoolLink));
     }
 
     private static IQueryable<long> GetHopeSchoolStudentIdsQuery(

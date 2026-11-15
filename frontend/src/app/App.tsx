@@ -144,6 +144,9 @@ const HopeSchoolDashboardPage = lazy(
 const HopeSchoolStudentsPage = lazy(
   () => import("@/features/hope-school/pages/HopeSchoolStudentsPage"),
 );
+const HopeSchoolReportsPage = lazy(
+  () => import("@/features/hope-school/pages/HopeSchoolReportsPage"),
+);
 const HopeSchoolProgramsPage = lazy(
   () => import("@/features/hope-school/pages/HopeSchoolProgramsPage"),
 );
@@ -960,6 +963,14 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.hopeSchool} view="hope-school-programs">
             <HopeSchoolProgramsPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/hope-school-rep/reports"
+        element={
+          <Guarded allow={roles.hopeSchool} view="hope-school-reports">
+            <HopeSchoolReportsPage />
           </Guarded>
         }
       />

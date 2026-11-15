@@ -17,6 +17,8 @@ interface AiSpeakingHeaderProps {
   onToggleContext: () => void;
   isContextOpen: boolean;
   infoButtonRef?: React.RefObject<HTMLButtonElement | null>;
+  /** During a call: replaces every right-side control with this single menu. */
+  callMenu?: React.ReactNode;
 }
 
 export function AiSpeakingHeader({
@@ -35,7 +37,28 @@ export function AiSpeakingHeader({
   onToggleContext,
   isContextOpen,
   infoButtonRef,
+  callMenu,
 }: AiSpeakingHeaderProps) {
+  if (hasActiveSession && callMenu) {
+    return (
+      <header className="relative z-20 flex h-14 shrink-0 items-center justify-between gap-2 bg-transparent px-2 sm:px-4">
+        <button
+          type="button"
+          onClick={onExitToSpeakingHub ?? onBackToHub}
+          aria-label="Leave call"
+          title="Leave call"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink-muted transition hover:bg-surface-muted hover:text-ink cursor-pointer"
+        >
+          <ArrowLeft size={20} />
+        </button>
+        <span className="truncate text-sm font-bold text-ink" title={currentScenarioTitle}>
+          {currentScenarioTitle}
+        </span>
+        <div className="shrink-0">{callMenu}</div>
+      </header>
+    );
+  }
+
   return (
     <header className="relative flex h-14 shrink-0 items-center justify-between border-b border-line bg-white px-3 sm:px-5 shadow-sm z-20">
       {/* Left column: Back button */}

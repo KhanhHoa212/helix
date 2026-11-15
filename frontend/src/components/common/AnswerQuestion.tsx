@@ -26,6 +26,11 @@ interface AnswerQuestionProps {
   acceptedAnswers?: string[];
   explanation?: string | null;
   showAnswerKey?: boolean;
+  /**
+   * Hide the "Correct answer" note under choice options when the caller already shows
+   * the per-question result elsewhere (the options themselves still mark the key).
+   */
+  hideOptionResultNote?: boolean;
 }
 export default function AnswerQuestion({
   id,
@@ -48,6 +53,7 @@ export default function AnswerQuestion({
   acceptedAnswers,
   explanation,
   showAnswerKey,
+  hideOptionResultNote = false,
 }: AnswerQuestionProps) {
   const [prevImageUrl, setPrevImageUrl] = useState(imageUrl);
   const [imageError, setImageError] = useState(false);
@@ -234,6 +240,11 @@ export default function AnswerQuestion({
               value,
               acceptedAnswers ?? [],
             );
+            const showResultNote =
+              correct !== null &&
+              Boolean(acceptedAnswers?.length) &&
+              isAnswered &&
+              !(hideOptionResultNote && options.length > 0);
 
             return (
               <>
@@ -377,12 +388,9 @@ export default function AnswerQuestion({
                   />
                 )}
 
-                {practiceMode && isRevealed && (
+                {practiceMode && isRevealed && (showResultNote || explanation) && (
                   <div className="mt-3.5 space-y-2 pt-3 border-t border-line/60">
-                    {correct !== null &&
-                      acceptedAnswers &&
-                      acceptedAnswers.length > 0 &&
-                      isAnswered && (
+                    {showResultNote && (
                         <div
                           className={cn(
                             "flex items-center gap-2 rounded-lg p-2.5 text-xs",
@@ -399,7 +407,7 @@ export default function AnswerQuestion({
                           <span className="font-semibold">
                             {correct
                               ? "Correct answer."
-                              : `Correct answer: ${acceptedAnswers.join(", ")}`}
+                              : `Correct answer: ${(acceptedAnswers ?? []).join(", ")}`}
                           </span>
                         </div>
                       )}

@@ -222,7 +222,7 @@ public sealed class SendAiPracticeTurnCommandHandler
                 learningPayload.ActiveWeaknesses = learningPayload.ActiveWeaknesses
                     .Prepend(evaluation.DetectedWeaknessToTrack.Trim())
                     .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .Take(8)
+                    .Take(MistakeMastery.MaxActiveWeaknesses)
                     .ToList();
 
                 if (!string.IsNullOrWhiteSpace(studentContext.LastMentorFeedback))

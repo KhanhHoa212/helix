@@ -26,6 +26,7 @@ export function useAiRoleplaySession() {
   const [callState, setCallState] = useState<AiCallState | null>(null);
   const [isExtendingCall, setIsExtendingCall] = useState(false);
   const localAudioUrlsRef = useRef<Set<string>>(new Set());
+  const completingRef = useRef(false);
 
   const releaseLocalAudioUrls = useCallback(() => {
     localAudioUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
@@ -177,7 +178,9 @@ export function useAiRoleplaySession() {
   }, [selectedScenario, startSession]);
 
   const completeSession = useCallback(async () => {
-    if (!currentSession) return null;
+    // A ref, not state: two quick clicks run before React re-renders with isCompletingSession.
+    if (!currentSession || completingRef.current) return null;
+    completingRef.current = true;
     setIsCompletingSession(true);
     try {
       const summary = await aiPracticeApi.completeSession(currentSession.id);
@@ -207,6 +210,7 @@ export function useAiRoleplaySession() {
       toast.error(message);
       throw err;
     } finally {
+      completingRef.current = false;
       setIsCompletingSession(false);
     }
   }, [currentSession, queryClient]);

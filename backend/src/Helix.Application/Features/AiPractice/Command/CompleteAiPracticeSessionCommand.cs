@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using FluentValidation;
 using Helix.Application.Common.Exceptions;
@@ -35,6 +36,8 @@ public sealed class CompleteAiPracticeSessionCommandHandler
     /// <summary>Longest the report waits for background GOP scoring of the last turns.</summary>
     private static readonly TimeSpan PronunciationWaitTimeout = TimeSpan.FromSeconds(15);
 
+    private static readonly ConcurrentDictionary<(long StudentId, long SessionId), byte> InProgress = new();
+
     public CompleteAiPracticeSessionCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
@@ -58,6 +61,26 @@ public sealed class CompleteAiPracticeSessionCommandHandler
         if (!_currentUser.IsAuthenticated || !long.TryParse(_currentUser.UserId, out var studentId))
             throw new UnauthorizedAccessException();
 
+        // A second "End call" while the report is being made would call Gemini again and record
+        // the mistakes twice. One report per call at a time (single API instance, like the GOP queue).
+        var key = (studentId, request.SessionId);
+        if (!InProgress.TryAdd(key, 0))
+            throw new ConflictException("Báo cáo đang được tạo, bạn chờ một chút nhé.", "AI_REPORT_IN_PROGRESS");
+        try
+        {
+            return await CompleteAsync(request, studentId, cancellationToken);
+        }
+        finally
+        {
+            InProgress.TryRemove(key, out _);
+        }
+    }
+
+    private async Task<AiSessionSummaryDto> CompleteAsync(
+        CompleteAiPracticeSessionCommand request,
+        long studentId,
+        CancellationToken cancellationToken)
+    {
         // Let background pronunciation scoring of the last turns land first, so the report
         // (and the summary prompt) see the acoustic scores. Best-effort: bounded wait.
         await _scoringQueue.WaitForSessionAsync(request.SessionId, PronunciationWaitTimeout, cancellationToken);
@@ -149,61 +172,7 @@ public sealed class CompleteAiPracticeSessionCommandHandler
             .FirstOrDefaultAsync(m => m.StudentId == studentId, cancellationToken);
 
         var learningPayload = AiPracticeJson.Memory(memory?.LearningMemoryJson);
-
-        var newlyAddedMistakes = new List<AiRecordedMistakeItem>();
-
-        foreach (var extracted in summaryResult.ExtractedMistakes)
-        {
-            var ruleTag = StudentAiMemoryHelper.Truncate(extracted.GrammarRuleTag, 60);
-
-            // Deduplication: check if same unmastered rule tag already exists
-            var existing = learningPayload.RecordedMistakes.FirstOrDefault(m =>
-                string.Equals(m.GrammarRuleTag, ruleTag, StringComparison.OrdinalIgnoreCase)
-                && !MistakeMastery.IsMastered(m));
-
-            if (existing is not null)
-            {
-                // Update with latest example
-                existing.SessionId = session.Id;
-                existing.OriginalExcerpt = StudentAiMemoryHelper.Truncate(extracted.OriginalExcerpt, 250);
-                existing.CorrectedExcerpt = StudentAiMemoryHelper.Truncate(extracted.CorrectedExcerpt, 250);
-                existing.Explanation = StudentAiMemoryHelper.Truncate(extracted.Explanation, 300);
-                existing.CreatedAt = now;
-                newlyAddedMistakes.Add(existing);
-            }
-            else
-            {
-                var newMistake = new AiRecordedMistakeItem
-                {
-                    SessionId = session.Id,
-                    MistakeType = extracted.MistakeType,
-                    OriginalExcerpt = StudentAiMemoryHelper.Truncate(extracted.OriginalExcerpt, 250),
-                    CorrectedExcerpt = StudentAiMemoryHelper.Truncate(extracted.CorrectedExcerpt, 250),
-                    Explanation = StudentAiMemoryHelper.Truncate(extracted.Explanation, 300),
-                    GrammarRuleTag = ruleTag,
-                    MasteryStatus = "New",
-                    PracticeCount = 0,
-                    CorrectCount = 0,
-                    ConsecutiveCorrectCount = 0,
-                    CreatedAt = now
-                };
-                learningPayload.RecordedMistakes.Insert(0, newMistake);
-                newlyAddedMistakes.Add(newMistake);
-            }
-        }
-
-        // Apply smart eviction: maximum 30 mistakes
-        StudentAiMemoryHelper.SmartEvictMistakes(learningPayload.RecordedMistakes, 30);
-
-        // Synchronize ActiveWeaknesses (max 12 items)
-        var updatedWeaknesses = newlyAddedMistakes
-            .Select(m => m.Explanation)
-            .Concat(learningPayload.ActiveWeaknesses)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Take(12)
-            .ToList();
-
-        learningPayload.ActiveWeaknesses = updatedWeaknesses;
+        var newlyAddedMistakes = RecordMistakes(learningPayload, summaryResult.ExtractedMistakes, session.Id, now);
 
         if (memory is not null)
         {
@@ -233,5 +202,45 @@ public sealed class CompleteAiPracticeSessionCommandHandler
             AllUnmasteredMistakes: allUnmasteredMistakes,
             Pronunciation: pronunciation,
             Objectives: AiCallPlan.ObjectiveDtos(session.ObjectivesJson));
+    }
+
+    /// <summary>
+    /// Adds a report's mistakes to the student's memory. An open mistake of the same rule is
+    /// updated instead of duplicated; each rule appears once per report (its first example).
+    /// Returns the report's mistakes as stored (with their memory ids).
+    /// </summary>
+    internal static List<AiRecordedMistakeItem> RecordMistakes(
+        LearningMemoryPayload payload,
+        IEnumerable<GeminiExtractedMistake> extractedMistakes,
+        long sessionId,
+        DateTimeOffset now)
+    {
+        var recorded = new List<AiRecordedMistakeItem>();
+
+        foreach (var extracted in extractedMistakes)
+        {
+            var ruleTag = StudentAiMemoryHelper.Truncate(extracted.GrammarRuleTag, 60);
+            if (recorded.Any(m => string.Equals(m.GrammarRuleTag, ruleTag, StringComparison.OrdinalIgnoreCase)))
+                continue;
+
+            var mistake = payload.RecordedMistakes.FirstOrDefault(m =>
+                string.Equals(m.GrammarRuleTag, ruleTag, StringComparison.OrdinalIgnoreCase) && !MistakeMastery.IsMastered(m));
+            if (mistake is null)
+            {
+                mistake = new AiRecordedMistakeItem { MistakeType = extracted.MistakeType, GrammarRuleTag = ruleTag };
+                payload.RecordedMistakes.Insert(0, mistake);
+            }
+
+            mistake.SessionId = sessionId;
+            mistake.OriginalExcerpt = StudentAiMemoryHelper.Truncate(extracted.OriginalExcerpt, 250);
+            mistake.CorrectedExcerpt = StudentAiMemoryHelper.Truncate(extracted.CorrectedExcerpt, 250);
+            mistake.Explanation = StudentAiMemoryHelper.Truncate(extracted.Explanation, 300);
+            mistake.CreatedAt = now;
+            recorded.Add(mistake);
+        }
+
+        StudentAiMemoryHelper.SmartEvictMistakes(payload.RecordedMistakes, 30);
+        payload.ActiveWeaknesses = MistakeMastery.AddWeaknesses(payload.ActiveWeaknesses, recorded);
+        return recorded;
     }
 }

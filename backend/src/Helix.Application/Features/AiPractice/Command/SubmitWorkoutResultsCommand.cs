@@ -69,12 +69,7 @@ public sealed class SubmitWorkoutResultsCommandHandler
             }
         }
 
-        // If any tags were mastered, remove corresponding rule strings from ActiveWeaknesses
-        if (newlyMasteredTags.Count > 0)
-        {
-            learningPayload.ActiveWeaknesses.RemoveAll(w =>
-                newlyMasteredTags.Any(t => w.Contains(t, StringComparison.OrdinalIgnoreCase)));
-        }
+        MistakeMastery.ForgetWeaknesses(learningPayload.ActiveWeaknesses, newlyMasteredTags);
 
         memory.LearningMemoryJson = JsonSerializer.Serialize(learningPayload);
         memory.UpdatedAt = now;

@@ -20,7 +20,7 @@ import type {
   SkillFocus,
   StudentAiContextSummary,
   WorkoutMode,
-  YoutubeListeningLesson,
+  ShadowingLesson,
 } from "../types";
 
 export default function AiPracticePage() {
@@ -44,7 +44,7 @@ export default function AiPracticePage() {
 
   // Listening Lesson state
   const [selectedListeningLesson, setSelectedListeningLesson] =
-    useState<YoutubeListeningLesson | null>(null);
+    useState<ShadowingLesson | null>(null);
 
   // Roleplay Session Hook
   const {
@@ -238,7 +238,6 @@ export default function AiPracticePage() {
       return (
         <AiYoutubeListeningWorkspace
           lesson={selectedListeningLesson}
-          context={contextSummary}
           onBackToLobby={() => setSelectedListeningLesson(null)}
         />
       );
@@ -256,8 +255,8 @@ export default function AiPracticePage() {
           >
             All Practice Modes
           </Button>
-          <span className="rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-teal-800 border border-teal-200">
-            Listening Quest (Segmented YouTube)
+          <span className="rounded-full border border-brand-200 bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-800">
+            Shadowing
           </span>
         </header>
         <main className="flex-1 min-h-0 overflow-hidden">

@@ -1,370 +1,320 @@
 import { useMemo, useState } from "react";
-import {
-  ArrowRight,
-  ExternalLink,
-  Film,
-  Headphones,
-  Link,
-  Play,
-  Search,
-  Sparkles,
-  Youtube,
-} from "lucide-react";
-import { toast } from "sonner";
-import { Button, Card } from "@/components/ui";
+import { useQuery } from "@tanstack/react-query";
+import { Check, Link, Play, Search } from "lucide-react";
+import { Button } from "@/components/ui";
 import { cn } from "@/shared/utils/cn";
+import { aiPracticeApi } from "../../api/aiPracticeApi";
 import {
-  DEFAULT_LISTENING_LESSONS,
+  SHADOWING_LESSONS,
+  buildCustomLesson,
   extractYoutubeVideoId,
-  generateFallbackLessonForVideo,
 } from "../../data/listeningLessons";
-import type { YoutubeListeningLesson } from "../../types/listening";
+import type { ShadowingLesson } from "../../types/listening";
 
 interface ListeningLobbyViewProps {
-  onSelectLesson: (lesson: YoutubeListeningLesson) => void;
+  onSelectLesson: (lesson: ShadowingLesson) => void;
+}
+
+const LEVELS = ["All", "A1", "A2", "B1", "B2"];
+const MAX_CLIP_SECONDS = 30;
+const MAX_WORDS = 30;
+
+/** "83" or "1:23" to seconds; null when it is not a time. */
+function parseTime(value: string): number | null {
+  const match = value.trim().match(/^(?:(\d{1,3}):)?(\d{1,5})$/);
+  if (!match) return null;
+  const minutes = match[1] ? Number(match[1]) : 0;
+  return minutes * 60 + Number(match[2]);
+}
+
+const inputClass =
+  "min-h-11 w-full rounded-xl border border-line bg-white px-3.5 text-[15px] text-ink outline-none transition-colors focus:border-brand-600 focus:ring-2 focus:ring-brand-200";
+
+function CustomClipForm({
+  onSelectLesson,
+}: {
+  onSelectLesson: (lesson: ShadowingLesson) => void;
+}) {
+  const [url, setUrl] = useState("");
+  const [text, setText] = useState("");
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const videoId = extractYoutubeVideoId(url);
+    const startSeconds = parseTime(start);
+    const endSeconds = parseTime(end);
+    const sentence = text.trim().replace(/\s+/g, " ");
+
+    if (!videoId) return setError("That does not look like a YouTube link.");
+    if (!sentence) return setError("Type the sentence you hear in the clip.");
+    if (sentence.split(" ").length > MAX_WORDS)
+      return setError(`Use a sentence of at most ${MAX_WORDS} words.`);
+    if (startSeconds === null || endSeconds === null)
+      return setError("Write the times as seconds (83) or minutes:seconds (1:23).");
+    if (endSeconds <= startSeconds)
+      return setError("The end time must be after the start time.");
+    if (endSeconds - startSeconds > MAX_CLIP_SECONDS)
+      return setError(`Keep the clip under ${MAX_CLIP_SECONDS} seconds.`);
+
+    setError(null);
+    onSelectLesson(
+      buildCustomLesson({ videoId, text: sentence, startSeconds, endSeconds }),
+    );
+  };
+
+  return (
+    <form
+      onSubmit={submit}
+      className="mx-auto max-w-xl space-y-4 rounded-2xl border border-line bg-white p-5 sm:p-6"
+    >
+      <div className="space-y-1">
+        <h3 className="text-lg font-semibold text-ink">Practise a clip you like</h3>
+        <p className="text-sm text-ink-muted">
+          Paste a YouTube link, then type the sentence you hear and when it
+          starts and ends. Scores for your own clips are not saved.
+        </p>
+      </div>
+
+      <label className="block space-y-1.5">
+        <span className="text-sm font-semibold text-ink">YouTube link</span>
+        <div className="relative">
+          <Link
+            size={16}
+            aria-hidden
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted"
+          />
+          <input
+            type="text"
+            inputMode="url"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder="https://www.youtube.com/watch?v=..."
+            className={cn(inputClass, "pl-10")}
+          />
+        </div>
+      </label>
+
+      <label className="block space-y-1.5">
+        <span className="text-sm font-semibold text-ink">
+          The sentence you hear
+        </span>
+        <textarea
+          rows={2}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Type it exactly as it is said"
+          className={cn(inputClass, "py-2.5")}
+        />
+      </label>
+
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block space-y-1.5">
+          <span className="text-sm font-semibold text-ink">Starts at</span>
+          <input
+            type="text"
+            inputMode="numeric"
+            value={start}
+            onChange={(e) => setStart(e.target.value)}
+            placeholder="1:23"
+            className={inputClass}
+          />
+        </label>
+        <label className="block space-y-1.5">
+          <span className="text-sm font-semibold text-ink">Ends at</span>
+          <input
+            type="text"
+            inputMode="numeric"
+            value={end}
+            onChange={(e) => setEnd(e.target.value)}
+            placeholder="1:30"
+            className={inputClass}
+          />
+        </label>
+      </div>
+
+      {error && (
+        <p role="alert" className="text-sm font-semibold text-accent-800">
+          {error}
+        </p>
+      )}
+
+      <Button type="submit" className="w-full justify-center">
+        Start shadowing
+      </Button>
+    </form>
+  );
 }
 
 export function ListeningLobbyView({ onSelectLesson }: ListeningLobbyViewProps) {
-  const [activeTab, setActiveTab] = useState<"catalog" | "custom">("catalog");
-  const [selectedCefr, setSelectedCefr] = useState<string>("All");
-  const [selectedTopic, setSelectedTopic] = useState<string>("All");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [customUrl, setCustomUrl] = useState("");
-  const [customTitle, setCustomTitle] = useState("");
+  const [tab, setTab] = useState<"videos" | "clip">("videos");
+  const [level, setLevel] = useState("All");
+  const [search, setSearch] = useState("");
 
-  const cefrFilters = ["All", "A1", "A2", "B1", "B2"];
-  const topicFilters = ["All", "Daily Life", "Science", "Music"];
+  const { data: progress } = useQuery({
+    queryKey: ["ai-practice", "shadowing-progress"],
+    queryFn: aiPracticeApi.getShadowingProgress,
+  });
 
-  const filteredLessons = useMemo(() => {
-    return DEFAULT_LISTENING_LESSONS.filter((lesson) => {
-      if (selectedCefr !== "All" && lesson.cefrLevel !== selectedCefr) {
-        return false;
-      }
-      if (selectedTopic !== "All" && lesson.topic !== selectedTopic) {
-        return false;
-      }
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchesTitle = lesson.title.toLowerCase().includes(q);
-        const matchesDesc = lesson.description.toLowerCase().includes(q);
-        const matchesChannel = lesson.channelTitle.toLowerCase().includes(q);
-        if (!matchesTitle && !matchesDesc && !matchesChannel) return false;
-      }
-      return true;
-    });
-  }, [selectedCefr, selectedTopic, searchQuery]);
-
-  const handleStartCustomVideo = (e: React.FormEvent) => {
-    e.preventDefault();
-    const videoId = extractYoutubeVideoId(customUrl);
-    if (!videoId) {
-      toast.error(
-        "Invalid YouTube URL. Please enter a valid link like https://www.youtube.com/watch?v=... or https://youtu.be/...",
-      );
-      return;
-    }
-
-    const customLesson = generateFallbackLessonForVideo(
-      videoId,
-      customTitle.trim() || undefined,
+  const lessons = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return SHADOWING_LESSONS.filter(
+      (lesson) =>
+        (level === "All" || lesson.cefrLevel === level) &&
+        (!q ||
+          lesson.title.toLowerCase().includes(q) ||
+          lesson.channelTitle.toLowerCase().includes(q) ||
+          lesson.topic.toLowerCase().includes(q)),
     );
-    toast.success("YouTube video loaded! Segments & challenges ready.");
-    onSelectLesson(customLesson);
-  };
+  }, [level, search]);
+
+  const doneIn = (lesson: ShadowingLesson) =>
+    lesson.sentences.filter((s) =>
+      progress?.some(
+        (p) => p.lessonId === lesson.id && p.segmentId === s.id && p.passed,
+      ),
+    ).length;
 
   return (
     <div className="h-full overflow-y-auto bg-canvas p-4 sm:p-6 lg:p-8">
       <div className="mx-auto max-w-5xl space-y-6">
-        {/* Header Hero Banner */}
-        <div className="relative overflow-hidden rounded-3xl border border-indigo-200/80 bg-gradient-to-br from-indigo-900 via-indigo-800 to-slate-900 p-6 sm:p-8 text-white shadow-md">
-          <div className="relative z-10 max-w-2xl space-y-3">
-            <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-extrabold text-indigo-200 backdrop-blur-md">
-              <Headphones size={13} />
-              <span>SEGMENTED YOUTUBE INTERACTIVE LISTENING</span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              Listen, Pause & Conquer Challenges
-            </h2>
-            <p className="text-xs sm:text-sm text-indigo-100/90 leading-relaxed">
-              Never watch passively again. The video pauses at key checkpoints
-              and challenges you with Dictation, Gap-fill, Comprehension,
-              Shadowing, and Fact Detective before unlocking the next part!
-            </p>
-          </div>
-          <div className="absolute right-4 bottom-2 opacity-15 pointer-events-none sm:opacity-20">
-            <Youtube size={160} />
-          </div>
+        <div className="space-y-1">
+          <h2 className="text-2xl font-semibold tracking-tight text-ink">
+            Shadowing
+          </h2>
+          <p className="max-w-2xl text-[15px] text-ink-muted">
+            Listen to a sentence from a real video, say it right after the
+            speaker, and see which words were not clear.
+          </p>
         </div>
 
-        {/* Tab Switcher */}
-        <div className="flex border-b border-line gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab("catalog")}
-            className={cn(
-              "flex items-center gap-2 pb-3 px-4 text-xs sm:text-sm font-extrabold transition-all cursor-pointer border-b-2 -mb-px",
-              activeTab === "catalog"
-                ? "border-indigo-600 text-indigo-700"
-                : "border-transparent text-ink-muted hover:text-ink",
-            )}
-          >
-            <Film size={16} />
-            <span>Curated Video Library</span>
-            <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] text-indigo-700">
-              {DEFAULT_LISTENING_LESSONS.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("custom")}
-            className={cn(
-              "flex items-center gap-2 pb-3 px-4 text-xs sm:text-sm font-extrabold transition-all cursor-pointer border-b-2 -mb-px",
-              activeTab === "custom"
-                ? "border-indigo-600 text-indigo-700"
-                : "border-transparent text-ink-muted hover:text-ink",
-            )}
-          >
-            <Link size={16} />
-            <span>Paste YouTube URL</span>
-            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-700 font-bold">
-              Custom
-            </span>
-          </button>
+        <div role="tablist" className="flex gap-2 border-b border-line">
+          {(
+            [
+              ["videos", "Videos"],
+              ["clip", "My clip"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+              className={cn(
+                "-mb-px min-h-11 cursor-pointer border-b-2 px-4 text-[15px] font-semibold transition-colors",
+                tab === id
+                  ? "border-brand-600 text-brand-800"
+                  : "border-transparent text-ink-muted hover:text-ink",
+              )}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
-        {/* TAB 1: CURATED CATALOG */}
-        {activeTab === "catalog" && (
-          <div className="space-y-6">
-            {/* Filters Row */}
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-white p-4 shadow-2xs">
-              {/* CEFR Level Selector */}
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-extrabold text-ink-muted mr-1">
-                  CEFR:
-                </span>
-                {cefrFilters.map((level) => (
+        {tab === "clip" ? (
+          <CustomClipForm onSelectLesson={onSelectLesson} />
+        ) : (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap gap-1.5" aria-label="Level">
+                {LEVELS.map((item) => (
                   <button
-                    key={level}
+                    key={item}
                     type="button"
-                    onClick={() => setSelectedCefr(level)}
+                    aria-pressed={level === item}
+                    onClick={() => setLevel(item)}
                     className={cn(
-                      "rounded-lg px-2.5 py-1 text-xs font-extrabold transition-all cursor-pointer",
-                      selectedCefr === level
-                        ? "bg-indigo-600 text-white shadow-2xs"
-                        : "bg-surface-muted text-ink-muted hover:text-ink",
+                      "min-h-9 cursor-pointer rounded-full px-3.5 text-[13px] font-semibold transition-colors",
+                      level === item
+                        ? "bg-brand-600 text-white"
+                        : "bg-white text-ink hover:bg-brand-50 border border-line",
                     )}
                   >
-                    {level}
+                    {item}
                   </button>
                 ))}
               </div>
-
-              {/* Topic Selector */}
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-extrabold text-ink-muted mr-1">
-                  Topic:
-                </span>
-                {topicFilters.map((topic) => (
-                  <button
-                    key={topic}
-                    type="button"
-                    onClick={() => setSelectedTopic(topic)}
-                    className={cn(
-                      "rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer",
-                      selectedTopic === topic
-                        ? "bg-indigo-50 text-indigo-900 border border-indigo-200"
-                        : "text-ink-muted hover:text-ink",
-                    )}
-                  >
-                    {topic}
-                  </button>
-                ))}
-              </div>
-
-              {/* Search Bar */}
-              <div className="relative min-w-56">
+              <div className="relative min-w-52 flex-1 sm:max-w-xs">
                 <Search
-                  size={14}
-                  className="absolute left-3 top-2.5 text-slate-400"
+                  size={16}
+                  aria-hidden
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted"
                 />
                 <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search videos, topics..."
-                  className="w-full rounded-xl border border-line bg-canvas pl-9 pr-3 py-1.5 text-xs font-medium outline-none focus:border-indigo-600 focus:bg-white"
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search videos"
+                  aria-label="Search videos"
+                  className={cn(inputClass, "min-h-9 pl-10")}
                 />
               </div>
             </div>
 
-            {/* Video Cards Grid */}
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-              {filteredLessons.map((lesson) => (
-                <Card
-                  key={lesson.id}
-                  className="group overflow-hidden rounded-2xl border border-line bg-white shadow-xs hover:border-indigo-300 hover:shadow-md transition-all flex flex-col"
-                >
-                  {/* Thumbnail with overlay duration & level */}
-                  <div className="relative aspect-video w-full overflow-hidden bg-slate-900">
-                    <img
-                      src={lesson.thumbnailUrl}
-                      alt={lesson.title}
-                      className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/20" />
-
-                    {/* CEFR Level Pill */}
-                    <span className="absolute left-3 top-3 rounded-full bg-indigo-600 px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-xs">
-                      {lesson.cefrLevel}
-                    </span>
-
-                    {/* Topic Badge */}
-                    <span className="absolute right-3 top-3 rounded-full bg-black/60 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs">
-                      {lesson.topic}
-                    </span>
-
-                    {/* Play Icon hover cue */}
-                    <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                      <div className="grid h-12 w-12 place-items-center rounded-full bg-indigo-600 text-white shadow-lg shadow-indigo-600/40">
-                        <Play size={22} className="ml-0.5" />
-                      </div>
-                    </div>
-
-                    {/* Duration & Segment Count */}
-                    <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-[11px] font-bold text-white/90">
-                      <span>{lesson.channelTitle}</span>
-                      <span>
-                        {lesson.segments.length} Checkpoints ·{" "}
-                        {lesson.durationFormatted}
+              {lessons.map((lesson) => {
+                const done = doneIn(lesson);
+                const total = lesson.sentences.length;
+                return (
+                  <article
+                    key={lesson.id}
+                    className="flex flex-col overflow-hidden rounded-2xl border border-line bg-white"
+                  >
+                    <div className="relative aspect-video bg-slate-900">
+                      <img
+                        src={lesson.thumbnailUrl}
+                        alt=""
+                        loading="lazy"
+                        className="size-full object-cover"
+                      />
+                      <span className="absolute left-3 top-3 rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-brand-800">
+                        {lesson.cefrLevel}
                       </span>
                     </div>
-                  </div>
-
-                  {/* Card Body */}
-                  <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                    <div className="space-y-1.5">
-                      <h3 className="text-base font-extrabold text-brand-950 group-hover:text-indigo-600 transition-colors line-clamp-1">
-                        {lesson.title}
-                      </h3>
-                      <p className="text-xs text-ink-muted line-clamp-2 leading-relaxed">
-                        {lesson.description}
-                      </p>
-                    </div>
-
-                    {/* Challenge type tags */}
-                    <div className="flex flex-wrap gap-1.5 pt-1 border-t border-line">
-                      {lesson.segments.map((seg, sIdx) => (
+                    <div className="flex flex-1 flex-col gap-3 p-4">
+                      <div className="space-y-1">
+                        <h3 className="text-base font-semibold text-ink">
+                          {lesson.title}
+                        </h3>
+                        <p className="text-sm text-ink-muted">
+                          {lesson.channelTitle} · {lesson.topic}
+                        </p>
+                        <p className="line-clamp-2 text-sm text-ink-muted">
+                          {lesson.description}
+                        </p>
+                      </div>
+                      <div className="mt-auto flex items-center justify-between gap-3">
                         <span
-                          key={seg.id}
-                          className="rounded-md bg-surface-muted px-2 py-0.5 text-[10px] font-bold text-ink-muted"
+                          className={cn(
+                            "inline-flex items-center gap-1.5 text-[13px] font-semibold",
+                            done === total ? "text-brand-800" : "text-ink-muted",
+                          )}
                         >
-                          {sIdx + 1}. {seg.challengeType}
+                          {done === total && <Check size={14} aria-hidden />}
+                          {done} of {total} sentences done
                         </span>
-                      ))}
+                        <Button
+                          icon={Play}
+                          onClick={() => onSelectLesson(lesson)}
+                        >
+                          {done > 0 ? "Continue" : "Start"}
+                        </Button>
+                      </div>
                     </div>
-
-                    <Button
-                      type="button"
-                      variant="primary"
-                      icon={Play}
-                      onClick={() => onSelectLesson(lesson)}
-                      className="w-full justify-center text-xs font-bold"
-                    >
-                      Start Listening Quest
-                    </Button>
-                  </div>
-                </Card>
-              ))}
+                  </article>
+                );
+              })}
             </div>
 
-            {filteredLessons.length === 0 && (
-              <div className="rounded-2xl border border-dashed border-line bg-white p-12 text-center text-xs text-ink-muted">
-                No videos match your active filter. Try selecting "All".
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB 2: CUSTOM YOUTUBE URL */}
-        {activeTab === "custom" && (
-          <div className="rounded-3xl border border-line bg-white p-6 sm:p-8 shadow-xs max-w-2xl mx-auto space-y-6">
-            <div className="space-y-1">
-              <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-indigo-700">
-                <Youtube size={16} /> PASTE ANY ENGLISH VIDEO
-              </span>
-              <h3 className="text-xl font-extrabold text-brand-950">
-                Turn your favorite YouTube video into a Listening Challenge
-              </h3>
-              <p className="text-xs text-ink-muted leading-relaxed">
-                Paste any YouTube video link with English audio or captions.
-                Our engine automatically divides the video into segments and generates
-                live listening challenges!
+            {lessons.length === 0 && (
+              <p className="rounded-2xl border border-dashed border-line bg-white p-10 text-center text-sm text-ink-muted">
+                No videos match. Try another level or search.
               </p>
-            </div>
-
-            <form onSubmit={handleStartCustomVideo} className="space-y-4">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="custom-url-input"
-                  className="text-xs font-bold text-ink"
-                >
-                  YouTube Video Link:
-                </label>
-                <div className="relative">
-                  <Link
-                    size={15}
-                    className="absolute left-3.5 top-3 text-slate-400"
-                  />
-                  <input
-                    id="custom-url-input"
-                    type="text"
-                    required
-                    value={customUrl}
-                    onChange={(e) => setCustomUrl(e.target.value)}
-                    placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/..."
-                    className="w-full rounded-xl border border-line bg-canvas pl-9 pr-4 py-2.5 text-xs sm:text-sm font-medium outline-none focus:border-indigo-600 focus:bg-white"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="custom-title-input"
-                  className="text-xs font-bold text-ink"
-                >
-                  Custom Title (Optional):
-                </label>
-                <input
-                  id="custom-title-input"
-                  type="text"
-                  value={customTitle}
-                  onChange={(e) => setCustomTitle(e.target.value)}
-                  placeholder="e.g. My Favorite English Podcast clip"
-                  className="w-full rounded-xl border border-line bg-canvas px-4 py-2 text-xs sm:text-sm font-medium outline-none focus:border-indigo-600 focus:bg-white"
-                />
-              </div>
-
-              <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3.5 text-xs text-indigo-950 space-y-1">
-                <div className="flex items-center gap-1.5 font-bold">
-                  <Sparkles size={14} className="text-indigo-600" />
-                  <span>Zero-cost & Free Streaming</span>
-                </div>
-                <p className="text-[11px] text-slate-600">
-                  Video plays directly through the official YouTube player.
-                  No ads injected by HELIX, 0 bandwidth fee!
-                </p>
-              </div>
-
-              <Button
-                type="submit"
-                variant="primary"
-                icon={ArrowRight}
-                className="w-full justify-center font-bold"
-              >
-                Launch Segmented Quest →
-              </Button>
-            </form>
+            )}
           </div>
         )}
       </div>

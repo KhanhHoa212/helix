@@ -26,7 +26,7 @@ public sealed class GetPlacementHistoryHandler(IApplicationDbContext db,ICurrent
         var count=await query.CountAsync(ct);
         var rows=await query.OrderByDescending(x=>x.CreatedAt).ThenByDescending(x=>x.AttemptId).Skip((r.PageNumber-1)*r.PageSize).Take(r.PageSize).ToArrayAsync(ct);
         return new(){Items=rows.Select(x=>new PlacementHistoryRow(x.AttemptId,x.AssessmentId,x.AssessmentTitle!,x.TotalScore,x.MaxScore,x.Percent,
-            x.IsAdaptive?null:x.SuggestedLevel?.ToString(),x.IsAdaptive?null:x.CefrLevel?.ToString(),x.CreatedAt,x.IsAdaptive,x.EstimatedCefr,x.EstimationStatus)).ToArray(),
+            x.CreatedAt,x.EstimatedCefr,x.EstimationStatus)).ToArray(),
             PageNumber=r.PageNumber,PageSize=r.PageSize,TotalCount=count};
     }
 }

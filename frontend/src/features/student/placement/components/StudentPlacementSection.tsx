@@ -89,13 +89,11 @@ export function StudentPlacementSection() {
                     {formatDateTime(row.testedAt)}
                   </p>
                   <p className="mt-1 text-slate-500">
-                    {row.isAdaptive
-                      ? row.estimatedCefr
-                        ? t("assessments:adaptive.provisionalBand", {
-                            level: row.estimatedCefr,
-                          })
-                        : t("assessments:adaptive.notEnoughEvidence")
-                      : t("assessments:adaptive.historicalLabel")}
+                    {row.estimatedCefr
+                      ? t("assessments:adaptive.provisionalBand", {
+                          level: row.estimatedCefr,
+                        })
+                      : t("assessments:adaptive.notEnoughEvidence")}
                     {row.totalScore !== null && row.maxScore !== null && (
                       <>
                         {" "}
@@ -107,11 +105,7 @@ export function StudentPlacementSection() {
                 </div>
                 <Link
                   className="font-semibold text-sky-700 hover:underline"
-                  to={
-                    row.isAdaptive
-                      ? `/student/placement/adaptive/${row.attemptId}`
-                      : `/student/placement/attempt/${row.attemptId}/result`
-                  }
+                  to={`/student/placement/adaptive/${row.attemptId}`}
                 >
                   {t("assessments:adaptive.viewResult")}
                 </Link>

@@ -51,20 +51,14 @@ public sealed class GetStudentAiContextQueryHandler
 
         if (memory is null)
         {
-            // Seed the effective level from the latest placement result when available.
-            var placement = await _context.AssessmentResults
-                .AsNoTracking()
-                .Where(r => r.StudentId == studentId && r.UsedForMatching)
-                .OrderByDescending(r => r.CreatedAt)
-                .Select(r => new { r.CefrLevel, r.SuggestedLevel })
-                .FirstOrDefaultAsync(cancellationToken);
-
+            // The retired fixed-paper Placement test no longer seeds the level. Adaptive Placement evidence is read
+            // separately below and never overwrites memory with a provisional question band.
             var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
             memory = new StudentAiMemory
             {
                 StudentId = studentId,
-                EffectiveCefrLevel = placement?.CefrLevel.ToString() ?? "A1",
-                EffectiveCourseLevel = placement?.SuggestedLevel ?? CourseLevel.Beginner,
+                EffectiveCefrLevel = "A1",
+                EffectiveCourseLevel = CourseLevel.Beginner,
                 CreatedAt = now,
                 UpdatedAt = now
             };
@@ -76,62 +70,7 @@ public sealed class GetStudentAiContextQueryHandler
         var profileData = DeserializeSafe<CoreProfilePayload>(memory.CoreProfileJson) ?? new CoreProfilePayload();
         var masteryData = DeserializeSafe<SkillMasteryPayload>(memory.SkillMasteryJson) ?? new SkillMasteryPayload();
 
-        // 2. Tự động tính toán SkillMastery từ kết quả Placement nếu chưa từng có dữ liệu
-        if (masteryData.StrongestSkill is null && masteryData.WeakestSkill is null && _context.SkillAreas is not null)
-        {
-            var latestPlacement = await _context.AssessmentResults
-                .AsNoTracking()
-                .Where(r => r.StudentId == studentId && r.UsedForMatching)
-                .OrderByDescending(r => r.CreatedAt)
-                .Select(r => new { r.SkillScores })
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (latestPlacement is not null && !string.IsNullOrWhiteSpace(latestPlacement.SkillScores) && latestPlacement.SkillScores != "{}")
-            {
-                try
-                {
-                    using var doc = JsonDocument.Parse(latestPlacement.SkillScores);
-                    var skillAreas = await _context.SkillAreas
-                        .AsNoTracking()
-                        .ToDictionaryAsync(s => s.Id, s => s.Name, cancellationToken);
-
-                    var parsedScores = new List<SkillHighlightDto>();
-                    foreach (var prop in doc.RootElement.EnumerateObject())
-                    {
-                        if (int.TryParse(prop.Name, out var skillId) && skillAreas.TryGetValue(skillId, out var skillName))
-                        {
-                            decimal percent = 0;
-                            if (prop.Value.TryGetProperty("percent", out var percentProp) && percentProp.TryGetDecimal(out var pVal))
-                            {
-                                percent = pVal;
-                            }
-                            else if (prop.Value.TryGetProperty("Percent", out var pProp2) && pProp2.TryGetDecimal(out var pVal2))
-                            {
-                                percent = pVal2;
-                            }
-                            parsedScores.Add(new SkillHighlightDto(skillId, skillName, (int)Math.Round(percent)));
-                        }
-                    }
-
-                    if (parsedScores.Count > 0)
-                    {
-                        var sorted = parsedScores.OrderByDescending(s => s.Percent).ToList();
-                        masteryData.StrongestSkill = sorted.First();
-                        masteryData.WeakestSkill = sorted.Last();
-
-                        memory.SkillMasteryJson = JsonSerializer.Serialize(masteryData);
-                        memory.UpdatedAt = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
-                        await _context.SaveChangesAsync(cancellationToken);
-                    }
-                }
-                catch
-                {
-                    // Giữ null an toàn nếu json không khớp format
-                }
-            }
-        }
-
-        // 3. Tính toán streak thực tế và các ngày hoạt động trong tuần hiện tại từ bảng AiPracticeSessions
+        // 2. Tính toán streak thực tế và các ngày hoạt động trong tuần hiện tại từ bảng AiPracticeSessions
         var nowUtc = _clock.UtcNow;
         var startOfWeek = nowUtc.Date.AddDays(-(int)nowUtc.DayOfWeek + (int)DayOfWeek.Monday);
         if (nowUtc.DayOfWeek == DayOfWeek.Sunday)
@@ -177,7 +116,7 @@ public sealed class GetStudentAiContextQueryHandler
             checkDate = checkDate.AddDays(-1);
         }
 
-        // 4. Chỉ truy vấn nhận xét Mentor khi memory chưa có sẵn
+        // 3. Chỉ truy vấn nhận xét Mentor khi memory chưa có sẵn
         var latestFeedback = memoryData.LastMentorFeedback;
         if (latestFeedback is null)
         {

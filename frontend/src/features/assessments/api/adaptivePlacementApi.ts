@@ -135,14 +135,6 @@ export interface PlacementFeedback {
     evidence: Array<{ itemId: number; observation: string }>;
   } | null;
 }
-export interface HistoricalPlacementResult {
-  attemptId: number;
-  totalScore: number;
-  maxScore: number;
-  percent: number;
-  cefrLevel: string;
-  skillScores: Record<string, { earned: number; max: number; percent: number }>;
-}
 export interface PlacementHistoryRow {
   attemptId: number;
   assessmentId: number;
@@ -150,10 +142,7 @@ export interface PlacementHistoryRow {
   totalScore: number | null;
   maxScore: number | null;
   percent: number | null;
-  suggestedLevel: string | null;
-  cefrLevel: string | null;
   testedAt: string;
-  isAdaptive: boolean;
   estimatedCefr: string | null;
   estimationStatus: string | null;
 }
@@ -169,40 +158,13 @@ export const adaptivePlacementApi = {
     studentId: number,
     programId?: number,
     pageNumber = 1,
-  ): Promise<PagedResponse<PlacementHistoryRow>> => {
-    try {
-      return (
-        await client.get<PagedResponse<PlacementHistoryRow>>(
-          `${base}/students/${studentId}/history`,
-          { params: { programId, pageNumber, pageSize: 10 } },
-        )
-      ).data;
-    } catch (error) {
-      if (normalizeApiError(error).status !== 404) throw error;
-      // Older deployments expose legacy history only. Derive paging from that real response;
-      // never substitute sample results or silently turn another server error into an empty list.
-      const { data } = await client.get<PlacementHistoryRow[]>(
-        `/Assessments/students/${studentId}/placement-history`,
-        { params: { programId } },
-      );
-      return {
-        items: data
-          .slice((pageNumber - 1) * 10, pageNumber * 10)
-          .map((row) => ({
-            ...row,
-            isAdaptive: false,
-            estimatedCefr: null,
-            estimationStatus: null,
-          })),
-        pageNumber,
-        pageSize: 10,
-        totalCount: data.length,
-        totalPages: Math.ceil(data.length / 10),
-        hasNextPage: pageNumber * 10 < data.length,
-        hasPreviousPage: pageNumber > 1,
-      };
-    }
-  },
+  ): Promise<PagedResponse<PlacementHistoryRow>> =>
+    (
+      await client.get<PagedResponse<PlacementHistoryRow>>(
+        `${base}/students/${studentId}/history`,
+        { params: { programId, pageNumber, pageSize: 10 } },
+      )
+    ).data,
   availability: async (): Promise<AdaptiveAvailability> => {
     try {
       return (await client.get<AdaptiveAvailability>(`${base}/availability`))
@@ -290,12 +252,6 @@ export const adaptivePlacementApi = {
       await client.get<PlacementFeedback>(`${base}/attempts/${id}/feedback`, {
         params: { language },
       })
-    ).data,
-  historicalResult: async (id: number) =>
-    (
-      await client.get<HistoricalPlacementResult>(
-        `/Assessments/attempts/${id}/result`,
-      )
     ).data,
   result: async (id: number) =>
     (await client.get<AdaptiveResult>(`${base}/attempts/${id}/result`)).data,

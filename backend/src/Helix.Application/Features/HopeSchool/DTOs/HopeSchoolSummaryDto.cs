@@ -3,7 +3,7 @@ namespace Helix.Application.Features.HopeSchool.DTOs;
 public record HopeSchoolSummaryDto(
     int TotalStudentsImported,
     int ActiveStudentsCount,
-    int PendingStudentsCount,
+    int AwaitingReviewStudentsCount,
     int AssignedStudentsCount,
     int UnassignedStudentsCount,
     int TotalBatchesSubmitted,

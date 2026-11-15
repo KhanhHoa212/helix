@@ -5851,7 +5851,7 @@
   },
   "pond": {
     "title": "Dolphin pond",
-    "subtitle": "Raise your own dolphin. Log in daily and practise with AI to earn coins for food and accessories.",
+    "subtitle": "Raise your own dolphin. Keep a daily login streak, learn TOEIC words and practise with AI to earn coins for food and accessories.",
     "previewBadge": "Preview.",
     "previewNote": "Dolphin, coins and items are held in browser memory for this preview. Reloading resets it.",
     "loading": "Filling the pond",
@@ -5957,9 +5957,9 @@
     "boardTotal_one": "{{count}} dolphin in the pond",
     "boardTotal_other": "{{count}} dolphins in the pond",
     "earn": {
-      "intro": "AI practice has no daily coin limit. Complete a session, then open the pond or press Collect coins. Class attendance, lateness, submissions and grades do not earn coins.",
-      "checkin": "Daily web login",
-      "checkinBody": "Collected automatically on your first web visit each Vietnam day. Consecutive days add {{step}} coins, up to {{bonus}} extra coins above the first day's reward.",
+      "intro": "No daily coin limit for AI practice or the TOEIC vocabulary game. Tap a card to start earning. Class attendance, lateness, submissions and grades do not earn coins.",
+      "checkin": "Daily login streak",
+      "checkinBody": "Collected automatically on your first web visit each Vietnam day. A 7-day streak pays {{first}} to {{last}} coins, and day 7 opens a chest with an A-rank skin ({{fallback}} coins once you own them all). Missing a day starts the week again.",
       "practice": "Practise with AI",
       "practiceBody": "{{base}} coins for a completed session with at least {{minimum}} distinct exchanges, plus {{perTurn}} per valid turn. Each message needs at least 3 words and saved AI feedback. Idle time earns nothing; each session pays once.",
       "growth": "Coins buy food, and food is the only way to gain weight. Rankings go by weight.",
@@ -5969,7 +5969,17 @@
       "deals": "Three items are {{percent}}% off each day, the same for everyone.",
       "balanceTitle": "Why coins keep their value",
       "balanceIntro": "Coins never expire, but nothing can be bought once and kept forever on the leaderboard.",
-      "gamesLater": "TOEIC vocabulary game: study 10 words for coins per active minute, then pass the memory test for more. No daily limit."
+      "practiceCta": "Practise with AI",
+      "vocab": "TOEIC vocabulary",
+      "vocabCoins": "{{perMinute}}/min · {{perTest}}/test",
+      "vocabBody": "{{perMinute}} coins per active study minute (up to {{minutes}} minutes per lesson a day), then {{perCorrect}} coins per correct test answer plus bonuses: up to {{max}} coins per test. A perfect score rests the lesson until tomorrow.",
+      "vocabCta": "Learn words now",
+      "streakTitle": "Login streak week",
+      "streakNow": "{{count}}-day streak · today is day {{day}}",
+      "streakStart": "Log in tomorrow to start your streak",
+      "streakDayShort": "Day {{day}}",
+      "chestBadge": "Skin A",
+      "streakNote": "Come back every day: day 7 gives an A-rank skin you do not own yet. The week then starts again, so coins stay valuable."
     },
     "ledgerTitle": "Coin history",
     "earnedSoFar": "{{coins}} coins earned in total",
@@ -5989,7 +5999,8 @@
       "milestone": "Milestone bonus",
       "upgrade": "Breakthrough",
       "vocab-test": "Vocabulary test",
-      "vocab-study": "Vocabulary study"
+      "vocab-study": "Vocabulary study",
+      "checkin-chest": "Weekly streak chest"
     },
     "errors": {
       "notEnoughCoins": "Not enough coins yet.",
@@ -6310,7 +6321,15 @@
     "loginReward": "Daily login: +{{coins}} coins",
     "loginRewardPending": "Your coins are saved. Adopt a dolphin to spend them.",
     "pendingLoginCoins": "{{coins}} login coins saved. They will enter your wallet when you adopt a dolphin.",
-    "vocabDetail": "Stage {{list}} · Lesson {{lesson}}"
+    "vocabDetail": "Stage {{list}} · Lesson {{lesson}}",
+    "chestSkin": "A-rank skin: {{item}}",
+    "chestCoins": "All chest skins owned: bonus coins",
+    "loginRewardStreak": "Streak day {{day}}: +{{coins}} coins",
+    "loginChestCountdown_one": "{{count}} more day to the A-rank skin chest!",
+    "loginChestCountdown_other": "{{count}} more days to the A-rank skin chest!",
+    "loginChestTitle": "{{streak}}-day streak! Weekly chest opened",
+    "loginChestSkin": "+{{coins}} coins and the A-rank skin {{item}}. Try it on in the wardrobe!",
+    "loginChestCoins": "You own every chest skin, so you got +{{coins}} coins instead."
   },
   "vocab": {
     "loading": "Phin is fetching your word map...",

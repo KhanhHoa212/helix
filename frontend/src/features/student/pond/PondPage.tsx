@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, Coins, Hammer, Lock } from "lucide-react";
+import { Check, Hammer, Lock } from "lucide-react";
 import { ErrorState } from "@/components/common/AsyncStates";
 import { DolphinLoader } from "@/components/common/DolphinMascot";
 import { useTranslation } from "@/shared/i18n";
@@ -396,7 +396,6 @@ function PondHome({
   } | null>(null);
   const [food, setFood] = useState<FoodDrop | null>(null);
   const [celebrate, setCelebrate] = useState(0);
-  const [claiming, setClaiming] = useState(false);
   const [happy, setHappy] = useState(false);
   const cheerTimer = useRef<number | null>(null);
   const foodSequence = useRef(0);
@@ -478,7 +477,6 @@ function PondHome({
   };
 
   const claim = async (auto = false) => {
-    setClaiming(true);
     try {
       const added = await pond.claim();
       if (added > 0) {
@@ -491,16 +489,30 @@ function PondHome({
       }
     } catch (e) {
       if (!auto) fail(e);
-    } finally {
-      setClaiming(false);
     }
   };
 
-  // Coming back to the pond collects today's check-in and any new study rewards.
+  // Coins are collected automatically: on entering the pond and whenever the
+  // student comes back to this tab (for example after an AI practice session).
   useEffect(() => {
-    if (autoClaimed.current || pond.mode !== "live") return;
-    autoClaimed.current = true;
-    void claim(true);
+    if (pond.mode !== "live") return;
+    if (!autoClaimed.current) {
+      autoClaimed.current = true;
+      void claim(true);
+    }
+    let last = Date.now();
+    const back = () => {
+      if (document.visibilityState !== "visible" || Date.now() - last < 30_000)
+        return;
+      last = Date.now();
+      void claim(true);
+    };
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      window.removeEventListener("focus", back);
+      document.removeEventListener("visibilitychange", back);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pond.mode]);
 
@@ -748,15 +760,6 @@ function PondHome({
                     })}
                 </span>
               )}
-              <button
-                type="button"
-                onClick={() => void claim()}
-                disabled={claiming}
-                className="flex h-10 items-center gap-2 rounded-xl bg-orange-500 px-3 text-sm font-semibold text-white transition-colors hover:bg-orange-600 disabled:opacity-70"
-              >
-                <Coins className="h-5 w-5" aria-hidden />
-                {claiming ? t("claiming") : t("claim")}
-              </button>
             </div>
           </div>
           <p className="pointer-events-none absolute left-1/2 top-4 hidden -translate-x-1/2 text-[11px] font-medium text-white/85 [text-shadow:0_1px_2px_rgba(15,23,42,.6)] lg:block">
@@ -860,7 +863,9 @@ function PondHome({
           {tab === "leaderboard" && (
             <LeaderboardPanel board={pond.leaderboard} />
           )}
-          {tab === "earn" && <EarnPanel />}
+          {tab === "earn" && (
+            <EarnPanel streak={pond.state?.dolphin?.checkInStreak ?? 0} />
+          )}
         </div>
       </section>
 

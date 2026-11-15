@@ -97,7 +97,7 @@ public sealed class CompleteAiPracticeSessionCommandHandler
         var pronunciation = PronunciationSessionStats.Build(
             allTurns.Where(t => t.Role == "user").Select(t => t.Feedback));
 
-        // 1. Already completed (idempotent): return the stored report.
+        // Idempotent: return stored report if already completed.
         if (string.Equals(session.Status, "Completed", StringComparison.OrdinalIgnoreCase)
             && AiPracticeJson.Read<GeminiSessionSummaryResult>(session.SummaryFeedbackJson) is { } existingSummary)
         {
@@ -121,7 +121,7 @@ public sealed class CompleteAiPracticeSessionCommandHandler
                 Objectives: AiCallPlan.ObjectiveDtos(session.ObjectivesJson));
         }
 
-        // 2. Handle empty session (0 user turns): Mark Abandoned without calling AI
+        // Mark empty session (0 user turns) as Abandoned without calling AI
         var userTurns = session.Turns.Where(t => t.Role == "user").ToList();
         if (userTurns.Count == 0)
         {
@@ -141,7 +141,6 @@ public sealed class CompleteAiPracticeSessionCommandHandler
                 AllUnmasteredMistakes: []);
         }
 
-        // 4. Call Gemini AI outside DB transaction
         var studentContext = await _sender.Send(new GetStudentAiContextQuery(), cancellationToken);
         var promptContext = new AiRoleplayPromptContext(
             CefrLevel: studentContext.EffectiveCefrLevel,
@@ -167,7 +166,6 @@ public sealed class CompleteAiPracticeSessionCommandHandler
             };
         }
 
-        // 5. Update StudentAiMemory (append new mistakes with deduplication & smart eviction)
         var memory = await _context.StudentAiMemories
             .FirstOrDefaultAsync(m => m.StudentId == studentId, cancellationToken);
 
@@ -180,7 +178,6 @@ public sealed class CompleteAiPracticeSessionCommandHandler
             memory.UpdatedAt = now;
         }
 
-        // 6. Update AiPracticeSession
         session.Status = "Completed";
         session.CompletedAt = now;
         session.OverallScore = summaryResult.OverallScore;

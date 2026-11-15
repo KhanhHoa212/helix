@@ -102,12 +102,10 @@ public sealed class SendAiPracticeTurnCommandHandler
 
         var loadSessionMs = totalWatch.ElapsedMilliseconds;
 
-        // 1. Lấy ngữ cảnh cá nhân hóa của học sinh (cache theo phiên: không đổi trong một cuộc gọi)
         var contextWatch = Stopwatch.StartNew();
         var studentContext = await GetStudentContextAsync(studentId, session.Id, cancellationToken);
         var contextMs = contextWatch.ElapsedMilliseconds;
 
-        // 2. Đọc bytes âm thanh (để truyền trực tiếp cho Gemini 2.5 Flash) và upload lên Cloudflare R2
         byte[]? audioBytes = null;
         string? uploadedStorageKey = null;
         Task<string>? uploadTask = null;
@@ -129,7 +127,6 @@ public sealed class SendAiPracticeTurnCommandHandler
                 ms => uploadMs = ms);
         }
 
-        // 3. Chuẩn bị lịch sử 8 lượt hội thoại gần nhất để giữ mạch đối thoại
         var recentHistory = session.Turns
             .TakeLast(8)
             .Select(t => (t.Role, t.Content))
@@ -149,8 +146,7 @@ public sealed class SendAiPracticeTurnCommandHandler
             IsGuided: AiCallPlan.IsGuided(studentContext.EffectiveCefrLevel, session.CefrLevel),
             CurrentTurn: userTurnsBefore + 1);
 
-        // 4. Upload R2 song song với Gemini (transcript + nhận xét + câu trả lời).
-        //    Chấm GOP không nằm trên đường chờ: được xếp hàng sau khi lưu lượt nói (bước 6).
+        // Upload to storage concurrently while Gemini evaluates turn
         long geminiMs = 0;
         var evaluationTask = TimedAsync(
             () => _aiService.EvaluateAndReplyTurnAsync(
@@ -208,8 +204,7 @@ public sealed class SendAiPracticeTurnCommandHandler
             session.ObjectivesJson = AiCallPlan.SerializeObjectives(objectives);
         var callState = AiCallPlan.BuildState(session, objectives, userTurnsAfter);
 
-        // 5. Cập nhật cuốn chiếu vào StudentAiMemory nếu phát hiện lỗi sai mới cần theo dõi
-        // Giữ an toàn toàn bộ mảng RecordedMistakes đã tích lũy, không bao giờ ghi đè làm mất lịch sử
+        // Track newly detected weakness in student memory
         if (!isNoSpeech && !string.IsNullOrWhiteSpace(evaluation.DetectedWeaknessToTrack))
         {
             var memory = await _context.StudentAiMemories

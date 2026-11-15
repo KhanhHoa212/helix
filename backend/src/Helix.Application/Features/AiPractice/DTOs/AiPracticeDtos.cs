@@ -290,7 +290,7 @@ public static class StudentAiMemoryHelper
     {
         if (mistakes.Count <= maxAllowed) return;
 
-        // 1. Evict oldest Mastered mistakes first
+        // Evict oldest Mastered mistakes first
         var mastered = mistakes
             .Where(m => string.Equals(m.MasteryStatus, "Mastered", StringComparison.OrdinalIgnoreCase))
             .OrderBy(m => m.CreatedAt)
@@ -303,7 +303,7 @@ public static class StudentAiMemoryHelper
             mistakes.Remove(toRemove);
         }
 
-        // 2. If still over limit, evict oldest mistakes overall
+        // If still over limit, evict oldest mistakes overall
         while (mistakes.Count > maxAllowed)
         {
             var oldest = mistakes.OrderBy(m => m.CreatedAt).First();

@@ -251,7 +251,6 @@ export function AiRoleplayWorkspace({
   // The call reached its natural end (all goals / turn limit): no more listening.
   const hasCallEnded = !!callState?.hasEnded;
 
-  // ---- What the call screen is doing right now ----------------------------------
   let callStatus: CallStatus;
   if (isCompletingSession) callStatus = "completing";
   else if (isAiSpeaking) callStatus = "aiSpeaking";
@@ -270,7 +269,7 @@ export function AiRoleplayWorkspace({
   } else if (mode === "handsFree" && isPaused) callStatus = "paused";
   else callStatus = "yourTurn";
 
-  // ---- Thinking sounds: keep the call alive while the reply is generated -------------
+  // Filler audio during AI thinking
   const voiceName = selectedScenario?.voiceName;
   const voiceOptions = useMemo(
     () => ({ voiceName, cefrLevel, isElementary }),
@@ -291,7 +290,7 @@ export function AiRoleplayWorkspace({
     return () => window.clearTimeout(timer);
   }, [callStatus, autoSpeechEnabled, callStarted, voiceOptions, playFiller]);
 
-  // ---- Hands-free loop: open the mic whenever it's the learner's turn -------------
+  // Hands-free loop: open mic on learner's turn
   const isLoopActive =
     !!session &&
     !sessionSummary &&
@@ -378,7 +377,6 @@ export function AiRoleplayWorkspace({
     return () => window.clearInterval(interval);
   }, [mode, callStatus, callStarted]);
 
-  // ---- Actions --------------------------------------------------------------------
   const handleStartCall = () => {
     writeStorage(INTRO_KEY, "true");
     setCallStarted(true);
@@ -455,7 +453,6 @@ export function AiRoleplayWorkspace({
     onCompleteSession?.();
   };
 
-  // ---- One helper at a time, most important first ---------------------------------
   let helper: CallHelper | null = null;
   if (hasCallEnded) {
     helper = null;
@@ -580,7 +577,6 @@ export function AiRoleplayWorkspace({
     setIsChangingTopic(true);
   };
 
-  // State 1: No active session (Topic Lobby)
   if (!session) {
     return (
       <div className="relative flex h-full flex-col overflow-hidden bg-canvas">
@@ -635,9 +631,7 @@ export function AiRoleplayWorkspace({
     </div>
   );
 
-  // State 2: Session Report (In-place review replacing modal)
   if (sessionSummary) {
-    // State 2b: "Fix it" drill launched from the report
     if (isFixItOpen && fixItItems.length > 0) {
       return (
         <div className="relative flex h-full flex-col overflow-hidden bg-canvas">
@@ -672,7 +666,6 @@ export function AiRoleplayWorkspace({
     );
   }
 
-  // State 3: Active Live Voice Call
   return (
     <div className="relative flex h-full flex-col overflow-hidden bg-canvas">
       <AiSpeakingHeader

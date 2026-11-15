@@ -57,6 +57,25 @@ export interface HopeSchoolProgramLookup {
   courses: HopeSchoolProgramLookupCourse[];
 }
 
+export interface HopeSchoolStudentImport {
+  batchId: number;
+  submittedAt: string;
+  className: string | null;
+  reviewStatus: "Pending" | "Accepted" | "Rejected" | "Skipped" | "Cancelled";
+  reviewedAt: string | null;
+  rejectionReason: string | null;
+}
+
+export interface HopeSchoolStudentDetail {
+  studentId: number;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  accountStatus: string;
+  placements: HopeSchoolStudentPlacement[];
+  imports: HopeSchoolStudentImport[];
+}
+
 /** Student-tracking filter choices: Active and Completed programs (never Draft/Archived). */
 export interface HopeSchoolFilterProgram {
   id: number;
@@ -89,6 +108,19 @@ export interface HopeSchoolProgramCourse {
   level: string;
   classCount: number;
   enrolledStudents: number;
+  classes: HopeSchoolProgramClass[];
+}
+
+/** A non-archived class with its seats and Hope School head-count. */
+export interface HopeSchoolProgramClass {
+  id: number;
+  name: string;
+  status: "Upcoming" | "InProgress" | "Completed";
+  startDate: string | null;
+  endDate: string | null;
+  capacity: number;
+  activeEnrollments: number;
+  hopeStudents: number;
 }
 
 export interface HopeSchoolProgram {

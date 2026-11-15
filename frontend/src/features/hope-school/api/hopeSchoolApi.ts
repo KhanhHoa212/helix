@@ -8,6 +8,7 @@ import type {
   HopeSchoolProgramsParams,
   HopeSchoolProgramLookup,
   HopeSchoolFilterProgram,
+  HopeSchoolStudentDetail,
 } from "../types";
 
 export const hopeSchoolApi = {
@@ -26,6 +27,30 @@ export const hopeSchoolApi = {
     const res = await axiosInstance.get<
       PagedResponse<HopeSchoolStudentTracking>
     >("/hope-school/students", { params, signal });
+    return res.data;
+  },
+
+  /** Excel file of the student list with the given filters (no paging). */
+  exportStudents: async (
+    params: Omit<
+      HopeSchoolStudentsTrackingParams,
+      "pageNumber" | "pageSize"
+    > & {
+      language?: string;
+    },
+  ) => {
+    const res = await axiosInstance.get<Blob>("/hope-school/students/export", {
+      params,
+      responseType: "blob",
+    });
+    return res.data;
+  },
+
+  getStudent: async (studentId: number, signal?: AbortSignal) => {
+    const res = await axiosInstance.get<HopeSchoolStudentDetail>(
+      `/hope-school/students/${studentId}`,
+      { signal },
+    );
     return res.data;
   },
 

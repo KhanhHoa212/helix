@@ -1,0 +1,20 @@
+namespace Helix.Application.Features.HopeSchool.DTOs;
+
+/// <summary>One student as Hope School sees them: contact, current classes and import history.</summary>
+public sealed record HopeSchoolStudentDetailDto(
+    long StudentId,
+    string FullName,
+    string Email,
+    string? Phone,
+    string AccountStatus,
+    IReadOnlyList<HopeSchoolStudentPlacementDto> Placements,
+    IReadOnlyList<HopeSchoolStudentImportDto> Imports);
+
+/// <summary>Every list row naming this student, newest first, with the coordinator's decision.</summary>
+public sealed record HopeSchoolStudentImportDto(
+    long BatchId,
+    DateTimeOffset SubmittedAt,
+    string? ClassName,
+    string ReviewStatus,
+    DateTimeOffset? ReviewedAt,
+    string? RejectionReason);

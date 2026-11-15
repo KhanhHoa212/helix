@@ -112,7 +112,7 @@ public class GetHopeSchoolSummaryQueryHandlerTests
         Assert.Equal(2, result.ApprovedBatchesCount);
         Assert.Equal(1, result.PendingBatchesCount);
         Assert.Equal(0, result.RejectedBatchesCount);
-        Assert.Equal(2, result.TotalClassesCount);
+        Assert.Equal(1, result.TotalClassesCount); // only class 1 holds a Hope student
     }
 
     [Fact]
@@ -177,6 +177,6 @@ public class GetHopeSchoolSummaryQueryHandlerTests
         Assert.Equal(2, result.ApprovedBatchesCount);
         Assert.Equal(0, result.PendingBatchesCount);
         Assert.Equal(1, result.RejectedBatchesCount);
-        Assert.Equal(2, result.TotalClassesCount);
+        Assert.Equal(2, result.TotalClassesCount); // classes 1 and 2 each hold a Hope student
     }
 }

@@ -1,6 +1,8 @@
+using Helix.Application.Features.HopeSchool.Queries.ExportHopeSchoolStudents;
 using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolFilterOptions;
 using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolPrograms;
 using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolProgramsLookup;
+using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolStudentDetail;
 using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolStudentsTracking;
 using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolSummary;
 using Helix.Shared.Constants;
@@ -32,6 +34,27 @@ public class HopeSchoolController(ISender sender) : BaseApiController
         => Ok(await sender.Send(
             new GetHopeSchoolStudentsTrackingQuery(searchTerm, placementStatus, programId, courseId, pageNumber, pageSize),
             cancellationToken));
+
+    [HttpGet("students/export")]
+    [Authorize(Roles = $"{Roles.HopeSchoolRepresentative},{Roles.Coordinator},{Roles.Admin}")]
+    public async Task<IActionResult> ExportStudents(
+        [FromQuery] string? searchTerm,
+        [FromQuery] string? placementStatus,
+        [FromQuery] long? programId,
+        [FromQuery] long? courseId,
+        [FromQuery] string? language,
+        CancellationToken cancellationToken = default)
+    {
+        var file = await sender.Send(
+            new ExportHopeSchoolStudentsQuery(searchTerm, placementStatus, programId, courseId, language),
+            cancellationToken);
+        return File(file.FileBytes, file.ContentType, file.FileName);
+    }
+
+    [HttpGet("students/{id:long}")]
+    [Authorize(Roles = $"{Roles.HopeSchoolRepresentative},{Roles.Coordinator},{Roles.Admin}")]
+    public async Task<IActionResult> GetStudent(long id, CancellationToken cancellationToken = default)
+        => Ok(await sender.Send(new GetHopeSchoolStudentDetailQuery(id), cancellationToken));
 
     [HttpGet("programs")]
     [Authorize(Roles = $"{Roles.HopeSchoolRepresentative},{Roles.Coordinator},{Roles.Admin}")]

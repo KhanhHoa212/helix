@@ -64,7 +64,8 @@ public class GetHopeSchoolProgramsQueryHandler(
         {
             Program = p,
             CourseCount = p.Courses.Count,
-            ClassCount = p.Courses.SelectMany(c => c.Classes).Count(),
+            // Archived classes are retired: not counted and not listed.
+            ClassCount = p.Courses.SelectMany(c => c.Classes).Count(cl => cl.Status != ClassStatus.Archived),
             HopeSchoolStudentsEnrolled = p.Courses
                 .SelectMany(c => c.Classes)
                 .SelectMany(cl => cl.Enrollments)
@@ -79,13 +80,28 @@ public class GetHopeSchoolProgramsQueryHandler(
                     c.Id,
                     c.Name,
                     Level = c.Level.ToString(),
-                    ClassCount = c.Classes.Count,
+                    ClassCount = c.Classes.Count(cl => cl.Status != ClassStatus.Archived),
                     EnrolledStudents = c.Classes
                         .SelectMany(cl => cl.Enrollments)
                         .Where(e => e.Status == EnrollmentStatus.Active && studentIdQuery.Contains(e.StudentId))
                         .Select(e => e.StudentId)
                         .Distinct()
-                        .Count()
+                        .Count(),
+                    Classes = c.Classes
+                        .Where(cl => cl.Status != ClassStatus.Archived)
+                        .OrderBy(cl => cl.StartDate)
+                        .ThenBy(cl => cl.Name)
+                        .ThenBy(cl => cl.Id)
+                        .Select(cl => new HopeSchoolProgramClassDto(
+                            cl.Id,
+                            cl.Name,
+                            cl.Status.ToString(),
+                            cl.StartDate,
+                            cl.EndDate,
+                            cl.Capacity,
+                            cl.Enrollments.Count(e => e.Status == EnrollmentStatus.Active),
+                            cl.Enrollments.Count(e => e.Status == EnrollmentStatus.Active && studentIdQuery.Contains(e.StudentId))))
+                        .ToList()
                 })
         });
 
@@ -135,7 +151,8 @@ public class GetHopeSchoolProgramsQueryHandler(
                         c.Name,
                         c.Level,
                         c.ClassCount,
-                        c.EnrolledStudents))
+                        c.EnrolledStudents,
+                        c.Classes))
                     .ToList()));
     }
 

@@ -201,34 +201,34 @@ export function VocabWalletProvider({ children }: { children: ReactNode }) {
                   : t("wallet.pendingAria", { coins: pending })
               }
               className={cn(
-                "fixed bottom-20 left-auto right-4 z-[60] flex w-auto items-center gap-2.5 rounded-2xl py-2 pl-2 pr-4 shadow-[0_12px_30px_rgba(180,83,9,.28)] ring-2 transition hover:-translate-y-0.5 lg:bottom-6 lg:right-6",
-                hasDolphin
-                  ? "bg-gradient-to-br from-amber-300 to-amber-400 text-amber-950 ring-white"
-                  : "bg-white text-slate-700 ring-amber-200",
+                "fixed bottom-20 left-auto right-4 z-[60] flex w-auto items-center gap-3 rounded-xl border bg-white py-2 pl-2 pr-4 text-ink shadow-md transition-shadow hover:shadow-lg lg:bottom-6 lg:right-6",
+                hasDolphin ? "border-line" : "border-amber-200",
               )}
             >
               <span
                 key={bump}
                 className={cn(
-                  "grid h-10 w-10 place-items-center rounded-xl bg-white/70 shadow-inner",
+                  "grid h-9 w-9 place-items-center rounded-lg bg-amber-50 text-amber-600",
                   bump > 0 && "vocab-wallet-bump",
                 )}
               >
-                <Wallet className="h-5 w-5 text-amber-700" />
+                <Wallet className="h-5 w-5" />
               </span>
               <span className="leading-tight">
-                <span className="block text-[10px] font-black uppercase tracking-widest opacity-75">
+                <span className="block text-[11px] font-medium text-ink-subtle">
                   {hasDolphin ? t("wallet.label") : t("wallet.pendingLabel")}
                 </span>
-                <span className="block text-xl font-black tabular-nums">
+                <span className="block text-lg font-bold tabular-nums">
                   {display.toLocaleString()}{" "}
-                  <span className="text-xs font-bold">{t("wallet.coins")}</span>
+                  <span className="text-xs font-medium text-ink-subtle">
+                    {t("wallet.coins")}
+                  </span>
                 </span>
               </span>
               {gain && (
                 <span
                   key={gain.id}
-                  className="vocab-gain absolute -top-7 right-3 rounded-full bg-emerald-500 px-2.5 py-0.5 text-sm font-black text-white shadow"
+                  className="vocab-gain absolute -top-7 right-3 rounded-md bg-emerald-600 px-2 py-0.5 text-sm font-semibold text-white"
                 >
                   +{gain.amount}
                 </span>

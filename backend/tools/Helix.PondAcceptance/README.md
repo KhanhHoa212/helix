@@ -9,7 +9,7 @@ dotnet run --project backend/tools/Helix.PondAcceptance -- --verify --serve
 
 `--script` prepares the DDL without opening a database connection. `--verify`
 uses `backend/.env` (or `HELIX_ACCEPTANCE_ENV`), creates a uniquely named
-`helix_pond_verify_<guid>` schema on that PostgreSQL server, applies the three
+`helix_pond_verify_<guid>` schema on that PostgreSQL server, applies the four
 actual pond migrations, and exercises the real controller, validation,
 authentication, transactions and SQL queries. It does not apply migrations to
 `public`, repair shared migration history, or seed real students. Other application
@@ -38,7 +38,8 @@ The temporary credential file is removed on shutdown. Never commit that director
 
 Checks include concurrent adoption/check-in/feeding, insufficient funds, stock
 limits, ownership, category validation, all owned decor, upgrade replay,
-ingredient accounting, the leaderboard and ledger pagination. Random upgrade
+ingredient accounting, forged balances/owners/prices/results, modified JWTs,
+the leaderboard and ledger pagination. Random upgrade
 outcomes are genuine; deterministic odds/boundaries remain covered by unit tests.
 Cleanup verifies that shared schema metadata and migration history did not change.
 

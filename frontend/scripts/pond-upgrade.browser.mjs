@@ -1,6 +1,6 @@
 // Exercises the routed React UI against isolated HTTP fixtures.
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { chromium } from "playwright-core";
 import { installFixtures } from "./session-workflow.browser.mjs";
@@ -518,89 +518,6 @@ try {
     assert.deepEqual(errors, []);
     console.log(
       `Forge ${width}px ${success ? "success" : "failure"}${lostResponse ? " with lost-response recovery" : ""}${animated ? " with staged animation" : ""}${skipSlowResult ? " and skipped animation waiting for real response" : ""} passed`,
-    );
-    await context.close();
-  }
-  if (process.env.POND_AUDIO_ONLY !== "1") {
-    const context = await browser.newContext({
-      viewport: { width: 1280, height: 900 },
-      reducedMotion: "reduce",
-    });
-    await installFixtures(context, "Student");
-    await context.addInitScript(() =>
-      localStorage.setItem("helix.ui.language.v1", "en"),
-    );
-    let pondRequests = 0;
-    await context.route("**/api/student/pond**", (route) => {
-      pondRequests++;
-      return route.abort();
-    });
-    const page = await context.newPage();
-    const labels = JSON.parse(
-      await readFile("src/shared/i18n/locales/en.json", "utf8"),
-    ).pond;
-    await page.goto(`${origin}/student/pond?preview=1`);
-    await page
-      .getByPlaceholder(labels.namePlaceholder)
-      .fill("Local preview Phin");
-    await page.getByRole("button", { name: labels.adopt, exact: true }).click();
-    await page
-      .getByRole("button", { name: labels.previewCoins, exact: true })
-      .click();
-    const food = page
-      .locator('[data-shop-item="golden_fish"]')
-      .getByRole("button")
-      .last();
-    for (let count = 0; count < 4; count++) {
-      await food.click();
-      await page.waitForTimeout(100);
-    }
-    const locker = page.getByRole("group", { name: labels.locker.title });
-    for (let count = 0; count < 4; count++) {
-      await locker.getByRole("button").first().click();
-      await page.waitForTimeout(100);
-    }
-    assert.equal(
-      await locker
-        .getByRole("button", { name: labels.locker.empty, exact: true })
-        .count(),
-      1,
-      "The four purchased portions should have been consumed",
-    );
-    await page
-      .getByRole("button", { name: labels.previewCoins, exact: true })
-      .click();
-    await page
-      .getByRole("button", { name: labels.categories.material, exact: true })
-      .click();
-    const material = page
-      .locator('[data-shop-item="sea_pearl"]')
-      .getByRole("button")
-      .last();
-    for (let count = 0; count < 3; count++) {
-      await material.click();
-      await page.waitForTimeout(100);
-    }
-    await page
-      .getByRole("tab", { name: labels.tabs.upgrade, exact: true })
-      .click();
-    await page
-      .getByRole("button", { name: labels.upgrade.open, exact: true })
-      .click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: labels.upgrade.strike, exact: true })
-      .click();
-    await page
-      .getByRole("heading", { name: /BREAKTHROUGH (SUCCESSFUL|FAILED)/ })
-      .waitFor();
-    assert.equal(
-      pondRequests,
-      0,
-      "Explicit local preview must never call a pond API",
-    );
-    console.log(
-      "Explicit local preview adoption, feeding, materials and upgrade passed with zero pond API requests",
     );
     await context.close();
   }

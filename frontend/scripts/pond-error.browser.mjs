@@ -48,7 +48,7 @@ try {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(
-      `${process.env.HELIX_UI_ORIGIN || "http://127.0.0.1:5173"}/student/pond`,
+      `${process.env.HELIX_UI_ORIGIN || "http://127.0.0.1:5173"}/student/pond?preview=1`,
     );
     await page.getByRole("alert").waitFor();
     assert.equal(
@@ -60,6 +60,12 @@ try {
       0,
     );
     assert.equal(mutations, 0);
+    assert.equal(
+      await page
+        .getByRole("button", { name: locale.pond.previewCoins, exact: true })
+        .count(),
+      0,
+    );
     failed = false;
     await page
       .getByRole("button", { name: locale.common.actions.retry, exact: true })

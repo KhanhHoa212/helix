@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, Coins, Hammer, Lock, Sparkles } from "lucide-react";
+import { Check, Coins, Hammer, Lock } from "lucide-react";
 import { ErrorState } from "@/components/common/AsyncStates";
 import { DolphinLoader } from "@/components/common/DolphinMascot";
 import { useTranslation } from "@/shared/i18n";
@@ -99,15 +99,6 @@ export default function PondPage() {
             {t("subtitle")}
           </p>
         </div>
-        {pond.mode === "preview" && (
-          <p
-            role="status"
-            className="max-w-md rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900 ring-1 ring-amber-200 lg:max-w-xs"
-          >
-            <strong className="font-bold">{t("previewBadge")}</strong>{" "}
-            {t("previewNote")}
-          </p>
-        )}
       </header>
 
       {pond.mode === "error" ? (
@@ -762,16 +753,6 @@ function PondHome({
                 {claiming ? t("claiming") : t("claim")}
               </button>
             </div>
-            {pond.mode === "preview" && (
-              <button
-                type="button"
-                onClick={pond.grantPreviewCoins}
-                className="flex items-center gap-1.5 rounded-xl bg-white/85 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-white"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-amber-500" aria-hidden />
-                {t("previewCoins")}
-              </button>
-            )}
           </div>
           <p className="pointer-events-none absolute left-1/2 top-4 hidden -translate-x-1/2 text-[11px] font-medium text-white/85 [text-shadow:0_1px_2px_rgba(15,23,42,.6)] lg:block">
             {t("tapHint")}
@@ -872,10 +853,7 @@ function PondHome({
             <CollectionPanel state={state} dolphin={dolphin} />
           )}
           {tab === "leaderboard" && (
-            <LeaderboardPanel
-              board={pond.leaderboard}
-              preview={pond.mode === "preview"}
-            />
+            <LeaderboardPanel board={pond.leaderboard} />
           )}
           {tab === "earn" && <EarnPanel />}
         </div>

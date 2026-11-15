@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using FluentValidation;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
@@ -10,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Helix.Application.Features.DolphinPond.Commands.BuyPondItem;
 
 /// <summary>Every purchase enters the dolphin's inventory. Food is eaten later with FeedDolphinCommand.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record BuyPondItemCommand(string ItemKey, int Quantity = 1) : IRequest<PondStateDto>;
 
 public sealed class BuyPondItemCommandValidator : AbstractValidator<BuyPondItemCommand>

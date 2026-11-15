@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using FluentValidation;
@@ -11,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Helix.Application.Features.DolphinPond.Commands.UpgradeDolphin;
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record UpgradeDolphinCommand(Guid RequestId, int ExpectedLevel) : IRequest<PondUpgradeResultDto>;
 
 public sealed class UpgradeDolphinCommandValidator : AbstractValidator<UpgradeDolphinCommand>

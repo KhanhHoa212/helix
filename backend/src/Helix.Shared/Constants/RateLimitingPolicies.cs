@@ -6,6 +6,8 @@ namespace Helix.Shared.Constants;
 /// </summary>
 public static class RateLimitingPolicies
 {
+    /// <summary>Authenticated per-student budget for pond mutations.</summary>
+    public const string PondWrite = "PondWriteRateLimit";
     /// <summary>
     /// Strict sliding-window rate limit partitioned by client IP for authentication endpoints
     /// (login, forgot-password, reset-password, activation).

@@ -76,8 +76,8 @@ public sealed class ClaimPondRewardsCommandHandler : IRequestHandler<ClaimPondRe
                 };
                 _context.DolphinCoinEntries.Add(entry);
                 added.Add(entry);
-                dolphin.CoinBalance += reward.Amount;
-                dolphin.CoinsEarnedTotal += reward.Amount;
+                dolphin.CoinBalance = checked(dolphin.CoinBalance + reward.Amount);
+                dolphin.CoinsEarnedTotal = checked(dolphin.CoinsEarnedTotal + reward.Amount);
             }
 
             await _context.SaveChangesAsync(token);

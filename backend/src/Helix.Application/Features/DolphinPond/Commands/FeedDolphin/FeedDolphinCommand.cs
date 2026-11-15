@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using FluentValidation;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
@@ -9,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Helix.Application.Features.DolphinPond.Commands.FeedDolphin;
 
 /// <summary>Takes one food from the locker and feeds it to the dolphin.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record FeedDolphinCommand(string ItemKey) : IRequest<PondStateDto>;
 
 public sealed class FeedDolphinCommandValidator : AbstractValidator<FeedDolphinCommand>

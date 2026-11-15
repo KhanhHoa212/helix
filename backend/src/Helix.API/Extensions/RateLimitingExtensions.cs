@@ -41,6 +41,8 @@ public static class RateLimitingExtensions
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.OnRejected = HandleOnRejected;
+            options.AddPolicy(RateLimitingPolicies.PondWrite, context =>
+                CreatePondPartition(context));
 
             options.AddPolicy(RateLimitingPolicies.Auth, httpContext =>
                 CreateAuthPartition(httpContext, permitLimit, windowSeconds, segmentsPerWindow));
@@ -56,6 +58,13 @@ public static class RateLimitingExtensions
         });
 
         return services;
+    }
+
+    public static RateLimitPartition<string> CreatePondPartition(HttpContext context)
+    {
+        var studentId = context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        var key = studentId is not null ? "pond_user:" + studentId : "pond_ip:" + ResolveClientIp(context);
+        return CreateSlidingWindowPartition(key, 120, 60, 3);
     }
 
     public static RateLimitPartition<string> CreateAuthPartition(

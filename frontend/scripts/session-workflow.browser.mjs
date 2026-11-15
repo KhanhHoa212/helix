@@ -391,7 +391,7 @@ async function run() {
         .getByRole("button", { name: "Confirm submission", exact: true })
         .click();
       await page
-        .getByText("Submission Received · Review & Explanations Active", {
+        .getByText("Review each question below.", {
           exact: true,
         })
         .waitFor();

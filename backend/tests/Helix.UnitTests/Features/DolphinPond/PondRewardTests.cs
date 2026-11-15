@@ -42,11 +42,11 @@ public class PondRewardTests
         var f = new Fixture();
         var first = await f.CheckIn();
         var repeat = await f.CheckIn();
-        Assert.Equal(20, first.NewLoginCoins);
-        Assert.Equal(20, first.PendingCoins);
+        Assert.Equal(15, first.NewLoginCoins);
+        Assert.Equal(15, first.PendingCoins);
         Assert.Null(first.CoinBalance);
         Assert.Equal(0, repeat.NewLoginCoins);
-        Assert.Equal(20, repeat.PendingCoins);
+        Assert.Equal(15, repeat.PendingCoins);
         Assert.Single(f.Days);
         Assert.Empty(f.Entries);
     }
@@ -61,8 +61,8 @@ public class PondRewardTests
         f.Days.Add(new() { StudentId = 8, Date = new(2026, 11, 15), Streak = 1, Coins = 999 });
         f.Adopt();
         var payout = await f.CheckIn();
-        Assert.Equal(45, payout.CreditedCoins);
-        Assert.Equal(45, payout.CoinBalance);
+        Assert.Equal(35, payout.CreditedCoins);
+        Assert.Equal(35, payout.CoinBalance);
         Assert.Equal(0, payout.PendingCoins);
         Assert.Equal(0, (await f.CheckIn()).CreditedCoins);
         Assert.False(f.Days.Single(d => d.StudentId == 8).Paid);
@@ -77,10 +77,10 @@ public class PondRewardTests
         await f.CheckIn();
         f.Now = f.Now.AddSeconds(1);
         var next = await f.CheckIn();
-        Assert.Equal(25, next.NewLoginCoins);
+        Assert.Equal(20, next.NewLoginCoins);
         Assert.Equal(new DateOnly(2026, 11, 16), f.Dolphins.Single().LastCheckInDate);
         f.Now = f.Now.AddDays(2);
-        Assert.Equal(20, (await f.CheckIn()).NewLoginCoins);
+        Assert.Equal(15, (await f.CheckIn()).NewLoginCoins);
     }
 
     [Fact]
@@ -92,7 +92,7 @@ public class PondRewardTests
         f.Dolphins[0].CheckInStreak = 7;
         Assert.Equal(0, (await f.CheckIn()).NewLoginCoins);
         f.Now = f.Now.AddDays(1);
-        Assert.Equal(55, (await f.CheckIn()).NewLoginCoins);
+        Assert.Equal(15, (await f.CheckIn()).NewLoginCoins);
         Assert.Equal(8, f.Dolphins[0].CheckInStreak);
     }
 
@@ -108,7 +108,7 @@ public class PondRewardTests
         var incomplete = Session(23, f.Now); incomplete.Turns = Turns(1); f.Practice.Add(incomplete);
         var summaryMissing = Session(24, f.Now); summaryMissing.SummaryFeedbackJson = null; f.Practice.Add(summaryMissing);
         var first = await f.Claim();
-        Assert.Equal(20 + 8 * 80, first.TotalAdded);
+        Assert.Equal(15 + 8 * 80, first.TotalAdded);
         Assert.Equal(8, f.Entries.Count(e => e.SourceType == "practice"));
         Assert.Equal(0, (await f.Claim()).TotalAdded);
         f.Db.VerifyGet(d => d.AttendanceRecords, Times.Never);
@@ -126,6 +126,31 @@ public class PondRewardTests
         CompletedAt = new(now, TimeSpan.Zero), SummaryFeedbackJson = "{}", OverallScore = 50, Turns = Turns(3),
     };
 
+    [Fact]
+    public async Task CheckIn_SeventhDay_OpensWeeklyChestWithARankSkinOnce()
+    {
+        var f = new Fixture();
+        f.Adopt();
+        PondLoginResult last = null!;
+        for (var day = 0; day < 7; day++)
+        {
+            last = await f.CheckIn();
+            f.Now = f.Now.AddDays(1);
+        }
+        Assert.Equal(7, last.Streak);
+        Assert.Equal(7, last.StreakDay);
+        Assert.Equal("sunset", last.ChestSkin);
+        Assert.Equal(50, last.NewLoginCoins);
+        Assert.Contains(f.Inventory, i => i.ItemKey == "sunset" && i.Quantity == 1);
+        Assert.Single(f.Entries, e => e.SourceType == "checkin-chest");
+        Assert.Equal(215, f.Dolphins[0].CoinBalance);
+
+        f.Now = f.Now.AddDays(-1);
+        var again = await f.CheckIn();
+        Assert.Null(again.ChestSkin);
+        Assert.Single(f.Entries, e => e.SourceType == "checkin-chest");
+    }
+
     private sealed class Fixture
     {
         public DateTime Now = new(2026, 11, 15, 7, 0, 0, DateTimeKind.Utc);
@@ -136,6 +161,7 @@ public class PondRewardTests
         public readonly List<DolphinLoginDay> Days = [];
         public readonly List<DolphinCoinEntry> Entries = [];
         public readonly List<AiPracticeSession> Practice = [];
+        public readonly List<DolphinInventoryItem> Inventory = [];
         public Fixture()
         {
             User.SetupGet(u => u.UserId).Returns("7");
@@ -143,8 +169,10 @@ public class PondRewardTests
             Db.SetupGet(d => d.StudentDolphins).Returns(MockDbSetFactory.Create(Dolphins).Object);
             Db.SetupGet(d => d.DolphinLoginDays).Returns(MockDbSetFactory.Create(Days).Object);
             Db.SetupGet(d => d.DolphinCoinEntries).Returns(MockDbSetFactory.Create(Entries).Object);
-            Db.SetupGet(d => d.DolphinInventoryItems).Returns(MockDbSetFactory.Create<DolphinInventoryItem>([]).Object);
+            Db.SetupGet(d => d.DolphinInventoryItems).Returns(MockDbSetFactory.Create(Inventory).Object);
             Db.SetupGet(d => d.AiPracticeSessions).Returns(MockDbSetFactory.Create(Practice).Object);
+            Db.SetupGet(d => d.VocabTestAttempts).Returns(MockDbSetFactory.Create<VocabTestAttempt>([]).Object);
+            Db.SetupGet(d => d.VocabStudySessions).Returns(MockDbSetFactory.Create<VocabStudySession>([]).Object);
             Db.Setup(d => d.ExecuteDolphinPondAsync(7, It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
                 .Returns((long _, Func<CancellationToken, Task> op, CancellationToken ct) => op(ct));
             Db.Setup(d => d.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);

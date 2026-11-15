@@ -49,7 +49,7 @@ public sealed class GetPondLeaderboardQueryHandler : IRequestHandler<GetPondLead
         if (me is null && mine is not null)
         {
             var mass = PondCatalog.SettledMass(mine, today);
-            var rank = await PondStateReader.RankAsync(_context, mine, cancellationToken);
+            var rank = await PondStateReader.RankAsync(_context, mine, today, cancellationToken);
             me = ToEntry(rank, true, byId[mine.Id].FullName, mine, mass.Weight, mass.Stored);
         }
         return new PondLeaderboardDto(entries, me, total);

@@ -6,8 +6,10 @@ import {
   Coins,
   Crown,
   Flame,
+  Gift,
   GraduationCap,
   Hammer,
+  RefreshCw,
   Lock,
   MessageCircle,
   NotebookPen,
@@ -17,7 +19,11 @@ import {
   TrendingDown,
   UtensilsCrossed,
   X,
+  BookOpen,
+  BookOpenCheck,
+  ChevronRight,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 import { Modal } from "@/components/ui";
@@ -377,7 +383,7 @@ export function ShopPanel({
   return (
     <div>
       <div className="mb-3 border-b border-slate-100 pb-2">
-        <PondFeedingGuide species={dolphin.species} dolphin={dolphin} />
+        <PondFeedingGuide dolphin={dolphin} />
       </div>
       {deals.length > 0 && (
         <section className="mb-3 overflow-hidden rounded-xl bg-gradient-to-r from-orange-500 to-amber-400 text-white">
@@ -817,7 +823,8 @@ export function WardrobePanel({
                     key={item.key}
                     data-wardrobe-item={item.key}
                     type="button"
-                    disabled={busyKey !== null}
+                    disabled={busyKey !== null || (item.locked && !on)}
+                    title={item.locked ? t("change.lockedItem") : undefined}
                     onClick={() => onEquip("decor", item.key)}
                     aria-pressed={on}
                     className={cn(
@@ -827,6 +834,12 @@ export function WardrobePanel({
                         : "border-slate-200 hover:border-blue-300",
                     )}
                   >
+                    {item.locked && (
+                      <Lock
+                        className="absolute left-1 top-1 size-3 text-slate-500"
+                        aria-label={t("change.lockedItem")}
+                      />
+                    )}
                     {on && (
                       <span className="pointer-events-none absolute right-1 top-1 z-10 grid h-4 w-4 place-items-center rounded-full bg-blue-600 text-white">
                         <Check className="h-2.5 w-2.5" aria-hidden />
@@ -887,7 +900,8 @@ export function WardrobePanel({
                     key={item.key}
                     data-wardrobe-item={item.key}
                     type="button"
-                    disabled={busyKey !== null}
+                    disabled={busyKey !== null || (item.locked && !on)}
+                    title={item.locked ? t("change.lockedItem") : undefined}
                     onClick={() =>
                       onEquip(slot, on && optional ? null : item.key)
                     }
@@ -899,6 +913,12 @@ export function WardrobePanel({
                         : "border-slate-200 hover:border-blue-300",
                     )}
                   >
+                    {item.locked && (
+                      <Lock
+                        className="absolute left-1 top-1 size-3 text-slate-500"
+                        aria-label={t("change.lockedItem")}
+                      />
+                    )}
                     {on && (
                       <span className="pointer-events-none absolute right-1 top-1 z-10 grid h-4 w-4 place-items-center rounded-full bg-blue-600 text-white">
                         <Check className="h-2.5 w-2.5" aria-hidden />
@@ -947,13 +967,26 @@ function gearList(
 }
 
 const PODIUM = [
-  { place: 2, height: "h-20", tone: "from-slate-200 to-slate-100", width: 130 },
-  { place: 1, height: "h-28", tone: "from-amber-200 to-amber-50", width: 170 },
+  {
+    place: 2,
+    height: "h-20 sm:h-28",
+    tone: "from-slate-100 to-slate-200",
+    number: "text-slate-600",
+    width: 176,
+  },
+  {
+    place: 1,
+    height: "h-28 sm:h-36",
+    tone: "from-amber-50 to-amber-200",
+    number: "text-amber-800",
+    width: 220,
+  },
   {
     place: 3,
-    height: "h-14",
-    tone: "from-orange-200 to-orange-50",
-    width: 120,
+    height: "h-16 sm:h-24",
+    tone: "from-orange-50 to-orange-200",
+    number: "text-orange-800",
+    width: 160,
   },
 ];
 
@@ -963,9 +996,7 @@ export function LeaderboardPanel({ board }: { board: PondLeaderboard | null }) {
   const [selected, setSelected] = useState<number | null>(null);
   const rows = useMemo(() => {
     if (!board) return [];
-    const list = [...board.top];
-    if (board.me && !list.some((r) => r.isMe)) list.push(board.me);
-    return list;
+    return board.top.filter((entry) => entry.rank > 3 && entry.rank <= 10);
   }, [board]);
 
   if (!board)
@@ -974,139 +1005,210 @@ export function LeaderboardPanel({ board }: { board: PondLeaderboard | null }) {
 
   return (
     <div>
-      <p className="mb-4 text-sm leading-6 text-slate-600">
-        {t("feeding.ranking")}
-      </p>
-
-      <div className="flex items-end justify-center gap-3 sm:gap-6">
-        {PODIUM.map(({ place, height, tone, width }) => {
-          const entry = byPlace(place);
-          return (
-            <div
-              key={place}
-              className="flex w-32 flex-col items-center sm:w-44"
-            >
-              {entry ? (
-                <>
-                  {place === 1 && (
-                    <Crown
-                      className="mb-1 h-6 w-6 text-amber-500"
-                      aria-hidden
-                    />
-                  )}
-                  <PondDolphin
-                    species={entry.species}
-                    equipment={entry.equipment}
-                    stage={entry.stage}
-                    width={width}
-                    swim={place === 1}
-                  />
-                  <p className="mt-1 max-w-full truncate text-sm font-bold text-slate-800">
-                    {entry.dolphinName}
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    {entry.isMe ? t("you") : entry.studentName},{" "}
-                    {formatKg(entry.weightGrams)} kg
-                    {(entry.storedNutritionGrams ?? 0) > 0 && (
-                      <span className="block text-amber-800">
-                        {t("feeding.storedAmount", {
-                          kg: formatKg(entry.storedNutritionGrams ?? 0),
-                        })}
-                      </span>
-                    )}
-                  </p>
-                </>
-              ) : (
-                <p className="mb-2 text-xs text-slate-400">{t("emptySpot")}</p>
-              )}
+      <section
+        className="rounded-2xl border border-slate-100 bg-white px-3 pb-4 pt-6 sm:px-8 sm:pb-6 sm:pt-8"
+        aria-label={t("ranking.podium")}
+      >
+        <div
+          data-ranking-podium
+          className="mx-auto flex max-w-2xl items-end justify-center gap-2 sm:gap-5"
+        >
+          {PODIUM.map(({ place, height, tone, number, width }) => {
+            const entry = byPlace(place);
+            return (
               <div
-                className={cn(
-                  "mt-2 grid w-full place-items-center rounded-t-2xl bg-gradient-to-b text-2xl font-black text-slate-700",
-                  height,
-                  tone,
-                )}
+                key={place}
+                data-podium-place={place}
+                className="flex min-w-0 flex-1 flex-col items-center"
+                aria-label={t("ranking.place", { rank: place })}
               >
-                {place}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      <ol className="mt-6 divide-y divide-slate-100 overflow-hidden rounded-2xl ring-1 ring-slate-100">
-        {rows.map((entry) => {
-          const open = selected === entry.rank;
-          const gear = gearList(entry, itemName);
-          return (
-            <li
-              key={`${entry.rank}-${entry.dolphinName}`}
-              className={cn(entry.isMe && "bg-blue-50/70")}
-            >
-              <button
-                type="button"
-                onClick={() => setSelected(open ? null : entry.rank)}
-                aria-expanded={open}
-                className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-slate-50 sm:gap-4 sm:px-4"
-              >
-                <span className="w-8 text-center text-base font-black tabular-nums text-slate-500">
-                  {entry.rank}
-                </span>
-                <span className="grid w-20 place-items-center">
-                  <PondDolphin
-                    species={entry.species}
-                    equipment={entry.equipment}
-                    stage={entry.stage}
-                    width={78}
-                  />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-bold text-slate-800">
-                    {entry.dolphinName}
-                    {entry.isMe && (
-                      <span className="ml-2 rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white">
-                        {t("you")}
-                      </span>
-                    )}
-                  </span>
-                  <span className="block truncate text-xs text-slate-500">
-                    {[
-                      entry.isMe ? null : entry.studentName,
-                      t(`species.${entry.species}.name`, {
-                        defaultValue: entry.species,
-                      }),
-                      t(`stages.${entry.stage}`),
-                    ]
-                      .filter(Boolean)
-                      .join(", ")}
-                  </span>
-                </span>
-                <span className="hidden text-right text-xs text-slate-500 sm:block">
-                  {t("gearCount", { count: gear.length })}
-                </span>
-                <span className="w-20 text-right">
-                  <span className="block text-base font-black tabular-nums text-slate-800">
-                    {formatKg(
-                      entry.weightGrams + (entry.storedNutritionGrams ?? 0),
-                    )}
-                  </span>
-                  <span className="block text-[11px] text-slate-400">kg</span>
-                </span>
-              </button>
-              {open && (
-                <div className="px-4 pb-3 pl-14 text-sm text-slate-600 sm:pl-[8.5rem]">
-                  {gear.length > 0
-                    ? t("wearing", { list: gear.join(", ") })
-                    : t("wearingNothing")}
-                  <span className="ml-2 text-slate-400">
-                    {t("earnedTotal", { coins: entry.coinsEarnedTotal })}
-                  </span>
+                <div className="relative flex h-24 w-full items-end justify-center sm:h-36">
+                  {entry ? (
+                    <>
+                      {place === 1 && (
+                        <Crown
+                          className="absolute -top-3 left-1/2 size-6 -translate-x-1/2 text-amber-700 sm:size-7"
+                          aria-hidden
+                        />
+                      )}
+                      <PondDolphin
+                        species={entry.species}
+                        equipment={entry.equipment}
+                        stage={entry.stage}
+                        width={width}
+                        swim={place === 1}
+                        className="h-auto max-w-full"
+                      />
+                    </>
+                  ) : (
+                    <p className="mb-3 text-center text-xs text-slate-500">
+                      {t("emptySpot")}
+                    </p>
+                  )}
                 </div>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-      <p className="mt-3 text-center text-xs text-slate-400">
+                <div
+                  className={cn(
+                    "mt-1 grid w-full place-items-center rounded-t-xl bg-gradient-to-b text-3xl font-bold tabular-nums sm:rounded-t-2xl sm:text-5xl",
+                    height,
+                    tone,
+                    number,
+                  )}
+                >
+                  {place}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="mx-auto mt-4 grid max-w-2xl grid-cols-3 gap-2 sm:gap-5">
+          {PODIUM.map(({ place }) => {
+            const entry = byPlace(place);
+            return (
+              <div key={place} className="min-w-0 text-center">
+                {entry && (
+                  <>
+                    <p
+                      className="truncate text-sm font-semibold text-slate-900 sm:text-base"
+                      title={entry.dolphinName}
+                    >
+                      {entry.dolphinName}
+                    </p>
+                    <p
+                      className={cn(
+                        "mt-1 truncate text-xs",
+                        entry.isMe
+                          ? "font-semibold text-blue-700"
+                          : "text-slate-600",
+                      )}
+                      title={entry.studentName}
+                    >
+                      {entry.isMe ? t("you") : entry.studentName}
+                    </p>
+                    <p
+                      data-ranking-score
+                      className="mt-2 text-sm font-bold tabular-nums text-slate-900 sm:text-lg"
+                    >
+                      {formatKg(
+                        entry.weightGrams + (entry.storedNutritionGrams ?? 0),
+                      )}
+                      <span className="ml-1 text-xs font-normal text-slate-600">
+                        kg
+                      </span>
+                    </p>
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {rows.length > 0 && (
+        <h2 className="mb-2 mt-6 text-sm font-semibold text-slate-800">
+          {t("ranking.others")}
+        </h2>
+      )}
+      {rows.length > 0 && (
+        <ol
+          data-ranking-list
+          start={4}
+          className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white ring-1 ring-slate-100"
+        >
+          {rows.map((entry) => {
+            const open = selected === entry.rank;
+            const gear = gearList(entry, itemName);
+            return (
+              <li
+                key={`${entry.rank}-${entry.dolphinName}`}
+                className={cn(entry.isMe && "bg-blue-50/70")}
+              >
+                <button
+                  type="button"
+                  onClick={() => setSelected(open ? null : entry.rank)}
+                  aria-expanded={open}
+                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left hover:bg-slate-100 sm:gap-4 sm:px-4"
+                >
+                  <span className="w-6 shrink-0 text-center text-sm font-semibold tabular-nums text-slate-500 sm:w-8">
+                    {entry.rank}
+                  </span>
+                  <span className="grid w-12 shrink-0 place-items-center sm:w-20">
+                    <PondDolphin
+                      species={entry.species}
+                      equipment={entry.equipment}
+                      stage={entry.stage}
+                      width={78}
+                      className="h-auto max-w-full"
+                    />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className="block truncate font-bold text-slate-800"
+                      title={entry.dolphinName}
+                    >
+                      {entry.dolphinName}
+                      {entry.isMe && (
+                        <span className="ml-2 rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white">
+                          {t("you")}
+                        </span>
+                      )}
+                    </span>
+                    <span
+                      className="block truncate text-xs text-slate-500"
+                      title={entry.studentName}
+                    >
+                      {[
+                        entry.isMe ? null : entry.studentName,
+                        t(`species.${entry.species}.name`, {
+                          defaultValue: entry.species,
+                        }),
+                        t(`stages.${entry.stage}`),
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
+                    </span>
+                  </span>
+                  <span className="hidden text-right text-xs text-slate-500 sm:block">
+                    {t("gearCount", { count: gear.length })}
+                  </span>
+                  <span className="w-20 shrink-0 text-right sm:w-24">
+                    <span className="block text-sm font-semibold tabular-nums text-slate-800 sm:text-base">
+                      {formatKg(
+                        entry.weightGrams + (entry.storedNutritionGrams ?? 0),
+                      )}
+                    </span>
+                    <span className="block text-[11px] text-slate-500">kg</span>
+                  </span>
+                </button>
+                {open && (
+                  <div className="px-4 pb-3 pl-14 text-sm text-slate-600 sm:pl-[8.5rem]">
+                    {gear.length > 0
+                      ? t("wearing", { list: gear.join(", ") })
+                      : t("wearingNothing")}
+                    <span className="ml-2 text-slate-500">
+                      {t("earnedTotal", { coins: entry.coinsEarnedTotal })}
+                    </span>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {board.me && board.me.rank > 10 && (
+        <p
+          data-ranking-outside
+          className="mt-3 rounded-xl bg-blue-50 p-3 text-sm text-blue-800"
+        >
+          {t("ranking.outside", {
+            rank: board.me.rank,
+            name: board.me.dolphinName,
+            kg: formatKg(
+              board.me.weightGrams + (board.me.storedNutritionGrams ?? 0),
+            ),
+          })}
+        </p>
+      )}
+      <p className="mt-3 text-center text-xs text-slate-600">
         {t("boardTotal", { count: board.totalDolphins })}
       </p>
     </div>
@@ -1115,17 +1217,91 @@ export function LeaderboardPanel({ board }: { board: PondLeaderboard | null }) {
 
 /* ------------------------------------------------------------ earning */
 
-export function EarnPanel() {
+/** The repeating 7-day login week: today's day is highlighted and day 7 is the A-rank skin chest. */
+function StreakWeek({ streak }: { streak: number }) {
+  const { t } = useTranslation("pond");
+  const week = POND_RULES.checkInWeek;
+  const today = streak > 0 ? ((streak - 1) % week.length) + 1 : 0;
+  return (
+    <section
+      aria-label={t("earn.streakTitle")}
+      className="mt-4 rounded-2xl bg-gradient-to-r from-orange-50 via-amber-50 to-yellow-50 p-4 ring-1 ring-amber-100"
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="flex items-center gap-2 font-black text-slate-900">
+          <Flame className="h-5 w-5 text-orange-500" aria-hidden />
+          {t("earn.streakTitle")}
+        </h3>
+        <p className="text-xs font-semibold text-amber-800">
+          {streak > 0
+            ? t("earn.streakNow", { count: streak, day: today })
+            : t("earn.streakStart")}
+        </p>
+      </div>
+      <ol className="mt-3 grid grid-cols-7 gap-1.5 sm:gap-2">
+        {week.map((coins, i) => {
+          const day = i + 1;
+          const done = day < today;
+          const isToday = day === today;
+          const chest = day === week.length;
+          return (
+            <li
+              key={day}
+              className={cn(
+                "flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-center ring-1 transition",
+                chest
+                  ? "bg-gradient-to-b from-violet-100 to-white ring-violet-200"
+                  : "bg-white ring-amber-100",
+                done && "opacity-60",
+                isToday && "scale-105 shadow-md ring-2 ring-orange-400",
+              )}
+            >
+              <span className="text-[10px] font-bold uppercase text-slate-400">
+                {t("earn.streakDayShort", { day })}
+              </span>
+              {chest ? (
+                <Gift className="h-6 w-6 text-violet-600" aria-hidden />
+              ) : done ? (
+                <Check className="h-6 w-6 text-emerald-500" aria-hidden />
+              ) : (
+                <Coins className="h-6 w-6 text-amber-500" aria-hidden />
+              )}
+              <span className="text-xs font-black text-slate-800">
+                +{coins}
+              </span>
+              {chest && (
+                <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[9px] font-black text-white">
+                  {t("earn.chestBadge")}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <p className="mt-3 text-xs text-slate-600">{t("earn.streakNote")}</p>
+    </section>
+  );
+}
+
+export function EarnPanel({ streak = 0 }: { streak?: number }) {
   const { t } = useTranslation("pond");
   const r = POND_RULES;
-  const rules = [
+  const rules: {
+    icon: typeof Coins;
+    title: string;
+    coins: string;
+    body: string;
+    to?: string;
+    cta?: string;
+  }[] = [
     {
       icon: CalendarCheck,
       title: t("earn.checkin"),
-      coins: `${r.checkInBase}–${r.checkInBase + r.checkInStreakCap * r.checkInStreakStep}`,
+      coins: `${r.checkInWeek[0]}–${r.checkInWeek[6]} + A`,
       body: t("earn.checkinBody", {
-        step: r.checkInStreakStep,
-        bonus: r.checkInStreakCap * r.checkInStreakStep,
+        first: r.checkInWeek[0],
+        last: r.checkInWeek[6],
+        fallback: r.weeklyChestFallbackCoins,
       }),
     },
     {
@@ -1137,12 +1313,31 @@ export function EarnPanel() {
         perTurn: r.practicePerTurn,
         minimum: r.practiceMinimumTurns,
       }),
+      to: "/student/ai",
+      cta: t("earn.practiceCta"),
+    },
+    {
+      icon: BookOpenCheck,
+      title: t("earn.vocab"),
+      coins: t("earn.vocabCoins", { perMinute: 2, perTest: 50 }),
+      body: t("earn.vocabBody", {
+        perMinute: 2,
+        minutes: 30,
+        studyMax: 60,
+        perCorrect: 3,
+        max: 50,
+      }),
+      to: "/student/vocab",
+      cta: t("earn.vocabCta"),
     },
   ];
   const balance = [
     {
       icon: TrendingDown,
-      body: t("earn.burn", { percent: r.burnPercentPerDay }),
+      body: t("earn.burn", {
+        unfed: r.unfedDayPercent,
+        absent: r.absentDayPercent,
+      }),
     },
     {
       icon: UtensilsCrossed,
@@ -1154,28 +1349,55 @@ export function EarnPanel() {
   return (
     <div>
       <p className="max-w-[68ch] text-sm text-slate-600">{t("earn.intro")}</p>
-      <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-        {rules.map(({ icon: Icon, title, coins, body }) => (
-          <li key={title} className="flex gap-3 rounded-2xl bg-slate-50 p-4">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-blue-600 shadow-sm">
-              <Icon className="h-5 w-5" aria-hidden />
-            </span>
-            <span className="min-w-0">
-              <span className="flex items-center justify-between gap-2">
-                <span className="font-bold text-slate-800">{title}</span>
-                <span className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
-                  <Coins className="h-3.5 w-3.5" aria-hidden />
-                  {coins}
-                </span>
+      <StreakWeek streak={streak} />
+      <ul className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {rules.map(({ icon: Icon, title, coins, body, to, cta }) => {
+          const content = (
+            <>
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-blue-600 shadow-sm">
+                <Icon className="h-5 w-5" aria-hidden />
               </span>
-              <span className="mt-1 block text-sm text-slate-600">{body}</span>
-            </span>
-          </li>
-        ))}
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-800">{title}</span>
+                  <span className="flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
+                    <Coins className="h-3.5 w-3.5" aria-hidden />
+                    {coins}
+                  </span>
+                </span>
+                <span className="mt-1 block text-sm text-slate-600">
+                  {body}
+                </span>
+                {cta && (
+                  <span className="mt-3 inline-flex items-center gap-1 self-start rounded-full bg-blue-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition group-hover:bg-blue-500">
+                    {cta}
+                    <ChevronRight
+                      className="h-3.5 w-3.5 transition group-hover:translate-x-0.5"
+                      aria-hidden
+                    />
+                  </span>
+                )}
+              </span>
+            </>
+          );
+          return (
+            <li key={title}>
+              {to ? (
+                <Link
+                  to={to}
+                  className="group flex h-full gap-3 rounded-2xl bg-slate-50 p-4 ring-1 ring-transparent transition hover:-translate-y-0.5 hover:bg-white hover:shadow-md hover:ring-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                >
+                  {content}
+                </Link>
+              ) : (
+                <div className="flex h-full gap-3 rounded-2xl bg-slate-50 p-4">
+                  {content}
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
-      <p className="mt-3 max-w-[68ch] text-sm text-slate-600">
-        {t("earn.gamesLater")}
-      </p>
       <h3 className="mt-6 text-base font-black text-slate-900">
         {t("earn.balanceTitle")}
       </h3>
@@ -1213,6 +1435,10 @@ const SOURCE_ICON: Record<string, typeof Coins> = {
   purchase: ShoppingBag,
   feed: UtensilsCrossed,
   upgrade: Hammer,
+  change: RefreshCw,
+  "checkin-chest": Gift,
+  "vocab-test": BookOpenCheck,
+  "vocab-study": BookOpen,
 };
 
 export function CoinLedger({
@@ -1249,7 +1475,16 @@ export function CoinLedger({
               ? t(`sets.${e.detail ?? ""}`, { defaultValue: e.detail ?? "" })
               : e.sourceType === "checkin"
                 ? t("streakDay", { count: Number(e.detail ?? 1) })
-                : e.detail;
+                : e.sourceType === "checkin-chest"
+                  ? e.detail === "coins"
+                    ? t("chestCoins")
+                    : t("chestSkin", { item: itemName(e.detail ?? "") })
+                  : e.sourceType.startsWith("vocab")
+                    ? t("vocabDetail", {
+                        list: (e.detail ?? "").split(".")[0],
+                        lesson: (e.detail ?? "").split(".")[1],
+                      })
+                    : e.detail;
         if (e.sourceType === "upgrade") {
           detail = t("upgrade.ledgerResult");
           try {
@@ -1268,6 +1503,20 @@ export function CoinLedger({
               );
           } catch {
             /* Older entries can still display the generic upgrade label. */
+          }
+        }
+        if (e.sourceType === "change") {
+          detail = t("change.history");
+          try {
+            const receipt = JSON.parse(e.detail ?? "null") as {
+              Species?: string;
+            } | null;
+            if (receipt?.Species)
+              detail = t(`species.${receipt.Species}.name`, {
+                defaultValue: receipt.Species,
+              });
+          } catch {
+            /* Older history still has a readable label. */
           }
         }
         return (

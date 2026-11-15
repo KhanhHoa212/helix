@@ -53,6 +53,9 @@ public sealed class UpgradeDolphinCommandHandler(
                 .SingleOrDefaultAsync(e => e.DolphinId == dolphin.Id && e.SourceKey == sourceKey, token);
             if (previous is not null)
             {
+                if (await context.DolphinCoinEntries.AnyAsync(e => e.DolphinId == dolphin.Id &&
+                        e.SourceType == "change" && e.Id > previous.Id, token))
+                    throw new ConflictException("This upgrade belongs to the previous dolphin.", "DOLPHIN_POND_CHANGED");
                 outcome = JsonSerializer.Deserialize<PondUpgradeOutcome>(previous.Detail!)!;
                 if (outcome.FromLevel != request.ExpectedLevel)
                     throw new ConflictException("This upgrade request belongs to a different level.", "DOLPHIN_POND_CHANGED");

@@ -185,9 +185,18 @@ export function CountdownTile({
   const days = Math.floor(until / DAY_MS);
   const hours = Math.floor((until % DAY_MS) / 3_600_000);
   const minutes = Math.max(Math.ceil((until % 3_600_000) / 60_000), 0);
+  const lessonTitle = session.classSessionNumber
+    ? t("lessonNumber", {
+        number: session.classSessionNumber,
+        className: session.className,
+      })
+    : session.className;
 
   return (
-    <section className={cn(tile, "flex flex-col p-5 sm:p-6")}>
+    <section
+      data-next-lesson
+      className={cn(tile, "flex min-w-0 flex-col p-5 sm:p-6")}
+    >
       <p className="m-0 flex items-center gap-2 text-[13px] font-medium text-ink-muted">
         {live && (
           <span className="h-2 w-2 rounded-full bg-emerald-500 motion-safe:animate-pulse" />
@@ -212,44 +221,48 @@ export function CountdownTile({
           </span>
         </p>
       )}
-      <dl className="m-0 mt-4 grid gap-1.5 text-[13px]">
-        <div className="flex items-center gap-2 font-semibold text-ink">
+      <dl className="m-0 mt-4 grid min-w-0 grid-cols-1 gap-1.5 text-[13px]">
+        <div className="flex min-w-0 items-start gap-2 font-semibold text-ink">
           <BookOpen
             size={14}
-            className="text-[var(--blue-500)]"
+            className="mt-0.5 shrink-0 text-[var(--blue-500)]"
             aria-hidden="true"
           />
           <dt className="sr-only">{t("nextLesson")}</dt>
-          <dd className="m-0 truncate">
-            {session.classSessionNumber
-              ? t("lessonNumber", {
-                  number: session.classSessionNumber,
-                  className: session.className,
-                })
-              : session.className}
+          <dd
+            data-lesson-title
+            className="m-0 min-w-0 flex-1 line-clamp-2 break-words"
+            title={lessonTitle}
+          >
+            {lessonTitle}
           </dd>
         </div>
-        <div className="flex items-center gap-2 text-ink-muted">
+        <div className="flex min-w-0 items-start gap-2 text-ink-muted">
           <Clock3
             size={14}
-            className="text-[var(--blue-500)]"
+            className="mt-0.5 shrink-0 text-[var(--blue-500)]"
             aria-hidden="true"
           />
           <dt className="sr-only">{t("countdownWhen")}</dt>
-          <dd className="m-0 capitalize">
+          <dd className="m-0 min-w-0 flex-1 capitalize">
             {weekdayLabel(session.sessionDate, "long")}{" "}
             {shortDayMonth(session.sessionDate)},{" "}
             {session.startTime.slice(0, 5)}–{session.endTime.slice(0, 5)}
           </dd>
         </div>
-        <div className="flex items-center gap-2 text-ink-muted">
+        <div className="flex min-w-0 items-center gap-2 text-ink-muted">
           <UserRound
             size={14}
-            className="text-[var(--blue-500)]"
+            className="shrink-0 text-[var(--blue-500)]"
             aria-hidden="true"
           />
           <dt className="sr-only">{t("countdownMentor")}</dt>
-          <dd className="m-0 truncate">{session.mentorName}</dd>
+          <dd
+            className="m-0 min-w-0 flex-1 truncate"
+            title={session.mentorName ?? undefined}
+          >
+            {session.mentorName}
+          </dd>
         </div>
       </dl>
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-5">

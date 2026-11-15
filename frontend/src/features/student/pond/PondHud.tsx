@@ -11,7 +11,7 @@ import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 import { ItemPreview } from "./PondArt";
 import { CoinLedger } from "./PondPanels";
-import { STAGES, formatKg, speciesProfile, stageProgress } from "./pondCatalog";
+import { STAGES, formatKg, stageProgress } from "./pondCatalog";
 import type { PondDolphin, PondItem } from "./pondTypes";
 import { usePondLedger, type PondController } from "./usePond";
 
@@ -59,18 +59,13 @@ function HudBar({
 /** Name, level and the growth bars, drawn straight on the water. */
 export function PondStatsHud({
   dolphin,
-  busy,
-  onDigest,
   onLevel,
 }: {
   dolphin: PondDolphin;
-  busy: boolean;
-  onDigest: () => void;
   onLevel: () => void;
 }) {
   const { t } = useTranslation("pond");
   const progress = stageProgress(dolphin.weightGrams, dolphin.stage);
-  const stored = dolphin.storedNutritionGrams ?? 0;
   const level = dolphin.growthLevel
     ? dolphin.growthLevel - 1
     : STAGES.findIndex((s) => s.stage === dolphin.stage);
@@ -111,26 +106,7 @@ export function PondStatsHud({
           fill="bg-emerald-400"
           value={`${dolphin.foodEfficiencyPercent}%`}
         />
-        {stored > 0 && (
-          <HudBar
-            label={t("feeding.stored")}
-            ratio={stored / (progress.nextGrams ?? 220000)}
-            fill="bg-amber-400"
-            value={`${formatKg(stored)} kg`}
-          />
-        )}
       </div>
-      {speciesProfile(dolphin.species).growthStyle === "nibble" &&
-        stored > 0 && (
-          <button
-            type="button"
-            onClick={onDigest}
-            disabled={busy}
-            className="mt-2 h-8 rounded-lg bg-slate-900/60 px-3 text-xs font-semibold text-white [text-shadow:none] hover:bg-slate-900/75 disabled:opacity-50"
-          >
-            {t("feeding.digest")}
-          </button>
-        )}
     </div>
   );
 }

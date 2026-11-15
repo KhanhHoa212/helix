@@ -2,6 +2,7 @@ using Helix.Application.Features.DolphinPond.Commands.AdoptDolphin;
 using Helix.Application.Features.DolphinPond.Commands.BuyPondItem;
 using Helix.Application.Features.DolphinPond.Commands.ClaimPondRewards;
 using Helix.Application.Features.DolphinPond.Commands.CheckInPond;
+using Helix.Application.Features.DolphinPond.Commands.ChangeDolphin;
 using Helix.Application.Features.DolphinPond.Commands.EquipPondItem;
 using Helix.Application.Features.DolphinPond.Commands.UpgradeDolphin;
 using Helix.Application.Features.DolphinPond.Commands.DigestPondMeal;
@@ -49,6 +50,11 @@ public sealed class StudentPondController : ControllerBase
     [EnableRateLimiting(RateLimitingPolicies.PondWrite)]
     public async Task<IActionResult> CheckIn(CancellationToken cancellationToken) =>
         Ok(await _sender.Send(new CheckInPondCommand(), cancellationToken));
+
+    [HttpPost("change")]
+    [EnableRateLimiting(RateLimitingPolicies.PondWrite)]
+    public async Task<IActionResult> Change([FromBody] ChangeDolphinCommand command, CancellationToken cancellationToken) =>
+        Ok(await _sender.Send(command, cancellationToken));
 
     [HttpPost("buy")]
     [EnableRateLimiting(RateLimitingPolicies.PondWrite)]

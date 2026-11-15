@@ -42,6 +42,37 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`${origin}/student/pond?preview=1`);
   await page
+    .getByRole("link", { name: labels.ranking.open, exact: true })
+    .click();
+  await page.waitForURL("**/student/pond/leaderboard");
+  const rankingPage = page.locator("[data-pond-leaderboard-page]");
+  await rankingPage.locator("[data-ranking-podium]").waitFor();
+  assert.equal(await rankingPage.locator("[data-podium-place]").count(), 3);
+  assert.equal(
+    await rankingPage.locator("[data-ranking-list] > li").count(),
+    7,
+  );
+  for (const width of [375, 1440]) {
+    await page.setViewportSize({ width, height: 950 });
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+    );
+    await page.screenshot({
+      path: `${output}/ranking-${width}.png`,
+      fullPage: true,
+    });
+  }
+  await rankingPage
+    .getByRole("link", { name: labels.ranking.back, exact: true })
+    .click();
+  await page.locator("[data-pond-scene]").waitFor();
+  await page.screenshot({ path: `${output}/ranking-header.png` });
+  checks.push(
+    "The compact ranking link opens a real top-ten page; the three-place podium fits mobile and desktop",
+  );
+  await page
     .getByRole("tab", { name: labels.tabs.wardrobe, exact: true })
     .click();
   assert.equal(
@@ -93,6 +124,16 @@ try {
   );
 
   await page.getByRole("tab", { name: labels.tabs.shop, exact: true }).click();
+  // Populate the vocabulary cache, then spend coins and revisit it through SPA links.
+  await page.getByRole("tab", { name: labels.tabs.earn, exact: true }).click();
+  await page.locator('a[href="/student/vocab"]').first().click();
+  const vocabWallet = page.locator(
+    'a[href="/student/pond"][aria-live="polite"]',
+  );
+  await vocabWallet.waitFor();
+  await vocabWallet.click();
+  await page.locator("[data-pond-scene]").waitFor();
+  await page.getByRole("tab", { name: labels.tabs.shop, exact: true }).click();
   const shrimp = page.locator('[data-shop-item="shrimp"]');
   await shrimp.scrollIntoViewIfNeeded();
   const before = await getPond();
@@ -133,6 +174,20 @@ try {
   assert.ok(await page.locator("[data-pond-shop-balance]").count());
   checks.push(
     "Live bulk purchase spends exact coins, stores food, resets quantity to one and shows shop balance",
+  );
+  await page.getByRole("tab", { name: labels.tabs.earn, exact: true }).click();
+  await page.locator('a[href="/student/vocab"]').first().click();
+  await vocabWallet.waitFor();
+  assert.ok(
+    (await vocabWallet.getAttribute("aria-label")).includes(
+      String(after.dolphin.coinBalance),
+    ),
+    "Vocabulary wallet immediately reflects the real pond purchase",
+  );
+  await vocabWallet.click();
+  await page.locator("[data-pond-scene]").waitFor();
+  checks.push(
+    "Vocabulary and pond share the exact server wallet across immediate SPA navigation after spending",
   );
 
   for (const width of [375, 768, 1440]) {

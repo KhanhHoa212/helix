@@ -4,6 +4,7 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { useTranslation } from "@/shared/i18n";
 import { toast } from "@/shared/utils/toast";
 import { pondApi } from "./pondApi";
+import type { PondLoginResult } from "./pondTypes";
 
 /** Active web visits count across every route, without making authentication depend on the pond. */
 export default function PondLoginReward() {
@@ -12,12 +13,36 @@ export default function PondLoginReward() {
   const role = user?.role;
   const queryClient = useQueryClient();
   const { t } = useTranslation("pond");
-  const notify = useEffectEvent((coins: number, pending: boolean) => {
-    toast.success(t("loginReward", { coins }), {
-      id: "pond-daily-login",
-      duration: 2500,
-      ...(pending ? { description: t("loginRewardPending") } : {}),
-    });
+  const notify = useEffectEvent((result: PondLoginResult) => {
+    const pending = result.coinBalance === null;
+    const day = result.streakDay || 1;
+    if (result.chestSkin || result.chestCoins > 0) {
+      toast.success(t("loginChestTitle", { streak: result.streak }), {
+        id: "pond-daily-login",
+        duration: 5000,
+        description: result.chestSkin
+          ? t("loginChestSkin", {
+              coins: result.newLoginCoins,
+              item: t(`items.${result.chestSkin}`, {
+                defaultValue: result.chestSkin,
+              }),
+            })
+          : t("loginChestCoins", {
+              coins: result.newLoginCoins + result.chestCoins,
+            }),
+      });
+      return;
+    }
+    toast.success(
+      t("loginRewardStreak", { coins: result.newLoginCoins, day }),
+      {
+        id: "pond-daily-login",
+        duration: 3000,
+        description: pending
+          ? t("loginRewardPending")
+          : t("loginChestCountdown", { count: 7 - day }),
+      },
+    );
   });
 
   useEffect(() => {
@@ -36,9 +61,12 @@ export default function PondLoginReward() {
         const result = await pondApi.checkIn(controller.signal);
         if (controller.signal.aborted) return;
         acknowledgedDay = day;
-        if (result.newLoginCoins > 0)
-          notify(result.newLoginCoins, result.coinBalance === null);
-        if (result.newLoginCoins > 0 || result.creditedCoins > 0) {
+        if (result.newLoginCoins > 0) notify(result);
+        if (
+          result.newLoginCoins > 0 ||
+          result.creditedCoins > 0 ||
+          result.chestSkin
+        ) {
           await queryClient.invalidateQueries({ queryKey: ["student-pond"] });
         }
       } catch {

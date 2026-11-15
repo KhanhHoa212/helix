@@ -22,6 +22,20 @@ export const pondApi = {
     ).data,
   adopt: async (species: string, name: string): Promise<PondState> =>
     (await client.post<PondState>(`${base}/adopt`, { species, name })).data,
+  change: async (
+    requestId: string,
+    species: string,
+    name: string,
+    expectedUpdatedAt: string,
+  ): Promise<PondState> =>
+    (
+      await client.post<PondState>(`${base}/change`, {
+        requestId,
+        species,
+        name,
+        expectedUpdatedAt,
+      })
+    ).data,
   claim: async (): Promise<PondClaimResult> =>
     (await client.post<PondClaimResult>(`${base}/claim`)).data,
   buy: async (itemKey: string, quantity = 1): Promise<PondState> =>

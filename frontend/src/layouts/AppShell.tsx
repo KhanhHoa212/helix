@@ -27,6 +27,7 @@ import {
   ChartNoAxesCombined,
   type LucideIcon,
   ClipboardList,
+  Sparkles,
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
 import FullscreenToggle from "@/components/common/FullscreenToggle";
@@ -319,6 +320,7 @@ function buildNavigation(
           },
         ],
       },
+      { to: "/student/ai", label: t("aiPractice"), icon: Sparkles },
       {
         to: "/student/learning-profile",
         label: t("profile"),

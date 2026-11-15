@@ -6,6 +6,7 @@ import {
   Coins,
   Crown,
   Flame,
+  Gift,
   GraduationCap,
   Hammer,
   RefreshCw,
@@ -18,7 +19,11 @@ import {
   TrendingDown,
   UtensilsCrossed,
   X,
+  BookOpen,
+  BookOpenCheck,
+  ChevronRight,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 import { Modal } from "@/components/ui";
@@ -1212,17 +1217,91 @@ export function LeaderboardPanel({ board }: { board: PondLeaderboard | null }) {
 
 /* ------------------------------------------------------------ earning */
 
-export function EarnPanel() {
+/** The repeating 7-day login week: today's day is highlighted and day 7 is the A-rank skin chest. */
+function StreakWeek({ streak }: { streak: number }) {
+  const { t } = useTranslation("pond");
+  const week = POND_RULES.checkInWeek;
+  const today = streak > 0 ? ((streak - 1) % week.length) + 1 : 0;
+  return (
+    <section
+      aria-label={t("earn.streakTitle")}
+      className="mt-4 rounded-2xl bg-gradient-to-r from-orange-50 via-amber-50 to-yellow-50 p-4 ring-1 ring-amber-100"
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="flex items-center gap-2 font-black text-slate-900">
+          <Flame className="h-5 w-5 text-orange-500" aria-hidden />
+          {t("earn.streakTitle")}
+        </h3>
+        <p className="text-xs font-semibold text-amber-800">
+          {streak > 0
+            ? t("earn.streakNow", { count: streak, day: today })
+            : t("earn.streakStart")}
+        </p>
+      </div>
+      <ol className="mt-3 grid grid-cols-7 gap-1.5 sm:gap-2">
+        {week.map((coins, i) => {
+          const day = i + 1;
+          const done = day < today;
+          const isToday = day === today;
+          const chest = day === week.length;
+          return (
+            <li
+              key={day}
+              className={cn(
+                "flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-center ring-1 transition",
+                chest
+                  ? "bg-gradient-to-b from-violet-100 to-white ring-violet-200"
+                  : "bg-white ring-amber-100",
+                done && "opacity-60",
+                isToday && "scale-105 shadow-md ring-2 ring-orange-400",
+              )}
+            >
+              <span className="text-[10px] font-bold uppercase text-slate-400">
+                {t("earn.streakDayShort", { day })}
+              </span>
+              {chest ? (
+                <Gift className="h-6 w-6 text-violet-600" aria-hidden />
+              ) : done ? (
+                <Check className="h-6 w-6 text-emerald-500" aria-hidden />
+              ) : (
+                <Coins className="h-6 w-6 text-amber-500" aria-hidden />
+              )}
+              <span className="text-xs font-black text-slate-800">
+                +{coins}
+              </span>
+              {chest && (
+                <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[9px] font-black text-white">
+                  {t("earn.chestBadge")}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <p className="mt-3 text-xs text-slate-600">{t("earn.streakNote")}</p>
+    </section>
+  );
+}
+
+export function EarnPanel({ streak = 0 }: { streak?: number }) {
   const { t } = useTranslation("pond");
   const r = POND_RULES;
-  const rules = [
+  const rules: {
+    icon: typeof Coins;
+    title: string;
+    coins: string;
+    body: string;
+    to?: string;
+    cta?: string;
+  }[] = [
     {
       icon: CalendarCheck,
       title: t("earn.checkin"),
-      coins: `${r.checkInBase}–${r.checkInBase + r.checkInStreakCap * r.checkInStreakStep}`,
+      coins: `${r.checkInWeek[0]}–${r.checkInWeek[6]} + A`,
       body: t("earn.checkinBody", {
-        step: r.checkInStreakStep,
-        bonus: r.checkInStreakCap * r.checkInStreakStep,
+        first: r.checkInWeek[0],
+        last: r.checkInWeek[6],
+        fallback: r.weeklyChestFallbackCoins,
       }),
     },
     {
@@ -1234,6 +1313,21 @@ export function EarnPanel() {
         perTurn: r.practicePerTurn,
         minimum: r.practiceMinimumTurns,
       }),
+      to: "/student/ai",
+      cta: t("earn.practiceCta"),
+    },
+    {
+      icon: BookOpenCheck,
+      title: t("earn.vocab"),
+      coins: t("earn.vocabCoins", { perMinute: 2, perTest: 50 }),
+      body: t("earn.vocabBody", {
+        perMinute: 2,
+        minutes: 10,
+        perCorrect: 3,
+        max: 50,
+      }),
+      to: "/student/vocab",
+      cta: t("earn.vocabCta"),
     },
   ];
   const balance = [
@@ -1251,28 +1345,55 @@ export function EarnPanel() {
   return (
     <div>
       <p className="max-w-[68ch] text-sm text-slate-600">{t("earn.intro")}</p>
-      <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-        {rules.map(({ icon: Icon, title, coins, body }) => (
-          <li key={title} className="flex gap-3 rounded-2xl bg-slate-50 p-4">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-blue-600 shadow-sm">
-              <Icon className="h-5 w-5" aria-hidden />
-            </span>
-            <span className="min-w-0">
-              <span className="flex items-center justify-between gap-2">
-                <span className="font-bold text-slate-800">{title}</span>
-                <span className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
-                  <Coins className="h-3.5 w-3.5" aria-hidden />
-                  {coins}
-                </span>
+      <StreakWeek streak={streak} />
+      <ul className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {rules.map(({ icon: Icon, title, coins, body, to, cta }) => {
+          const content = (
+            <>
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-blue-600 shadow-sm">
+                <Icon className="h-5 w-5" aria-hidden />
               </span>
-              <span className="mt-1 block text-sm text-slate-600">{body}</span>
-            </span>
-          </li>
-        ))}
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-800">{title}</span>
+                  <span className="flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
+                    <Coins className="h-3.5 w-3.5" aria-hidden />
+                    {coins}
+                  </span>
+                </span>
+                <span className="mt-1 block text-sm text-slate-600">
+                  {body}
+                </span>
+                {cta && (
+                  <span className="mt-3 inline-flex items-center gap-1 self-start rounded-full bg-blue-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition group-hover:bg-blue-500">
+                    {cta}
+                    <ChevronRight
+                      className="h-3.5 w-3.5 transition group-hover:translate-x-0.5"
+                      aria-hidden
+                    />
+                  </span>
+                )}
+              </span>
+            </>
+          );
+          return (
+            <li key={title}>
+              {to ? (
+                <Link
+                  to={to}
+                  className="group flex h-full gap-3 rounded-2xl bg-slate-50 p-4 ring-1 ring-transparent transition hover:-translate-y-0.5 hover:bg-white hover:shadow-md hover:ring-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                >
+                  {content}
+                </Link>
+              ) : (
+                <div className="flex h-full gap-3 rounded-2xl bg-slate-50 p-4">
+                  {content}
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
-      <p className="mt-3 max-w-[68ch] text-sm text-slate-600">
-        {t("earn.gamesLater")}
-      </p>
       <h3 className="mt-6 text-base font-black text-slate-900">
         {t("earn.balanceTitle")}
       </h3>
@@ -1311,6 +1432,9 @@ const SOURCE_ICON: Record<string, typeof Coins> = {
   feed: UtensilsCrossed,
   upgrade: Hammer,
   change: RefreshCw,
+  "checkin-chest": Gift,
+  "vocab-test": BookOpenCheck,
+  "vocab-study": BookOpen,
 };
 
 export function CoinLedger({
@@ -1347,7 +1471,16 @@ export function CoinLedger({
               ? t(`sets.${e.detail ?? ""}`, { defaultValue: e.detail ?? "" })
               : e.sourceType === "checkin"
                 ? t("streakDay", { count: Number(e.detail ?? 1) })
-                : e.detail;
+                : e.sourceType === "checkin-chest"
+                  ? e.detail === "coins"
+                    ? t("chestCoins")
+                    : t("chestSkin", { item: itemName(e.detail ?? "") })
+                  : e.sourceType.startsWith("vocab")
+                    ? t("vocabDetail", {
+                        list: (e.detail ?? "").split(".")[0],
+                        lesson: (e.detail ?? "").split(".")[1],
+                      })
+                    : e.detail;
         if (e.sourceType === "upgrade") {
           detail = t("upgrade.ledgerResult");
           try {

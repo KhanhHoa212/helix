@@ -24,4 +24,8 @@
     <InternalsVisibleTo Include="Helix.UnitTests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Features\Vocabulary\Data\toeic-vocabulary.json" LogicalName="Helix.Vocabulary.toeic-vocabulary.json" />
+  </ItemGroup>
+
 </Project>

@@ -129,6 +129,15 @@ const PondPage = lazy(() => import("@/features/student/pond/PondPage"));
 const PondLeaderboardPage = lazy(
   () => import("@/features/student/pond/PondLeaderboardPage"),
 );
+const VocabHubPage = lazy(
+  () => import("@/features/student/vocab/VocabHubPage"),
+);
+const VocabLessonPage = lazy(
+  () => import("@/features/student/vocab/VocabLessonPage"),
+);
+const VocabNotebookPage = lazy(
+  () => import("@/features/student/vocab/VocabNotebookPage"),
+);
 const HopeSchoolDashboardPage = lazy(
   () => import("@/features/hope-school/pages/HopeSchoolDashboardPage"),
 );
@@ -757,6 +766,30 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.student} view="student-pond-leaderboard">
             <PondLeaderboardPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/vocab"
+        element={
+          <Guarded allow={roles.student} view="student-vocab">
+            <VocabHubPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/vocab/notebook"
+        element={
+          <Guarded allow={roles.student} view="student-vocab-notebook">
+            <VocabNotebookPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/vocab/:list/:lesson"
+        element={
+          <Guarded allow={roles.student} view="student-vocab-lesson">
+            <VocabLessonPage />
           </Guarded>
         }
       />

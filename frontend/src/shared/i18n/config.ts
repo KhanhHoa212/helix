@@ -38,6 +38,7 @@ export const namespaces = [
   "studentAssignments",
   "studentHome",
   "pond",
+  "vocab",
   "admin",
 ] as const;
 

@@ -249,7 +249,8 @@
     "hopeStudentLists": "Danh sách học viên",
     "hopeSubmitList": "Gửi danh sách học viên",
     "hopeSubmissionHistory": "Lịch sử gửi danh sách",
-    "dolphinPond": "Hồ cá heo"
+    "dolphinPond": "Hồ cá heo",
+    "vocabGame": "Từ vựng TOEIC"
   },
   "auth": {
     "signIn": "Đăng nhập",
@@ -5851,7 +5852,7 @@
   },
   "pond": {
     "title": "Hồ cá heo",
-    "subtitle": "Nuôi cá heo của riêng bạn. Đăng nhập mỗi ngày và luyện tập với AI để kiếm xu cho ăn và sắm đồ.",
+    "subtitle": "Nuôi cá heo của riêng bạn. Giữ chuỗi đăng nhập, học từ vựng TOEIC và luyện tập với AI để kiếm xu cho ăn và sắm đồ.",
     "previewBadge": "Xem thử.",
     "previewNote": "Cá, xu và đồ đang được thử trong bộ nhớ trình duyệt. Tải lại trang sẽ đặt lại bản thử.",
     "loading": "Đang bơm nước vào hồ",
@@ -5957,9 +5958,9 @@
     "boardTotal_one": "{{count}} cá heo trong hồ",
     "boardTotal_other": "{{count}} cá heo trong hồ",
     "earn": {
-      "intro": "Không giới hạn xu luyện AI mỗi ngày. Hoàn thành phiên rồi mở hồ hoặc bấm Nhận xu. Điểm danh lớp, đi trễ, nộp bài và điểm số không thưởng xu.",
-      "checkin": "Đăng nhập mỗi ngày",
-      "checkinBody": "Tự nhận khi vào web, một lần mỗi ngày theo giờ Việt Nam. Mỗi ngày liên tiếp thêm {{step}} xu, tối đa thêm {{bonus}} xu so với ngày đầu.",
+      "intro": "Không giới hạn xu mỗi ngày cho luyện AI và trò chơi từ vựng TOEIC. Bấm vào thẻ để bắt đầu kiếm xu. Điểm danh lớp, đi trễ, nộp bài và điểm số không thưởng xu.",
+      "checkin": "Chuỗi đăng nhập mỗi ngày",
+      "checkinBody": "Tự nhận khi vào web lần đầu mỗi ngày (giờ Việt Nam). Chuỗi 7 ngày trả từ {{first}} đến {{last}} xu, và ngày thứ 7 mở rương có skin bậc A (đã có đủ skin thì nhận {{fallback}} xu). Bỏ lỡ một ngày thì tuần chuỗi bắt đầu lại.",
       "practice": "Luyện tập với AI",
       "practiceBody": "{{base}} xu khi hoàn thành phiên có ít nhất {{minimum}} lượt trao đổi khác nhau, cộng {{perTurn}} xu mỗi lượt hợp lệ. Mỗi câu có ít nhất 3 từ và phản hồi AI đã lưu. Không tính thời gian để tab chờ; mỗi phiên nhận một lần.",
       "growth": "Xu dùng để mua thức ăn, và chỉ thức ăn mới giúp cá heo tăng cân. Bảng xếp hạng tính theo cân nặng.",
@@ -5969,7 +5970,17 @@
       "deals": "Mỗi ngày có ba món giảm {{percent}}%, giống nhau cho mọi người.",
       "balanceTitle": "Vì sao xu không bị mất giá",
       "balanceIntro": "Xu không bao giờ hết hạn, nhưng không món nào mua một lần mà giữ top mãi được.",
-      "gamesLater": "Trò chơi từ vựng theo chủ đề sẽ được bổ sung sau khi có bộ từ chính thức."
+      "practiceCta": "Luyện với AI",
+      "vocab": "Từ vựng TOEIC",
+      "vocabCoins": "{{perMinute}}/phút · {{perTest}}/bài",
+      "vocabBody": "{{perMinute}} xu mỗi phút học thẻ thật (tối đa {{minutes}} phút mỗi bài mỗi ngày), rồi {{perCorrect}} xu mỗi câu test đúng cộng thưởng: tối đa {{max}} xu mỗi bài. Đúng hết thì bài nghỉ tới ngày mai.",
+      "vocabCta": "Học từ vựng ngay",
+      "streakTitle": "Tuần chuỗi đăng nhập",
+      "streakNow": "Chuỗi {{count}} ngày · hôm nay là ngày {{day}}",
+      "streakStart": "Đăng nhập ngày mai để bắt đầu chuỗi",
+      "streakDayShort": "Ngày {{day}}",
+      "chestBadge": "Skin A",
+      "streakNote": "Ghé mỗi ngày nhé: ngày thứ 7 tặng một skin bậc A bạn chưa có. Sau đó tuần chuỗi lặp lại, nên xu luôn giữ giá trị."
     },
     "ledgerTitle": "Lịch sử xu",
     "earnedSoFar": "Tổng cộng đã kiếm {{coins}} xu",
@@ -5988,7 +5999,10 @@
       "set": "Thưởng bộ sưu tập",
       "milestone": "Thưởng cột mốc",
       "upgrade": "Đột phá",
-      "change": "Đổi cá heo"
+      "change": "Đổi cá heo",
+      "vocab-test": "Bài test từ vựng",
+      "vocab-study": "Học thẻ từ vựng",
+      "checkin-chest": "Rương chuỗi tuần"
     },
     "errors": {
       "notEnoughCoins": "Chưa đủ xu.",
@@ -6349,6 +6363,216 @@
       "error": "Chưa tải được bảng xếp hạng.",
       "retry": "Thử lại",
       "empty": "Chưa có cá heo nào được xếp hạng."
+    },
+    "vocabDetail": "Chặng {{list}} · Bài {{lesson}}",
+    "chestSkin": "Skin bậc A: {{item}}",
+    "chestCoins": "Đã có đủ skin trong rương: thưởng xu",
+    "loginRewardStreak": "Chuỗi ngày {{day}}: +{{coins}} xu",
+    "loginChestCountdown_one": "Còn {{count}} ngày nữa là mở rương skin bậc A!",
+    "loginChestCountdown_other": "Còn {{count}} ngày nữa là mở rương skin bậc A!",
+    "loginChestTitle": "Chuỗi {{streak}} ngày! Rương tuần đã mở",
+    "loginChestSkin": "+{{coins}} xu và skin bậc A {{item}}. Vào tủ đồ mặc thử ngay!",
+    "loginChestCoins": "Bạn đã có đủ skin trong rương nên nhận +{{coins}} xu thay thế."
+  },
+  "vocab": {
+    "loading": "Phin đang tải bản đồ từ vựng...",
+    "loadingLesson": "Phin đang xếp thẻ từ...",
+    "loadError": "Không tải được trò chơi từ vựng. Vui lòng thử lại.",
+    "lessonNotFound": "Bài học này không tồn tại.",
+    "eyebrow": "Hành trình từ vựng TOEIC",
+    "title": "Lặn cùng Phin, học từ TOEIC",
+    "subtitle": "23 chặng biển, 690 từ TOEIC thiết yếu. Học 10 từ, vượt bài test trí nhớ và nhận xu để nuôi cá heo của bạn.",
+    "stats": {
+      "remembered": "Đã thuộc",
+      "percent": "{{percent}}% kho từ TOEIC",
+      "coinsToday": "Xu hôm nay",
+      "noDailyLimit": "Không giới hạn mỗi ngày, cứ học tiếp",
+      "study": "Học thẻ",
+      "studyValue": "{{coins}} xu/phút",
+      "studyCap": "Tối đa {{minutes}} phút học thật mỗi bài mỗi ngày",
+      "test": "Bài test trí nhớ",
+      "testValue": "Tối đa {{coins}} xu",
+      "testRule": "{{coins}} xu mỗi câu đúng + thưởng qua bài và điểm tuyệt đối"
+    },
+    "openNotebook": "Sổ từ của tôi ({{count}} từ)",
+    "pendingNoDolphin": "Có {{coins}} xu đang chờ. Nhận nuôi cá heo trong hồ để nhận nhé!",
+    "tiers": {
+      "shallow": {
+        "title": "Vùng nước nông",
+        "description": "Từ vựng công sở quen thuộc để khởi động."
+      },
+      "reef": {
+        "title": "Rạn san hô",
+        "description": "Từ vựng kinh doanh xuất hiện ở mọi phần thi TOEIC."
+      },
+      "deep": {
+        "title": "Biển sâu",
+        "description": "Từ khó hơn để chinh phục điểm cao."
+      }
+    },
+    "stageRange": "Chặng {{from}}-{{to}}",
+    "stageLabel": "Chặng {{list}}",
+    "stages": {
+      "1": "Bến San Hô",
+      "2": "Vịnh Hải Đăng",
+      "3": "Đồng Cỏ Biển",
+      "4": "Bãi Vỏ Sò",
+      "5": "Vũng Rùa Biển",
+      "6": "Rừng Tảo Bẹ",
+      "7": "Rạn Sao Biển",
+      "8": "Đầm Ngọc Trai",
+      "9": "Dòng Sứa Trôi",
+      "10": "Vườn Cá Ngựa",
+      "11": "Xác Tàu Đắm",
+      "12": "Kênh Cá Đuối",
+      "13": "Vịnh Cá Voi Hát",
+      "14": "Làng Cá Hề",
+      "15": "Hang Bạch Tuộc",
+      "16": "Lâu Đài San Hô",
+      "17": "Thủy Triều Ánh Trăng",
+      "18": "Vực Sáng Lấp Lánh",
+      "19": "Miệng Núi Lửa Ngầm",
+      "20": "Hải Lưu Băng",
+      "21": "Rãnh Kho Báu",
+      "22": "Cổng Atlantis",
+      "23": "Vương Miện Đại Dương"
+    },
+    "rememberedOf": "Đã thuộc {{count}}/{{total}} từ",
+    "lessonShort": "Bài {{lesson}}",
+    "lessonAria": "Bài {{lesson}}, {{stars}}/3 sao",
+    "doneToday": "Xong hôm nay",
+    "backToMap": "Về bản đồ",
+    "remembered": "Đã thuộc",
+    "learning": "Đang học",
+    "introCoins": "Học thẻ được xu theo phút học thật; bài test trả xu cho mỗi câu đúng.",
+    "skipToTest": "Mình biết rồi, test luôn",
+    "startLearning": "Bắt đầu học",
+    "restBadge": "Hôm nay đã đúng hết, mai mở lại",
+    "nextLesson": "Bài tiếp theo",
+    "studyAgain": "Lật lại bộ thẻ",
+    "takeTest": "Làm bài test trí nhớ",
+    "deckProgress": "Đã nhớ {{known}}/{{total}} từ",
+    "activeTime": "Học thật {{minutes}}:{{seconds}}",
+    "studyCapReached": "Bài này hôm nay đã nhận đủ xu học thẻ",
+    "studyCoinToast": "+{{coins}} xu vì chăm học!",
+    "flipCard": "Lật thẻ",
+    "listen": "Nghe",
+    "tapToFlip": "Chạm vào thẻ để xem nghĩa",
+    "notYet": "Chưa nhớ",
+    "gotIt": "Nhớ rồi!",
+    "studyRule": "Chỉ tính thời gian bạn lật thẻ, nghe và trả lời. Treo tab không được xu đâu nhé.",
+    "buildingTest": "Phin đang soạn đề cho bạn...",
+    "quitTest": "Thoát bài test",
+    "check": "Kiểm tra",
+    "continue": "Tiếp tục",
+    "seeResult": "Xem kết quả",
+    "correct": "Chính xác!",
+    "incorrect": "Chưa đúng rồi. Đáp án là:",
+    "typeHere": "Gõ từ tiếng Anh",
+    "slower": "Chậm hơn",
+    "showTranslation": "Xem bản dịch tiếng Việt",
+    "kinds": {
+      "meaning": "Chọn nghĩa đúng",
+      "word": "Chọn từ tiếng Anh",
+      "cloze": "Điền từ vào câu",
+      "listen": "Nghe và chọn nghĩa",
+      "spell": "Gõ lại từ"
+    },
+    "lockedTomorrow": "Điểm tuyệt đối! Bài này nghỉ tới ngày mai.",
+    "reviewTitle": "Các từ trong bài test",
+    "feedPhin": "Cho cá heo ăn",
+    "practiceAgain": "Học lại và làm lại",
+    "coinNotes": {
+      "tooFast": "Bạn trả lời nhanh quá nên lần này không tính xu. Hãy đọc kỹ từng câu nhé.",
+      "expired": "Bài test đã quá thời gian nên không được xu.",
+      "noImprovement": "Hôm nay bài này đã trả {{coins}} xu. Làm điểm cao hơn để nhận thêm.",
+      "topUp": "Bạn vượt điểm lần trước nên được thêm {{coins}} xu chênh lệch.",
+      "credited": "Đã chuyển thẳng vào ví cá heo. Số dư: {{balance}} xu.",
+      "pending": "Đã giữ giúp bạn. Nhận nuôi cá heo trong hồ để nhận xu.",
+      "none": "Trả lời đúng vài câu để nhận xu nhé."
+    },
+    "notebook": {
+      "title": "Sổ từ của tôi",
+      "filters": {
+        "all": "Tất cả",
+        "learning": "Đang học",
+        "remembered": "Đã thuộc"
+      },
+      "search": "Tìm từ hoặc nghĩa",
+      "empty": "Chưa có từ nào ở đây.",
+      "score": "{{correct}} đúng · {{wrong}} sai",
+      "open": "Chặng {{list}}.{{lesson}}"
+    },
+    "phin": {
+      "hubFirst": "Chào bạn! Mình là Phin. Chọn chặng nào bạn thích, học 10 từ cùng mình rồi làm bài test để kiếm xu cho hồ cá nhé!",
+      "hubEarned": "Hôm nay tụi mình kiếm được {{coins}} xu rồi! Lặn thêm một bài nữa không?",
+      "hubBack": "Chào mừng trở lại! Bạn đã thuộc {{count}} từ rồi. Hôm nay thêm vài từ nữa nha.",
+      "introNew": "Hôm nay có {{count}} từ mới! Chạm vào từ để nghe, rồi mình cùng học bằng thẻ nhé.",
+      "introAgain": "Quay lại rồi à? Điểm cao nhất ở đây là {{stars}} sao. Ôn nhanh rồi phá kỷ lục nào!",
+      "rest": "Hôm nay bạn đã đúng hết bài này! Mình ngủ một giấc đây. Mai quay lại ôn nhé, hoặc thử bài khác.",
+      "deckDone": "Tuyệt vời! Bạn đã lật hết bộ thẻ. Sẵn sàng kiểm tra trí nhớ chưa?",
+      "tip1": "Đọc to từ theo mình nhé. Miệng cũng biết ghi nhớ đó!",
+      "tip2": "Đọc câu ví dụ đi: từ trong ngữ cảnh dễ nhớ hơn nhiều.",
+      "tip3": "Chưa chắc? Bấm Chưa nhớ, thẻ sẽ quay lại sau.",
+      "tip4": "Thử tự đặt một câu với từ này trong đầu xem.",
+      "ask": {
+        "meaning": "Từ này nghĩa là gì nhỉ?",
+        "word": "Từ tiếng Anh nào khớp với nghĩa này?",
+        "cloze": "Từ nào điền vào chỗ trống?",
+        "listen": "Nghe kỹ nhé. Từ đó nghĩa là gì?",
+        "spell": "Bạn gõ lại được không? Mình cho sẵn chữ đầu và chữ cuối rồi."
+      },
+      "praise1": "Đúng rồi! Chuẩn luôn!",
+      "praise2": "Giỏi quá, bạn nhớ rồi!",
+      "praise3": "Tõm! Chính xác!",
+      "praise4": "Bạn đang cháy quá!",
+      "praise5": "Hoàn hảo, bơi tiếp nào!",
+      "streak": "Đúng {{count}} câu liên tiếp! Không ai cản nổi!",
+      "comfort1": "Ối! Xem đáp án và đọc lại một lần nhé.",
+      "comfort2": "Không sao, từ này sẽ quay lại với bạn.",
+      "comfort3": "Suýt đúng! Sai cũng giúp nhớ lâu hơn đó.",
+      "comfort4": "Đừng lo, mình sẽ giúp bạn nhớ từ này.",
+      "resultPerfect": "TUYỆT ĐỐI! Nhớ hết sạch luôn. Mình tự hào về bạn quá!",
+      "resultPassed": "Làm tốt lắm! Đúng {{correct}}/{{total}} câu. Thêm chút nữa là tuyệt đối!",
+      "resultTryAgain": "Cố gắng tốt đó! Mình lật thẻ thêm lần nữa rồi làm lại nhé.",
+      "notebook": "Bạn đã thuộc {{remembered}} từ và đang học {{learning}} từ. Từ hay sai nằm trên cùng.",
+      "notebookEmpty": "Sổ từ còn trống. Làm xong một bài test là từ sẽ hiện ở đây!"
+    },
+    "rules": {
+      "button": "Luật chơi",
+      "title": "Luật chơi và cách nhận xu",
+      "intro": "Mọi đồng xu đều do máy chủ tính, nên luật như nhau với tất cả mọi người.",
+      "study": {
+        "title": "Học thẻ từ",
+        "rate": "{{coins}} xu cho mỗi phút học thật trọn vẹn.",
+        "active": "Chỉ tính khi bạn lật thẻ, nghe và trả lời. Treo tab hay để màn hình đứng yên không được xu.",
+        "cap": "Tối đa {{minutes}} phút ({{coins}} xu) cho mỗi bài mỗi ngày."
+      },
+      "test": {
+        "title": "Bài test trí nhớ",
+        "correct": "{{coins}} xu cho mỗi câu đúng trong 10 câu.",
+        "pass": "Thưởng thêm {{coins}} xu khi đúng từ {{percent}}% trở lên.",
+        "perfect": "Thêm {{coins}} xu khi đúng hết: tối đa {{max}} xu mỗi bài test."
+      },
+      "fair": {
+        "title": "Chơi công bằng",
+        "perfectLock": "Đúng hết thì bài đó khóa tới ngày mai, để bạn chuyển sang học từ mới.",
+        "topUp": "Làm lại trong ngày chỉ nhận phần xu vượt điểm lần trước.",
+        "tooFast": "Trả lời vội dưới 2 giây mỗi câu sẽ không được xu."
+      },
+      "wallet": {
+        "title": "Ví của bạn",
+        "instant": "Xu bay thẳng vào ví cá heo, luôn hiện ở góc màn hình.",
+        "pending": "Chưa có cá heo? Xu được giữ an toàn tới khi bạn nhận nuôi.",
+        "unlimited": "Không giới hạn xu mỗi ngày: học càng nhiều bài, càng nhiều xu."
+      }
+    },
+    "wallet": {
+      "label": "Ví cá heo",
+      "pendingLabel": "Xu đang chờ",
+      "coins": "xu",
+      "aria": "Ví cá heo: {{coins}} xu. Mở hồ cá.",
+      "pendingAria": "{{coins}} xu đang chờ cá heo của bạn. Mở hồ cá để nhận nuôi."
     }
   }
 }

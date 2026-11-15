@@ -239,6 +239,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
 
     // Dolphin pond
     public DbSet<StudentDolphin> StudentDolphins => Set<StudentDolphin>();
+    public DbSet<DolphinLoginDay> DolphinLoginDays => Set<DolphinLoginDay>();
     public DbSet<DolphinCoinEntry> DolphinCoinEntries => Set<DolphinCoinEntry>();
     public DbSet<DolphinInventoryItem> DolphinInventoryItems => Set<DolphinInventoryItem>();
 

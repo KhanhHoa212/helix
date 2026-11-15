@@ -12,6 +12,7 @@ import {
 import type { AuthSession, UserRole } from "@/features/auth/types";
 import AiPracticePage from "@/features/student/ai-practice/pages/AiPracticePage";
 import ScrollToHash from "@/components/common/ScrollToHash";
+import PondLoginReward from "@/features/student/pond/PondLoginReward";
 import { useTranslation } from "@/shared/i18n";
 
 const AiQuestionWorkspacePage = lazy(
@@ -1002,6 +1003,7 @@ export default function App({
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider initialSession={initialSession} restore={restore}>
+        <PondLoginReward />
         <ScrollToHash />
         <Suspense fallback={<LoadingState label={t("states.loadingPage")} />}>
           <AppRoutes />

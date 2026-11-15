@@ -5850,7 +5850,7 @@
   },
   "pond": {
     "title": "Hồ cá heo",
-    "subtitle": "Nuôi một chú cá heo của riêng bạn. Mỗi lần điểm danh, lên lớp, nộp bài và luyện tập đều được xu để cho ăn và sắm đồ.",
+    "subtitle": "Nuôi cá heo của riêng bạn. Đăng nhập mỗi ngày và luyện tập với AI để kiếm xu cho ăn và sắm đồ.",
     "previewBadge": "Xem thử.",
     "previewNote": "Cá, xu và đồ đang được thử trong bộ nhớ trình duyệt. Tải lại trang sẽ đặt lại bản thử.",
     "loading": "Đang bơm nước vào hồ",
@@ -5956,32 +5956,27 @@
     "boardTotal_one": "{{count}} cá heo trong hồ",
     "boardTotal_other": "{{count}} cá heo trong hồ",
     "earn": {
-      "intro": "Không giới hạn mỗi ngày: học càng nhiều, xu càng nhiều. Học xong bấm Nhận xu, hoặc chỉ cần mở hồ.",
-      "checkin": "Điểm danh mỗi ngày",
-      "checkinBody": "Mở hồ mỗi ngày một lần. Mỗi ngày liên tiếp được thêm {{step}} xu, tối đa {{cap}} ngày.",
-      "attendance": "Đi học",
-      "attendanceBody": "{{present}} xu khi có mặt, {{late}} xu khi đi trễ.",
-      "submission": "Nộp bài tập",
-      "submissionBody": "Mỗi bài tập bạn nộp.",
-      "score": "Nhận điểm",
-      "scoreBody": "Tối đa {{max}} xu, theo tỉ lệ điểm của bạn.",
+      "intro": "Không giới hạn xu luyện AI mỗi ngày. Hoàn thành phiên rồi mở hồ hoặc bấm Nhận xu. Điểm danh lớp, đi trễ, nộp bài và điểm số không thưởng xu.",
+      "checkin": "Đăng nhập mỗi ngày",
+      "checkinBody": "Tự nhận khi vào web, một lần mỗi ngày theo giờ Việt Nam. Mỗi ngày liên tiếp thêm {{step}} xu, tối đa thêm {{bonus}} xu so với ngày đầu.",
       "practice": "Luyện tập với AI",
-      "practiceBody": "{{base}} xu khi hoàn thành, cộng {{perMinute}} xu mỗi phút, tính tối đa {{cap}} phút mỗi lượt.",
+      "practiceBody": "{{base}} xu khi hoàn thành phiên có ít nhất {{minimum}} lượt trao đổi khác nhau, cộng {{perTurn}} xu mỗi lượt hợp lệ. Mỗi câu có ít nhất 3 từ và phản hồi AI đã lưu. Không tính thời gian để tab chờ; mỗi phiên nhận một lần.",
       "growth": "Xu dùng để mua thức ăn, và chỉ thức ăn mới giúp cá heo tăng cân. Bảng xếp hạng tính theo cân nặng.",
       "burn": "Mỗi ngày cá tiêu hao {{percent}}% phần cân đã tăng, nên bảng xếp hạng phản ánh ai học đều, không phải ai học một lần rồi thôi.",
       "efficiency": "Khi cá nặng {{kg}} kg, thức ăn chỉ còn hiệu quả một nửa, nên muốn giữ top phải học đều.",
       "locks": "Đồ sử thi cần cá thiếu niên; đồ huyền thoại và thần thoại cần cá trưởng thành; vương miện cần cá bá chủ.",
       "deals": "Mỗi ngày có ba món giảm {{percent}}%, giống nhau cho mọi người.",
       "balanceTitle": "Vì sao xu không bị mất giá",
-      "balanceIntro": "Xu không bao giờ hết hạn, nhưng không món nào mua một lần mà giữ top mãi được."
+      "balanceIntro": "Xu không bao giờ hết hạn, nhưng không món nào mua một lần mà giữ top mãi được.",
+      "gamesLater": "Trò chơi từ vựng theo chủ đề sẽ được bổ sung sau khi có bộ từ chính thức."
     },
     "ledgerTitle": "Lịch sử xu",
     "earnedSoFar": "Tổng cộng đã kiếm {{coins}} xu",
-    "ledgerEmpty": "Chưa có xu nào. Nhận xu điểm danh hôm nay để bắt đầu.",
+    "ledgerEmpty": "Chưa có giao dịch xu nào.",
     "streakDay_one": "Ngày thứ {{count}} liên tiếp",
     "streakDay_other": "Ngày thứ {{count}} liên tiếp",
     "sources": {
-      "checkin": "Điểm danh mỗi ngày",
+      "checkin": "Đăng nhập mỗi ngày",
       "attendance": "Đi học",
       "submission": "Nộp bài",
       "score": "Nhận điểm",
@@ -6308,6 +6303,9 @@
       "increase": "Tăng số lượng {{item}}",
       "buyManyLabel": "Mua {{count}} {{item}} với {{price}} xu",
       "limit": "Chọn từ 1 đến {{max}} món"
-    }
+    },
+    "loginReward": "Đăng nhập hôm nay: +{{coins}} xu",
+    "loginRewardPending": "Xu đã được giữ cho bạn, nhận nuôi cá để dùng nhé.",
+    "pendingLoginCoins": "Đã tích lũy {{coins}} xu đăng nhập. Xu sẽ vào ví ngay khi nhận nuôi cá."
   }
 }

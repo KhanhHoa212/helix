@@ -15,6 +15,7 @@ using Helix.Application.Contracts.Identity;
 using Helix.Application.Features.DolphinPond;
 using Helix.Application.Features.DolphinPond.Commands.AdoptDolphin;
 using Helix.Application.Features.DolphinPond.Commands.BuyPondItem;
+using Helix.Application.Features.DolphinPond.Commands.CheckInPond;
 using Helix.Application.Features.DolphinPond.Commands.EquipPondItem;
 using Helix.Application.Features.DolphinPond.Commands.FeedDolphin;
 using Helix.Application.Features.DolphinPond.Commands.UpgradeDolphin;
@@ -56,16 +57,16 @@ try
 {
     await using var model = new ApplicationDbContext(options);
     // Build the other application tables only in the empty owned schema. Apply the
-    // three actual pond migrations afterwards, so their DDL/backfill is exercised.
+    // actual pond migrations afterwards, so their DDL/backfill is exercised.
     var modelSql = model.Database.GenerateCreateScript();
     var statements = Regex.Split(modelSql, @";\s*(?:\r?\n|$)")
         .Where(s => !string.IsNullOrWhiteSpace(s))
         .Where(s => !Regex.IsMatch(s.TrimStart(), @"^CREATE EXTENSION", RegexOptions.IgnoreCase))
-        .Where(s => !Regex.IsMatch(s.TrimStart(), @"^CREATE TABLE (student_dolphins|dolphin_coin_entries|dolphin_inventory_items)\b"))
-        .Where(s => !Regex.IsMatch(s, @"\bON (student_dolphins|dolphin_coin_entries|dolphin_inventory_items)\s*\("));
+        .Where(s => !Regex.IsMatch(s.TrimStart(), @"^CREATE TABLE (student_dolphins|dolphin_coin_entries|dolphin_inventory_items|dolphin_login_days)\b"))
+        .Where(s => !Regex.IsMatch(s, @"\bON (student_dolphins|dolphin_coin_entries|dolphin_inventory_items|dolphin_login_days)\s*\("));
     var baseSql = string.Join(";\n", statements) + ";\n";
     var pondSql = model.GetService<IMigrator>().GenerateScript("20261113120000_AddSubmissionAiFeedbackRetries",
-        "20261115061618_SecureDolphinPondAccess", MigrationsSqlGenerationOptions.NoTransactions);
+        "20261115070727_AddPondWebLoginRewards", MigrationsSqlGenerationOptions.NoTransactions);
     Check(!Regex.IsMatch(baseSql + pondSql, @"\b(public\.|DROP SCHEMA|ALTER DATABASE|CREATE EXTENSION)"), "DDL remains unqualified inside the owned search_path");
     await File.WriteAllTextAsync(Path.Combine(output, "schema.sql"), baseSql + "\n" + pondSql);
     if (args.Contains("--script")) { Console.WriteLine("Prepared DDL at frontend/artifacts/pond-live/schema.sql; no database connection or writes."); return; }
@@ -89,7 +90,7 @@ try
         await using (var migrate = new NpgsqlCommand(pondSql, cn, tx)) await migrate.ExecuteNonQueryAsync();
         await tx.CommitAsync();
     }
-    Check((await model.Database.GetAppliedMigrationsAsync()).Count() == 4, "All four pond migrations applied in the owned schema");
+    Check((await model.Database.GetAppliedMigrationsAsync()).Count() == 5, "All five pond migrations applied in the owned schema");
     // Runtime search_path contains only the owned schema. Missing tables fail rather than
     // falling through to real student records in public.
     Check(settings.SearchPath == schema, "Runtime cannot fall through to shared tables");
@@ -125,7 +126,8 @@ try
     });
     var student = new User { FullName = "Pond verification", Email = $"pond-{Guid.NewGuid():N}@example.test", Role = UserRole.Student, PasswordHash = BCrypt.Net.BCrypt.HashPassword(password, 10),
         LearningProfile = new LearningProfile { LearningGoals = "Practice English", SelfAssessedLevel = "A2", TargetSkills = "[]", IsCompleted = true } };
-    var other = new User { FullName = "Other student", Email = $"other-{Guid.NewGuid():N}@example.test", Role = UserRole.Student, PasswordHash = student.PasswordHash };
+    var other = new User { FullName = "Other student", Email = $"other-{Guid.NewGuid():N}@example.test", Role = UserRole.Student, PasswordHash = student.PasswordHash,
+        LearningProfile = new LearningProfile { LearningGoals = "Practice English", SelfAssessedLevel = "A2", TargetSkills = "[]", IsCompleted = true } };
     var mentor = new User { FullName = "Pond mentor", Email = $"mentor-{Guid.NewGuid():N}@example.test", Role = UserRole.Mentor, PasswordHash = student.PasswordHash };
     using (var scope = app.Services.CreateScope())
     {
@@ -159,6 +161,9 @@ try
     using (var anonymous = await Send(HttpMethod.Get, "/api/student/pond")) Check(anonymous.StatusCode == HttpStatusCode.Unauthorized, "Anonymous pond access denied");
     await Status(HttpMethod.Get, "/api/student/pond", HttpStatusCode.Forbidden, token: Token(mentor));
     Check((await Ok<PondStateDto>(HttpMethod.Get, "/api/student/pond")).Dolphin is null, "A new account has no dolphin");
+    var logins = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Ok<PondLoginResult>(HttpMethod.Post, "/api/student/pond/check-in")));
+    Check(logins.Sum(r => r.NewLoginCoins) == 20 && logins.All(r => r.PendingCoins == 20 && r.CoinBalance is null),
+        "Concurrent web check-ins before adoption bank exactly one daily reward");
     await Status(HttpMethod.Post, "/api/student/pond/adopt", HttpStatusCode.BadRequest,
         new { species = "bottlenose", name = "Forged balance", coinBalance = 999999, growthLevel = 5, studentId = other.Id });
     await Status(HttpMethod.Post, "/api/student/pond/adopt", HttpStatusCode.BadRequest, new AdoptDolphinCommand("invalid", "Phin"));
@@ -166,7 +171,8 @@ try
     Check(adoptions.Count(r => r.StatusCode == HttpStatusCode.OK) == 1 && adoptions.Count(r => r.StatusCode == HttpStatusCode.Conflict) == 1, "Concurrent adoption creates exactly one dolphin");
     foreach (var response in adoptions) response.Dispose();
     var claims = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Ok<PondClaimResultDto>(HttpMethod.Post, "/api/student/pond/claim")));
-    Check(claims.Sum(c => c.TotalAdded) == PondCatalog.CheckInBase, "Concurrent check-ins pay only once");
+    Check(claims.Sum(c => c.TotalAdded) == 0 && claims.All(c => c.State.Dolphin!.CoinBalance == 20),
+        "Adoption transfers banked login coins; concurrent claims never pay them twice");
     var forgedClaim = await Ok<PondClaimResultDto>(HttpMethod.Post, "/api/student/pond/claim", new { amount = 999999, studentId = other.Id });
     Check(forgedClaim.TotalAdded == 0 && forgedClaim.State.Dolphin!.CoinBalance == PondCatalog.CheckInBase, "Forged claim body cannot mint coins or target another student");
     await Status(HttpMethod.Post, "/api/student/pond/buy", HttpStatusCode.BadRequest, new { itemKey = "sea_pearl", quantity = 1, price = 0 });
@@ -195,6 +201,29 @@ try
         change(d, db);
         await db.SaveChangesAsync();
     }
+    // Server-owned fixtures prove AI tables remain writable/readable after RLS,
+    // and earnings depend on exchanges rather than idle session duration.
+    await Fixture((_, db) =>
+    {
+        var now = DateTimeOffset.UtcNow;
+        for (var n = 0; n < 8; n++)
+            db.AiPracticeSessions.Add(new AiPracticeSession
+            {
+                StudentId = student.Id, ScenarioId = "pond-acceptance", ScenarioTitle = "Verified practice",
+                AiRole = "Tutor", Status = "Completed", OverallScore = 60, SummaryFeedbackJson = "{}",
+                CreatedAt = now.AddMinutes(-5), CompletedAt = now, UpdatedAt = now,
+                Turns = Enumerable.Range(0, 3).Select(i => new AiPracticeTurn
+                {
+                    Role = "user", Content = $"I practise useful sentence {i}", FeedbackJson = "{}",
+                    CreatedAt = now.AddMinutes(-1),
+                }).ToList(),
+            });
+    });
+    var practiceReward = await Ok<PondClaimResultDto>(HttpMethod.Post, "/api/student/pond/claim");
+    Check(practiceReward.TotalAdded == 640 && practiceReward.Added.All(e => e.SourceType == "practice"),
+        "Backend can save and reward completed AI exchanges after RLS; earnings exceed a daily cap");
+    Check((await Ok<PondClaimResultDto>(HttpMethod.Post, "/api/student/pond/claim")).TotalAdded == 0,
+        "Repeated AI reward claims cannot repay a completed session");
     await Fixture((d, db) => { d.CoinBalance = 100_000; d.CoinsEarnedTotal = 100_000; d.GrowthLevel = 5; d.WeightGrams = 240_000; });
     var decorKeys = PondCatalog.Items.Where(i => i.Category == PondItemCategory.Decor).Select(i => i.Key).ToArray();
     foreach (var key in decorKeys)
@@ -233,7 +262,7 @@ try
     Check(ledger.Total > 8 && ledger.Items.Count <= 8 && ledger.Page == 2, "Real coin ledger paginates in PostgreSQL");
     var board = await Ok<PondLeaderboardDto>(HttpMethod.Get, "/api/student/pond/leaderboard");
     Check(board.Me?.IsMe == true && board.Me.Rank == 1, "Database-ranked leaderboard returns the current student");
-    await File.WriteAllTextAsync(Path.Combine(output, "fixture.json"), JsonSerializer.Serialize(new { email = student.Email, password, finishKey, schema, api = "http://127.0.0.1:5258" }));
+    await File.WriteAllTextAsync(Path.Combine(output, "fixture.json"), JsonSerializer.Serialize(new { email = student.Email, loginEmail = other.Email, password, finishKey, schema, api = "http://127.0.0.1:5258" }));
     await File.WriteAllTextAsync(Path.Combine(output, "api-report.json"), JsonSerializer.Serialize(new { checks, isolatedSchema = schema, realPostgreSql = true, sharedSchemaMigrated = false }, new JsonSerializerOptions { WriteIndented = true }));
     Console.WriteLine($"PASS: {checks.Count} API/database assertions. Disposable browser fixture is ready on port 5258.");
     if (args.Contains("--serve"))

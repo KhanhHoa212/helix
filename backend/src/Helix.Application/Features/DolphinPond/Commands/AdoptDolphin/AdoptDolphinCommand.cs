@@ -46,7 +46,7 @@ public sealed class AdoptDolphinCommandHandler : IRequestHandler<AdoptDolphinCom
             if (await _context.StudentDolphins.AnyAsync(d => d.StudentId == studentId, token))
                 throw new ConflictException("You already have a dolphin.", "DOLPHIN_ALREADY_ADOPTED");
 
-            _context.StudentDolphins.Add(new StudentDolphin
+            var dolphin = new StudentDolphin
             {
                 StudentId = studentId,
                 Name = request.Name.Trim(),
@@ -54,7 +54,11 @@ public sealed class AdoptDolphinCommandHandler : IRequestHandler<AdoptDolphinCom
                 WeightGrams = PondCatalog.StartWeightGrams,
                 GrowthLevel = 1,
                 WeightUpdatedOn = PondCatalog.VietnamDate(_clock.UtcNow),
-            });
+            };
+            _context.StudentDolphins.Add(dolphin);
+            await _context.SaveChangesAsync(token);
+            await PondLoginRewards.RecordAsync(_context, studentId, PondCatalog.VietnamDate(_clock.UtcNow), token);
+            await PondLoginRewards.PayAsync(_context, dolphin, [], token);
             await _context.SaveChangesAsync(token);
         }, cancellationToken);
 

@@ -40,13 +40,9 @@ public static partial class PondCatalog
     public const int CheckInBase = 20;
     public const int CheckInStreakStep = 5;
     public const int CheckInStreakCap = 10;
-    public const int AttendancePresent = 30;
-    public const int AttendanceLate = 15;
-    public const int SubmissionReward = 25;
-    public const int ScoreRewardMax = 40;
-    public const int PracticeCompletion = 10;
-    public const int PracticePerMinute = 2;
-    public const int PracticeMinuteCap = 60;
+    public const int PracticeCompletion = 50;
+    public const int PracticePerTurn = 10;
+    public const int PracticeMinimumTurns = 3;
 
     /// <summary>Share of the weight above the starting weight burned each Vietnam day.</summary>
     public const int BurnPercentPerDay = 3;
@@ -293,22 +289,18 @@ public static partial class PondCatalog
         return (new PondReward(key, "checkin", amount, FormattableString.Invariant($"{nextStreak}")), nextStreak);
     }
 
-    public static int AttendanceCoins(bool late) => late ? AttendanceLate : AttendancePresent;
-
-    /// <summary>Up to <see cref="ScoreRewardMax"/> coins, in proportion to the returned score.</summary>
-    public static int ScoreCoins(decimal score, decimal maxScore)
+    /// <summary>Reward actual, distinct exchanges, never elapsed time or client-supplied scores.</summary>
+    public static int PracticeCoins(IEnumerable<Helix.Domain.Entities.AiPracticeTurn> turns)
     {
-        if (maxScore <= 0 || score <= 0) return 0;
-        var ratio = Math.Min(score / maxScore, 1m);
-        return (int)Math.Round(ratio * ScoreRewardMax, MidpointRounding.AwayFromZero);
-    }
-
-    /// <summary>Practice minutes are capped per session so an idle tab does not farm coins.</summary>
-    public static int PracticeCoins(DateTimeOffset startedAt, DateTimeOffset completedAt)
-    {
-        var minutes = (int)Math.Floor((completedAt - startedAt).TotalMinutes);
-        minutes = Math.Clamp(minutes, 0, PracticeMinuteCap);
-        return PracticeCompletion + minutes * PracticePerMinute;
+        var validTurns = turns.Where(t => t.Role == "user" &&
+                !string.IsNullOrWhiteSpace(t.FeedbackJson) &&
+                !t.Content.Contains("[No speech detected]", StringComparison.OrdinalIgnoreCase))
+            .Select(t => string.Join(' ', new string(t.Content.ToLowerInvariant()
+                    .Select(c => char.IsLetterOrDigit(c) || char.IsWhiteSpace(c) ? c : ' ').ToArray())
+                .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
+            .Where(text => text.Split(' ').Length >= 3)
+            .Distinct(StringComparer.Ordinal).Count();
+        return validTurns < PracticeMinimumTurns ? 0 : checked(PracticeCompletion + validTurns * PracticePerTurn);
     }
 
     /// <summary>Keeps only activities that have not been paid yet.</summary>

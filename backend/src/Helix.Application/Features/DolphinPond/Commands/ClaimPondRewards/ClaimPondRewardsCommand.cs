@@ -2,16 +2,14 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.DolphinPond.DTOs;
 using Helix.Domain.Entities;
-using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
 namespace Helix.Application.Features.DolphinPond.Commands.ClaimPondRewards;
 
 /// <summary>
-/// Pays today's check-in and every lesson, submission, returned score and AI
-/// practice session finished since the dolphin was adopted. There is no daily
-/// cap: more study means more coins. Each activity is paid once, and so are
+/// Pays web-login rewards and completed AI practice since adoption. There is no
+/// daily practice cap: more study means more coins. Each activity is paid once, as are
 /// the bonuses for full item sets, growing up and check-in streaks.
 /// </summary>
 public sealed record ClaimPondRewardsCommand : IRequest<PondClaimResultDto>;
@@ -42,15 +40,10 @@ public sealed class ClaimPondRewardsCommandHandler : IRequestHandler<ClaimPondRe
             var since = dolphin.CreatedAt;
             var rewards = new List<PondReward>();
 
-            var checkIn = PondCatalog.CheckIn(today, dolphin.LastCheckInDate, dolphin.CheckInStreak);
-            if (checkIn is { } daily)
-            {
-                rewards.Add(daily.Reward);
-                dolphin.LastCheckInDate = today;
-                dolphin.CheckInStreak = daily.Streak;
-            }
+            await PondLoginRewards.RecordAsync(_context, studentId, today, token);
+            await PondLoginRewards.PayAsync(_context, dolphin, added, token);
 
-            var activities = await CollectActivitiesAsync(studentId, since, token);
+            var activities = await CollectActivitiesAsync(studentId, dolphin.Id, since, token);
             var owned = (await _context.DolphinInventoryItems
                     .Where(i => i.DolphinId == dolphin.Id && i.Quantity > 0)
                     .Select(i => i.ItemKey)
@@ -87,43 +80,21 @@ public sealed class ClaimPondRewardsCommandHandler : IRequestHandler<ClaimPondRe
         return new PondClaimResultDto(added.Select(PondStateReader.Entry).ToList(), added.Sum(e => e.Amount), state);
     }
 
-    private async Task<List<PondActivity>> CollectActivitiesAsync(long studentId, DateTimeOffset since, CancellationToken token)
+    private async Task<List<PondActivity>> CollectActivitiesAsync(long studentId, long dolphinId, DateTimeOffset since, CancellationToken token)
     {
         var activities = new List<PondActivity>();
 
-        var attendance = await _context.AttendanceRecords.AsNoTracking()
-            .Where(a => a.StudentId == studentId && a.RecordedAt != null && a.RecordedAt >= since &&
-                        (a.Status == AttendanceStatus.Present || a.Status == AttendanceStatus.Late))
-            .Select(a => new { a.Id, a.Status })
-            .ToListAsync(token);
-        activities.AddRange(attendance.Select(a => new PondActivity(
-            FormattableString.Invariant($"attendance:{a.Id}"), "attendance",
-            PondCatalog.AttendanceCoins(a.Status == AttendanceStatus.Late), null)));
-
-        var submissions = await _context.Submissions.AsNoTracking()
-            .Where(s => s.StudentId == studentId && s.SubmittedAt != null && s.SubmittedAt >= since &&
-                        s.Status != SubmissionStatus.NotSubmitted)
-            .Select(s => new { s.Id, s.Assignment.Title })
-            .ToListAsync(token);
-        activities.AddRange(submissions.Select(s => new PondActivity(
-            FormattableString.Invariant($"submission:{s.Id}"), "submission", PondCatalog.SubmissionReward, Trim(s.Title))));
-
-        var scores = await _context.Grades.AsNoTracking()
-            .Where(g => g.IsCurrent && g.GradedAt >= since &&
-                        g.Submission.StudentId == studentId && g.Submission.Status == SubmissionStatus.Returned)
-            .Select(g => new { g.SubmissionId, g.Score, g.Submission.Assignment.MaxScore, g.Submission.Assignment.Title })
-            .ToListAsync(token);
-        activities.AddRange(scores.Select(g => new PondActivity(
-            FormattableString.Invariant($"score:{g.SubmissionId}"), "score",
-            PondCatalog.ScoreCoins(g.Score, g.MaxScore), Trim(g.Title))));
-
         var practice = await _context.AiPracticeSessions.AsNoTracking()
-            .Where(p => p.StudentId == studentId && p.Status == "Completed" && p.CompletedAt != null && p.CompletedAt >= since)
-            .Select(p => new { p.Id, p.CreatedAt, p.CompletedAt, p.ScenarioTitle })
+            .Where(p => p.StudentId == studentId && p.Status == "Completed" && p.CompletedAt != null &&
+                p.CompletedAt >= since && p.SummaryFeedbackJson != null && p.OverallScore != null)
+            .Where(p => !_context.DolphinCoinEntries.Any(e => e.DolphinId == dolphinId &&
+                e.SourceKey == "practice:" + p.Id))
+            .Select(p => new { p.Id, p.ScenarioTitle,
+                Turns = p.Turns.Where(t => t.CreatedAt >= p.CreatedAt && t.CreatedAt <= p.CompletedAt).ToList() })
             .ToListAsync(token);
         activities.AddRange(practice.Select(p => new PondActivity(
             FormattableString.Invariant($"practice:{p.Id}"), "practice",
-            PondCatalog.PracticeCoins(p.CreatedAt, p.CompletedAt!.Value), Trim(p.ScenarioTitle))));
+            PondCatalog.PracticeCoins(p.Turns), Trim(p.ScenarioTitle))));
 
         return activities;
     }

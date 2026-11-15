@@ -51,29 +51,6 @@ public class PondCatalogTests
             result!.Value.Reward.Amount);
     }
 
-    [Theory]
-    [InlineData(9, 10, 36)]
-    [InlineData(10, 10, 40)]
-    [InlineData(0, 10, 0)]
-    [InlineData(5, 0, 0)]
-    [InlineData(12, 10, 40)]
-    public void ScoreCoins_ScalesWithReturnedScore(decimal score, decimal max, int expected)
-    {
-        Assert.Equal(expected, PondCatalog.ScoreCoins(score, max));
-    }
-
-    [Fact]
-    public void PracticeCoins_CapsMinutesPerSession()
-    {
-        var start = new DateTimeOffset(2026, 11, 14, 8, 0, 0, TimeSpan.Zero);
-
-        Assert.Equal(PondCatalog.PracticeCompletion + 12 * PondCatalog.PracticePerMinute,
-            PondCatalog.PracticeCoins(start, start.AddMinutes(12.7)));
-        Assert.Equal(PondCatalog.PracticeCompletion + PondCatalog.PracticeMinuteCap * PondCatalog.PracticePerMinute,
-            PondCatalog.PracticeCoins(start, start.AddHours(5)));
-        Assert.Equal(PondCatalog.PracticeCompletion, PondCatalog.PracticeCoins(start, start.AddMinutes(-3)));
-    }
-
     [Fact]
     public void Unpaid_SkipsPaidDuplicateAndZeroActivities()
     {

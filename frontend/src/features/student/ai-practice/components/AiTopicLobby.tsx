@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
   BookOpen,
@@ -18,7 +19,12 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui";
 import { cn } from "@/shared/utils/cn";
-import { DEFAULT_SCENARIOS, recommendScenario } from "../data/scenarios";
+import { aiPracticeApi } from "../api/aiPracticeApi";
+import {
+  DEFAULT_SCENARIOS,
+  cefrDistance,
+  recommendScenario,
+} from "../data/scenarios";
 import { AiSessionHistoryView } from "./AiSessionHistoryView";
 import type {
   AiScenarioPreset,
@@ -38,7 +44,11 @@ interface AiTopicLobbyProps {
   onCancelChange?: () => void;
 }
 
-const CATEGORIES: { id: AiTopicCategory; label: string; icon: typeof Compass }[] = [
+const CATEGORIES: {
+  id: AiTopicCategory;
+  label: string;
+  icon: typeof Compass;
+}[] = [
   { id: "All", label: "All Topics", icon: Layers },
   { id: "Daily Life", label: "Daily Life", icon: Users },
   { id: "Travel", label: "Travel & Places", icon: Globe },
@@ -61,44 +71,71 @@ export function AiTopicLobby({
   const titleId = useId();
   const [activeTab, setActiveTab] = useState<"topics" | "history">("topics");
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<AiTopicCategory>("All");
+  const [selectedCategory, setSelectedCategory] =
+    useState<AiTopicCategory>("All");
   const [selectedCefr, setSelectedCefr] = useState<string>("All");
 
   // Confirmation state when switching topic mid-session
-  const [pendingScenario, setPendingScenario] = useState<AiScenarioPreset | null>(null);
+  const [pendingScenario, setPendingScenario] =
+    useState<AiScenarioPreset | null>(null);
 
   // Recommendation engine
+  const { data: recentSessions } = useQuery({
+    queryKey: ["ai-practice", "sessions", "recent"],
+    queryFn: () => aiPracticeApi.getSessions({ pageNumber: 1, pageSize: 100 }),
+  });
   const recommendation = useMemo(
-    () => recommendScenario(context, scenarios),
-    [context, scenarios],
+    () => recommendScenario(context, scenarios, recentSessions?.items),
+    [context, scenarios, recentSessions?.items],
   );
 
   // Filtered scenarios
   const filteredScenarios = useMemo(() => {
-    return scenarios.filter((s) => {
-      // Category filter
-      if (selectedCategory !== "All" && s.category !== selectedCategory) {
-        return false;
-      }
+    return (
+      scenarios
+        .filter((s) => {
+          // Category filter
+          if (selectedCategory !== "All" && s.category !== selectedCategory) {
+            return false;
+          }
 
-      // CEFR level filter
-      if (selectedCefr !== "All" && s.cefrLevel !== selectedCefr) {
-        return false;
-      }
+          // CEFR level filter
+          if (selectedCefr !== "All" && s.cefrLevel !== selectedCefr) {
+            return false;
+          }
 
-      // Search keyword filter
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase().trim();
-        const matchesTitle = s.title.toLowerCase().includes(query);
-        const matchesRole = s.aiRole.toLowerCase().includes(query);
-        const matchesDesc = s.description?.toLowerCase().includes(query) ?? false;
-        const matchesTags = s.focusTags?.some((t) => t.toLowerCase().includes(query)) ?? false;
-        return matchesTitle || matchesRole || matchesDesc || matchesTags;
-      }
+          // Search keyword filter
+          if (searchQuery.trim()) {
+            const query = searchQuery.toLowerCase().trim();
+            const matchesTitle = s.title.toLowerCase().includes(query);
+            const matchesRole = s.aiRole.toLowerCase().includes(query);
+            const matchesDesc =
+              s.description?.toLowerCase().includes(query) ?? false;
+            const matchesTags =
+              s.focusTags?.some((t) => t.toLowerCase().includes(query)) ??
+              false;
+            return matchesTitle || matchesRole || matchesDesc || matchesTags;
+          }
 
-      return true;
-    });
-  }, [scenarios, selectedCategory, selectedCefr, searchQuery]);
+          return true;
+        })
+        // CEFR ladder: the learner's own level first, then the nearest levels (stable within a level).
+        .map((scenario, order) => ({ scenario, order }))
+        .sort(
+          (a, b) =>
+            cefrDistance(context?.effectiveCefrLevel, a.scenario.cefrLevel) -
+              cefrDistance(context?.effectiveCefrLevel, b.scenario.cefrLevel) ||
+            a.order - b.order,
+        )
+        .map(({ scenario }) => scenario)
+    );
+  }, [
+    scenarios,
+    selectedCategory,
+    selectedCefr,
+    searchQuery,
+    context?.effectiveCefrLevel,
+  ]);
 
   const handleSelectScenario = (scenario: AiScenarioPreset) => {
     if (isLoadingSession) return;
@@ -135,12 +172,16 @@ export function AiTopicLobby({
               <span className="grid h-6 w-6 place-items-center rounded-lg bg-brand-50 text-brand-800">
                 <MessageSquare size={14} />
               </span>
-              <h2 id={titleId} className="text-xl sm:text-2xl font-black text-ink">
+              <h2
+                id={titleId}
+                className="text-xl sm:text-2xl font-black text-ink"
+              >
                 AI Speaking Hub
               </h2>
             </div>
             <p className="text-xs text-ink-muted max-w-xl">
-              Choose a real-world scenario to practice speaking reflex, or review past conversations and AI coaching feedback.
+              Choose a real-world scenario to practice speaking reflex, or
+              review past conversations and AI coaching feedback.
             </p>
           </div>
 
@@ -169,7 +210,10 @@ export function AiTopicLobby({
                   : "text-ink-muted hover:text-ink",
               )}
             >
-              <Compass size={14} className={activeTab === "topics" ? "text-brand-600" : ""} />
+              <Compass
+                size={14}
+                className={activeTab === "topics" ? "text-brand-600" : ""}
+              />
               <span>Explore Topics</span>
               <span className="rounded-full bg-brand-100 px-1.5 py-0.2 text-[10px] text-brand-900 font-extrabold">
                 {scenarios.length}
@@ -186,7 +230,10 @@ export function AiTopicLobby({
                   : "text-ink-muted hover:text-ink",
               )}
             >
-              <History size={14} className={activeTab === "history" ? "text-brand-600" : ""} />
+              <History
+                size={14}
+                className={activeTab === "history" ? "text-brand-600" : ""}
+              />
               <span>Practice History</span>
             </button>
           </div>
@@ -199,7 +246,9 @@ export function AiTopicLobby({
             role="alert"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-            <span className="leading-relaxed font-semibold">{errorMessage}</span>
+            <span className="leading-relaxed font-semibold">
+              {errorMessage}
+            </span>
           </div>
         )}
 
@@ -269,7 +318,10 @@ export function AiTopicLobby({
                           : "border-line bg-white text-ink-muted hover:border-brand-200 hover:text-ink",
                       )}
                     >
-                      <Icon size={13} className={active ? "text-brand-600" : ""} />
+                      <Icon
+                        size={13}
+                        className={active ? "text-brand-600" : ""}
+                      />
                       <span>{cat.label}</span>
                     </button>
                   );
@@ -289,7 +341,8 @@ export function AiTopicLobby({
                           <img
                             src={recommendation.recommendedScenario.avatarUrl}
                             alt={
-                              recommendation.recommendedScenario.characterName ||
+                              recommendation.recommendedScenario
+                                .characterName ||
                               recommendation.recommendedScenario.aiRole
                             }
                             className="h-full w-full object-cover"
@@ -303,7 +356,8 @@ export function AiTopicLobby({
                             <Sparkles size={12} /> RECOMMENDED FOR YOU
                           </span>
                           <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-slate-700 border border-emerald-200">
-                            {recommendation.recommendedScenario.category || "General"}
+                            {recommendation.recommendedScenario.category ||
+                              "General"}
                           </span>
                           <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-extrabold text-brand-900 border border-emerald-200">
                             {recommendation.recommendedScenario.cefrLevel}
@@ -328,7 +382,9 @@ export function AiTopicLobby({
                             opens with:
                           </span>
                           <span className="italic">
-                            &ldquo;{recommendation.recommendedScenario.openingPrompt}&rdquo;
+                            &ldquo;
+                            {recommendation.recommendedScenario.openingPrompt}
+                            &rdquo;
                           </span>
                         </div>
                       </div>
@@ -341,7 +397,9 @@ export function AiTopicLobby({
                         icon={isLoadingSession ? Loader2 : MessageSquare}
                         disabled={isLoadingSession}
                         onClick={() =>
-                          handleSelectScenario(recommendation.recommendedScenario)
+                          handleSelectScenario(
+                            recommendation.recommendedScenario,
+                          )
                         }
                         className="w-full md:w-auto font-black shadow-md cursor-pointer"
                       >
@@ -356,16 +414,20 @@ export function AiTopicLobby({
             <div className="space-y-3">
               <div className="flex items-center justify-between text-xs font-bold text-ink-muted">
                 <span>
-                  Showing {filteredScenarios.length} {filteredScenarios.length === 1 ? "scenario" : "scenarios"}
+                  Showing {filteredScenarios.length}{" "}
+                  {filteredScenarios.length === 1 ? "scenario" : "scenarios"}
                 </span>
               </div>
 
               {filteredScenarios.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-line bg-white/70 p-12 text-center space-y-2">
                   <Search size={28} className="text-ink-muted mx-auto" />
-                  <p className="text-sm font-bold text-ink">No matching topics found</p>
+                  <p className="text-sm font-bold text-ink">
+                    No matching topics found
+                  </p>
                   <p className="text-xs text-ink-muted">
-                    Try adjusting your search terms or clearing the level filter.
+                    Try adjusting your search terms or clearing the level
+                    filter.
                   </p>
                   <Button
                     variant="outline"
@@ -440,13 +502,18 @@ export function AiTopicLobby({
                                   ) : (
                                     <>
                                       AI Partner:{" "}
-                                      <strong className="text-ink">{scenario.aiRole}</strong>
+                                      <strong className="text-ink">
+                                        {scenario.aiRole}
+                                      </strong>
                                     </>
                                   )}
                                 </p>
                                 {scenario.voiceName && (
                                   <span className="rounded bg-brand-50/80 px-1.5 py-0.5 text-[10px] font-bold text-brand-800 border border-brand-100 shrink-0">
-                                    {scenario.voiceName.replace(/en-(US|GB|AU)-/, "").replace("Neural", "")} (
+                                    {scenario.voiceName
+                                      .replace(/en-(US|GB|AU)-/, "")
+                                      .replace("Neural", "")}{" "}
+                                    (
                                     {scenario.voiceName.includes("GB")
                                       ? "UK"
                                       : scenario.voiceName.includes("AU")
@@ -526,7 +593,8 @@ export function AiTopicLobby({
               Start new session with &ldquo;{pendingScenario.title}&rdquo;?
             </h3>
             <p className="text-xs text-ink-muted leading-relaxed">
-              Switching topics will end your current conversation session. Your existing turns will be recorded in history.
+              Switching topics will end your current conversation session. Your
+              existing turns will be recorded in history.
             </p>
             <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-line">
               <Button

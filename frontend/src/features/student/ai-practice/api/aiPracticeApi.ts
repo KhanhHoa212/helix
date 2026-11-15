@@ -1,6 +1,9 @@
 import client from "@/shared/api/client";
 import type { ApiRequestConfig, PagedResponse } from "@/shared/types/api";
 import type {
+  AiCallState,
+  FixItAttemptResult,
+  FixItItem,
   AiConversationTurn,
   AiPracticeSession,
   AiSessionSummary,
@@ -21,8 +24,8 @@ export interface StartAiPracticeSessionInput {
   targetSkillName?: string;
   openingPrompt?: string;
   suggestedStarters?: string[];
-  customTopic?: string;
   forceNew?: boolean;
+  objectives?: string[];
 }
 
 export const aiPracticeApi = {
@@ -44,14 +47,10 @@ export const aiPracticeApi = {
       text?: string;
       audioBlob?: Blob;
       fileName?: string;
-      retryOfTurnId?: number;
     },
   ): Promise<AiConversationTurn[]> => {
     const form = new FormData();
     if (input.text) form.append("Text", input.text);
-    if (input.retryOfTurnId) {
-      form.append("RetryOfTurnId", String(input.retryOfTurnId));
-    }
     if (input.audioBlob) {
       const fileName =
         input.fileName ||
@@ -73,6 +72,33 @@ export const aiPracticeApi = {
       await client.post<AiWorkoutQuestion[]>("/student/ai-practice/workout", {
         skillAreaId,
       })
+    ).data,
+
+  getFixItItems: async (sessionId: number): Promise<FixItItem[]> =>
+    (await client.get<FixItItem[]>(`/student/ai-practice/sessions/${sessionId}/fix-it`)).data,
+
+  submitFixItAttempt: async (input: {
+    mistakeId: string;
+    attemptNumber: number;
+    audioBlob: Blob;
+    fileName?: string;
+  }): Promise<FixItAttemptResult> => {
+    const form = new FormData();
+    form.append("MistakeId", input.mistakeId);
+    form.append("AttemptNumber", String(input.attemptNumber));
+    form.append(
+      "Audio",
+      input.audioBlob,
+      input.fileName || (input.audioBlob.type.includes("mp4") ? "speech.m4a" : "speech.webm"),
+    );
+    return (await client.post<FixItAttemptResult>("/student/ai-practice/fix-it/attempts", form)).data;
+  },
+
+  extendSession: async (sessionId: number): Promise<AiCallState> =>
+    (
+      await client.post<AiCallState>(
+        `/student/ai-practice/sessions/${sessionId}/extend`,
+      )
     ).data,
 
   completeSession: async (sessionId: number): Promise<AiSessionSummary> =>

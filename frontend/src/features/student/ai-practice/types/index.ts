@@ -51,6 +51,8 @@ export interface AiScenarioPreset {
   category?: "Daily Life" | "Travel" | "Workplace" | "Academic" | "Social";
   estimatedMinutes?: number;
   description?: string;
+  /** Mission goals: A1 3, A2/B1 4, B2 5. The call ends naturally once they are all done. */
+  objectives?: string[];
 }
 
 export interface StudentAiPracticeSessionSummary {
@@ -82,24 +84,40 @@ export interface StudentAiPracticeSessionDetail {
   summary?: AiSessionSummary | null;
 }
 
+export interface AiPhonePronunciation {
+  phone: string;
+  score: number;
+  status: "good" | "warning" | "bad";
+}
+
 export interface AiWordPronunciation {
   word: string;
   score: number;
   status: "good" | "warning" | "bad";
   issue?: string | null;
   targetIpa?: string | null;
-  actualIpa?: string | null;
+  /** Per-phoneme acoustic scores from pronunciation-service (GOP). */
+  phones?: AiPhonePronunciation[] | null;
+}
+
+/** Acoustic scores measured by pronunciation-service, not estimated by the LLM. */
+export interface AiPronunciationScores {
+  overallScore: number;
+  fluencyScore: number;
+  completenessScore: number;
+  speechRateSps: number;
+  durationSeconds: number;
+  referenceText: string;
+  source: "gop";
 }
 
 export interface AiTurnFeedback {
   score: number;
   grammarNote?: string | null;
-  pronunciationNote?: string | null;
   correctedSentence?: string | null;
   words?: AiWordPronunciation[] | null;
-  vietnameseMistakeClinic?: string | null;
-  retryComparisonNote?: string | null;
   detectedLanguage?: "en" | "vi" | "mixed" | null;
+  pronunciationScores?: AiPronunciationScores | null;
 }
 
 export interface AiConversationTurn {
@@ -110,7 +128,11 @@ export interface AiConversationTurn {
   audioUrl?: string | null;
   feedback?: AiTurnFeedback | null;
   suggestedReplies?: string[];
-  retryOfTurnId?: number | null;
+  /** Sent with each AI reply: goals and turn budget after this turn. */
+  callState?: AiCallState | null;
+  /** Guided (beginner) mode: Vietnamese meaning of an AI line and of its suggested replies. */
+  contentVi?: string | null;
+  suggestedRepliesVi?: string[] | null;
   /** Local optimistic turn while the backend is still transcribing/replying. */
   isPending?: boolean;
 }
@@ -125,6 +147,52 @@ export interface AiPracticeSession {
   overallScore?: number | null;
   completedAt?: string | null;
   turns: AiConversationTurn[];
+  callState?: AiCallState | null;
+}
+
+/** One item of the "Fix it" drill, built by the server (shown text = scored text). */
+export interface FixItItem {
+  mistakeId: string;
+  kind: "sentence" | "sound";
+  /** What they said in the call (sentence items). */
+  original?: string | null;
+  target: string;
+  /** The sound to practise, e.g. "θ" (sound items). */
+  phone?: string | null;
+  /** Vietnamese tip: why (sentence) or how to make the sound. */
+  tipVi?: string | null;
+  /** Minimal pairs to hear the difference (sound items). */
+  pairs: { target: string; contrast: string }[];
+}
+
+export interface FixItAttemptResult {
+  mistakeId: string;
+  targetText: string;
+  attemptNumber: number;
+  passed: boolean;
+  /** Passed, or the last allowed attempt: move on to the next item. */
+  isFinal: boolean;
+  words: AiWordPronunciation[];
+  scores: AiPronunciationScores;
+  masteryStatus: "New" | "Reviewing" | "Mastered";
+}
+
+export interface AiObjective {
+  text: string;
+  completed: boolean;
+  /** Learner turn from which the AI brings this goal up (goals are spread over the call). */
+  unlockTurn?: number;
+}
+
+export interface AiCallState {
+  objectives: AiObjective[];
+  userTurnCount: number;
+  /** 0 = no limit (older sessions). */
+  maxUserTurns: number;
+  isExtended: boolean;
+  canExtend: boolean;
+  /** Every goal done or the turn limit reached: the AI has said goodbye. */
+  hasEnded: boolean;
 }
 
 export interface AiRecordedMistakeItem {
@@ -152,6 +220,23 @@ export interface AiSessionSummary {
   encouragingFeedback: string;
   newMistakes: AiRecordedMistakeItem[];
   allUnmasteredMistakes: AiRecordedMistakeItem[];
+  /** Measured (GOP) pronunciation over the whole session; absent if no turn was scored. */
+  pronunciation?: AiSessionPronunciation | null;
+  objectives?: AiObjective[] | null;
+}
+
+export interface AiWeakSound {
+  phone: string;
+  averageScore: number;
+  weakCount: number;
+  exampleWords: string[];
+}
+
+export interface AiSessionPronunciation {
+  averageScore: number;
+  averageFluency: number;
+  scoredTurns: number;
+  weakSounds: AiWeakSound[];
 }
 
 export interface WorkoutAnswerResultItem {

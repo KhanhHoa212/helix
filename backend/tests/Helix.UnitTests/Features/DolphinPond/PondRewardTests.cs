@@ -145,6 +145,8 @@ public class PondRewardTests
             Db.SetupGet(d => d.DolphinCoinEntries).Returns(MockDbSetFactory.Create(Entries).Object);
             Db.SetupGet(d => d.DolphinInventoryItems).Returns(MockDbSetFactory.Create<DolphinInventoryItem>([]).Object);
             Db.SetupGet(d => d.AiPracticeSessions).Returns(MockDbSetFactory.Create(Practice).Object);
+            Db.SetupGet(d => d.VocabTestAttempts).Returns(MockDbSetFactory.Create<VocabTestAttempt>([]).Object);
+            Db.SetupGet(d => d.VocabStudySessions).Returns(MockDbSetFactory.Create<VocabStudySession>([]).Object);
             Db.Setup(d => d.ExecuteDolphinPondAsync(7, It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
                 .Returns((long _, Func<CancellationToken, Task> op, CancellationToken ct) => op(ct));
             Db.Setup(d => d.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);

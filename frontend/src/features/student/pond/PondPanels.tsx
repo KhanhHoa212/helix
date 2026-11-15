@@ -17,6 +17,8 @@ import {
   TrendingDown,
   UtensilsCrossed,
   X,
+  BookOpen,
+  BookOpenCheck,
 } from "lucide-react";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
@@ -1213,6 +1215,8 @@ const SOURCE_ICON: Record<string, typeof Coins> = {
   purchase: ShoppingBag,
   feed: UtensilsCrossed,
   upgrade: Hammer,
+  "vocab-test": BookOpenCheck,
+  "vocab-study": BookOpen,
 };
 
 export function CoinLedger({
@@ -1249,7 +1253,12 @@ export function CoinLedger({
               ? t(`sets.${e.detail ?? ""}`, { defaultValue: e.detail ?? "" })
               : e.sourceType === "checkin"
                 ? t("streakDay", { count: Number(e.detail ?? 1) })
-                : e.detail;
+                : e.sourceType.startsWith("vocab")
+                  ? t("vocabDetail", {
+                      list: (e.detail ?? "").split(".")[0],
+                      lesson: (e.detail ?? "").split(".")[1],
+                    })
+                  : e.detail;
         if (e.sourceType === "upgrade") {
           detail = t("upgrade.ledgerResult");
           try {

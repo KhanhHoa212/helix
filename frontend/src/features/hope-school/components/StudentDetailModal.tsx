@@ -1,6 +1,13 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, Clock, ExternalLink, Mail, Phone } from "lucide-react";
+import {
+  ArrowRightLeft,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  Mail,
+  Phone,
+} from "lucide-react";
 import { useTranslation } from "@/shared/i18n";
 import { translate as tr } from "@/shared/i18n/config";
 import { formatDate, formatDateTime } from "@/shared/utils/date";
@@ -137,6 +144,45 @@ export default function StudentDetailModal({
               </ul>
             )}
           </section>
+
+          {student.pastPlacements.length > 0 && (
+            <section>
+              <h3 className="mb-2 text-sm font-bold text-ink">
+                {tr("hopeRep:pastClasses")}
+              </h3>
+              <ul className="space-y-2">
+                {student.pastPlacements.map((p) => (
+                  <li
+                    key={`${p.classId}-${p.enrolledAt}`}
+                    className="flex flex-col gap-0.5 rounded-lg border border-line-light px-3 py-2 text-xs sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <span className="inline-flex min-w-0 items-center gap-1.5 text-ink">
+                      <ArrowRightLeft
+                        size={13}
+                        className="shrink-0 text-ink-subtle"
+                      />
+                      <span className="truncate font-semibold">
+                        {p.className}
+                      </span>
+                      <span className="truncate text-ink-muted">
+                        · {p.courseName}
+                      </span>
+                    </span>
+                    <span className="text-ink-muted">
+                      {p.status === "Transferred"
+                        ? tr("hopeRep:transferredTo", {
+                            className: p.transferredToClassName ?? "—",
+                            date: p.endedAt ? formatDate(p.endedAt) : "—",
+                          })
+                        : tr("hopeRep:droppedOn", {
+                            date: p.endedAt ? formatDate(p.endedAt) : "—",
+                          })}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <section>
             <h3 className="text-sm font-bold text-ink">

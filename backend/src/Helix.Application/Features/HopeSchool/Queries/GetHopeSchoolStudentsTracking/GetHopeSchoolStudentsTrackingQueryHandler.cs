@@ -119,6 +119,12 @@ public class GetHopeSchoolStudentsTrackingQueryHandler(
             {
                 query = query.Where(u => !context.Enrollments.Any(e => e.StudentId == u.Id && e.Status == EnrollmentStatus.Active));
             }
+            else if (string.Equals(request.PlacementStatus, "Moved", StringComparison.OrdinalIgnoreCase))
+            {
+                // Students with any transfer or drop in their placement history.
+                query = query.Where(u => context.Enrollments.Any(e => e.StudentId == u.Id
+                    && (e.Status == EnrollmentStatus.Transferred || e.Status == EnrollmentStatus.Dropped)));
+            }
         }
 
         if (request.ProgramId.HasValue)

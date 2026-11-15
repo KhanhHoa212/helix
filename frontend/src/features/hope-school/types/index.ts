@@ -74,6 +74,19 @@ export interface HopeSchoolStudentDetail {
   accountStatus: string;
   placements: HopeSchoolStudentPlacement[];
   imports: HopeSchoolStudentImport[];
+  pastPlacements: HopeSchoolPastPlacement[];
+}
+
+/** A class the student left by transfer (with the new class) or drop. */
+export interface HopeSchoolPastPlacement {
+  classId: number;
+  className: string;
+  courseName: string;
+  programName: string;
+  enrolledAt: string;
+  endedAt: string | null;
+  status: "Transferred" | "Dropped";
+  transferredToClassName: string | null;
 }
 
 /** Student-tracking filter choices: Active and Completed programs (never Draft/Archived). */

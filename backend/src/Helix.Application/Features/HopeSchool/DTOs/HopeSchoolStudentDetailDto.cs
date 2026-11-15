@@ -8,7 +8,19 @@ public sealed record HopeSchoolStudentDetailDto(
     string? Phone,
     string AccountStatus,
     IReadOnlyList<HopeSchoolStudentPlacementDto> Placements,
-    IReadOnlyList<HopeSchoolStudentImportDto> Imports);
+    IReadOnlyList<HopeSchoolStudentImportDto> Imports,
+    IReadOnlyList<HopeSchoolPastPlacementDto> PastPlacements);
+
+/// <summary>A class the student left: transferred out (with the new class) or dropped.</summary>
+public sealed record HopeSchoolPastPlacementDto(
+    long ClassId,
+    string ClassName,
+    string CourseName,
+    string ProgramName,
+    DateTimeOffset EnrolledAt,
+    DateTimeOffset? EndedAt,
+    string Status,
+    string? TransferredToClassName);
 
 /// <summary>Every list row naming this student, newest first, with the coordinator's decision.</summary>
 public sealed record HopeSchoolStudentImportDto(

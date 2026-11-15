@@ -241,6 +241,52 @@ public class HopeSchoolStudentScopeTests
         Assert.Equal(1, workbook.Worksheets.First().LastRowUsed()!.RowNumber()); // header only
     }
 
+    // Student 101 started in ENG-B and was transferred to ENG-A.
+    private void AddTransferHistoryFor101()
+    {
+        var classes = _context.Object.Classes.ToList();
+        var classA = classes.Single(c => c.Id == 25);
+        var classB = classes.Single(c => c.Id == 26);
+        var enrollments = _context.Object.Enrollments.ToList();
+        enrollments.Add(new Enrollment
+        {
+            Id = 9, StudentId = 101, ClassId = 26, Class = classB, Status = EnrollmentStatus.Transferred,
+            EnrolledAt = T0.AddDays(-10), UnenrolledAt = T0, TransferredToClassId = 25, TransferredToClass = classA
+        });
+        _context.Setup(c => c.Enrollments).Returns(enrollments.BuildMockDbSet().Object);
+    }
+
+    [Fact]
+    public async Task StudentDetail_TransferredStudent_ShowsPastClassAndNewClass()
+    {
+        Arrange();
+        AddTransferHistoryFor101();
+        var handler = new GetHopeSchoolStudentDetailQueryHandler(_context.Object, _currentUser.Object);
+
+        var detail = await handler.Handle(new GetHopeSchoolStudentDetailQuery(101), CancellationToken.None);
+
+        var past = Assert.Single(detail.PastPlacements);
+        Assert.Equal("ENG-B", past.ClassName);
+        Assert.Equal("Transferred", past.Status);
+        Assert.Equal("ENG-A", past.TransferredToClassName);
+        Assert.Equal(T0, past.EndedAt);
+        Assert.Equal(25, Assert.Single(detail.Placements).ClassId); // still shows the current class
+    }
+
+    [Fact]
+    public async Task Tracking_MovedFilter_ReturnsOnlyStudentsWithTransferOrDrop()
+    {
+        Arrange();
+        AddTransferHistoryFor101();
+        var handler = new GetHopeSchoolStudentsTrackingQueryHandler(_context.Object, _currentUser.Object);
+
+        var result = await handler.Handle(
+            new GetHopeSchoolStudentsTrackingQuery(PlacementStatus: "Moved", PageNumber: 1, PageSize: 20),
+            CancellationToken.None);
+
+        Assert.Equal(101, Assert.Single(result.Items).StudentId);
+    }
+
     [Fact]
     public async Task Programs_CountsMatchedAccountsAsHopeSchoolStudents()
     {

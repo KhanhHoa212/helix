@@ -105,6 +105,11 @@ public class ReviewImportBatchCommandHandler : IRequestHandler<ReviewImportBatch
 
                 AcademicDeliveryPolicy.RequireOpenCourse(targetClass.Course.Status, targetClass.Course.Program.Status);
 
+                // Accepting enrolls students, so the program must be published. Rejecting is
+                // still allowed so batches sent to a Draft program earlier are not stuck.
+                if (newlyAcceptedRows.Count > 0)
+                    StudentImportAccess.RequirePublishedProgram(targetClass.Course.Program.Status);
+
                 var currentActiveCount = targetClass.Enrollments.Count(e => e.Status == EnrollmentStatus.Active);
                 var remainingCapacity = targetClass.Capacity - currentActiveCount;
 
@@ -324,7 +329,7 @@ public class ReviewImportBatchCommandHandler : IRequestHandler<ReviewImportBatch
             NotificationType.System,
             "Kết quả duyệt danh sách học viên",
             $"Đợt tải lên #{batch.Id} ({targetClassName}) đã được duyệt: {acceptedCount} chấp thuận, {rejectedCount} từ chối.",
-            $"/hope-school/import-history/{batch.Id}");
+            $"/hope-school-rep/import/history/{batch.Id}");
 
         if (newlyEnrolledStudentIds.Count > 0 && targetClass != null)
         {

@@ -66,6 +66,7 @@ public class SubmitImportBatchCommandHandler : IRequestHandler<SubmitImportBatch
             throw new ConflictException("Cannot import students into an archived or completed class.", "IMPORT_CLASS_CLOSED");
 
         AcademicDeliveryPolicy.RequireOpenCourse(targetClass.Course.Status, targetClass.Course.Program.Status);
+        StudentImportAccess.RequirePublishedProgram(targetClass.Course.Program.Status);
 
         var alreadyEnrolledUserIds = new HashSet<long>();
         foreach (var enrollment in targetClass.Enrollments.Where(e => e.Status == EnrollmentStatus.Active))

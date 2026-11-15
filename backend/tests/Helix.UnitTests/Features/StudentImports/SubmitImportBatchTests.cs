@@ -10,6 +10,21 @@ namespace Helix.UnitTests.Features.StudentImports;
 public class SubmitImportBatchTests
 {
     [Fact]
+    public async Task Handle_TargetClassInDraftProgram_RejectsWithoutWriting()
+    {
+        var fixture = new StudentImportTestFixture();
+        var targetClass = Assert.Single(fixture.Classes, c => c.Id == 1);
+        targetClass.Course.Program.Status = ProgramStatus.Draft;
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() => Handler(fixture).Handle(
+            StudentImportTestFixture.ValidSubmit(targetClass.Id), CancellationToken.None));
+
+        Assert.Equal("IMPORT_PROGRAM_NOT_PUBLISHED", ex.Code);
+        Assert.Empty(fixture.Batches);
+        fixture.VerifyNoSave();
+    }
+
+    [Fact]
     public async Task Handle_ValidStudents_CreatesOwnedPendingSnapshotWithPendingAccounts()
     {
         var fixture = new StudentImportTestFixture();

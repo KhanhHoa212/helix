@@ -33,6 +33,8 @@ import {
   VocabStars,
 } from "./VocabPhin";
 import { VocabResult, VocabTestRunner } from "./VocabTest";
+import { VocabRulesButton } from "./VocabRulesPanel";
+import { useVocabWallet, VocabWalletProvider } from "./VocabWallet";
 
 type Step = "intro" | "learn" | "test" | "result";
 
@@ -42,7 +44,11 @@ const PING_EVERY_MS = 15_000;
 /** Keyed by lesson so moving to the next lesson starts fresh at the intro. */
 export default function VocabLessonPage() {
   const params = useParams();
-  return <LessonView key={`${params.list}-${params.lesson}`} />;
+  return (
+    <VocabWalletProvider>
+      <LessonView key={`${params.list}-${params.lesson}`} />
+    </VocabWalletProvider>
+  );
 }
 
 function LessonView() {
@@ -86,7 +92,7 @@ function LessonView() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-5 pb-16">
+    <div className="mx-auto w-full max-w-4xl space-y-5 pb-28 lg:pb-24">
       <style>{VOCAB_CSS}</style>
       <div
         className="relative flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-3xl px-5 py-4 text-white shadow-lg"
@@ -101,6 +107,7 @@ function LessonView() {
         >
           <ArrowLeft className="h-4 w-4" /> {t("backToMap")}
         </Link>
+        <VocabRulesButton className="relative inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1.5 text-sm font-bold text-white hover:bg-white/30" />
         <div className="relative text-right">
           <p className="text-xs font-bold uppercase tracking-widest text-white/85">
             {t("stageLabel", { list })} ·{" "}
@@ -276,6 +283,8 @@ function StudyDeck({
   const interacted = useRef(false);
   const lastPing = useRef(0);
   const sessionId = useRef<string | null>(null);
+  const coinChip = useRef<HTMLSpanElement>(null);
+  const celebrate = useVocabWallet();
 
   useEffect(() => {
     let active = true;
@@ -300,18 +309,20 @@ function StudyDeck({
     try {
       const state = await vocabApi.ping(sessionId.current);
       setStudy((previous) => {
-        if (previous && state.rewardedMinutes > previous.rewardedMinutes)
-          toast.success(
-            t("studyCoinToast", {
-              coins: state.sessionCoins - previous.sessionCoins,
-            }),
-          );
+        const gained = state.sessionCoins - (previous?.sessionCoins ?? 0);
+        if (gained > 0)
+          celebrate({
+            amount: gained,
+            origin: coinChip.current,
+            balance: state.coinBalance,
+            pending: state.pendingCoins,
+          });
         return state;
       });
     } catch {
       // Study keeps working offline; the next heartbeat will catch up within the limits.
     }
-  }, [t]);
+  }, [celebrate]);
 
   useEffect(() => {
     const timer = window.setInterval(() => void ping(), PING_EVERY_MS);
@@ -400,7 +411,10 @@ function StudyDeck({
             />
           </div>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-3 py-1 text-xs font-black text-amber-800">
+        <span
+          ref={coinChip}
+          className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-3 py-1 text-xs font-black text-amber-800"
+        >
           <Coins className="h-3.5 w-3.5" /> +{study?.sessionCoins ?? 0}
         </span>
         {study && study.minutesLeftToday === 0 && (

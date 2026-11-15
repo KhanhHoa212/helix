@@ -9,10 +9,19 @@ import { cn } from "@/shared/utils/cn";
 import { speak } from "./speech";
 import { VOCAB_KEY, vocabApi } from "./vocabApi";
 import { VOCAB_CSS, VocabPhin } from "./VocabPhin";
+import { VocabWalletProvider } from "./VocabWallet";
 
 type Filter = "all" | "learning" | "remembered";
 
 export default function VocabNotebookPage() {
+  return (
+    <VocabWalletProvider>
+      <VocabNotebook />
+    </VocabWalletProvider>
+  );
+}
+
+function VocabNotebook() {
   const { t } = useTranslation("vocab");
   const notebook = useQuery({
     queryKey: [...VOCAB_KEY, "notebook"],
@@ -43,7 +52,7 @@ export default function VocabNotebookPage() {
   const data = notebook.data;
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-5 pb-16">
+    <div className="mx-auto w-full max-w-5xl space-y-5 pb-28 lg:pb-24">
       <style>{VOCAB_CSS}</style>
       <Link
         to="/student/vocab"

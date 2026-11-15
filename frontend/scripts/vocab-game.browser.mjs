@@ -91,6 +91,7 @@ function overview() {
     coinsToday: 84,
     pendingCoins: 0,
     hasDolphin: true,
+    coinBalance: 120,
     rules,
   };
 }
@@ -171,7 +172,7 @@ const browser = await chromium.launch({ channel: "chrome", headless: true });
 async function open(width) {
   const context = await browser.newContext({
     viewport: { width, height: 900 },
-    reducedMotion: "reduce",
+    reducedMotion: width > 800 ? "no-preference" : "reduce",
   });
   await installFixtures(context, "Student");
   await context.addInitScript(() => {
@@ -317,6 +318,10 @@ for (const width of [1280, 390]) {
   await page.goto(`${origin}/student/vocab`);
   await page.getByRole("heading", { level: 1 }).waitFor();
   await shot(page, `${tag}-1-map`);
+  await page
+    .getByRole("heading", { name: /Luật chơi/ })
+    .scrollIntoViewIfNeeded();
+  await shot(page, `${tag}-1b-rules`);
   await page.screenshot({
     path: path.join(output, `${tag}-1-map-full.png`),
     fullPage: true,
@@ -368,7 +373,16 @@ for (const width of [1280, 390]) {
     await page.getByRole("button", { name: /Tiếp tục|Xem kết quả/ }).click();
   }
   await page.getByText(/Các từ trong bài test/).waitFor();
+  if (width > 800) {
+    await page.waitForTimeout(1100);
+    await shot(page, `${tag}-8a-coins-flying`);
+    await page.waitForTimeout(1300);
+  }
   await shot(page, `${tag}-8-result`);
+  await page.getByRole("button", { name: /Luật chơi/ }).click();
+  await page.getByRole("dialog").waitFor();
+  await shot(page, `${tag}-8b-rules-dialog`);
+  await page.keyboard.press("Escape");
 
   await page.goto(`${origin}/student/vocab/notebook`);
   await page.getByRole("heading", { name: /Sổ từ/ }).waitFor();

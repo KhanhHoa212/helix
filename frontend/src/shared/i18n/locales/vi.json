@@ -6475,6 +6475,42 @@
       "resultTryAgain": "Cố gắng tốt đó! Mình lật thẻ thêm lần nữa rồi làm lại nhé.",
       "notebook": "Bạn đã thuộc {{remembered}} từ và đang học {{learning}} từ. Từ hay sai nằm trên cùng.",
       "notebookEmpty": "Sổ từ còn trống. Làm xong một bài test là từ sẽ hiện ở đây!"
+    },
+    "rules": {
+      "button": "Luật chơi",
+      "title": "Luật chơi và cách nhận xu",
+      "intro": "Mọi đồng xu đều do máy chủ tính, nên luật như nhau với tất cả mọi người.",
+      "study": {
+        "title": "Học thẻ từ",
+        "rate": "{{coins}} xu cho mỗi phút học thật trọn vẹn.",
+        "active": "Chỉ tính khi bạn lật thẻ, nghe và trả lời. Treo tab hay để màn hình đứng yên không được xu.",
+        "cap": "Tối đa {{minutes}} phút ({{coins}} xu) cho mỗi bài mỗi ngày."
+      },
+      "test": {
+        "title": "Bài test trí nhớ",
+        "correct": "{{coins}} xu cho mỗi câu đúng trong 10 câu.",
+        "pass": "Thưởng thêm {{coins}} xu khi đúng từ {{percent}}% trở lên.",
+        "perfect": "Thêm {{coins}} xu khi đúng hết: tối đa {{max}} xu mỗi bài test."
+      },
+      "fair": {
+        "title": "Chơi công bằng",
+        "perfectLock": "Đúng hết thì bài đó khóa tới ngày mai, để bạn chuyển sang học từ mới.",
+        "topUp": "Làm lại trong ngày chỉ nhận phần xu vượt điểm lần trước.",
+        "tooFast": "Trả lời vội dưới 2 giây mỗi câu sẽ không được xu."
+      },
+      "wallet": {
+        "title": "Ví của bạn",
+        "instant": "Xu bay thẳng vào ví cá heo, luôn hiện ở góc màn hình.",
+        "pending": "Chưa có cá heo? Xu được giữ an toàn tới khi bạn nhận nuôi.",
+        "unlimited": "Không giới hạn xu mỗi ngày: học càng nhiều bài, càng nhiều xu."
+      }
+    },
+    "wallet": {
+      "label": "Ví cá heo",
+      "pendingLabel": "Xu đang chờ",
+      "coins": "xu",
+      "aria": "Ví cá heo: {{coins}} xu. Mở hồ cá.",
+      "pendingAria": "{{coins}} xu đang chờ cá heo của bạn. Mở hồ cá để nhận nuôi."
     }
   }
 }

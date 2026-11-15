@@ -23,6 +23,7 @@ import type {
   VocabTestResult,
 } from "./vocabTypes";
 import { VocabPhin, VocabStars } from "./VocabPhin";
+import { useVocabWallet } from "./VocabWallet";
 import { nextLesson } from "./vocabStages";
 
 const PRAISE = [
@@ -421,6 +422,22 @@ export function VocabResult({
   const { t } = useTranslation("vocab");
   const navigate = useNavigate();
   const next = nextLesson(result.list, result.lesson);
+  const celebrate = useVocabWallet();
+  const coinBadge = useRef<HTMLParagraphElement>(null);
+  const paidOut = useRef(false);
+  useEffect(() => {
+    if (paidOut.current || result.earnedCoins <= 0) return;
+    const timer = window.setTimeout(() => {
+      paidOut.current = true;
+      celebrate({
+        amount: result.earnedCoins,
+        origin: coinBadge.current,
+        balance: result.coinBalance,
+        pending: result.pendingCoins,
+      });
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [celebrate, result]);
   const percent = Math.round(
     (result.correct / Math.max(1, result.total)) * 100,
   );
@@ -460,7 +477,10 @@ export function VocabResult({
           />
           <div className="space-y-2 text-left">
             <VocabStars stars={result.stars} size={34} className="vocab-pop" />
-            <p className="inline-flex items-center gap-2 rounded-full bg-amber-400 px-4 py-2 text-xl font-black text-amber-950 shadow-[0_5px_0_#b45309]">
+            <p
+              ref={coinBadge}
+              className="inline-flex items-center gap-2 rounded-full bg-amber-400 px-4 py-2 text-xl font-black text-amber-950 shadow-[0_5px_0_#b45309]"
+            >
               <Coins className="h-5 w-5" /> +{result.earnedCoins}
             </p>
             <p className="max-w-xs text-sm text-slate-600">{coinNote}</p>

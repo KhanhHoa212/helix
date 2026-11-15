@@ -14,7 +14,7 @@ public sealed record VocabListSummaryDto(
 
 public sealed record VocabOverviewDto(
     IReadOnlyList<VocabListSummaryDto> Lists, int WordsRemembered, int WordsSeen, int TotalWords,
-    int CoinsToday, int PendingCoins, bool HasDolphin, VocabRulesDto Rules);
+    int CoinsToday, int PendingCoins, bool HasDolphin, int? CoinBalance, VocabRulesDto Rules);
 
 public sealed record VocabWordDto(
     string Key, int List, int Lesson, string Word, string Type, string Ipa, string Vi, string En,

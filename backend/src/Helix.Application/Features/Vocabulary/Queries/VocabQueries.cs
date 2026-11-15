@@ -78,11 +78,12 @@ public sealed class GetVocabOverviewQueryHandler(IApplicationDbContext context, 
             g.Sum(s => s.Stars), g.Sum(s => s.WordsRemembered), g.Sum(s => s.WordCount))).ToList();
 
         var coinsToday = lessons.Sum(s => s.TestCoinsToday + s.StudyMinutesToday * VocabRules.StudyCoinsPerMinute);
-        var hasDolphin = await context.StudentDolphins.AsNoTracking().AnyAsync(d => d.StudentId == studentId, cancellationToken);
+        var balance = await context.StudentDolphins.AsNoTracking()
+            .Where(d => d.StudentId == studentId).Select(d => (int?)d.CoinBalance).FirstOrDefaultAsync(cancellationToken);
         var pending = await VocabRewards.PendingAsync(context, studentId, cancellationToken);
         return new VocabOverviewDto(lists,
             progress.Values.Count(p => p.Streak >= VocabRules.RememberedStreak), progress.Count, VocabularyBank.All.Count,
-            coinsToday, pending, hasDolphin, Rules());
+            coinsToday, pending, balance is not null, balance, Rules());
     }
 
     public static VocabRulesDto Rules() => new(VocabRules.StudyCoinsPerMinute, VocabRules.MaxStudyMinutesPerLessonPerDay,

@@ -28,9 +28,10 @@ public class GetHopeSchoolSummaryQueryHandler(
         // accounts share one dataset, so every representative sees the same metrics.
         var scopedBatches = context.ImportBatches.AsNoTracking();
 
-        // Materialize scoped student IDs in memory (1 single query)
-        var scopedIds = await HopeSchoolStudentScope.StudentIds(context).ToListAsync(cancellationToken);
-        var totalImported = scopedIds.Count;
+        // Student IDs stay a server-side subquery: no ID list is loaded into memory
+        // or sent back to PostgreSQL as a large IN (...) parameter.
+        var scopedIds = HopeSchoolStudentScope.StudentIds(context);
+        var totalImported = await scopedIds.CountAsync(cancellationToken);
 
         int activeCount = 0;
         int assignedCount = 0;
@@ -63,10 +64,11 @@ public class GetHopeSchoolSummaryQueryHandler(
         var pendingBatches = batchStats.FirstOrDefault(s => s.Status == ImportBatchStatus.Pending)?.Count ?? 0;
         var approvedBatches = batchStats.FirstOrDefault(s => s.Status == ImportBatchStatus.Approved)?.Count ?? 0;
         var rejectedBatches = batchStats.FirstOrDefault(s => s.Status == ImportBatchStatus.Rejected)?.Count ?? 0;
+        var cancelledBatches = batchStats.FirstOrDefault(s => s.Status == ImportBatchStatus.Cancelled)?.Count ?? 0;
         var totalBatches = batchStats.Sum(s => s.Count);
 
         var totalClasses = await context.Classes.AsNoTracking()
-            .CountAsync(c => c.Course.Program.Status == ProgramStatus.Active || c.Course.Program.Status == ProgramStatus.Draft, cancellationToken);
+            .CountAsync(c => c.Course.Program.Status == ProgramStatus.Active, cancellationToken);
 
         return new HopeSchoolSummaryDto(
             totalImported,
@@ -78,6 +80,7 @@ public class GetHopeSchoolSummaryQueryHandler(
             pendingBatches,
             approvedBatches,
             rejectedBatches,
-            totalClasses);
+            totalClasses,
+            cancelledBatches);
     }
 }

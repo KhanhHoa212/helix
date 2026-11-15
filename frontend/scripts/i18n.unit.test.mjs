@@ -1674,7 +1674,7 @@ test("Hope Rep distinguishes account activation from enrollment and preserves us
       undefined,
       undefined,
       1,
-      20,
+      10,
     ],
     paged([learner]),
   );
@@ -1685,7 +1685,7 @@ test("Hope Rep distinguishes account activation from enrollment and preserves us
         id: 1,
         name: "Original English Program",
         description: "Read and write in English.",
-        status: "Draft",
+        status: "Active",
         startDate: "2026-10-01",
         endDate: "2026-12-31",
         courseCount: 1,
@@ -1724,8 +1724,8 @@ test("Hope Rep distinguishes account activation from enrollment and preserves us
     const programs = render(Programs, "/hope-school-rep/programs");
     assert.ok(programs.includes("Original English Program"));
     assert.ok(programs.includes("Read and write in English."));
-    assert.ok(programs.includes(display.hopeProgramStatus("Draft")));
-    assert.ok(programs.includes('value="Active"'));
+    assert.ok(programs.includes(display.hopeProgramStatus("Active")));
+    assert.ok(programs.includes('value="Completed"'));
     assert.ok(
       programs.includes(
         runtime.translate("hopeRep:programsFound", { count: 1 }),
@@ -2089,7 +2089,7 @@ test("Hope Rep URL filters survive navigation and cannot combine unassigned stud
   assert.equal(normalized.has("page"), false);
   assert.equal(normalized.get("search"), "Original");
   const programs = new URLSearchParams(
-    "status=Draft&enrollment=with-students&sort=name-desc&search=Original&page=2&pageSize=20",
+    "status=Completed&enrollment=with-students&sort=name-desc&search=Original&page=2&pageSize=20",
   );
   const before = f.readHopeProgramFilters(programs);
   for (const lang of ["en", "vi"]) {
@@ -2100,8 +2100,13 @@ test("Hope Rep URL filters survive navigation and cannot combine unassigned stud
     );
   }
   assert.equal(before.page, 2);
-  assert.equal(before.status, "Draft");
+  assert.equal(before.status, "Completed");
   assert.equal(before.sort, "name-desc");
+  // Draft programs are never shown to Hope School; old Draft links fall back to the default.
+  assert.equal(
+    f.readHopeProgramFilters(new URLSearchParams("status=Draft")).status,
+    "All",
+  );
   const invalid = f.readHopeProgramFilters(
     new URLSearchParams("status=Unknown&page=-4&pageSize=999&sort=garbage"),
   );

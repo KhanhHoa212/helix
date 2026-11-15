@@ -158,8 +158,9 @@ public class GetHopeSchoolProgramsQueryHandler(
         }
         else
         {
-            // Default: show active and draft programs
-            query = query.Where(p => p.Status == ProgramStatus.Active || p.Status == ProgramStatus.Draft);
+            // Default: published programs only. Hope School never sees Draft programs
+            // (they cannot be imported into), and the validator rejects draft/archived.
+            query = query.Where(p => p.Status == ProgramStatus.Active);
         }
 
         // Search term filter

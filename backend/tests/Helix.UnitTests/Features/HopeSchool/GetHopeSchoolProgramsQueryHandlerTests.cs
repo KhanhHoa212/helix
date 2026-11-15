@@ -183,20 +183,43 @@ public class GetHopeSchoolProgramsQueryHandlerTests
         {
             new() { Id = 1, Name = "Active Program", Status = ProgramStatus.Active, Courses = [] },
             new() { Id = 2, Name = "Draft Program", Status = ProgramStatus.Draft, Courses = [] },
+            new() { Id = 3, Name = "Completed Program", Status = ProgramStatus.Completed, Courses = [] },
         };
         _contextMock.Setup(c => c.Programs).Returns(programs.BuildMockDbSet().Object);
 
         var handler = new GetHopeSchoolProgramsQueryHandler(_contextMock.Object, _currentUserMock.Object);
 
-        // Act - filter for Draft only
+        // Act - filter for Completed only
         var result = await handler.Handle(
-            new GetHopeSchoolProgramsQuery(Status: "Draft"),
+            new GetHopeSchoolProgramsQuery(Status: "Completed"),
             CancellationToken.None);
 
         // Assert
         Assert.Equal(1, result.TotalCount);
-        Assert.Equal("Draft Program", result.Items[0].Name);
-        Assert.Equal("Draft", result.Items[0].Status);
+        Assert.Equal("Completed Program", result.Items[0].Name);
+        Assert.Equal("Completed", result.Items[0].Status);
+    }
+
+    [Fact]
+    public async Task Handle_DefaultStatus_ReturnsOnlyActivePrograms_NeverDrafts()
+    {
+        const long repId = 10;
+        var repUser = new User { Id = repId, FullName = "Rep User", Role = UserRole.HopeSchoolRepresentative, Status = UserStatus.Active };
+        _currentUserMock.SetupGet(c => c.IsAuthenticated).Returns(true);
+        _currentUserMock.SetupGet(c => c.UserId).Returns(repId.ToString());
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { repUser }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.ImportBatchRows).Returns(new List<ImportBatchRow>().BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.Programs).Returns(new List<Program>
+        {
+            new() { Id = 1, Name = "Active Program", Status = ProgramStatus.Active, Courses = [] },
+            new() { Id = 2, Name = "Draft Program", Status = ProgramStatus.Draft, Courses = [] },
+        }.BuildMockDbSet().Object);
+        var handler = new GetHopeSchoolProgramsQueryHandler(_contextMock.Object, _currentUserMock.Object);
+
+        var result = await handler.Handle(new GetHopeSchoolProgramsQuery(Status: "All"), CancellationToken.None);
+
+        var program = Assert.Single(result.Items);
+        Assert.Equal("Active Program", program.Name);
     }
 
     [Fact]

@@ -10,6 +10,7 @@ import {
   CloudRain,
   Coins,
   Crosshair,
+  Fish,
   Flame,
   Gamepad2,
   Gauge,
@@ -282,8 +283,251 @@ export default function DictationQuestLobbyPage({
             </span>
           </div>
 
+          {/* Daily Pet Quests Banner - Pet Training Core Trio */}
+          <div className="relative overflow-hidden rounded-3xl border border-sky-400/40 bg-gradient-to-r from-sky-950 via-indigo-950 to-slate-900 p-4.5 sm:p-5 text-white shadow-lg">
+            <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <div className="space-y-1.5 max-w-2xl">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 border border-amber-400/40 px-3 py-0.5 text-xs font-black text-amber-300">
+                  <Coins size={13} className="text-amber-400" />
+                  <span>{t("dictation.shooter.petTrioTitle")}</span>
+                </div>
+                <p className="text-xs sm:text-sm text-slate-300 m-0 leading-relaxed">
+                  {t("dictation.shooter.petTrioDesc")}
+                </p>
+                <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-bold text-slate-300">
+                  <span className="rounded-lg bg-amber-400/10 border border-amber-400/30 px-2 py-0.5 text-amber-300">
+                    {t("dictation.shooter.corePillarSound")} · {t("dictation.shooter.coinRewardSound")}
+                  </span>
+                  <span className="rounded-lg bg-emerald-400/10 border border-emerald-400/30 px-2 py-0.5 text-emerald-300">
+                    {t("dictation.shooter.corePillarMeaning")} · {t("dictation.shooter.coinRewardMeaning")}
+                  </span>
+                  <span className="rounded-lg bg-orange-400/10 border border-orange-400/30 px-2 py-0.5 text-orange-300">
+                    {t("dictation.shooter.corePillarMeteor")} · {t("dictation.shooter.coinRewardMeteor")}
+                  </span>
+                </div>
+              </div>
+              <Link
+                to="/student/pond"
+                className="shrink-0 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 px-4 py-2.5 text-xs font-black text-slate-950 shadow-md transition-all active:scale-95 cursor-pointer"
+              >
+                <Fish size={15} />
+                <span>{t("dictation.shooter.petTrioCta")} →</span>
+              </Link>
+            </div>
+          </div>
+
           <div className="grid gap-4.5 sm:grid-cols-2 lg:grid-cols-4">
-            {/* Card 1: Word Shooter */}
+            {/* Core 1: Spelling Bee (Sound / Listening) */}
+            <div
+              onClick={() => {
+                setSubMode("sound");
+                setCurrentStep(2);
+              }}
+              className={`group flex flex-col justify-between overflow-hidden rounded-3xl border-2 transition-all duration-200 cursor-pointer ${
+                subMode === "sound"
+                  ? "border-amber-400 bg-slate-950 shadow-xl ring-4 ring-amber-400/30 -translate-y-1.5"
+                  : "border-slate-800/80 bg-slate-950/95 hover:border-slate-600 hover:shadow-lg hover:-translate-y-1"
+              }`}
+            >
+              <div className="relative h-44 w-full overflow-hidden bg-slate-900">
+                <GameModeCardCover mode="sound" />
+                <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
+                  <span className="rounded-md bg-amber-500/90 backdrop-blur-xs px-2 py-0.5 text-[10px] font-black text-slate-950 shadow-xs">
+                    {t("dictation.shooter.coreBadge")}
+                  </span>
+                  <span className="rounded-md bg-slate-950/80 backdrop-blur-xs border border-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-200 shadow-xs">
+                    {t("dictation.shooter.soloBadge")}
+                  </span>
+                </div>
+                {subMode === "sound" && (
+                  <div className="absolute top-3 left-3 z-10">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-400 text-slate-950 font-black text-[10px] px-2 py-0.5 shadow-md">
+                      <CheckCircle2 size={12} /> {t("dictation.shooter.activeTag")}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-col justify-between flex-1 p-4.5 space-y-3.5 bg-gradient-to-b from-slate-900 to-slate-950 text-white">
+                <div>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-2">
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-400">
+                        <Volume2 size={15} />
+                      </div>
+                      <h3 className="text-base font-black text-white m-0 tracking-tight group-hover:text-amber-300 transition-colors">
+                        {t("dictation.shooter.modeSoundLobbyTitle")}
+                      </h3>
+                    </div>
+                  </div>
+                  <div className="mt-2 flex items-center gap-1.5">
+                    <span className="rounded-md bg-amber-400/15 border border-amber-400/30 px-2 py-0.5 text-[10px] font-black text-amber-300">
+                      {t("dictation.shooter.coinRewardSound")}
+                    </span>
+                    <span className="rounded-md bg-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-300">
+                      {t("dictation.shooter.corePillarSound")}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-2 leading-relaxed m-0 line-clamp-2">
+                    {t("dictation.shooter.modeSoundLobbyDesc")}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSubMode("sound");
+                    setCurrentStep(2);
+                  }}
+                  className="w-full py-2.5 px-4 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-md bg-amber-400 hover:bg-amber-300 text-slate-950 active:scale-95"
+                >
+                  <span>{t("dictation.shooter.playNowBtn")}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Core 2: Meaning Rain (Semantics) */}
+            <div
+              onClick={() => {
+                setSubMode("meaning");
+                setCurrentStep(2);
+              }}
+              className={`group flex flex-col justify-between overflow-hidden rounded-3xl border-2 transition-all duration-200 cursor-pointer ${
+                subMode === "meaning"
+                  ? "border-emerald-400 bg-slate-950 shadow-xl ring-4 ring-emerald-400/30 -translate-y-1.5"
+                  : "border-slate-800/80 bg-slate-950/95 hover:border-slate-600 hover:shadow-lg hover:-translate-y-1"
+              }`}
+            >
+              <div className="relative h-44 w-full overflow-hidden bg-slate-900">
+                <GameModeCardCover mode="meaning" />
+                <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
+                  <span className="rounded-md bg-emerald-500/90 backdrop-blur-xs px-2 py-0.5 text-[10px] font-black text-slate-950 shadow-xs">
+                    {t("dictation.shooter.coreBadge")}
+                  </span>
+                  <span className="rounded-md bg-slate-950/80 backdrop-blur-xs border border-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-200 shadow-xs">
+                    {t("dictation.shooter.soloBadge")}
+                  </span>
+                </div>
+                {subMode === "meaning" && (
+                  <div className="absolute top-3 left-3 z-10">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-400 text-slate-950 font-black text-[10px] px-2 py-0.5 shadow-md">
+                      <CheckCircle2 size={12} /> {t("dictation.shooter.activeTag")}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-col justify-between flex-1 p-4.5 space-y-3.5 bg-gradient-to-b from-slate-900 to-slate-950 text-white">
+                <div>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-2">
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-400">
+                        <CloudRain size={15} />
+                      </div>
+                      <h3 className="text-base font-black text-white m-0 tracking-tight group-hover:text-emerald-300 transition-colors">
+                        {t("dictation.shooter.modeMeaningLobbyTitle")}
+                      </h3>
+                    </div>
+                  </div>
+                  <div className="mt-2 flex items-center gap-1.5">
+                    <span className="rounded-md bg-emerald-400/15 border border-emerald-400/30 px-2 py-0.5 text-[10px] font-black text-emerald-300">
+                      {t("dictation.shooter.coinRewardMeaning")}
+                    </span>
+                    <span className="rounded-md bg-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-300">
+                      {t("dictation.shooter.corePillarMeaning")}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-2 leading-relaxed m-0 line-clamp-2">
+                    {t("dictation.shooter.modeMeaningLobbyDesc")}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSubMode("meaning");
+                    setCurrentStep(2);
+                  }}
+                  className="w-full py-2.5 px-4 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 active:scale-95"
+                >
+                  <span>{t("dictation.shooter.playNowBtn")}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Core 3: Meteor Quiz (Fast Reflex 1-2-3-4) */}
+            <div
+              onClick={() => {
+                setSubMode("meteor");
+                setCurrentStep(2);
+              }}
+              className={`group flex flex-col justify-between overflow-hidden rounded-3xl border-2 transition-all duration-200 cursor-pointer ${
+                subMode === "meteor"
+                  ? "border-orange-400 bg-slate-950 shadow-xl ring-4 ring-orange-400/30 -translate-y-1.5"
+                  : "border-slate-800/80 bg-slate-950/95 hover:border-slate-600 hover:shadow-lg hover:-translate-y-1"
+              }`}
+            >
+              <div className="relative h-44 w-full overflow-hidden bg-slate-900">
+                <GameModeCardCover mode="meteor" />
+                <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
+                  <span className="rounded-md bg-orange-500/90 backdrop-blur-xs px-2 py-0.5 text-[10px] font-black text-white shadow-xs">
+                    {t("dictation.shooter.hotBadge")}
+                  </span>
+                  <span className="rounded-md bg-slate-950/80 backdrop-blur-xs border border-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-200 shadow-xs">
+                    {t("dictation.shooter.soloBadge")}
+                  </span>
+                </div>
+                {subMode === "meteor" && (
+                  <div className="absolute top-3 left-3 z-10">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-orange-400 text-slate-950 font-black text-[10px] px-2 py-0.5 shadow-md">
+                      <CheckCircle2 size={12} /> {t("dictation.shooter.activeTag")}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-col justify-between flex-1 p-4.5 space-y-3.5 bg-gradient-to-b from-slate-900 to-slate-950 text-white">
+                <div>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-2">
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-orange-500/15 border border-orange-400/30 text-orange-400">
+                        <Zap size={15} />
+                      </div>
+                      <h3 className="text-base font-black text-white m-0 tracking-tight group-hover:text-orange-300 transition-colors">
+                        {t("dictation.shooter.modeMeteorLobbyTitle")}
+                      </h3>
+                    </div>
+                  </div>
+                  <div className="mt-2 flex items-center gap-1.5">
+                    <span className="rounded-md bg-orange-400/15 border border-orange-400/30 px-2 py-0.5 text-[10px] font-black text-orange-300">
+                      {t("dictation.shooter.coinRewardMeteor")}
+                    </span>
+                    <span className="rounded-md bg-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-300">
+                      {t("dictation.shooter.corePillarMeteor")}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-2 leading-relaxed m-0 line-clamp-2">
+                    {t("dictation.shooter.modeMeteorLobbyDesc")}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSubMode("meteor");
+                    setCurrentStep(2);
+                  }}
+                  className="w-full py-2.5 px-4 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-md bg-orange-500 hover:bg-orange-400 text-white active:scale-95"
+                >
+                  <span>{t("dictation.shooter.playNowBtn")}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Mode 4: Word Shooter (Cosmic Typing) */}
             <div
               onClick={() => {
                 setSubMode("word");
@@ -316,13 +560,23 @@ export default function DictationQuestLobbyPage({
 
               <div className="flex flex-col justify-between flex-1 p-4.5 space-y-3.5 bg-gradient-to-b from-slate-900 to-slate-950 text-white">
                 <div>
-                  <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 border border-sky-400/30 text-sky-400">
-                      <Rocket size={15} />
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-2">
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 border border-sky-400/30 text-sky-400">
+                        <Rocket size={15} />
+                      </div>
+                      <h3 className="text-base font-black text-white m-0 tracking-tight group-hover:text-sky-300 transition-colors">
+                        {t("dictation.shooter.modeWordLobbyTitle")}
+                      </h3>
                     </div>
-                    <h3 className="text-base font-black text-white m-0 tracking-tight group-hover:text-sky-300 transition-colors">
-                      {t("dictation.shooter.modeWordLobbyTitle")}
-                    </h3>
+                  </div>
+                  <div className="mt-2 flex items-center gap-1.5">
+                    <span className="rounded-md bg-sky-400/15 border border-sky-400/30 px-2 py-0.5 text-[10px] font-black text-sky-300">
+                      {t("dictation.shooter.coinRewardWord")}
+                    </span>
+                    <span className="rounded-md bg-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-300">
+                      {t("dictation.shooter.corePillarWord")}
+                    </span>
                   </div>
                   <p className="text-xs text-slate-400 mt-2 leading-relaxed m-0 line-clamp-2">
                     {t("dictation.shooter.modeWordLobbyDesc")}
@@ -337,186 +591,6 @@ export default function DictationQuestLobbyPage({
                     setCurrentStep(2);
                   }}
                   className="w-full py-2.5 px-4 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-md bg-sky-500 hover:bg-sky-400 text-slate-950 active:scale-95"
-                >
-                  <span>{t("dictation.shooter.playNowBtn")}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Card 2: Meaning Rain */}
-            <div
-              onClick={() => {
-                setSubMode("meaning");
-                setCurrentStep(2);
-              }}
-              className={`group flex flex-col justify-between overflow-hidden rounded-3xl border-2 transition-all duration-200 cursor-pointer ${
-                subMode === "meaning"
-                  ? "border-emerald-400 bg-slate-950 shadow-xl ring-4 ring-emerald-400/30 -translate-y-1.5"
-                  : "border-slate-800/80 bg-slate-950/95 hover:border-slate-600 hover:shadow-lg hover:-translate-y-1"
-              }`}
-            >
-              <div className="relative h-44 w-full overflow-hidden bg-slate-900">
-                <GameModeCardCover mode="meaning" />
-                <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
-                  <span className="rounded-md bg-rose-500/85 backdrop-blur-xs px-2 py-0.5 text-[10px] font-black text-white shadow-xs">
-                    {t("dictation.shooter.newBadge")}
-                  </span>
-                  <span className="rounded-md bg-slate-950/80 backdrop-blur-xs border border-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-200 shadow-xs">
-                    {t("dictation.shooter.soloBadge")}
-                  </span>
-                </div>
-                {subMode === "meaning" && (
-                  <div className="absolute top-3 left-3 z-10">
-                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-400 text-slate-950 font-black text-[10px] px-2 py-0.5 shadow-md">
-                      <CheckCircle2 size={12} /> {t("dictation.shooter.activeTag")}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex flex-col justify-between flex-1 p-4.5 space-y-3.5 bg-gradient-to-b from-slate-900 to-slate-950 text-white">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-400">
-                      <CloudRain size={15} />
-                    </div>
-                    <h3 className="text-base font-black text-white m-0 tracking-tight group-hover:text-emerald-300 transition-colors">
-                      {t("dictation.shooter.modeMeaningLobbyTitle")}
-                    </h3>
-                  </div>
-                  <p className="text-xs text-slate-400 mt-2 leading-relaxed m-0 line-clamp-2">
-                    {t("dictation.shooter.modeMeaningLobbyDesc")}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSubMode("meaning");
-                    setCurrentStep(2);
-                  }}
-                  className="w-full py-2.5 px-4 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 active:scale-95"
-                >
-                  <span>{t("dictation.shooter.playNowBtn")}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Card 3: Spelling Bee */}
-            <div
-              onClick={() => {
-                setSubMode("sound");
-                setCurrentStep(2);
-              }}
-              className={`group flex flex-col justify-between overflow-hidden rounded-3xl border-2 transition-all duration-200 cursor-pointer ${
-                subMode === "sound"
-                  ? "border-amber-400 bg-slate-950 shadow-xl ring-4 ring-amber-400/30 -translate-y-1.5"
-                  : "border-slate-800/80 bg-slate-950/95 hover:border-slate-600 hover:shadow-lg hover:-translate-y-1"
-              }`}
-            >
-              <div className="relative h-44 w-full overflow-hidden bg-slate-900">
-                <GameModeCardCover mode="sound" />
-                <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
-                  <span className="rounded-md bg-rose-500/85 backdrop-blur-xs px-2 py-0.5 text-[10px] font-black text-white shadow-xs">
-                    {t("dictation.shooter.newBadge")}
-                  </span>
-                  <span className="rounded-md bg-slate-950/80 backdrop-blur-xs border border-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-200 shadow-xs">
-                    {t("dictation.shooter.soloBadge")}
-                  </span>
-                </div>
-                {subMode === "sound" && (
-                  <div className="absolute top-3 left-3 z-10">
-                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-400 text-slate-950 font-black text-[10px] px-2 py-0.5 shadow-md">
-                      <CheckCircle2 size={12} /> {t("dictation.shooter.activeTag")}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex flex-col justify-between flex-1 p-4.5 space-y-3.5 bg-gradient-to-b from-slate-900 to-slate-950 text-white">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-400">
-                      <Volume2 size={15} />
-                    </div>
-                    <h3 className="text-base font-black text-white m-0 tracking-tight group-hover:text-amber-300 transition-colors">
-                      {t("dictation.shooter.modeSoundLobbyTitle")}
-                    </h3>
-                  </div>
-                  <p className="text-xs text-slate-400 mt-2 leading-relaxed m-0 line-clamp-2">
-                    {t("dictation.shooter.modeSoundLobbyDesc")}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSubMode("sound");
-                    setCurrentStep(2);
-                  }}
-                  className="w-full py-2.5 px-4 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-md bg-amber-400 hover:bg-amber-300 text-slate-950 active:scale-95"
-                >
-                  <span>{t("dictation.shooter.playNowBtn")}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Card 4: Meteor Quiz */}
-            <div
-              onClick={() => {
-                setSubMode("meteor");
-                setCurrentStep(2);
-              }}
-              className={`group flex flex-col justify-between overflow-hidden rounded-3xl border-2 transition-all duration-200 cursor-pointer ${
-                subMode === "meteor"
-                  ? "border-orange-400 bg-slate-950 shadow-xl ring-4 ring-orange-400/30 -translate-y-1.5"
-                  : "border-slate-800/80 bg-slate-950/95 hover:border-slate-600 hover:shadow-lg hover:-translate-y-1"
-              }`}
-            >
-              <div className="relative h-44 w-full overflow-hidden bg-slate-900">
-                <GameModeCardCover mode="meteor" />
-                <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
-                  <span className="rounded-md bg-orange-500/90 backdrop-blur-xs px-2 py-0.5 text-[10px] font-black text-white shadow-xs">
-                    HOT
-                  </span>
-                  <span className="rounded-md bg-slate-950/80 backdrop-blur-xs border border-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-200 shadow-xs">
-                    {t("dictation.shooter.soloBadge")}
-                  </span>
-                </div>
-                {subMode === "meteor" && (
-                  <div className="absolute top-3 left-3 z-10">
-                    <span className="inline-flex items-center gap-1 rounded-md bg-orange-400 text-slate-950 font-black text-[10px] px-2 py-0.5 shadow-md">
-                      <CheckCircle2 size={12} /> {t("dictation.shooter.activeTag")}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex flex-col justify-between flex-1 p-4.5 space-y-3.5 bg-gradient-to-b from-slate-900 to-slate-950 text-white">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-orange-500/15 border border-orange-400/30 text-orange-400">
-                      <Zap size={15} />
-                    </div>
-                    <h3 className="text-base font-black text-white m-0 tracking-tight group-hover:text-orange-300 transition-colors">
-                      {t("dictation.shooter.modeMeteorLobbyTitle")}
-                    </h3>
-                  </div>
-                  <p className="text-xs text-slate-400 mt-2 leading-relaxed m-0 line-clamp-2">
-                    {t("dictation.shooter.modeMeteorLobbyDesc")}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSubMode("meteor");
-                    setCurrentStep(2);
-                  }}
-                  className="w-full py-2.5 px-4 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-md bg-orange-500 hover:bg-orange-400 text-white active:scale-95"
                 >
                   <span>{t("dictation.shooter.playNowBtn")}</span>
                 </button>

@@ -105,6 +105,66 @@ function VocabHub() {
 
         <div className="relative z-10 mt-5 grid grid-cols-2 gap-3 border-t border-white/10 pt-5 sm:grid-cols-4">
           <Link
+            to="/student/ai/dictation?shooter=sound"
+            className="flex items-center gap-2.5 rounded-xl border border-amber-400/30 bg-amber-500/10 p-2.5 transition-all hover:bg-amber-500/20"
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/20 text-amber-300">
+              <Volume2 size={16} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-xs font-bold text-white">
+                  {t("arcade.modeSound")}
+                </span>
+                <span className="rounded bg-amber-400 px-1 text-[9px] font-black text-slate-950">
+                  CORE
+                </span>
+              </div>
+              <div className="truncate text-[10px] text-amber-200/80">Spelling Bee · 🎧</div>
+            </div>
+          </Link>
+
+          <Link
+            to="/student/ai/dictation?shooter=meaning"
+            className="flex items-center gap-2.5 rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-2.5 transition-all hover:bg-emerald-500/20"
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300">
+              <CloudRain size={16} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-xs font-bold text-white">
+                  {t("arcade.modeMeaning")}
+                </span>
+                <span className="rounded bg-emerald-400 px-1 text-[9px] font-black text-slate-950">
+                  CORE
+                </span>
+              </div>
+              <div className="truncate text-[10px] text-emerald-200/80">Meaning Rain · 🧠</div>
+            </div>
+          </Link>
+
+          <Link
+            to="/student/ai/dictation?shooter=meteor"
+            className="flex items-center gap-2.5 rounded-xl border border-orange-400/30 bg-orange-500/10 p-2.5 transition-all hover:bg-orange-500/20"
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-500/20 text-orange-300">
+              <Zap size={16} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-xs font-bold text-white">
+                  {t("arcade.modeMeteor")}
+                </span>
+                <span className="rounded bg-orange-400 px-1 text-[9px] font-black text-slate-950">
+                  CORE
+                </span>
+              </div>
+              <div className="truncate text-[10px] text-orange-200/80">Meteor Quiz · ⚡</div>
+            </div>
+          </Link>
+
+          <Link
             to="/student/ai/dictation?shooter=word"
             className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 p-2.5 transition-all hover:bg-white/10"
           >
@@ -115,52 +175,7 @@ function VocabHub() {
               <div className="truncate text-xs font-bold text-white">
                 {t("arcade.modeWord")}
               </div>
-              <div className="truncate text-[10px] text-slate-400">Word Shooter</div>
-            </div>
-          </Link>
-
-          <Link
-            to="/student/ai/dictation?shooter=meaning"
-            className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 p-2.5 transition-all hover:bg-white/10"
-          >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-400">
-              <CloudRain size={16} />
-            </div>
-            <div className="min-w-0">
-              <div className="truncate text-xs font-bold text-white">
-                {t("arcade.modeMeaning")}
-              </div>
-              <div className="truncate text-[10px] text-slate-400">Meaning Rain</div>
-            </div>
-          </Link>
-
-          <Link
-            to="/student/ai/dictation?shooter=sound"
-            className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 p-2.5 transition-all hover:bg-white/10"
-          >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/20 text-amber-400">
-              <Volume2 size={16} />
-            </div>
-            <div className="min-w-0">
-              <div className="truncate text-xs font-bold text-white">
-                {t("arcade.modeSound")}
-              </div>
-              <div className="truncate text-[10px] text-slate-400">Spelling Bee</div>
-            </div>
-          </Link>
-
-          <Link
-            to="/student/ai/dictation?shooter=meteor"
-            className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 p-2.5 transition-all hover:bg-white/10"
-          >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-500/20 text-orange-400">
-              <Zap size={16} />
-            </div>
-            <div className="min-w-0">
-              <div className="truncate text-xs font-bold text-white">
-                {t("arcade.modeMeteor")}
-              </div>
-              <div className="truncate text-[10px] text-slate-400">Meteor Quiz</div>
+              <div className="truncate text-[10px] text-slate-400">Word Shooter · 🚀</div>
             </div>
           </Link>
         </div>

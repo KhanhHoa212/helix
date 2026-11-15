@@ -195,7 +195,7 @@ export function GameVictoryModal({
         </div>
 
         {/* Dolphin Pond Coin Reward Banner */}
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-sky-400/30 bg-gradient-to-r from-sky-950/85 via-blue-950/75 to-slate-900/90 p-4 text-white shadow-md">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-sky-400/30 bg-gradient-to-r from-sky-950/85 via-blue-950/75 to-slate-900/90 p-4 text-white shadow-md">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-400/20 text-amber-300 border border-amber-400/40">
               <Coins size={22} />
@@ -203,13 +203,22 @@ export function GameVictoryModal({
             <div>
               <div className="text-sm font-black text-amber-300 flex items-center gap-1.5">
                 <span>
-                  +{Math.max(15, Math.round(result.scoreXp / 10))}{" "}
+                  +{result.accuracyPct === 100 ? 40 : result.accuracyPct >= 80 ? 25 : Math.max(15, Math.round(result.scoreXp / 10))}{" "}
                   {t("dictation.victory.dolphinCoins")}
                 </span>
               </div>
               <p className="text-xs text-slate-300 m-0">
                 {t("dictation.victory.dolphinCoinsHint")}
               </p>
+              {result.accuracyPct === 100 ? (
+                <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-amber-400/20 border border-amber-400/40 px-2 py-0.5 text-[11px] font-black text-amber-300">
+                  {t("dictation.victory.bonusTreatSalmon")}
+                </div>
+              ) : result.accuracyPct >= 80 ? (
+                <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-emerald-400/20 border border-emerald-400/40 px-2 py-0.5 text-[11px] font-black text-emerald-300">
+                  {t("dictation.victory.bonusTreatShrimp")}
+                </div>
+              ) : null}
             </div>
           </div>
           <Link

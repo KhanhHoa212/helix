@@ -2717,8 +2717,6 @@ namespace Helix.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_dolphin_login_days_streak", "streak > 0");
                         });
                 });
-                        });
-                });
 
             modelBuilder.Entity("Helix.Domain.Entities.Enrollment", b =>
                 {

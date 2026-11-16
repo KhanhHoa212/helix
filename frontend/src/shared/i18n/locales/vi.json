@@ -5848,7 +5848,18 @@
     "welcomeNext": "Hôm nay bạn rảnh. Buổi tới là {{day}} lúc {{time}}.",
     "welcomeClose": "Đóng lời chào của Phin",
     "phinOpen": "Trò chuyện với Phin",
-    "phinPond": "Hồ cá heo"
+    "phinPond": "Hồ cá heo",
+    "route": {
+      "title": "Lộ trình hôm nay",
+      "vocab": "Từ vựng TOEIC",
+      "vocabTime": "10 phút",
+      "ai": "Luyện với AI",
+      "aiTime": "5 phút",
+      "pond": "Hồ cá heo",
+      "pondTime": "2 phút",
+      "streak": "Giữ chuỗi",
+      "streakHint": "sau 3 điểm"
+    }
   },
   "pond": {
     "title": "Hồ cá heo",
@@ -6151,11 +6162,11 @@
     "collection": {
       "title": "Bộ sưu tập",
       "progress": "Đã có {{owned}}/{{total}} món",
-      "intro": "Gom đủ một bộ, lên cấp mới hoặc giữ chuỗi điểm danh để nhận xu thưởng. Thưởng được cộng khi bạn bấm Nhận xu.",
+      "intro": "Gom đủ một bộ, lên cấp mới hoặc giữ chuỗi điểm danh để nhận xu thưởng. Thưởng được cộng thẳng vào ví.",
       "setsTitle": "Các bộ đồ",
       "setCount": "Có {{have}}/{{total}} món",
       "claimed": "Đã nhận thưởng",
-      "ready": "Đã đủ bộ. Bấm Nhận xu để lấy thưởng.",
+      "ready": "Đã đủ bộ! Thưởng được tự cộng vào ví.",
       "locked": "Gom đủ các món để nhận thưởng",
       "milestonesTitle": "Cột mốc",
       "reachStage": "Đạt cấp {{stage}}",

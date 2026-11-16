@@ -207,6 +207,27 @@ public sealed class SubmitDictationAttemptCommandHandler
         };
 
         _context.DictationGameAttempts.Add(attempt);
+
+        if (_context.StudentDolphins is not null)
+        {
+            var dolphin = await _context.StudentDolphins.FirstOrDefaultAsync(d => d.StudentId == studentId, cancellationToken);
+            if (dolphin is not null)
+            {
+                var coinReward = accuracyPercent == 100 ? 40 : accuracyPercent >= 80 ? 25 : Math.Max(15, totalXp / 10);
+                var coinEntry = new DolphinCoinEntry
+                {
+                    DolphinId = dolphin.Id,
+                    SourceKey = $"arcade:attempt:{attempt.Id}",
+                    SourceType = "ArcadeGame",
+                    Amount = coinReward,
+                    Detail = $"{request.GameMode}: {accuracyPercent}% accuracy"
+                };
+                _context.DolphinCoinEntries?.Add(coinEntry);
+                dolphin.CoinBalance = checked(dolphin.CoinBalance + coinReward);
+                dolphin.CoinsEarnedTotal = checked(dolphin.CoinsEarnedTotal + coinReward);
+            }
+        }
+
         await _context.SaveChangesAsync(cancellationToken);
 
         var allAttemptsAfterSave = existingAttempts.Concat([attempt]).ToList();

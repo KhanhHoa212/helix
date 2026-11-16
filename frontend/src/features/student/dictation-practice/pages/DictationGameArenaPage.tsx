@@ -109,7 +109,8 @@ export default function DictationGameArenaPage() {
       void queryClient.invalidateQueries({
         predicate: (q) =>
           String(q.queryKey[0]).includes("dictation") ||
-          String(q.queryKey[0]).includes("ai"),
+          String(q.queryKey[0]).includes("ai") ||
+          String(q.queryKey[0]).includes("pond"),
       });
     },
     onError: (err) => {

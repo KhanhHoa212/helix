@@ -17,6 +17,8 @@ interface AiSpeakingHeaderProps {
   onToggleContext: () => void;
   isContextOpen: boolean;
   infoButtonRef?: React.RefObject<HTMLButtonElement | null>;
+  /** During a call: replaces every right-side control with this single menu. */
+  callMenu?: React.ReactNode;
 }
 
 export function AiSpeakingHeader({
@@ -35,7 +37,32 @@ export function AiSpeakingHeader({
   onToggleContext,
   isContextOpen,
   infoButtonRef,
+  callMenu,
 }: AiSpeakingHeaderProps) {
+  if (hasActiveSession && callMenu) {
+    return (
+      <header className="relative z-20 flex h-16 shrink-0 items-center justify-between gap-2 px-3 sm:px-5 [@media(max-height:500px)]:h-14">
+        <button
+          type="button"
+          onClick={onExitToSpeakingHub ?? onBackToHub}
+          aria-label="Leave call"
+          title="Leave call"
+          className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl border border-line bg-white text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ArrowLeft size={20} />
+        </button>
+        <span
+          className="truncate text-[15px] font-semibold text-brand-800"
+          title={currentScenarioTitle}
+        >
+          {currentScenarioTitle}
+          {cefrLevel ? ` · ${cefrLevel}` : ""}
+        </span>
+        <div className="shrink-0">{callMenu}</div>
+      </header>
+    );
+  }
+
   return (
     <header className="relative flex h-14 shrink-0 items-center justify-between border-b border-line bg-white px-3 sm:px-5 shadow-sm z-20">
       {/* Left column: Back button */}
@@ -122,7 +149,7 @@ export function AiSpeakingHeader({
           aria-expanded={isContextOpen}
           aria-label="View AI Context"
           title="View AI Context"
-          className="grid h-8 w-8 place-items-center rounded-lg border border-line bg-white text-ink-muted transition hover:border-brand-600 hover:bg-surface-muted hover:text-brand-900 cursor-pointer"
+          className="grid size-10 place-items-center rounded-lg border border-line bg-white text-ink-muted transition hover:border-brand-600 hover:bg-surface-muted hover:text-brand-900 cursor-pointer"
         >
           <Info size={16} />
         </button>

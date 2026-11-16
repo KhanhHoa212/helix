@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import {
+  createVoiceActivityDetector,
+  type VoicePhase,
+} from "./voiceActivity";
 
 export type RecorderStatus =
   | "idle"
@@ -9,14 +13,31 @@ export type RecorderStatus =
   | "error"
   | "unsupported";
 
+export interface HandsFreeOptions {
+  /** Quiet time after speech before the turn is sent automatically. */
+  silenceMs: number;
+  /** Stop listening if the learner never starts talking. */
+  noSpeechTimeoutMs: number;
+  /** Called when listening stopped because nobody spoke. */
+  onTimeout?: () => void;
+}
+
 interface UseVoiceRecorderOptions {
   onSend: (payload: { audioBlob: Blob; fileName: string }) => Promise<void> | void;
   maxDurationSeconds?: number;
+  /**
+   * Hands-free mode: voice activity detection ends the turn, and the microphone
+   * stays open between turns (call `releaseMic` when the call pauses or ends).
+   */
+  handsFree?: HandsFreeOptions | null;
 }
+
+const ANALYSER_TICK_MS = 100;
 
 export function useVoiceRecorder({
   onSend,
   maxDurationSeconds = 120,
+  handsFree = null,
 }: UseVoiceRecorderOptions) {
   const [status, setStatus] = useState<RecorderStatus>(() => {
     if (
@@ -33,6 +54,14 @@ export function useVoiceRecorder({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [lastBlob, setLastBlob] = useState<Blob | null>(null);
   const [lastFileName, setLastFileName] = useState<string>("speech.webm");
+  const [isPermissionDenied, setIsPermissionDenied] = useState(false);
+
+  // Live signal for the UI (hands-free and tap mode alike)
+  const [level, setLevel] = useState(0);
+  const [voicePhase, setVoicePhase] = useState<VoicePhase | null>(null);
+  const [silenceProgress, setSilenceProgress] = useState(0);
+  const [waitingSeconds, setWaitingSeconds] = useState(0);
+  const [noiseFloor, setNoiseFloor] = useState(0);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -42,44 +71,66 @@ export function useVoiceRecorder({
   const hasHandledStopRef = useRef<boolean>(false);
   const startTimeRef = useRef<number>(0);
   const audioContextRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
   const volumeIntervalRef = useRef<number | null>(null);
   const maxVolumeRef = useRef<number>(0);
+  const statusRef = useRef<RecorderStatus>(status);
+  const onSendRef = useRef(onSend);
+  const handsFreeRef = useRef(handsFree);
 
-  const clearTimer = () => {
+  // Latest values for async callbacks (MediaRecorder / analyser timers outlive renders).
+  useLayoutEffect(() => {
+    statusRef.current = status;
+    onSendRef.current = onSend;
+    handsFreeRef.current = handsFree;
+  });
+
+  const clearTimer = useCallback(() => {
     if (timerRef.current) {
       window.clearInterval(timerRef.current);
       timerRef.current = null;
     }
-  };
+  }, []);
 
-  const cleanupAudioAnalyser = () => {
+  const stopVolumeLoop = useCallback(() => {
     if (volumeIntervalRef.current) {
       window.clearInterval(volumeIntervalRef.current);
       volumeIntervalRef.current = null;
     }
+    setLevel(0);
+    setVoicePhase(null);
+    setSilenceProgress(0);
+    setWaitingSeconds(0);
+  }, []);
+
+  /** Close the microphone, analyser and audio context. */
+  const releaseMicResources = useCallback(() => {
+    stopVolumeLoop();
     if (audioContextRef.current) {
-      try {
-        audioContextRef.current.close().catch(() => {});
-      } catch {
-        // ignore
-      }
+      audioContextRef.current.close().catch(() => {});
       audioContextRef.current = null;
     }
-  };
-
-  const stopAllTracks = () => {
+    analyserRef.current = null;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     }
-  };
+  }, [stopVolumeLoop]);
+
+  /** End of one turn: keep the mic warm in hands-free mode, release it otherwise. */
+  const finishTurnResources = useCallback(() => {
+    if (handsFreeRef.current) {
+      stopVolumeLoop();
+    } else {
+      releaseMicResources();
+    }
+  }, [stopVolumeLoop, releaseMicResources]);
 
   // Cleanup on unmount
   useEffect(() => {
     return () => {
       clearTimer();
-      cleanupAudioAnalyser();
-      stopAllTracks();
+      isCancelledRef.current = true;
       if (
         mediaRecorderRef.current &&
         mediaRecorderRef.current.state !== "inactive"
@@ -87,14 +138,14 @@ export function useVoiceRecorder({
         try {
           mediaRecorderRef.current.stop();
         } catch {
-          // ignore
+          // Already inactive or closed
         }
       }
+      releaseMicResources();
     };
-  }, []);
+  }, [clearTimer, releaseMicResources]);
 
-  // MIME detection
-  const getSupportedMimeType = (): { mimeType: string; fileName: string } => {
+  const getSupportedMimeType = useCallback((): { mimeType: string; fileName: string } => {
     if (typeof MediaRecorder === "undefined") {
       return { mimeType: "", fileName: "speech.webm" };
     }
@@ -111,12 +162,11 @@ export function useVoiceRecorder({
       return { mimeType: "audio/aac", fileName: "speech.aac" };
     }
     return { mimeType: "", fileName: "speech.webm" };
-  };
+  }, []);
 
   const cancelRecording = useCallback(() => {
     isCancelledRef.current = true;
     clearTimer();
-    cleanupAudioAnalyser();
     if (
       mediaRecorderRef.current &&
       mediaRecorderRef.current.state !== "inactive"
@@ -124,14 +174,16 @@ export function useVoiceRecorder({
       try {
         mediaRecorderRef.current.stop();
       } catch {
-        // ignore
+        // Already inactive or closed
       }
     }
-    stopAllTracks();
+    finishTurnResources();
     chunksRef.current = [];
     setRecordingSeconds(0);
-    setStatus("idle");
-  }, []);
+    if (statusRef.current === "recording" || statusRef.current === "requesting") {
+      setStatus("idle");
+    }
+  }, [clearTimer, finishTurnResources]);
 
   const stopRecording = useCallback(() => {
     if (
@@ -142,16 +194,101 @@ export function useVoiceRecorder({
       try {
         mediaRecorderRef.current.stop();
       } catch {
-        cleanupAudioAnalyser();
-        stopAllTracks();
+        finishTurnResources();
         setStatus("idle");
       }
     }
-  }, []);
+  }, [clearTimer, finishTurnResources]);
+
+  /** Release the microphone entirely (pause / leave the call). */
+  const releaseMic = useCallback(() => {
+    cancelRecording();
+    releaseMicResources();
+  }, [cancelRecording, releaseMicResources]);
+
+  const ensureMic = useCallback(async (): Promise<MediaStream> => {
+    const live = streamRef.current?.getAudioTracks().some((t) => t.readyState === "live");
+    if (streamRef.current && live) {
+      await audioContextRef.current?.resume().catch(() => {});
+      return streamRef.current;
+    }
+
+    releaseMicResources();
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
+    streamRef.current = stream;
+
+    try {
+      const AudioContextClass =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext })
+          .webkitAudioContext;
+      if (AudioContextClass) {
+        const audioCtx = new AudioContextClass();
+        audioContextRef.current = audioCtx;
+        const analyserNode = audioCtx.createAnalyser();
+        analyserNode.fftSize = 256;
+        audioCtx.createMediaStreamSource(stream).connect(analyserNode);
+        analyserRef.current = analyserNode;
+        await audioCtx.resume().catch(() => {});
+      }
+    } catch {
+      // Analyser unavailable: tap mode still works, hands-free cannot detect silence.
+      analyserRef.current = null;
+    }
+    return stream;
+  }, [releaseMicResources]);
+
+  const startVolumeLoop = useCallback(() => {
+    stopVolumeLoop();
+    const analyserNode = analyserRef.current;
+    if (!analyserNode) return;
+
+    const config = handsFreeRef.current;
+    const detector = config
+      ? createVoiceActivityDetector({
+          silenceMs: config.silenceMs,
+          noSpeechTimeoutMs: config.noSpeechTimeoutMs,
+        })
+      : null;
+    const dataArray = new Uint8Array(analyserNode.frequencyBinCount);
+
+    volumeIntervalRef.current = window.setInterval(() => {
+      analyserNode.getByteFrequencyData(dataArray);
+      let sum = 0;
+      for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+      const avg = sum / dataArray.length;
+      if (avg > maxVolumeRef.current) maxVolumeRef.current = avg;
+      setLevel(Math.min(1, avg / 48));
+
+      if (!detector) return;
+      const wasCalibrating = detector.phase === "calibrating";
+      const event = detector.push(avg, ANALYSER_TICK_MS);
+      if (wasCalibrating && detector.phase !== "calibrating") {
+        setNoiseFloor(detector.noiseFloor);
+      }
+      setVoicePhase(detector.phase);
+      setSilenceProgress(detector.silenceProgress);
+      setWaitingSeconds(Math.floor(detector.waitingMs / 1000));
+
+      if (event === "end") {
+        stopRecording();
+      } else if (event === "timeout") {
+        cancelRecording();
+        handsFreeRef.current?.onTimeout?.();
+      }
+    }, ANALYSER_TICK_MS);
+  }, [stopVolumeLoop, stopRecording, cancelRecording]);
 
   const startRecording = useCallback(async () => {
-    if (status === "unsupported") return;
-    if (status === "recording" || status === "requesting" || status === "sending") {
+    const current = statusRef.current;
+    if (current === "unsupported") return;
+    if (current === "recording" || current === "requesting" || current === "sending") {
       return;
     }
 
@@ -161,54 +298,24 @@ export function useVoiceRecorder({
     }
 
     setErrorMessage(null);
+    setIsPermissionDenied(false);
     setStatus("requesting");
+    statusRef.current = "requesting";
     isCancelledRef.current = false;
     hasHandledStopRef.current = false;
     chunksRef.current = [];
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
+      const stream = await ensureMic();
 
-      streamRef.current = stream;
-      cleanupAudioAnalyser();
-      maxVolumeRef.current = 0;
-
-      // Initialize real-time audio volume analyser to detect silent/muted microphone
-      try {
-        const AudioContextClass =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext })
-            .webkitAudioContext;
-        if (AudioContextClass) {
-          const audioCtx = new AudioContextClass();
-          audioContextRef.current = audioCtx;
-          const sourceNode = audioCtx.createMediaStreamSource(stream);
-          const analyserNode = audioCtx.createAnalyser();
-          analyserNode.fftSize = 256;
-          sourceNode.connect(analyserNode);
-
-          const dataArray = new Uint8Array(analyserNode.frequencyBinCount);
-          volumeIntervalRef.current = window.setInterval(() => {
-            analyserNode.getByteFrequencyData(dataArray);
-            let sum = 0;
-            for (let i = 0; i < dataArray.length; i++) {
-              sum += dataArray[i];
-            }
-            const avg = sum / dataArray.length;
-            if (avg > maxVolumeRef.current) {
-              maxVolumeRef.current = avg;
-            }
-          }, 100);
-        }
-      } catch {
-        // Fallback open if AudioContext fails
+      // Cancelled (pause / leave) while waiting for permission
+      if (isCancelledRef.current) {
+        if (!handsFreeRef.current) releaseMicResources();
+        return;
       }
+
+      maxVolumeRef.current = 0;
+      startVolumeLoop();
 
       const { mimeType, fileName } = getSupportedMimeType();
       const recorderOptions: MediaRecorderOptions = mimeType ? { mimeType } : {};
@@ -221,8 +328,7 @@ export function useVoiceRecorder({
       };
 
       recorder.onstop = async () => {
-        cleanupAudioAnalyser();
-        stopAllTracks();
+        finishTurnResources();
         clearTimer();
 
         if (hasHandledStopRef.current) return;
@@ -273,7 +379,7 @@ export function useVoiceRecorder({
         setStatus("sending");
 
         try {
-          await onSend({ audioBlob, fileName });
+          await onSendRef.current({ audioBlob, fileName });
           setStatus("idle");
           setLastBlob(null);
           setErrorMessage(null);
@@ -300,12 +406,13 @@ export function useVoiceRecorder({
         });
       }, 1000);
     } catch (err: unknown) {
-      stopAllTracks();
+      releaseMicResources();
       clearTimer();
       setStatus("error");
       const isNotAllowed =
         err instanceof DOMException &&
         (err.name === "NotAllowedError" || err.name === "PermissionDeniedError");
+      setIsPermissionDenied(isNotAllowed);
       if (isNotAllowed) {
         setErrorMessage(
           "Microphone permission not granted. Please allow microphone access to practice speaking.",
@@ -314,26 +421,36 @@ export function useVoiceRecorder({
         setErrorMessage("Could not activate microphone on your device.");
       }
     }
-  }, [status, maxDurationSeconds, onSend, stopRecording]);
+  }, [
+    maxDurationSeconds,
+    stopRecording,
+    clearTimer,
+    ensureMic,
+    startVolumeLoop,
+    getSupportedMimeType,
+    finishTurnResources,
+    releaseMicResources,
+  ]);
 
   const retryLastBlob = useCallback(async () => {
     if (!lastBlob) return;
     setStatus("sending");
     setErrorMessage(null);
     try {
-      await onSend({ audioBlob: lastBlob, fileName: lastFileName });
+      await onSendRef.current({ audioBlob: lastBlob, fileName: lastFileName });
       setStatus("idle");
       setLastBlob(null);
     } catch {
       setStatus("error");
       setErrorMessage("Retry failed. Please speak again.");
     }
-  }, [lastBlob, lastFileName, onSend]);
+  }, [lastBlob, lastFileName]);
 
   const clearError = useCallback(() => {
     setErrorMessage(null);
-    if (status === "error") setStatus("idle");
-  }, [status]);
+    setIsPermissionDenied(false);
+    if (statusRef.current === "error") setStatus("idle");
+  }, []);
 
   return {
     status,
@@ -342,11 +459,23 @@ export function useVoiceRecorder({
     isSending: status === "sending",
     recordingSeconds,
     errorMessage,
+    isPermissionDenied,
     lastBlob,
     hasLastBlob: lastBlob !== null,
+    /** 0–1 live microphone level. */
+    level,
+    /** Hands-free turn phase while recording (null in tap mode). */
+    voicePhase,
+    /** 0–1 countdown before a hands-free turn is sent. */
+    silenceProgress,
+    /** Seconds spent waiting for the learner to start talking (hands-free). */
+    waitingSeconds,
+    /** Measured room noise (frequency average) from the latest calibration. */
+    noiseFloor,
     startRecording,
     stopRecording,
     cancelRecording,
+    releaseMic,
     retryLastBlob,
     clearError,
     setExternalError: (msg: string) => {

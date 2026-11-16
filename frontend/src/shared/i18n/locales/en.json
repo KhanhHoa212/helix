@@ -364,6 +364,7 @@
         "meteorBadge": "3. Meteor Quiz (Multiple Choice)",
         "wordBadge": "Word Blast",
         "wordsCount": "{{count}} words",
+        "questionsCount": "{{count}} questions",
         "clickSelected": "✓ Selected",
         "clickToSelect": "Click to select",
         "estMinutes": "~{{mins}} mins",

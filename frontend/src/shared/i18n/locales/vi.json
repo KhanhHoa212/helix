@@ -364,6 +364,7 @@
         "meteorBadge": "3. Thiên Thạch (Trắc Nghiệm)",
         "wordBadge": "Bắn Chữ",
         "wordsCount": "{{count}} từ vựng",
+        "questionsCount": "{{count}} câu",
         "clickSelected": "✓ Đang chọn",
         "clickToSelect": "Nhấp để chọn",
         "estMinutes": "~{{mins}} phút",

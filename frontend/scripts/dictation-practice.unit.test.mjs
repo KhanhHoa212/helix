@@ -257,7 +257,7 @@ test("mock shooter decks provide 12 complete curated decks with summaries and de
 
   const deck3 = mockModule.getMockStageDetail(3);
   assert.equal(deck3.id, 3);
-  assert.equal(deck3.items.length, 6);
+  assert.equal(deck3.items.length, 100);
   assert.ok(deck3.items[0].focusWords.length > 0);
 
   // Custom deck registration test

@@ -97,6 +97,7 @@ interface SimState {
   itemHits: Map<number, number>;
   itemMisses: Map<number, number>;
   finished: boolean;
+  phinCheer: { combo: number; messageKey: string; bornAt: number } | null;
 }
 
 interface FrameSnapshot {
@@ -113,6 +114,7 @@ interface FrameSnapshot {
   turretAngleDeg: number;
   turretFlashAt: number;
   damageFlashAt: number;
+  phinCheer: { combo: number; messageKey: string; bornAt: number } | null;
 }
 
 interface WordShooterArenaProps {
@@ -195,6 +197,7 @@ function createInitialSim(totalTargets: number): SimState {
     itemHits: new Map(),
     itemMisses: new Map(),
     finished: totalTargets === 0,
+    phinCheer: null,
   };
 }
 
@@ -213,7 +216,40 @@ function makeSnapshot(sim: SimState, totalTargets: number): FrameSnapshot {
     turretAngleDeg: sim.turretAngleDeg,
     turretFlashAt: sim.turretFlashAt,
     damageFlashAt: sim.damageFlashAt,
+    phinCheer: sim.phinCheer,
   };
+}
+
+function checkPhinComboCheer(sim: SimState, now: number): void {
+  if (sim.combo === 3) {
+    sim.phinCheer = {
+      combo: 3,
+      messageKey: "dictation.arena.phinCheerCombo3",
+      bornAt: now,
+    };
+    gameSfx.playPhinCheer();
+  } else if (sim.combo === 5) {
+    sim.phinCheer = {
+      combo: 5,
+      messageKey: "dictation.arena.phinCheerCombo5",
+      bornAt: now,
+    };
+    gameSfx.playPhinCheer();
+  } else if (sim.combo === 8) {
+    sim.phinCheer = {
+      combo: 8,
+      messageKey: "dictation.arena.phinCheerCombo8",
+      bornAt: now,
+    };
+    gameSfx.playPhinCheer();
+  } else if (sim.combo === 10 || (sim.combo > 10 && sim.combo % 5 === 0)) {
+    sim.phinCheer = {
+      combo: sim.combo,
+      messageKey: "dictation.arena.phinCheerCombo10",
+      bornAt: now,
+    };
+    gameSfx.playPhinCheer();
+  }
 }
 
 export function WordShooterArena({
@@ -230,6 +266,9 @@ export function WordShooterArena({
 }: WordShooterArenaProps) {
   const { t } = useTranslation();
   const { speak, stop } = useAiSpeech();
+  const [activePressedKey, setActivePressedKey] = useState<
+    "1" | "2" | "3" | "4" | null
+  >(null);
 
   const rawTargets = useMemo(() => {
     const list = extractWordShooterTargets(items);
@@ -400,6 +439,7 @@ export function WordShooterArena({
           if (wordObj.yPct >= FLOOR_Y_PCT) {
             sim.misses += 1;
             sim.combo = 0;
+            sim.phinCheer = null;
             sim.damageFlashAt = now;
             if (sim.lockedUid === wordObj.uid) {
               sim.lockedUid = null;
@@ -435,6 +475,9 @@ export function WordShooterArena({
         sim.lasers = sim.lasers.filter((l) => now - l.bornAt < 180);
         sim.popups = sim.popups.filter((p) => now - p.bornAt < 2100);
         sim.particles = sim.particles.filter((p) => now - p.bornAt < 550);
+        if (sim.phinCheer && now - sim.phinCheer.bornAt > 2800) {
+          sim.phinCheer = null;
+        }
         for (const p of sim.particles) {
           p.xPct += p.vx * dtSec;
           p.yPct += p.vy * dtSec;
@@ -531,6 +574,7 @@ export function WordShooterArena({
         sim.hits += 1;
         sim.combo += 1;
         sim.maxCombo = Math.max(sim.maxCombo, sim.combo);
+        checkPhinComboCheer(sim, now);
         const xpGain = 20 + Math.min(sim.combo * 3, 25);
         sim.scoreXp += xpGain;
 
@@ -613,6 +657,8 @@ export function WordShooterArena({
 
   const handleSelectMeteorChoice = useCallback(
     (choiceKey: "1" | "2" | "3" | "4") => {
+      setActivePressedKey(choiceKey);
+      setTimeout(() => setActivePressedKey(null), 180);
       const sim = simRef.current;
       if (sim.finished || pausedRef.current || sim.active.length === 0) return;
       const meteor = sim.active[0];
@@ -639,6 +685,7 @@ export function WordShooterArena({
         sim.hits += 1;
         sim.combo += 1;
         sim.maxCombo = Math.max(sim.maxCombo, sim.combo);
+        checkPhinComboCheer(sim, now);
         const xpGain = 25 + Math.min(sim.combo * 4, 30);
         sim.scoreXp += xpGain;
 
@@ -736,14 +783,20 @@ export function WordShooterArena({
       }
 
       if (subMode === "meteor") {
-        if (
-          event.key === "1" ||
-          event.key === "2" ||
-          event.key === "3" ||
-          event.key === "4"
-        ) {
+        const isNum1 = event.key === "1" || event.code === "Numpad1";
+        const isNum2 = event.key === "2" || event.code === "Numpad2";
+        const isNum3 = event.key === "3" || event.code === "Numpad3";
+        const isNum4 = event.key === "4" || event.code === "Numpad4";
+        if (isNum1 || isNum2 || isNum3 || isNum4) {
           event.preventDefault();
-          handleSelectMeteorChoice(event.key as "1" | "2" | "3" | "4");
+          const mappedKey: "1" | "2" | "3" | "4" = isNum1
+            ? "1"
+            : isNum2
+              ? "2"
+              : isNum3
+                ? "3"
+                : "4";
+          handleSelectMeteorChoice(mappedKey);
           return;
         }
       }
@@ -1209,54 +1262,149 @@ export function WordShooterArena({
         ))}
       </div>
 
+      {/* Live Mascot Phin Combo Cheer Bubble */}
+      {frame.phinCheer && (
+        <div
+          className="pointer-events-none absolute bottom-16 right-4 sm:right-8 z-30 flex items-end gap-3 animate-bounce"
+          style={{ animationDuration: "1.2s" }}
+        >
+          <div className="relative rounded-2xl border-2 border-sky-300 bg-gradient-to-r from-sky-950/95 via-indigo-950/95 to-slate-900/95 px-4 py-2.5 text-white shadow-[0_0_25px_rgba(56,189,248,0.5)] backdrop-blur-md">
+            <div className="flex items-center gap-1.5 pb-0.5">
+              <span className="text-[10px] font-black uppercase tracking-wider text-sky-400">
+                {t("dictation.arena.phinCheerLabel")}
+              </span>
+              <span className="rounded-full bg-amber-400/20 border border-amber-400/40 px-1.5 py-0.2 text-[9px] font-black text-amber-300">
+                {frame.phinCheer.combo}x Combo
+              </span>
+            </div>
+            <p className="text-xs sm:text-sm font-black text-sky-100 m-0">
+              {t(frame.phinCheer.messageKey)}
+            </p>
+            <div className="absolute -bottom-2 right-6 h-3 w-3 rotate-45 border-b-2 border-r-2 border-sky-300 bg-slate-900" />
+          </div>
+
+          <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-sky-300/80 bg-gradient-to-b from-sky-400 to-indigo-600 p-0.5 shadow-[0_0_20px_rgba(56,189,248,0.7)] ring-2 ring-white/40">
+            <img
+              src="/assets/games/spelling-bee.png"
+              alt="Phin the Dolphin"
+              className="h-full w-full object-cover rounded-xl"
+            />
+            <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-[10px]">
+              🐬
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Meteor Mode 1-2-3-4 Choice Pads */}
       {subMode === "meteor" && frame.active[0]?.choices && (
         <div className="relative z-20 border-t-2 border-amber-500/75 bg-slate-950/85 px-4 py-3 backdrop-blur-md">
           <div className="mx-auto max-w-3xl grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            {frame.active[0].choices.map((choice) => (
-              <button
-                key={choice.key}
-                type="button"
-                onClick={() => handleSelectMeteorChoice(choice.key)}
-                className="group flex items-center gap-2 rounded-2xl border-2 border-slate-700/80 bg-slate-900/90 hover:border-amber-400 hover:bg-slate-800 p-2.5 text-left transition-all active:scale-95 cursor-pointer shadow-md"
-              >
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-amber-400 text-slate-950 font-black text-xs group-hover:bg-amber-300 shadow-2xs">
-                  {choice.key}
-                </span>
-                <span className="text-xs sm:text-sm font-black text-white group-hover:text-amber-200 truncate">
-                  {choice.word}
-                </span>
-              </button>
-            ))}
+            {frame.active[0].choices.map((choice) => {
+              const isPressed = activePressedKey === choice.key;
+              return (
+                <button
+                  key={choice.key}
+                  type="button"
+                  onClick={() => handleSelectMeteorChoice(choice.key)}
+                  className={`group flex items-center gap-2 rounded-2xl border-2 p-2.5 text-left transition-all active:scale-95 cursor-pointer shadow-md ${
+                    isPressed
+                      ? "border-amber-300 bg-amber-500/30 scale-105 shadow-[0_0_20px_rgba(245,158,11,0.6)] ring-2 ring-amber-400"
+                      : "border-slate-700/80 bg-slate-900/90 hover:border-amber-400 hover:bg-slate-800"
+                  }`}
+                >
+                  <span
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl font-black text-xs shadow-2xs transition-all ${
+                      isPressed
+                        ? "bg-amber-300 text-slate-950 scale-110"
+                        : "bg-amber-400 text-slate-950 group-hover:bg-amber-300"
+                    }`}
+                  >
+                    {choice.key}
+                  </span>
+                  <span
+                    className={`text-xs sm:text-sm font-black truncate transition-colors ${
+                      isPressed
+                        ? "text-amber-100"
+                        : "text-white group-hover:text-amber-200"
+                    }`}
+                  >
+                    {choice.word}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
 
       {/* Bottom Red Laser Line + Turret + Live Typing Bar */}
       <div className="relative z-20 border-t-2 border-rose-500/75 bg-slate-950/70 px-4 py-3 backdrop-blur-xs">
-        {/* Spaceship / Bee Turret sitting centered on the defense line */}
+        {/* Spaceship / Turret sitting centered on the defense line */}
         <div
           className="pointer-events-none absolute left-1/2 -top-7 -translate-x-1/2 transition-transform duration-100"
           style={{ transform: `rotate(${frame.turretAngleDeg}deg)` }}
           aria-hidden="true"
         >
           {subMode === "sound" ? (
-            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-amber-400 border-2 border-amber-100 shadow-[0_0_24px_rgba(251,191,36,0.85)]">
-              <Volume2 size={20} className="text-amber-950" />
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 via-amber-400 to-orange-500 border-2 border-amber-100 shadow-[0_0_28px_rgba(251,191,36,0.9)] ring-2 ring-amber-300/50">
+              <Volume2 size={22} className="text-amber-950 drop-shadow-xs" />
             </div>
           ) : (
             <svg
-              viewBox="0 0 48 48"
-              className="h-12 w-12 drop-shadow-[0_0_16px_rgba(56,189,248,0.8)]"
+              viewBox="0 0 54 54"
+              className="h-14 w-14 drop-shadow-[0_0_20px_rgba(56,189,248,0.95)]"
               fill="none"
             >
-              <polygon
-                points="24,4 38,38 24,31 10,38"
+              {/* Side fin stabilizers */}
+              <path
+                d="M12 42 C8 32 10 26 18 24 L20 36 Z"
+                fill="#0284C7"
+                stroke="#7DD3FC"
+                strokeWidth="1.5"
+              />
+              <path
+                d="M42 42 C46 32 44 26 36 24 L34 36 Z"
+                fill="#0284C7"
+                stroke="#7DD3FC"
+                strokeWidth="1.5"
+              />
+              {/* Main Hull (Hydrodynamic Dolphin Shape) */}
+              <path
+                d="M27 3 C20 14 17 28 17 45 C23 41 31 41 37 45 C37 28 34 14 27 3 Z"
+                fill="url(#cannonHullGrad)"
+                stroke="#BAE6FD"
+                strokeWidth="1.8"
+              />
+              {/* Plasma Barrel Muzzle */}
+              <rect
+                x="24"
+                y="2"
+                width="6"
+                height="10"
+                rx="2"
                 fill="#38BDF8"
                 stroke="#E0F2FE"
-                strokeWidth="2"
+                strokeWidth="1"
               />
-              <ellipse cx="24" cy="22" rx="4.5" ry="7" fill="#FDE047" />
+              {/* Glowing Energy Core Orb */}
+              <circle cx="27" cy="27" r="6.5" fill="#38BDF8" />
+              <circle cx="27" cy="27" r="4" fill="#FDE047" />
+              <circle cx="25.5" cy="25.5" r="1.5" fill="#FFFFFF" />
+              <defs>
+                <linearGradient
+                  id="cannonHullGrad"
+                  x1="27"
+                  y1="3"
+                  x2="27"
+                  y2="45"
+                  gradientUnits="userSpaceOnUse"
+                >
+                  <stop stopColor="#38BDF8" />
+                  <stop offset="0.6" stopColor="#0284C7" />
+                  <stop offset="1" stopColor="#0369A1" />
+                </linearGradient>
+              </defs>
             </svg>
           )}
         </div>

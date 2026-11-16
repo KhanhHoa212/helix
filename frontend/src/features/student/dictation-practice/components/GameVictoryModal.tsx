@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "@/shared/i18n";
 import { Button, Modal } from "@/components/ui";
@@ -52,9 +53,41 @@ export function GameVictoryModal({
   onBackToMap,
 }: GameVictoryModalProps) {
   const { t } = useTranslation();
-  const { speak } = useAiSpeech();
+  const { speak, stop } = useAiSpeech();
+
+  useEffect(() => {
+    return () => {
+      stop();
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // Ignore
+        }
+      }
+    };
+  }, [stop]);
 
   if (!result) return null;
+
+  const handleClose = () => {
+    stop();
+    onBackToMap();
+  };
+
+  const handleReplayClick = () => {
+    stop();
+    onReplay();
+  };
+
+  const handleSwitchClick = () => {
+    stop();
+    if (nextSubMode && onSwitchSubMode) {
+      onSwitchSubMode(nextSubMode);
+    } else {
+      onSwitchMode(oppositeMode);
+    }
+  };
 
   const oppositeMode: DictationGameMode =
     result.gameMode === "ListenAndType" ? "MeaningRecall" : "ListenAndType";
@@ -82,7 +115,7 @@ export function GameVictoryModal({
   return (
     <Modal
       open={open}
-      onClose={onBackToMap}
+      onClose={handleClose}
       title={
         result.isCompleted
           ? t("dictation.victory.titleSuccess")
@@ -250,6 +283,21 @@ export function GameVictoryModal({
           </div>
         )}
 
+        {/* Item Review Section Header */}
+        <div className="flex items-center justify-between px-1 pt-1">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-black uppercase tracking-wider text-slate-700">
+              {t("dictation.victory.reviewTitle")}
+            </span>
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+              {result.itemResults.length} {t("dictation.victory.itemsCount")}
+            </span>
+          </div>
+          <span className="text-[11px] font-medium text-slate-500">
+            {t("dictation.victory.reviewHint")}
+          </span>
+        </div>
+
         {/* Item Review List */}
         <div className="max-h-56 overflow-y-auto rounded-2xl border border-slate-200 divide-y divide-slate-100">
           {result.itemResults.map((row) => (
@@ -304,22 +352,20 @@ export function GameVictoryModal({
         {/* Arcade Action Footer */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2">
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" icon={RotateCcw} onClick={onReplay}>
+            <Button
+              variant="secondary"
+              icon={RotateCcw}
+              onClick={handleReplayClick}
+            >
               {t("dictation.victory.playAgain")}
             </Button>
-            <Button variant="ghost" onClick={onBackToMap}>
+            <Button variant="ghost" onClick={handleClose}>
               {t("dictation.victory.backToMap")}
             </Button>
           </div>
           <Button
             icon={oppositeMode === "MeaningRecall" ? PenLine : Headphones}
-            onClick={() => {
-              if (nextSubMode && onSwitchSubMode) {
-                onSwitchSubMode(nextSubMode);
-              } else {
-                onSwitchMode(oppositeMode);
-              }
-            }}
+            onClick={handleSwitchClick}
             className="bg-gradient-to-r from-brand-600 to-indigo-600"
           >
             {nextSubMode

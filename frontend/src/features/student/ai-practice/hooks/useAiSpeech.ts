@@ -78,6 +78,8 @@ export function useAiSpeech() {
   });
 
   const activeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const stoppedRef = useRef<boolean>(false);
+  const generationRef = useRef<number>(0);
 
   // Eagerly preload voices in browser
   useEffect(() => {
@@ -102,12 +104,23 @@ export function useAiSpeech() {
   }, []);
 
   const stop = useCallback(() => {
+    stoppedRef.current = true;
+    generationRef.current += 1;
     if (activeAudioRef.current) {
-      activeAudioRef.current.pause();
+      try {
+        activeAudioRef.current.pause();
+        activeAudioRef.current.src = "";
+      } catch {
+        // Ignore playback pause errors
+      }
       activeAudioRef.current = null;
     }
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore speech synthesis cancellation errors
+      }
     }
     setIsPlaying(false);
     setCurrentText(null);
@@ -116,58 +129,102 @@ export function useAiSpeech() {
   // Cleanup on unmount
   useEffect(() => {
     return () => {
+      stoppedRef.current = true;
+      generationRef.current += 1;
       if (activeAudioRef.current) {
-        activeAudioRef.current.pause();
+        try {
+          activeAudioRef.current.pause();
+          activeAudioRef.current.src = "";
+        } catch {
+          // Ignore cleanup errors
+        }
         activeAudioRef.current = null;
       }
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // Ignore speech synthesis errors
+        }
       }
     };
   }, []);
 
   // Browser SpeechSynthesis fallback if Neural service is offline
-  const fallbackSpeak = useCallback((text: string, browserRate = 1.0) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      setIsPlaying(false);
-      setCurrentText(null);
-      return;
-    }
+  const fallbackSpeak = useCallback(
+    (text: string, browserRate = 1.0, currentGen?: number) => {
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+        setIsPlaying(false);
+        setCurrentText(null);
+        return;
+      }
 
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "en-US";
-    // For single words or short phrases, a rate between 0.86 and 0.92 delivers crystal clear articulation
-    const isSingleWord = !text.includes(" ");
-    utterance.rate = isSingleWord
-      ? Math.min(0.9, Math.max(0.82, browserRate * 0.9))
-      : browserRate;
-    utterance.pitch = 1.02;
-    utterance.volume = 1.0;
+      if (
+        stoppedRef.current ||
+        (currentGen !== undefined && currentGen !== generationRef.current)
+      ) {
+        setIsPlaying(false);
+        setCurrentText(null);
+        return;
+      }
 
-    // Pick the crystal-clear voice (Google US English, Jenny, Zira, Samantha, etc.)
-    const voices = window.speechSynthesis.getVoices();
-    const enVoice = selectBestEnVoice(voices);
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore cancel errors
+      }
 
-    if (enVoice) {
-      utterance.voice = enVoice;
-    }
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = "en-US";
+      // For single words or short phrases, a rate between 0.86 and 0.92 delivers crystal clear articulation
+      const isSingleWord = !text.includes(" ");
+      utterance.rate = isSingleWord
+        ? Math.min(0.9, Math.max(0.82, browserRate * 0.9))
+        : browserRate;
+      utterance.pitch = 1.02;
+      utterance.volume = 1.0;
 
-    utterance.onstart = () => {
-      setIsPlaying(true);
-      setCurrentText(text);
-    };
-    utterance.onend = () => {
-      setIsPlaying(false);
-      setCurrentText(null);
-    };
-    utterance.onerror = () => {
-      setIsPlaying(false);
-      setCurrentText(null);
-    };
+      // Pick the crystal-clear voice (Google US English, Jenny, Zira, Samantha, etc.)
+      const voices = window.speechSynthesis.getVoices();
+      const enVoice = selectBestEnVoice(voices);
 
-    window.speechSynthesis.speak(utterance);
-  }, []);
+      if (enVoice) {
+        utterance.voice = enVoice;
+      }
+
+      utterance.onstart = () => {
+        if (
+          stoppedRef.current ||
+          (currentGen !== undefined && currentGen !== generationRef.current)
+        ) {
+          try {
+            window.speechSynthesis.cancel();
+          } catch {
+            // Ignore cancel errors
+          }
+          return;
+        }
+        setIsPlaying(true);
+        setCurrentText(text);
+      };
+      utterance.onend = () => {
+        setIsPlaying(false);
+        setCurrentText(null);
+      };
+      utterance.onerror = () => {
+        setIsPlaying(false);
+        setCurrentText(null);
+      };
+
+      try {
+        window.speechSynthesis.speak(utterance);
+      } catch {
+        setIsPlaying(false);
+        setCurrentText(null);
+      }
+    },
+    [],
+  );
 
   const speak = useCallback(
     (text: string, options: SpeakOptions = {}) => {
@@ -175,6 +232,9 @@ export function useAiSpeech() {
       if (!clean) return;
 
       stop();
+      stoppedRef.current = false;
+      generationRef.current += 1;
+      const currentGen = generationRef.current;
 
       const { neuralRate, browserRate } = getSpeedByCefrLevel(
         options.cefrLevel,
@@ -203,7 +263,7 @@ export function useAiSpeech() {
       }
 
       if (!aiVoiceEnabled || edgeTtsOffline) {
-        fallbackSpeak(clean, resolvedBrowserRate);
+        fallbackSpeak(clean, resolvedBrowserRate, currentGen);
         return;
       }
 
@@ -227,23 +287,32 @@ export function useAiSpeech() {
       setCurrentText(clean);
 
       audio.onended = () => {
-        setIsPlaying(false);
-        setCurrentText(null);
-        activeAudioRef.current = null;
+        if (currentGen === generationRef.current) {
+          setIsPlaying(false);
+          setCurrentText(null);
+          activeAudioRef.current = null;
+        }
       };
 
       audio.onerror = () => {
-        // Fallback to browser Web Speech API and avoid repeated 502 retries this session.
+        if (stoppedRef.current || currentGen !== generationRef.current) return;
         activeAudioRef.current = null;
         markEdgeTtsOffline();
-        fallbackSpeak(clean, resolvedBrowserRate);
+        fallbackSpeak(clean, resolvedBrowserRate, currentGen);
       };
 
-      audio.play().catch(() => {
-        // Autoplay rejection or network failure -> fallback
+      audio.play().catch((err: unknown) => {
+        // If playback was cancelled by stop(), do not trigger fallback audio
+        if (
+          stoppedRef.current ||
+          currentGen !== generationRef.current ||
+          (err instanceof Error && err.name === "AbortError")
+        ) {
+          return;
+        }
         activeAudioRef.current = null;
         markEdgeTtsOffline();
-        fallbackSpeak(clean, resolvedBrowserRate);
+        fallbackSpeak(clean, resolvedBrowserRate, currentGen);
       });
     },
     [fallbackSpeak, stop],

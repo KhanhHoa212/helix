@@ -428,7 +428,7 @@
         "errorToast": "Failed to generate custom quest."
       },
       "victory": {
-        "titleSuccess": "Quest Cleared!",
+        "titleSuccess": "🎉 Quest Cleared! Awesome Work",
         "titleKnockedOut": "Out of Hearts — Good Effort!",
         "newBest": "New Record!",
         "accuracySummary": "{{correct}}/{{total}} sentences accurate ({{percent}}%)",
@@ -438,6 +438,9 @@
         "speedXp": "Speed",
         "clearXp": "Stage Clear",
         "newBadgesTitle": "Achievements Unlocked!",
+        "reviewTitle": "Questions & Vocabulary Review",
+        "reviewHint": "Click speaker to replay pronunciation",
+        "itemsCount": "items",
         "yourAnswerLabel": "Your answer:",
         "playAgain": "Play Again",
         "backToMap": "Quest Map",

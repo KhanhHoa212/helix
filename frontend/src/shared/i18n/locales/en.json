@@ -5848,7 +5848,18 @@
     "welcomeNext": "Nothing on today. Your next lesson is {{day}} at {{time}}.",
     "welcomeClose": "Close Phin's welcome",
     "phinOpen": "Talk to Phin",
-    "phinPond": "Dolphin pond"
+    "phinPond": "Dolphin pond",
+    "route": {
+      "title": "Today's route",
+      "vocab": "TOEIC words",
+      "vocabTime": "10 min",
+      "ai": "AI coach",
+      "aiTime": "5 min",
+      "pond": "Dolphin pond",
+      "pondTime": "2 min",
+      "streak": "Keep the streak",
+      "streakHint": "after 3 stops"
+    }
   },
   "pond": {
     "title": "Dolphin pond",
@@ -6151,11 +6162,11 @@
     "collection": {
       "title": "Collection",
       "progress": "{{owned}} of {{total}} collected",
-      "intro": "Complete a set, grow to a new stage or keep a check-in streak to earn bonus coins. Bonuses arrive when you press Collect coins.",
+      "intro": "Complete a set, grow to a new stage or keep a check-in streak to earn bonus coins. Bonuses go straight into your wallet.",
       "setsTitle": "Sets",
       "setCount": "{{have}} of {{total}} owned",
       "claimed": "Bonus collected",
-      "ready": "Complete. Press Collect coins to get the bonus.",
+      "ready": "Complete! The bonus is added to your wallet automatically.",
       "locked": "Collect every item to earn the bonus",
       "milestonesTitle": "Milestones",
       "reachStage": "Reach {{stage}}",

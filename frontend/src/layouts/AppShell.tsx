@@ -462,7 +462,7 @@ function DesktopNavigation({ nav }: { nav: NavItem[] }) {
   }, []);
   return (
     <nav
-      className="max-[1280px]:hidden flex h-full items-stretch gap-6 xl:gap-8"
+      className="max-[1280px]:hidden flex h-full min-w-0 items-stretch gap-5 overflow-x-clip whitespace-nowrap min-[1400px]:gap-8"
       ref={navRef}
       onMouseLeave={handleDropdownLeave}
       onBlur={(event) => {
@@ -852,7 +852,7 @@ export default function AppShell({
             </button>
 
             <div
-              className="hidden sm:flex items-center pl-2.5 border-l border-line/70"
+              className="hidden md:flex items-center pl-2.5 border-l border-line/70"
               aria-label={t("workspace", { role: meta.role })}
             >
               <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 border border-slate-200/60">
@@ -888,7 +888,7 @@ export default function AppShell({
                       : "hidden",
                     searchFocused
                       ? "w-56 sm:w-64 lg:w-72 bg-white border-brand-500 ring-2 ring-brand-500/10 shadow-xs"
-                      : "w-32 sm:w-44 lg:w-48 border-slate-200/90 hover:border-slate-300 hover:bg-white",
+                      : "w-32 sm:w-36 md:w-44 lg:w-48 border-slate-200/90 hover:border-slate-300 hover:bg-white",
                   )}
                 >
                   <Search

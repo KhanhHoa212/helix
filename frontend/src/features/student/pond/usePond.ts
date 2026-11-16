@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import {
   keepPreviousData,
   useQuery,
@@ -124,8 +124,18 @@ export function usePond({
       : "error";
   const board = usePondLeaderboard(loadLeaderboard && mode === "live");
 
+  // Responses can arrive out of order (a slow claim after a quick purchase). Each request
+  // gets a number when it starts; an older reply never overwrites a newer one, it only
+  // asks the server for the current state.
+  const requestSeq = useRef(0);
+  const appliedSeq = useRef(0);
   const applyLive = useCallback(
-    (next: PondState) => {
+    (next: PondState, seq = ++requestSeq.current) => {
+      if (seq < appliedSeq.current) {
+        void queryClient.invalidateQueries({ queryKey: POND_KEY });
+        return;
+      }
+      appliedSeq.current = seq;
       queryClient.setQueryData(POND_KEY, next);
       queryClient.setQueryData<VocabOverview>(VOCAB_KEY, (old) =>
         old && next.dolphin
@@ -140,9 +150,10 @@ export function usePond({
   );
   const run = useCallback(
     async (action: () => Promise<PondState>) => {
+      const seq = ++requestSeq.current;
       try {
         const next = await action();
-        applyLive(next);
+        applyLive(next, seq);
         return next;
       } catch (error) {
         throw toActionError(error);
@@ -156,10 +167,22 @@ export function usePond({
     },
     [run],
   );
+  // A purchase can complete a set and a breakthrough can reach a milestone: collect those
+  // bonuses right away instead of waiting for the next pond visit.
+  const collectBonuses = useCallback(() => {
+    const seq = ++requestSeq.current;
+    pondApi.claim().then(
+      (result) => {
+        if (result.totalAdded > 0) applyLive(result.state, seq);
+      },
+      () => undefined,
+    );
+  }, [applyLive]);
   const claim = useCallback(async () => {
+    const seq = ++requestSeq.current;
     try {
       const result = await pondApi.claim();
-      applyLive(result.state);
+      applyLive(result.state, seq);
       return result.totalAdded;
     } catch (error) {
       throw toActionError(error);
@@ -183,8 +206,9 @@ export function usePond({
       if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 999)
         throw new PondActionError("invalidQuantity");
       await run(() => pondApi.buy(itemKey, quantity));
+      collectBonuses();
     },
-    [run],
+    [run, collectBonuses],
   );
   const feed = useCallback(
     (itemKey: string) => run(() => pondApi.feed(itemKey)),
@@ -199,15 +223,17 @@ export function usePond({
   );
   const upgrade = useCallback(
     async (requestId: string, expectedLevel: number) => {
+      const seq = ++requestSeq.current;
       try {
         const result = await pondApi.upgrade(requestId, expectedLevel);
-        applyLive(result.state);
+        applyLive(result.state, seq);
+        collectBonuses();
         return result.outcome;
       } catch (error) {
         throw toActionError(error);
       }
     },
-    [applyLive],
+    [applyLive, collectBonuses],
   );
   return {
     mode,

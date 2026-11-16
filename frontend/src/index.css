@@ -96,6 +96,9 @@
 html {
   min-width: 320px;
   scroll-behavior: smooth;
+  /* A slightly smaller base (about 90%) so pages feel less crowded; every rem-based
+     size, spacing and radius in Tailwind scales with it. */
+  font-size: 90%;
 }
 
 body {

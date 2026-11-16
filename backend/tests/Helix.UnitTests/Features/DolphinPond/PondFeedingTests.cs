@@ -204,6 +204,26 @@ public class PondFeedingTests
     }
 
     [Fact]
+    public async Task Rank_EqualRoundedWeight_FallsBackToCoinsThenAge()
+    {
+        var f = new Fixture("bottlenose");
+        // Settled yesterday without a meal: 10,101 g becomes 5,000 + round(5,101 * 0.99) = 10,050 g today.
+        var stale = Dolphin("bottlenose"); stale.Id = 10; stale.StudentId = 20; stale.WeightGrams = 10_101;
+        stale.WeightUpdatedOn = Today.AddDays(-1); stale.CoinsEarnedTotal = 100;
+        stale.RankScore = PondCatalog.RankScore(stale);
+        var fresh = Dolphin("bottlenose"); fresh.Id = 11; fresh.StudentId = 21; fresh.WeightGrams = 10_050;
+        fresh.WeightUpdatedOn = Today; fresh.CoinsEarnedTotal = 500;
+        fresh.RankScore = PondCatalog.RankScore(fresh);
+        Assert.Equal(PondCatalog.SettledMass(stale, Today).Weight, PondCatalog.SettledMass(fresh, Today).Weight);
+        f.Db.SetupGet(c => c.StudentDolphins).Returns(MockDbSetFactory.Create<StudentDolphin>([stale, fresh]).Object);
+
+        Assert.Equal(1, await PondStateReader.RankAsync(f.Db.Object, fresh, Today, default));
+        Assert.Equal(2, await PondStateReader.RankAsync(f.Db.Object, stale, Today, default));
+        var top = await PondStateReader.TopStandingsAsync(f.Db.Object, Today, 10, default);
+        Assert.Equal(new long[] { 11, 10 }, top.Select(t => t.DolphinId));
+    }
+
+    [Fact]
     public void Model_FeedingFields_HaveMatchingMigrationSnapshot()
     {
         using var context = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()

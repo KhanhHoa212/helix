@@ -132,25 +132,23 @@ public sealed class GetStudentAiContextQueryHandler
         }
 
         // 3. Tính toán streak thực tế và các ngày hoạt động trong tuần hiện tại từ bảng AiPracticeSessions
+        // Days, weeks and streaks follow the Vietnam calendar (UTC+7), like the rest of the student app.
         var nowUtc = _clock.UtcNow;
-        var startOfWeek = nowUtc.Date.AddDays(-(int)nowUtc.DayOfWeek + (int)DayOfWeek.Monday);
-        if (nowUtc.DayOfWeek == DayOfWeek.Sunday)
-        {
-            startOfWeek = startOfWeek.AddDays(-7);
-        }
+        var today = VietnamDate(nowUtc);
+        var startOfWeek = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
 
         List<DateTimeOffset> recentSessionDates = [];
         if (_context.AiPracticeSessions is not null)
         {
             recentSessionDates = await _context.AiPracticeSessions
                 .AsNoTracking()
-                .Where(s => s.StudentId == studentId && s.CreatedAt >= DateTimeOffset.UtcNow.AddDays(-30))
+                .Where(s => s.StudentId == studentId && s.CreatedAt >= new DateTimeOffset(DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc)).AddDays(-31))
                 .Select(s => s.CreatedAt)
                 .ToListAsync(cancellationToken);
         }
 
         var distinctDates = recentSessionDates
-            .Select(d => d.UtcDateTime.Date)
+            .Select(d => VietnamDate(d.UtcDateTime))
             .Distinct()
             .ToHashSet();
 
@@ -166,7 +164,7 @@ public sealed class GetStudentAiContextQueryHandler
         }
 
         int streak = 0;
-        var checkDate = nowUtc.Date;
+        var checkDate = today;
         if (!distinctDates.Contains(checkDate))
         {
             checkDate = checkDate.AddDays(-1);
@@ -238,4 +236,7 @@ public sealed class GetStudentAiContextQueryHandler
         public List<string> ActiveWeaknesses { get; set; } = [];
         public string? LastMentorFeedback { get; set; }
     }
+
+    /// <summary>Calendar day in Vietnam (UTC+7) for a UTC instant.</summary>
+    private static DateTime VietnamDate(DateTime utc) => DateTime.SpecifyKind(utc, DateTimeKind.Utc).AddHours(7).Date;
 }

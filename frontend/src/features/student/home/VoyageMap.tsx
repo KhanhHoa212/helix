@@ -77,7 +77,14 @@ export function VoyageMap({
   const doneCount = sessions.filter(
     (s) => sessionInstant(s, "end") <= now,
   ).length;
-  const current = doneCount < total ? doneCount : -1;
+  // A rescheduled lesson can move ahead of or behind its neighbours, so the next lesson
+  // is the earliest one that has not ended yet, wherever it sits in the numbered route.
+  const currentSession = sessions
+    .filter((s) => sessionInstant(s, "end") > now)
+    .reduce<
+      (typeof sessions)[number] | null
+    >((best, s) => (!best || sessionInstant(s, "start") < sessionInstant(best, "start") ? s : best), null);
+  const current = currentSession ? sessions.indexOf(currentSession) : -1;
   const focus = current === -1 ? total - 1 : current;
   const fitted = total > 1 ? (boxWidth - PAD * 2) / (total - 1) : MAX_STEP;
   const step = Math.min(MAX_STEP, Math.max(MIN_STEP, fitted || MIN_STEP));
@@ -301,7 +308,7 @@ export function VoyageMap({
               const [x, y] = points[index];
               const isLast = index === total - 1;
               const state =
-                index < doneCount
+                sessionInstant(session, "end") <= now
                   ? "done"
                   : index === current
                     ? "current"

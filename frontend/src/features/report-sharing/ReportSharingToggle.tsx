@@ -74,6 +74,22 @@ export default function ReportSharingToggle({
           />
         </label>
       </div>
+      {/* Say why the switch is unavailable instead of leaving a silent disabled box. */}
+      {query.isError && (
+        <p
+          role="alert"
+          className="mt-2 flex flex-wrap items-center gap-2 rounded-md bg-amber-50 px-2.5 py-1.5 text-amber-900"
+        >
+          <span>{getErrorMessage(normalizeApiError(query.error))}</span>
+          <button
+            type="button"
+            className="font-semibold underline"
+            onClick={() => void query.refetch()}
+          >
+            {tr("hopeRep:lookupRetry")}
+          </button>
+        </p>
+      )}
     </div>
   );
 }

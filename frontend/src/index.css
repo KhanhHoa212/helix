@@ -96,9 +96,14 @@
 html {
   min-width: 320px;
   scroll-behavior: smooth;
-  /* A slightly smaller base (about 90%) so pages feel less crowded; every rem-based
-     size, spacing and radius in Tailwind scales with it. */
-  font-size: 90%;
+  /* The whole app renders at 85%, like browser zoom. Viewport units are compensated
+     in postcss.config.js so full-height panes still fill the screen. Screen
+     coordinates must go through src/shared/utils/zoom.ts. */
+  zoom: var(--app-zoom);
+}
+
+:root {
+  --app-zoom: 0.85;
 }
 
 body {

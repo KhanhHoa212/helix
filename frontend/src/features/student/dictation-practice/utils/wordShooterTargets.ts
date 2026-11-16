@@ -48,11 +48,11 @@ export function resolveShooterSubModeFromParams(
   return "word";
 }
 
-/** Cycles cleanly across the 4 Word Shooter modes. */
+/** Cycles cleanly across the 3 Core Pet Training games. */
 export function getNextShooterSubMode(current: ShooterSubMode): ShooterSubMode {
-  if (current === "sound") return "word";
-  if (current === "word") return "meaning";
+  if (current === "sound") return "meaning";
   if (current === "meaning") return "meteor";
+  if (current === "meteor") return "sound";
   return "sound";
 }
 

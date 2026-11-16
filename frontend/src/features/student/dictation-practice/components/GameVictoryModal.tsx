@@ -63,12 +63,12 @@ export function GameVictoryModal({
     : null;
   const nextSubModeLabel =
     nextSubMode === "sound"
-      ? t("dictation.shooter.modeSoundTitle")
-      : nextSubMode === "word"
-        ? t("dictation.shooter.modeWordTitle")
-        : nextSubMode === "meaning"
-          ? t("dictation.shooter.modeMeaningTitle")
-          : "";
+      ? t("dictation.shooter.modeSoundLobbyTitle")
+      : nextSubMode === "meaning"
+        ? t("dictation.shooter.modeMeaningLobbyTitle")
+        : nextSubMode === "meteor"
+          ? t("dictation.shooter.modeMeteorLobbyTitle")
+          : t("dictation.shooter.modeWordLobbyTitle");
   const rankGradient = RANK_STYLES[result.rankGrade] ?? RANK_STYLES.C;
   const levelProgressPct = Math.min(
     100,

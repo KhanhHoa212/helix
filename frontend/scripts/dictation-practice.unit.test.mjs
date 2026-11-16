@@ -229,8 +229,7 @@ test("shooter sub-mode backend mapping and URL param resolution stay consistent"
     ),
     "meaning",
   );
-  assert.equal(shooterTargets.getNextShooterSubMode("sound"), "word");
-  assert.equal(shooterTargets.getNextShooterSubMode("word"), "meaning");
+  assert.equal(shooterTargets.getNextShooterSubMode("sound"), "meaning");
   assert.equal(shooterTargets.getNextShooterSubMode("meaning"), "meteor");
   assert.equal(shooterTargets.getNextShooterSubMode("meteor"), "sound");
 });

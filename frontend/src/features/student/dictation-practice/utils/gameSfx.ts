@@ -119,6 +119,18 @@ export const gameSfx = {
     playTone(1320, 110, { type: "triangle", gainPeak: 0.045, delayMs: 40 });
   },
 
+  playPhinCheer() {
+    playTone(523.25, 120, { type: "sine", gainPeak: 0.08 });
+    playTone(659.25, 140, { type: "triangle", gainPeak: 0.08, delayMs: 60 });
+    playTone(783.99, 160, { type: "sine", gainPeak: 0.09, delayMs: 120 });
+    playTone(1046.5, 240, {
+      type: "triangle",
+      gainPeak: 0.09,
+      delayMs: 180,
+      slideToFreq: 1174.66,
+    });
+  },
+
   playLaserShot(letterStep = 0) {
     const startFreq = Math.min(1250, 780 + letterStep * 55);
     playTone(startFreq, 70, {

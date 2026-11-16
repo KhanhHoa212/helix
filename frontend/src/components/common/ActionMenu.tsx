@@ -4,6 +4,7 @@ import type { LucideIcon } from "lucide-react";
 import { MoreHorizontal } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
+import { toPagePx, toScreenPx } from "@/shared/utils/zoom";
 
 export interface ActionMenuItem {
   label: string;
@@ -51,8 +52,8 @@ export default function ActionMenu({
     const placeMenu = () => {
       const rect = triggerRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const menuWidth = menuRef.current?.offsetWidth || 176;
-      const menuHeight = menuRef.current?.offsetHeight || 140;
+      const menuWidth = toScreenPx(menuRef.current?.offsetWidth || 176);
+      const menuHeight = toScreenPx(menuRef.current?.offsetHeight || 140);
       const spaceBelow = window.innerHeight - rect.bottom;
       const top =
         spaceBelow >= menuHeight + 8
@@ -62,7 +63,7 @@ export default function ActionMenu({
         window.innerWidth - menuWidth - 8,
         Math.max(8, rect.right - menuWidth),
       );
-      setPosition({ top, left });
+      setPosition({ top: toPagePx(top), left: toPagePx(left) });
     };
 
     placeMenu();

@@ -428,7 +428,7 @@
         "errorToast": "Không thể tạo màn chơi AI lúc này."
       },
       "victory": {
-        "titleSuccess": "Hoàn Thành Màn Chơi!",
+        "titleSuccess": "🎉 Quá Tuyệt Vời! Hoàn Thành Màn Chơi",
         "titleKnockedOut": "Hết Tim Rồi — Cố Gắng Lắm!",
         "newBest": "Kỷ lục mới!",
         "accuracySummary": "Chính xác {{correct}}/{{total}} câu ({{percent}}%)",
@@ -438,6 +438,9 @@
         "speedXp": "Tốc độ",
         "clearXp": "Qua màn",
         "newBadgesTitle": "Mở Khóa Huy Hiệu Mới!",
+        "reviewTitle": "Chi Tiết Câu Hỏi & Từ Vựng",
+        "reviewHint": "Bấm loa để nghe lại phát âm chuẩn",
+        "itemsCount": "câu",
         "yourAnswerLabel": "Bạn đã gõ:",
         "playAgain": "Chơi Lại",
         "backToMap": "Bản Đồ Màn Chơi",

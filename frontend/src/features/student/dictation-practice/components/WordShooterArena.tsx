@@ -298,7 +298,16 @@ export function WordShooterArena({
   // Clean up audio on unmount
   useEffect(() => {
     startedAtRef.current = Date.now();
-    return () => stop();
+    return () => {
+      stop();
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // Ignore cancellation errors
+        }
+      }
+    };
   }, [stop]);
 
   const speakTargetWord = useCallback(
@@ -317,6 +326,13 @@ export function WordShooterArena({
       if (sim.finished) return;
       sim.finished = true;
       stop();
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // Ignore cancellation errors
+        }
+      }
 
       if (isCompleted) {
         gameSfx.playVictoryFanfare();
@@ -606,8 +622,14 @@ export function WordShooterArena({
           });
         }
 
-        // Speak full English word upon finishing Sound / Meaning burst
-        if (subMode === "meaning" || subMode === "word") {
+        // Only speak target word if this is not the final completion to avoid leaking speech into victory modal
+        const isFinalTarget =
+          sim.hits + sim.misses >= targets.length ||
+          (sim.queueIdx >= targets.length && sim.active.length === 0);
+        if (
+          !isFinalTarget &&
+          (subMode === "meaning" || subMode === "word")
+        ) {
           speakTargetWord(locked.target.word, locked.target.voiceName);
         }
 
@@ -716,7 +738,13 @@ export function WordShooterArena({
           });
         }
 
-        speakTargetWord(meteor.target.word, meteor.target.voiceName);
+        // Only speak target word if this is not the final completion to avoid leaking speech into victory modal
+        const isFinalTarget =
+          sim.hits + sim.misses >= targets.length ||
+          (sim.queueIdx >= targets.length && sim.active.length === 0);
+        if (!isFinalTarget) {
+          speakTargetWord(meteor.target.word, meteor.target.voiceName);
+        }
 
         sim.popups.push({
           id: `hit-${meteor.uid}-${now}`,

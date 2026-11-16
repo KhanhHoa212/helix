@@ -109,6 +109,7 @@ vite.config.ts.timestamp-*
 coverage/
 *.lcov
 .venv/
+venv/
 __pycache__/
 .ocr-models/
 
@@ -192,3 +193,11 @@ docker-compose.override.yml
 *.tfstate
 *.tfstate.*
 .terraform/
+graphify-out/
+.claude/
+audio-sampes/
+tts-samples/
+speaking-eval/
+claude.md
+ai-practice-analysis.md
+readme.md

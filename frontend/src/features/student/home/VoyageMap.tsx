@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+} from "react";
 import {
   CalendarDays,
   Check,
@@ -94,6 +100,38 @@ export function VoyageMap({
     (_, index) => [PAD + index * step, routeY(index)] as [number, number],
   );
   const walked = curveThrough(points.slice(0, Math.max(focus, 0) + 1));
+  const walkedPath = useRef<SVGPathElement>(null);
+  const phin = useRef<HTMLDivElement>(null);
+
+  // Phin glides along the walked route. The route is sampled into transform keyframes so
+  // the browser can run the glide off the main thread: it stays smooth even while the
+  // page is still busy loading. Phin keeps level; only its height follows the curve.
+  useLayoutEffect(() => {
+    const path = walkedPath.current;
+    const rider = phin.current;
+    if (!path || !rider || !walked) return;
+    const total = path.getTotalLength();
+    const end = Math.max(0, total - 84);
+    const w = rider.offsetWidth;
+    const h = rider.offsetHeight;
+    const at = (distance: number) => {
+      const point = path.getPointAtLength(distance);
+      return `translate(${point.x - w / 2}px, ${point.y - h * 1.78}px)`;
+    };
+    rider.style.transform = at(end);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const samples = 90;
+    const keyframes = Array.from({ length: samples + 1 }, (_, i) => ({
+      transform: at((end * i) / samples),
+    }));
+    const ride = rider.animate(keyframes, {
+      duration: 5500,
+      delay: 800,
+      easing: "cubic-bezier(.45,0,.25,1)",
+      fill: "backwards",
+    });
+    return () => ride.cancel();
+  }, [walked, classId, step]);
 
   useEffect(() => {
     const el = scroller.current;
@@ -158,17 +196,15 @@ export function VoyageMap({
         .voyage-scroll::-webkit-scrollbar{display:none}
         @media (prefers-reduced-motion:no-preference){
           .voyage-glow{animation:voyage-glow 2.4s ease-out infinite}
-          .voyage-walked{stroke-dasharray:1;stroke-dashoffset:1;animation:voyage-draw 2.6s cubic-bezier(.3,.1,.2,1) .4s forwards}
-          .voyage-phin{animation:voyage-ride 2.6s cubic-bezier(.3,.1,.2,1) .4s both}
-          .voyage-phin-bob{animation:voyage-bob 1.8s ease-in-out 3s infinite}
+          .voyage-walked{stroke-dasharray:1;stroke-dashoffset:1;animation:voyage-draw 5.5s cubic-bezier(.45,0,.25,1) .8s forwards}
+          .voyage-phin{will-change:transform}
+          .voyage-phin-bob{animation:voyage-bob 2.2s ease-in-out infinite;will-change:transform}
           .voyage-drop{animation:voyage-drop .7s ease-out infinite}
           .voyage-drop:nth-child(2){animation-delay:.23s}
           .voyage-drop:nth-child(3){animation-delay:.46s}
-          .voyage-spray{animation:voyage-spray-off .4s ease-out 2.9s forwards}
+          .voyage-spray{animation:voyage-spray-off .6s ease-out 6.1s forwards}
         }
-        .voyage-phin{offset-distance:calc(100% - 84px);offset-rotate:auto;offset-anchor:50% 178%}
-        @keyframes voyage-ride{from{offset-distance:0%}to{offset-distance:calc(100% - 84px)}}
-        @keyframes voyage-bob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-3px) rotate(-4deg)}}
+                @keyframes voyage-bob{0%,100%{transform:translateY(0) rotate(2deg)}50%{transform:translateY(-4px) rotate(-5deg)}}
         @keyframes voyage-drop{0%{transform:translate(0,0) scale(1);opacity:.9}100%{transform:translate(-14px,-9px) scale(.3);opacity:0}}
         @keyframes voyage-spray-off{to{opacity:0}}
         @keyframes voyage-glow{0%{transform:scale(.85);opacity:.7}100%{transform:scale(1.6);opacity:0}}
@@ -307,6 +343,7 @@ export function VoyageMap({
               />
               <path
                 key={`${classId}-${step}`}
+                ref={walkedPath}
                 className="voyage-walked"
                 pathLength={1}
                 d={walked}
@@ -321,7 +358,7 @@ export function VoyageMap({
                 key={`phin-${classId}-${step}`}
                 aria-hidden="true"
                 className="voyage-phin pointer-events-none absolute left-0 top-0 z-[4] drop-shadow-[0_3px_4px_rgba(8,46,79,0.22)]"
-                style={{ offsetPath: `path("${walked}")` }}
+                ref={phin}
               >
                 <div className="voyage-phin-bob relative">
                   <span className="voyage-spray absolute -left-1 top-[72%] block h-0 w-0">

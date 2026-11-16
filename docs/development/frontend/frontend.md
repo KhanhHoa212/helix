@@ -13,7 +13,9 @@ The frontend uses a feature-based structure with two kinds of features:
   `student`, and `hope-school`.
 - **Domain contract features** own reusable API functions and TypeScript contracts:
   `assignments`, `attendance`, `grades`, `lookups`, `materials`, `notifications`,
-  `sessions`, `student-imports`, and `submissions`.
+  `report-sharing`, `sessions`, `student-imports`, and `submissions`.
+  (`report-sharing` also exports one small component, the coordinator's "share report with
+  Hope School" switch, so the coordinator panel need not import from `hope-school`.)
 
 This split is deliberate. A Mentor or Student page may consume the same assignment or
 submission API without duplicating contracts. Role features must not import pages or
@@ -52,7 +54,8 @@ frontend/src/
 │   │   ├── api/learningProfilesApi.ts
 │   │   ├── pages/
 │   │   └── types/
-│   ├── hope-school/pages/
+│   ├── hope-school/{api,components,pages,types}/
+│   ├── report-sharing/
 │   └── {assignments,attendance,grades,lookups,materials,
 │        notifications,sessions,submissions}/
 │       ├── api/

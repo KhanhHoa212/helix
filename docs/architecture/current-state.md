@@ -81,7 +81,7 @@ PostgreSQL and external services
 | Lookups/skills | Learning profile options and skill-area list |
 | Enrollments | Paged class enrollments, transfer targets, transfer; capacity-checked batch enrollment from approved import batches |
 | Notifications | Paged list with category/read filters, unread count, mark read/all read; SignalR realtime push |
-| Hope School | Dashboard summary, student tracking, and program views for representatives |
+| Hope School | Dashboard summary (accepted students only, awaiting-review count, classes holding Hope students); student tracking with Placed/Unassigned/Moved filters, student detail (current classes, past classes, list history) and Excel export; programs with classes, seats and Hope head-count; filter options (Active + Completed programs); shared program reports (attendance and assignment completion per class and per Hope student, Excel export) gated by the coordinator switch `programs.share_report_with_hope_school`; rejected-rows workbook for resubmission; placement-change notifications to all active representatives (transfer, class completed) via MediatR post-processors |
 
 Additional modules landed after the 2026-09-17 verification (exercises, assessments
 and placement, coordinator dashboard, and material library); their own feature
@@ -151,7 +151,8 @@ frontend/src/
 │   ├── coordinator/             # Role pages + program/course/class API
 │   ├── mentor/                  # Role pages consuming domain APIs
 │   ├── student/                 # Role pages + learning-profile API
-│   ├── hope-school/             # Import, history, detail, and dashboard
+│   ├── hope-school/             # Dashboard, students, programs, reports, import, history
+│   ├── report-sharing/          # Coordinator switch: share a program report with Hope School
 │   ├── auth/                    # Context, guard, login page, API, types
 │   └── {assignments,attendance,grades,lookups,materials,
 │        notifications,sessions,student-imports,submissions}/  # Domain APIs/types
@@ -190,8 +191,15 @@ Live API-backed areas include authentication, admin users/audit, coordinator aca
 structure and sessions, mentor teaching workflows, and student learning-profile,
 session, assignment/submission, and grade workflows. Representative student import,
 batch review/cancel, batch class enrollment, notifications (REST + SignalR), and the
-Hope School dashboard and program/student-tracking views are also backed by real API
-endpoints.
+Hope School dashboard, program/student-tracking views, student detail, Excel exports and
+shared program reports are also backed by real API endpoints.
+
+Hope School rules worth knowing before changing these queries: a "Hope School student" is
+any account whose import row a coordinator **accepted** (new or matched existing account),
+defined once in `HopeSchoolStudentScope`; Draft and Archived programs are never shown to
+representatives; imports are only accepted into Active programs. MediatR 14 does not add
+the pre/post-processor pipeline steps automatically, so `DependencyInjection.cs` registers
+`RequestPreProcessorBehavior` and `RequestPostProcessorBehavior` explicitly.
 
 The UI intentionally renders unavailable states for capabilities without server support,
 including profile editing, system configuration, student enrolled-course view,

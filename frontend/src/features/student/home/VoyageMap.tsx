@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Flag,
 } from "lucide-react";
+import { DolphinMascot } from "@/components/common/DolphinMascot";
 import type { Session } from "@/features/sessions/types";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
@@ -158,7 +159,18 @@ export function VoyageMap({
         @media (prefers-reduced-motion:no-preference){
           .voyage-glow{animation:voyage-glow 2.4s ease-out infinite}
           .voyage-walked{stroke-dasharray:1;stroke-dashoffset:1;animation:voyage-draw 2.6s cubic-bezier(.3,.1,.2,1) .4s forwards}
+          .voyage-phin{animation:voyage-ride 2.6s cubic-bezier(.3,.1,.2,1) .4s both}
+          .voyage-phin-bob{animation:voyage-bob 1.8s ease-in-out 3s infinite}
+          .voyage-drop{animation:voyage-drop .7s ease-out infinite}
+          .voyage-drop:nth-child(2){animation-delay:.23s}
+          .voyage-drop:nth-child(3){animation-delay:.46s}
+          .voyage-spray{animation:voyage-spray-off .4s ease-out 2.9s forwards}
         }
+        .voyage-phin{offset-distance:calc(100% - 84px);offset-rotate:auto;offset-anchor:50% 178%}
+        @keyframes voyage-ride{from{offset-distance:0%}to{offset-distance:calc(100% - 84px)}}
+        @keyframes voyage-bob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-3px) rotate(-4deg)}}
+        @keyframes voyage-drop{0%{transform:translate(0,0) scale(1);opacity:.9}100%{transform:translate(-14px,-9px) scale(.3);opacity:0}}
+        @keyframes voyage-spray-off{to{opacity:0}}
         @keyframes voyage-glow{0%{transform:scale(.85);opacity:.7}100%{transform:scale(1.6);opacity:0}}
         @keyframes voyage-draw{to{stroke-dashoffset:0}}
       `}</style>
@@ -304,6 +316,23 @@ export function VoyageMap({
                 strokeLinecap="round"
               />
             </svg>
+            {walked && (
+              <div
+                key={`phin-${classId}-${step}`}
+                aria-hidden="true"
+                className="voyage-phin pointer-events-none absolute left-0 top-0 z-[4] drop-shadow-[0_3px_4px_rgba(8,46,79,0.22)]"
+                style={{ offsetPath: `path("${walked}")` }}
+              >
+                <div className="voyage-phin-bob relative">
+                  <span className="voyage-spray absolute -left-1 top-[72%] block h-0 w-0">
+                    <span className="voyage-drop absolute h-1.5 w-1.5 rounded-full bg-[var(--blue-300)]" />
+                    <span className="voyage-drop absolute h-1 w-1 rounded-full bg-[var(--blue-200)]" />
+                    <span className="voyage-drop absolute h-1 w-1 rounded-full bg-white ring-1 ring-[var(--blue-200)]" />
+                  </span>
+                  <DolphinMascot size={50} mood="happy" swim />
+                </div>
+              </div>
+            )}
             {sessions.map((session, index) => {
               const [x, y] = points[index];
               const isLast = index === total - 1;

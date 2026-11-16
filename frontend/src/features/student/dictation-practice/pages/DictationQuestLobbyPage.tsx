@@ -634,8 +634,8 @@ export default function DictationQuestLobbyPage({
                         {deck.cefrLevel}
                       </span>
                       <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                        {t("dictation.shooter.wordsCount", {
-                          count: deck.items.length * 3,
+                        {t("dictation.shooter.questionsCount", {
+                          count: deck.items.length,
                         })}
                       </span>
                     </div>
@@ -798,7 +798,7 @@ export default function DictationQuestLobbyPage({
                   {t("dictation.shooter.questionCountLabel")}
                 </label>
                 <div className="grid grid-cols-4 gap-1 rounded-xl border border-white/10 bg-white/5 p-1">
-                  {[5, 10, 15, 0].map((cnt) => (
+                  {[10, 25, 50, 0].map((cnt) => (
                     <button
                       key={cnt}
                       type="button"

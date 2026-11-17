@@ -48,7 +48,7 @@ The backend `UserRole` enum and frontend `UserRole` union use the same five valu
 | Coordinator | `Coordinator` | Programs, courses, classes, mentors, sessions |
 | Mentor | `Mentor` | Assigned classes, sessions, attendance, materials, assignments, grading |
 | Student | `Student` | Learning profile, sessions, assignments, submissions, grades |
-| Hope School Representative | `HopeSchoolRepresentative` | Student import submission with shared batch history/cancel; dashboard, program, student-tracking (detail, history, Excel export) views; shared program reports (attendance, assignment completion) when a coordinator enables sharing |
+| Hope School Representative | `HopeSchoolRepresentative` | Student import submission with shared batch history/cancel; dashboard (today's lessons, 20% absence alerts); read-only class workspace for every class holding Hope students (lessons, attendance, assignments, materials, class Excel export); student tracking (detail with attendance log and gradebook, Excel export) |
 
 AI is a planned supporting module, not a user role. Risk scoring, class health, and
 class matching do not currently exist in source code; placement/assessment workflows
@@ -186,7 +186,7 @@ The current frontend is feature-based with two deliberate feature categories:
    `student`, and `hope-school`.
 2. **Domain contract features** own reusable API clients and types: `assignments`,
    `attendance`, `grades`, `materials`, `sessions`, `submissions`, `lookups`,
-   `notifications`, `student-imports`, and `report-sharing`.
+   `notifications`, and `student-imports`.
 
 A role page may import public API/types from a domain contract feature. Avoid imports
 between role-page implementations, page-to-page coupling, and circular dependencies.
@@ -247,9 +247,9 @@ Current implementation status:
   session scheduling, attendance, materials/files, assignments, exercises, submissions,
   grading/history, learning profile, skill/lookups, student import approval (shared
   representative dataset), batch class enrollment/transfer, notifications (REST +
-  SignalR), Hope School dashboard reads, Hope School shared program reports
-  (coordinator-gated) with placement-change notifications, and placement/assessment
-  workflows.
+  SignalR), Hope School dashboard reads and read-only class workspace (no sharing
+  switch: classes holding Hope students are visible automatically) with placement-change
+  notifications, and placement/assessment workflows.
 - Not implemented: CSV import, AI matching/grading, risk snapshots, class health,
   general (non–Hope School) reporting.
 - Frontend routes exist for all five roles, but screens without backend support display

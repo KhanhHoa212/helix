@@ -16,7 +16,7 @@ import {
   XCircle,
   Hourglass,
   AlertTriangle,
-  GraduationCap,
+  FileSpreadsheet,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import RoleDashboardHero from "@/components/common/RoleDashboardHero";
@@ -25,6 +25,8 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { hopeSchoolApi } from "../api/hopeSchoolApi";
 import type { HopeSchoolSummary } from "../types";
 import RecentImportActivity from "../components/RecentImportActivity";
+import TodayClassesWidget from "../components/TodayClassesWidget";
+import AttendanceRiskAlert from "../components/AttendanceRiskAlert";
 
 function BatchSummaryWidget({ summary }: { summary: HopeSchoolSummary }) {
   useTranslation("hopeRep");
@@ -193,7 +195,6 @@ export default function HopeSchoolDashboardPage() {
   const assignedStudents = summary?.assignedStudentsCount ?? 0;
   const unassignedStudents = summary?.unassignedStudentsCount ?? 0;
   const pendingStudents = summary?.awaitingReviewStudentsCount ?? 0;
-  const totalClasses = summary?.totalClassesCount ?? 0;
 
   return (
     <div className="grid gap-6">
@@ -210,6 +211,15 @@ export default function HopeSchoolDashboardPage() {
           { icon: Users, label: tr("hopeRep:intake") },
           { icon: ShieldCheck, label: tr("hopeRep:submissions") },
         ]}
+        actions={
+          <Link
+            to="/hope-school-rep/import"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-2xs transition-colors hover:bg-brand-800"
+          >
+            <FileSpreadsheet size={16} />
+            {tr("hopeRep:importStudents")}
+          </Link>
+        }
       />
 
       {isLoading && <LoadingState label={tr("hopeRep:loadingDashboard")} />}
@@ -223,36 +233,8 @@ export default function HopeSchoolDashboardPage() {
 
       {summary && (
         <>
-          {/* Actionable Unassigned Students Banner */}
-          {unassignedStudents > 0 && (
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 rounded-xl border border-amber-200 bg-amber-50/80 p-4 text-amber-900 shadow-2xs">
-              <div className="flex items-start gap-3">
-                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
-                  <AlertTriangle size={20} />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-amber-950">
-                    {tr("hopeRep:unassignedCount", {
-                      count: unassignedStudents,
-                    })}
-                  </h3>
-                  <p className="mt-0.5 text-xs text-amber-900/90 leading-relaxed">
-                    {tr("hopeRep:unassignedHelp")}
-                  </p>
-                </div>
-              </div>
-              <Link
-                to="/hope-school-rep/students?status=Unassigned"
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-amber-700"
-              >
-                {tr("hopeRep:viewUnassigned")}
-                <ArrowRight size={14} />
-              </Link>
-            </div>
-          )}
-
-          {/* Executive Summary Metric Cards (5 Core Totals) */}
-          <div className="grid gap-4 grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+          {/* Four headline counts; classes have their own page and the widgets below. */}
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             {/* 1. Total Students */}
             <Link
               to="/hope-school-rep/students"
@@ -309,7 +291,17 @@ export default function HopeSchoolDashboardPage() {
               aria-label={tr("hopeRep:unassignedLink", {
                 count: unassignedStudents,
               })}
-              className="group flex flex-col justify-between rounded-xl border border-line bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2"
+              title={
+                unassignedStudents > 0
+                  ? tr("hopeRep:unassignedHelp")
+                  : undefined
+              }
+              // One highlighted card replaces the separate banner that repeated this count.
+              className={`group flex flex-col justify-between rounded-xl border p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 ${
+                unassignedStudents > 0
+                  ? "border-amber-300 bg-amber-50/70 hover:border-amber-400"
+                  : "border-line bg-white hover:border-amber-300"
+              }`}
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
@@ -323,9 +315,17 @@ export default function HopeSchoolDashboardPage() {
                 <p className="text-3xl font-extrabold tracking-tight text-ink">
                   {formatNumber(unassignedStudents ?? 0)}
                 </p>
-                <p className="mt-1 text-xs text-ink-muted">
-                  {tr("hopeRep:unassignedShort")}
-                </p>
+                {unassignedStudents > 0 ? (
+                  <p className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-amber-800">
+                    <AlertTriangle size={12} className="shrink-0" />
+                    {tr("hopeRep:unassignedCardAction")}
+                    <ArrowRight size={12} className="shrink-0" />
+                  </p>
+                ) : (
+                  <p className="mt-1 text-xs text-ink-muted">
+                    {tr("hopeRep:unassignedShort")}
+                  </p>
+                )}
               </div>
             </Link>
 
@@ -352,36 +352,15 @@ export default function HopeSchoolDashboardPage() {
                 </p>
               </div>
             </Link>
-
-            {/* 5. Active Classes */}
-            <Link
-              to="/hope-school-rep/programs"
-              aria-label={tr("hopeRep:classesLink", { count: totalClasses })}
-              className="group flex flex-col justify-between rounded-xl border border-line bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
-                  {tr("hopeRep:totalClasses")}
-                </span>
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 text-blue-700 transition-transform duration-200 group-hover:scale-105">
-                  <GraduationCap size={18} />
-                </div>
-              </div>
-              <div className="mt-3">
-                <p className="text-3xl font-extrabold tracking-tight text-ink">
-                  {formatNumber(totalClasses ?? 0)}
-                </p>
-                <p className="mt-1 text-xs text-ink-muted">
-                  {tr("hopeRep:classesScope")}
-                </p>
-              </div>
-            </Link>
           </div>
 
-          {/* Batch Summary Widget */}
-          <BatchSummaryWidget summary={summary} />
+          {/* What happens in class today, and who needs a follow-up. */}
+          <div className="grid gap-6 xl:grid-cols-2">
+            <TodayClassesWidget />
+            <AttendanceRiskAlert />
+          </div>
 
-          {/* Recent list activity replaces the quick links that repeated the menu. */}
+          <BatchSummaryWidget summary={summary} />
           <RecentImportActivity />
         </>
       )}

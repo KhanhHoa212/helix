@@ -29,7 +29,6 @@ import AcademicPeriodHint from "@/features/coordinator/components/AcademicPeriod
 import { useWorkspaceSection } from "@/features/coordinator/hooks/useWorkspaceSection";
 import type { ProgramDetail } from "@/features/coordinator/types";
 import { useLocation } from "react-router-dom";
-import ReportSharingToggle from "@/features/report-sharing/ReportSharingToggle";
 
 export interface ProgramInspectorProps {
   programId: number;
@@ -542,10 +541,6 @@ export default function ProgramInspector({
           </dd>
         </dl>
       </div>
-      <ReportSharingToggle
-        programId={program.id}
-        programStatus={program.status}
-      />
     </aside>
   );
 }

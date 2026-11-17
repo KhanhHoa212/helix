@@ -49,7 +49,7 @@ public sealed class DeepSeekServicesTests
         var result = await generator.GenerateAsync(GenerationRequest(mode), default);
 
         Assert.Null(result.ErrorCode);
-        Assert.Equal("catalog-document-v10", result.PromptVersion);
+        Assert.Equal("catalog-document-v11", result.PromptVersion);
         Assert.Equal("deepseek-flash", result.Model);
         var proposal = Assert.Single(result.Proposals);
         Assert.Equal("p1", proposal.Id);

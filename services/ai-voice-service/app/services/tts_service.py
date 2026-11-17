@@ -8,88 +8,16 @@ from app.config import CACHE_DIR, DEFAULT_VOICE, DEFAULT_RATE, DEFAULT_PITCH
 
 logger = logging.getLogger("ai_voice_service.tts")
 
-# Curated list of high-quality Microsoft Edge Neural Voices
+# Voices used by the AI Speaking personas. The Multilingual ones are the newer conversational
+# voices: they follow punctuation and interjections, so replies sound far less flat.
 CURATED_VOICES: List[Dict[str, Any]] = [
-    {
-        "id": "en-US-JennyNeural",
-        "name": "Jenny (US)",
-        "gender": "Female",
-        "locale": "en-US",
-        "style": "Warm, friendly, natural",
-        "roles": ["Barista", "Store Clerk", "Friendly Peer", "Casual Dining"],
-    },
-    {
-        "id": "en-US-GuyNeural",
-        "name": "Guy (US)",
-        "gender": "Male",
-        "locale": "en-US",
-        "style": "Casual, young, authentic",
-        "roles": ["Classmate", "Store Assistant", "Gym Trainer", "Tech Support"],
-    },
-    {
-        "id": "en-US-AriaNeural",
-        "name": "Aria (US)",
-        "gender": "Female",
-        "locale": "en-US",
-        "style": "Professional, empathetic, calm",
-        "roles": ["Doctor", "Nurse", "Counselor", "Bank Teller"],
-    },
-    {
-        "id": "en-US-ChristopherNeural",
-        "name": "Christopher (US)",
-        "gender": "Male",
-        "locale": "en-US",
-        "style": "Authoritative, distinguished, articulate",
-        "roles": ["Job Interviewer", "Executive", "Department Head"],
-    },
-    {
-        "id": "en-US-MichelleNeural",
-        "name": "Michelle (US)",
-        "gender": "Female",
-        "locale": "en-US",
-        "style": "Clear, polite, hospitality service",
-        "roles": ["Hotel Receptionist", "Flight Attendant", "Customer Service"],
-    },
-    {
-        "id": "en-US-EricNeural",
-        "name": "Eric (US)",
-        "gender": "Male",
-        "locale": "en-US",
-        "style": "Confident, energetic, conversational",
-        "roles": ["Project Lead", "Colleague", "Sales Associate"],
-    },
-    {
-        "id": "en-GB-SoniaNeural",
-        "name": "Sonia (UK)",
-        "gender": "Female",
-        "locale": "en-GB",
-        "style": "British, academic, precise",
-        "roles": ["Academic Advisor", "Librarian", "Lecturer"],
-    },
-    {
-        "id": "en-GB-RyanNeural",
-        "name": "Ryan (UK)",
-        "gender": "Male",
-        "locale": "en-GB",
-        "style": "British, formal, articulate",
-        "roles": ["Senior Interviewer", "University Professor", "Diplomat"],
-    },
-    {
-        "id": "en-AU-NatashaNeural",
-        "name": "Natasha (AU)",
-        "gender": "Female",
-        "locale": "en-AU",
-        "style": "Australian, lively, friendly",
-        "roles": ["Tour Guide", "Travel Agent", "Backpacker"],
-    },
-    {
-        "id": "en-AU-WilliamNeural",
-        "name": "William (AU)",
-        "gender": "Male",
-        "locale": "en-AU",
-        "style": "Australian, casual, warm",
-        "roles": ["Outdoor Instructor", "Local Host"],
-    },
+    {"id": "en-US-AvaMultilingualNeural", "name": "Ava (US)", "gender": "Female", "locale": "en-US", "style": "Expressive, caring, friendly"},
+    {"id": "en-US-EmmaMultilingualNeural", "name": "Emma (US)", "gender": "Female", "locale": "en-US", "style": "Cheerful, clear, conversational"},
+    {"id": "en-US-AndrewMultilingualNeural", "name": "Andrew (US)", "gender": "Male", "locale": "en-US", "style": "Warm, confident, authentic"},
+    {"id": "en-US-BrianMultilingualNeural", "name": "Brian (US)", "gender": "Male", "locale": "en-US", "style": "Approachable, casual, sincere"},
+    {"id": "en-AU-WilliamMultilingualNeural", "name": "William (AU)", "gender": "Male", "locale": "en-AU", "style": "Australian, friendly, positive"},
+    {"id": "en-GB-SoniaNeural", "name": "Sonia (UK)", "gender": "Female", "locale": "en-GB", "style": "British, precise"},
+    {"id": "en-GB-RyanNeural", "name": "Ryan (UK)", "gender": "Male", "locale": "en-GB", "style": "British, articulate"},
 ]
 
 

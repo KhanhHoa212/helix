@@ -29,6 +29,7 @@ import {
   Fish,
   type LucideIcon,
   ClipboardList,
+  Sparkles,
   Languages,
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
@@ -324,6 +325,7 @@ function buildNavigation(
           },
         ],
       },
+      { to: "/student/ai", label: t("aiPractice"), icon: Sparkles },
       {
         to: "/student/learning-profile",
         label: t("profile"),

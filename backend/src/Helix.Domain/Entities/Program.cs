@@ -23,12 +23,6 @@ public class Program : BaseEntity
 
     public string? HopeSchoolLink { get; set; }
 
-    /// <summary>
-    /// When true, Hope School representatives can see this program's attendance and
-    /// assignment-completion report. Set by a coordinator; off by default.
-    /// </summary>
-    public bool ShareReportWithHopeSchool { get; set; }
-
     // Navigation properties
     public virtual User? Coordinator { get; set; }
 

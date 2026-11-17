@@ -19,8 +19,8 @@ public sealed class DeepSeekPlacementFeedbackGenerator(HttpClient client, IOptio
                 client, config, DeepSeekTask.Feedback, PlacementFeedbackPrompt.Build(result, questions, language), ct);
             if (reply.ErrorCode is not null) return new(config.Model, null, FeedbackCode(reply.ErrorCode));
             var content = JsonSerializer.Deserialize<PlacementFeedbackContent>(reply.Text!, PlacementFeedbackPrompt.Json);
-            return PlacementFeedbackPrompt.Valid(content, questions)
-                ? new(config.Model, content, null)
+            return PlacementFeedbackPrompt.Valid(content, questions, result)
+                ? new(config.Model, PlacementFeedbackText.Clean(content!), null)
                 : new(config.Model, null, "ADAPTIVE_AI_INVALID_RESULT");
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return new(config.Model, null, "ADAPTIVE_AI_FAILED"); }

@@ -53,6 +53,19 @@ public class CatalogReviewRegressionTests
         Assert.Equal(5, saved.ContentJobId);
     }
 
+    [Theory]
+    [InlineData("8.What do you usually do ____ the weekend?", "What do you usually do ____ the weekend?")]
+    [InlineData("  Question 31. Which word fits?  ", "Which word fits?")]
+    [InlineData("Question 1:", "Question 1:")]
+    [InlineData("3.14 is the value of pi. True or false?", "3.14 is the value of pi. True or false?")]
+    public async Task Save_DropsTheSourceQuestionNumberFromAnyPrompt(string prompt, string expected)
+    {
+        var fixture = new Fixture();
+        var saved = await CatalogDraftWriter.QuestionAsync(fixture.Db.Object,
+            fixture.Input with { Id = fixture.Question.Id, ExpectedUpdatedAt = fixture.Question.UpdatedAt, Prompt = prompt }, 4, 19, null, default);
+        Assert.Equal(expected, saved.Prompt);
+    }
+
     [Fact]
     public async Task Edit_WithPreviouslyLostSourceId_RecoversItFromSavedEvidence()
     {

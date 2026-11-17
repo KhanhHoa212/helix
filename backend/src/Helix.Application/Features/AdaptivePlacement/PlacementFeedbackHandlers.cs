@@ -11,11 +11,15 @@ namespace Helix.Application.Features.AdaptivePlacement;
 
 internal static class PlacementFeedbackPolicy
 {
-    internal const string PromptVersion = "placement-summary-v1";
+    internal const string PromptVersion = "placement-summary-v3";
     internal static string Language(string value) => value is "en" or "vi" ? value : throw Error("ADAPTIVE_LANGUAGE_INVALID");
-    internal static PlacementFeedbackView View(PlacementResultFeedback? row, string language) =>
-        new(row?.Status == "Generating" && row.LeaseUntil <= DateTimeOffset.UtcNow ? "Pending" : row?.Status ?? "Pending", language, row?.Model,
-            row?.Status == "Completed" ? Read<PlacementFeedbackContent>(row.SummaryJson) : null, row?.ErrorCode);
+    internal static PlacementFeedbackView View(PlacementResultFeedback? row, string language, IReadOnlyList<PlacementReviewItem>? review = null)
+    {
+        var content = row?.Status == "Completed" ? PlacementFeedbackText.Clean(Read<PlacementFeedbackContent>(row.SummaryJson)) : null;
+        if (content is not null && review is not null) content = PlacementFeedbackText.Enrich(content, review);
+        return new(row?.Status == "Generating" && row.LeaseUntil <= DateTimeOffset.UtcNow ? "Pending" : row?.Status ?? "Pending", language, row?.Model,
+            content, row?.ErrorCode);
+    }
 }
 
 public sealed class GetPlacementFeedbackHandler(IApplicationDbContext db, ICurrentUserService user)
@@ -29,7 +33,9 @@ public sealed class GetPlacementFeedbackHandler(IApplicationDbContext db, ICurre
             join result in db.ResultEstimates.AsNoTracking() on feedback.ResultEstimateId equals result.Id
             where result.AttemptId == request.AttemptId && result.IsCurrent && feedback.Language == language &&
                 feedback.PromptVersion == PlacementFeedbackPolicy.PromptVersion select feedback).SingleOrDefaultAsync(ct);
-        return PlacementFeedbackPolicy.View(row, language);
+        // The graded answers are only needed to describe the examples of a finished summary.
+        var review = row?.Status == "Completed" ? await new GetPlacementReviewHandler(db, user).Handle(new(request.AttemptId), ct) : null;
+        return PlacementFeedbackPolicy.View(row, language, review);
     }
 }
 
@@ -66,9 +72,16 @@ public sealed class GeneratePlacementFeedbackHandler(IApplicationDbContext db, I
                     .SetProperty(f => f.Status, "Generating").SetProperty(f => f.ErrorCode, (string?)null)
                     .SetProperty(f => f.LeaseUntil, lease).SetProperty(f => f.UpdatedAt, DateTimeOffset.UtcNow), token);
         }, ct);
-        if (lease is null) return PlacementFeedbackPolicy.View(row, language);
+        if (lease is null) return PlacementFeedbackPolicy.View(row, language, review);
         PlacementFeedbackGeneration generated;
-        try { generated = await generator.GenerateAsync(result, review, language, ct); }
+        try
+        {
+            generated = await generator.GenerateAsync(result, review, language, ct);
+            // A model sometimes slips (internal wording, a number that is not in the result). Asking once more is cheaper for
+            // the student than an error and a retry button; a second slip is reported as before.
+            if (generated.Content is null && generated.ErrorCode == "ADAPTIVE_AI_INVALID_RESULT")
+                generated = await generator.GenerateAsync(result, review, language, ct);
+        }
         catch (OperationCanceledException) { generated = new("", null, "ADAPTIVE_AI_INTERRUPTED"); }
         catch (Exception) { generated = new("", null, "ADAPTIVE_AI_FAILED"); }
         // Publish outside the provider request's cancellation token so interrupted calls are retryable.
@@ -83,6 +96,6 @@ public sealed class GeneratePlacementFeedbackHandler(IApplicationDbContext db, I
                 .SetProperty(f => f.UpdatedAt, DateTimeOffset.UtcNow), token);
             row = await db.PlacementResultFeedback.AsNoTracking().SingleAsync(f => f.Id == row.Id, token);
         }, CancellationToken.None);
-        return PlacementFeedbackPolicy.View(row, language);
+        return PlacementFeedbackPolicy.View(row, language, review);
     }
 }

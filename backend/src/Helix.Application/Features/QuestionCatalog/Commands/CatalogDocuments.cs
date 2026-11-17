@@ -553,6 +553,10 @@ public sealed class RunCatalogDocumentJobHandler(IApplicationDbContext db, ICurr
     // so the verbatim check against the source still passes.
     private static readonly Regex OptionLabel = new(@"^\s*\(?(?<label>[A-Za-z])[.):/]\s+(?=\S)", RegexOptions.Compiled);
 
+    // Extracted prompts also keep the source's own question number; the rule lives in CatalogPromptText so the draft writer
+    // applies the same one to everything that is saved.
+    internal static string StripQuestionNumber(string? prompt) => CatalogPromptText.StripQuestionNumber(prompt);
+
     internal static CatalogGeneratedProposal StripOptionLabels(CatalogGeneratedProposal p)
     {
         if (p is null) return p!;
@@ -565,7 +569,11 @@ public sealed class RunCatalogDocumentJobHandler(IApplicationDbContext db, ICurr
                 : o;
         }
         CatalogQuestionInput StripQuestion(CatalogQuestionInput q) =>
-            q?.Options is null ? q! : q with { Options = q.Options.Select(StripOption).ToArray() };
+            q is null ? q! : q with
+            {
+                Prompt = StripQuestionNumber(q.Prompt),
+                Options = q.Options is null ? q.Options! : q.Options.Select(StripOption).ToArray()
+            };
         return p with
         {
             Question = p.Question is null ? null : StripQuestion(p.Question),

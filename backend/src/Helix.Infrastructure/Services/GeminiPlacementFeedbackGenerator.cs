@@ -32,13 +32,13 @@ public sealed class GeminiPlacementFeedbackGenerator(HttpClient client, IOptions
             var text = string.Concat(candidate.GetProperty("content").GetProperty("parts").EnumerateArray()
                 .Where(p => p.TryGetProperty("text", out _)).Select(p => p.GetProperty("text").GetString()));
             var content = JsonSerializer.Deserialize<PlacementFeedbackContent>(text, Json);
-            return Valid(content, questions) ? new(config.Model, content, null) : new(config.Model, null, "ADAPTIVE_AI_INVALID_RESULT");
+            return Valid(content, questions, result) ? new(config.Model, PlacementFeedbackText.Clean(content!), null) : new(config.Model, null, "ADAPTIVE_AI_INVALID_RESULT");
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return new(config.Model, null, "ADAPTIVE_AI_FAILED"); }
         catch (Exception ex) when (ex is JsonException or HttpRequestException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException)
         { return new(config.Model, null, "ADAPTIVE_AI_INVALID_RESULT"); }
     }
 
-    public static bool Valid(PlacementFeedbackContent? content, IReadOnlyList<PlacementReviewItem> questions) =>
-        PlacementFeedbackPrompt.Valid(content, questions);
+    public static bool Valid(PlacementFeedbackContent? content, IReadOnlyList<PlacementReviewItem> questions, AdaptivePlacementResult? result = null) =>
+        PlacementFeedbackPrompt.Valid(content, questions, result);
 }

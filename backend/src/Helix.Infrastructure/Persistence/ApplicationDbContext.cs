@@ -144,11 +144,20 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<ContentJobSource> ContentJobSources => Set<ContentJobSource>();
     public DbSet<ContentSourceReference> ContentSourceReferences => Set<ContentSourceReference>();
 
-    public Task<bool> HasPlacementCompletionSchemaAsync(CancellationToken cancellationToken = default) =>
-        Database.SqlQueryRaw<bool>("""
+    private static volatile bool placementSchemaConfirmed;
+
+    public async Task<bool> HasPlacementCompletionSchemaAsync(CancellationToken cancellationToken = default)
+    {
+        // Tables are only ever added, so a positive answer holds until restart (same reasoning as the catalog probe
+        // below); a negative answer is never cached. Every placement request used to pay a database round-trip here.
+        if (placementSchemaConfirmed) return true;
+        var present = await Database.SqlQueryRaw<bool>("""
             SELECT to_regclass('public.placement_item_presentations') IS NOT NULL
                AND to_regclass('public.placement_result_feedback') IS NOT NULL AS "Value"
             """).SingleAsync(cancellationToken);
+        if (present) placementSchemaConfirmed = true;
+        return present;
+    }
 
     private static volatile bool catalogSchemaConfirmed;
 

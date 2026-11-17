@@ -10,7 +10,7 @@ public class AdaptivePlacementPolicyTests
     public void Policy_RequiresExplicitConsistentLimits()
     {
         AdaptivePlacementPolicy.Require(Policy);
-        foreach(var invalid in new[]{Policy with{MaximumItems=7},Policy with{MinimumItems=7},Policy with{AllowedLevels=["A2"]},
+        foreach(var invalid in new[]{Policy with{MaximumItems=7},Policy with{MinimumItems=5},Policy with{AllowedLevels=["A2"]},
             Policy with{UpThresholdPercent=50},Policy with{RoutingWindowItems=1},Policy with{AudioGrants=0}})
             Assert.Throws<ConflictException>(()=>AdaptivePlacementPolicy.Require(invalid));
     }
@@ -33,9 +33,9 @@ public class AdaptivePlacementPolicyTests
     [Fact]
     public void Stopping_RequiresEverySkillAndStableEvidence()
     {
-        var rows=AdaptivePlacementPolicy.Skills.SelectMany((s,index)=>new[]{new AdaptivePlacementPolicy.Observation(s,"A1",1,2,index*2),new(s,"A1",1,2,index*2+1)}).ToArray();
+        var rows=AdaptivePlacementPolicy.Skills.SelectMany((s,index)=>new[]{new AdaptivePlacementPolicy.Observation(s,"A1",1,2,index*3),new(s,"A1",1,2,index*3+1),new(s,"A1",1,2,index*3+2)}).ToArray();
         Assert.True(AdaptivePlacementPolicy.CanStop(Policy,rows));
-        Assert.False(AdaptivePlacementPolicy.CanStop(Policy,rows.Where(r=>r.Skill!="Listening").ToArray()));
+        Assert.False(AdaptivePlacementPolicy.CanStop(Policy,rows.Where(r=>r.Skill!="Reading").ToArray()));
     }
     [Fact]
     public void Capacity_PreservesWholeGroupsAndRespectsTheQuestionBudget()

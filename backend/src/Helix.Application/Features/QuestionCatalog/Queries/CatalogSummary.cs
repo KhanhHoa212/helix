@@ -1,5 +1,6 @@
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AdaptivePlacement;
 using Helix.Application.Features.QuestionCatalog.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -15,7 +16,9 @@ public sealed record CatalogBranchSummary(int SkillAreaId,string SkillCode,strin
 public sealed record CatalogSummaryDto(long BankId,BankType BankType,string BankName,string ProtectedPurpose,
     int TotalItems,int StimulusSetCount,IReadOnlyDictionary<string,int> CefrCounts,IReadOnlyDictionary<string,int> ApprovedCefrCounts,
     int ApprovedCount,int InReviewCount,int DraftCount,int NeedsChangesCount,int EligibleCount,int PilotCount,
-    bool StudentVisibilityReady,IReadOnlyList<CatalogBranchSummary> Skills);
+    bool StudentVisibilityReady,IReadOnlyList<CatalogBranchSummary> Skills,
+    // Skills the placement test draws on, so the catalog only warns about content it actually needs.
+    IReadOnlyList<string> PlacementSkills);
 public sealed record GetCatalogSummaryQuery(BankType BankType) : IRequest<CatalogSummaryDto>;
 
 public sealed class GetCatalogSummaryHandler(IApplicationDbContext db,ICurrentUserService user)
@@ -95,6 +98,6 @@ public sealed class GetCatalogSummaryHandler(IApplicationDbContext db,ICurrentUs
         return new(bank.BankId,r.BankType,bank.Bank.Name,r.BankType==BankType.Placement ? "Placement" : "None",
             all,activeSetItems.Length,Counts(grouped.Select(x=>(x.TargetCefr,x.Count))),
             Counts(grouped.Where(x=>x.ReviewStatus=="Approved").Select(x=>(x.TargetCefr,x.Count))),allApproved,0,all-allApproved,0,
-            eligible,0,false,branches);
+            eligible,0,false,branches,AdaptivePlacementPolicy.Skills);
     }
 }

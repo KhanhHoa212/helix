@@ -166,17 +166,19 @@ public sealed class CompleteAiPracticeSessionCommandHandler
             };
         }
 
-        var memory = await _context.StudentAiMemories
-            .FirstOrDefaultAsync(m => m.StudentId == studentId, cancellationToken);
+        // The memory row is created here when the student has none yet (reading the context no longer creates it).
+        var memory = await StudentAiMemoryStore.GetOrCreateAsync(_context, studentId, now, cancellationToken);
 
-        var learningPayload = AiPracticeJson.Memory(memory?.LearningMemoryJson);
-        var newlyAddedMistakes = RecordMistakes(learningPayload, summaryResult.ExtractedMistakes, session.Id, now);
-
-        if (memory is not null)
+        LearningMemoryPayload learningPayload = null!;
+        List<AiRecordedMistakeItem> newlyAddedMistakes = null!;
+        void RecordSessionMistakes(StudentAiMemory row)
         {
-            memory.LearningMemoryJson = JsonSerializer.Serialize(learningPayload);
-            memory.UpdatedAt = now;
+            learningPayload = AiPracticeJson.Memory(row.LearningMemoryJson);
+            newlyAddedMistakes = RecordMistakes(learningPayload, summaryResult.ExtractedMistakes, session.Id, now);
+            row.LearningMemoryJson = JsonSerializer.Serialize(learningPayload);
+            row.UpdatedAt = now;
         }
+        RecordSessionMistakes(memory);
 
         session.Status = "Completed";
         session.CompletedAt = now;
@@ -184,7 +186,7 @@ public sealed class CompleteAiPracticeSessionCommandHandler
         session.SummaryFeedbackJson = JsonSerializer.Serialize(summaryResult);
         session.UpdatedAt = now;
 
-        await _context.SaveChangesAsync(cancellationToken);
+        await StudentAiMemoryStore.SaveAsync(_context, memory, RecordSessionMistakes, cancellationToken);
 
         var allUnmasteredMistakes = learningPayload.RecordedMistakes.Where(m => !MistakeMastery.IsMastered(m)).ToList();
 

@@ -381,6 +381,48 @@ public class GeminiPersonalizationServiceTests
         Assert.Equal("Grammar", result[0].SkillAreaName);
     }
 
+    [Theory]
+    [InlineData("A1", "Beginner", true)]
+    [InlineData("B1", "Intermediate", false)]
+    public async Task GenerateSkillWorkoutAsync_StatesALevelOnlyWhenItWasSet(string cefr, string course, bool unmeasured)
+    {
+        // The default "A1 / Beginner" was never measured; the prompt must not present it as the student's level.
+        var jsonResponse = """
+        {"candidates":[{"content":{"parts":[{"text":"[{\"id\":\"q1\",\"skillAreaName\":\"Grammar\",\"type\":\"multiple_choice\",\"prompt\":\"Choose\",\"options\":[{\"id\":\"A\",\"content\":\"goes\"},{\"id\":\"B\",\"content\":\"went\"}],\"acceptedAnswers\":[\"B\"],\"explanation\":\"went\"}]"}]}}]}
+        """;
+        string? body = null;
+        var handler = new TestHttpMessageHandler(req =>
+        {
+            body = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(jsonResponse, Encoding.UTF8, "application/json") };
+        });
+        var options = Options.Create(new GeminiOptions { ApiKey = "test-key", Model = "gemini-2.5-flash" });
+        var service = new GeminiPersonalizationService(new HttpClient(handler), options, NullLogger<GeminiPersonalizationService>.Instance);
+        var summary = new StudentAiContextSummaryDto(
+            EffectiveCefrLevel: cefr,
+            EffectiveCourseLevel: course,
+            LearningGoals: new[] { "Grammar" },
+            DeviceAvailability: new[] { "Laptop" },
+            StrongestSkill: null,
+            WeakestSkill: null,
+            ActiveWeaknesses: new[] { "Past Tense" },
+            LastMentorFeedback: null);
+
+        await service.GenerateSkillWorkoutAsync(summary, "Grammar");
+
+        using var json = JsonDocument.Parse(body!);
+        var prompt = json.RootElement.GetProperty("system_instruction").GetProperty("parts")[0].GetProperty("text").GetString()!;
+        if (unmeasured)
+        {
+            Assert.Contains("not measured yet", prompt);
+            Assert.DoesNotContain("A1", prompt);
+        }
+        else
+        {
+            Assert.Contains("B1 (Intermediate)", prompt);
+        }
+    }
+
     [Fact]
     public async Task GenerateQuestionExplanationAsync_MissingApiKey_ThrowsConflictException()
     {

@@ -4,6 +4,7 @@ using System.Text.Json;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiFeedback.DTOs;
+using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.Exercises.DTOs;
 using Helix.Infrastructure.Options;
@@ -48,7 +49,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         var systemPrompt = $"""
             You are a warm, natural, and encouraging English conversational partner at Hope School (HELIX platform).
             Roleplay character: {context.AiRole} in scenario "{context.ScenarioTitle}".
-            Student CEFR Level: {context.CefrLevel}.
+            Student level: {StudentLevelWording.Describe(context.CefrLevel)}.
             Student Learning Goals: {string.Join(", ", context.LearningGoals)}.
             Priority Weak Skill: {context.WeakSkillName}.
 
@@ -85,7 +86,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
                  * Set 'feedback.correctedSentence' to a polished native equivalent if there are grammar errors, or null if already natural.
                  * In 'feedback.grammarNote', give 1 short constructive tip in Vietnamese (if A1-A2) or English (if B1-B2) if there is an error, or null if good.
                  * Do NOT score individual words or phonemes: pronunciation is measured separately by an acoustic engine.
-                 * In 'aiReplyText', respond naturally and engagingly IN CHARACTER ({context.AiRole}) in 1-2 English sentences, ending with an easy, natural follow-up question appropriate for CEFR {context.CefrLevel}.
+                 * In 'aiReplyText', respond naturally and engagingly IN CHARACTER ({context.AiRole}) in 1-2 English sentences, ending with an easy, natural follow-up question suited to the student's level.
                  * Correct mistakes the way a friendly native speaker does in real conversation (a "recast"):
                    if the student made a grammar or word-choice error, naturally say the correct form inside your reply,
                    then keep the conversation going. Example: student "I want go restaurant" -> "Oh, you want to go to a restaurant? Sounds fun! Which one?"
@@ -207,7 +208,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         var systemPrompt = $"""
             You are an English assessment designer for Hope School (HELIX platform).
             Create 5 single-choice practice questions tailored to this student:
-            - Existing learning level setting: {context.EffectiveCefrLevel} ({context.EffectiveCourseLevel})
+            - Student level: {StudentLevelWording.Describe(context.EffectiveCefrLevel, context.EffectiveCourseLevel)}
             - Provisional placement evidence: {AdaptivePlacementPracticeContext(context)}
             Use placement evidence only for the skills it covers. Do not infer Speaking/Writing ability,
             convert raw scores directly to CEFR, or treat this evidence as a certified overall level.
@@ -285,7 +286,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
             You are an empathetic, encouraging English speech coach for Hope School students (HELIX platform).
             Analyze this completed roleplay conversation:
             - Scenario: {context.ScenarioTitle} (AI Role: {context.AiRole})
-            - Student Target Level: {context.CefrLevel}
+            - Student level: {StudentLevelWording.Describe(context.CefrLevel)}
             - Student Goals: {string.Join(", ", context.LearningGoals)}
 
             Your task:
@@ -366,7 +367,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         var systemPrompt = $"""
             You are an English assessment designer for Hope School (HELIX platform).
             Generate exactly 5 multiple-choice workout questions targeted at these student mistakes:
-            - Existing learning level setting: {context.EffectiveCefrLevel} ({context.EffectiveCourseLevel})
+            - Student level: {StudentLevelWording.Describe(context.EffectiveCefrLevel, context.EffectiveCourseLevel)}
             - Provisional placement evidence: {AdaptivePlacementPracticeContext(context)}
             Use placement evidence only for the skills it covers. Do not infer Speaking/Writing ability,
             convert raw scores directly to CEFR, or treat this evidence as a certified overall level.

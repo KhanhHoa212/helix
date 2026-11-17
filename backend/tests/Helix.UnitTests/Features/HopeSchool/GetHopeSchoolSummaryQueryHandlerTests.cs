@@ -94,6 +94,8 @@ public class GetHopeSchoolSummaryQueryHandlerTests
             new() { Id = 1, Name = "Class 1", Course = course1 },
             new() { Id = 2, Name = "Class 2", Course = course1 }
         };
+        // Classes are visible to Hope School only when they hold a Hope student (navigation needed by mocks).
+        foreach (var cls in classes1) cls.Enrollments = enrollments.Where(e => e.ClassId == cls.Id).ToList();
         _contextMock.Setup(c => c.Classes).Returns(classes1.BuildMockDbSet().Object);
 
         var handler = new GetHopeSchoolSummaryQueryHandler(_contextMock.Object, _currentUserMock.Object);
@@ -159,6 +161,8 @@ public class GetHopeSchoolSummaryQueryHandlerTests
             new() { Id = 1, Name = "Class 1", Course = course2 },
             new() { Id = 2, Name = "Class 2", Course = course2 }
         };
+        // Classes are visible to Hope School only when they hold a Hope student (navigation needed by mocks).
+        foreach (var cls in classes2) cls.Enrollments = enrollments.Where(e => e.ClassId == cls.Id).ToList();
         _contextMock.Setup(c => c.Classes).Returns(classes2.BuildMockDbSet().Object);
 
         var handler = new GetHopeSchoolSummaryQueryHandler(_contextMock.Object, _currentUserMock.Object);

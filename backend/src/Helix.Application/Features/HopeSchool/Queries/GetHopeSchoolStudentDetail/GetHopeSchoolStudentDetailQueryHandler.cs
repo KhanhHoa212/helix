@@ -37,8 +37,11 @@ public class GetHopeSchoolStudentDetailQueryHandler(
             .Select(u => new { u.Id, u.FullName, u.Email, u.Phone, Status = u.Status.ToString() })
             .SingleAsync(cancellationToken);
 
+        // Only classes Hope School may open (same rule as the class workspace).
+        var visibleClassIds = HopeSchoolClassAccess.VisibleClassIds(context);
         var placements = await context.Enrollments.AsNoTracking()
-            .Where(e => e.StudentId == request.StudentId && e.Status == EnrollmentStatus.Active)
+            .Where(e => e.StudentId == request.StudentId && e.Status == EnrollmentStatus.Active
+                && visibleClassIds.Contains(e.ClassId))
             .OrderByDescending(e => e.EnrolledAt)
             .ThenBy(e => e.Id)
             .Select(e => new HopeSchoolStudentPlacementDto(
@@ -68,7 +71,8 @@ public class GetHopeSchoolStudentDetailQueryHandler(
         // Placement history: classes left by transfer or drop, most recent change first.
         var pastPlacements = await context.Enrollments.AsNoTracking()
             .Where(e => e.StudentId == request.StudentId
-                && (e.Status == EnrollmentStatus.Transferred || e.Status == EnrollmentStatus.Dropped))
+                && (e.Status == EnrollmentStatus.Transferred || e.Status == EnrollmentStatus.Dropped)
+                && visibleClassIds.Contains(e.ClassId))
             .OrderByDescending(e => e.UnenrolledAt ?? e.EnrolledAt)
             .ThenByDescending(e => e.Id)
             .Take(50)

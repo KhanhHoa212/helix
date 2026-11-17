@@ -1684,8 +1684,8 @@ test("Hope Rep distinguishes account activation from enrollment and preserves us
   const { default: Students } = await vite.ssrLoadModule(
     "/src/features/hope-school/pages/HopeSchoolStudentsPage.tsx",
   );
-  const { default: Programs } = await vite.ssrLoadModule(
-    "/src/features/hope-school/pages/HopeSchoolProgramsPage.tsx",
+  const { default: Classes } = await vite.ssrLoadModule(
+    "/src/features/hope-school/pages/HopeSchoolClassesPage.tsx",
   );
   const { AuthProvider } = await vite.ssrLoadModule(
     "/src/features/auth/AuthContext.tsx",
@@ -1780,19 +1780,37 @@ test("Hope Rep distinguishes account activation from enrollment and preserves us
     paged([learner]),
   );
   client.setQueryData(
-    ["hope-school", 99, "programs", "", "All", undefined, "start-date", 1, 10],
+    [
+      "hope-school",
+      99,
+      "classes",
+      "list",
+      "",
+      "All",
+      undefined,
+      undefined,
+      1,
+      10,
+    ],
     paged([
       {
-        id: 1,
-        name: "Original English Program",
-        description: "Read and write in English.",
-        status: "Active",
+        classId: 41,
+        className: "Original Class A1",
+        status: "InProgress",
+        courseId: 11,
+        courseName: "English Writing",
+        programId: 1,
+        programName: "Original English Program",
         startDate: "2026-10-01",
         endDate: "2026-12-31",
-        courseCount: 1,
-        classCount: 2,
-        hopeSchoolStudentsEnrolled: 0,
-        courses: [],
+        mentorName: "Original Mentor Name",
+        hopeStudents: 3,
+        activeEnrollments: 5,
+        capacity: 20,
+        heldSessions: 4,
+        totalSessions: 10,
+        schedule: [],
+        nextSession: null,
       },
     ]),
   );
@@ -1802,7 +1820,10 @@ test("Hope Rep distinguishes account activation from enrollment and preserves us
     assert.ok(
       dashboard.includes(runtime.translate("hopeRep:pendingActivation")),
     );
-    assert.ok(dashboard.includes(runtime.translate("hopeRep:classesScope")));
+    // Four headline cards (spec); classes live in the schedule widget and their own page.
+    assert.ok(!dashboard.includes(runtime.translate("hopeRep:classesScope")));
+    assert.ok(dashboard.includes(runtime.translate("hopeRep:riskHeading")));
+    assert.ok(dashboard.includes('href="/hope-school-rep/import"'));
     assert.ok(dashboard.includes(formatting.formatNumber(1234)));
     assert.ok(dashboard.includes("status=Unassigned"));
     const students = render(
@@ -1811,7 +1832,13 @@ test("Hope Rep distinguishes account activation from enrollment and preserves us
     );
     for (const authored of [learner.fullName, learner.email, learner.phone])
       assert.ok(students.includes(authored));
-    assert.ok(students.includes('value="Unassigned" selected=""'));
+    // The placement filter is a tab group: the URL status must arrive pressed.
+    const pressed = students.match(/aria-pressed="true"[^>]*>([^<]*)/);
+    assert.ok(pressed, "a placement tab is pressed");
+    assert.equal(
+      pressed[1].trim(),
+      runtime.translate("hopeRep:awaitingOption"),
+    );
     assert.ok(students.includes(display.hopeAccountStatus("Pending")));
     assert.notEqual(
       display.hopeAccountStatus("Pending"),
@@ -1822,17 +1849,20 @@ test("Hope Rep distinguishes account activation from enrollment and preserves us
       display.hopeAccountStatus("FutureAccountStatus"),
       "FutureAccountStatus",
     );
-    const programs = render(Programs, "/hope-school-rep/programs");
-    assert.ok(programs.includes("Original English Program"));
-    assert.ok(programs.includes("Read and write in English."));
-    assert.ok(programs.includes(display.hopeProgramStatus("Active")));
-    assert.ok(programs.includes('value="Completed"'));
+    const classes = render(Classes, "/hope-school-rep/classes");
+    for (const authored of [
+      "Original Class A1",
+      "English Writing",
+      "Original English Program",
+      "Original Mentor Name",
+    ])
+      assert.ok(classes.includes(authored));
+    assert.ok(classes.includes(display.hopeClassStatus("InProgress")));
+    assert.ok(classes.includes('href="/hope-school-rep/classes/41"'));
     assert.ok(
-      programs.includes(
-        runtime.translate("hopeRep:programsFound", { count: 1 }),
-      ),
+      classes.includes(runtime.translate("hopeRep:classesFound", { count: 1 })),
     );
-    assert.ok(!programs.includes(">programsFound<"));
+    assert.ok(!classes.includes(">classesFound<"));
   }
   client.clear();
   await runtime.changeLanguage("en");
@@ -2189,107 +2219,32 @@ test("Hope Rep URL filters survive navigation and cannot combine unassigned stud
   assert.equal(normalized.has("courseId"), false);
   assert.equal(normalized.has("page"), false);
   assert.equal(normalized.get("search"), "Original");
-  const programs = new URLSearchParams(
-    "status=Completed&enrollment=with-students&sort=name-desc&search=Original&page=2&pageSize=20",
+  const classes = new URLSearchParams(
+    "status=Completed&programId=1&courseId=11&search=Original&page=2&pageSize=20",
   );
-  const before = f.readHopeProgramFilters(programs);
+  const before = f.readHopeClassFilters(classes);
   for (const lang of ["en", "vi"]) {
     await runtime.changeLanguage(lang);
     assert.deepEqual(
-      f.readHopeProgramFilters(new URLSearchParams(programs.toString())),
+      f.readHopeClassFilters(new URLSearchParams(classes.toString())),
       before,
     );
   }
   assert.equal(before.page, 2);
   assert.equal(before.status, "Completed");
-  assert.equal(before.sort, "name-desc");
-  // Draft programs are never shown to Hope School; old Draft links fall back to the default.
+  assert.equal(before.courseId, 11);
+  // A course only narrows its own program; without a program it is ignored.
   assert.equal(
-    f.readHopeProgramFilters(new URLSearchParams("status=Draft")).status,
-    "All",
+    f.readHopeClassFilters(new URLSearchParams("courseId=11")).courseId,
+    undefined,
   );
-  const invalid = f.readHopeProgramFilters(
-    new URLSearchParams("status=Unknown&page=-4&pageSize=999&sort=garbage"),
+  const invalid = f.readHopeClassFilters(
+    new URLSearchParams("status=Draft&page=-4&pageSize=999&programId=x"),
   );
   assert.equal(invalid.page, 1);
   assert.equal(invalid.pageSize, 10);
   assert.equal(invalid.status, "All");
-  assert.equal(invalid.sort, "start-date");
-  await runtime.changeLanguage("en");
-});
-
-test("Hope Rep modal keeps every class in the selected course, excludes unrelated classes and announces partial results", async () => {
-  const { CourseStudentsModal } = await vite.ssrLoadModule(
-    "/src/features/hope-school/pages/HopeSchoolProgramsPage.tsx",
-  );
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
-  });
-  const placement = (id, courseId = 11) => ({
-    classId: id,
-    className: `Original class ${id}`,
-    courseId,
-    courseName: "English Writing",
-    programId: 1,
-    programName: "Original Program",
-    enrolledAt: "2026-10-27T18:15:00Z",
-  });
-  const rows = Array.from({ length: 50 }, (_, index) => ({
-    studentId: index + 1,
-    fullName: `Original student ${index + 1}`,
-    email: `student${index + 1}@example.test`,
-    accountStatus: "Pending",
-    placements:
-      index === 0
-        ? [placement(1), placement(2), placement(3, 12)]
-        : [placement(4)],
-  }));
-  client.setQueryData(["hope-school", 99, "students", "course", 11], {
-    items: rows,
-    totalCount: 51,
-    pageSize: 50,
-    pageNumber: 1,
-    totalPages: 2,
-  });
-  const render = () =>
-    renderToStaticMarkup(
-      React.createElement(
-        QueryClientProvider,
-        { client },
-        React.createElement(
-          MemoryRouter,
-          null,
-          React.createElement(CourseStudentsModal, {
-            userId: 99,
-            course: {
-              id: 11,
-              name: "English Writing",
-              level: "Elementary",
-              classCount: 2,
-              enrolledStudents: 51,
-            },
-            onClose: () => {},
-          }),
-        ),
-      ),
-    );
-  for (const language of ["en", "vi"]) {
-    await runtime.changeLanguage(language);
-    const html = render();
-    assert.ok(html.includes("Original class 1"));
-    assert.ok(html.includes("Original class 2"));
-    assert.ok(!html.includes("Original class 3"));
-    assert.ok(
-      html.includes(
-        runtime.translate("hopeRep:modalLimit", { shown: 50, total: 51 }),
-      ),
-    );
-    assert.ok(html.includes(runtime.translate("hopeRep:classesInCourse")));
-    assert.ok(html.includes("28/10/2026"));
-    assert.ok(html.includes('href="/hope-school-rep/students?courseId=11"'));
-    assert.ok(!html.includes("Outbox"));
-  }
-  client.clear();
+  assert.equal(invalid.programId, undefined);
   await runtime.changeLanguage("en");
 });
 

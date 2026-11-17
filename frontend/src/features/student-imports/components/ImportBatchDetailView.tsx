@@ -1,6 +1,9 @@
 import { buildImportReportCsv } from "@/features/student-imports/utils/importReport";
 import { UiNotice } from "@/shared/i18n/message";
 import { useTranslation } from "@/shared/i18n";
+import { getLanguage } from "@/shared/i18n/config";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import { studentImportsApi } from "@/features/student-imports/api/studentImportsApi";
 import { formatNumber } from "@/shared/i18n/formatting";
 import { useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
@@ -15,6 +18,7 @@ import {
   Clock,
   Copy,
   Download,
+  FileSpreadsheet,
   RefreshCw,
   School,
   Search,
@@ -181,6 +185,31 @@ export default function ImportBatchDetailView({
     setCopiedEmail(text);
     toast.success(<UiNotice message={{ key: "imports:copied" }} />);
     setTimeout(() => setCopiedEmail(null), 2000);
+  }
+
+  // Hope School: get the rejected students back as an import file to fix and submit again.
+  const [downloadingRejected, setDownloadingRejected] = useState(false);
+  async function downloadRejectedRows() {
+    if (!batch || downloadingRejected) return;
+    setDownloadingRejected(true);
+    try {
+      const blob = await studentImportsApi.rejectedRows(batch.id, {
+        params: { language: getLanguage() },
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `student_list_${batch.id}_rejected.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast.success(t("imports:rejectedDownloaded"));
+    } catch (cause) {
+      toast.error(getErrorMessage(normalizeApiError(cause)));
+    } finally {
+      setDownloadingRejected(false);
+    }
   }
 
   function exportCsvReport() {
@@ -381,6 +410,18 @@ export default function ImportBatchDetailView({
                 {t("imports:rejectAll")}
               </Button>
             </>
+          )}
+
+          {!review && rejectedCount > 0 && (
+            <Button
+              variant="secondary"
+              icon={FileSpreadsheet}
+              disabled={downloadingRejected}
+              title={t("imports:resubmitRejectedHelp")}
+              onClick={() => void downloadRejectedRows()}
+            >
+              {t("imports:resubmitRejected", { count: rejectedCount })}
+            </Button>
           )}
 
           {!review && batch.status === "Pending" && (

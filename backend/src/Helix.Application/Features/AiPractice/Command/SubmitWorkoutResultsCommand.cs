@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -48,11 +49,7 @@ public sealed class SubmitWorkoutResultsCommandHandler
             return new WorkoutMasteryUpdateSummaryDto(request.Results.Count, 0, 0, []);
         }
 
-        var learningPayload = !string.IsNullOrWhiteSpace(memory.LearningMemoryJson)
-            ? JsonSerializer.Deserialize<LearningMemoryPayload>(memory.LearningMemoryJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
-            : new LearningMemoryPayload();
-
-        learningPayload ??= new LearningMemoryPayload();
+        var learningPayload = AiPracticeJson.Memory(memory.LearningMemoryJson);
 
         var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
         var newlyMasteredTags = new List<string>();
@@ -66,40 +63,13 @@ public sealed class SubmitWorkoutResultsCommandHandler
 
             if (mistake is null) continue;
 
-            mistake.PracticeCount++;
-            mistake.LastPracticedAt = now;
-
-            if (item.IsCorrect)
+            if (MistakeMastery.Apply(mistake, item.IsCorrect, now) && !string.IsNullOrWhiteSpace(mistake.GrammarRuleTag))
             {
-                mistake.CorrectCount++;
-                mistake.ConsecutiveCorrectCount++;
-
-                if (mistake.ConsecutiveCorrectCount >= 2)
-                {
-                    mistake.MasteryStatus = "Mastered";
-                    if (!string.IsNullOrWhiteSpace(mistake.GrammarRuleTag))
-                    {
-                        newlyMasteredTags.Add(mistake.GrammarRuleTag);
-                    }
-                }
-                else
-                {
-                    mistake.MasteryStatus = "Reviewing";
-                }
-            }
-            else
-            {
-                mistake.ConsecutiveCorrectCount = 0;
-                mistake.MasteryStatus = "Reviewing";
+                newlyMasteredTags.Add(mistake.GrammarRuleTag);
             }
         }
 
-        // If any tags were mastered, remove corresponding rule strings from ActiveWeaknesses
-        if (newlyMasteredTags.Count > 0)
-        {
-            learningPayload.ActiveWeaknesses.RemoveAll(w =>
-                newlyMasteredTags.Any(t => w.Contains(t, StringComparison.OrdinalIgnoreCase)));
-        }
+        MistakeMastery.ForgetWeaknesses(learningPayload.ActiveWeaknesses, newlyMasteredTags);
 
         memory.LearningMemoryJson = JsonSerializer.Serialize(learningPayload);
         memory.UpdatedAt = now;

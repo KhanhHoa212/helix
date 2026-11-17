@@ -1,13 +1,26 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui";
+import { aiPracticeApi } from "../api/aiPracticeApi";
 import { useVoiceRecorder } from "../hooks/useVoiceRecorder";
 import { useAiSpeech } from "../hooks/useAiSpeech";
+import { NOISY_ROOM_FLOOR, silenceMsForLevel } from "../hooks/voiceActivity";
+import { getScenarioPersona } from "../data/scenarios";
 import { AiSpeakingHeader } from "./AiSpeakingHeader";
-import { AiVoiceCallView } from "./AiVoiceCallView";
+import {
+  AiVoiceCallView,
+  type CallHelper,
+  type CallStatus,
+  type SpeakingMode,
+} from "./AiVoiceCallView";
+import { CallMenu } from "./CallMenu";
+import { FixItView } from "./FixItView";
+import { CallTranscriptDrawer } from "./CallTranscriptDrawer";
 import { AiSessionReportView } from "./AiSessionReportView";
 import { AiTopicLobby } from "./AiTopicLobby";
 import { AiContextPopover } from "./AiContextPopover";
 import type {
+  AiCallState,
   AiConversationTurn,
   AiPracticeSession,
   AiScenarioPreset,
@@ -34,7 +47,6 @@ interface AiRoleplayWorkspaceProps {
     audioBlob?: Blob;
     fileName?: string;
     text?: string;
-    retryOfTurnId?: number;
   }) => Promise<void>;
   onResetSession: () => Promise<void>;
   onCompleteSession?: () => Promise<unknown>;
@@ -42,6 +54,44 @@ interface AiRoleplayWorkspaceProps {
   onNavigateToWorkout?: (sessionId: number, mode: WorkoutMode) => void;
   onExitToSpeakingHub?: () => void;
   onBackToHub: () => void;
+  /** Mission goals and turn budget of the live call. */
+  callState?: AiCallState | null;
+  isExtendingCall?: boolean;
+  onExtendCall?: () => Promise<unknown>;
+}
+
+const MODE_KEY = "helix-ai-speaking-mode";
+const SUBTITLES_KEY = "helix-ai-subtitles";
+const INTRO_KEY = "helix-ai-call-intro-seen";
+
+/** Delay between the AI finishing and the mic opening, so the turn change feels natural. */
+const MIC_OPEN_DELAY_MS = 350;
+/** Hands-free: pause the call if nobody speaks for this long. */
+const NO_SPEECH_TIMEOUT_MS = 25_000;
+/** Offer a hint after this much silence on the learner's turn. */
+const HINT_AFTER_SECONDS = 6;
+/** Guided (beginner) mode offers it sooner. */
+const GUIDED_HINT_AFTER_SECONDS = 3;
+/**
+ * Only a slow reply gets a "Just a moment..." so a long wait isn't dead silence. A normal
+ * 1-2 s pause is what a real call sounds like, so most turns get no filler at all.
+ */
+const FILLER_DELAY_MS = 3000;
+
+function readStorage(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Private mode / blocked storage: preference just isn't remembered.
+  }
 }
 
 export function AiRoleplayWorkspace({
@@ -61,17 +111,62 @@ export function AiRoleplayWorkspace({
   onNavigateToWorkout,
   onExitToSpeakingHub,
   onBackToHub,
+  callState = null,
+  isExtendingCall = false,
+  onExtendCall,
 }: AiRoleplayWorkspaceProps) {
   const [isChangingTopic, setIsChangingTopic] = useState(false);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
   const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
   const [isContextOpen, setIsContextOpen] = useState(false);
-  const [retryingTurn, setRetryingTurn] = useState<AiConversationTurn | null>(null);
+  const [isTranscriptOpen, setIsTranscriptOpen] = useState(false);
+  const [isFixItOpen, setIsFixItOpen] = useState(false);
+
+  // "Fix it" items for the finished call (built on the server from this session's mistakes).
+  const fixItSessionId =
+    sessionSummary && !sessionSummary.isAbandoned
+      ? sessionSummary.sessionId
+      : null;
+  const fixItQuery = useQuery({
+    queryKey: ["ai-practice", "fix-it", fixItSessionId],
+    queryFn: () => aiPracticeApi.getFixItItems(fixItSessionId!),
+    enabled: fixItSessionId !== null,
+    staleTime: Infinity,
+  });
+  const fixItItems = fixItQuery.data ?? [];
   const infoButtonRef = useRef<HTMLButtonElement>(null);
 
   const isElementary =
     context?.effectiveCefrLevel === "A1" ||
     context?.effectiveCefrLevel === "A2";
+  const cefrLevel =
+    selectedScenario?.cefrLevel ||
+    session?.cefrLevel ||
+    context?.effectiveCefrLevel;
+  // Same rule as the server: A1 learners, or any A1 scenario, get beginner help.
+  const isGuided =
+    context?.effectiveCefrLevel === "A1" ||
+    (selectedScenario?.cefrLevel ?? session?.cefrLevel) === "A1";
+  const persona = getScenarioPersona(selectedScenario);
+
+  // Call preferences (remembered per browser)
+  const [mode, setMode] = useState<SpeakingMode>(() =>
+    readStorage(MODE_KEY) === "tap" ? "tap" : "handsFree",
+  );
+  const [subtitlesPref, setSubtitlesPref] = useState<boolean | null>(() => {
+    const saved = readStorage(SUBTITLES_KEY);
+    return saved === null ? null : saved === "true";
+  });
+  const showSubtitles = subtitlesPref ?? isElementary;
+
+  // Call flow state
+  const [callStarted, setCallStarted] = useState(
+    () => readStorage(INTRO_KEY) === "true",
+  );
+  const [isPaused, setIsPaused] = useState(false);
+  const [hintText, setHintText] = useState<string | null>(null);
+  const [noisyDismissed, setNoisyDismissed] = useState(false);
+  const [tapIdleSeconds, setTapIdleSeconds] = useState(0);
 
   // Speech playback & Auto-speak hook
   const {
@@ -81,7 +176,19 @@ export function AiRoleplayWorkspace({
     speak: speakAiVoice,
     stop: stopAiVoice,
     toggleAutoSpeech,
+    warmFillers,
+    playFiller,
   } = useAiSpeech();
+
+  const speak = useCallback(
+    (text: string) =>
+      speakAiVoice(text, {
+        voiceName: selectedScenario?.voiceName,
+        cefrLevel,
+        isElementary,
+      }),
+    [speakAiVoice, selectedScenario?.voiceName, cefrLevel, isElementary],
+  );
 
   const lastSpokenTurnIdRef = useRef<string | null>(null);
 
@@ -97,86 +204,366 @@ export function AiRoleplayWorkspace({
       lastSpokenTurnIdRef.current !== latestTurn.id
     ) {
       lastSpokenTurnIdRef.current = latestTurn.id;
-      speakAiVoice(latestTurn.content, {
-        voiceName: selectedScenario?.voiceName,
-        cefrLevel: selectedScenario?.cefrLevel || session?.cefrLevel,
-        isElementary,
-      });
+      speak(latestTurn.content);
     }
-  }, [
-    session,
-    autoSpeechEnabled,
-    turns,
-    selectedScenario?.voiceName,
-    selectedScenario?.cefrLevel,
-    isElementary,
-    speakAiVoice,
-  ]);
+  }, [session, autoSpeechEnabled, turns, speak]);
 
   // Recorder hook
   const {
     status: recorderStatus,
-    recordingSeconds,
     errorMessage: recorderError,
+    isPermissionDenied,
     hasLastBlob,
+    level: micLevel,
+    voicePhase,
+    silenceProgress,
+    waitingSeconds,
+    noiseFloor,
     startRecording,
     stopRecording,
     cancelRecording,
+    releaseMic,
     retryLastBlob,
     clearError: clearRecorderError,
   } = useVoiceRecorder({
     onSend: async ({ audioBlob, fileName }) => {
-      const retryId =
-        retryingTurn && !Number.isNaN(Number(retryingTurn.id))
-          ? Number(retryingTurn.id)
-          : undefined;
-      await onSendTurn({ audioBlob, fileName, retryOfTurnId: retryId });
-      setRetryingTurn(null);
+      await onSendTurn({ audioBlob, fileName });
     },
     maxDurationSeconds: 120,
+    handsFree:
+      mode === "handsFree"
+        ? {
+            silenceMs: silenceMsForLevel(cefrLevel),
+            noSpeechTimeoutMs: NO_SPEECH_TIMEOUT_MS,
+            onTimeout: () => setIsPaused(true),
+          }
+        : null,
   });
 
   const hasUserTurns = turns.some((t) => t.role === "user");
+  const lastTurn = turns[turns.length - 1];
+  const isUserTurnNext = lastTurn?.role === "assistant" && !lastTurn.isPending;
+  const isRecorderActive =
+    recorderStatus === "recording" || recorderStatus === "requesting";
+  const isOverlayOpen =
+    isChangingTopic || isExitConfirmOpen || isResetConfirmOpen;
 
+  // The call reached its natural end (all goals / turn limit): no more listening.
+  const hasCallEnded = !!callState?.hasEnded;
+
+  let callStatus: CallStatus;
+  if (isCompletingSession) callStatus = "completing";
+  else if (isAiSpeaking) callStatus = "aiSpeaking";
+  else if (recorderStatus === "sending" || isSendingTurn)
+    callStatus = "thinking";
+  else if (hasCallEnded) callStatus = "ended";
+  else if (isRecorderActive) {
+    callStatus =
+      voicePhase === "speaking"
+        ? "listening"
+        : voicePhase === "finishing"
+          ? "finishing"
+          : mode === "tap"
+            ? "listening"
+            : "yourTurn";
+  } else if (mode === "handsFree" && isPaused) callStatus = "paused";
+  else callStatus = "yourTurn";
+
+  // Filler audio during AI thinking
+  const voiceName = selectedScenario?.voiceName;
+  const voiceOptions = useMemo(
+    () => ({ voiceName, cefrLevel, isElementary }),
+    [voiceName, cefrLevel, isElementary],
+  );
+
+  useEffect(() => {
+    if (!session || sessionSummary || !autoSpeechEnabled) return;
+    warmFillers(voiceOptions);
+  }, [session, sessionSummary, autoSpeechEnabled, voiceOptions, warmFillers]);
+
+  useEffect(() => {
+    if (callStatus !== "thinking" || !autoSpeechEnabled || !callStarted) return;
+    const timer = window.setTimeout(
+      () => playFiller(voiceOptions),
+      FILLER_DELAY_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [callStatus, autoSpeechEnabled, callStarted, voiceOptions, playFiller]);
+
+  // Hands-free loop: open mic on learner's turn
+  const isLoopActive =
+    !!session &&
+    !sessionSummary &&
+    mode === "handsFree" &&
+    callStarted &&
+    !isPaused &&
+    !hasCallEnded &&
+    !isCompletingSession &&
+    !isOverlayOpen &&
+    !isTranscriptOpen;
+
+  useEffect(() => {
+    if (
+      !isLoopActive ||
+      recorderStatus !== "idle" ||
+      isAiSpeaking ||
+      isSendingTurn ||
+      !isUserTurnNext
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      startRecording();
+    }, MIC_OPEN_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [
+    isLoopActive,
+    recorderStatus,
+    isAiSpeaking,
+    isSendingTurn,
+    isUserTurnNext,
+    startRecording,
+  ]);
+
+  // Close the mic whenever the call is paused or left (privacy + battery).
+  useEffect(() => {
+    if (
+      isPaused ||
+      hasCallEnded ||
+      !session ||
+      sessionSummary ||
+      isOverlayOpen
+    ) {
+      releaseMic();
+    }
+  }, [
+    isPaused,
+    hasCallEnded,
+    session,
+    sessionSummary,
+    isOverlayOpen,
+    releaseMic,
+  ]);
+
+  // Pause when the learner switches tab / locks the phone.
+  useEffect(() => {
+    if (mode !== "handsFree" || !callStarted) return;
+    const handleVisibility = () => {
+      if (document.hidden) {
+        stopAiVoice();
+        setIsPaused(true);
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () =>
+      document.removeEventListener("visibilitychange", handleVisibility);
+  }, [mode, callStarted, stopAiVoice]);
+
+  // When the call moves to another state, the idle counter restarts and a shown hint goes away.
+  const [prevCallStatus, setPrevCallStatus] = useState(callStatus);
+  if (prevCallStatus !== callStatus) {
+    setPrevCallStatus(callStatus);
+    setTapIdleSeconds(0);
+    if (callStatus !== "yourTurn") setHintText(null);
+  }
+
+  // Tap mode: count idle seconds on the learner's turn so we can offer a hint.
+  useEffect(() => {
+    if (mode !== "tap" || callStatus !== "yourTurn" || !callStarted) return;
+    const interval = window.setInterval(
+      () => setTapIdleSeconds((s) => s + 1),
+      1000,
+    );
+    return () => window.clearInterval(interval);
+  }, [mode, callStatus, callStarted]);
+
+  const handleStartCall = () => {
+    writeStorage(INTRO_KEY, "true");
+    setCallStarted(true);
+    if (mode === "tap" && isUserTurnNext && !isAiSpeaking) {
+      startRecording();
+    }
+  };
+
+  const handlePrimary = () => {
+    if (mode === "handsFree") {
+      if (isPaused) {
+        clearRecorderError();
+        setIsPaused(false);
+      } else {
+        stopAiVoice();
+        setIsPaused(true);
+      }
+      return;
+    }
+    if (isRecorderActive) {
+      stopRecording();
+    } else {
+      stopAiVoice();
+      clearRecorderError();
+      startRecording();
+    }
+  };
+
+  const handleAvatarTap = () => {
+    if (isAiSpeaking) {
+      stopAiVoice();
+      // Hands-free reopens the mic on its own; tap mode starts right away.
+      if (mode === "tap") startRecording();
+      return;
+    }
+    if (isRecorderActive) stopRecording();
+  };
+
+  const handleSpeakHint = (text: string) => {
+    cancelRecording();
+    speak(text);
+  };
+
+  const handleToggleMode = () => {
+    const next: SpeakingMode = mode === "handsFree" ? "tap" : "handsFree";
+    releaseMic();
+    setIsPaused(false);
+    setNoisyDismissed(false);
+    setMode(next);
+    writeStorage(MODE_KEY, next);
+  };
+
+  const handleToggleSubtitles = () => {
+    const next = !showSubtitles;
+    setSubtitlesPref(next);
+    writeStorage(SUBTITLES_KEY, String(next));
+  };
+
+  const handleRetryMic = () => {
+    clearRecorderError();
+    setIsPaused(false);
+    startRecording();
+  };
+
+  const handleExtendCall = async () => {
+    await onExtendCall?.();
+    setIsPaused(false);
+    // Tap mode waits for the learner; hands-free reopens the mic on its own.
+  };
+
+  const handleEndCall = () => {
+    stopAiVoice();
+    releaseMic();
+    onCompleteSession?.();
+  };
+
+  // Sentences the learner can be offered: the AI's own suggestions, or the scenario's starters.
+  const fromAi =
+    lastTurn?.role === "assistant" && !!lastTurn.suggestedReplies?.length;
+  const suggestions = fromAi
+    ? lastTurn!.suggestedReplies!
+    : (selectedScenario?.suggestedStarters ?? []);
+  const canHint = callStatus === "yourTurn" && suggestions.length > 0;
+
+  let helper: CallHelper | null = null;
+  if (hasCallEnded) {
+    helper = null;
+  } else if (recorderError) {
+    if (isPermissionDenied) {
+      helper = {
+        text: `Allow your microphone to talk with ${persona.name}`,
+        actionLabel: "Allow",
+        onAction: handleRetryMic,
+        tone: "warning",
+      };
+    } else if (hasLastBlob) {
+      helper = {
+        text: "Couldn't send. Try again?",
+        actionLabel: "Retry",
+        onAction: retryLastBlob,
+        tone: "warning",
+      };
+    } else {
+      helper = {
+        text: "Your microphone isn't responding.",
+        actionLabel: "Try again",
+        onAction: handleRetryMic,
+        tone: "warning",
+      };
+    }
+  } else if (
+    mode === "handsFree" &&
+    !noisyDismissed &&
+    noiseFloor > NOISY_ROOM_FLOOR &&
+    (callStatus === "yourTurn" || callStatus === "listening")
+  ) {
+    helper = {
+      text: "It's noisy here. Tap to talk instead?",
+      actionLabel: "Switch",
+      onAction: handleToggleMode,
+      tone: "warning",
+    };
+  } else if (callStatus === "yourTurn") {
+    const waited =
+      mode === "handsFree"
+        ? isRecorderActive
+          ? waitingSeconds
+          : 0
+        : tapIdleSeconds;
+    const hintVi =
+      isGuided && fromAi ? lastTurn!.suggestedRepliesVi?.[0] : null;
+    const hintAfter = isGuided ? GUIDED_HINT_AFTER_SECONDS : HINT_AFTER_SECONDS;
+    if (hintText) {
+      helper = { text: `“${hintText}”`, speakText: hintText, textVi: hintVi };
+    } else if (waited >= hintAfter && suggestions.length > 0) {
+      helper = {
+        text: "Not sure what to say?",
+        actionLabel: "Hint",
+        onAction: () => setHintText(suggestions[0]),
+      };
+    }
+  }
+
+  // ---- Existing session handlers ---------------------------------------------------
   // Handle topic change from lobby
-  const handleStartFromLobby = async (scenario: AiScenarioPreset) => {
+  const handleStartFromLobby = async (
+    scenario: AiScenarioPreset,
+    options?: { forceNew?: boolean },
+  ) => {
     stopAiVoice();
     cancelRecording();
-    setRetryingTurn(null);
+    setIsPaused(false);
     lastSpokenTurnIdRef.current = null;
-    await onStartSession(scenario);
+    await onStartSession(scenario, options);
     setIsChangingTopic(false);
   };
 
   const handleTriggerReset = () => {
     stopAiVoice();
-    setRetryingTurn(null);
+    cancelRecording();
     if (hasUserTurns) {
       setIsResetConfirmOpen(true);
       return;
     }
-    cancelRecording();
     lastSpokenTurnIdRef.current = null;
+    setIsPaused(false);
     onResetSession();
   };
 
   const handleConfirmReset = () => {
     setIsResetConfirmOpen(false);
+    setIsFixItOpen(false);
     stopAiVoice();
     cancelRecording();
-    setRetryingTurn(null);
+    setIsPaused(false);
     lastSpokenTurnIdRef.current = null;
     onResetSession();
   };
 
   const handleTriggerExit = () => {
     stopAiVoice();
-    setRetryingTurn(null);
+    cancelRecording();
     if (hasUserTurns) {
       setIsExitConfirmOpen(true);
       return;
     }
-    cancelRecording();
+    releaseMic();
     lastSpokenTurnIdRef.current = null;
     onExitToSpeakingHub?.();
   };
@@ -184,13 +571,18 @@ export function AiRoleplayWorkspace({
   const handleConfirmExit = () => {
     setIsExitConfirmOpen(false);
     stopAiVoice();
-    cancelRecording();
-    setRetryingTurn(null);
+    releaseMic();
+    setIsPaused(false);
     lastSpokenTurnIdRef.current = null;
     onExitToSpeakingHub?.();
   };
 
-  // State 1: No active session (Topic Lobby)
+  const handleOpenChangeTopic = () => {
+    stopAiVoice();
+    cancelRecording();
+    setIsChangingTopic(true);
+  };
+
   if (!session) {
     return (
       <div className="relative flex h-full flex-col overflow-hidden bg-canvas">
@@ -225,8 +617,39 @@ export function AiRoleplayWorkspace({
     );
   }
 
-  // State 2: Session Report (In-place review replacing modal)
+  const topicOverlay = isChangingTopic && (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/40 backdrop-blur-sm p-4 overflow-y-auto">
+      <div className="w-full max-w-5xl my-auto max-h-[90vh] overflow-hidden rounded-2xl bg-canvas border border-line shadow-2xl flex flex-col">
+        <AiTopicLobby
+          context={context}
+          currentScenarioId={selectedScenario?.id}
+          hasUserTurns={hasUserTurns}
+          isLoadingSession={isLoadingSession}
+          errorMessage={sessionError}
+          onStartSession={handleStartFromLobby}
+          onNavigateToWorkout={(sessionId) => {
+            setIsChangingTopic(false);
+            onNavigateToWorkout?.(sessionId, "adaptive_mix");
+          }}
+          onCancelChange={() => setIsChangingTopic(false)}
+        />
+      </div>
+    </div>
+  );
+
   if (sessionSummary) {
+    if (isFixItOpen && fixItItems.length > 0) {
+      return (
+        <div className="relative flex h-full flex-col overflow-hidden bg-canvas">
+          <FixItView
+            items={fixItItems}
+            onSpeak={speak}
+            onClose={() => setIsFixItOpen(false)}
+          />
+        </div>
+      );
+    }
+
     return (
       <div className="relative flex h-full flex-col overflow-hidden bg-canvas">
         <AiSessionReportView
@@ -234,68 +657,54 @@ export function AiRoleplayWorkspace({
           turns={turns}
           scenario={selectedScenario}
           session={session}
-          speakingText={speakingText}
-          isAiSpeaking={isAiSpeaking}
           onPracticeMistakes={onNavigateToWorkout}
           onRestartSession={handleConfirmReset}
           onChangeTopic={() => setIsChangingTopic(true)}
           onBackToSpeakingHub={handleConfirmExit}
-          onSpeak={(text) =>
-            speakAiVoice(text, {
-              voiceName: selectedScenario?.voiceName,
-              cefrLevel: selectedScenario?.cefrLevel || session?.cefrLevel,
-              isElementary,
-            })
-          }
+          onSpeak={speak}
+          fixItCount={fixItItems.length}
+          onStartFixIt={() => setIsFixItOpen(true)}
         />
-
-        {/* Topic change overlay */}
-        {isChangingTopic && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/40 backdrop-blur-sm p-4 overflow-y-auto">
-            <div className="w-full max-w-5xl my-auto max-h-[90vh] overflow-hidden rounded-2xl bg-canvas border border-line shadow-2xl flex flex-col">
-              <AiTopicLobby
-                context={context}
-                currentScenarioId={selectedScenario?.id}
-                hasUserTurns={hasUserTurns}
-                isLoadingSession={isLoadingSession}
-                errorMessage={sessionError}
-                onStartSession={handleStartFromLobby}
-                onNavigateToWorkout={(sessionId) => {
-                  setIsChangingTopic(false);
-                  onNavigateToWorkout?.(sessionId, "adaptive_mix");
-                }}
-                onCancelChange={() => setIsChangingTopic(false)}
-              />
-            </div>
-          </div>
-        )}
+        {topicOverlay}
       </div>
     );
   }
 
-  // State 3: Active Live Voice Call
+  // The live call is a focused stage: it covers the app navigation so nothing competes with the
+  // conversation, and "Leave call" in the header is the way out.
   return (
-    <div className="relative flex h-full flex-col overflow-hidden bg-canvas">
-      {/* Speaking Header */}
+    <div className="fixed inset-0 z-[70] flex flex-col overflow-hidden bg-white text-ink">
       <AiSpeakingHeader
         currentScenarioTitle={selectedScenario?.title || session.scenarioTitle}
-        cefrLevel={context?.effectiveCefrLevel}
-        voiceName={selectedScenario?.voiceName}
+        cefrLevel={cefrLevel}
         hasActiveSession={true}
-        hasUserTurns={hasUserTurns}
-        isSending={isSendingTurn}
-        isCompleting={isCompletingSession}
         onBackToHub={onBackToHub}
         onExitToSpeakingHub={handleTriggerExit}
-        onChangeTopic={() => setIsChangingTopic(true)}
-        onResetSession={handleTriggerReset}
-        onCompleteSession={onCompleteSession}
         onToggleContext={() => setIsContextOpen((v) => !v)}
         isContextOpen={isContextOpen}
-        infoButtonRef={infoButtonRef}
+        callMenu={
+          <CallMenu
+            personaName={persona.name}
+            showSubtitles={showSubtitles}
+            voiceEnabled={autoSpeechEnabled}
+            mode={mode}
+            hasTurns={turns.length > 0}
+            disabled={isSendingTurn || isCompletingSession}
+            anchorRef={infoButtonRef}
+            onToggleSubtitles={handleToggleSubtitles}
+            onToggleVoice={() => {
+              if (autoSpeechEnabled) stopAiVoice();
+              toggleAutoSpeech();
+            }}
+            onToggleMode={handleToggleMode}
+            onOpenTranscript={() => setIsTranscriptOpen(true)}
+            onRestart={handleTriggerReset}
+            onChangeTopic={handleOpenChangeTopic}
+            onOpenContext={() => setIsContextOpen(true)}
+          />
+        }
       />
 
-      {/* AI Context Popover */}
       <AiContextPopover
         context={context}
         isOpen={isContextOpen}
@@ -306,20 +715,18 @@ export function AiRoleplayWorkspace({
       {/* Modal to confirm leaving active session */}
       {isExitConfirmOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/40 backdrop-blur-sm p-4">
-          <div className="w-full max-w-[440px] rounded-2xl border border-line bg-white p-6 shadow-xl space-y-4">
-            <h3 className="text-base font-extrabold text-ink">
-              Exit to Speaking Hub?
-            </h3>
-            <p className="text-xs text-ink-muted leading-relaxed">
-              Your spoken turns are saved in your Practice History. You can explore new topics or review past feedback anytime.
+          <div className="w-full max-w-[400px] rounded-2xl border border-line bg-white p-6 shadow-xl space-y-3">
+            <h3 className="text-base font-bold text-ink">Leave the call?</h3>
+            <p className="text-sm text-ink-muted leading-relaxed">
+              What you said so far is saved in your practice history.
             </p>
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-line">
+            <div className="flex items-center justify-end gap-2.5 pt-2">
               <Button
                 variant="secondary"
                 size="sm"
                 onClick={() => setIsExitConfirmOpen(false)}
               >
-                Stay in Room
+                Stay
               </Button>
               <Button
                 variant="primary"
@@ -327,7 +734,7 @@ export function AiRoleplayWorkspace({
                 onClick={handleConfirmExit}
                 className="font-bold"
               >
-                Exit to Speaking Hub
+                Leave
               </Button>
             </div>
           </div>
@@ -337,15 +744,12 @@ export function AiRoleplayWorkspace({
       {/* Modal to confirm session reset */}
       {isResetConfirmOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/40 backdrop-blur-sm p-4">
-          <div className="w-full max-w-[440px] rounded-xl border border-line bg-white p-5 shadow-lg space-y-4">
-            <h3 className="text-base font-bold text-brand-950">
-              Start a new session?
-            </h3>
-            <p className="text-xs text-ink-muted leading-relaxed">
-              Starting a new session will reset all speaking turns and
-              suggestions for this topic. Are you sure you want to continue?
+          <div className="w-full max-w-[400px] rounded-2xl border border-line bg-white p-6 shadow-xl space-y-3">
+            <h3 className="text-base font-bold text-ink">Start over?</h3>
+            <p className="text-sm text-ink-muted leading-relaxed">
+              This conversation will restart from the beginning.
             </p>
-            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-line">
+            <div className="flex items-center justify-end gap-2.5 pt-2">
               <Button
                 variant="secondary"
                 size="sm"
@@ -354,71 +758,47 @@ export function AiRoleplayWorkspace({
                 Cancel
               </Button>
               <Button variant="primary" size="sm" onClick={handleConfirmReset}>
-                Restart
+                Start over
               </Button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Topic change overlay */}
-      {isChangingTopic && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/40 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="w-full max-w-5xl my-auto max-h-[90vh] overflow-hidden rounded-2xl bg-canvas border border-line shadow-2xl flex flex-col">
-            <AiTopicLobby
-              context={context}
-              currentScenarioId={selectedScenario?.id}
-              hasUserTurns={hasUserTurns}
-              isLoadingSession={isLoadingSession}
-              errorMessage={sessionError}
-              onStartSession={handleStartFromLobby}
-              onNavigateToWorkout={(sessionId) => {
-                setIsChangingTopic(false);
-                onNavigateToWorkout?.(sessionId, "adaptive_mix");
-              }}
-              onCancelChange={() => setIsChangingTopic(false)}
-            />
-          </div>
-        </div>
-      )}
+      {topicOverlay}
 
-      {/* Live Voice Call View */}
+      <CallTranscriptDrawer
+        open={isTranscriptOpen}
+        personaName={persona.name}
+        turns={turns}
+        onClose={() => setIsTranscriptOpen(false)}
+        onSpeak={handleSpeakHint}
+      />
+
       <main className="flex-1 min-h-0 overflow-hidden">
         <AiVoiceCallView
           scenario={selectedScenario}
-          cefrLevel={context?.effectiveCefrLevel}
           turns={turns}
-          isAiSpeaking={isAiSpeaking}
+          status={callStatus}
+          mode={mode}
           speakingText={speakingText}
-          isAiResponding={isSendingTurn}
-          recorderStatus={recorderStatus}
-          recordingSeconds={recordingSeconds}
-          recorderError={recorderError || sessionError}
-          hasLastBlob={hasLastBlob}
-          retryingTurn={retryingTurn}
-          autoSpeechEnabled={autoSpeechEnabled}
-          isCompleting={isCompletingSession}
-          hasUserTurns={hasUserTurns}
-          onSpeak={(text) =>
-            speakAiVoice(text, {
-              voiceName: selectedScenario?.voiceName,
-              cefrLevel: selectedScenario?.cefrLevel || session?.cefrLevel,
-              isElementary,
-            })
-          }
-          onStopSpeech={stopAiVoice}
-          onToggleAutoSpeech={toggleAutoSpeech}
-          onStartRecord={() => {
-            stopAiVoice();
-            startRecording();
-          }}
-          onStopRecord={stopRecording}
-          onCancelRecord={cancelRecording}
-          onCancelRetry={() => setRetryingTurn(null)}
-          onRetryBlob={retryLastBlob}
-          onClearError={clearRecorderError}
-          onCompleteSession={onCompleteSession}
-          onTriggerReset={handleTriggerReset}
+          showSubtitles={showSubtitles}
+          micLevel={micLevel}
+          silenceProgress={silenceProgress}
+          helper={helper}
+          showIntro={!callStarted}
+          onStartCall={handleStartCall}
+          onPrimary={handlePrimary}
+          onAvatarTap={handleAvatarTap}
+          onEndCall={onCompleteSession ? handleEndCall : undefined}
+          onSpeak={handleSpeakHint}
+          onHint={canHint ? () => setHintText(suggestions[0]) : undefined}
+          onToggleSubtitles={handleToggleSubtitles}
+          onOpenTranscript={() => setIsTranscriptOpen(true)}
+          callState={callState}
+          onExtend={onExtendCall ? handleExtendCall : undefined}
+          isExtending={isExtendingCall}
+          showVietnamese={isGuided}
         />
       </main>
     </div>

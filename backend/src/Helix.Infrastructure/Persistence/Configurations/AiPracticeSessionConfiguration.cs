@@ -26,6 +26,9 @@ public sealed class AiPracticeSessionConfiguration : IEntityTypeConfiguration<Ai
         builder.Property(x => x.CompletedAt).HasColumnName("completed_at");
         builder.Property(x => x.OverallScore).HasColumnName("overall_score");
         builder.Property(x => x.SummaryFeedbackJson).HasColumnName("summary_feedback_json").HasColumnType("jsonb");
+        builder.Property(x => x.ObjectivesJson).HasColumnName("objectives_json").HasColumnType("jsonb");
+        builder.Property(x => x.MaxUserTurns).HasColumnName("max_user_turns").HasDefaultValue(0);
+        builder.Property(x => x.IsExtended).HasColumnName("is_extended").HasDefaultValue(false);
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
         builder.Property(x => x.UpdatedAt).HasColumnName("updated_at");
 

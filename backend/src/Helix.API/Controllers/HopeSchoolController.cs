@@ -1,3 +1,4 @@
+using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolFilterOptions;
 using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolPrograms;
 using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolProgramsLookup;
 using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolStudentsTracking;
@@ -45,6 +46,11 @@ public class HopeSchoolController(ISender sender) : BaseApiController
         => Ok(await sender.Send(
             new GetHopeSchoolProgramsQuery(searchTerm, status, hasEnrolledStudents, sortBy, pageNumber, pageSize),
             cancellationToken));
+
+    [HttpGet("programs/filter-options")]
+    [Authorize(Roles = $"{Roles.HopeSchoolRepresentative},{Roles.Coordinator},{Roles.Admin}")]
+    public async Task<IActionResult> GetFilterOptions(CancellationToken cancellationToken = default)
+        => Ok(await sender.Send(new GetHopeSchoolFilterOptionsQuery(), cancellationToken));
 
     [HttpGet("programs/lookup")]
     [Authorize(Roles = $"{Roles.HopeSchoolRepresentative},{Roles.Coordinator},{Roles.Admin}")]

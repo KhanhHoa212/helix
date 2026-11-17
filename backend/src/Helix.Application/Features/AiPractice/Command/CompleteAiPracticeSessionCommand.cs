@@ -1,10 +1,13 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using FluentValidation;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
+using Helix.Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -28,19 +31,27 @@ public sealed class CompleteAiPracticeSessionCommandHandler
     private readonly IDateTimeService _clock;
     private readonly IAiPersonalizationService _aiService;
     private readonly ISender _sender;
+    private readonly IPronunciationScoringQueue _scoringQueue;
+
+    /// <summary>Longest the report waits for background GOP scoring of the last turns.</summary>
+    private static readonly TimeSpan PronunciationWaitTimeout = TimeSpan.FromSeconds(15);
+
+    private static readonly ConcurrentDictionary<(long StudentId, long SessionId), byte> InProgress = new();
 
     public CompleteAiPracticeSessionCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IDateTimeService clock,
         IAiPersonalizationService aiService,
-        ISender sender)
+        ISender sender,
+        IPronunciationScoringQueue scoringQueue)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
         _aiService = aiService;
         _sender = sender;
+        _scoringQueue = scoringQueue;
     }
 
     public async Task<AiSessionSummaryDto> Handle(
@@ -50,6 +61,30 @@ public sealed class CompleteAiPracticeSessionCommandHandler
         if (!_currentUser.IsAuthenticated || !long.TryParse(_currentUser.UserId, out var studentId))
             throw new UnauthorizedAccessException();
 
+        // A second "End call" while the report is being made would call Gemini again and record
+        // the mistakes twice. One report per call at a time (single API instance, like the GOP queue).
+        var key = (studentId, request.SessionId);
+        if (!InProgress.TryAdd(key, 0))
+            throw new ConflictException("Báo cáo đang được tạo, bạn chờ một chút nhé.", "AI_REPORT_IN_PROGRESS");
+        try
+        {
+            return await CompleteAsync(request, studentId, cancellationToken);
+        }
+        finally
+        {
+            InProgress.TryRemove(key, out _);
+        }
+    }
+
+    private async Task<AiSessionSummaryDto> CompleteAsync(
+        CompleteAiPracticeSessionCommand request,
+        long studentId,
+        CancellationToken cancellationToken)
+    {
+        // Let background pronunciation scoring of the last turns land first, so the report
+        // (and the summary prompt) see the acoustic scores. Best-effort: bounded wait.
+        await _scoringQueue.WaitForSessionAsync(request.SessionId, PronunciationWaitTimeout, cancellationToken);
+
         var session = await _context.AiPracticeSessions
             .Include(s => s.Turns.OrderBy(t => t.CreatedAt))
             .FirstOrDefaultAsync(s => s.Id == request.SessionId && s.StudentId == studentId, cancellationToken)
@@ -57,52 +92,36 @@ public sealed class CompleteAiPracticeSessionCommandHandler
 
         var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
 
-        // 1. Idempotency: If session was already completed, return existing summary
+        // Acoustic (GOP) stats come straight from the stored turn feedback.
+        var allTurns = session.Turns.Select(t => (t.Role, t.Content, Feedback: AiPracticeJson.Read<AiTurnFeedbackDto>(t.FeedbackJson))).ToList();
+        var pronunciation = PronunciationSessionStats.Build(
+            allTurns.Where(t => t.Role == "user").Select(t => t.Feedback));
+
+        // Idempotent: return stored report if already completed.
         if (string.Equals(session.Status, "Completed", StringComparison.OrdinalIgnoreCase)
-            && !string.IsNullOrWhiteSpace(session.SummaryFeedbackJson))
+            && AiPracticeJson.Read<GeminiSessionSummaryResult>(session.SummaryFeedbackJson) is { } existingSummary)
         {
-            try
-            {
-                var existingSummary = JsonSerializer.Deserialize<GeminiSessionSummaryResult>(
-                    session.SummaryFeedbackJson,
-                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            var memoryJson = await _context.StudentAiMemories
+                .AsNoTracking()
+                .Where(m => m.StudentId == studentId)
+                .Select(m => m.LearningMemoryJson)
+                .FirstOrDefaultAsync(cancellationToken);
+            var stored = AiPracticeJson.Memory(memoryJson).RecordedMistakes;
 
-                if (existingSummary is not null)
-                {
-                    var existingMemory = await _context.StudentAiMemories
-                        .AsNoTracking()
-                        .FirstOrDefaultAsync(m => m.StudentId == studentId, cancellationToken);
-
-                    var memoryPayload = existingMemory is not null && !string.IsNullOrWhiteSpace(existingMemory.LearningMemoryJson)
-                        ? JsonSerializer.Deserialize<LearningMemoryPayload>(existingMemory.LearningMemoryJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
-                        : new LearningMemoryPayload();
-
-                    var sessionMistakes = memoryPayload?.RecordedMistakes
-                        .Where(m => m.SessionId == session.Id)
-                        .ToList() ?? [];
-
-                    var unmastered = memoryPayload?.RecordedMistakes
-                        .Where(m => !string.Equals(m.MasteryStatus, "Mastered", StringComparison.OrdinalIgnoreCase))
-                        .ToList() ?? [];
-
-                    return new AiSessionSummaryDto(
-                        SessionId: session.Id,
-                        IsAbandoned: false,
-                        OverallScore: existingSummary.OverallScore,
-                        FluencyScore: existingSummary.FluencyScore,
-                        AccuracyScore: existingSummary.AccuracyScore,
-                        EncouragingFeedback: existingSummary.EncouragingFeedback,
-                        NewMistakes: sessionMistakes,
-                        AllUnmasteredMistakes: unmastered);
-                }
-            }
-            catch
-            {
-                // Fall through to re-evaluate if existing JSON was somehow malformed
-            }
+            return new AiSessionSummaryDto(
+                SessionId: session.Id,
+                IsAbandoned: false,
+                OverallScore: existingSummary.OverallScore,
+                FluencyScore: existingSummary.FluencyScore,
+                AccuracyScore: existingSummary.AccuracyScore,
+                EncouragingFeedback: existingSummary.EncouragingFeedback,
+                NewMistakes: stored.Where(m => m.SessionId == session.Id).ToList(),
+                AllUnmasteredMistakes: stored.Where(m => !MistakeMastery.IsMastered(m)).ToList(),
+                Pronunciation: pronunciation,
+                Objectives: AiCallPlan.ObjectiveDtos(session.ObjectivesJson));
         }
 
-        // 2. Handle empty session (0 user turns): Mark Abandoned without calling AI
+        // Mark empty session (0 user turns) as Abandoned without calling AI
         var userTurns = session.Turns.Where(t => t.Role == "user").ToList();
         if (userTurns.Count == 0)
         {
@@ -122,24 +141,6 @@ public sealed class CompleteAiPracticeSessionCommandHandler
                 AllUnmasteredMistakes: []);
         }
 
-        // 3. Prepare turns list for AI summary
-        var allTurns = session.Turns.Select(t =>
-        {
-            AiTurnFeedbackDto? feedback = null;
-            if (!string.IsNullOrWhiteSpace(t.FeedbackJson))
-            {
-                try
-                {
-                    feedback = JsonSerializer.Deserialize<AiTurnFeedbackDto>(
-                        t.FeedbackJson,
-                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                }
-                catch { }
-            }
-            return (t.Role, t.Content, feedback);
-        }).ToList();
-
-        // 4. Call Gemini AI outside DB transaction
         var studentContext = await _sender.Send(new GetStudentAiContextQuery(), cancellationToken);
         var promptContext = new AiRoleplayPromptContext(
             CefrLevel: studentContext.EffectiveCefrLevel,
@@ -152,70 +153,24 @@ public sealed class CompleteAiPracticeSessionCommandHandler
 
         var summaryResult = await _aiService.AnalyzeSessionSummaryAsync(promptContext, allTurns, cancellationToken);
 
-        // 5. Update StudentAiMemory (append new mistakes with deduplication & smart eviction)
+        // Pronunciation mistakes come from measured GOP scores, not from the LLM guessing from a
+        // transcript. When acoustic stats exist they replace the LLM's pronunciation mistakes.
+        if (pronunciation is not null)
+        {
+            summaryResult = summaryResult with
+            {
+                ExtractedMistakes = summaryResult.ExtractedMistakes
+                    .Where(m => !string.Equals(m.MistakeType, "Pronunciation", StringComparison.OrdinalIgnoreCase))
+                    .Concat(PronunciationSessionStats.ToMistakes(pronunciation))
+                    .ToList()
+            };
+        }
+
         var memory = await _context.StudentAiMemories
             .FirstOrDefaultAsync(m => m.StudentId == studentId, cancellationToken);
 
-        var learningPayload = memory is not null && !string.IsNullOrWhiteSpace(memory.LearningMemoryJson)
-            ? JsonSerializer.Deserialize<LearningMemoryPayload>(memory.LearningMemoryJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
-            : new LearningMemoryPayload();
-
-        learningPayload ??= new LearningMemoryPayload();
-
-        var newlyAddedMistakes = new List<AiRecordedMistakeItem>();
-
-        foreach (var extracted in summaryResult.ExtractedMistakes)
-        {
-            var ruleTag = StudentAiMemoryHelper.Truncate(extracted.GrammarRuleTag, 60);
-
-            // Deduplication: check if same unmastered rule tag already exists
-            var existing = learningPayload.RecordedMistakes.FirstOrDefault(m =>
-                string.Equals(m.GrammarRuleTag, ruleTag, StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(m.MasteryStatus, "Mastered", StringComparison.OrdinalIgnoreCase));
-
-            if (existing is not null)
-            {
-                // Update with latest example
-                existing.SessionId = session.Id;
-                existing.OriginalExcerpt = StudentAiMemoryHelper.Truncate(extracted.OriginalExcerpt, 250);
-                existing.CorrectedExcerpt = StudentAiMemoryHelper.Truncate(extracted.CorrectedExcerpt, 250);
-                existing.Explanation = StudentAiMemoryHelper.Truncate(extracted.Explanation, 300);
-                existing.CreatedAt = now;
-                newlyAddedMistakes.Add(existing);
-            }
-            else
-            {
-                var newMistake = new AiRecordedMistakeItem
-                {
-                    SessionId = session.Id,
-                    MistakeType = extracted.MistakeType,
-                    OriginalExcerpt = StudentAiMemoryHelper.Truncate(extracted.OriginalExcerpt, 250),
-                    CorrectedExcerpt = StudentAiMemoryHelper.Truncate(extracted.CorrectedExcerpt, 250),
-                    Explanation = StudentAiMemoryHelper.Truncate(extracted.Explanation, 300),
-                    GrammarRuleTag = ruleTag,
-                    MasteryStatus = "New",
-                    PracticeCount = 0,
-                    CorrectCount = 0,
-                    ConsecutiveCorrectCount = 0,
-                    CreatedAt = now
-                };
-                learningPayload.RecordedMistakes.Insert(0, newMistake);
-                newlyAddedMistakes.Add(newMistake);
-            }
-        }
-
-        // Apply smart eviction: maximum 30 mistakes
-        StudentAiMemoryHelper.SmartEvictMistakes(learningPayload.RecordedMistakes, 30);
-
-        // Synchronize ActiveWeaknesses (max 12 items)
-        var updatedWeaknesses = newlyAddedMistakes
-            .Select(m => m.Explanation)
-            .Concat(learningPayload.ActiveWeaknesses)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Take(12)
-            .ToList();
-
-        learningPayload.ActiveWeaknesses = updatedWeaknesses;
+        var learningPayload = AiPracticeJson.Memory(memory?.LearningMemoryJson);
+        var newlyAddedMistakes = RecordMistakes(learningPayload, summaryResult.ExtractedMistakes, session.Id, now);
 
         if (memory is not null)
         {
@@ -223,7 +178,6 @@ public sealed class CompleteAiPracticeSessionCommandHandler
             memory.UpdatedAt = now;
         }
 
-        // 6. Update AiPracticeSession
         session.Status = "Completed";
         session.CompletedAt = now;
         session.OverallScore = summaryResult.OverallScore;
@@ -232,9 +186,7 @@ public sealed class CompleteAiPracticeSessionCommandHandler
 
         await _context.SaveChangesAsync(cancellationToken);
 
-        var allUnmasteredMistakes = learningPayload.RecordedMistakes
-            .Where(m => !string.Equals(m.MasteryStatus, "Mastered", StringComparison.OrdinalIgnoreCase))
-            .ToList();
+        var allUnmasteredMistakes = learningPayload.RecordedMistakes.Where(m => !MistakeMastery.IsMastered(m)).ToList();
 
         return new AiSessionSummaryDto(
             SessionId: session.Id,
@@ -244,6 +196,48 @@ public sealed class CompleteAiPracticeSessionCommandHandler
             AccuracyScore: summaryResult.AccuracyScore,
             EncouragingFeedback: summaryResult.EncouragingFeedback,
             NewMistakes: newlyAddedMistakes,
-            AllUnmasteredMistakes: allUnmasteredMistakes);
+            AllUnmasteredMistakes: allUnmasteredMistakes,
+            Pronunciation: pronunciation,
+            Objectives: AiCallPlan.ObjectiveDtos(session.ObjectivesJson));
+    }
+
+    /// <summary>
+    /// Adds a report's mistakes to the student's memory. An open mistake of the same rule is
+    /// updated instead of duplicated; each rule appears once per report (its first example).
+    /// Returns the report's mistakes as stored (with their memory ids).
+    /// </summary>
+    internal static List<AiRecordedMistakeItem> RecordMistakes(
+        LearningMemoryPayload payload,
+        IEnumerable<GeminiExtractedMistake> extractedMistakes,
+        long sessionId,
+        DateTimeOffset now)
+    {
+        var recorded = new List<AiRecordedMistakeItem>();
+
+        foreach (var extracted in extractedMistakes)
+        {
+            var ruleTag = StudentAiMemoryHelper.Truncate(extracted.GrammarRuleTag, 60);
+            if (recorded.Any(m => string.Equals(m.GrammarRuleTag, ruleTag, StringComparison.OrdinalIgnoreCase)))
+                continue;
+
+            var mistake = payload.RecordedMistakes.FirstOrDefault(m =>
+                string.Equals(m.GrammarRuleTag, ruleTag, StringComparison.OrdinalIgnoreCase) && !MistakeMastery.IsMastered(m));
+            if (mistake is null)
+            {
+                mistake = new AiRecordedMistakeItem { MistakeType = extracted.MistakeType, GrammarRuleTag = ruleTag };
+                payload.RecordedMistakes.Insert(0, mistake);
+            }
+
+            mistake.SessionId = sessionId;
+            mistake.OriginalExcerpt = StudentAiMemoryHelper.Truncate(extracted.OriginalExcerpt, 250);
+            mistake.CorrectedExcerpt = StudentAiMemoryHelper.Truncate(extracted.CorrectedExcerpt, 250);
+            mistake.Explanation = StudentAiMemoryHelper.Truncate(extracted.Explanation, 300);
+            mistake.CreatedAt = now;
+            recorded.Add(mistake);
+        }
+
+        StudentAiMemoryHelper.SmartEvictMistakes(payload.RecordedMistakes, 30);
+        payload.ActiveWeaknesses = MistakeMastery.AddWeaknesses(payload.ActiveWeaknesses, recorded);
+        return recorded;
     }
 }

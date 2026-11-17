@@ -2,6 +2,7 @@ using FluentValidation;
 using Helix.Application.Common.Responses;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -58,24 +59,28 @@ public sealed class GetStudentAiPracticeSessionsQueryHandler
 
         var totalCount = await query.CountAsync(cancellationToken);
 
-        var items = await query
+        var rows = await query
             .OrderByDescending(s => s.CreatedAt)
             .ThenByDescending(s => s.Id)
             .Skip((page - 1) * size)
             .Take(size)
-            .Select(s => new StudentAiPracticeSessionSummaryDto(
-                s.Id,
-                s.ScenarioId,
-                s.ScenarioTitle,
-                s.AiRole,
-                s.CefrLevel,
-                s.TargetSkillName,
-                s.Status,
-                s.OverallScore,
-                s.Turns.Count,
-                s.CreatedAt,
-                s.CompletedAt))
+            .Select(s => new
+            {
+                s.Id, s.ScenarioId, s.ScenarioTitle, s.AiRole, s.CefrLevel, s.TargetSkillName,
+                s.Status, s.OverallScore, TurnsCount = s.Turns.Count, s.CreatedAt, s.CompletedAt,
+                s.MaxUserTurns, s.ObjectivesJson
+            })
             .ToListAsync(cancellationToken);
+
+        // Goals are stored as JSON, so they are counted after the page is loaded.
+        var items = rows.Select(r =>
+        {
+            var goals = AiCallPlan.ParseObjectives(r.ObjectivesJson);
+            return new StudentAiPracticeSessionSummaryDto(
+                r.Id, r.ScenarioId, r.ScenarioTitle, r.AiRole, r.CefrLevel, r.TargetSkillName,
+                r.Status, r.OverallScore, r.TurnsCount, r.CreatedAt, r.CompletedAt,
+                r.MaxUserTurns, goals.Count(g => g.Completed), goals.Count);
+        }).ToList();
 
         return new PagedResponse<StudentAiPracticeSessionSummaryDto>
         {

@@ -12,6 +12,8 @@ import { AiPracticeHubView } from "../components/AiPracticeHubView";
 import { AiRoleplayWorkspace } from "../components/AiRoleplayWorkspace";
 import { AiSkillDrillView } from "../components/AiSkillDrillView";
 import { AiSkillWorkoutView } from "../components/AiSkillWorkoutView";
+import { AiYoutubeListeningWorkspace } from "../components/listening/AiYoutubeListeningWorkspace";
+import { ListeningLobbyView } from "../components/listening/ListeningLobbyView";
 import { useAiRoleplaySession } from "../hooks/useAiRoleplaySession";
 import type {
   AiWorkoutQuestion,
@@ -19,6 +21,7 @@ import type {
   SkillFocus,
   StudentAiContextSummary,
   WorkoutMode,
+  ShadowingLesson,
 } from "../types";
 
 export default function AiPracticePage() {
@@ -40,6 +43,10 @@ export default function AiPracticePage() {
     modeParam || "adaptive_mix",
   );
 
+  // Listening Lesson state
+  const [selectedListeningLesson, setSelectedListeningLesson] =
+    useState<ShadowingLesson | null>(null);
+
   // Roleplay Session Hook
   const {
     currentSession,
@@ -56,6 +63,9 @@ export default function AiPracticePage() {
     completeSession,
     clearSessionSummary,
     clearSession,
+    callState,
+    isExtendingCall,
+    extendCall,
   } = useAiRoleplaySession();
 
   // Workout state
@@ -64,14 +74,12 @@ export default function AiPracticePage() {
   );
   const [isGeneratingWorkout, setIsGeneratingWorkout] = useState(false);
 
-  // 1. Fetch student's AI personalization context from backend
   const contextQuery = useQuery({
     queryKey: ["ai-practice", "context"],
     queryFn: () => aiPracticeApi.getContextSummary(),
     staleTime: 5 * 60 * 1000,
   });
 
-  // 2. Fetch Skill Areas list for Skill-by-Skill mode
   const skillAreasQuery = useQuery({
     queryKey: ["skill-areas"],
     queryFn: lookupsApi.skillAreas,
@@ -80,21 +88,18 @@ export default function AiPracticePage() {
 
   const contextSummary: StudentAiContextSummary = useMemo(() => {
     if (contextQuery.data) return contextQuery.data;
+    // Neutral stand-in while the real context loads (or if it fails): no invented skills or weaknesses.
     return {
       effectiveCefrLevel: "A2",
       effectiveCourseLevel: "Elementary",
-      learningGoals: [LEARNING_GOAL_PRESETS[0], LEARNING_GOAL_PRESETS[2]],
-      deviceAvailability: ["Laptop"],
-      weakestSkill: { id: 1, name: "Listening", percent: 48 },
-      activeWeaknesses: [
-        "Pay attention to past simple verb forms when narrating events",
-        "Catch key words in daily conversations",
-      ],
+      learningGoals: [],
+      deviceAvailability: [],
+      weakestSkill: null,
+      activeWeaknesses: [],
       lastMentorFeedback: null,
     };
   }, [contextQuery.data]);
 
-  // 3. Generate quiz workout targeting weaknesses and speaking mistakes
   const handleGenerateWorkout = useCallback(
     async (mode?: WorkoutMode, targetSessionId?: number) => {
       setIsGeneratingWorkout(true);
@@ -221,7 +226,46 @@ export default function AiPracticePage() {
         onNavigateToWorkout={handleNavigateToWorkout}
         onBackToHub={handleBackToHub}
         onExitToSpeakingHub={handleExitToSpeakingHub}
+        callState={callState}
+        isExtendingCall={isExtendingCall}
+        onExtendCall={extendCall}
       />
+    );
+  }
+
+  // Category: YouTube Interactive Listening
+  if (activeCategory === "listening") {
+    if (selectedListeningLesson) {
+      return (
+        <AiYoutubeListeningWorkspace
+          lesson={selectedListeningLesson}
+          onBackToLobby={() => setSelectedListeningLesson(null)}
+        />
+      );
+    }
+
+    return (
+      <div className="flex h-full flex-col overflow-hidden bg-canvas">
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-line bg-white px-4 sm:px-6 shadow-2xs">
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={ArrowLeft}
+            onClick={handleBackToHub}
+            className="font-bold text-ink hover:text-brand-900 cursor-pointer"
+          >
+            All Practice Modes
+          </Button>
+          <span className="rounded-full border border-brand-200 bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-800">
+            Shadowing
+          </span>
+        </header>
+        <main className="flex-1 min-h-0 overflow-hidden">
+          <ListeningLobbyView
+            onSelectLesson={(lesson) => setSelectedListeningLesson(lesson)}
+          />
+        </main>
+      </div>
     );
   }
 

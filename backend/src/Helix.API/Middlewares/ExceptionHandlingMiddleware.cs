@@ -32,7 +32,7 @@ public class ExceptionHandlingMiddleware
             }
 
             if (ex is ValidationException or NotFoundException or UnauthorizedAccessException
-                or ForbiddenAccessException or ConflictException)
+                or ForbiddenAccessException or ConflictException or AiQuotaExceededException)
             {
                 _logger.LogWarning(
                     "Request rejected by {ExceptionType}: {Message}",
@@ -70,6 +70,10 @@ public class ExceptionHandlingMiddleware
                 HttpStatusCode.Forbidden,
                 exception.Message,
                 (IDictionary<string, string[]>?)null),
+            AiQuotaExceededException => (
+                HttpStatusCode.TooManyRequests,
+                exception.Message,
+                (IDictionary<string, string[]>?)null),
             ConflictException => (
                 HttpStatusCode.Conflict,
                 exception.Message,
@@ -92,6 +96,7 @@ public class ExceptionHandlingMiddleware
                 UnauthorizedAccessException when exception.Message == "Invalid email or password." => "AUTH_INVALID_CREDENTIALS",
                 UnauthorizedAccessException when exception.Message == "Your account is currently inactive." => "AUTH_ACCOUNT_INACTIVE",
                 ConflictException conflict => conflict.Code,
+                AiQuotaExceededException quota => quota.Code,
                 NotFoundException missing => missing.Code,
                 ForbiddenAccessException forbidden => forbidden.Code,
                 _ => null

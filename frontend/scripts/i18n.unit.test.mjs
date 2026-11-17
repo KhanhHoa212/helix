@@ -1755,11 +1755,12 @@ test("Hope Rep distinguishes account activation from enrollment and preserves us
     pageSize: 20,
   });
   client.setQueryData(
-    ["hope-school", 99, "programs", "lookup"],
+    ["hope-school", 99, "programs", "filter-options"],
     [
       {
         id: 1,
         name: "Hope English 2026",
+        status: "Active",
         courses: [{ id: 11, name: "English Writing" }],
       },
     ],

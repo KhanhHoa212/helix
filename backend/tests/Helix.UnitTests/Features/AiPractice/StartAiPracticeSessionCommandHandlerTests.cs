@@ -228,7 +228,6 @@ public class StartAiPracticeSessionCommandHandlerTests
             contextMock.Object,
             currentUser.Object,
             clock.Object,
-            sender.Object,
             storage.Object);
 
         return (handler, contextMock, sender);

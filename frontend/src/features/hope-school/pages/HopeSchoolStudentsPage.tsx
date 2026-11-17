@@ -1,7 +1,7 @@
 import { readHopeStudentFilters, updateHopeFilters } from "../filterState";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDate } from "@/shared/utils/date";
-import { hopeAccountStatus } from "../display";
+import { hopeAccountStatus, hopeProgramStatus } from "../display";
 import { useTranslation } from "@/shared/i18n";
 import { translate as tr } from "@/shared/i18n/config";
 import { useEffect, useId } from "react";
@@ -51,8 +51,9 @@ export default function HopeSchoolStudentsPage() {
     isError: lookupError,
     refetch: refetchLookup,
   } = useQuery({
-    queryKey: ["hope-school", user?.id, "programs", "lookup"],
-    queryFn: ({ signal }) => hopeSchoolApi.getProgramsLookup(signal),
+    // Filters include Completed programs; the import picker's lookup does not.
+    queryKey: ["hope-school", user?.id, "programs", "filter-options"],
+    queryFn: ({ signal }) => hopeSchoolApi.getFilterOptions(signal),
     staleTime: 5 * 60 * 1000,
   });
   const courseProgram = courseId
@@ -274,7 +275,9 @@ export default function HopeSchoolStudentsPage() {
               )}
               {programs.map((prog) => (
                 <option key={prog.id} value={prog.id}>
-                  {prog.name}
+                  {prog.status === "Completed"
+                    ? `${prog.name} (${hopeProgramStatus(prog.status)})`
+                    : prog.name}
                 </option>
               ))}
             </select>

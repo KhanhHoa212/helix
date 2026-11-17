@@ -55,6 +55,7 @@ public class GetHopeSchoolStudentsTrackingQueryHandler(
         GetHopeSchoolStudentsTrackingQuery request)
     {
         var acceptedRows = HopeSchoolStudentScope.AcceptedRows(context);
+        var visibleClassIds = HopeSchoolClassAccess.VisibleClassIds(context);
 
         // One line per student; the batch shown is the student's most recent accepted import.
         return BuildFilteredStudentsQuery(context, request)
@@ -81,7 +82,8 @@ public class GetHopeSchoolStudentsTrackingQueryHandler(
                 x.LatestRow.ImportBatchId,
                 x.LatestRow.CreatedAt,
                 context.Enrollments.AsNoTracking()
-                    .Where(e => e.StudentId == x.User.Id && e.Status == EnrollmentStatus.Active)
+                    .Where(e => e.StudentId == x.User.Id && e.Status == EnrollmentStatus.Active
+                        && visibleClassIds.Contains(e.ClassId))
                     .OrderByDescending(e => e.EnrolledAt)
                     .Select(e => new HopeSchoolStudentPlacementDto(
                         e.ClassId,
@@ -100,6 +102,8 @@ public class GetHopeSchoolStudentsTrackingQueryHandler(
     {
         var studentIds = HopeSchoolStudentScope.StudentIds(context);
         var query = context.Users.AsNoTracking().Where(u => studentIds.Contains(u.Id));
+        // Placement filters only count classes Hope School may open, like the list itself.
+        var visibleClassIds = HopeSchoolClassAccess.VisibleClassIds(context);
 
         if (!string.IsNullOrWhiteSpace(request.SearchTerm))
         {
@@ -113,11 +117,18 @@ public class GetHopeSchoolStudentsTrackingQueryHandler(
         {
             if (string.Equals(request.PlacementStatus, "Placed", StringComparison.OrdinalIgnoreCase))
             {
-                query = query.Where(u => context.Enrollments.Any(e => e.StudentId == u.Id && e.Status == EnrollmentStatus.Active));
+                query = query.Where(u => context.Enrollments.Any(e => e.StudentId == u.Id && e.Status == EnrollmentStatus.Active && visibleClassIds.Contains(e.ClassId)));
             }
             else if (string.Equals(request.PlacementStatus, "Unassigned", StringComparison.OrdinalIgnoreCase))
             {
-                query = query.Where(u => !context.Enrollments.Any(e => e.StudentId == u.Id && e.Status == EnrollmentStatus.Active));
+                query = query.Where(u => !context.Enrollments.Any(e => e.StudentId == u.Id && e.Status == EnrollmentStatus.Active && visibleClassIds.Contains(e.ClassId)));
+            }
+            else if (string.Equals(request.PlacementStatus, "Moved", StringComparison.OrdinalIgnoreCase))
+            {
+                // Students with any transfer or drop in their placement history.
+                query = query.Where(u => context.Enrollments.Any(e => e.StudentId == u.Id
+                    && (e.Status == EnrollmentStatus.Transferred || e.Status == EnrollmentStatus.Dropped)
+                    && visibleClassIds.Contains(e.ClassId)));
             }
         }
 
@@ -126,6 +137,7 @@ public class GetHopeSchoolStudentsTrackingQueryHandler(
             query = query.Where(u => context.Enrollments.Any(e =>
                 e.StudentId == u.Id
                 && e.Status == EnrollmentStatus.Active
+                && visibleClassIds.Contains(e.ClassId)
                 && e.Class.Course.ProgramId == request.ProgramId.Value));
         }
 
@@ -134,6 +146,7 @@ public class GetHopeSchoolStudentsTrackingQueryHandler(
             query = query.Where(u => context.Enrollments.Any(e =>
                 e.StudentId == u.Id
                 && e.Status == EnrollmentStatus.Active
+                && visibleClassIds.Contains(e.ClassId)
                 && e.Class.CourseId == request.CourseId.Value));
         }
 

@@ -76,7 +76,7 @@ internal static class NativeAdaptivePlacementAcceptance
                 var c=new User{FullName="Adaptive reviewer",Email="adaptive-coordinator@example.test",Role=UserRole.Coordinator,Status=UserStatus.Active};
                 var s=new User{FullName="Adaptive learner",Email="adaptive-student@example.test",Role=UserRole.Student,Status=UserStatus.Active};
                 var o=new User{FullName="Other learner",Email="adaptive-other@example.test",Role=UserRole.Student,Status=UserStatus.Active};
-                db.Users.AddRange(c,s,o);foreach(var skill in AdaptivePlacementPolicy.Skills)db.SkillAreas.Add(new(){Name=skill});
+                db.Users.AddRange(c,s,o);foreach(var skill in AdaptivePlacementPolicy.Skills.Concat(AdaptivePlacementPolicy.DeferredSkills))db.SkillAreas.Add(new(){Name=skill});
                 await db.SaveChangesAsync();coordinator=c.Id;learner=s.Id;other=o.Id;
                 var program=new Helix.Domain.Entities.Program{Name="Adaptive scope fixture",Status=ProgramStatus.Active,CoordinatorId=c.Id};
                 var course=new Course{Name="Scope course",Program=program,Level=CourseLevel.Beginner};
@@ -242,19 +242,20 @@ internal static class NativeAdaptivePlacementAcceptance
                 await db.SaveChangesAsync();
                 var overview=await new GetPlacementOverviewQueryHandler(db).Handle(new(),default);
                 var row=overview.Items.Single(r=>r.StudentId==learner);
-                Require(row.HasResult && row.IsAdaptive && row.TotalScore==16 && row.EstimatedCefr=="A2" && row.CefrLevel is null && row.SuggestedLevel is null,
-                    "Coordinator overview lost the adaptive result or fabricated a legacy proficiency level: "+AdaptivePlacementPolicy.Write(row));
-                Require(row.SkillScores is not null && overview.Items.Single(r=>r.StudentId==other).SkillScores!.Contains("earned",StringComparison.Ordinal)
-                    && overview.Summary.AdaptiveResultCount==1,"Mixed legacy/adaptive skill evidence or summary was lost.");
+                Require(row.HasResult && row.TotalScore==16 && row.EstimatedCefr=="A2",
+                    "Coordinator overview lost the adaptive result: "+AdaptivePlacementPolicy.Write(row));
+                // The retired fixed-paper result of the other learner is kept in the database but is not shown any more.
+                var legacyRow=overview.Items.Single(r=>r.StudentId==other);
+                Require(row.SkillScores is not null && !legacyRow.HasResult && legacyRow.SkillScores is null && overview.Summary.ResultCount==1,
+                    "A retired fixed-paper result leaked into the overview, or the adaptive skill evidence or summary was lost.");
                 var history=await new GetPlacementHistoryHandler(db,actor).Handle(new(learner),default);
-                Require(history.TotalCount==1 && history.Items.Single().IsAdaptive && history.Items.Single().CefrLevel is null && history.Items.Single().SuggestedLevel is null,
-                    "Paged placement history lost the adaptive result or fabricated a legacy level.");
-                Require(overview.Summary.AveragePercent is null && overview.Summary.BeginnerCount==1,"Adaptive raw percentages/levels were combined with legacy metrics.");
+                Require(history.TotalCount==1 && !string.IsNullOrEmpty(history.Items.Single().EstimatedCefr),
+                    "Paged placement history lost the adaptive result.");
                 var scoped=await new GetPlacementOverviewQueryHandler(db).Handle(new(ProgramId:programId),default);
-                Require(scoped.Items.Count==1 && scoped.Items.Single().StudentId==learner && scoped.Items.Single().IsAdaptive,
+                Require(scoped.Items.Count==1 && scoped.Items.Single().StudentId==learner && scoped.Items.Single().HasResult,
                     "Filtering the enrolled program lost the global adaptive result or leaked another learner.");
                 var scopedHistory=await new GetPlacementHistoryHandler(db,actor).Handle(new(learner,programId),default);
-                Require(scopedHistory.TotalCount==1 && scopedHistory.Items.Single().IsAdaptive,"Program-filtered history disagreed with the overview.");
+                Require(scopedHistory.TotalCount==1,"Program-filtered history disagreed with the overview.");
                 Require((await new GetPlacementHistoryHandler(db,actor).Handle(new(other,programId),default)).TotalCount==0,
                     "Program-filtered history included a result outside the selected program.");
                 var review = await new GetPlacementReviewHandler(db, student).Handle(new(attemptId), default);

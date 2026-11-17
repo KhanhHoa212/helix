@@ -138,7 +138,23 @@ try {
   await page.locator("[data-catalog-entry]").first().waitFor();
   const fixtures = await page.evaluate(() => window.catalogTest.fixtures);
 
-  // Dispatch the three real DOM events in one task: no wait may mask a URL race.
+  // Levels are chosen under a skill in the sidebar. Start on Reading / A2 so the same-task click below changes the level.
+  await page.locator('[data-sidebar-skill="Reading"]').click();
+  await page.locator('[data-sidebar-skill-cefr="Reading:A2"]').click();
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-sidebar-skill-cefr="Reading:A2"]')
+        ?.getAttribute("aria-pressed") === "true",
+  );
+  // Open the add menu first, then dispatch the three real DOM events in one task: no wait may mask a URL race.
+  await page
+    .getByRole("button", {
+      name: await tr("assessments:catalog.actions.addContent"),
+      exact: true,
+    })
+    .click();
+  await page.getByRole("menuitem").first().waitFor();
   await page.evaluate(() => {
     const input = document.querySelector("[data-catalog-bank-search]");
     Object.getOwnPropertyDescriptor(
@@ -146,15 +162,11 @@ try {
       "value",
     ).set.call(input, "Rapid return fixture");
     input.dispatchEvent(new Event("input", { bubbles: true }));
-    const select = document.querySelector(
-      'select[aria-label="All CEFR bands"]',
-    );
-    select.value = "B1";
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-    [...document.querySelectorAll("button")]
+    document.querySelector('[data-sidebar-skill-cefr="Reading:B1"]').click();
+    [...document.querySelectorAll('[role="menuitem"]')]
       .find(
-        (button) =>
-          button.textContent.trim() ===
+        (item) =>
+          item.textContent.trim() ===
           window.catalogTest.translate(
             "assessments:catalog.actions.addStimulusSet",
           ),
@@ -178,8 +190,10 @@ try {
   await page.locator("[data-authoring-close]").click();
   await page.locator("[data-catalog-bank-search]").waitFor();
   assert.equal(
-    await page.locator('select[aria-label="All CEFR bands"]').inputValue(),
-    "B1",
+    await page
+      .locator('[data-sidebar-skill-cefr="Reading:B1"]')
+      .getAttribute("aria-pressed"),
+    "true",
   );
   assert.equal(
     await page.locator("[data-catalog-bank-search]").inputValue(),
@@ -273,7 +287,7 @@ try {
     const code = "Q-" + String(fixtures.blank.item.questionId).padStart(5, "0");
     await navigate(
       "/coordinator/question-bank?preview=1&bank=Practice&view=needsReview&q=" +
-      encodeURIComponent(code),
+        encodeURIComponent(code),
     );
     const blankRow = row(fixtures.blank.id);
     await blankRow.waitFor();
@@ -361,7 +375,7 @@ try {
     "Q-" + String(fixtures.source.item.questionId).padStart(5, "0");
   await navigate(
     "/coordinator/question-bank?preview=1&bank=Practice&status=Approved&q=" +
-    encodeURIComponent(sourceCode),
+      encodeURIComponent(sourceCode),
   );
   await row(fixtures.source.id).waitFor();
   await row(fixtures.source.id)
@@ -428,9 +442,7 @@ try {
   await page.screenshot({
     path: path.join(output, "distinct-reading-sets.png"),
   });
-  note(
-    "Reading overview shows unique set counts and Skill + CEFR breakdown",
-  );
+  note("Reading overview shows unique set counts and Skill + CEFR breakdown");
   assert.deepEqual(errors, []);
   assert.deepEqual(catalogRequests, []);
   await fs.writeFile(
@@ -440,7 +452,7 @@ try {
 } catch (error) {
   await page
     ?.screenshot({ path: path.join(output, "failure.png") })
-    .catch(() => { });
+    .catch(() => {});
   await fs.writeFile(
     path.join(output, "failure.json"),
     JSON.stringify(

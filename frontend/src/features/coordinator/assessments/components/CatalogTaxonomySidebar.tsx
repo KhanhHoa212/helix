@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  AlertTriangle,
   Archive,
   BookOpen,
   ChevronDown,
@@ -52,6 +53,10 @@ function skillIcon(skillCode: CatalogSkillCode) {
   }
 }
 
+/**
+ * Chooses what the list shows: a view (all, drafts, archive) or one skill. While a skill is selected its CEFR levels
+ * appear underneath it as the only level filter; a skill × level overview of the whole bank lives in the coverage banner.
+ */
 export function CatalogTaxonomySidebar({
   taxonomy,
   selection,
@@ -64,7 +69,10 @@ export function CatalogTaxonomySidebar({
   const toggleSkill = (skillCode: CatalogSkillCode, currentExpanded: boolean) =>
     setToggledSkills((prev) => ({ ...prev, [skillCode]: !currentExpanded }));
 
-  const pendingCount = Math.max(0, taxonomy.totalItems - taxonomy.approvedCount);
+  const pendingCount = Math.max(
+    0,
+    taxonomy.totalItems - taxonomy.approvedCount,
+  );
   const retiredCount = taxonomy.archivedCount ?? 0;
 
   const branchesBySkill = new Map(
@@ -173,7 +181,7 @@ export function CatalogTaxonomySidebar({
         <div className="flex items-center justify-between px-2">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
             {t("assessments:catalog.skillsAndCefrHeading", {
-              defaultValue: "Skills & CEFR",
+              defaultValue: "Skills",
             })}
           </span>
           <span className="text-[10px] font-medium text-slate-400">
@@ -189,32 +197,42 @@ export function CatalogTaxonomySidebar({
             const isSkillSelected =
               selection.mode === "skill" &&
               selection.skillCode === branch.skillCode;
+            const isFullySelected = isSkillSelected && activeCefr === "All";
             const hasContent = branch.totalCount > 0;
-            const isFirstPopulated =
-              branch.skillCode ===
-              orderedBranches.find((b) => b.totalCount > 0)?.skillCode;
-            const defaultExpanded =
-              hasContent &&
-              (isSkillSelected ||
-                (selection.mode !== "skill" && isFirstPopulated));
+            const defaultExpanded = isSkillSelected;
             const isExpanded =
-              hasContent &&
-              (toggledSkills[branch.skillCode] ?? defaultExpanded);
+              hasContent && (toggledSkills[branch.skillCode] ?? defaultExpanded);
+            const needsContent =
+              taxonomy.bankType === "Placement" &&
+              branch.approvedCount === 0 &&
+              (taxonomy.placementSkills?.includes(branch.skillCode) ?? false);
 
             return (
               <div
                 key={branch.skillCode}
-                data-sidebar-skill={branch.skillCode}
-                className="rounded-xl border border-slate-100 bg-slate-50/40 p-1"
+                className={cn(
+                  "rounded-xl border transition-colors",
+                  isSkillSelected
+                    ? "border-indigo-200/80 bg-indigo-50/30"
+                    : "border-slate-100 bg-slate-50/40 hover:border-slate-200 hover:bg-slate-50/70",
+                )}
               >
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1 p-1">
                   {hasContent ? (
                     <button
                       type="button"
                       aria-label={`${t("assessments:catalog.toggleCefrLevels")} · ${t(`assessments:catalog.skillName.${branch.skillCode}`)}`}
                       aria-expanded={isExpanded}
-                      onClick={() => toggleSkill(branch.skillCode, isExpanded)}
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-700 transition-colors"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleSkill(branch.skillCode, isExpanded);
+                      }}
+                      className={cn(
+                        "rounded-lg p-1.5 transition-colors",
+                        isExpanded
+                          ? "text-indigo-600 hover:bg-white"
+                          : "text-slate-400 hover:bg-white hover:text-slate-700",
+                      )}
                     >
                       {isExpanded ? (
                         <ChevronDown className="h-3.5 w-3.5" />
@@ -228,33 +246,41 @@ export function CatalogTaxonomySidebar({
 
                   <button
                     type="button"
-                    onClick={() =>
+                    data-sidebar-skill={branch.skillCode}
+                    onClick={() => {
+                      setToggledSkills((prev) => ({
+                        ...prev,
+                        [branch.skillCode]: true,
+                      }));
                       onSelect(
                         { mode: "skill", skillCode: branch.skillCode },
                         "All",
-                      )
-                    }
-                    aria-pressed={isSkillSelected && activeCefr === "All"}
+                      );
+                    }}
+                    aria-pressed={isFullySelected}
                     title={t("assessments:catalog.approvedTooltip", {
                       approved: branch.approvedCount,
-                      drafts: Math.max(0, branch.totalCount - branch.approvedCount),
+                      drafts: Math.max(
+                        0,
+                        branch.totalCount - branch.approvedCount,
+                      ),
                     })}
                     className={cn(
-                      "flex-1 min-w-0 flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-bold transition-colors",
-                      isSkillSelected && activeCefr === "All"
+                      "flex-1 min-w-0 flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-bold transition-colors",
+                      isFullySelected
                         ? "bg-indigo-600 text-white shadow-2xs"
                         : isSkillSelected
-                          ? "bg-indigo-50 text-indigo-900 ring-1 ring-indigo-200/80"
+                          ? "bg-indigo-100/70 text-indigo-900"
                           : hasContent
                             ? "text-slate-800 hover:bg-white"
                             : "text-slate-500 hover:bg-white",
                     )}
                   >
-                    <span className="flex items-center gap-1.5 min-w-0">
+                    <span className="flex items-center gap-2 min-w-0">
                       <Icon
                         className={cn(
-                          "h-3.5 w-3.5 shrink-0",
-                          isSkillSelected && activeCefr === "All"
+                          "h-4 w-4 shrink-0",
+                          isFullySelected
                             ? "text-white"
                             : hasContent
                               ? "text-indigo-600"
@@ -264,17 +290,33 @@ export function CatalogTaxonomySidebar({
                       <span className="truncate">
                         {t(`assessments:catalog.skillName.${branch.skillCode}`)}
                       </span>
+                      {needsContent && (
+                        <>
+                          <AlertTriangle
+                            aria-hidden="true"
+                            className={cn(
+                              "h-3.5 w-3.5 shrink-0",
+                              isFullySelected
+                                ? "text-amber-200"
+                                : "text-amber-500",
+                            )}
+                          />
+                          <span className="sr-only">
+                            {t("assessments:catalog.skillNeedsContent")}
+                          </span>
+                        </>
+                      )}
                     </span>
                     <span
                       className={cn(
                         "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums",
-                        isSkillSelected && activeCefr === "All"
+                        isFullySelected
                           ? "bg-indigo-500 text-white"
                           : isSkillSelected
                             ? "bg-white text-indigo-900 ring-1 ring-indigo-200"
                             : hasContent
-                              ? "bg-white text-slate-700 ring-1 ring-slate-200/80"
-                              : "bg-slate-100 text-slate-400 ring-1 ring-slate-200/50",
+                              ? "bg-slate-100 text-slate-700"
+                              : "bg-slate-100 text-slate-400",
                       )}
                     >
                       {branch.approvedCount}/{branch.totalCount}
@@ -282,9 +324,9 @@ export function CatalogTaxonomySidebar({
                   </button>
                 </div>
 
-                {isExpanded && hasContent && (
-                  <div className="mt-1 pt-1.5 border-t border-slate-200/50">
-                    <ul className="grid grid-cols-4 gap-1 px-0.5 pb-0.5">
+                {isExpanded && (
+                  <div className="mt-0.5 border-t border-slate-100 p-1.5 pt-1">
+                    <ul className="grid grid-cols-4 gap-1">
                       {ALL_CEFR_BANDS.map((band) => {
                         const total = branch.cefrCounts?.[band] ?? 0;
                         const approved = branch.approvedCefrCounts?.[band] ?? 0;
@@ -320,9 +362,9 @@ export function CatalogTaxonomySidebar({
                                 )
                               }
                               className={cn(
-                                "w-full min-h-[42px] flex flex-col items-center justify-center rounded-lg border px-1 py-1 text-center transition-colors",
+                                "w-full min-h-[42px] flex flex-col items-center justify-center rounded-lg border px-1 py-1 text-center transition-all",
                                 isBandActive
-                                  ? "border-indigo-600 bg-indigo-600 text-white shadow-2xs"
+                                  ? "border-indigo-600 bg-indigo-600 text-white shadow-2xs font-bold"
                                   : total > 0
                                     ? "border-slate-200/90 bg-white text-slate-800 shadow-2xs hover:border-indigo-300 hover:bg-indigo-50/40"
                                     : "border-slate-200/50 bg-slate-50/60 text-slate-400 hover:bg-white hover:text-slate-600",
@@ -361,7 +403,7 @@ export function CatalogTaxonomySidebar({
                       <li>
                         <button
                           type="button"
-                          aria-pressed={isSkillSelected && activeCefr === "All"}
+                          aria-pressed={isFullySelected}
                           onClick={() =>
                             onSelect(
                               {
@@ -372,8 +414,8 @@ export function CatalogTaxonomySidebar({
                             )
                           }
                           className={cn(
-                            "w-full min-h-[42px] flex flex-col items-center justify-center rounded-lg border px-1 py-1 text-center transition-colors",
-                            isSkillSelected && activeCefr === "All"
+                            "w-full min-h-[42px] flex flex-col items-center justify-center rounded-lg border px-1 py-1 text-center transition-all",
+                            isFullySelected
                               ? "border-indigo-600 bg-indigo-50 text-indigo-900 font-bold ring-1 ring-indigo-200"
                               : "border-dashed border-slate-200 bg-slate-50/70 text-slate-500 hover:bg-white hover:text-slate-800 hover:border-slate-300",
                           )}

@@ -291,12 +291,16 @@ export function CatalogEntryRow({
                         key={option.optionKey}
                         data-catalog-answer
                         data-correct={option.isCorrect}
+                        style={{ wordBreak: "break-word", overflowWrap: "anywhere" }}
                         className={`flex min-w-0 items-start gap-2 rounded-lg border px-2.5 py-2 text-xs leading-5 ${option.isCorrect ? "border-emerald-200 bg-emerald-50 text-emerald-950" : "border-slate-200 bg-slate-50/60 text-slate-700"}`}
                       >
                         <span className="shrink-0 font-semibold">
                           {option.optionKey}.
                         </span>
-                        <span className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                        <span
+                          style={{ wordBreak: "break-word", overflowWrap: "anywhere" }}
+                          className="min-w-0 flex-1 whitespace-pre-wrap"
+                        >
                           {option.content ||
                             t("assessments:directory.emptyAnswer")}
                         </span>

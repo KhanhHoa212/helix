@@ -2638,7 +2638,6 @@
     "availableCount_other": "{{count, number}} questions available",
     "vietnamTime": "Dates and times use Vietnam time (UTC+7).",
     "catalog": {
-      "eyebrow": "COORDINATOR · QUESTION BANK & SELF-STUDY",
       "title": "Question bank",
       "subtitle": "Create, check and manage questions for placement tests and self-study in two separate banks.",
       "viewCompetencyResults": "Placement test results",
@@ -2664,13 +2663,14 @@
       "studentReadyBadge": "Student Delivery Ready ({{count, number}} approved)",
       "studentLowBadge": "Needs More Approved Items ({{count, number}} approved)",
       "sidebarTitle": "Content categories",
-      "skillsAndCefrHeading": "Skills & CEFR",
+      "skillsAndCefrHeading": "Skills",
       "approvedTotalLegend": "Approved / Total",
-      "toggleCefrLevels": "Show or hide CEFR levels",
       "cefrLevelSummary": "{{level}}: {{approved, number}} approved / {{total, number}} total",
+      "cefrGroupLabel": "Filter by CEFR level",
+      "toggleCefrLevels": "Toggle CEFR levels",
+      "sidebarAllCefr": "All",
       "draftBadge": "{{count, number}} drafts",
       "approvedTooltip": "{{approved, number}} approved · {{drafts, number}} drafts",
-      "sidebarAllCefr": "All",
       "viewAllContent": "All content",
       "viewNeedsReview": "Drafts",
       "formatBadge": {
@@ -2718,7 +2718,6 @@
         "empty": "No approved content yet"
       },
       "coverageBanner": {
-        "cefrDistribution": "Questions by CEFR level",
         "approvedItems": "{{approved, number}} approved of {{total, number}} questions",
         "approvedQuestions": "{{approved, number}} approved of {{total, number}} questions",
         "stimulusSetsCount": "{{count, number}} reading/listening sets",
@@ -2737,7 +2736,9 @@
         "readinessColumn": "Readiness",
         "approvedRatioColumn": "Approved / Total questions",
         "bankOverview": "Bank overview",
-        "bankOverviewHint": "These figures cover active content in the whole bank. The selected view and filters apply to the list below."
+        "bankOverviewHint": "These figures cover active content in the whole bank. The selected view and filters apply to the list below.",
+        "skillsReadyBadge": "All 4 skills have approved content",
+        "skillsMissingBadge": "No approved content: {{skills}}"
       },
       "actions": {
         "addQuestion": "Create question",
@@ -2775,17 +2776,18 @@
         "proposalDiscardedToast": "Proposal discarded.",
         "batchReassignedToast": "Batch reassigned selected items.",
         "expandSet": "Show {{count, number}} grouped questions",
-        "collapseSet": "Hide grouped questions"
+        "collapseSet": "Hide grouped questions",
+        "addContent": "Add content"
       },
       "filters": {
         "searchPlaceholder": "Search prompt, passage title, objective code, or topic…",
         "filtersButton": "Filters",
         "allCefr": "All CEFR bands",
-        "allCefrOption": "CEFR: All",
+        "cefrActive": "CEFR {{level}}",
+        "clearCefr": "Remove the CEFR {{level}} filter",
         "allReviewStatus": "All review states",
         "allOrigins": "All sources",
         "filterTypeLabel": "Content type",
-        "filterCefrLabel": "CEFR band",
         "filterStatusLabel": "Review state",
         "filterOriginLabel": "Origin",
         "filterSortLabel": "Sort by",
@@ -2941,7 +2943,8 @@
         "openQuestionBankBtn": "Open Question Bank"
       },
       "bankPracticeShort": "Self-study",
-      "bankPlacementShort": "Placement test"
+      "bankPlacementShort": "Placement test",
+      "skillNeedsContent": "No approved content yet. The placement test needs every skill."
     },
     "authoring": {
       "previewNotice": "Prototype with sample data. Changes stay in this tab and are lost on reload. No live data is updated.",
@@ -3700,12 +3703,7 @@
         "minimumItems": "Minimum total questions",
         "maximumItems": "Maximum total questions",
         "minimumItemsPerSkill": "Minimum questions per skill",
-        "minutes": "Time limit (minutes)",
-        "audioGrants": "Audio access limit per group",
-        "routingWindowItems": "Responses before adjusting level",
-        "upThresholdPercent": "Move up at or above (%)",
-        "downThresholdPercent": "Move down below (%)",
-        "minimumItemsPerBand": "Minimum evidence per question level"
+        "minutes": "Time limit (minutes)"
       },
       "reasons": {
         "TimeExpired": "The time limit was reached. Previously saved answers were graded.",
@@ -3721,9 +3719,9 @@
         "ADAPTIVE_POLICY_INVALID": "Provide a complete policy with valid limits and thresholds.",
         "ADAPTIVE_POLICY_CHANGED": "The published policy changed. Reopen the settings to review the latest version.",
         "ADAPTIVE_POLICY_UNSUPPORTED": "This attempt uses a policy version the current server cannot run.",
-        "ADAPTIVE_SKILLS_MISSING": "The four required skill lookups are not configured.",
-        "ADAPTIVE_POOL_INCOMPLETE": "The bank does not have enough usable groups across all four skills for these limits.",
-        "ADAPTIVE_START_LEVEL_MISSING": "Each skill needs usable questions at the configured starting level.",
+        "ADAPTIVE_SKILLS_MISSING": "The skill lookups this test needs are not configured.",
+        "ADAPTIVE_POOL_INCOMPLETE": "The bank does not have enough usable groups across every skill for these limits.",
+        "ADAPTIVE_START_LEVEL_MISSING": "Each skill needs at least {{minimum}} approved questions at the starting level, otherwise the test cannot move that skill up or down.",
         "ADAPTIVE_NOT_AVAILABLE": "The new test is not available yet. You can continue other learning activities.",
         "ADAPTIVE_ATTEMPTS_USED": "You have already taken the current test. Open your result instead.",
         "ADAPTIVE_POOL_EXHAUSTED": "No suitable unused question group is available. A new attempt was not started.",

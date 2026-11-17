@@ -222,10 +222,7 @@ try {
     (await rows().first().innerText()).includes("Batch fixture question 0001:"),
   );
   // Inline detail label edit & search by detailLabel work directly from the card.
-  await rows()
-    .first()
-    .locator("[data-edit-detail-label]")
-    .click();
+  await rows().first().locator("[data-edit-detail-label]").click();
   const inlineInput = rows()
     .first()
     .locator("[data-detail-label-editor] input");
@@ -247,17 +244,84 @@ try {
     name: "Phân loại nội dung",
     exact: true,
   });
+  // CEFR levels belong to one skill, so they only appear under the skill being viewed - never for the whole bank.
+  assert.equal(await sidebar.locator("[data-sidebar-skill-cefr]").count(), 0);
+  await sidebar.locator('[data-sidebar-skill="Grammar"]').click();
+  // Wait for the render, not only the URL: the level pills mount once the skill is the selected one.
+  await page.waitForFunction(
+    () =>
+      window.catalogTest.router.state.location.search.includes(
+        "skill=Grammar",
+      ) &&
+      document
+        .querySelector('[data-sidebar-skill="Grammar"]')
+        ?.getAttribute("aria-pressed") === "true",
+  );
+  // PreA1 and A1-C2: one pill per band, all under the selected skill.
+  assert.equal(await sidebar.locator("[data-sidebar-skill-cefr]").count(), 7);
+  assert.equal(
+    await sidebar.locator('[data-sidebar-skill-cefr^="Grammar:"]').count(),
+    7,
+  );
+  assert.equal(
+    await page.getByText("Câu hỏi theo mức CEFR").count(),
+    0,
+    "the overview strip no longer repeats the level filter",
+  );
+  assert.equal(
+    await page.getByRole("combobox", { name: /CEFR/ }).count(),
+    1,
+    "the filter row carries a CEFR dropdown",
+  );
   const grammarA2 = sidebar.locator('[data-sidebar-skill-cefr="Grammar:A2"]');
-  assert.equal(await grammarA2.count(), 1);
-  assert.match(await grammarA2.innerText(), /A2\s+\d+\s*\/\s*\d+/);
+  assert.match(
+    (await grammarA2.getAttribute("aria-label")) ?? "",
+    /^A2: \d+ đã duyệt \/ \d+ tổng$/,
+  );
   await grammarA2.click();
   await page.waitForFunction(() => {
     const q = window.catalogTest.router.state.location.search;
-    return q.includes("skill=Grammar") && q.includes("cefr=A2");
+    return (
+      q.includes("skill=Grammar") &&
+      q.includes("cefr=A2") &&
+      document
+        .querySelector('[data-sidebar-skill-cefr="Grammar:A2"]')
+        ?.getAttribute("aria-pressed") === "true" &&
+      document.querySelector('[data-active-cefr-filter="A2"]')
+    );
   });
   assert.ok((await rows().count()) > 0);
+  // The active level stays visible and removable next to the other filters, and the pill toggles it off too.
+  await page.locator('[data-active-cefr-filter="A2"]').click();
+  await page.waitForFunction(() => {
+    const q = window.catalogTest.router.state.location.search;
+    return (
+      q.includes("skill=Grammar") &&
+      !q.includes("cefr=") &&
+      !document.querySelector("[data-active-cefr-filter]")
+    );
+  });
+  // Wait for the rendered pill state, not only the URL: the next click must hit the handler bound to it.
+  const a2Pressed = (pressed) =>
+    page.waitForFunction(
+      (pressed) =>
+        document
+          .querySelector('[data-sidebar-skill-cefr="Grammar:A2"]')
+          ?.getAttribute("aria-pressed") === String(pressed) &&
+        Boolean(document.querySelector("[data-active-cefr-filter]")) ===
+          pressed &&
+        window.catalogTest.router.state.location.search.includes("cefr=") ===
+          pressed,
+      pressed,
+    );
+  await grammarA2.click();
+  await a2Pressed(true);
+  await grammarA2.click();
+  await a2Pressed(false);
+  await grammarA2.click();
+  await a2Pressed(true);
   note(
-    "sidebar lists Skill -> CEFR counts and narrows results cleanly on click",
+    "the sidebar picks a skill and its level pills narrow it by CEFR; the active level shows as a removable chip and the pill toggles it off",
   );
   await sidebar
     .getByRole("button", { name: "Tất cả nội dung" })
@@ -266,6 +330,9 @@ try {
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await multiRow.scrollIntoViewIfNeeded();
+    const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+    const iw = await page.evaluate(() => window.innerWidth);
+    console.log('Testing width:', width, 'sw:', sw, 'iw:', iw);
     assert.ok(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth + 1,
@@ -312,7 +379,7 @@ try {
   await page.screenshot({ path: path.join(output, "inline-answers-vi.png") });
   await page.evaluate(() => window.catalogTest.changeLanguage("en"));
   await page
-    .getByRole("combobox", { name: "All CEFR bands", exact: true })
+    .getByRole("complementary", { name: "Content categories", exact: true })
     .waitFor();
   await page.setViewportSize({ width: 1440, height: 900 });
   await rows().first().scrollIntoViewIfNeeded();
@@ -383,9 +450,15 @@ try {
     await rows().locator('input[type="checkbox"]:checked').count(),
     0,
   );
-  await page
-    .getByRole("combobox", { name: "All CEFR bands", exact: true })
-    .selectOption("A2");
+  // A level arriving without a skill (a bookmarked link) must still show and narrow the list.
+  await page.evaluate(() => {
+    const params = new URLSearchParams(
+      window.catalogTest.router.state.location.search,
+    );
+    params.set("cefr", "A2");
+    return window.catalogTest.router.navigate({ search: params.toString() });
+  });
+  await page.locator('[data-active-cefr-filter="A2"]').waitFor();
   await count(20);
   await page
     .locator('[data-catalog-progress][data-total-count="500"]')
@@ -718,7 +791,7 @@ try {
   assert.ok(
     Math.abs(
       (await fallbackRow.evaluate((n) => n.getBoundingClientRect().top)) -
-      fallbackTop,
+        fallbackTop,
     ) < 5,
   );
   await fallbackContext.close();
@@ -736,7 +809,7 @@ try {
   if (page) {
     await page
       .screenshot({ path: path.join(output, "failure.png") })
-      .catch(() => { });
+      .catch(() => {});
     await fs.writeFile(
       path.join(output, "failure.txt"),
       `${error.stack}\n${await page

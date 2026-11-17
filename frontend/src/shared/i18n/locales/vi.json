@@ -2638,7 +2638,6 @@
     "availableCount_other": "Có {{count, number}} câu hỏi",
     "vietnamTime": "Ngày giờ được tính theo giờ Việt Nam (UTC+7).",
     "catalog": {
-      "eyebrow": "ĐIỀU PHỐI VIÊN · NGÂN HÀNG CÂU HỎI VÀ TỰ HỌC",
       "title": "Ngân hàng câu hỏi",
       "subtitle": "Tạo, kiểm tra và quản lý câu hỏi cho kiểm tra đầu vào và tự học trong hai ngân hàng riêng.",
       "viewCompetencyResults": "Kết quả kiểm tra đầu vào",
@@ -2664,13 +2663,14 @@
       "studentReadyBadge": "Sẵn sàng cho học viên ({{count, number}} câu đã duyệt)",
       "studentLowBadge": "Cần duyệt thêm câu hỏi ({{count, number}} câu đã duyệt)",
       "sidebarTitle": "Phân loại nội dung",
-      "skillsAndCefrHeading": "Kỹ năng & CEFR",
+      "skillsAndCefrHeading": "Kỹ năng",
       "approvedTotalLegend": "Đã duyệt / Tổng",
-      "toggleCefrLevels": "Hiện hoặc ẩn mức độ CEFR",
       "cefrLevelSummary": "{{level}}: {{approved, number}} đã duyệt / {{total, number}} tổng",
+      "cefrGroupLabel": "Lọc theo mức CEFR",
+      "toggleCefrLevels": "Đóng/mở mức CEFR",
+      "sidebarAllCefr": "Tất cả",
       "draftBadge": "{{count, number}} nháp",
       "approvedTooltip": "{{approved, number}} đã duyệt · {{drafts, number}} bản nháp",
-      "sidebarAllCefr": "Tất cả",
       "viewAllContent": "Tất cả nội dung",
       "viewNeedsReview": "Bản nháp",
       "formatBadge": {
@@ -2718,7 +2718,6 @@
         "empty": "Chưa có câu hỏi đã duyệt"
       },
       "coverageBanner": {
-        "cefrDistribution": "Câu hỏi theo mức CEFR",
         "approvedItems": "Đã duyệt {{approved, number}} / {{total, number}} câu hỏi",
         "approvedQuestions": "Đã duyệt {{approved, number}} / {{total, number}} câu hỏi",
         "stimulusSetsCount": "{{count, number}} bộ bài đọc/nghe",
@@ -2737,7 +2736,9 @@
         "readinessColumn": "Trạng thái",
         "approvedRatioColumn": "Đã duyệt / Tổng số câu",
         "bankOverview": "Tổng quan ngân hàng",
-        "bankOverviewHint": "Các số liệu này tính trên nội dung đang sử dụng của toàn ngân hàng. Mục đang chọn và bộ lọc áp dụng cho danh sách bên dưới."
+        "bankOverviewHint": "Các số liệu này tính trên nội dung đang sử dụng của toàn ngân hàng. Mục đang chọn và bộ lọc áp dụng cho danh sách bên dưới.",
+        "skillsReadyBadge": "Cả 4 kỹ năng đã có nội dung được duyệt",
+        "skillsMissingBadge": "Chưa có nội dung đã duyệt: {{skills}}"
       },
       "actions": {
         "addQuestion": "Tạo câu hỏi",
@@ -2775,17 +2776,18 @@
         "proposalDiscardedToast": "Đã bỏ qua đề xuất.",
         "batchReassignedToast": "Đã phân loại lại các mục đã chọn.",
         "expandSet": "Xem {{count, number}} câu hỏi trong bộ",
-        "collapseSet": "Thu gọn danh sách câu hỏi"
+        "collapseSet": "Thu gọn danh sách câu hỏi",
+        "addContent": "Thêm nội dung"
       },
       "filters": {
         "searchPlaceholder": "Tìm theo nội dung câu hỏi, tiêu đề bài đọc, mã mục tiêu hoặc chủ đề…",
         "filtersButton": "Bộ lọc",
         "allCefr": "Tất cả mức CEFR",
-        "allCefrOption": "CEFR: Tất cả",
+        "cefrActive": "CEFR {{level}}",
+        "clearCefr": "Bỏ bộ lọc mức CEFR {{level}}",
         "allReviewStatus": "Tất cả trạng thái duyệt",
         "allOrigins": "Tất cả nguồn tạo",
         "filterTypeLabel": "Loại nội dung",
-        "filterCefrLabel": "Mức CEFR",
         "filterStatusLabel": "Trạng thái",
         "filterOriginLabel": "Nguồn tạo",
         "filterSortLabel": "Sắp xếp",
@@ -2941,7 +2943,8 @@
         "openQuestionBankBtn": "Mở Ngân hàng câu hỏi"
       },
       "bankPracticeShort": "Tự học",
-      "bankPlacementShort": "Kiểm tra đầu vào"
+      "bankPlacementShort": "Kiểm tra đầu vào",
+      "skillNeedsContent": "Chưa có nội dung đã duyệt. Bài kiểm tra đầu vào cần đủ mọi kỹ năng."
     },
     "authoring": {
       "previewNotice": "Bản mẫu dùng dữ liệu minh họa. Thay đổi chỉ giữ trong tab này và mất khi tải lại. Dữ liệu thật không bị cập nhật.",
@@ -3700,12 +3703,7 @@
         "minimumItems": "Tổng số câu tối thiểu",
         "maximumItems": "Tổng số câu tối đa",
         "minimumItemsPerSkill": "Số câu tối thiểu mỗi kỹ năng",
-        "minutes": "Thời gian làm bài (phút)",
-        "audioGrants": "Lượt mở audio tối đa mỗi nhóm",
-        "routingWindowItems": "Số câu trước mỗi lần điều chỉnh",
-        "upThresholdPercent": "Tăng mức khi đạt từ (%)",
-        "downThresholdPercent": "Giảm mức khi dưới (%)",
-        "minimumItemsPerBand": "Số câu làm căn cứ cho mỗi mức"
+        "minutes": "Thời gian làm bài (phút)"
       },
       "reasons": {
         "TimeExpired": "Đã hết thời gian làm bài. Hệ thống chấm các câu trả lời đã lưu.",
@@ -3721,9 +3719,9 @@
         "ADAPTIVE_POLICY_INVALID": "Cung cấp đầy đủ chính sách với giới hạn và ngưỡng hợp lệ.",
         "ADAPTIVE_POLICY_CHANGED": "Chính sách đã được cập nhật. Mở lại cấu hình để xem phiên bản mới nhất.",
         "ADAPTIVE_POLICY_UNSUPPORTED": "Máy chủ hiện tại chưa hỗ trợ phiên bản chính sách của lượt làm này.",
-        "ADAPTIVE_SKILLS_MISSING": "Chưa cấu hình đủ bốn kỹ năng cần thiết.",
-        "ADAPTIVE_POOL_INCOMPLETE": "Ngân hàng chưa đủ nhóm câu có thể dùng cho cả bốn kỹ năng với các giới hạn này.",
-        "ADAPTIVE_START_LEVEL_MISSING": "Mỗi kỹ năng cần có câu hỏi có thể dùng ở mức bắt đầu đã chọn.",
+        "ADAPTIVE_SKILLS_MISSING": "Chưa cấu hình đủ các kỹ năng mà bài kiểm tra cần.",
+        "ADAPTIVE_POOL_INCOMPLETE": "Ngân hàng chưa đủ nhóm câu có thể dùng cho mọi kỹ năng với các giới hạn này.",
+        "ADAPTIVE_START_LEVEL_MISSING": "Mỗi kỹ năng cần ít nhất {{minimum}} câu đã duyệt ở mức bắt đầu, nếu không hệ thống không đủ căn cứ để nâng hay hạ mức cho kỹ năng đó.",
         "ADAPTIVE_NOT_AVAILABLE": "Bài kiểm tra mới chưa sẵn sàng. Bạn có thể tiếp tục các hoạt động học khác.",
         "ADAPTIVE_ATTEMPTS_USED": "Bạn đã làm bài kiểm tra hiện tại. Hãy mở kết quả để xem lại.",
         "ADAPTIVE_POOL_EXHAUSTED": "Không còn nhóm câu chưa dùng phù hợp. Hệ thống chưa tạo lượt làm mới.",

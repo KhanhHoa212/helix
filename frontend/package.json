@@ -72,6 +72,7 @@
     "test": "npm run test:security && npm run typecheck && npm run test:quality && npm run test:routes && npm run test:e2e",
     "test:mentor-task-completion": "node scripts/mentor-task-completion.browser.mjs",
     "test:unit:paging": "node --experimental-strip-types --test scripts/collect-pages.unit.test.mjs",
+    "test:unit:question-prompt": "node --experimental-strip-types --test scripts/question-prompt.unit.test.mjs",
     "test:teaching-completion": "node scripts/teaching-completion.browser.mjs"
   },
   "dependencies": {

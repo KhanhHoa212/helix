@@ -7,25 +7,36 @@ import { formatNumber } from "@/shared/i18n/formatting";
 import {
   adaptiveErrorKey,
   placementConfigurationApi,
+  placementConfigurationKey,
+  PLACEMENT_SYSTEM_DEFAULTS,
+  type PlacementCapacity,
   type PlacementConfiguration,
   type PlacementPolicy,
 } from "@/features/assessments/api/adaptivePlacementApi";
 
+// Minimum per skill is twice the routing window, so a skill has to hold its level across two
+// adjustments before the test may stop on it. Minimum total is that floor across every skill.
 const proposed: PlacementPolicy = {
   startingLevel: "A1",
   allowedLevels: ["PreA1", "A1", "A2", "B1", "B2", "C1", "C2"],
-  minimumItems: 16,
-  maximumItems: 32,
-  minimumItemsPerSkill: 4,
+  minimumItems: 24,
+  maximumItems: 40,
+  minimumItemsPerSkill: 8,
   minutes: 30,
-  audioGrants: 2,
-  routingWindowItems: 2,
-  upThresholdPercent: 75,
-  downThresholdPercent: 50,
-  minimumItemsPerBand: 2,
+  ...PLACEMENT_SYSTEM_DEFAULTS,
 };
+/** The numeric fields a coordinator owns. The measurement parameters are system-set. */
+type CoordinatorField =
+  | "minimumItems"
+  | "maximumItems"
+  | "minimumItemsPerSkill"
+  | "minutes";
 const levels = ["PreA1", "A1", "A2", "B1", "B2", "C1", "C2"];
-const queryKey = ["catalog", "placement-delivery"];
+/** The API carries the threshold; fall back to the shared default when it is an older build. */
+const startingLevelRequired = (capacity: PlacementCapacity) =>
+  capacity.startingLevelRequired ??
+  PLACEMENT_SYSTEM_DEFAULTS.routingWindowItems;
+const queryKey = placementConfigurationKey;
 const policySignature = (policy: PlacementPolicy | null) =>
   policy
     ? JSON.stringify({
@@ -92,8 +103,15 @@ function SettingsBody({
 }) {
   const { t } = useTranslation();
   const cache = useQueryClient();
-  const [policy, setPolicy] = useState<PlacementPolicy>(
-    () => configuration.policy ?? { ...proposed },
+  const [policy, setPolicy] = useState<PlacementPolicy>(() => ({
+    ...(configuration.policy ?? proposed),
+    ...PLACEMENT_SYSTEM_DEFAULTS,
+  }));
+  // skills arrives from the API; fall back to the capacity rows so an API older than this build
+  // degrades to a disabled publish instead of a blank screen.
+  const skillCount = Math.max(
+    configuration.skills?.length ?? configuration.capacity.length,
+    1,
   );
   const [confirm, setConfirm] = useState(false);
   const signature = policySignature(policy);
@@ -104,22 +122,14 @@ function SettingsBody({
   const changed = policySignature(configuration.policy) !== signature;
   const valid =
     policy.allowedLevels.includes(policy.startingLevel) &&
-    policy.minimumItemsPerSkill >= 2 &&
+    policy.minimumItemsPerSkill >=
+      PLACEMENT_SYSTEM_DEFAULTS.routingWindowItems &&
     policy.minimumItemsPerSkill <= 12 &&
-    policy.minimumItems >= policy.minimumItemsPerSkill * 4 &&
+    policy.minimumItems >= policy.minimumItemsPerSkill * skillCount &&
     policy.maximumItems >= policy.minimumItems &&
     policy.maximumItems <= 64 &&
     policy.minutes >= 5 &&
     policy.minutes <= 120 &&
-    policy.audioGrants >= 1 &&
-    policy.audioGrants <= 5 &&
-    policy.routingWindowItems >= 2 &&
-    policy.routingWindowItems <= 8 &&
-    policy.downThresholdPercent >= 0 &&
-    policy.upThresholdPercent <= 100 &&
-    policy.downThresholdPercent < policy.upThresholdPercent &&
-    policy.minimumItemsPerBand >= 2 &&
-    policy.minimumItemsPerBand <= policy.minimumItemsPerSkill &&
     Object.values(policy)
       .filter((v) => typeof v === "number")
       .every((v) => Number.isFinite(v) && Number.isInteger(v));
@@ -154,41 +164,50 @@ function SettingsBody({
   const pending = preview.isPending || publish.isPending || activate.isPending;
   const ready =
     checked === signature &&
-    capacity.length === 4 &&
+    capacity.length === skillCount &&
     capacity.every(
-      (c) => c.minimumGroupLoad !== null && c.startingLevelQuestionCount > 0,
+      (c) =>
+        c.minimumGroupLoad !== null &&
+        c.startingLevelQuestionCount >= startingLevelRequired(c),
     ) &&
     capacity.reduce((n, c) => n + (c.minimumGroupLoad ?? 0), 0) <=
       policy.maximumItems &&
     capacity.reduce((n, c) => n + c.questionCount, 0) >= policy.minimumItems;
   const error = publish.error ?? activate.error ?? preview.error;
-  const numbers: Array<{
-    key: Exclude<keyof PlacementPolicy, "startingLevel" | "allowedLevels">;
-    min: number;
-    max: number;
-  }> = [
+  const numbers: Array<{ key: CoordinatorField; min: number; max: number }> = [
     { key: "minimumItems", min: 8, max: 64 },
     { key: "maximumItems", min: 8, max: 64 },
-    { key: "minimumItemsPerSkill", min: 2, max: 12 },
+    {
+      key: "minimumItemsPerSkill",
+      min: PLACEMENT_SYSTEM_DEFAULTS.routingWindowItems,
+      max: 12,
+    },
     { key: "minutes", min: 5, max: 120 },
-    { key: "audioGrants", min: 1, max: 5 },
-    { key: "routingWindowItems", min: 2, max: 8 },
-    { key: "upThresholdPercent", min: 1, max: 100 },
-    { key: "downThresholdPercent", min: 0, max: 99 },
-    { key: "minimumItemsPerBand", min: 2, max: 12 },
   ];
   return (
     <div className="space-y-5">
       <p className="rounded-xl bg-sky-50 p-4 text-sm leading-6 text-sky-950">
         {t("assessments:adaptive.configurationHelp")}
       </p>
-      <p className="text-sm font-medium text-slate-700">
-        {configuration.legacyRetired
-          ? t("assessments:adaptive.live")
-          : t("assessments:adaptive.preparing")}
-        {configuration.versionNumber !== null &&
-          ` · ${t("assessments:adaptive.version", { number: configuration.versionNumber })}`}
-      </p>
+      <div className="space-y-1">
+        <p className="text-sm font-medium text-slate-700">
+          {configuration.legacyRetired
+            ? t("assessments:adaptive.live")
+            : t("assessments:adaptive.preparing")}
+          {configuration.versionNumber !== null &&
+            ` · ${t("assessments:adaptive.version", { number: configuration.versionNumber })}`}
+        </p>
+        <p className="text-xs leading-5 text-slate-500">
+          {configuration.legacyRetired
+            ? t("assessments:adaptive.questionsLive")
+            : configuration.publishedId === null
+              ? t("assessments:adaptive.nextStepPublish")
+              : t("assessments:adaptive.nextStepActivate")}
+        </p>
+      </div>
+      <h3 className="text-sm font-bold text-slate-900">
+        {t("assessments:adaptive.stepConfigure")}
+      </h3>
       <fieldset
         disabled={pending}
         className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
@@ -270,6 +289,9 @@ function SettingsBody({
       <p className="text-xs leading-5 text-slate-500">
         {t("assessments:adaptive.routingHelp")}
       </p>
+      <h3 className="text-sm font-bold text-slate-900">
+        {t("assessments:adaptive.stepCoverage")}
+      </h3>
       <div className="flex flex-wrap gap-2">
         <Button
           variant="outline"
@@ -279,22 +301,6 @@ function SettingsBody({
         >
           {t("assessments:adaptive.checkCoverage")}
         </Button>
-        <Button
-          disabled={!valid || !ready || !changed || pending}
-          isLoading={publish.isPending}
-          onClick={() => publish.mutate()}
-        >
-          {t("assessments:adaptive.publish")}
-        </Button>
-        {!configuration.legacyRetired && configuration.publishedId !== null && (
-          <Button
-            variant="outline"
-            disabled={changed || pending}
-            onClick={() => setConfirm(true)}
-          >
-            {t("assessments:adaptive.activate")}
-          </Button>
-        )}
       </div>
       {checked === signature && capacity.length > 0 ? (
         <div className="space-y-3">
@@ -318,14 +324,33 @@ function SettingsBody({
                     groups: formatNumber(c.groupCount),
                   })}
                 </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  {t("assessments:adaptive.startCoverage", {
-                    level: policy.startingLevel,
-                    count: c.startingLevelQuestionCount,
-                  })}
+                <p
+                  className={
+                    c.startingLevelQuestionCount >= startingLevelRequired(c)
+                      ? "mt-1 text-xs text-emerald-700"
+                      : "mt-1 text-xs font-semibold text-red-700"
+                  }
+                >
+                  {c.startingLevelQuestionCount >= startingLevelRequired(c)
+                    ? t("assessments:adaptive.startCoverage", {
+                        level: policy.startingLevel,
+                        count: c.startingLevelQuestionCount,
+                      })
+                    : t("assessments:adaptive.startCoverageShort", {
+                        level: policy.startingLevel,
+                        count: c.startingLevelQuestionCount,
+                        minimum: startingLevelRequired(c),
+                      })}
                 </p>
-                {(c.minimumGroupLoad === null ||
-                  c.startingLevelQuestionCount === 0) && (
+                {!!c.thinLevels?.length && (
+                  <p className="mt-1 text-xs text-amber-800">
+                    {t("assessments:adaptive.thinLevels", {
+                      minimum: startingLevelRequired(c),
+                      levels: c.thinLevels.join(", "),
+                    })}
+                  </p>
+                )}
+                {c.minimumGroupLoad === null && (
                   <p className="mt-1 text-amber-800">
                     {t("assessments:adaptive.coverageMissing")}
                   </p>
@@ -339,10 +364,35 @@ function SettingsBody({
           {t("assessments:adaptive.checkCoverageHelp")}
         </p>
       )}
+      <h3 className="text-sm font-bold text-slate-900">
+        {t("assessments:adaptive.stepRelease")}
+      </h3>
+      <p className="text-xs leading-5 text-slate-500">
+        {t("assessments:adaptive.publishNotNeeded")}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          disabled={!valid || !ready || !changed || pending}
+          isLoading={publish.isPending}
+          onClick={() => publish.mutate()}
+        >
+          {t("assessments:adaptive.publish")}
+        </Button>
+        {!configuration.legacyRetired && configuration.publishedId !== null && (
+          <Button
+            variant="outline"
+            disabled={changed || pending}
+            onClick={() => setConfirm(true)}
+          >
+            {t("assessments:adaptive.activate")}
+          </Button>
+        )}
+      </div>
       {error && (
         <p role="alert" className="text-sm text-red-700">
           {t(adaptiveErrorKey(error), {
             defaultValue: t("assessments:adaptive.errors.DEFAULT"),
+            minimum: PLACEMENT_SYSTEM_DEFAULTS.routingWindowItems,
           })}
         </p>
       )}

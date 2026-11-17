@@ -413,6 +413,12 @@ try {
   );
   await page
     .getByRole("button", {
+      name: en.assessments.catalog.actions.addContent,
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("menuitem", {
       name: en.assessments.catalog.actions.addQuestion,
       exact: true,
     })
@@ -524,6 +530,12 @@ try {
   note("approved content has the same simple delete action as drafts");
   await page
     .getByRole("button", {
+      name: en.assessments.catalog.actions.addContent,
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("menuitem", {
       name: en.assessments.live.addFromDocument,
       exact: true,
     })

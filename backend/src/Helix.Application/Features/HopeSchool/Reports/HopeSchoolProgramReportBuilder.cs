@@ -9,80 +9,76 @@ using Microsoft.EntityFrameworkCore;
 namespace Helix.Application.Features.HopeSchool.Reports;
 
 /// <summary>
-/// Builds one program's Hope School report (used by the report view and its Excel export,
-/// so both always show the same numbers). Only Hope School students' current classes are
-/// reported; the data volume is bounded by one program.
+/// Builds a program's Hope School figures (class workspace, its Excel export, the per-student
+/// detail and the dashboard alerts all use it, so they always show the same numbers). Access is
+/// checked by the caller (<see cref="HopeSchoolClassAccess"/>); the data volume is bounded by one program.
 /// </summary>
 public static class HopeSchoolProgramReportBuilder
 {
-    /// <summary>
-    /// Representatives may open only shared, Active or Completed programs. Coordinators and
-    /// admins may preview any non-draft program before sharing it.
-    /// </summary>
-    public static async Task<Program> LoadVisibleProgramAsync(
-        IApplicationDbContext context, AuthenticatedActor actor, long programId, CancellationToken cancellationToken)
-    {
-        if (actor.Role != UserRole.HopeSchoolRepresentative
-            && actor.Role != UserRole.Coordinator
-            && actor.Role != UserRole.Admin)
-        {
-            throw new ForbiddenAccessException("Only Hope School Representatives, Coordinators, or Admins can view Hope School reports.", "HOPE_WORKSPACE_FORBIDDEN");
-        }
-
-        var program = await context.Programs.AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == programId, cancellationToken);
-        var publishedOrDone = program is not null
-            && (program.Status == ProgramStatus.Active || program.Status == ProgramStatus.Completed);
-        var visible = actor.Role == UserRole.HopeSchoolRepresentative
-            ? publishedOrDone && program!.ShareReportWithHopeSchool
-            : publishedOrDone;
-
-        // Hidden and missing programs look the same to the caller.
-        if (!visible)
-            throw new NotFoundException(nameof(Program), programId, "HOPE_REPORT_NOT_FOUND");
-        return program!;
-    }
-
+    /// <param name="onlyClassId">Restricts the report to one class of the program (class workspace, student detail).</param>
+    /// <param name="wholeClass">
+    /// Includes every student of the class, not only Hope School students (class workspace,
+    /// see <see cref="HopeSchoolClassAccess.WholeClassVisible"/>). Rows say which students are Hope's.
+    /// </param>
     public static async Task<ProgramReportDto> BuildAsync(
-        IApplicationDbContext context, Program program, DateTime utcNow, CancellationToken cancellationToken)
+        IApplicationDbContext context, Program program, DateTime utcNow, CancellationToken cancellationToken,
+        long? onlyClassId = null, bool wholeClass = false)
     {
         var now = new DateTimeOffset(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc));
         var hopeIds = HopeSchoolStudentScope.StudentIds(context);
 
         var classes = await context.Classes.AsNoTracking()
-            .Where(c => c.Course.ProgramId == program.Id && c.Status != ClassStatus.Archived)
+            .Where(c => c.Course.ProgramId == program.Id && c.Status != ClassStatus.Archived
+                && (onlyClassId == null || c.Id == onlyClassId))
             .OrderBy(c => c.Course.Name).ThenBy(c => c.StartDate).ThenBy(c => c.Name).ThenBy(c => c.Id)
-            .Select(c => new { c.Id, c.Name, Status = c.Status.ToString(), CourseName = c.Course.Name, c.StartDate, c.EndDate })
+            .Select(c => new
+            {
+                c.Id,
+                c.Name,
+                Status = c.Status.ToString(),
+                CourseName = c.Course.Name,
+                c.StartDate,
+                c.EndDate,
+                MentorName = c.Mentor != null ? c.Mentor.FullName : null,
+                c.Capacity,
+                ActiveEnrollments = c.Enrollments.Count(e => e.Status == EnrollmentStatus.Active),
+                c.ScheduleSlots,
+            })
             .ToListAsync(cancellationToken);
         var classIds = classes.Select(c => c.Id).ToArray();
 
-        // Every enrollment of Hope students in these classes: Active ones form the roster,
-        // past ones still decide which earlier sessions the student was expected at.
+        // Every enrollment in these classes (of Hope students only, unless the whole class is
+        // reported): Active ones form the roster, past ones still decide which earlier sessions
+        // the student was expected at.
         var enrollments = await context.Enrollments.AsNoTracking()
-            .Where(e => classIds.Contains(e.ClassId) && hopeIds.Contains(e.StudentId))
+            .Where(e => classIds.Contains(e.ClassId) && (wholeClass || hopeIds.Contains(e.StudentId)))
             .ToListAsync(cancellationToken);
         var rosterByClass = enrollments
             .Where(e => e.Status == EnrollmentStatus.Active)
             .GroupBy(e => e.ClassId)
             .ToDictionary(g => g.Key, g => g.Select(e => e.StudentId).Distinct().ToArray());
         var studentIds = rosterByClass.Values.SelectMany(ids => ids).Distinct().ToArray();
+        var hopeStudentIds = wholeClass
+            ? (await hopeIds.Where(id => studentIds.Contains(id)).ToListAsync(cancellationToken)).ToHashSet()
+            : studentIds.ToHashSet();
 
         var names = await context.Users.AsNoTracking()
             .Where(u => studentIds.Contains(u.Id))
             .Select(u => new { u.Id, u.FullName })
             .ToDictionaryAsync(u => u.Id, u => u.FullName, cancellationToken);
 
+        // All scheduled (non-cancelled) sessions: held ones carry attendance, upcoming ones
+        // still count toward the 20% absence allowance.
         var sessions = (await context.Sessions.AsNoTracking()
                 .Where(s => classIds.Contains(s.ClassId) && s.Status != SessionStatus.Cancelled)
                 .Select(s => new { s.Id, s.ClassId, s.SessionDate, s.StartTime })
                 .ToListAsync(cancellationToken))
             .Select(s => new { s.Id, s.ClassId, StartsAt = AttendanceWindow.StartsAt(s.SessionDate, s.StartTime) })
-            .Where(s => s.StartsAt <= now)
             .ToList();
-        var sessionIds = sessions.Select(s => s.Id).ToArray();
+        var heldSessionIds = sessions.Where(s => s.StartsAt <= now).Select(s => s.Id).ToArray();
 
         var records = await context.AttendanceRecords.AsNoTracking()
-            .Where(r => sessionIds.Contains(r.SessionId) && studentIds.Contains(r.StudentId))
+            .Where(r => heldSessionIds.Contains(r.SessionId) && studentIds.Contains(r.StudentId))
             .Select(r => new { r.SessionId, r.StudentId, r.Status })
             .ToListAsync(cancellationToken);
         var recordLookup = records.ToDictionary(r => (r.SessionId, r.StudentId), r => r.Status);
@@ -95,8 +91,7 @@ public static class HopeSchoolProgramReportBuilder
 
         var submitted = (await context.Submissions.AsNoTracking()
                 .Where(s => assignmentIds.Contains(s.AssignmentId) && studentIds.Contains(s.StudentId)
-                    && (s.Status == SubmissionStatus.Submitted || s.Status == SubmissionStatus.Late
-                        || s.Status == SubmissionStatus.Graded || s.Status == SubmissionStatus.Returned))
+                    && CountedSubmissionStatuses.Contains(s.Status))
                 .Select(s => new { s.AssignmentId, s.StudentId })
                 .ToListAsync(cancellationToken))
             .Select(s => (s.AssignmentId, s.StudentId))
@@ -109,6 +104,8 @@ public static class HopeSchoolProgramReportBuilder
                 continue; // only classes that hold Hope School students
 
             var classSessions = sessions.Where(s => s.ClassId == cls.Id).ToList();
+            var held = classSessions.Where(s => s.StartsAt <= now).ToList();
+            var upcomingCount = classSessions.Count - held.Count;
             var classAssignments = assignments.Where(a => a.ClassId == cls.Id).ToList();
             var rows = new List<StudentReportRow>();
 
@@ -116,12 +113,13 @@ public static class HopeSchoolProgramReportBuilder
             {
                 var studentEnrollments = enrollments.Where(e => e.ClassId == cls.Id && e.StudentId == studentId).ToList();
 
-                int present = 0, late = 0, absent = 0, excused = 0, notRecorded = 0;
-                foreach (var session in classSessions)
+                int present = 0, late = 0, absent = 0, excused = 0, notRecorded = 0, expectedHeld = 0;
+                foreach (var session in held)
                 {
                     var hasRecord = recordLookup.TryGetValue((session.Id, studentId), out var status);
                     var expected = hasRecord || studentEnrollments.Any(e => AttendanceRoster.Includes(e, session.StartsAt));
                     if (!expected) continue;
+                    expectedHeld++;
                     if (!hasRecord) { notRecorded++; continue; }
                     switch (status)
                     {
@@ -140,24 +138,43 @@ public static class HopeSchoolProgramReportBuilder
                     studentId,
                     names.GetValueOrDefault(studentId, $"#{studentId}"),
                     Attendance(present, late, absent, excused, notRecorded),
-                    Assignments(due.Count, done)));
+                    Assignments(due.Count, done),
+                    // The student is on the active roster, so every upcoming session is theirs.
+                    HopeSchoolAttendancePolicy.Evaluate(expectedHeld + upcomingCount, absent),
+                    hopeStudentIds.Contains(studentId)));
             }
 
             rows = rows.OrderBy(r => r.FullName).ThenBy(r => r.StudentId).ToList();
+            var info = new ClassReportInfo(
+                cls.MentorName,
+                cls.Capacity,
+                cls.ActiveEnrollments,
+                classSessions.Count,
+                held.Count,
+                ReportSchedule.From(cls.ScheduleSlots));
             classReports.Add(new ClassReportDto(
-                cls.Id, cls.Name, cls.CourseName, cls.Status, cls.StartDate, cls.EndDate, rows.Count,
+                cls.Id, cls.Name, cls.CourseName, cls.Status, cls.StartDate, cls.EndDate,
+                rows.Count(r => r.IsHopeStudent),
                 Attendance(
                     rows.Sum(r => r.Attendance.Present), rows.Sum(r => r.Attendance.Late),
                     rows.Sum(r => r.Attendance.Absent), rows.Sum(r => r.Attendance.Excused),
                     rows.Sum(r => r.Attendance.NotRecorded)),
                 Assignments(rows.Sum(r => r.Assignments.Due), rows.Sum(r => r.Assignments.Submitted)),
-                rows));
+                rows,
+                info,
+                rows.Count(r => r.Absence.ExceedsLimit)));
         }
 
         return new ProgramReportDto(
             program.Id, program.Name, program.Status.ToString(), program.StartDate, program.EndDate,
-            program.HopeSchoolLink, program.ShareReportWithHopeSchool, now, classReports);
+            program.HopeSchoolLink, now, classReports);
     }
+
+    /// <summary>Submission states that count as "submitted" (late and graded ones included).</summary>
+    internal static readonly SubmissionStatus[] CountedSubmissionStatuses =
+    [
+        SubmissionStatus.Submitted, SubmissionStatus.Late, SubmissionStatus.Graded, SubmissionStatus.Returned,
+    ];
 
     private static AttendanceFigures Attendance(int present, int late, int absent, int excused, int notRecorded)
     {

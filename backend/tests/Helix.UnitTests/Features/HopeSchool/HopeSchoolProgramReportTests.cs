@@ -2,6 +2,7 @@ using ClosedXML.Excel;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.HopeSchool.Classes;
 using Helix.Application.Features.HopeSchool.Reports;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -12,7 +13,7 @@ namespace Helix.UnitTests.Features.HopeSchool;
 
 using Program = Helix.Domain.Entities.Program;
 
-/// <summary>The shared Hope School report: who may see it and what numbers it shows.</summary>
+/// <summary>Hope School class figures (20% rule, completion), the per-student class detail and the Excel export.</summary>
 public class HopeSchoolProgramReportTests
 {
     // "Now" is 2026-11-10 10:00 Vietnam time.
@@ -24,7 +25,7 @@ public class HopeSchoolProgramReportTests
     private readonly Mock<IDateTimeService> _clock = new();
     private Program _program = null!;
 
-    private void Arrange(UserRole actorRole = UserRole.HopeSchoolRepresentative, bool shared = true, ProgramStatus status = ProgramStatus.Active)
+    private void Arrange(UserRole actorRole = UserRole.HopeSchoolRepresentative, ProgramStatus status = ProgramStatus.Active)
     {
         _clock.SetupGet(c => c.UtcNow).Returns(UtcNow);
         _currentUser.SetupGet(c => c.IsAuthenticated).Returns(true);
@@ -44,7 +45,7 @@ public class HopeSchoolProgramReportTests
 
         _program = new Program
         {
-            Id = 5, Name = "English 2026", Status = status, ShareReportWithHopeSchool = shared,
+            Id = 5, Name = "English 2026", Status = status,
             HopeSchoolLink = "https://example.com/hope", UpdatedAt = Joined
         };
         var course = new Course { Id = 15, Name = "Basic", ProgramId = 5, Program = _program };
@@ -91,14 +92,16 @@ public class HopeSchoolProgramReportTests
         }.BuildMockDbSet().Object);
     }
 
-    private GetProgramReportQueryHandler ReportHandler() => new(_context.Object, _currentUser.Object, _clock.Object);
+    /// <summary>Program figures for Hope students (the dashboard alert view of the builder).</summary>
+    private Task<ProgramReportDto> Build() =>
+        HopeSchoolProgramReportBuilder.BuildAsync(_context.Object, _program, UtcNow, CancellationToken.None);
 
     [Fact]
-    public async Task Report_SharedProgram_ShowsOnlyHopeStudentsWithAttendanceAndCompletion()
+    public async Task Report_HopeOnly_ShowsHopeStudentsWithAttendanceAndCompletion()
     {
         Arrange();
 
-        var report = await ReportHandler().Handle(new GetProgramReportQuery(5), CancellationToken.None);
+        var report = await Build();
 
         Assert.Equal("https://example.com/hope", report.HopeSchoolLink);
         var cls = Assert.Single(report.Classes); // ENG-EMPTY has no Hope students
@@ -126,7 +129,7 @@ public class HopeSchoolProgramReportTests
         Arrange();
         _context.Setup(c => c.AttendanceRecords).Returns(new List<AttendanceRecord>().BuildMockDbSet().Object);
 
-        var report = await ReportHandler().Handle(new GetProgramReportQuery(5), CancellationToken.None);
+        var report = await Build();
 
         var attendance = Assert.Single(Assert.Single(report.Classes).Students).Attendance;
         Assert.Equal(2, attendance.NotRecorded);
@@ -134,85 +137,154 @@ public class HopeSchoolProgramReportTests
     }
 
     [Theory]
-    [InlineData(false, ProgramStatus.Active)]   // not shared
-    [InlineData(true, ProgramStatus.Draft)]     // shared but still a draft
-    [InlineData(true, ProgramStatus.Archived)]  // shared but archived
-    public async Task Report_Representative_CannotOpenHiddenProgram(bool shared, ProgramStatus status)
+    [InlineData(10, 2, 2, false)] // 20% of 10 sessions: 2 absences allowed
+    [InlineData(10, 3, 2, true)]  // the 3rd absence raises the warning
+    [InlineData(12, 2, 2, false)] // 2.4 rounds down to 2 whole absences
+    [InlineData(12, 3, 2, true)]
+    [InlineData(4, 1, 0, true)]   // 0.8 allows no whole absence
+    [InlineData(0, 0, 0, false)]
+    public void AbsencePolicy_AllowsTwentyPercentOfSessions(int expected, int absences, int allowed, bool exceeds)
     {
-        Arrange(shared: shared, status: status);
+        var figures = HopeSchoolAttendancePolicy.Evaluate(expected, absences);
 
-        await Assert.ThrowsAsync<NotFoundException>(() =>
-            ReportHandler().Handle(new GetProgramReportQuery(5), CancellationToken.None));
+        Assert.Equal(allowed, figures.AllowedAbsences);
+        Assert.Equal(exceeds, figures.ExceedsLimit);
     }
 
     [Fact]
-    public async Task Report_Coordinator_CanPreviewBeforeSharing()
+    public async Task Report_AbsenceLimit_CountsScheduledSessionsButOnlyAbsentRecords()
     {
-        Arrange(UserRole.Coordinator, shared: false);
+        Arrange();
 
-        var report = await ReportHandler().Handle(new GetProgramReportQuery(5), CancellationToken.None);
+        var report = await Build();
 
-        Assert.False(report.Shared);
-        Assert.Single(report.Classes);
+        var cls = Assert.Single(report.Classes);
+        // Sessions 1, 2 (held) and 4 (upcoming); the cancelled session 3 is not counted.
+        Assert.Equal(3, cls.Info.TotalSessions);
+        Assert.Equal(2, cls.Info.HeldSessions);
+        var absence = Assert.Single(cls.Students).Absence;
+        Assert.Equal(3, absence.ExpectedSessions);
+        Assert.Equal(1, absence.Absences);
+        Assert.Equal(0, absence.AllowedAbsences);
+        Assert.True(absence.ExceedsLimit);
+        Assert.Equal(1, cls.StudentsOverAbsenceLimit);
+    }
+
+    [Fact]
+    public async Task Report_ExcusedAndLate_DoNotCountAsAbsences()
+    {
+        Arrange();
+        _context.Setup(c => c.AttendanceRecords).Returns(new List<AttendanceRecord>
+        {
+            new() { Id = 1, SessionId = 1, StudentId = 101, Status = AttendanceStatus.Late },
+            new() { Id = 2, SessionId = 2, StudentId = 101, Status = AttendanceStatus.Excused },
+        }.BuildMockDbSet().Object);
+
+        var report = await Build();
+
+        var absence = Assert.Single(Assert.Single(report.Classes).Students).Absence;
+        Assert.Equal(0, absence.Absences);
+        Assert.False(absence.ExceedsLimit);
+    }
+
+    private GetHopeClassStudentQueryHandler StudentHandler() => new(_context.Object, _currentUser.Object, _clock.Object);
+
+    private void ArrangeGrades(bool showScore)
+    {
+        var assignments = new List<Assignment>
+        {
+            new() { Id = 1, ClassId = 25, Title = "Due, submitted", Status = AssignmentStatus.PastDue, Deadline = new DateTimeOffset(2026, 11, 4, 0, 0, 0, TimeSpan.Zero), MaxScore = 10, ShowScoreImmediately = showScore, ShowFeedbackImmediately = showScore },
+            new() { Id = 2, ClassId = 25, Title = "Due, missed", Status = AssignmentStatus.Closed, Deadline = new DateTimeOffset(2026, 11, 6, 0, 0, 0, TimeSpan.Zero) },
+            new() { Id = 3, ClassId = 25, Title = "Draft", Status = AssignmentStatus.Draft, Deadline = new DateTimeOffset(2026, 11, 6, 0, 0, 0, TimeSpan.Zero) },
+            new() { Id = 4, ClassId = 25, Title = "Not yet due", Status = AssignmentStatus.Published, Deadline = new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero) },
+        };
+        _context.Setup(c => c.Assignments).Returns(assignments.BuildMockDbSet().Object);
+        var graded = new Submission
+        {
+            Id = 1, AssignmentId = 1, StudentId = 101, Status = SubmissionStatus.Graded,
+            SubmittedAt = new DateTimeOffset(2026, 11, 3, 12, 0, 0, TimeSpan.Zero),
+        };
+        graded.Grades = new List<Grade> { new() { Id = 1, SubmissionId = 1, Score = 8, Feedback = "Good work", IsCurrent = true } };
+        _context.Setup(c => c.Submissions).Returns(new List<Submission>
+        {
+            graded,
+            new() { Id = 2, AssignmentId = 2, StudentId = 101, Status = SubmissionStatus.NotSubmitted },
+        }.BuildMockDbSet().Object);
+    }
+
+    [Fact]
+    public async Task StudentDetail_ListsSessionsAndAssignmentsOfThatClassOnly()
+    {
+        Arrange();
+        ArrangeGrades(showScore: true);
+
+        var detail = await StudentHandler().Handle(new GetHopeClassStudentQuery(25, 101), CancellationToken.None);
+
+        Assert.Equal("ENG-A", detail.ClassName);
+        Assert.Equal(new[] { "Present", "Absent", "Upcoming" }, detail.Sessions.Select(s => s.Attendance));
+        Assert.True(detail.Absence.ExceedsLimit); // same figures as the report row
+
+        Assert.Equal(new[] { "Graded", "Missing", "Open" }, detail.Assignments.Select(a => a.Status)); // draft hidden
+        var graded = detail.Assignments[0];
+        Assert.Equal(8, graded.Score);
+        Assert.Equal("Good work", graded.Feedback);
+    }
+
+    [Fact]
+    public async Task StudentDetail_HidesScoreTheStudentCannotSeeYet()
+    {
+        Arrange();
+        ArrangeGrades(showScore: false);
+
+        var detail = await StudentHandler().Handle(new GetHopeClassStudentQuery(25, 101), CancellationToken.None);
+
+        var graded = detail.Assignments[0];
+        Assert.Equal("Graded", graded.Status);
+        Assert.Null(graded.Score);
+        Assert.Null(graded.Feedback);
+    }
+
+    [Fact]
+    public async Task StudentDetail_WholeClass_IncludesStudentsFromOutsideHopeSchool()
+    {
+        Arrange();
+
+        var detail = await StudentHandler().Handle(new GetHopeClassStudentQuery(25, 200), CancellationToken.None);
+
+        Assert.Equal("Other Student", detail.FullName);
+        Assert.Equal(new[] { "Absent", "NotRecorded", "Upcoming" }, detail.Sessions.Select(s => s.Attendance));
     }
 
     [Theory]
-    [InlineData(UserRole.Student)]
-    [InlineData(UserRole.Mentor)]
-    public async Task Report_OtherRoles_AreForbidden(UserRole role)
-    {
-        Arrange(role);
-
-        await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
-            ReportHandler().Handle(new GetProgramReportQuery(5), CancellationToken.None));
-    }
-
-    [Fact]
-    public async Task SharedList_ListsOnlySharedPrograms_WithHopeCounts()
+    [InlineData(26, 101)] // class without Hope students is not visible
+    [InlineData(99, 101)] // missing class
+    [InlineData(25, 300)] // not a student of that class
+    public async Task StudentDetail_OutsideAVisibleClass_IsNotFound(long classId, long studentId)
     {
         Arrange();
 
-        var list = await new GetSharedProgramReportsQueryHandler(_context.Object, _currentUser.Object)
-            .Handle(new GetSharedProgramReportsQuery(), CancellationToken.None);
-
-        var item = Assert.Single(list);
-        Assert.Equal(5, item.ProgramId);
-        Assert.Equal(1, item.ClassesWithHopeStudents);
-        Assert.Equal(1, item.HopeStudents);
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            StudentHandler().Handle(new GetHopeClassStudentQuery(classId, studentId), CancellationToken.None));
     }
 
-    [Fact]
-    public async Task SharingSwitch_Coordinator_TurnsSharingOnWithoutTouchingUpdatedAt()
+    [Theory]
+    [InlineData(ProgramStatus.Draft)]
+    [InlineData(ProgramStatus.Archived)]
+    public async Task StudentDetail_UnpublishedProgram_IsNotFound(ProgramStatus status)
     {
-        Arrange(UserRole.Coordinator, shared: false);
+        Arrange(status: status);
 
-        var result = await new SetProgramReportSharingCommandHandler(_context.Object, _currentUser.Object)
-            .Handle(new SetProgramReportSharingCommand(5, true), CancellationToken.None);
-
-        Assert.True(result.Shared);
-        Assert.True(_program.ShareReportWithHopeSchool);
-        Assert.Equal(Joined, _program.UpdatedAt); // program editor concurrency is not disturbed
-        _context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            StudentHandler().Handle(new GetHopeClassStudentQuery(25, 101), CancellationToken.None));
     }
 
     [Fact]
-    public async Task SharingSwitch_Representative_IsForbidden()
-    {
-        Arrange(UserRole.HopeSchoolRepresentative, shared: false);
-
-        await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
-            new SetProgramReportSharingCommandHandler(_context.Object, _currentUser.Object)
-                .Handle(new SetProgramReportSharingCommand(5, true), CancellationToken.None));
-        Assert.False(_program.ShareReportWithHopeSchool);
-    }
-
-    [Fact]
-    public async Task Export_WritesClassTotalThenStudentRows()
+    public async Task Export_WritesClassTotalThenEveryStudentOfTheClass()
     {
         Arrange();
 
-        var file = await new ExportProgramReportQueryHandler(_context.Object, _currentUser.Object, _clock.Object)
-            .Handle(new ExportProgramReportQuery(5, "vi"), CancellationToken.None);
+        var file = await new ExportHopeClassQueryHandler(_context.Object, _currentUser.Object, _clock.Object)
+            .Handle(new ExportHopeClassQuery(25, "vi"), CancellationToken.None);
 
         using var workbook = new XLWorkbook(new MemoryStream(file.FileBytes));
         var sheet = workbook.Worksheets.First();
@@ -222,6 +294,10 @@ public class HopeSchoolProgramReportTests
         Assert.Equal("Hope Student", sheet.Cell(6, 3).GetString());
         Assert.Equal(0.5, sheet.Cell(6, 9).GetDouble());   // attendance rate
         Assert.Equal(0.5, sheet.Cell(6, 12).GetDouble());  // completion rate
-        Assert.Equal(6, sheet.LastRowUsed()!.RowNumber());
+        Assert.Equal("Có", sheet.Cell(6, 15).GetString());  // Hope student
+        // The whole class is exported; the other student is marked as not from Hope School.
+        Assert.Equal("Other Student", sheet.Cell(7, 3).GetString());
+        Assert.Equal("Không", sheet.Cell(7, 15).GetString());
+        Assert.Equal(7, sheet.LastRowUsed()!.RowNumber());
     }
 }

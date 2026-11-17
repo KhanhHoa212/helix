@@ -31,6 +31,8 @@ public class GetHopeSchoolSummaryQueryHandler(
         // Student IDs stay a server-side subquery: no ID list is loaded into memory
         // or sent back to PostgreSQL as a large IN (...) parameter.
         var scopedIds = HopeSchoolStudentScope.StudentIds(context);
+        // "Placed" and class counts only consider classes Hope School may open.
+        var visibleClassIds = HopeSchoolClassAccess.VisibleClassIds(context);
         var totalImported = await scopedIds.CountAsync(cancellationToken);
 
         int activeCount = 0;
@@ -47,7 +49,8 @@ public class GetHopeSchoolSummaryQueryHandler(
 
             // Students with active enrollment
             assignedCount = await context.Enrollments.AsNoTracking()
-                .Where(e => e.Status == EnrollmentStatus.Active && scopedIds.Contains(e.StudentId))
+                .Where(e => e.Status == EnrollmentStatus.Active && scopedIds.Contains(e.StudentId)
+                    && visibleClassIds.Contains(e.ClassId))
                 .Select(e => e.StudentId)
                 .Distinct()
                 .CountAsync(cancellationToken);
@@ -71,7 +74,8 @@ public class GetHopeSchoolSummaryQueryHandler(
         var totalClasses = totalImported == 0
             ? 0
             : await context.Enrollments.AsNoTracking()
-                .Where(e => e.Status == EnrollmentStatus.Active && scopedIds.Contains(e.StudentId))
+                .Where(e => e.Status == EnrollmentStatus.Active && scopedIds.Contains(e.StudentId)
+                    && visibleClassIds.Contains(e.ClassId))
                 .Select(e => e.ClassId)
                 .Distinct()
                 .CountAsync(cancellationToken);

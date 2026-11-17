@@ -50,7 +50,7 @@ public sealed class ClassCompletedNotificationPostProcessor(
             studentIds,
             "Lớp có học viên Hope đã kết thúc",
             count => $"Lớp {request.Name} đã kết thúc. Lớp có {count} học viên Hope School.",
-            "/hope-school-rep/programs",
+            $"/hope-school-rep/classes/{request.Id}",
             cancellationToken);
     }
 }

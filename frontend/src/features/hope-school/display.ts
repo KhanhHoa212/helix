@@ -20,15 +20,6 @@ export function hopeProgramStatus(value: string): string {
   const key = keys[value as keyof typeof keys];
   return typeof key === "string" ? translate(key) : value;
 }
-export function hopeClassStatus(value: string): string {
-  const keys = {
-    Upcoming: "common:status.upcoming",
-    InProgress: "common:status.inProgress",
-    Completed: "common:status.completed",
-  } as const;
-  const key = keys[value as keyof typeof keys];
-  return typeof key === "string" ? translate(key) : value;
-}
 export function hopeCourseLevel(value: string): string {
   const keys = {
     Beginner: "academic:level.Beginner",

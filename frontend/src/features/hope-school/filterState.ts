@@ -17,11 +17,7 @@ function pageSize(params: URLSearchParams, fallback: number): number {
 export function readHopeStudentFilters(params: URLSearchParams) {
   const rawStatus = params.get("status");
   const status =
-    rawStatus === "Placed" ||
-    rawStatus === "Unassigned" ||
-    rawStatus === "Moved"
-      ? rawStatus
-      : "All";
+    rawStatus === "Placed" || rawStatus === "Unassigned" ? rawStatus : "All";
   const rawProgram = positiveId(params.get("programId"));
   const rawCourse = positiveId(params.get("courseId"));
   return {
@@ -36,24 +32,30 @@ export function readHopeStudentFilters(params: URLSearchParams) {
     pageSize: pageSize(params, 10),
   };
 }
-const CLASS_STATUSES = ["InProgress", "Upcoming", "Completed"] as const;
-export type HopeClassStatusFilter = (typeof CLASS_STATUSES)[number] | "All";
-
-/** Classes page filters; unknown values fall back to the defaults. */
-export function readHopeClassFilters(params: URLSearchParams) {
-  const rawStatus = params.get("status");
-  const status: HopeClassStatusFilter = CLASS_STATUSES.includes(
-    rawStatus as (typeof CLASS_STATUSES)[number],
-  )
-    ? (rawStatus as HopeClassStatusFilter)
-    : "All";
-  const programId = positiveId(params.get("programId"));
+export function readHopeProgramFilters(params: URLSearchParams) {
+  const status = params.get("status");
+  const enrollment = params.get("enrollment");
+  const sort = params.get("sort");
   return {
     search: params.get("search") ?? "",
-    status,
-    programId,
-    // A course only narrows its own program.
-    courseId: programId ? positiveId(params.get("courseId")) : undefined,
+    // Hope School never sees Draft programs; the default ("All") is Active programs.
+    // Old links with status=Active or status=Draft fall back to that default.
+    status: status === "Completed" ? status : "All",
+    enrollment:
+      enrollment === "with-students" || enrollment === "without-students"
+        ? enrollment
+        : "all",
+    sort:
+      sort &&
+      [
+        "most-students",
+        "most-classes",
+        "start-date",
+        "name-asc",
+        "name-desc",
+      ].includes(sort)
+        ? sort
+        : "start-date",
     page: page(params),
     pageSize: pageSize(params, 10),
   };

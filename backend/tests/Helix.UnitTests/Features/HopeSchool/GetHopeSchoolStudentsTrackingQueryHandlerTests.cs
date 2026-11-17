@@ -46,18 +46,6 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
             handler.Handle(new GetHopeSchoolStudentsTrackingQuery(null, null, null, null, 1, 20), CancellationToken.None));
     }
 
-    /// <summary>
-    /// Enrollments plus their classes: placements only list classes Hope School may open,
-    /// which needs the class → enrollments navigation that EF fills and mocks do not.
-    /// </summary>
-    private void SetupEnrollments(List<Enrollment> enrollments)
-    {
-        _contextMock.Setup(c => c.Enrollments).Returns(enrollments.BuildMockDbSet().Object);
-        var classes = enrollments.Select(e => e.Class).Where(c => c is not null).Distinct().ToList();
-        foreach (var cls in classes) cls.Enrollments = enrollments.Where(e => e.ClassId == cls.Id).ToList();
-        _contextMock.Setup(c => c.Classes).Returns(classes.BuildMockDbSet().Object);
-    }
-
     [Fact]
     public async Task Handle_Representative_ReturnsStudentsFromAllRepresentativeBatchesWithPlacementDetails()
     {
@@ -101,7 +89,7 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
                 EnrolledAt = DateTimeOffset.UtcNow
             }
         };
-        SetupEnrollments(enrollments);
+        _contextMock.Setup(c => c.Enrollments).Returns(enrollments.BuildMockDbSet().Object);
 
         var handler = new GetHopeSchoolStudentsTrackingQueryHandler(_contextMock.Object, _currentUserMock.Object);
 
@@ -167,7 +155,7 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
         {
             new() { Id = 1, StudentId = 101, ClassId = 25, Class = cls, Status = EnrollmentStatus.Active }
         };
-        SetupEnrollments(enrollments);
+        _contextMock.Setup(c => c.Enrollments).Returns(enrollments.BuildMockDbSet().Object);
 
         var handler = new GetHopeSchoolStudentsTrackingQueryHandler(_contextMock.Object, _currentUserMock.Object);
 
@@ -223,7 +211,7 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
             new() { Id = 1, StudentId = 101, ClassId = 25, Class = clsA, Status = EnrollmentStatus.Active },
             new() { Id = 2, StudentId = 102, ClassId = 26, Class = clsB, Status = EnrollmentStatus.Active }
         };
-        SetupEnrollments(enrollments);
+        _contextMock.Setup(c => c.Enrollments).Returns(enrollments.BuildMockDbSet().Object);
 
         var handler = new GetHopeSchoolStudentsTrackingQueryHandler(_contextMock.Object, _currentUserMock.Object);
 
@@ -274,7 +262,7 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
             new() { Id = 1, StudentId = 101, ClassId = 25, Class = cls1, Status = EnrollmentStatus.Active, EnrolledAt = earlier },
             new() { Id = 2, StudentId = 101, ClassId = 26, Class = cls2, Status = EnrollmentStatus.Active, EnrolledAt = later }
         };
-        SetupEnrollments(enrollments);
+        _contextMock.Setup(c => c.Enrollments).Returns(enrollments.BuildMockDbSet().Object);
 
         var handler = new GetHopeSchoolStudentsTrackingQueryHandler(_contextMock.Object, _currentUserMock.Object);
 

@@ -36,7 +36,6 @@ export const importErrorKeys = {
   IMPORT_REVIEW_DECISIONS_REQUIRED:
     "imports:validation.IMPORT_REVIEW_DECISIONS_REQUIRED",
   IMPORT_REASON_LONG: "imports:validation.IMPORT_REASON_LONG",
-  IMPORT_NO_REJECTED_ROWS: "imports:validation.IMPORT_NO_REJECTED_ROWS",
   CLASS_CAPACITY_EXCEEDED: "admin:bulkImport.classCapacityExceeded",
   CLASS_ENDED: "admin:bulkImport.classEnded",
   CLASS_NOT_OPEN: "admin:bulkImport.classNotOpen",

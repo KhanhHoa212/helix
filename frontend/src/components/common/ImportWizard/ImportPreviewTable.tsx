@@ -3,8 +3,7 @@ import { useTranslation } from "@/shared/i18n";
 import { translate as tr } from "@/shared/i18n/config";
 import { formatNumber } from "@/shared/i18n/formatting";
 import React, { useState } from "react";
-import { CheckCircle2, XCircle, ArrowLeft, Search, AlertCircle, AlertTriangle, UserCheck, UserPlus, Download } from "lucide-react";
-import { downloadInvalidRowsCsv } from "./invalidRowsCsv";
+import { CheckCircle2, XCircle, ArrowLeft, Search, AlertCircle, AlertTriangle, UserCheck, UserPlus } from "lucide-react";
 import Pagination from "@/components/common/Pagination";
 import { Badge, Button } from "@/components/ui";
 import type { ImportAccountStatus, ImportPreviewRowLike, ImportValidationSummary } from "./types";
@@ -292,17 +291,6 @@ export function ImportPreviewTable({
               </button>
             )}
           </div>
-
-          {errorRowsCount > 0 && (
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={Download}
-              onClick={() => downloadInvalidRowsCsv(rows ?? [], fileName)}
-            >
-              {tr("hopeRep:downloadErrorRows")}
-            </Button>
-          )}
 
           {/* Search box */}
           <div className="relative sm:w-80">

@@ -4,9 +4,12 @@ import { translate as tr } from "@/shared/i18n/config";
 import { formatNumber } from "@/shared/i18n/formatting";
 import { useQuery } from "@tanstack/react-query";
 import {
+  ClipboardList,
+  FileSpreadsheet,
   School,
   ShieldCheck,
   Users,
+  BookOpen,
   UserCheck,
   UserX,
   Clock,
@@ -16,7 +19,7 @@ import {
   XCircle,
   Hourglass,
   AlertTriangle,
-  FileSpreadsheet,
+  GraduationCap,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import RoleDashboardHero from "@/components/common/RoleDashboardHero";
@@ -24,9 +27,6 @@ import { LoadingState, ErrorState } from "@/components/common/AsyncStates";
 import { useAuth } from "@/features/auth/AuthContext";
 import { hopeSchoolApi } from "../api/hopeSchoolApi";
 import type { HopeSchoolSummary } from "../types";
-import RecentImportActivity from "../components/RecentImportActivity";
-import TodayClassesWidget from "../components/TodayClassesWidget";
-import AttendanceRiskAlert from "../components/AttendanceRiskAlert";
 
 function BatchSummaryWidget({ summary }: { summary: HopeSchoolSummary }) {
   useTranslation("hopeRep");
@@ -195,6 +195,7 @@ export default function HopeSchoolDashboardPage() {
   const assignedStudents = summary?.assignedStudentsCount ?? 0;
   const unassignedStudents = summary?.unassignedStudentsCount ?? 0;
   const pendingStudents = summary?.awaitingReviewStudentsCount ?? 0;
+  const totalClasses = summary?.totalClassesCount ?? 0;
 
   return (
     <div className="grid gap-6">
@@ -211,15 +212,6 @@ export default function HopeSchoolDashboardPage() {
           { icon: Users, label: tr("hopeRep:intake") },
           { icon: ShieldCheck, label: tr("hopeRep:submissions") },
         ]}
-        actions={
-          <Link
-            to="/hope-school-rep/import"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-2xs transition-colors hover:bg-brand-800"
-          >
-            <FileSpreadsheet size={16} />
-            {tr("hopeRep:importStudents")}
-          </Link>
-        }
       />
 
       {isLoading && <LoadingState label={tr("hopeRep:loadingDashboard")} />}
@@ -233,8 +225,36 @@ export default function HopeSchoolDashboardPage() {
 
       {summary && (
         <>
-          {/* Four headline counts; classes have their own page and the widgets below. */}
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {/* Actionable Unassigned Students Banner */}
+          {unassignedStudents > 0 && (
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 rounded-xl border border-amber-200 bg-amber-50/80 p-4 text-amber-900 shadow-2xs">
+              <div className="flex items-start gap-3">
+                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                  <AlertTriangle size={20} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-amber-950">
+                    {tr("hopeRep:unassignedCount", {
+                      count: unassignedStudents,
+                    })}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-amber-900/90 leading-relaxed">
+                    {tr("hopeRep:unassignedHelp")}
+                  </p>
+                </div>
+              </div>
+              <Link
+                to="/hope-school-rep/students?status=Unassigned"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-amber-700"
+              >
+                {tr("hopeRep:viewUnassigned")}
+                <ArrowRight size={14} />
+              </Link>
+            </div>
+          )}
+
+          {/* Executive Summary Metric Cards (5 Core Totals) */}
+          <div className="grid gap-4 grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
             {/* 1. Total Students */}
             <Link
               to="/hope-school-rep/students"
@@ -291,17 +311,7 @@ export default function HopeSchoolDashboardPage() {
               aria-label={tr("hopeRep:unassignedLink", {
                 count: unassignedStudents,
               })}
-              title={
-                unassignedStudents > 0
-                  ? tr("hopeRep:unassignedHelp")
-                  : undefined
-              }
-              // One highlighted card replaces the separate banner that repeated this count.
-              className={`group flex flex-col justify-between rounded-xl border p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 ${
-                unassignedStudents > 0
-                  ? "border-amber-300 bg-amber-50/70 hover:border-amber-400"
-                  : "border-line bg-white hover:border-amber-300"
-              }`}
+              className="group flex flex-col justify-between rounded-xl border border-line bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2"
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
@@ -315,17 +325,9 @@ export default function HopeSchoolDashboardPage() {
                 <p className="text-3xl font-extrabold tracking-tight text-ink">
                   {formatNumber(unassignedStudents ?? 0)}
                 </p>
-                {unassignedStudents > 0 ? (
-                  <p className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-amber-800">
-                    <AlertTriangle size={12} className="shrink-0" />
-                    {tr("hopeRep:unassignedCardAction")}
-                    <ArrowRight size={12} className="shrink-0" />
-                  </p>
-                ) : (
-                  <p className="mt-1 text-xs text-ink-muted">
-                    {tr("hopeRep:unassignedShort")}
-                  </p>
-                )}
+                <p className="mt-1 text-xs text-ink-muted">
+                  {tr("hopeRep:unassignedShort")}
+                </p>
               </div>
             </Link>
 
@@ -352,16 +354,163 @@ export default function HopeSchoolDashboardPage() {
                 </p>
               </div>
             </Link>
+
+            {/* 5. Active Classes */}
+            <Link
+              to="/hope-school-rep/programs"
+              aria-label={tr("hopeRep:classesLink", { count: totalClasses })}
+              className="group flex flex-col justify-between rounded-xl border border-line bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
+                  {tr("hopeRep:totalClasses")}
+                </span>
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 text-blue-700 transition-transform duration-200 group-hover:scale-105">
+                  <GraduationCap size={18} />
+                </div>
+              </div>
+              <div className="mt-3">
+                <p className="text-3xl font-extrabold tracking-tight text-ink">
+                  {formatNumber(totalClasses ?? 0)}
+                </p>
+                <p className="mt-1 text-xs text-ink-muted">
+                  {tr("hopeRep:classesScope")}
+                </p>
+              </div>
+            </Link>
           </div>
 
-          {/* What happens in class today, and who needs a follow-up. */}
-          <div className="grid gap-6 xl:grid-cols-2">
-            <TodayClassesWidget />
-            <AttendanceRiskAlert />
-          </div>
-
+          {/* Batch Summary Widget */}
           <BatchSummaryWidget summary={summary} />
-          <RecentImportActivity />
+
+          {/* Quick Action Hub */}
+          <div>
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-bold text-ink">
+                  {tr("hopeRep:quickHeading")}
+                </h2>
+                <p className="text-xs text-ink-muted">
+                  {tr("hopeRep:quickIntro")}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid gap-5 md:grid-cols-3">
+              {/* Action 1: Submit Batch */}
+              <div className="group flex flex-col justify-between rounded-xl border border-line bg-white p-6 shadow-sm transition-all hover:border-brand-200 hover:shadow-md">
+                <div>
+                  <div className="mb-4 flex items-center justify-between">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-100">
+                      <FileSpreadsheet size={24} />
+                    </div>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-ink-muted">
+                      {tr("hopeRep:intakeTag")}
+                    </span>
+                  </div>
+                  <h3 className="text-base font-bold text-ink">
+                    {tr("hopeRep:submitBatch")}
+                  </h3>
+                  <p className="mt-1.5 text-xs text-ink-muted leading-relaxed">
+                    {tr("hopeRep:submitHelp")}
+                  </p>
+                </div>
+                <div className="mt-5 flex items-center justify-between border-t border-line/80 pt-4">
+                  <Link
+                    to="/hope-school-rep/import"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-800"
+                  >
+                    {tr("hopeRep:uploadRoster")}
+                    <ArrowRight size={13} />
+                  </Link>
+                  <Link
+                    to="/hope-school-rep/import/history"
+                    className="text-xs font-semibold text-ink-muted transition-colors hover:text-ink"
+                  >
+                    {tr("hopeRep:batchHistoryShort")}
+                  </Link>
+                </div>
+              </div>
+
+              {/* Action 2: Track Placements */}
+              <div className="group flex flex-col justify-between rounded-xl border border-line bg-white p-6 shadow-sm transition-all hover:border-brand-200 hover:shadow-md">
+                <div>
+                  <div className="mb-4 flex items-center justify-between">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-50 text-brand-700 border border-brand-100">
+                      <ClipboardList size={24} />
+                    </div>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-ink-muted">
+                      {tr("hopeRep:trackingTag")}
+                    </span>
+                  </div>
+                  <h3 className="text-base font-bold text-ink">
+                    {tr("hopeRep:trackHeading")}
+                  </h3>
+                  <p className="mt-1.5 text-xs text-ink-muted leading-relaxed">
+                    {tr("hopeRep:trackHelp")}
+                  </p>
+                </div>
+                <div className="mt-5 flex items-center justify-between border-t border-line/80 pt-4">
+                  <Link
+                    to="/hope-school-rep/students"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-800"
+                  >
+                    {tr("hopeRep:viewStudents")}
+                    <ArrowRight size={13} />
+                  </Link>
+                  {unassignedStudents > 0 ? (
+                    <Link
+                      to="/hope-school-rep/students?status=Unassigned"
+                      className="text-xs font-semibold text-amber-700 transition-colors hover:underline"
+                    >
+                      {tr("hopeRep:unassignedFilter", {
+                        count: unassignedStudents,
+                      })}
+                    </Link>
+                  ) : (
+                    <Link
+                      to="/hope-school-rep/students?status=Placed"
+                      className="text-xs font-semibold text-emerald-700 transition-colors hover:underline"
+                    >
+                      {tr("hopeRep:placedFilter", { count: assignedStudents })}
+                    </Link>
+                  )}
+                </div>
+              </div>
+
+              {/* Action 3: Explore Programs */}
+              <div className="group flex flex-col justify-between rounded-xl border border-line bg-white p-6 shadow-sm transition-all hover:border-brand-200 hover:shadow-md">
+                <div>
+                  <div className="mb-4 flex items-center justify-between">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-100">
+                      <BookOpen size={24} />
+                    </div>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-ink-muted">
+                      {tr("hopeRep:curriculum")}
+                    </span>
+                  </div>
+                  <h3 className="text-base font-bold text-ink">
+                    {tr("hopeRep:explorePrograms")}
+                  </h3>
+                  <p className="mt-1.5 text-xs text-ink-muted leading-relaxed">
+                    {tr("hopeRep:exploreHelp")}
+                  </p>
+                </div>
+                <div className="mt-5 flex items-center justify-between border-t border-line/80 pt-4">
+                  <Link
+                    to="/hope-school-rep/programs"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-800"
+                  >
+                    {tr("hopeRep:browseCatalog")}
+                    <ArrowRight size={13} />
+                  </Link>
+                  <span className="text-xs font-medium text-ink-muted">
+                    {tr("hopeRep:classCount", { count: totalClasses })}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
         </>
       )}
     </div>

@@ -52,7 +52,7 @@ frontend/src/
 │   │   ├── api/learningProfilesApi.ts
 │   │   ├── pages/
 │   │   └── types/
-│   ├── hope-school/{api,components,pages,types}/
+│   ├── hope-school/pages/
 │   └── {assignments,attendance,grades,lookups,materials,
 │        notifications,sessions,submissions}/
 │       ├── api/

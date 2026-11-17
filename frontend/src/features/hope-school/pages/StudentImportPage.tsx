@@ -637,9 +637,7 @@ export default function StudentImportPage() {
               {selectedClass.activeEnrollmentsCount >=
                 selectedClass.capacity && (
                 <span className="ml-1 font-semibold text-rose-600">
-                  {tr("hopeRep:classFull", {
-                    capacity: selectedClass.capacity,
-                  })}
+                  {tr("hopeRep:classFull")}
                 </span>
               )}
             </div>

@@ -47,7 +47,6 @@ public class HopeSchoolValidatorTests
     [InlineData("All")]
     [InlineData("Placed")]
     [InlineData("Unassigned")]
-    [InlineData("Moved")]
     [InlineData("placed")]
     [InlineData("UNASSIGNED")]
     public void TrackingValidator_ValidPlacementStatus_Passes(string? status)

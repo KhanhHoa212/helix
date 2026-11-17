@@ -94,8 +94,6 @@ public class GetHopeSchoolSummaryQueryHandlerTests
             new() { Id = 1, Name = "Class 1", Course = course1 },
             new() { Id = 2, Name = "Class 2", Course = course1 }
         };
-        // Classes are visible to Hope School only when they hold a Hope student (navigation needed by mocks).
-        foreach (var cls in classes1) cls.Enrollments = enrollments.Where(e => e.ClassId == cls.Id).ToList();
         _contextMock.Setup(c => c.Classes).Returns(classes1.BuildMockDbSet().Object);
 
         var handler = new GetHopeSchoolSummaryQueryHandler(_contextMock.Object, _currentUserMock.Object);
@@ -114,7 +112,7 @@ public class GetHopeSchoolSummaryQueryHandlerTests
         Assert.Equal(2, result.ApprovedBatchesCount);
         Assert.Equal(1, result.PendingBatchesCount);
         Assert.Equal(0, result.RejectedBatchesCount);
-        Assert.Equal(1, result.TotalClassesCount); // only class 1 holds a Hope student
+        Assert.Equal(2, result.TotalClassesCount);
     }
 
     [Fact]
@@ -161,8 +159,6 @@ public class GetHopeSchoolSummaryQueryHandlerTests
             new() { Id = 1, Name = "Class 1", Course = course2 },
             new() { Id = 2, Name = "Class 2", Course = course2 }
         };
-        // Classes are visible to Hope School only when they hold a Hope student (navigation needed by mocks).
-        foreach (var cls in classes2) cls.Enrollments = enrollments.Where(e => e.ClassId == cls.Id).ToList();
         _contextMock.Setup(c => c.Classes).Returns(classes2.BuildMockDbSet().Object);
 
         var handler = new GetHopeSchoolSummaryQueryHandler(_contextMock.Object, _currentUserMock.Object);
@@ -181,6 +177,6 @@ public class GetHopeSchoolSummaryQueryHandlerTests
         Assert.Equal(2, result.ApprovedBatchesCount);
         Assert.Equal(0, result.PendingBatchesCount);
         Assert.Equal(1, result.RejectedBatchesCount);
-        Assert.Equal(2, result.TotalClassesCount); // classes 1 and 2 each hold a Hope student
+        Assert.Equal(2, result.TotalClassesCount);
     }
 }

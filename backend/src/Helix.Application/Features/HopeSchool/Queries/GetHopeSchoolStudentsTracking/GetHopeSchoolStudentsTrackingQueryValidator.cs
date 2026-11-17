@@ -4,7 +4,7 @@ namespace Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolStudentsTra
 
 public class GetHopeSchoolStudentsTrackingQueryValidator : AbstractValidator<GetHopeSchoolStudentsTrackingQuery>
 {
-    private static readonly string[] ValidPlacementStatuses = ["All", "Placed", "Unassigned", "Moved"];
+    private static readonly string[] ValidPlacementStatuses = ["All", "Placed", "Unassigned"];
 
     public GetHopeSchoolStudentsTrackingQueryValidator()
     {

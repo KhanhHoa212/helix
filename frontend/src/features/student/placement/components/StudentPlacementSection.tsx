@@ -32,20 +32,11 @@ export function StudentPlacementSection() {
   });
   return (
     <section id="placement-test-section" className="space-y-4 scroll-mt-6">
-      {availability.data && (
-        <AdaptivePlacementEntry availability={availability.data} />
-      )}
-      {!availability.data?.available &&
-        !availability.data?.resumeAttemptId &&
-        !availability.data?.latestResultAttemptId && (
-          <div className="rounded-2xl border border-sky-200 bg-white p-5">
-            <h2 className="text-lg font-bold text-slate-900">
-              {t("assessments:adaptive.title")}
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-slate-600">
-              {t("assessments:adaptive.optionalIntro")}
-            </p>
-            <p className="mt-3 text-sm text-slate-500" role="status">
+      <AdaptivePlacementEntry
+        availability={availability.data}
+        notice={
+          <div className="space-y-2">
+            <p className="text-sm text-slate-500" role="status">
               {availability.isPending
                 ? t("assessments:adaptive.loading")
                 : availability.isError
@@ -61,7 +52,8 @@ export function StudentPlacementSection() {
               </Button>
             )}
           </div>
-        )}
+        }
+      />
       {history.isError && (
         <div
           className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm"

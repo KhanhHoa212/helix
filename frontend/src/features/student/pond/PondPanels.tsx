@@ -1313,7 +1313,7 @@ export function EarnPanel({ streak = 0 }: { streak?: number }) {
         perTurn: r.practicePerTurn,
         minimum: r.practiceMinimumTurns,
       }),
-      to: "/student/ai",
+      to: "/student/learning",
       cta: t("earn.practiceCta"),
     },
     {

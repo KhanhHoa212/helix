@@ -10,6 +10,7 @@ import {
   recommendScenario,
 } from "../data/scenarios";
 import { AiSessionHistoryView } from "./AiSessionHistoryView";
+import { statedLevel } from "../utils/studentLevel";
 import type {
   AiScenarioPreset,
   AiTopicCategory,
@@ -440,8 +441,8 @@ export function AiTopicLobby({
                 {filteredScenarios.length === 1
                   ? "conversation"
                   : "conversations"}
-                {context?.effectiveCefrLevel
-                  ? ` · ${context.effectiveCefrLevel} first`
+                {statedLevel(context)
+                  ? ` · ${statedLevel(context)} first`
                   : ""}
               </p>
 

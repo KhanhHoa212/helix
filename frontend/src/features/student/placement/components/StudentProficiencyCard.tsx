@@ -1,0 +1,424 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  BookText,
+  CheckCircle2,
+  ExternalLink,
+  GraduationCap,
+  Headphones,
+  History,
+  Languages,
+  Sparkles,
+  SpellCheck,
+  type LucideIcon,
+} from "lucide-react";
+import { Button, Modal } from "@/components/ui";
+import { useAuth } from "@/features/auth/AuthContext";
+import {
+  adaptivePlacementApi,
+  adaptivePlacementKey,
+} from "@/features/assessments/api/adaptivePlacementApi";
+import { formatDateTime } from "@/shared/utils/date";
+import { useTranslation } from "@/shared/i18n";
+import { cn } from "@/shared/utils/cn";
+import type { StudentAiContextSummary } from "@/features/student/ai-practice/types";
+import { statedLevel } from "@/features/student/ai-practice/utils/studentLevel";
+
+export interface StudentProficiencyCardProps {
+  context: StudentAiContextSummary;
+}
+
+const SKILL_ICONS: Record<string, LucideIcon> = {
+  Grammar: SpellCheck,
+  Vocabulary: Languages,
+  Reading: BookText,
+  Listening: Headphones,
+};
+
+function SkillBar({
+  label,
+  percent,
+  tone,
+  note,
+}: {
+  label: string;
+  percent: number;
+  tone: "weak" | "strong";
+  note: string;
+}) {
+  return (
+    <div className="space-y-1">
+      <div className="flex items-baseline justify-between gap-2 text-xs">
+        <span className="font-medium text-ink">{label}</span>
+        <span className="text-ink-muted">
+          {percent}% · {note}
+        </span>
+      </div>
+      <div
+        role="progressbar"
+        aria-label={label}
+        aria-valuenow={percent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="h-1.5 overflow-hidden rounded-full bg-slate-100"
+      >
+        <div
+          className={cn(
+            "h-full rounded-full transition-all",
+            tone === "weak" ? "bg-accent-600" : "bg-brand-600",
+          )}
+          style={{ width: `${Math.min(100, Math.max(5, percent))}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+export function StudentProficiencyCard({
+  context,
+}: StudentProficiencyCardProps) {
+  const { t } = useTranslation();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const [confirmStart, setConfirmStart] = useState(false);
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [historyPage] = useState(1);
+
+  const availabilityQuery = useQuery({
+    queryKey: ["adaptive-placement", "availability"],
+    queryFn: adaptivePlacementApi.availability,
+    enabled: user?.role === "Student",
+    staleTime: 30000,
+  });
+
+  const availability = availabilityQuery.data;
+
+  const historyQuery = useQuery({
+    queryKey: ["placement-history", user?.id, historyPage],
+    queryFn: () => adaptivePlacementApi.history(user!.id, undefined, historyPage),
+    enabled: user?.role === "Student",
+    staleTime: 60000,
+  });
+
+  const startMutation = useMutation({
+    mutationFn: adaptivePlacementApi.start,
+    onSuccess: (state) => {
+      queryClient.setQueryData(adaptivePlacementKey(state.attemptId), state);
+      void queryClient.invalidateQueries({
+        queryKey: ["adaptive-placement", "availability"],
+      });
+      navigate(`/student/placement/adaptive/${state.attemptId}`);
+    },
+  });
+
+  const evidence = context.placementEvidence ?? null;
+  const latestResultId =
+    availability?.latestResultAttemptId ?? evidence?.attemptId;
+  // Only a measured level is shown. effectiveCefrLevel is the level the AI works at; it starts as an untouched
+  // default ("A1" / "Beginner") that nobody measured, so it is never shown as the student's level.
+  const measuredLevel = evidence?.estimatedCefr ?? null;
+  const courseLevel = statedLevel(context) ? context.effectiveCourseLevel : null;
+  const hasAttempt = Boolean(measuredLevel || latestResultId);
+  // The newest test can be too short to set a level while an older one did; say so instead of silently showing the old one.
+  const latestRow = historyQuery.data?.items[0];
+  const latestNotUsed =
+    evidence && measuredLevel && latestRow && latestRow.attemptId !== evidence.attemptId && !latestRow.estimatedCefr
+      ? { latest: formatDateTime(latestRow.testedAt), measured: formatDateTime(evidence.completedAt) }
+      : null;
+  const totalAttempts = historyQuery.data?.totalCount ?? (latestResultId ? 1 : 0);
+
+  return (
+    <section className="space-y-4 rounded-2xl border border-line bg-white p-5">
+      <header className="flex items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-[15px] font-semibold text-ink">
+          <GraduationCap size={18} className="text-brand-700" aria-hidden />
+          {t("assessments:adaptive.proficiencyTitle")}
+        </h2>
+      </header>
+
+      {/* Level Summary Banner - Clean & Non-wrapping */}
+      <div className="rounded-xl border border-brand-100 bg-gradient-to-r from-brand-50/70 to-brand-50/30 p-3.5 space-y-1">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xl font-bold tracking-tight text-brand-950 whitespace-nowrap">
+            {measuredLevel
+              ? `CEFR ${measuredLevel}`
+              : t("studentHome:hub.levelNotMeasured")}
+          </span>
+          {measuredLevel ? (
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 whitespace-nowrap">
+              <CheckCircle2 size={12} className="shrink-0" />
+              <span>{t("assessments:adaptive.adaptiveVerifiedShort")}</span>
+            </span>
+          ) : evidence ? (
+            <span className="text-[11px] text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200 whitespace-nowrap">
+              {t("assessments:adaptive.notEnoughEvidenceShort")}
+            </span>
+          ) : null}
+        </div>
+        {measuredLevel && evidence && (
+          <p className="text-[11px] text-ink-muted">
+            {t("assessments:adaptive.measuredOn", {
+              date: formatDateTime(evidence.completedAt),
+            })}
+          </p>
+        )}
+        {courseLevel && (
+          <p className="text-xs text-brand-800 font-medium">
+            {t("assessments:adaptive.courseLevelLine", {
+              level: courseLevel,
+            })}
+          </p>
+        )}
+      </div>
+      {latestNotUsed && (
+        <p
+          role="note"
+          className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900"
+        >
+          {t("assessments:adaptive.latestNotUsed", latestNotUsed)}
+        </p>
+      )}
+
+      {/* Skills breakdown or highlights */}
+      {context.placementEvidence?.skills &&
+      context.placementEvidence.skills.length > 0 ? (
+        <div className="space-y-2 pt-1 border-t border-slate-100">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+            {t("assessments:adaptive.title")}
+          </p>
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            {context.placementEvidence.skills.map((skill) => {
+              const Icon = SKILL_ICONS[skill.skillCode] ?? BookText;
+              return (
+                <div
+                  key={skill.skillCode}
+                  className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50/80 px-2.5 py-1.5"
+                >
+                  <span className="flex items-center gap-1.5 font-medium text-slate-700 truncate">
+                    <Icon
+                      size={13}
+                      className="text-brand-600 shrink-0"
+                      aria-hidden
+                    />
+                    <span className="truncate">
+                      {t(`assessments:adaptive.skills.${skill.skillCode}`)}
+                    </span>
+                  </span>
+                  <span className="font-semibold text-brand-800 text-[11px] whitespace-nowrap ml-1 font-mono">
+                    {skill.supportedQuestionLevel
+                      ? `CEFR ${skill.supportedQuestionLevel}`
+                      : "—"}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : context.weakestSkill || context.strongestSkill ? (
+        <div className="space-y-3 pt-1 border-t border-slate-100">
+          {context.weakestSkill && (
+            <SkillBar
+              label={context.weakestSkill.name}
+              percent={context.weakestSkill.percent}
+              tone="weak"
+              note={t("assessments:adaptive.focusHere")}
+            />
+          )}
+          {context.strongestSkill && (
+            <SkillBar
+              label={context.strongestSkill.name}
+              percent={context.strongestSkill.percent}
+              tone="strong"
+              note={t("assessments:adaptive.strongestNote")}
+            />
+          )}
+        </div>
+      ) : (
+        <p className="text-xs text-ink-muted pt-1">
+          {t("assessments:adaptive.noSkillsData")}
+        </p>
+      )}
+
+      {/* Actions */}
+      <div className="space-y-2.5 pt-2 border-t border-slate-100">
+        {/* State 1: Test in progress */}
+        {availability?.resumeAttemptId ? (
+          <div className="space-y-2">
+            <p className="text-xs text-amber-700 font-medium">
+              {t("assessments:adaptive.inProgressNotice")}
+            </p>
+            <Button
+              variant="primary"
+              className="w-full justify-center text-xs"
+              onClick={() =>
+                navigate(
+                  `/student/placement/adaptive/${availability.resumeAttemptId}`,
+                )
+              }
+            >
+              {t("assessments:adaptive.resumeTestButton")}
+            </Button>
+          </div>
+        ) : hasAttempt ? (
+          /* State 2: Already verified with test results */
+          <div className="space-y-2">
+            {latestResultId && (
+              <Button
+                variant="outline"
+                className="w-full justify-center text-xs font-semibold gap-1.5"
+                onClick={() =>
+                  navigate(`/student/placement/adaptive/${latestResultId}`)
+                }
+              >
+                <ExternalLink size={14} />
+                {t("assessments:adaptive.viewLatestResult")}
+              </Button>
+            )}
+            <div className="flex items-center justify-between text-xs pt-1">
+              {totalAttempts > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowHistoryModal(true)}
+                  className="inline-flex items-center gap-1 font-semibold text-brand-700 hover:text-brand-800 hover:underline cursor-pointer"
+                >
+                  <History size={13} />
+                  {t("assessments:adaptive.viewHistory", {
+                    count: totalAttempts,
+                  })}
+                </button>
+              )}
+              {availability?.available && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmStart(true)}
+                  className="font-medium text-slate-500 hover:text-slate-800 hover:underline cursor-pointer"
+                >
+                  {t("assessments:adaptive.retakeTest")}
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          /* State 3: Not tested yet */
+          <div className="space-y-2">
+            <p className="text-xs text-ink-muted leading-relaxed">
+              {t("assessments:adaptive.takeTestPrompt")}
+            </p>
+            <Button
+              variant="primary"
+              className="w-full justify-center text-xs font-semibold gap-1.5"
+              onClick={() => setConfirmStart(true)}
+              isLoading={startMutation.isPending}
+            >
+              <Sparkles size={14} />
+              {t("assessments:adaptive.startTestButton")}
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {/* Confirmation Modal */}
+      <Modal
+        open={confirmStart}
+        title={t("assessments:adaptive.startTitle")}
+        onClose={() => !startMutation.isPending && setConfirmStart(false)}
+        size="sm"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              variant="outline"
+              disabled={startMutation.isPending}
+              onClick={() => setConfirmStart(false)}
+            >
+              {t("common:actions.cancel")}
+            </Button>
+            <Button
+              variant="primary"
+              isLoading={startMutation.isPending}
+              onClick={() => startMutation.mutate()}
+            >
+              {t("assessments:adaptive.start")}
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-sm leading-6 text-slate-600">
+          {t("assessments:adaptive.startHelp")}
+        </p>
+      </Modal>
+
+      {/* History Modal */}
+      <Modal
+        open={showHistoryModal}
+        title={t("assessments:adaptive.historyModalTitle")}
+        onClose={() => setShowHistoryModal(false)}
+        size="md"
+        footer={
+          <div className="flex justify-end">
+            <Button variant="outline" onClick={() => setShowHistoryModal(false)}>
+              {t("common:actions.close", { defaultValue: "Close" })}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          {historyQuery.isLoading ? (
+            <div className="py-8 text-center text-sm text-slate-500">
+              {t("assessments:adaptive.loading")}
+            </div>
+          ) : !historyQuery.data?.items.length ? (
+            <p className="py-6 text-center text-sm text-slate-500">
+              {t("assessments:adaptive.notEnoughEvidence")}
+            </p>
+          ) : (
+            <ul className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
+              {historyQuery.data.items.map((row) => (
+                <li
+                  key={row.attemptId}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3"
+                >
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-slate-800">
+                      {formatDateTime(row.testedAt)}
+                    </p>
+                    <div className="flex items-center gap-2 text-xs text-slate-500">
+                      {row.estimatedCefr ? (
+                        <span className="font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                          CEFR {row.estimatedCefr}
+                        </span>
+                      ) : (
+                        <span className="font-medium text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
+                          {t("assessments:adaptive.underEvaluation")}
+                        </span>
+                      )}
+                      <span className="text-slate-500">
+                        {t("assessments:adaptive.itemsAnswered", {
+                          count: row.totalScore ?? 0,
+                          total: row.maxScore ?? 0,
+                        })}
+                      </span>
+                    </div>
+                  </div>
+                  <Button
+                    variant="outline"
+                    className="text-xs gap-1"
+                    onClick={() => {
+                      setShowHistoryModal(false);
+                      navigate(`/student/placement/adaptive/${row.attemptId}`);
+                    }}
+                  >
+                    <ExternalLink size={13} />
+                    {t("assessments:adaptive.viewResult")}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </Modal>
+    </section>
+  );
+}

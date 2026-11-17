@@ -1,24 +1,19 @@
-import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
-  ArrowUpRight,
   BookOpen,
   Check,
   Flame,
-  GraduationCap,
   Headphones,
   Lightbulb,
-  MessagesSquare,
+  Mic,
   Target,
-  TrendingUp,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui";
-import {
-  CEFR_LABEL,
-  type CefrLevel,
-} from "@/features/assessments/types/proficiency";
+import { useTranslation } from "@/shared/i18n";
+import { StudentProficiencyCard } from "../../placement/components/StudentProficiencyCard";
 import { cn } from "@/shared/utils/cn";
+import { formatMistakeTag } from "../utils/formatMistake";
 import type {
   PracticeCategory,
   SkillFocus,
@@ -35,8 +30,7 @@ export interface AiPracticeHubViewProps {
   ) => void;
 }
 
-const DAY_LABELS = ["M", "T", "W", "T", "F", "S", "S"];
-const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
 /** A whole card is one real button: one tab stop, no interactive element nested inside. */
 function ActionCard({
@@ -44,33 +38,71 @@ function ActionCard({
   title,
   description,
   tag,
+  accent = "sky",
   onClick,
 }: {
   icon: LucideIcon;
   title: string;
   description: string;
   tag?: string;
+  accent?: "sky" | "amber" | "emerald" | "purple";
   onClick: () => void;
 }) {
+  const accentStyles = {
+    sky: "bg-sky-50 text-sky-700 group-hover:bg-sky-100/80 group-hover:text-sky-800",
+    amber:
+      "bg-amber-50 text-amber-700 group-hover:bg-amber-100/80 group-hover:text-amber-800",
+    emerald:
+      "bg-emerald-50 text-emerald-700 group-hover:bg-emerald-100/80 group-hover:text-emerald-800",
+    purple:
+      "bg-purple-50 text-purple-700 group-hover:bg-purple-100/80 group-hover:text-purple-800",
+  }[accent];
+
+  const borderHover = {
+    sky: "hover:border-sky-300 hover:bg-sky-50/20",
+    amber: "hover:border-amber-300 hover:bg-amber-50/20",
+    emerald: "hover:border-emerald-300 hover:bg-emerald-50/20",
+    purple: "hover:border-purple-300 hover:bg-purple-50/20",
+  }[accent];
+
   return (
     <button
       type="button"
       onClick={onClick}
-      className="group flex w-full cursor-pointer flex-col gap-3 rounded-2xl border border-line bg-white p-5 text-left transition-colors hover:border-brand-300 hover:bg-brand-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      className={cn(
+        "group flex w-full cursor-pointer flex-col gap-3.5 rounded-2xl border border-line bg-white p-4 sm:p-5 text-left transition-all hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        borderHover,
+      )}
     >
       <span className="flex items-center justify-between">
-        <span className="grid size-10 place-items-center rounded-xl bg-brand-50 text-brand-700">
+        <span
+          className={cn(
+            "grid size-10 place-items-center rounded-xl transition-colors",
+            accentStyles,
+          )}
+        >
           <Icon size={20} aria-hidden />
         </span>
-        {tag && (
-          <span className="rounded-full bg-surface-muted px-2.5 py-0.5 text-[13px] font-medium text-ink-muted">
-            {tag}
-          </span>
-        )}
+        <div className="flex items-center gap-2">
+          {tag && (
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+              {tag}
+            </span>
+          )}
+          <ArrowRight
+            size={16}
+            className="text-slate-300 group-hover:text-brand-700 group-hover:translate-x-0.5 transition-all"
+            aria-hidden
+          />
+        </div>
       </span>
       <span className="space-y-1">
-        <span className="block text-base font-semibold text-ink">{title}</span>
-        <span className="block text-sm text-ink-muted">{description}</span>
+        <span className="block text-base font-semibold text-ink group-hover:text-brand-900 transition-colors">
+          {title}
+        </span>
+        <span className="block text-sm text-ink-muted leading-relaxed">
+          {description}
+        </span>
       </span>
     </button>
   );
@@ -105,61 +137,34 @@ function Panel({
   );
 }
 
-function SkillBar({
-  label,
-  percent,
-  tone,
-  note,
-}: {
-  label: string;
-  percent: number;
-  tone: "weak" | "strong";
-  note: string;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-baseline justify-between gap-2 text-sm">
-        <span className="font-medium text-ink">{label}</span>
-        <span className="text-[13px] text-ink-muted">
-          {percent}% · {note}
-        </span>
-      </div>
-      <div
-        role="progressbar"
-        aria-label={label}
-        aria-valuenow={percent}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        className="h-1.5 overflow-hidden rounded-full bg-slate-100"
-      >
-        <div
-          className={cn(
-            "h-full rounded-full",
-            tone === "weak" ? "bg-accent-600" : "bg-brand-600",
-          )}
-          style={{ width: `${Math.min(100, Math.max(5, percent))}%` }}
-        />
-      </div>
-    </div>
-  );
-}
-
 export function AiPracticeHubView({
   context,
   hasContext: _hasContext = false,
   isContextLoading = false,
   onSelectCategory,
 }: AiPracticeHubViewProps) {
-  const navigate = useNavigate();
-
-  const cefrBadge =
-    CEFR_LABEL[context.effectiveCefrLevel as CefrLevel] ||
-    context.effectiveCefrLevel;
-
+  const { t } = useTranslation();
+  // Only a measured level is shown here: effectiveCefrLevel is the level the AI works at and may never have been measured.
+  const measuredLevel = context.placementEvidence?.estimatedCefr ?? null;
   const streak = context.streakDays ?? 0;
   const activeDays = new Set(context.weeklyActiveDays ?? []);
   const today = (new Date().getDay() + 6) % 7; // 0 = Mon … 6 = Sun
-  const hasSkillData = Boolean(context.weakestSkill || context.strongestSkill);
+  // One suggestion, chosen from what the student actually has: a recorded mistake to review, else a first
+  // conversation. Nothing here is a made-up default.
+  const topMistake = context.activeWeaknesses[0]
+    ? formatMistakeTag(context.activeWeaknesses[0])
+    : null;
+  const nextStep = topMistake
+    ? {
+        category: "workout" as const,
+        title: t("studentHome:hub.nextStepMistakeTitle"),
+        body: t("studentHome:hub.nextStepMistakeBody", { mistake: topMistake }),
+      }
+    : {
+        category: "roleplay" as const,
+        title: t("studentHome:hub.nextStepFirstTitle"),
+        body: t("studentHome:hub.nextStepFirstBody"),
+      };
 
   return (
     <div className="h-full overflow-y-auto px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
@@ -167,89 +172,100 @@ export function AiPracticeHubView({
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-3xl font-bold tracking-tight text-ink">
-              AI Practice
+              {t("studentHome:hub.aiPracticeTitle")}
             </h1>
             <p className="mt-1 text-[15px] text-ink-muted">
-              Short, focused practice built from your own progress.
+              {t("studentHome:hub.aiPracticeSubtitle")}
             </p>
           </div>
           {isContextLoading ? (
             <div className="h-8 w-28 animate-pulse rounded-full bg-slate-200" />
           ) : (
             <span className="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50 px-3.5 py-1 text-sm font-semibold text-brand-900">
-              {cefrBadge}
-              <span className="text-brand-300" aria-hidden>
-                ·
-              </span>
-              <span className="font-medium text-ink-muted">
-                {context.effectiveCourseLevel}
-              </span>
+              {measuredLevel ? (
+                <span>CEFR {measuredLevel}</span>
+              ) : (
+                <span className="font-medium text-ink-muted">
+                  {t("studentHome:hub.levelPillUnknown")}
+                </span>
+              )}
             </span>
           )}
         </header>
 
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12 lg:gap-8">
           <main className="space-y-8 lg:col-span-8">
+            {/* Suggested next step */}
             <section
               aria-labelledby="today-title"
-              className="rounded-2xl border border-line bg-white p-6"
+              className="relative overflow-hidden rounded-2xl border border-sky-200/70 bg-gradient-to-br from-sky-50/70 via-white to-amber-50/40 p-6 shadow-sm"
             >
-              <p className="flex items-center gap-2 text-[13px] font-semibold text-ink-muted">
-                <span
-                  className="size-2 rounded-full bg-accent-600"
-                  aria-hidden
-                />
-                Today
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-brand-900">
+                  <span
+                    className="size-2 rounded-full bg-amber-500 animate-pulse"
+                    aria-hidden
+                  />
+                  {t("studentHome:hub.nextStepLabel")}
+                </p>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100/90 px-3 py-1 text-xs font-bold text-amber-900 border border-amber-200/60">
+                  <Flame size={14} className="text-amber-600" aria-hidden />
+                  {streak > 0
+                    ? t("studentHome:hub.streakDays", { count: streak })
+                    : t("studentHome:hub.streakStart")}
+                </span>
+              </div>
               <h2
                 id="today-title"
-                className="mt-2 text-xl font-semibold text-ink"
+                className="mt-2 text-xl font-bold tracking-tight text-ink"
               >
-                Your 3-minute challenge
+                {nextStep.title}
               </h2>
-              <p className="mt-1 max-w-xl text-[15px] text-ink-muted">
-                One activity picked from your recent practice and learning
-                progress.
+              <p className="mt-1 max-w-xl text-sm text-ink-muted leading-relaxed">
+                {nextStep.body}
               </p>
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-100 px-3 py-1 text-sm font-semibold text-accent-800">
-                  <Flame size={15} aria-hidden />
-                  {streak > 0 ? `${streak}-day streak` : "Start a streak today"}
-                </span>
+              <div className="mt-5 flex flex-wrap items-center justify-end gap-3 pt-3 border-t border-slate-100">
                 <Button
                   variant="primary"
                   icon={ArrowRight}
-                  onClick={() => onSelectCategory("workout")}
+                  onClick={() => onSelectCategory(nextStep.category)}
                 >
-                  Start
+                  {t("studentHome:hub.start")}
                 </Button>
               </div>
             </section>
 
+            {/* Practice Categories Grid */}
             <section aria-labelledby="skills-title" className="space-y-3">
               <h2
                 id="skills-title"
-                className="text-[13px] font-semibold text-ink-muted"
+                className="text-[13px] font-semibold text-ink-muted uppercase tracking-wider"
               >
-                Practice by skill
+                {t("studentHome:hub.skillsHeading")}
               </h2>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <ActionCard
-                  icon={MessagesSquare}
-                  title="Speaking"
-                  description="Role-play real conversations and get feedback on grammar and pronunciation."
+                  icon={Mic}
+                  accent="sky"
+                  tag={t("studentHome:hub.tagAiTutor")}
+                  title={t("studentHome:hub.speakingTitle")}
+                  description={t("studentHome:hub.cardSpeakingDesc")}
                   onClick={() => onSelectCategory("roleplay")}
                 />
                 <ActionCard
                   icon={Target}
-                  title="Weakness workout"
-                  description="Review the mistakes you make most with adaptive exercises."
+                  accent="amber"
+                  tag={t("studentHome:hub.tagAdaptive")}
+                  title={t("studentHome:hub.workoutTitle")}
+                  description={t("studentHome:hub.cardWorkoutDesc")}
                   onClick={() => onSelectCategory("workout")}
                 />
                 <ActionCard
                   icon={BookOpen}
-                  title="Grammar & Vocabulary"
-                  description="Learn, practise and review with short contextual drills."
+                  accent="emerald"
+                  tag={t("studentHome:hub.tagDrills")}
+                  title={t("studentHome:hub.grammarTitle")}
+                  description={t("studentHome:hub.cardGrammarDesc")}
                   onClick={() =>
                     onSelectCategory("skill-drill", {
                       skillFocus: "grammar-vocabulary",
@@ -258,56 +274,27 @@ export function AiPracticeHubView({
                 />
                 <ActionCard
                   icon={Headphones}
-                  title="Shadowing"
-                  description="Say sentences from real YouTube videos and see which words were not clear."
-                  tag="YouTube"
+                  accent="purple"
+                  tag={t("studentHome:hub.tagYoutube")}
+                  title={t("studentHome:hub.cardShadowingTitle")}
+                  description={t("studentHome:hub.cardShadowingDesc")}
                   onClick={() => onSelectCategory("listening")}
                 />
               </div>
             </section>
-
-            <section aria-labelledby="goals-title" className="space-y-3">
-              <h2
-                id="goals-title"
-                className="text-[13px] font-semibold text-ink-muted"
-              >
-                Learning goals
-              </h2>
-              <button
-                type="button"
-                onClick={() => navigate("/student/placement")}
-                className="group flex w-full cursor-pointer items-center justify-between gap-4 rounded-2xl border border-line bg-white p-5 text-left transition-colors hover:border-brand-300 hover:bg-brand-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              >
-                <span className="flex items-center gap-4">
-                  <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
-                    <GraduationCap size={22} aria-hidden />
-                  </span>
-                  <span>
-                    <span className="block text-base font-semibold text-ink">
-                      Exam & Placement
-                    </span>
-                    <span className="block text-sm text-ink-muted">
-                      Check your CEFR level and set your next milestone.
-                    </span>
-                  </span>
-                </span>
-                <ArrowUpRight
-                  size={18}
-                  className="shrink-0 text-ink-subtle transition-colors group-hover:text-brand-700"
-                  aria-hidden
-                />
-              </button>
-            </section>
           </main>
 
           <aside className="space-y-6 lg:col-span-4">
+            {/* Weekly Activity */}
             <Panel
               icon={Flame}
-              title="This week"
-              aside={`${activeDays.size}/7 days`}
+              title={t("studentHome:hub.thisWeek")}
+              aside={t("studentHome:hub.daysOfSeven", {
+                active: activeDays.size,
+              })}
             >
               <ol className="flex items-center justify-between gap-1">
-                {DAY_LABELS.map((label, idx) => {
+                {WEEKDAYS.map((day, idx) => {
                   const done = activeDays.has(idx);
                   const isToday = idx === today;
                   return (
@@ -319,7 +306,7 @@ export function AiPracticeHubView({
                         className="text-[13px] font-medium text-ink-muted"
                         aria-hidden
                       >
-                        {label}
+                        {t(`studentHome:hub.weekdays.${day}.short`)}
                       </span>
                       <span
                         className={cn(
@@ -335,8 +322,12 @@ export function AiPracticeHubView({
                           <Check size={14} strokeWidth={3} aria-hidden />
                         ) : null}
                         <span className="sr-only">
-                          {DAY_NAMES[idx]}
-                          {done ? ": practised" : isToday ? ": today" : ""}
+                          {t(`studentHome:hub.weekdays.${day}.long`)}
+                          {done
+                            ? `: ${t("studentHome:hub.dayPractised")}`
+                            : isToday
+                              ? `: ${t("studentHome:hub.dayToday")}`
+                              : ""}
                         </span>
                       </span>
                     </li>
@@ -345,56 +336,25 @@ export function AiPracticeHubView({
               </ol>
             </Panel>
 
-            <Panel icon={TrendingUp} title="Skills" aside={`CEFR ${cefrBadge}`}>
-              {hasSkillData ? (
-                <div className="space-y-4">
-                  {context.weakestSkill && (
-                    <SkillBar
-                      label={context.weakestSkill.name}
-                      percent={context.weakestSkill.percent}
-                      tone="weak"
-                      note="focus here"
-                    />
-                  )}
-                  {context.strongestSkill && (
-                    <SkillBar
-                      label={context.strongestSkill.name}
-                      percent={context.strongestSkill.percent}
-                      tone="strong"
-                      note="strongest"
-                    />
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <p className="text-sm text-ink-muted">
-                    Take the placement test to see which skills to work on
-                    first.
-                  </p>
-                  <Button
-                    variant="outline"
-                    onClick={() => navigate("/student/placement")}
-                  >
-                    Take placement test
-                  </Button>
-                </div>
-              )}
-            </Panel>
+            {/* Proficiency & Placement Test Card */}
+            <StudentProficiencyCard context={context} />
 
-            <Panel icon={Lightbulb} title="Coach note">
-              <div className="space-y-3 text-sm">
-                <p className="text-ink">
-                  {context.activeWeaknesses[0] ||
-                    "Pay attention to past simple verb forms when you talk about what you did."}
-                </p>
-                {context.lastMentorFeedback && (
-                  <p className="rounded-xl bg-brand-50 p-3 text-brand-900">
-                    <span className="font-semibold">Your mentor: </span>
-                    {context.lastMentorFeedback}
-                  </p>
-                )}
-              </div>
-            </Panel>
+            {/* Coach & Mentor Note: only what the student really has; nothing is shown when there is neither. */}
+            {(topMistake || context.lastMentorFeedback) && (
+              <Panel icon={Lightbulb} title={t("studentHome:hub.coachNote")}>
+                <div className="space-y-3 text-sm">
+                  {topMistake && <p className="text-ink">{topMistake}</p>}
+                  {context.lastMentorFeedback && (
+                    <p className="rounded-xl bg-brand-50 p-3 text-brand-900">
+                      <span className="font-semibold">
+                        {t("studentHome:hub.mentorPrefix")}
+                      </span>
+                      {context.lastMentorFeedback}
+                    </p>
+                  )}
+                </div>
+              </Panel>
+            )}
           </aside>
         </div>
       </div>

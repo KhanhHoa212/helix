@@ -1,3 +1,3 @@
 export const placementRoutes = {
-  intro: "/student/learning-profile#placement",
+  hub: "/student/learning",
 } as const;

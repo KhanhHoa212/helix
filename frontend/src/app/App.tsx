@@ -1,6 +1,12 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Navigate, Route, Routes, useParams } from "react-router-dom";
+import {
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useParams,
+} from "react-router-dom";
 import AppShell from "@/layouts/AppShell";
 import { AuthProvider } from "@/features/auth/AuthContext";
 import ProtectedRoute from "@/features/auth/ProtectedRoute";
@@ -186,11 +192,6 @@ const StudentGradesPage = lazy(
 const LearningProfilePage = lazy(
   () => import("@/features/student/pages/LearningProfilePage"),
 );
-const PlacementIntroPage = lazy(() =>
-  import("@/features/student/placement/pages/PlacementIntroPage").then(
-    ({ PlacementIntroPage: page }) => ({ default: page }),
-  ),
-);
 const AdaptivePlacementPage = lazy(
   () => import("@/features/student/placement/pages/AdaptivePlacementPage"),
 );
@@ -279,6 +280,12 @@ const HopeImportBatchRedirect = () => {
       : "/hope-school-rep/import/history";
   return <Navigate to={target} replace />;
 };
+
+/** The learning hub moved off /student/ai; keep old links, bookmarks and ?mode= working. */
+function LegacyAiPracticeRedirect() {
+  const location = useLocation();
+  return <Navigate to={`/student/learning${location.search}`} replace />;
+}
 
 function AppRoutes() {
   const { t } = useTranslation();
@@ -816,11 +823,7 @@ function AppRoutes() {
       />
       <Route
         path="/student/placement"
-        element={
-          <Guarded allow={roles.student} view="student-placement">
-            <PlacementIntroPage />
-          </Guarded>
-        }
+        element={<Navigate to="/student/learning" replace />}
       />
       <Route
         path="/student/placement/adaptive/:attemptId"
@@ -903,13 +906,14 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/student/ai/*"
+        path="/student/learning"
         element={
           <AppShell containedContent>
             <AiPracticePage />
           </AppShell>
         }
       />
+      <Route path="/student/ai/*" element={<LegacyAiPracticeRedirect />} />
       <Route
         path="/student/assessments"
         element={

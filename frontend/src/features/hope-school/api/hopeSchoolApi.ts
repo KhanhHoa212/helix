@@ -9,8 +9,15 @@ import type {
   HopeSchoolProgramLookup,
   HopeSchoolFilterProgram,
   HopeSchoolStudentDetail,
-  ProgramReport,
-  SharedProgramReport,
+  HopeClassCard,
+  HopeClassDetail,
+  HopeClassesParams,
+  HopeAttention,
+  HopeSessionDetail,
+  HopeStudentAttendance,
+  HopeStudentGradebook,
+  HopeToday,
+  ReportStudentDetail,
 } from "../types";
 
 export const hopeSchoolApi = {
@@ -48,26 +55,98 @@ export const hopeSchoolApi = {
     return res.data;
   },
 
-  /** Programs a coordinator has shared with Hope School (Active or Completed). */
-  getSharedReports: async (signal?: AbortSignal) => {
-    const res = await axiosInstance.get<SharedProgramReport[]>(
-      "/hope-school/reports/programs",
+  // ── Dashboard widgets and student history ──────────────────────
+
+  getToday: async (signal?: AbortSignal) => {
+    const res = await axiosInstance.get<HopeToday>("/hope-school/today", {
+      signal,
+    });
+    return res.data;
+  },
+
+  getAttention: async (signal?: AbortSignal) => {
+    const res = await axiosInstance.get<HopeAttention>(
+      "/hope-school/attention",
       { signal },
     );
     return res.data;
   },
 
-  getProgramReport: async (programId: number, signal?: AbortSignal) => {
-    const res = await axiosInstance.get<ProgramReport>(
-      `/hope-school/reports/programs/${programId}`,
+  getStudentAttendance: async (studentId: number, signal?: AbortSignal) => {
+    const res = await axiosInstance.get<HopeStudentAttendance>(
+      `/hope-school/students/${studentId}/attendance`,
       { signal },
     );
     return res.data;
   },
 
-  exportProgramReport: async (programId: number, language: string) => {
+  getStudentGradebook: async (studentId: number, signal?: AbortSignal) => {
+    const res = await axiosInstance.get<HopeStudentGradebook>(
+      `/hope-school/students/${studentId}/gradebook`,
+      { signal },
+    );
+    return res.data;
+  },
+
+  // ── Read-only class workspace ──────────────────────────────────
+
+  getClasses: async (params: HopeClassesParams = {}, signal?: AbortSignal) => {
+    const res = await axiosInstance.get<PagedResponse<HopeClassCard>>(
+      "/hope-school/classes",
+      { params, signal },
+    );
+    return res.data;
+  },
+
+  getClass: async (classId: number, signal?: AbortSignal) => {
+    const res = await axiosInstance.get<HopeClassDetail>(
+      `/hope-school/classes/${classId}`,
+      { signal },
+    );
+    return res.data;
+  },
+
+  getClassSession: async (
+    classId: number,
+    sessionId: number,
+    signal?: AbortSignal,
+  ) => {
+    const res = await axiosInstance.get<HopeSessionDetail>(
+      `/hope-school/classes/${classId}/sessions/${sessionId}`,
+      { signal },
+    );
+    return res.data;
+  },
+
+  /** Every lesson and assignment of one student inside one class. */
+  getClassStudent: async (
+    classId: number,
+    studentId: number,
+    signal?: AbortSignal,
+  ) => {
+    const res = await axiosInstance.get<ReportStudentDetail>(
+      `/hope-school/classes/${classId}/students/${studentId}`,
+      { signal },
+    );
+    return res.data;
+  },
+
+  /** Short-lived URL to preview (inline) or download (attachment) a class material. */
+  getClassMaterialUrl: async (
+    classId: number,
+    materialId: number,
+    download: boolean,
+  ) => {
+    const res = await axiosInstance.get<{ url: string }>(
+      `/hope-school/classes/${classId}/materials/${materialId}/access-url`,
+      { params: { download } },
+    );
+    return res.data.url;
+  },
+
+  exportClass: async (classId: number, language: string) => {
     const res = await axiosInstance.get<Blob>(
-      `/hope-school/reports/programs/${programId}/export`,
+      `/hope-school/classes/${classId}/export`,
       { params: { language }, responseType: "blob" },
     );
     return res.data;

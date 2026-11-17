@@ -3,7 +3,7 @@ import { useTranslation } from "@/shared/i18n";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
-  BarChart3,
+  GraduationCap,
   Bell,
   LayoutDashboard,
   Users,
@@ -342,13 +342,12 @@ function buildNavigation(
     ],
     "hope-school": [
       { to: "/hope-school-rep", label: t("overview"), icon: LayoutDashboard },
-      { to: "/hope-school-rep/students", label: t("students"), icon: Users },
-      { to: "/hope-school-rep/programs", label: t("programs"), icon: BookOpen },
       {
-        to: "/hope-school-rep/reports",
-        label: t("hopeReports"),
-        icon: BarChart3,
+        to: "/hope-school-rep/classes",
+        label: t("hopeClasses"),
+        icon: GraduationCap,
       },
+      { to: "/hope-school-rep/students", label: t("students"), icon: Users },
       {
         to: "/hope-school-rep/import/history",
         label: t("hopeStudentLists"),

@@ -144,11 +144,11 @@ const HopeSchoolDashboardPage = lazy(
 const HopeSchoolStudentsPage = lazy(
   () => import("@/features/hope-school/pages/HopeSchoolStudentsPage"),
 );
-const HopeSchoolReportsPage = lazy(
-  () => import("@/features/hope-school/pages/HopeSchoolReportsPage"),
+const HopeSchoolClassesPage = lazy(
+  () => import("@/features/hope-school/pages/HopeSchoolClassesPage"),
 );
-const HopeSchoolProgramsPage = lazy(
-  () => import("@/features/hope-school/pages/HopeSchoolProgramsPage"),
+const HopeClassWorkspacePage = lazy(
+  () => import("@/features/hope-school/pages/HopeClassWorkspacePage"),
 );
 const StudentImportPage = lazy(
   () => import("@/features/hope-school/pages/StudentImportPage"),
@@ -959,20 +959,37 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/hope-school-rep/programs"
+        path="/hope-school-rep/classes"
         element={
-          <Guarded allow={roles.hopeSchool} view="hope-school-programs">
-            <HopeSchoolProgramsPage />
+          <Guarded allow={roles.hopeSchool} view="hope-school-classes">
+            <HopeSchoolClassesPage />
           </Guarded>
         }
       />
       <Route
-        path="/hope-school-rep/reports"
+        path="/hope-school-rep/classes/:classId"
         element={
-          <Guarded allow={roles.hopeSchool} view="hope-school-reports">
-            <HopeSchoolReportsPage />
+          <Guarded allow={roles.hopeSchool} view="hope-school-class">
+            <HopeClassWorkspacePage />
           </Guarded>
         }
+      />
+      <Route
+        path="/hope-school-rep/classes/:classId/sessions/:sessionId"
+        element={
+          <Guarded allow={roles.hopeSchool} view="hope-school-class-session">
+            <HopeClassWorkspacePage />
+          </Guarded>
+        }
+      />
+      {/* Programs and Reports were folded into Classes; old links keep working. */}
+      <Route
+        path="/hope-school-rep/programs"
+        element={<Navigate to="/hope-school-rep/classes" replace />}
+      />
+      <Route
+        path="/hope-school-rep/reports"
+        element={<Navigate to="/hope-school-rep/classes" replace />}
       />
       <Route
         path="/hope-school-rep/import"
@@ -1009,7 +1026,7 @@ function AppRoutes() {
       />
       <Route
         path="/hope-school/programs"
-        element={<Navigate to="/hope-school-rep/programs" replace />}
+        element={<Navigate to="/hope-school-rep/classes" replace />}
       />
       <Route
         path="/hope-school/import"
@@ -1038,7 +1055,7 @@ function AppRoutes() {
       />
       <Route
         path="/hope-school-representative/programs"
-        element={<Navigate to="/hope-school-rep/programs" replace />}
+        element={<Navigate to="/hope-school-rep/classes" replace />}
       />
       <Route
         path="/hope-school-representative/import"

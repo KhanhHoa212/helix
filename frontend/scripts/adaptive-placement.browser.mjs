@@ -19,7 +19,7 @@ const shell = `import React from'react';import{createRoot}from'react-dom/client'
 import{QueryClient,QueryClientProvider}from'@tanstack/react-query';import AdaptivePlacementPage from'/src/features/student/placement/pages/AdaptivePlacementPage.tsx';
 import{PlacementDeliverySettings}from'/src/features/coordinator/assessments/components/PlacementDeliverySettings.tsx';import{changeLanguage}from'/src/shared/i18n/config.ts';import'/src/index.css';
 const cache=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}});
-const router=createMemoryRouter([{path:'/adaptive/:attemptId',element:React.createElement(AdaptivePlacementPage)},{path:'/configuration',element:React.createElement('div',{className:'p-4'},React.createElement(PlacementDeliverySettings))},{path:'/student/learning-profile',element:React.createElement('p',null,'Learning profile destination')}],{initialEntries:[new URLSearchParams(location.search).has('configuration')?'/configuration':'/adaptive/901']});
+const router=createMemoryRouter([{path:'/adaptive/:attemptId',element:React.createElement(AdaptivePlacementPage)},{path:'/configuration',element:React.createElement('div',{className:'p-4'},React.createElement(PlacementDeliverySettings))},{path:'/student/learning',element:React.createElement('p',null,'Learning hub destination')}],{initialEntries:[new URLSearchParams(location.search).has('configuration')?'/configuration':'/adaptive/901']});
 window.adaptiveTest={router,changeLanguage,cache};createRoot(document.getElementById('root')).render(React.createElement(QueryClientProvider,{client:cache},React.createElement(RouterProvider,{router})));`;
 const html =
   '<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/@adaptive-test.js"></script></body></html>';
@@ -405,9 +405,7 @@ try {
     .getByRole("dialog")
     .getByRole("button", { name: en.saveAndLeave, exact: true })
     .click();
-  await page
-    .getByText("Learning profile destination", { exact: true })
-    .waitFor();
+  await page.getByText("Learning hub destination", { exact: true }).waitFor();
   assert.deepEqual(state.block.questions[1].selectedKeys, ["B"]);
   await page.evaluate(() =>
     window.adaptiveTest.router.navigate("/adaptive/901"),

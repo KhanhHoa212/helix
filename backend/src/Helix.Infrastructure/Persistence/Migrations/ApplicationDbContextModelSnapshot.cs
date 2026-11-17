@@ -51,6 +51,22 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<bool>("IsExtended")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_extended");
+
+                    b.Property<int>("MaxUserTurns")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("max_user_turns");
+
+                    b.Property<string>("ObjectivesJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("objectives_json");
+
                     b.Property<int?>("OverallScore")
                         .HasColumnType("integer")
                         .HasColumnName("overall_score");
@@ -5632,6 +5648,63 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.ShadowingAttempt", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("AttemptNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempt_number");
+
+                    b.Property<int>("CompletenessScore")
+                        .HasColumnType("integer")
+                        .HasColumnName("completeness_score");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("LessonId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("lesson_id");
+
+                    b.Property<int>("OverallScore")
+                        .HasColumnType("integer")
+                        .HasColumnName("overall_score");
+
+                    b.Property<bool>("Passed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("passed");
+
+                    b.Property<string>("SegmentId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("segment_id");
+
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("student_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId", "LessonId");
+
+                    b.ToTable("shadowing_attempts", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_shadowing_attempts_completeness_score", "completeness_score BETWEEN 0 AND 100");
+
+                            t.HasCheckConstraint("ck_shadowing_attempts_overall_score", "overall_score BETWEEN 0 AND 100");
+                        });
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.SkillArea", b =>
                 {
                     b.Property<int>("Id")
@@ -8203,6 +8276,17 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.Navigation("Material");
 
                     b.Navigation("Session");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.ShadowingAttempt", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Student");
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.SourceDocumentVersion", b =>

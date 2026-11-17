@@ -81,7 +81,7 @@ PostgreSQL and external services
 | Lookups/skills | Learning profile options and skill-area list |
 | Enrollments | Paged class enrollments, transfer targets, transfer; capacity-checked batch enrollment from approved import batches |
 | Notifications | Paged list with category/read filters, unread count, mark read/all read; SignalR realtime push |
-| Hope School | Dashboard summary, student tracking, and program views for representatives |
+| Hope School | Dashboard summary (accepted students only, awaiting-review count, classes holding Hope students); student tracking with Placed/Unassigned/Moved filters, student detail (current classes, past classes, list history) and Excel export; dashboard widgets for today's lessons and attendance alerts (20% absence rule; the earlier below-60% submission warning was dropped on 2026-11-16); read-only class workspace under `/api/hope-school/classes` for every class holding Hope students (class list with mentor, schedule, progress and seats; lesson slots; per-lesson overview with the room link per BR-18, recording and notes, attendance with mentor notes, assignments with each student's result, materials with preview/download; whole-class figures, per-student class detail and class Excel export); student attendance log and gradebook (assignment results and placement test results); filter options (Active + Completed programs); rejected-rows workbook for resubmission; placement-change notifications to all active representatives (transfer, class completed) via MediatR post-processors. The class workspace, today/attention widgets and per-student attendance/gradebook endpoints are restricted to `HopeSchoolRepresentative`; summary, student tracking/export and program lookups still allow Coordinator/Admin |
 
 Additional modules landed after the 2026-09-17 verification (exercises, assessments
 and placement, coordinator dashboard, and material library); their own feature
@@ -151,7 +151,7 @@ frontend/src/
 │   ├── coordinator/             # Role pages + program/course/class API
 │   ├── mentor/                  # Role pages consuming domain APIs
 │   ├── student/                 # Role pages + learning-profile API
-│   ├── hope-school/             # Import, history, detail, and dashboard
+│   ├── hope-school/             # Dashboard, classes + read-only class workspace, students, import, history
 │   ├── auth/                    # Context, guard, login page, API, types
 │   └── {assignments,attendance,grades,lookups,materials,
 │        notifications,sessions,student-imports,submissions}/  # Domain APIs/types
@@ -190,8 +190,29 @@ Live API-backed areas include authentication, admin users/audit, coordinator aca
 structure and sessions, mentor teaching workflows, and student learning-profile,
 session, assignment/submission, and grade workflows. Representative student import,
 batch review/cancel, batch class enrollment, notifications (REST + SignalR), and the
-Hope School dashboard and program/student-tracking views are also backed by real API
-endpoints.
+Hope School dashboard, class workspace, student-tracking views, student detail and history,
+and Excel exports are also backed by real API endpoints.
+
+Hope School rules worth knowing before changing these queries: a "Hope School student" is
+any account whose import row a coordinator **accepted** (new or matched existing account),
+defined once in `HopeSchoolStudentScope`; Draft and Archived programs are never shown to
+representatives; imports are only accepted into Active programs. Class visibility is defined
+once in `HopeSchoolClassAccess`: a class is visible when it is not archived, its program is
+Active or Completed, and a Hope student is or was enrolled; inside a visible class the **whole
+class** is shown (`WholeClassVisible`, product decision 2026-11-16) and rows say who is a Hope
+student. The same rule limits every list or count of a student's classes (student detail,
+tracking list and its Placed/Unassigned/program/course filters and Excel export, dashboard
+counts) via `HopeSchoolClassAccess.VisibleClassIds`, so Hope School never sees or links to a
+class it cannot open. There is no sharing switch any more (`programs.share_report_with_hope_school` was
+dropped by migration `RemoveProgramHopeSchoolReportSharing`). Warnings
+(`HopeSchoolAttendancePolicy`): a Hope student may be **Absent** from at most 20% of the
+class's non-cancelled sessions (held and upcoming; Late/Excused/not recorded do not count); this is the only
+warning (submission rates are shown but not flagged). The per-student detail
+(`GET /api/hope-school/classes/{classId}/students/{studentId}`) covers
+one class only and shows a score or feedback only when the student may already see it
+(`ShowScoreImmediately`/`ShowFeedbackImmediately`, or the grade was returned). MediatR 14 does not add
+the pre/post-processor pipeline steps automatically, so `DependencyInjection.cs` registers
+`RequestPreProcessorBehavior` and `RequestPostProcessorBehavior` explicitly.
 
 The UI intentionally renders unavailable states for capabilities without server support,
 including profile editing, system configuration, student enrolled-course view,

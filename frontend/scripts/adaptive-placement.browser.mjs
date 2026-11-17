@@ -48,6 +48,9 @@ const vite = await createServer({
   ],
 });
 const skills = ["Grammar", "Vocabulary", "Reading", "Listening"];
+// Listening is deferred, so placement configuration and capacity cover the three active skills.
+// The delivery mocks keep a Listening block: that UI path stays in the product for old attempts.
+const activeSkills = ["Grammar", "Vocabulary", "Reading"];
 const policy = {
   startingLevel: "A1",
   allowedLevels: ["PreA1", "A1", "A2", "B1", "B2", "C1", "C2"],
@@ -83,6 +86,7 @@ let state = {
   expiresAt: new Date(Date.now() + 1800000).toISOString(),
   submittedItems: 0,
   deliveredItems: 2,
+  perItem: false,
   policy: summary,
   block: {
     id: 601,
@@ -125,6 +129,7 @@ let configuration = {
   legacyRetired: false,
   policy: null,
   capacity: [],
+  skills: activeSkills,
 };
 let ready = false,
   failNext = true,
@@ -331,12 +336,14 @@ try {
     if (p === "/api/QuestionCatalog/Placement/delivery")
       return reply(route, configuration);
     const capacity = () =>
-      skills.map((s) => ({
+      activeSkills.map((s) => ({
         skillCode: s,
         questionCount: ready ? 12 : 0,
         groupCount: ready ? 6 : 0,
         minimumGroupLoad: ready ? 4 : null,
         startingLevelQuestionCount: ready ? 4 : 0,
+        startingLevelRequired: 4,
+        thinLevels: [],
       }));
     if (p.endsWith("/delivery/preview")) return reply(route, capacity());
     if (p.endsWith("/delivery/publish")) {
@@ -527,6 +534,7 @@ try {
     status: "Running",
     submittedItems: 0,
     deliveredItems: 1,
+    perItem: true,
     revision: 100,
     expiresAt: new Date(Date.now() + 30 * 60000).toISOString(),
     block: {

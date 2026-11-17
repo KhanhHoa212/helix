@@ -115,7 +115,7 @@ const routes = [
   "/student/assignments/as-108",
   "/student/grades",
   "/student/grades/as-102",
-  "/student/ai",
+  "/student/learning",
   "/student/assessments",
   "/hope-school-rep",
   "/hope-school-rep/students",
@@ -124,7 +124,7 @@ const routes = [
   "/hope-school-rep/import/history",
   "/hope-school-rep/import/history/1",
   "/student/wallet",
-  "/student/ai/session",
+  "/student/learning?category=roleplay",
 ];
 
 function roleForPath(path) {

@@ -5,6 +5,7 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -121,12 +122,20 @@ public sealed class SubmitFixItAttemptCommandHandler
         if (isFinal)
         {
             var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
-            if (MistakeMastery.Apply(mistake, passed, now))
-                MistakeMastery.ForgetWeaknesses(payload.ActiveWeaknesses, [mistake.GrammarRuleTag]);
+            void RecordResult(StudentAiMemory row)
+            {
+                payload = AiPracticeJson.Memory(row.LearningMemoryJson);
+                mistake = payload.RecordedMistakes
+                    .FirstOrDefault(m => string.Equals(m.Id, request.MistakeId, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new NotFoundException("Practice item not found.");
+                if (MistakeMastery.Apply(mistake, passed, now))
+                    MistakeMastery.ForgetWeaknesses(payload.ActiveWeaknesses, [mistake.GrammarRuleTag]);
 
-            memory.LearningMemoryJson = JsonSerializer.Serialize(payload);
-            memory.UpdatedAt = now;
-            await _context.SaveChangesAsync(cancellationToken);
+                row.LearningMemoryJson = JsonSerializer.Serialize(payload);
+                row.UpdatedAt = now;
+            }
+            RecordResult(memory);
+            await StudentAiMemoryStore.SaveAsync(_context, memory, RecordResult, cancellationToken);
         }
 
         return new FixItAttemptResultDto(

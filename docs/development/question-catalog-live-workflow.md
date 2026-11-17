@@ -143,6 +143,50 @@ produce warnings. Warnings and evidence are shown, with a review note required t
 approve them. Listening audio/transcript agreement still requires human listening.
 AI review does not certify accuracy or statistically calibrate CEFR difficulty.
 
+**AI provider.** The catalog (document extraction, question generation, completion of missing answers and
+explanations, quality review) and the placement summary run on the provider named by `Ai__Provider`:
+`DeepSeek` (the default) or `Gemini`. The choice is read at startup; an unknown value stops the API. AI Practice
+is not part of this switch: it sends the student's recorded speech, which only the Gemini integration accepts, so it
+keeps using `Gemini__ApiKey` whichever provider the catalog uses.
+
+DeepSeek is configured with `DeepSeek__ApiKey`, `DeepSeek__Model` (default `deepseek-flash`), `DeepSeek__BaseUrl`
+(default `https://api.deepseek.com`; https only, http is accepted for localhost), `DeepSeek__TimeoutSeconds`,
+`DeepSeek__GenerationTimeoutSeconds` and `DeepSeek__MaxOutputTokens` (default 32,000; reasoning tokens count against it;
+quality review and the placement summary use at most 16,000). DeepSeek's documentation names the V4.1 Flash model
+`deepseek-flash`; `deepseek-v4-flash` is still accepted but retired, and a name the endpoint does not know (for
+example `deepseek-v4.1-flash`) is rejected and reported as `CATALOG_AI_MODEL_UNAVAILABLE`. Requests use `/chat/completions`
+with `response_format: json_object` and a per-task reasoning switch: `DeepSeek__ExtractThinking` (default false, because
+extraction mostly copies text), `GenerateThinking` (true), `CompleteThinking` (true, each question is solved before the
+source key is compared), `ReviewThinking` (false) and `FeedbackThinking` (false). The temperature is only sent when
+reasoning is off, because it has no effect otherwise. Transient failures (HTTP 429, 5xx, a dropped connection) are
+repeated up to `DeepSeek__TransientRetryCount` times (default 2, never more than 3) inside the request's time budget.
+An empty prepaid balance (HTTP 402) is reported as `CATALOG_AI_BALANCE_EXHAUSTED`, with a message asking an administrator to add credit. The prompts, result rules and error codes are
+the same on both providers.
+
+**Speed.** Measured on a third-party OpenAI-compatible gateway for DeepSeek: it ignored `thinking: disabled` and still
+spent about 3,300 reasoning tokens on a ten-question review (33 s, and timeouts on longer sets), but honoured
+`reasoning_effort: none` (0 tokens, 7 s). With reasoning off the client therefore sends both fields; set
+`DeepSeek__SendReasoningEffortNone=false` if a gateway rejects the second one. The same review of ten questions went
+from 120 s to 20 s. Large quality checks are split into batches of eight questions and `DeepSeek__ReviewConcurrency`
+(default 3; `Gemini__ReviewConcurrency` defaults to 1) of them run at once: 24 questions took 38 s one batch at a time
+and 14 s three at a time. Completion batches (up to 20 questions each) also run in parallel, three at a time, inside one
+shared time budget. Twenty completed questions took 19 s with reasoning on and 14 s with it off, with identical
+answers; `DeepSeek__CompleteThinking=false` is the faster choice if answers prove equally good on your documents.
+
+Approving many proposals used to save each draft with its own request (about 35 database round trips each, mostly to read
+the saved entry back) and to check one group before saving the next. Drafts are now saved by one request per group of up
+to 20 (`POST .../document-jobs/{id}/proposals/drafts`; all or nothing, and the page falls back to saving one at a time
+to find a proposal that cannot be saved), the AI check of one group runs while the next group is being saved, and groups
+are eight proposals. The model often cited a reading passage once per question and every citation was attached to every
+question; the server now drops repeated quotations and keeps at most three per place in the source, and the page shows one
+source chip per place. Database round trips dominate when the API runs far from the database (each query cost about
+80 ms from a laptop to a remote database); deploying the API in the same region as the database shrinks that part most.
+
+Switching providers keeps earlier quality checks: a cached check is reused for unchanged content whatever model
+produced it, so only new or edited content is reviewed by the new provider.
+
+The notes below describe the Gemini provider.
+
 Configure the existing `Gemini__ApiKey`, `Gemini__Model` and `Gemini__TimeoutSeconds`
 (quality checks). Question generation uses `Gemini__GenerationTimeoutSeconds` (default
 120, capped at 180); the larger of the two values applies to generation. Generation

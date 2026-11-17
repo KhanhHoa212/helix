@@ -26,7 +26,7 @@ public sealed class GetPlacementHistoryHandler(IApplicationDbContext db,ICurrent
         var count=await query.CountAsync(ct);
         var rows=await query.OrderByDescending(x=>x.CreatedAt).ThenByDescending(x=>x.AttemptId).Skip((r.PageNumber-1)*r.PageSize).Take(r.PageSize).ToArrayAsync(ct);
         return new(){Items=rows.Select(x=>new PlacementHistoryRow(x.AttemptId,x.AssessmentId,x.AssessmentTitle!,x.TotalScore,x.MaxScore,x.Percent,
-            x.IsAdaptive?null:x.SuggestedLevel?.ToString(),x.IsAdaptive?null:x.CefrLevel?.ToString(),x.CreatedAt,x.IsAdaptive,x.EstimatedCefr,x.EstimationStatus)).ToArray(),
+            x.CreatedAt,x.EstimatedCefr,x.EstimationStatus)).ToArray(),
             PageNumber=r.PageNumber,PageSize=r.PageSize,TotalCount=count};
     }
 }
@@ -105,17 +105,18 @@ public sealed class SaveAdaptivePlacementAnswersHandler(IApplicationDbContext db
     public async Task<AdaptivePlacementState> Handle(SaveAdaptivePlacementAnswersCommand r,CancellationToken ct)
     {
         PlacementAnswerValidation.Require(r.ExpectedRevision,r.Answers);var student=await AdaptivePlacementViews.StudentAsync(db,user,ct);
+        AdaptivePlacementSession.Context? known=null;
         await db.ExecutePlacementSessionAsync(student,async token=>
         {
-            var engine=new AdaptivePlacementSession(db);var context=await engine.OwnedAsync(r.AttemptId,student,token);
+            var engine=new AdaptivePlacementSession(db);var context=await engine.OwnedAsync(r.AttemptId,student,token);known=context;
             if(context.Attempt.Status!=AttemptStatus.InProgress) throw Error("ADAPTIVE_ALREADY_FINISHED");
             if(AdaptivePlacementSession.Expired(context)) throw Error("ADAPTIVE_TIME_EXPIRED");
             AdaptivePlacementSession.Revision(context,r.ExpectedRevision);
             var block=await engine.CurrentAsync(r.AttemptId,token);
             if(block?.Id!=r.BlockId) throw Error("ADAPTIVE_BLOCK_CHANGED");
-            await engine.SaveDraftsAsync(block,r.Answers,token);context.Snapshot.ProgressRevision++;await db.SaveChangesAsync(token);
+            await engine.SaveDraftsAsync(block,r.Answers,token,context.PerItem);context.Snapshot.ProgressRevision++;await db.SaveChangesAsync(token);
         },ct);
-        return await AdaptivePlacementViews.StateAsync(db,r.AttemptId,student,ct);
+        return await AdaptivePlacementViews.StateAsync(db,r.AttemptId,student,ct,known);
     }
 }
 public sealed class SubmitAdaptivePlacementBlockHandler(IApplicationDbContext db,ICurrentUserService user)
@@ -124,21 +125,24 @@ public sealed class SubmitAdaptivePlacementBlockHandler(IApplicationDbContext db
     public async Task<AdaptivePlacementState> Handle(SubmitAdaptivePlacementBlockCommand r,CancellationToken ct)
     {
         PlacementAnswerValidation.Require(r.ExpectedRevision,r.Answers);var student=await AdaptivePlacementViews.StudentAsync(db,user,ct);
+        AdaptivePlacementSession.Context? known=null;
         await db.ExecutePlacementSessionAsync(student,async token=>
         {
-            var engine=new AdaptivePlacementSession(db);var context=await engine.OwnedAsync(r.AttemptId,student,token);
+            var engine=new AdaptivePlacementSession(db);var context=await engine.OwnedAsync(r.AttemptId,student,token);known=context;
             if(context.Attempt.Status!=AttemptStatus.InProgress) return;
             if(AdaptivePlacementSession.Expired(context)){await engine.FinishAsync(context,"TimeExpired",token);return;}
-            var previous=await db.DeliveryBlocks.AsNoTracking().SingleOrDefaultAsync(b=>b.Id==r.BlockId && b.AssessmentAttemptId==r.AttemptId,token);
+            // Tracked on purpose: when this is the Delivered block it is also the block we grade below, so the separate
+            // CurrentAsync lookup (same row) is unnecessary. Any other state still ends in ADAPTIVE_BLOCK_CHANGED.
+            var previous=await db.DeliveryBlocks.SingleOrDefaultAsync(b=>b.Id==r.BlockId && b.AssessmentAttemptId==r.AttemptId,token);
             if(previous?.Status=="Submitted") return; // lost response: never apply an old batch to the new group
             if (context.PerItem && r.Answers.Length == 1 && await db.DeliveryResponses.AnyAsync(response =>
                 response.DeliveryItemId == r.Answers[0].ItemId && db.DeliveryItems.Any(item => item.Id == response.DeliveryItemId &&
                     db.DeliveryBlocks.Any(parent => parent.Id == item.BlockId && parent.AssessmentAttemptId == r.AttemptId)), token)) return;
             AdaptivePlacementSession.Revision(context,r.ExpectedRevision);
-            var block=await engine.CurrentAsync(r.AttemptId,token);
+            var block=previous?.Status=="Delivered"?previous:null;
             if(block?.Id!=r.BlockId) throw Error("ADAPTIVE_BLOCK_CHANGED");
             if (context.PerItem && r.Answers.Length != 1) throw Error("ADAPTIVE_ANSWERS_INVALID");
-            await engine.SaveDraftsAsync(block,r.Answers,token);
+            await engine.SaveDraftsAsync(block,r.Answers,token,context.PerItem);
             if (context.PerItem)
             {
                 await engine.SubmitItemAsync(context, block, token);
@@ -154,7 +158,7 @@ public sealed class SubmitAdaptivePlacementBlockHandler(IApplicationDbContext db
             else if(CanStop(context.Policy,history)) await engine.FinishAsync(context,"StableEvidence",token);
             else if(!await engine.AllocateAsync(context,token)) await engine.FinishAsync(context,"PoolExhausted",token);
         },ct);
-        return await AdaptivePlacementViews.StateAsync(db,r.AttemptId,student,ct);
+        return await AdaptivePlacementViews.StateAsync(db,r.AttemptId,student,ct,known);
     }
 }
 public sealed class FinishAdaptivePlacementHandler(IApplicationDbContext db,ICurrentUserService user)

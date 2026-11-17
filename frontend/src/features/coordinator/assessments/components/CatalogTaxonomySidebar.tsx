@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  AlertTriangle,
   Archive,
   BookOpen,
   ChevronDown,
@@ -52,6 +53,10 @@ function skillIcon(skillCode: CatalogSkillCode) {
   }
 }
 
+/**
+ * Chooses what the list shows: a view (all, drafts, archive) or one skill. While a skill is selected its CEFR levels
+ * appear underneath it as the only level filter; a skill × level overview of the whole bank lives in the coverage banner.
+ */
 export function CatalogTaxonomySidebar({
   taxonomy,
   selection,
@@ -59,17 +64,10 @@ export function CatalogTaxonomySidebar({
   onSelect,
 }: CatalogTaxonomySidebarProps) {
   const { t } = useTranslation();
-  const [expandedSkills, setExpandedSkills] = useState<Record<string, boolean>>(
-    {
-      Grammar: true,
-      Vocabulary: true,
-      Reading: true,
-      Listening: true,
-    },
-  );
+  const [toggledSkills, setToggledSkills] = useState<Record<string, boolean>>({});
 
-  const toggleSkill = (skillCode: CatalogSkillCode) =>
-    setExpandedSkills((prev) => ({ ...prev, [skillCode]: !prev[skillCode] }));
+  const toggleSkill = (skillCode: CatalogSkillCode, currentExpanded: boolean) =>
+    setToggledSkills((prev) => ({ ...prev, [skillCode]: !currentExpanded }));
 
   const pendingCount = Math.max(
     0,
@@ -183,7 +181,7 @@ export function CatalogTaxonomySidebar({
         <div className="flex items-center justify-between px-2">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
             {t("assessments:catalog.skillsAndCefrHeading", {
-              defaultValue: "Skills & CEFR",
+              defaultValue: "Skills",
             })}
           </span>
           <span className="text-[10px] font-medium text-slate-400">
@@ -199,39 +197,67 @@ export function CatalogTaxonomySidebar({
             const isSkillSelected =
               selection.mode === "skill" &&
               selection.skillCode === branch.skillCode;
+            const isFullySelected = isSkillSelected && activeCefr === "All";
+            const hasContent = branch.totalCount > 0;
+            const defaultExpanded = isSkillSelected;
             const isExpanded =
-              expandedSkills[branch.skillCode] ?? isSkillSelected;
+              hasContent && (toggledSkills[branch.skillCode] ?? defaultExpanded);
+            const needsContent =
+              taxonomy.bankType === "Placement" &&
+              branch.approvedCount === 0 &&
+              (taxonomy.placementSkills?.includes(branch.skillCode) ?? false);
 
             return (
               <div
                 key={branch.skillCode}
-                data-sidebar-skill={branch.skillCode}
-                className="rounded-xl border border-slate-100 bg-slate-50/40 p-1"
+                className={cn(
+                  "rounded-xl border transition-colors",
+                  isSkillSelected
+                    ? "border-indigo-200/80 bg-indigo-50/30"
+                    : "border-slate-100 bg-slate-50/40 hover:border-slate-200 hover:bg-slate-50/70",
+                )}
               >
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    aria-label={`${t(`assessments:catalog.toggleCefrLevels`)} · ${t(`assessments:catalog.skillName.${branch.skillCode}`)}`}
-                    aria-expanded={isExpanded}
-                    onClick={() => toggleSkill(branch.skillCode)}
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-700 transition-colors"
-                  >
-                    {isExpanded ? (
-                      <ChevronDown className="h-3.5 w-3.5" />
-                    ) : (
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    )}
-                  </button>
+                <div className="flex items-center gap-1 p-1">
+                  {hasContent ? (
+                    <button
+                      type="button"
+                      aria-label={`${t("assessments:catalog.toggleCefrLevels")} · ${t(`assessments:catalog.skillName.${branch.skillCode}`)}`}
+                      aria-expanded={isExpanded}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleSkill(branch.skillCode, isExpanded);
+                      }}
+                      className={cn(
+                        "rounded-lg p-1.5 transition-colors",
+                        isExpanded
+                          ? "text-indigo-600 hover:bg-white"
+                          : "text-slate-400 hover:bg-white hover:text-slate-700",
+                      )}
+                    >
+                      {isExpanded ? (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  ) : (
+                    <span className="w-6.5 shrink-0" aria-hidden="true" />
+                  )}
 
                   <button
                     type="button"
-                    onClick={() =>
+                    data-sidebar-skill={branch.skillCode}
+                    onClick={() => {
+                      setToggledSkills((prev) => ({
+                        ...prev,
+                        [branch.skillCode]: true,
+                      }));
                       onSelect(
                         { mode: "skill", skillCode: branch.skillCode },
                         "All",
-                      )
-                    }
-                    aria-pressed={isSkillSelected && activeCefr === "All"}
+                      );
+                    }}
+                    aria-pressed={isFullySelected}
                     title={t("assessments:catalog.approvedTooltip", {
                       approved: branch.approvedCount,
                       drafts: Math.max(
@@ -240,33 +266,57 @@ export function CatalogTaxonomySidebar({
                       ),
                     })}
                     className={cn(
-                      "flex-1 min-w-0 flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-bold transition-colors",
-                      isSkillSelected && activeCefr === "All"
+                      "flex-1 min-w-0 flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-bold transition-colors",
+                      isFullySelected
                         ? "bg-indigo-600 text-white shadow-2xs"
                         : isSkillSelected
-                          ? "bg-indigo-50 text-indigo-900"
-                          : "text-slate-800 hover:bg-white",
+                          ? "bg-indigo-100/70 text-indigo-900"
+                          : hasContent
+                            ? "text-slate-800 hover:bg-white"
+                            : "text-slate-500 hover:bg-white",
                     )}
                   >
-                    <span className="flex items-center gap-1.5 min-w-0">
+                    <span className="flex items-center gap-2 min-w-0">
                       <Icon
                         className={cn(
-                          "h-3.5 w-3.5 shrink-0",
-                          isSkillSelected && activeCefr === "All"
+                          "h-4 w-4 shrink-0",
+                          isFullySelected
                             ? "text-white"
-                            : "text-indigo-600",
+                            : hasContent
+                              ? "text-indigo-600"
+                              : "text-slate-400",
                         )}
                       />
                       <span className="truncate">
                         {t(`assessments:catalog.skillName.${branch.skillCode}`)}
                       </span>
+                      {needsContent && (
+                        <>
+                          <AlertTriangle
+                            aria-hidden="true"
+                            className={cn(
+                              "h-3.5 w-3.5 shrink-0",
+                              isFullySelected
+                                ? "text-amber-200"
+                                : "text-amber-500",
+                            )}
+                          />
+                          <span className="sr-only">
+                            {t("assessments:catalog.skillNeedsContent")}
+                          </span>
+                        </>
+                      )}
                     </span>
                     <span
                       className={cn(
                         "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums",
-                        isSkillSelected && activeCefr === "All"
+                        isFullySelected
                           ? "bg-indigo-500 text-white"
-                          : "bg-white text-slate-700 ring-1 ring-slate-200/80",
+                          : isSkillSelected
+                            ? "bg-white text-indigo-900 ring-1 ring-indigo-200"
+                            : hasContent
+                              ? "bg-slate-100 text-slate-700"
+                              : "bg-slate-100 text-slate-400",
                       )}
                     >
                       {branch.approvedCount}/{branch.totalCount}
@@ -275,93 +325,111 @@ export function CatalogTaxonomySidebar({
                 </div>
 
                 {isExpanded && (
-                  <ul className="mt-1 space-y-0.5 pl-6 pr-0.5 pb-0.5">
-                    {ALL_CEFR_BANDS.map((band) => {
-                      const total = branch.cefrCounts?.[band] ?? 0;
-                      const approved = branch.approvedCefrCounts?.[band] ?? 0;
-                      const isBandActive =
-                        isSkillSelected && activeCefr === band;
+                  <div className="mt-0.5 border-t border-slate-100 p-1.5 pt-1">
+                    <ul className="grid grid-cols-4 gap-1">
+                      {ALL_CEFR_BANDS.map((band) => {
+                        const total = branch.cefrCounts?.[band] ?? 0;
+                        const approved = branch.approvedCefrCounts?.[band] ?? 0;
+                        const isBandActive =
+                          isSkillSelected && activeCefr === band;
 
-                      return (
-                        <li key={band}>
-                          <button
-                            type="button"
-                            data-sidebar-skill-cefr={`${branch.skillCode}:${band}`}
-                            aria-pressed={isBandActive}
-                            aria-label={t(
-                              "assessments:catalog.cefrLevelSummary",
-                              {
+                        return (
+                          <li key={band}>
+                            <button
+                              type="button"
+                              data-sidebar-skill-cefr={`${branch.skillCode}:${band}`}
+                              aria-pressed={isBandActive}
+                              aria-label={t(
+                                "assessments:catalog.cefrLevelSummary",
+                                {
+                                  level: band,
+                                  approved,
+                                  total,
+                                },
+                              )}
+                              title={t("assessments:catalog.cefrLevelSummary", {
                                 level: band,
                                 approved,
                                 total,
-                              },
-                            )}
-                            title={t("assessments:catalog.cefrLevelSummary", {
-                              level: band,
-                              approved,
-                              total,
-                            })}
-                            onClick={() =>
-                              onSelect(
-                                {
-                                  mode: "skill",
-                                  skillCode: branch.skillCode,
-                                },
-                                isBandActive ? "All" : band,
-                              )
-                            }
-                            className={cn(
-                              "w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-xs transition-colors",
-                              isBandActive
-                                ? "bg-indigo-600 text-white font-bold shadow-2xs"
-                                : total > 0
-                                  ? "text-slate-700 hover:bg-white font-medium"
-                                  : "text-slate-400 hover:bg-white/70",
-                            )}
-                          >
-                            <span className="font-semibold tracking-tight">
-                              {band}
-                            </span>
-                            <span className="inline-flex items-center gap-1 tabular-nums text-[11px]">
+                              })}
+                              onClick={() =>
+                                onSelect(
+                                  {
+                                    mode: "skill",
+                                    skillCode: branch.skillCode,
+                                  },
+                                  isBandActive ? "All" : band,
+                                )
+                              }
+                              className={cn(
+                                "w-full min-h-[42px] flex flex-col items-center justify-center rounded-lg border px-1 py-1 text-center transition-all",
+                                isBandActive
+                                  ? "border-indigo-600 bg-indigo-600 text-white shadow-2xs font-bold"
+                                  : total > 0
+                                    ? "border-slate-200/90 bg-white text-slate-800 shadow-2xs hover:border-indigo-300 hover:bg-indigo-50/40"
+                                    : "border-slate-200/50 bg-slate-50/60 text-slate-400 hover:bg-white hover:text-slate-600",
+                              )}
+                            >
                               <span
                                 className={cn(
-                                  "font-semibold",
+                                  "text-[11px] leading-tight tracking-tight",
                                   isBandActive
-                                    ? "text-emerald-100"
-                                    : approved > 0
-                                      ? "text-emerald-700"
-                                      : "text-slate-400",
-                                )}
-                              >
-                                {approved}
-                              </span>
-                              <span
-                                className={
-                                  isBandActive
-                                    ? "text-indigo-200"
-                                    : "text-slate-300"
-                                }
-                              >
-                                /
-                              </span>
-                              <span
-                                className={cn(
-                                  "font-semibold",
-                                  isBandActive
-                                    ? "text-white"
+                                    ? "font-bold text-white"
                                     : total > 0
-                                      ? "text-slate-700"
-                                      : "text-slate-400",
+                                      ? "font-bold text-slate-800"
+                                      : "font-medium text-slate-400",
                                 )}
                               >
-                                {total}
+                                {band}
                               </span>
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                              <span
+                                className={cn(
+                                  "text-[10px] leading-tight tabular-nums",
+                                  isBandActive
+                                    ? "text-indigo-100 font-semibold"
+                                    : approved > 0
+                                      ? "font-semibold text-emerald-700"
+                                      : total > 0
+                                        ? "font-medium text-slate-600"
+                                        : "text-slate-400",
+                                )}
+                              >
+                                {approved}/{total}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                      <li>
+                        <button
+                          type="button"
+                          aria-pressed={isFullySelected}
+                          onClick={() =>
+                            onSelect(
+                              {
+                                mode: "skill",
+                                skillCode: branch.skillCode,
+                              },
+                              "All",
+                            )
+                          }
+                          className={cn(
+                            "w-full min-h-[42px] flex flex-col items-center justify-center rounded-lg border px-1 py-1 text-center transition-all",
+                            isFullySelected
+                              ? "border-indigo-600 bg-indigo-50 text-indigo-900 font-bold ring-1 ring-indigo-200"
+                              : "border-dashed border-slate-200 bg-slate-50/70 text-slate-500 hover:bg-white hover:text-slate-800 hover:border-slate-300",
+                          )}
+                        >
+                          <span className="text-[10px] font-bold leading-tight">
+                            {t("assessments:catalog.sidebarAllCefr")}
+                          </span>
+                          <span className="text-[10px] leading-tight tabular-nums text-slate-400">
+                            {branch.approvedCount}/{branch.totalCount}
+                          </span>
+                        </button>
+                      </li>
+                    </ul>
+                  </div>
                 )}
               </div>
             );

@@ -9,9 +9,31 @@ public static class AdaptivePlacementPolicy
     public const string Algorithm = "adaptive-placement-rule-v2";
     public const string PreviousAlgorithm = "adaptive-placement-rule-v1";
     public static readonly string[] SupportedAlgorithms = [PreviousAlgorithm, Algorithm];
-    public static readonly string[] Skills=["Grammar","Vocabulary","Reading","Listening"];
+    // Listening is deferred: catalog authoring can produce a transcript but never a real recording,
+    // so no audio pipeline feeds the placement pool. Re-enable by adding "Listening" back to Skills -
+    // delivery, audio grants and review paths already branch on it and stay dormant meanwhile.
+    // Two student-facing strings name the skills too: assessments.adaptive.optionalIntro and .duringTest.
+    public static readonly string[] Skills=["Grammar","Vocabulary","Reading"];
+    public static readonly string[] DeferredSkills=["Listening"];
     public static readonly string[] Levels=["PreA1","A1","A2","B1","B2","C1","C2"];
     internal static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web);
+    /// <summary>Measurement parameters owned by the system, not by coordinators. A 4-item routing window keeps
+    /// the percentage signal above the noise of a single lucky or careless answer (0/25/50/75/100 instead of
+    /// 0/50/100), and 3 items per band is the least evidence we accept before calling a CEFR level supported.</summary>
+    public static class Defaults
+    {
+        public const int RoutingWindowItems=4;
+        public const decimal UpThresholdPercent=75m;
+        public const decimal DownThresholdPercent=50m;
+        public const int MinimumItemsPerBand=3;
+        public const int AudioGrants=1;
+    }
+    /// <summary>Applied to policies being published or previewed, never to stored snapshots: an attempt in flight
+    /// must keep the policy it started under.</summary>
+    public static PlacementPolicyInput? Normalize(PlacementPolicyInput? p)=>p is null?null:p with{
+        RoutingWindowItems=Defaults.RoutingWindowItems,UpThresholdPercent=Defaults.UpThresholdPercent,
+        DownThresholdPercent=Defaults.DownThresholdPercent,MinimumItemsPerBand=Defaults.MinimumItemsPerBand,
+        AudioGrants=Defaults.AudioGrants};
     public static int Rank(string level)=>Array.IndexOf(Levels,level);
     public static string Write<T>(T value)=>JsonSerializer.Serialize(value,Json);
     public static T Read<T>(string value)=>JsonSerializer.Deserialize<T>(value,Json) ?? throw Error("ADAPTIVE_POLICY_INVALID");
@@ -92,7 +114,7 @@ public sealed class PublishPlacementPolicyValidator : AbstractValidator<PublishP
 {
     public PublishPlacementPolicyValidator()=>RuleFor(x=>x.Policy).Custom((policy,context)=>
     {
-        try{AdaptivePlacementPolicy.Require(policy);}catch(ConflictException){context.AddFailure("Policy","Provide a complete, valid Placement policy.");}
+        try{AdaptivePlacementPolicy.Require(AdaptivePlacementPolicy.Normalize(policy));}catch(ConflictException){context.AddFailure("Policy","Provide a complete, valid Placement policy.");}
     });
 }
 

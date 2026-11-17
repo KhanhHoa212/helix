@@ -12,15 +12,12 @@ public record PlacementOverviewRow(
     long? AssessmentId,
     string? AssessmentTitle,
     decimal? Percent,
-    CourseLevel? SuggestedLevel,
-    CefrLevel? CefrLevel,
     DateTimeOffset? TestedAt,
     string? SkillScores = null,
     bool HasResult = false,
     decimal? TotalScore = null,
     decimal? MaxScore = null,
     DateTimeOffset? StartedAt = null,
-    bool IsAdaptive = false,
     string? EstimatedCefr = null,
     string? EstimationStatus = null);
 
@@ -38,12 +35,7 @@ public record PlacementOverviewSummary(
     int InProgressCount,
     int CompletedCount,
     int ExpiredCount,
-    int BeginnerCount,
-    int ElementaryCount,
-    int IntermediateCount,
-    decimal? AveragePercent,
-    int ResultCount = 0,
-    int AdaptiveResultCount = 0);
+    int ResultCount = 0);
 
 public record PlacementOverviewResponse(
     IReadOnlyList<PlacementOverviewRow> Items,
@@ -54,7 +46,6 @@ public record PlacementOverviewResponse(
     int TotalPages);
 
 public record GetPlacementOverviewQuery(
-    CourseLevel? Level = null,
     string? Search = null,
     PlacementProgressStatus? Status = null,
     int PageNumber = 1,

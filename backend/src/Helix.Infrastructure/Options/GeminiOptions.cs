@@ -42,6 +42,30 @@ public sealed class GeminiOptions
     public int GenerateThinkingBudget { get; set; } = -1;
 
     /// <summary>
+    /// Thinking budget when the model completes missing answers, Vietnamese explanations,
+    /// and CEFR levels for extracted questions. Defaults to -1 (provider default thinking).
+    /// </summary>
+    public int CompleteThinkingBudget { get; set; } = -1;
+
+    /// <summary>
+    /// How many times a catalog completion request is repeated after a transient provider failure (HTTP 5xx, a
+    /// per-minute rate limit or a dropped connection). Daily quota exhaustion and client errors are never repeated.
+    /// The retries share the request's overall time budget. 0 disables them; the maximum is 3.
+    /// </summary>
+    public int TransientRetryCount { get; set; } = 2;
+
+    /// <summary>
+    /// Base wait before a repeated completion request, multiplied by the attempt number (2 s, then 4 s by default).
+    /// </summary>
+    public int TransientRetryDelayMilliseconds { get; set; } = 2000;
+
+    /// <summary>
+    /// How many batches of a large quality check (eight questions each) are reviewed at the same time. 1 keeps them one
+    /// after another, which is gentler on a rate-limited plan; the maximum is 8.
+    /// </summary>
+    public int ReviewConcurrency { get; set; } = 1;
+
+    /// <summary>
     /// Timeout for one roleplay turn attempt. A turn that hangs is cut here and retried once,
     /// so the learner is never left waiting for the full <see cref="TimeoutSeconds"/>.
     /// </summary>

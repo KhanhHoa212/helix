@@ -273,6 +273,7 @@ function buildNavigation(
     ],
     student: [
       { to: "/student", label: t("overview"), icon: LayoutDashboard },
+      { to: "/student/learning", label: t("learningHub"), icon: Sparkles },
       { to: "/student/pond", label: t("dolphinPond"), icon: Fish },
       { to: "/student/vocab", label: t("vocabGame"), icon: Languages },
       {
@@ -315,17 +316,8 @@ function buildNavigation(
             description: t("gradesDescription"),
             accent: "emerald",
           },
-          {
-            to: "/student/placement",
-            label: t("placementTest"),
-            icon: ClipboardList,
-            description: t("placementDescription"),
-            tags: ["Reading", "Writing", "Listening", "Speaking"],
-            accent: "purple",
-          },
         ],
       },
-      { to: "/student/ai", label: t("aiPractice"), icon: Sparkles },
       {
         to: "/student/learning-profile",
         label: t("profile"),
@@ -1258,11 +1250,11 @@ export default function AppShell({
         </div>
       </header>
 
-      <div className={containedContent ? "min-h-0 flex-1" : "min-h-screen"}>
+      <div className={containedContent ? "min-h-0 flex-1 flex flex-col" : "min-h-screen"}>
         <main
           className={
             containedContent
-              ? "h-full min-h-0 w-full"
+              ? "h-full min-h-0 w-full flex-1 flex flex-col"
               : "w-full px-[clamp(22px,3.2vw,52px)] pb-[78px] pt-[38px] max-[1080px]:pt-7 max-md:px-4 max-md:pb-[90px]"
           }
         >

@@ -31,8 +31,19 @@ public class ExceptionHandlingMiddleware
                 return;
             }
 
-            if (ex is ValidationException or NotFoundException or UnauthorizedAccessException
-                or ForbiddenAccessException or ConflictException or AiQuotaExceededException)
+            if (ex is ConflictException conflict)
+            {
+                // Code identifies which specific conflict reason occurred (revision conflict, block
+                // changed, time expired, etc.) — without it every conflict logs identically and the
+                // reason has to be re-derived from context.
+                _logger.LogWarning(
+                    "Request rejected by {ExceptionType} ({Code}): {Message}",
+                    ex.GetType().Name,
+                    conflict.Code,
+                    ex.Message);
+            }
+            else if (ex is ValidationException or NotFoundException or UnauthorizedAccessException
+                or ForbiddenAccessException or AiQuotaExceededException)
             {
                 _logger.LogWarning(
                     "Request rejected by {ExceptionType}: {Message}",

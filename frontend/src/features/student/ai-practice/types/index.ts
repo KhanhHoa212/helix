@@ -25,6 +25,24 @@ export interface StudentAiContextSummary {
   lastMentorFeedback?: string | null;
   streakDays?: number;
   weeklyActiveDays?: number[];
+  /**
+   * Evidence from the placement test. This is the only measured level; effectiveCefrLevel is the
+   * working setting the AI tailors to and may still be its untouched default, so never show that
+   * one as if it were the student's result.
+   */
+  placementEvidence?: PlacementEvidenceSummary | null;
+}
+
+export interface PlacementEvidenceSummary {
+  attemptId: number;
+  completedAt: string;
+  estimationStatus: string;
+  estimatedCefr: string | null;
+  skills: Array<{
+    skillCode: "Grammar" | "Vocabulary" | "Reading" | "Listening";
+    count: number;
+    supportedQuestionLevel: string | null;
+  }>;
 }
 
 export type AiTopicCategory =

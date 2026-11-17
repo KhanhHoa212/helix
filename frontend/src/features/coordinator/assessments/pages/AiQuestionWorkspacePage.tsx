@@ -15,8 +15,10 @@ import {
 } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AlertTriangle,
   ArrowLeft,
   FileText,
+  Loader2,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -90,12 +92,21 @@ export default function AiQuestionWorkspacePage() {
         ? previewCatalogLookups
         : summary.data
           ? catalogLookupsFromSummary(
-              summary.data,
-              i18n.resolvedLanguage ?? i18n.language,
-              true,
-            )
+            summary.data,
+            i18n.resolvedLanguage ?? i18n.language,
+            true,
+          )
           : null,
     [previewMode, summary.data, i18n.resolvedLanguage, i18n.language],
+  );
+  const missingLevels = useMemo(
+    () =>
+      summary.data?.approvedCefrCounts
+        ? ALL_CEFR_BANDS.filter(
+          (band) => (summary.data?.approvedCefrCounts?.[band] ?? 0) === 0,
+        )
+        : [],
+    [summary.data],
   );
   useEffect(() => {
     if (previewMode || !lookups || run || !runId.startsWith("job-")) return;
@@ -165,8 +176,8 @@ export default function AiQuestionWorkspacePage() {
   const selected = active
     ? [active]
     : (run?.proposals.filter(
-        (p) => p.selected && proposalApproval(p) !== "Approved",
-      ) ?? []);
+      (p) => p.selected && proposalApproval(p) !== "Approved",
+    ) ?? []);
   const visible = filtered.slice(0, run?.view.limit ?? 20);
   const listVisible =
     !active && Boolean(run && (run.status === "ready" || run.proposals.length));
@@ -174,10 +185,10 @@ export default function AiQuestionWorkspacePage() {
   const listScroll = run?.view.listScroll ?? 0;
   const busy = Boolean(
     run?.busy ||
-      approve ||
-      checkingQuality ||
-      queue.heldIds.length ||
-      run?.status === "processing",
+    approve ||
+    checkingQuality ||
+    queue.heldIds.length ||
+    run?.status === "processing",
   );
   const sourcePanelOpen = Boolean(
     run?.view.sourceOpen && run.sources.some((source) => !source.removed),
@@ -238,7 +249,7 @@ export default function AiQuestionWorkspacePage() {
   useEffect(() => {
     if (!run?.live || run.status !== "processing" || !lookups) return;
     const timer = window.setInterval(() => {
-      void store.loadLive(run.id, run.bank, lookups).catch(() => {});
+      void store.loadLive(run.id, run.bank, lookups).catch(() => { });
     }, 4000);
     return () => window.clearInterval(timer);
   }, [run?.live, run?.id, run?.bank, run?.status, lookups]);
@@ -279,6 +290,18 @@ export default function AiQuestionWorkspacePage() {
     // user confirms leaving, then allow that one navigation past the blocker.
     allowConfirmedNavigation.current = true;
     const next = store.create(run.bank, run);
+    void navigate(
+      `/coordinator/question-bank/ai/${next.id}?bank=${run.bank}${previewMode ? "&preview=1" : ""}`,
+      { state },
+    );
+  };
+  const splitSources = (
+    sourceIds: string[],
+    targetMode?: "ExtractQuestions" | "GenerateQuestions",
+  ) => {
+    const next = store.splitSourcesToNewRun(run.id, sourceIds, targetMode);
+    if (!next) return;
+    allowConfirmedNavigation.current = true;
     void navigate(
       `/coordinator/question-bank/ai/${next.id}?bank=${run.bank}${previewMode ? "&preview=1" : ""}`,
       { state },
@@ -339,55 +362,52 @@ export default function AiQuestionWorkspacePage() {
         const notify = result.saved > 0 ? toast.success : toast.warning;
         const approvedItem = approved.length === 1 ? approved[0] : undefined;
         notify(
-          <>
-            <UiNotice
-              message={{
-                key:
-                  mode === "draft"
-                    ? run.live
-                      ? "assessments:live.documentSavedDraftCount"
-                      : "assessments:aiWorkspace.savedDraftCount"
-                    : snapshot.single && approvedItem
-                      ? approvedItem.draft.kind === "questionSet"
-                        ? "assessments:reviewQueue.approvedSet"
-                        : "assessments:reviewQueue.approvedQuestion"
-                      : "assessments:aiWorkspace.approvedCount",
-                values: {
-                  count: result.saved,
-                  number: approvedItem
-                    ? current.proposals.findIndex(
-                        (p) => p.id === approvedItem.id,
-                      ) + 1
-                    : 0,
-                },
-              }}
-            />
-            {result.skipped > 0 && (
-              <>
-                {" "}
+          <UiNotice
+            message={{
+              key:
+                mode === "draft"
+                  ? run.live
+                    ? "assessments:live.documentSavedDraftCount"
+                    : "assessments:aiWorkspace.savedDraftCount"
+                  : snapshot.single && approvedItem
+                    ? approvedItem.draft.kind === "questionSet"
+                      ? "assessments:reviewQueue.approvedSet"
+                      : "assessments:reviewQueue.approvedQuestion"
+                    : "assessments:aiWorkspace.approvedCount",
+              values: {
+                count: result.saved,
+                number: approvedItem
+                  ? current.proposals.findIndex(
+                      (p) => p.id === approvedItem.id,
+                    ) + 1
+                  : 0,
+              },
+            }}
+          />,
+          {
+            id: `ai-approval-${run.id}`,
+            duration: 4500,
+            description:
+              result.skipped > 0 ? (
                 <UiNotice
                   message={{
                     key: "assessments:documentFlow.keptDraftCount",
                     values: { count: result.skipped },
                   }}
                 />
-              </>
-            )}
-          </>,
-          mode === "approve" && result.saved > 0
-            ? {
-                id: `ai-approval-${run.id}`,
-                duration: 4500,
-                action: {
-                  label: (
-                    <UiNotice
-                      message={{ key: "assessments:reviewQueue.viewInBank" }}
-                    />
-                  ),
-                  onClick: () => openBank(approvedItem),
-                },
-              }
-            : undefined,
+              ) : undefined,
+            action:
+              mode === "approve" && result.saved > 0
+                ? {
+                    label: (
+                      <UiNotice
+                        message={{ key: "assessments:reviewQueue.viewInBank" }}
+                      />
+                    ),
+                    onClick: () => openBank(approvedItem),
+                  }
+                : undefined,
+          },
         );
       }
       setApprove(false);
@@ -638,19 +658,19 @@ export default function AiQuestionWorkspacePage() {
       : [];
   const errorKey =
     run.error &&
-    [
-      "fileInvalid",
-      "fileDuplicate",
-      "generationFailed",
-      "settingsInvalid",
-      "nothingSelected",
-      "reviewRequired",
-      "approvalChanged",
-      "draftInvalid",
-      "sourceRequired",
-      "saveFailed",
-      "batchIncompatible",
-    ].includes(run.error)
+      [
+        "fileInvalid",
+        "fileDuplicate",
+        "generationFailed",
+        "settingsInvalid",
+        "nothingSelected",
+        "reviewRequired",
+        "approvalChanged",
+        "draftInvalid",
+        "sourceRequired",
+        "saveFailed",
+        "batchIncompatible",
+      ].includes(run.error)
       ? run.error
       : "saveFailed";
   return (
@@ -744,11 +764,10 @@ export default function AiQuestionWorkspacePage() {
                       key={s.id}
                       type="button"
                       title={`${s.name} (${Math.ceil(s.size / 1024)} KB)`}
-                      className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-all ${
-                        s.selected
-                          ? "border-sky-300 bg-sky-50 text-sky-700 shadow-2xs ring-1 ring-sky-200"
-                          : "border-slate-200/90 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-800"
-                      }`}
+                      className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-all ${s.selected
+                        ? "border-sky-300 bg-sky-50 text-sky-700 shadow-2xs ring-1 ring-sky-200"
+                        : "border-slate-200/90 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-800"
+                        }`}
                       onClick={() =>
                         writeView({
                           sourceOpen: true,
@@ -856,12 +875,16 @@ export default function AiQuestionWorkspacePage() {
                 ) : (
                   <>
                     {run.live &&
-                    !run.sources.some((source) => !source.removed) ? (
+                      !run.sources.some((source) => !source.removed) ? (
                       <AiDocumentUpload run={run} />
                     ) : pendingCount > 0 ||
                       queue.heldIds.length > 0 ||
                       approvedCount === 0 ? (
-                      <AiGenerationSettings run={run} />
+                      <AiGenerationSettings
+                        run={run}
+                        missingLevels={missingLevels}
+                        onSplitSources={splitSources}
+                      />
                     ) : null}
                     {run.live &&
                       run.sourceProgress &&
@@ -899,37 +922,98 @@ export default function AiQuestionWorkspacePage() {
                           <p className="mt-1 text-xs leading-5 text-sky-800">
                             {t("assessments:documentFlow.scopeHelp")}
                           </p>
-                          {run.generation && (
-                            <p
-                              data-testid="generation-summary"
-                              className="mt-1 text-xs leading-5 text-sky-900"
-                            >
-                              {t("assessments:documentFlow.generationSummary", {
-                                generated: run.generation.generated,
-                                calls: run.generation.calls,
-                                kept:
-                                  run.proposals.length +
-                                  (run.discardedProposalCount ?? 0),
-                                rejected: run.generation.rejected,
-                              })}
-                              {Object.values(run.generation.reasons).some(
-                                (count) => count > 0,
-                              ) && (
-                                <>
-                                  {" "}
-                                  {Object.entries(run.generation.reasons)
-                                    .filter(([, count]) => count > 0)
-                                    .map(
-                                      ([code, count]) =>
-                                        `${t(`assessments:documentFlow.rejection.${code}`, { defaultValue: code })}: ${count}`,
-                                    )
-                                    .join(" · ")}
-                                </>
-                              )}
-                            </p>
-                          )}
+                          {run.generation &&
+                            (run.generation.rejected > 0 ||
+                              run.limitedByCount) && (
+                              <p
+                                data-testid="generation-summary"
+                                className="mt-1 text-xs leading-5 text-sky-900"
+                              >
+                                {t(
+                                  "assessments:documentFlow.generationSummary",
+                                  {
+                                    generated: run.generation.generated,
+                                    calls: run.generation.calls,
+                                    kept:
+                                      run.proposals.length +
+                                      (run.discardedProposalCount ?? 0),
+                                    rejected: run.generation.rejected,
+                                  },
+                                )}
+                                {Object.values(run.generation.reasons).some(
+                                  (count) => count > 0,
+                                ) && (
+                                    <>
+                                      {" "}
+                                      {Object.entries(run.generation.reasons)
+                                        .filter(([, count]) => count > 0)
+                                        .map(
+                                          ([code, count]) =>
+                                            `${t(`assessments:documentFlow.rejection.${code}`, { defaultValue: code })}: ${count}`,
+                                        )
+                                        .join(" · ")}
+                                    </>
+                                  )}
+                              </p>
+                            )}
                         </section>
                       )}
+                    {run.live && run.completing && (
+                      <div
+                        role="status"
+                        data-testid="completion-status"
+                        className="flex items-center gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 text-sm font-medium text-indigo-900"
+                      >
+                        <Loader2
+                          size={16}
+                          className="animate-spin shrink-0 text-indigo-600"
+                        />
+                        <span>
+                          {t("assessments:live.completingMissingDetails")}
+                        </span>
+                      </div>
+                    )}
+                    {run.live &&
+                      !run.completing &&
+                      run.completionStatus === "Failed" && (
+                        <div
+                          role="alert"
+                          data-testid="completion-failed"
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950"
+                        >
+                          <div className="flex items-center gap-2">
+                            <AlertTriangle
+                              size={16}
+                              className="shrink-0 text-amber-600"
+                            />
+                            <span>
+                              {t("assessments:live.completionFailedHelp")}
+                            </span>
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => {
+                              void store.complete(run.id);
+                            }}
+                          >
+                            {t("assessments:live.retryCompletion")}
+                          </Button>
+                        </div>
+                      )}
+                    {run.live && run.limitedByCount && (
+                      <p
+                        role="status"
+                        data-testid="limited-by-count-notice"
+                        className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900"
+                      >
+                        {t("assessments:live.limitedByCountNotice", {
+                          count: 40,
+                        })}
+                      </p>
+                    )}
                     {run.status === "cancelled" && (
                       <p
                         role="status"
@@ -939,6 +1023,7 @@ export default function AiQuestionWorkspacePage() {
                       </p>
                     )}
                     {run.partial &&
+                      !run.limitedByCount &&
                       run.status === "ready" &&
                       (pendingCount > 0 || queue.heldIds.length > 0) && (
                         <p
@@ -1093,7 +1178,7 @@ export default function AiQuestionWorkspacePage() {
                               }
                               qualityCheck={
                                 approvalSnapshot.runId === run.id &&
-                                approvalSnapshot.revisions[proposal.id] ===
+                                  approvalSnapshot.revisions[proposal.id] ===
                                   proposal.revision
                                   ? qualityChecks[proposal.id]
                                   : undefined
@@ -1125,8 +1210,8 @@ export default function AiQuestionWorkspacePage() {
                           ))}
                         </ol>
                         {!filtered.length &&
-                        pendingCount === 0 &&
-                        approvedCount > 0 ? (
+                          pendingCount === 0 &&
+                          approvedCount > 0 ? (
                           <div
                             data-ai-review-complete
                             tabIndex={-1}
@@ -1200,8 +1285,8 @@ export default function AiQuestionWorkspacePage() {
                     {active
                       ? t("assessments:documentFlow.editingCurrent")
                       : t("assessments:documentFlow.selectedCount", {
-                          count: selected.length,
-                        })}
+                        count: selected.length,
+                      })}
                   </span>
                   <Button
                     size="sm"

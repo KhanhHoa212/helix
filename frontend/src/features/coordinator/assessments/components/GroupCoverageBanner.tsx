@@ -20,6 +20,8 @@ export interface GroupCoverageBannerProps {
   taxonomy: CatalogTaxonomySummaryDto;
   selection: CatalogViewSelection;
   activeCefrFilter?: CefrBand | "All";
+  /** True when the list below is narrowed by a view or filter, so these whole-bank figures differ from it. */
+  listNarrowed?: boolean;
   onSelectGroupAndCefr: (
     nextSelection: CatalogViewSelection,
     cefr: CefrBand | "All",
@@ -34,8 +36,14 @@ const SKILL_ORDER: CatalogSkillCode[] = [
   "Listening",
 ];
 
-function computeReadiness(approvedCount: number, missingBands: string[]) {
+function computeReadiness(
+  approvedCount: number,
+  missingBands: string[],
+  missingSkills: string[],
+) {
   if (approvedCount === 0) return "empty" as const;
+  // A skill with nothing approved blocks the placement test more than a thin CEFR band does.
+  if (missingSkills.length > 0) return "missingSkills" as const;
   if (missingBands.some((b) => CORE_CEFR_BANDS.includes(b as CefrBand))) {
     return "lowCoverage" as const;
   }
@@ -46,6 +54,7 @@ export function GroupCoverageBanner({
   taxonomy,
   selection,
   activeCefrFilter: activeCefr = "All",
+  listNarrowed = false,
   onSelectGroupAndCefr,
 }: GroupCoverageBannerProps) {
   const { t } = useTranslation();
@@ -68,9 +77,6 @@ export function GroupCoverageBanner({
     (selectedSkillBranch
       ? selectedSkillBranch.stimulusSetCount
       : taxonomy.stimulusSetCount) ?? 0;
-  const cefrCounts = selectedSkillBranch
-    ? selectedSkillBranch.cefrCounts
-    : taxonomy.cefrCounts;
   const approvedCefrCounts = selectedSkillBranch
     ? selectedSkillBranch.approvedCefrCounts
     : taxonomy.approvedCefrCounts;
@@ -78,7 +84,21 @@ export function GroupCoverageBanner({
   const missingCoreBands = CORE_CEFR_BANDS.filter(
     (band) => (approvedCefrCounts?.[band] ?? 0) === 0,
   );
-  const readiness = computeReadiness(approvedCount, missingCoreBands);
+  const isPlacementOverview =
+    !selectedSkillBranch && taxonomy.bankType === "Placement";
+  // Only the skills the placement test draws on; a deferred skill is expected to be empty.
+  const missingSkills = isPlacementOverview
+    ? (taxonomy.placementSkills ?? []).filter(
+        (code) =>
+          (taxonomy.skills.find((s) => s.skillCode === code)?.approvedCount ??
+            0) === 0,
+      )
+    : [];
+  const readiness = computeReadiness(
+    approvedCount,
+    missingCoreBands,
+    missingSkills,
+  );
 
   const orderedBranches = SKILL_ORDER.map((skillCode) =>
     taxonomy.skills.find((s) => s.skillCode === skillCode),
@@ -102,7 +122,7 @@ export function GroupCoverageBanner({
                 "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold",
                 readiness === "ready"
                   ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200"
-                  : readiness === "lowCoverage"
+                  : readiness === "lowCoverage" || readiness === "missingSkills"
                     ? "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
                     : "bg-slate-100 text-slate-600",
               )}
@@ -114,12 +134,28 @@ export function GroupCoverageBanner({
               )}
               <span>
                 {readiness === "ready"
-                  ? t("assessments:catalog.coverageBanner.approvedAllBandsBadge")
-                  : readiness === "lowCoverage"
-                    ? t("assessments:catalog.coverageBanner.missingBandsShort", {
-                        bands: missingCoreBands.join(", "),
-                      })
-                    : t("assessments:catalog.readiness.empty")}
+                  ? t(
+                      isPlacementOverview
+                        ? "assessments:catalog.coverageBanner.skillsReadyBadge"
+                        : "assessments:catalog.coverageBanner.approvedAllBandsBadge",
+                    )
+                  : readiness === "missingSkills"
+                    ? t(
+                        "assessments:catalog.coverageBanner.skillsMissingBadge",
+                        {
+                          skills: missingSkills
+                            .map((code) =>
+                              t(`assessments:catalog.skillName.${code}`),
+                            )
+                            .join(", "),
+                        },
+                      )
+                    : readiness === "lowCoverage"
+                      ? t(
+                          "assessments:catalog.coverageBanner.missingBandsShort",
+                          { bands: missingCoreBands.join(", ") },
+                        )
+                      : t("assessments:catalog.readiness.empty")}
               </span>
             </span>
           </div>
@@ -131,39 +167,25 @@ export function GroupCoverageBanner({
                 total: totalCount,
               })}
             </span>
-            {stimulusSetCount > 0 && (
+            {/* Sets and drafts are per-skill detail; the sidebar already shows the bank-wide draft count. */}
+            {selectedSkillBranch && stimulusSetCount > 0 && (
               <span className="text-indigo-700 font-semibold tabular-nums">
                 {t("assessments:catalog.coverageBanner.stimulusSetsCount", {
                   count: stimulusSetCount,
                 })}
               </span>
             )}
-            {draftCount > 0 && (
+            {selectedSkillBranch && draftCount > 0 && (
               <span className="tabular-nums">
                 {t("assessments:catalog.coverageBanner.draftPendingCount", {
                   count: draftCount,
                 })}
               </span>
             )}
-            {!selectedSkillBranch && taxonomy.bankType === "Placement" && (
-              <>
-                <span className="text-emerald-700 font-medium tabular-nums">
-                  {t("assessments:catalog.coverageBanner.eligibleLiveCount", {
-                    count: taxonomy.eligibleCount,
-                  })}
-                </span>
-                {(taxonomy.pilotCount ?? 0) > 0 && (
-                  <span className="text-sky-700 font-medium tabular-nums">
-                    {t("assessments:catalog.coverageBanner.pilotCount", {
-                      count: taxonomy.pilotCount ?? 0,
-                    })}
-                  </span>
-                )}
-              </>
-            )}
           </div>
 
-          {!selectedSkillBranch && (
+          {/* Only needed while the list below shows a narrower slice than these whole-bank figures. */}
+          {!selectedSkillBranch && listNarrowed && (
             <p className="text-[11px] leading-4 text-slate-500">
               {t("assessments:catalog.coverageBanner.bankOverviewHint")}
             </p>
@@ -192,61 +214,6 @@ export function GroupCoverageBanner({
         </button>
       </div>
 
-      {/* Interactive CEFR Bar for current skill or whole bank */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="mr-1 text-[11px] font-semibold text-slate-500">
-          {t("assessments:catalog.coverageBanner.cefrDistribution")}:
-        </span>
-        {ALL_CEFR_BANDS.map((band) => {
-          const total = cefrCounts?.[band] ?? 0;
-          const approved = approvedCefrCounts?.[band] ?? 0;
-          const isActive = activeCefr === band;
-          const targetSelection: CatalogViewSelection = selectedSkillBranch
-            ? { mode: "skill", skillCode: selectedSkillBranch.skillCode }
-            : selection.mode === "needsReview"
-              ? { mode: "needsReview", skillCode: null }
-              : { mode: "all", skillCode: null };
-
-          return (
-            <button
-              key={band}
-              type="button"
-              onClick={() =>
-                onSelectGroupAndCefr(targetSelection, isActive ? "All" : band)
-              }
-              aria-pressed={isActive}
-              aria-label={t("assessments:catalog.cefrLevelSummary", {
-                level: band,
-                approved,
-                total,
-              })}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs transition-colors",
-                isActive
-                  ? "border-indigo-600 bg-indigo-600 text-white font-bold"
-                  : total > 0
-                    ? "border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/40"
-                    : "border-slate-100 bg-slate-50/70 text-slate-400 hover:bg-slate-100",
-              )}
-            >
-              <span className="font-bold">{band}</span>
-              <span
-                className={cn(
-                  "tabular-nums text-[11px]",
-                  isActive
-                    ? "text-indigo-100"
-                    : approved > 0
-                      ? "text-emerald-700 font-semibold"
-                      : "text-slate-400",
-                )}
-              >
-                {approved}/{total}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
       {/* Expandable Skill × CEFR Matrix */}
       {matrixOpen && (
         <div className="border-t border-slate-100 pt-3 space-y-2">
@@ -257,6 +224,22 @@ export function GroupCoverageBanner({
             <p className="text-[11px] text-slate-500">
               {t("assessments:catalog.coverageBanner.matrixSubtitle")}
             </p>
+            {isPlacementOverview && (
+              <p className="mt-1 flex flex-wrap items-center gap-x-3 text-[11px] font-medium tabular-nums">
+                <span className="text-emerald-700">
+                  {t("assessments:catalog.coverageBanner.eligibleLiveCount", {
+                    count: taxonomy.eligibleCount,
+                  })}
+                </span>
+                {(taxonomy.pilotCount ?? 0) > 0 && (
+                  <span className="text-sky-700">
+                    {t("assessments:catalog.coverageBanner.pilotCount", {
+                      count: taxonomy.pilotCount ?? 0,
+                    })}
+                  </span>
+                )}
+              </p>
+            )}
           </div>
 
           <div className="overflow-x-auto">

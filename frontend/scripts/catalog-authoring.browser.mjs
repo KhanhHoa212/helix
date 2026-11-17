@@ -84,6 +84,13 @@ try {
     if (await footerAction.count()) return footerAction.click();
     return page.getByRole("button", { name, exact: true }).click();
   };
+  // Every way to add content lives in one menu.
+  const addContent = async (item) => {
+    await page
+      .getByRole("button", { name: "Add content", exact: true })
+      .click();
+    await page.getByRole("menuitem", { name: item, exact: true }).click();
+  };
   // Required fields append a decorative "*" (aria-hidden) to the label text; match it as an optional suffix.
   const label = (name) =>
     page.getByLabel(
@@ -182,7 +189,7 @@ try {
     `http://127.0.0.1:${vite.httpServer.address().port}/__catalog-test`,
     { waitUntil: "domcontentloaded", timeout: 30000 },
   );
-  await click("Create question");
+  await addContent("Create question");
   await page.getByRole("dialog").waitFor();
   assert.ok(
     await evaluate(() =>
@@ -213,13 +220,13 @@ try {
   await page.getByRole("dialog").waitFor({ state: "detached" });
   assert.equal(
     await page.evaluate(() => document.activeElement?.textContent?.trim()),
-    "Create question",
+    "Add content",
   );
   assert.notEqual(
     await evaluate(() => getComputedStyle(document.body).overflow),
     "hidden",
   );
-  await click("Create question");
+  await addContent("Create question");
   note(
     "editor portals above header, owns initial focus, closes on Esc and restores focus/scroll",
   );
@@ -373,8 +380,16 @@ try {
   );
 
   await page.getByRole("searchbox").fill("Garden");
-  await label("All CEFR bands").selectOption("B1");
-  await click("Create reading or listening set");
+  // Level filtering lives under a skill in the sidebar: choose Reading, then its B1 pill.
+  await page.locator('[data-sidebar-skill="Reading"]').click();
+  await page.locator('[data-sidebar-skill-cefr="Reading:B1"]').click();
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-sidebar-skill-cefr="Reading:B1"]')
+        ?.getAttribute("aria-pressed") === "true",
+  );
+  await addContent("Create reading or listening set");
   await field("title").fill("Garden browser regression fixture");
   await label("Reading passage").fill(
     "Every Saturday, students meet at the garden behind the library. The workshop starts at half past seven. Volunteers bring water bottles. Tools are provided by the school. Students must register by Thursday.",
@@ -520,14 +535,15 @@ try {
   await page.locator("[data-catalog-bank-search]").waitFor();
   await page.waitForFunction(
     () =>
-      document.querySelector('select[aria-label="All CEFR bands"]')?.value ===
-      "B1",
+      document
+        .querySelector('[data-sidebar-skill-cefr="Reading:B1"]')
+        ?.getAttribute("aria-pressed") === "true",
   );
   assert.equal(
     await page.locator("[data-catalog-bank-search]").inputValue(),
     "Garden",
   );
-  assert.equal(await label("All CEFR bands").inputValue(), "B1");
+  assert.equal(await page.locator('[data-active-cefr-filter="B1"]').count(), 1);
   const savedSet = await evaluate(() =>
     window.catalogTest.store
       .getInitialEntriesSnapshot({ bankType: "Practice" })
@@ -565,21 +581,23 @@ try {
   note(
     "EN/VI layouts fit four viewport sizes; panes scroll independently; saved audio reopens and return filters survive",
   );
+  await page.getByRole("button", { name: "Add content", exact: true }).click();
   await page
-    .getByRole("button", { name: "Add from document", exact: true })
+    .getByRole("menuitem", { name: "Add from document", exact: true })
     .waitFor();
   assert.equal(
     await page
-      .getByRole("button", { name: "Import from file", exact: true })
+      .getByRole("menuitem", { name: "Import from file", exact: true })
       .count(),
     0,
   );
   assert.equal(
     await page
-      .getByRole("button", { name: "Add from document", exact: true })
+      .getByRole("menuitem", { name: "Add from document", exact: true })
       .count(),
     1,
   );
+  await page.keyboard.press("Escape");
   note("document extraction and generation share one entry point");
   assert.deepEqual(catalogRequests, []);
   assert.deepEqual(errors, []);

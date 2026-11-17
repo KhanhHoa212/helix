@@ -113,7 +113,7 @@ public class CatalogDocumentServiceTests
         var result = await service.ReviewAsync([new(1, "By the time I arrived, the film ____.", "Grammar", "B1",
             [new("A", "had started"), new("B", "has started")], ["A"], "The film started before arrival.", null)]);
         Assert.Equal("Succeeded", result.ExecutionStatus);
-        Assert.Equal("catalog-blind-explanation-classification-v5", result.PromptVersion);
+        Assert.Equal("catalog-blind-explanation-classification-v6", result.PromptVersion);
         Assert.Contains("Grammar", http.Requests[1]);
         Assert.DoesNotContain("Objective", http.Requests[1], StringComparison.OrdinalIgnoreCase);
         Assert.Contains(result.Findings, finding => finding.Code == "AI_CLASSIFICATION_MISMATCH" &&

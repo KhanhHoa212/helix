@@ -114,16 +114,25 @@ public sealed class QuestionCatalogController(IMediator mediator) : BaseApiContr
     public Task<CatalogDocumentJobDto> RunDocumentJob(BankType bankType,long id,CancellationToken ct,[FromQuery] int? expectedCompletedBatches=null)
         =>mediator.Send(new RunCatalogDocumentJobCommand(bankType,id,expectedCompletedBatches),ct);
 
+    [HttpPost("{bankType}/document-jobs/{id:long}/complete")]
+    public Task<CatalogDocumentJobDto> CompleteDocumentJob(BankType bankType,long id,CancellationToken ct)
+        =>mediator.Send(new CompleteCatalogDocumentJobCommand(bankType,id),ct);
+
     [HttpPost("{bankType}/document-jobs/{id:long}/cancel")]
     public async Task<IActionResult> CancelDocumentJob(BankType bankType,long id,CancellationToken ct)
     { await mediator.Send(new CancelCatalogDocumentJobCommand(bankType,id),ct); return NoContent(); }
 
     public sealed record SaveProposalBody(CatalogQuestionInput? Question,CatalogSetInput? Set);
+    public sealed record SaveProposalDraftsBody(IReadOnlyList<CatalogProposalSaveItem>? Items);
     [HttpDelete("{bankType}/document-jobs/{id:long}/proposals/{proposalId}")]
     public async Task<IActionResult> DiscardDocumentProposal(BankType bankType,long id,string proposalId,CancellationToken ct)
     { await mediator.Send(new DiscardCatalogDocumentProposalCommand(bankType,id,proposalId),ct); return NoContent(); }
     [HttpPost("{bankType}/document-jobs/{id:long}/proposals/{proposalId}/draft")]
     public Task<CatalogEntryDto> SaveDocumentProposal(BankType bankType,long id,string proposalId,SaveProposalBody body,CancellationToken ct)
         =>mediator.Send(new SaveCatalogDocumentProposalCommand(bankType,id,proposalId,body.Question,body.Set),ct);
+    // Saves several proposals of one job in one request (all or nothing); the single endpoint above stays for retries.
+    [HttpPost("{bankType}/document-jobs/{id:long}/proposals/drafts")]
+    public Task<IReadOnlyList<CatalogProposalSaveResult>> SaveDocumentProposalDrafts(BankType bankType,long id,SaveProposalDraftsBody body,CancellationToken ct)
+        =>mediator.Send(new SaveCatalogDocumentProposalsBatchCommand(bankType,id,body.Items ?? []),ct);
 
 }

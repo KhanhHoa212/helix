@@ -128,6 +128,45 @@ public class CatalogDocumentRunDiagnosticsTests
     }
 
     [Fact]
+    public async Task Run_ClozeWithOffSpecWrapper_IsRepairedInsteadOfDroppedAsInvalidStructure()
+    {
+        // The model classed the cloze as Grammar, invented a stimulus kind and sent no explanation or warnings.
+        var source = "1: Read the passage. Left-handers are the odd ones out. Sure, lefties (1)  up about 10 percent.\nQuestion 1: A. consist B. account";
+        var fixture = new Fixture(Fixture.Settings(mode: "ExtractQuestions", auto: false, skills: ["Reading"], levels: ["B1"]), source);
+        var cloze = new CatalogGeneratedProposal("c1", "questionSet", null, new CatalogSetInput
+        {
+            Title = "Left-handers", SkillCode = "Grammar", SkillAreaId = 6,
+            Stimulus = new("Passage", "Left-handers", "1: Read the passage. Left-handers are the odd ones out. Sure, lefties (1) ____ up about 10 percent.", null, null, null, 0),
+            Questions = [new CatalogQuestionInput { SkillCode = "Grammar", SkillAreaId = 6, Prompt = "Question 1:", TargetCefr = "B1",
+                Options = [new("A", "consist", 0, false), new("B", "account", 1, false)], Explanation = null! }]
+        }, [new(1, "Left-handers are the odd ones out")], null!);
+        fixture.Returns(Fixture.Result(cloze));
+
+        var manifest = (await fixture.Run()).Manifest;
+
+        var accepted = Assert.Single(manifest.Proposals).Proposal;
+        Assert.Equal(0, manifest.RejectedProposals);
+        Assert.Equal("Reading", accepted.Set!.SkillCode);
+        Assert.Equal(3, accepted.Set.SkillAreaId);
+        Assert.Equal("Reading", accepted.Set.Stimulus.Kind);
+        Assert.All(accepted.Set.Questions, q => Assert.Equal("Reading", q.SkillCode));
+        Assert.Contains("MISSING_SOURCE_ANSWER", accepted.Warnings);
+    }
+
+    [Fact]
+    public async Task Run_ProposalWithoutEvidence_IsRecordedWithASpecificReason()
+    {
+        var fixture = new Fixture(Fixture.Settings());
+        var noEvidence = Fixture.Question("p1", "Choose the correct form.") with { References = [] };
+        fixture.Returns(Fixture.Result(noEvidence));
+
+        var manifest = (await fixture.Run()).Manifest;
+
+        Assert.Equal(1, manifest.RejectionReasons!["SHAPE_NO_EVIDENCE"]);
+        Assert.False(manifest.RejectionReasons.ContainsKey("SHAPE_INVALID"));
+    }
+
+    [Fact]
     public async Task Run_ShortResult_IsToppedUpWithoutRepeatingAcceptedQuestions()
     {
         var fixture = new Fixture(Fixture.Settings(count: 12));

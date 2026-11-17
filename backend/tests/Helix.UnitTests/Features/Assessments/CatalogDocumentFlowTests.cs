@@ -138,6 +138,71 @@ public class CatalogDocumentFlowTests
         Assert.Equal(2, (await fixture.Run(1)).Manifest.Proposals.Count);
     }
 
+    [Fact]
+    public async Task BatchSave_RefusesAnUnknownProposal_ADiscardedOne_AndAJobThatIsNotReady()
+    {
+        var fixture = new Fixture(true);
+        fixture.Generator.Setup(x => x.GenerateAsync(It.IsAny<CatalogGenerationRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(fixture.Result("A2"));
+        var generated = await fixture.Run();
+        var question = generated.Manifest.Proposals[0].Proposal.Question;
+        var handler = new SaveCatalogDocumentProposalsBatchHandler(fixture.Db.Object, fixture.User.Object);
+
+        await Assert.ThrowsAsync<NotFoundException>(() => handler.Handle(new(BankType.Placement, 1, [new("nope", question, null)]), default));
+
+        fixture.Job.Status = "Processing";
+        var notReady = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(new(BankType.Placement, 1, [new("p1", question, null)]), default));
+        Assert.Equal("CATALOG_JOB_NOT_READY", notReady.Code);
+
+        fixture.Job.Status = "Review";
+        fixture.Job.ResultManifestJson = CatalogDocumentJobs.Write(generated.Manifest with
+        { Proposals = [generated.Manifest.Proposals[0] with { Discarded = true }] });
+        var discarded = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(new(BankType.Placement, 1, [new("p1", question, null)]), default));
+        Assert.Equal("CATALOG_PROPOSAL_DISCARDED", discarded.Code);
+    }
+
+    [Fact]
+    public async Task BatchSave_AFailingProposal_WritesNothingToTheJob()
+    {
+        var fixture = new Fixture(true);
+        fixture.Generator.Setup(x => x.GenerateAsync(It.IsAny<CatalogGenerationRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(fixture.Result("A2"));
+        var generated = await fixture.Run();
+        var before = fixture.Job.ResultManifestJson;
+        var handler = new SaveCatalogDocumentProposalsBatchHandler(fixture.Db.Object, fixture.User.Object);
+
+        // The second item is not in the job, so the request fails as a whole before the manifest is written.
+        await Assert.ThrowsAsync<NotFoundException>(() => handler.Handle(new(BankType.Placement, 1,
+            [new("nope", generated.Manifest.Proposals[0].Proposal.Question, null)]), default));
+
+        Assert.Equal(before, fixture.Job.ResultManifestJson);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    [InlineData(20, true)]
+    [InlineData(21, false)]
+    public void BatchSaveValidator_AcceptsBetweenOneAndTwentyProposals(int count, bool valid)
+    {
+        var items = Enumerable.Range(1, count).Select(i => new CatalogProposalSaveItem($"p{i}", null, null)).ToArray();
+
+        Assert.Equal(valid, new SaveCatalogDocumentProposalsBatchValidator().Validate(new SaveCatalogDocumentProposalsBatchCommand(BankType.Placement, 1, items)).IsValid);
+    }
+
+    [Fact]
+    public void BatchSaveValidator_RejectsDuplicateBlankAndOverlongProposalIds_AndAMissingJob()
+    {
+        var validator = new SaveCatalogDocumentProposalsBatchValidator();
+        CatalogProposalSaveItem Item(string id) => new(id, null, null);
+
+        Assert.True(validator.Validate(new SaveCatalogDocumentProposalsBatchCommand(BankType.Placement, 1, [Item("p1"), Item("p2")])).IsValid);
+        Assert.False(validator.Validate(new SaveCatalogDocumentProposalsBatchCommand(BankType.Placement, 1, [Item("p1"), Item("p1")])).IsValid);
+        Assert.False(validator.Validate(new SaveCatalogDocumentProposalsBatchCommand(BankType.Placement, 1, [Item("p1"), Item("  ")])).IsValid);
+        Assert.False(validator.Validate(new SaveCatalogDocumentProposalsBatchCommand(BankType.Placement, 1, [Item(new string('x', 101))])).IsValid);
+        Assert.False(validator.Validate(new SaveCatalogDocumentProposalsBatchCommand(BankType.Placement, 0, [Item("p1")])).IsValid);
+        Assert.False(validator.Validate(new SaveCatalogDocumentProposalsBatchCommand(BankType.Placement, 1, null!)).IsValid);
+    }
+
+
     private sealed class Fixture
     {
         public Mock<IApplicationDbContext> Db { get; } = new();

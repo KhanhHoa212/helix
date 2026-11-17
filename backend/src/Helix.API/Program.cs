@@ -124,7 +124,10 @@ if (app.Environment.IsDevelopment() && app.Configuration.GetValue("Database:Init
     catch (Exception ex)
     {
         var logger = app.Services.GetRequiredService<ILogger<Program>>();
-        logger.LogError(ex, "⚠️ Không thể kết nối Database hoặc chạy Migration. Vui lòng kiểm tra lại Username/Password trong file 'backend/.env'.");
+        logger.LogError(ex, "⚠️ Không thể khởi tạo Database ({Reason}). API vẫn chạy nhưng migration và seed đã bị bỏ qua. " +
+            "Chỉ kiểm tra Username/Password trong 'backend/.env' khi lỗi bên dưới là xác thực; " +
+            "DATABASE_BASELINE_MISMATCH nghĩa là DB chung có migration của nhánh khác, EMAXCONNSESSION nghĩa là hết kết nối pooler.",
+            ex.Message.Split(':')[0]);
     }
 }
 

@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  Award,
   CheckCircle2,
   Layers,
   RefreshCw,
@@ -14,6 +13,7 @@ import { Button, Card } from "@/components/ui";
 import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
 import { cn } from "@/shared/utils/cn";
 import { aiPracticeApi } from "../api/aiPracticeApi";
+import { statedLevel } from "../utils/studentLevel";
 import type { SkillArea } from "@/features/lookups/types";
 import type {
   AiWorkoutQuestion,
@@ -162,8 +162,8 @@ export function AiSkillDrillView({
                 Skill-Focused Training
               </h3>
               <p className="text-xs text-ink-muted">
-                {context
-                  ? `Choose a skill you want to practice in depth. AI will automatically generate 5 questions tailored to your CEFR ${context.effectiveCefrLevel} level.`
+                {statedLevel(context)
+                  ? `Choose a skill you want to practice in depth. AI will automatically generate 5 questions tailored to your CEFR ${statedLevel(context)} level.`
                   : "Choose a skill you want to practice in depth. AI will automatically generate 5 questions for that skill."}
               </p>
             </div>
@@ -241,8 +241,8 @@ export function AiSkillDrillView({
                 ...
               </h4>
               <p className="text-xs text-ink-muted">
-                {context
-                  ? `Calibrating difficulty for level ${context.effectiveCefrLevel} (${context.effectiveCourseLevel}).`
+                {statedLevel(context)
+                  ? `Calibrating difficulty for level ${statedLevel(context)} (${context?.effectiveCourseLevel}).`
                   : "Adapting questions to the selected skill."}
               </p>
             </div>

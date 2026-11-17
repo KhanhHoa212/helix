@@ -23,6 +23,14 @@ export interface CatalogDocumentSource {
     text: string;
   }>;
 }
+export interface CatalogCompletionNote {
+  questionIndex: number;
+  filledFields: Array<"answer" | "explanation" | "cefr">;
+  sourceKeyDisagrees: boolean;
+  aiAnswerKeys?: string[] | null;
+  rationale?: string | null;
+}
+
 export interface CatalogDocumentProposal {
   proposal: {
     id: string;
@@ -31,6 +39,7 @@ export interface CatalogDocumentProposal {
     set: CatalogQuestionSetDraftPayload | null;
     references: Array<{ segmentId: number; quote: string }>;
     warnings: string[];
+    completion?: CatalogCompletionNote[] | null;
   };
   savedEntryId: string | null;
   discarded?: boolean;
@@ -72,6 +81,8 @@ export interface CatalogDocumentJob {
     generatedProposals?: number;
     rejectedProposals?: number;
     rejectionReasons?: Record<string, number> | null;
+    limitedByCount?: boolean;
+    completionStatus?: "NotNeeded" | "Pending" | "Done" | "Failed";
     proposals: CatalogDocumentProposal[];
   };
 }
@@ -124,6 +135,14 @@ export const catalogDocumentApi = {
         { timeout: 220000, params: { expectedCompletedBatches }, signal },
       )
     ).data,
+  complete: async (bank: CatalogBankType, id: number, signal?: AbortSignal) =>
+    (
+      await client.post<CatalogDocumentJob>(
+        `${base(bank)}/document-jobs/${id}/complete`,
+        undefined,
+        { timeout: 220000, signal },
+      )
+    ).data,
   cancel: async (bank: CatalogBankType, id: number) => {
     await client.post(`${base(bank)}/document-jobs/${id}/cancel`);
   },
@@ -149,4 +168,35 @@ export const catalogDocumentApi = {
         },
       )
     ).data,
+  /**
+   * Saves several proposals of one job in a single request (at most {@link MAX_SAVE_BATCH}). The server does it all or
+   * nothing, so when this rejects, save the proposals one at a time to find the one that cannot be saved.
+   */
+  saveBatch: async (
+    bank: CatalogBankType,
+    jobId: number,
+    items: Array<{ proposalId: string; payload: CatalogProposalPayload }>,
+  ) =>
+    (
+      await client.post<CatalogProposalSaveResult[]>(
+        `${base(bank)}/document-jobs/${jobId}/proposals/drafts`,
+        {
+          items: items.map(({ proposalId, payload }) => ({
+            proposalId,
+            question: payload.kind === "question" ? payload.value : null,
+            set: payload.kind === "questionSet" ? payload.value : null,
+          })),
+        },
+        { timeout: 120000 },
+      )
+    ).data,
 };
+
+export const MAX_SAVE_BATCH = 20;
+export type CatalogProposalPayload =
+  | { kind: "question"; value: CatalogQuestionDraftPayload }
+  | { kind: "questionSet"; value: CatalogQuestionSetDraftPayload };
+export interface CatalogProposalSaveResult {
+  proposalId: string;
+  entry: CatalogEntryDto;
+}

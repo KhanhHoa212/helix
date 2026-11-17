@@ -204,34 +204,32 @@ public sealed class SendAiPracticeTurnCommandHandler
             session.ObjectivesJson = AiCallPlan.SerializeObjectives(objectives);
         var callState = AiCallPlan.BuildState(session, objectives, userTurnsAfter);
 
-        // Track newly detected weakness in student memory
+        // Track newly detected weakness in student memory. (The mentor's feedback is no longer copied here: the
+        // context reads it from the current grade each time.)
+        StudentAiMemory? trackedMemory = null;
+        void TrackWeakness(StudentAiMemory row)
+        {
+            var learningPayload = AiPracticeJson.Memory(row.LearningMemoryJson);
+            learningPayload.ActiveWeaknesses = learningPayload.ActiveWeaknesses
+                .Prepend(evaluation.DetectedWeaknessToTrack!.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(MistakeMastery.MaxActiveWeaknesses)
+                .ToList();
+            row.LearningMemoryJson = JsonSerializer.Serialize(learningPayload);
+            row.UpdatedAt = now;
+        }
+
         if (!isNoSpeech && !string.IsNullOrWhiteSpace(evaluation.DetectedWeaknessToTrack))
         {
-            var memory = await _context.StudentAiMemories
-                .FirstOrDefaultAsync(m => m.StudentId == studentId, cancellationToken);
-
-            if (memory is not null)
-            {
-                var learningPayload = AiPracticeJson.Memory(memory.LearningMemoryJson);
-
-                learningPayload.ActiveWeaknesses = learningPayload.ActiveWeaknesses
-                    .Prepend(evaluation.DetectedWeaknessToTrack.Trim())
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .Take(MistakeMastery.MaxActiveWeaknesses)
-                    .ToList();
-
-                if (!string.IsNullOrWhiteSpace(studentContext.LastMentorFeedback))
-                {
-                    learningPayload.LastMentorFeedback = studentContext.LastMentorFeedback;
-                }
-
-                memory.LearningMemoryJson = JsonSerializer.Serialize(learningPayload);
-                memory.UpdatedAt = now;
-            }
+            trackedMemory = await StudentAiMemoryStore.GetOrCreateAsync(_context, studentId, now, cancellationToken);
+            TrackWeakness(trackedMemory);
         }
 
         var saveWatch = Stopwatch.StartNew();
-        await _context.SaveChangesAsync(cancellationToken);
+        if (trackedMemory is not null)
+            await StudentAiMemoryStore.SaveAsync(_context, trackedMemory, TrackWeakness, cancellationToken);
+        else
+            await _context.SaveChangesAsync(cancellationToken);
         var saveMs = saveWatch.ElapsedMilliseconds;
 
         // 6. Chấm phát âm GOP chạy nền; kết quả được ghi vào FeedbackJson của lượt này.

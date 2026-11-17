@@ -1309,7 +1309,6 @@ test("assessment management/detail/results translate labels without translating 
       completedCount: 1,
       inProgressCount: 0,
       notStartedCount: 0,
-      averagePercent: 75.125,
       resultCount: 1,
     },
     totalPages: 1,

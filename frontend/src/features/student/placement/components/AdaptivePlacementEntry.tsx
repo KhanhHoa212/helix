@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, Modal } from "@/components/ui";
@@ -10,10 +10,17 @@ import {
   type AdaptiveAvailability,
 } from "@/features/assessments/api/adaptivePlacementApi";
 
+/**
+ * The one card for the placement test. It also renders while the test is unavailable, so the
+ * heading and description live in a single place instead of being repeated by the caller; the
+ * caller passes whatever status belongs in the action area through `notice`.
+ */
 export function AdaptivePlacementEntry({
   availability,
+  notice,
 }: {
-  availability: AdaptiveAvailability;
+  availability?: AdaptiveAvailability;
+  notice?: ReactNode;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -29,12 +36,13 @@ export function AdaptivePlacementEntry({
       navigate(`/student/placement/adaptive/${state.attemptId}`);
     },
   });
-  if (
-    !availability.available &&
-    !availability.resumeAttemptId &&
-    !availability.latestResultAttemptId
-  )
-    return null;
+  const actionable =
+    !!availability &&
+    (availability.available ||
+      !!availability.resumeAttemptId ||
+      !!availability.latestResultAttemptId);
+  // Name the skills the running policy actually covers rather than hardcoding them in the copy.
+  const skills = availability?.policy?.skills ?? [];
   return (
     <section
       id="adaptive-placement-section"
@@ -46,12 +54,20 @@ export function AdaptivePlacementEntry({
             {t("assessments:adaptive.title")}
           </h2>
           <p className="mt-2 text-sm leading-6 text-slate-600">
-            {t("assessments:adaptive.optionalIntro")}
+            {skills.length
+              ? t("assessments:adaptive.optionalIntro", {
+                  skills: skills
+                    .map((skill) => t(`assessments:adaptive.skills.${skill}`))
+                    .join(", "),
+                })
+              : t("assessments:adaptive.optionalIntroGeneric")}
           </p>
-          <p className="mt-2 text-sm text-slate-600">
-            {t("assessments:adaptive.retakesHelp")}
-          </p>
-          {availability.policy && (
+          {actionable && (
+            <p className="mt-2 text-sm text-slate-600">
+              {t("assessments:adaptive.retakesHelp")}
+            </p>
+          )}
+          {availability?.policy && (
             <p className="mt-2 text-sm text-sky-800">
               {t("assessments:adaptive.policySummary", {
                 min: availability.policy.minimumItems,
@@ -62,23 +78,27 @@ export function AdaptivePlacementEntry({
           )}
         </div>
         <div className="flex flex-wrap items-start gap-2">
-          {(availability.available || availability.resumeAttemptId) && (
-            <Button
-              isLoading={start.isPending}
-              onClick={() =>
-                availability.resumeAttemptId ? start.mutate() : setConfirm(true)
-              }
-            >
-              {t(
-                availability.resumeAttemptId
-                  ? "assessments:adaptive.resume"
-                  : availability.latestResultAttemptId
-                    ? "assessments:adaptive.retake"
-                    : "assessments:adaptive.start",
-              )}
-            </Button>
-          )}
-          {availability.latestResultAttemptId && (
+          {!actionable && notice}
+          {availability &&
+            (availability.available || availability.resumeAttemptId) && (
+              <Button
+                isLoading={start.isPending}
+                onClick={() =>
+                  availability.resumeAttemptId
+                    ? start.mutate()
+                    : setConfirm(true)
+                }
+              >
+                {t(
+                  availability.resumeAttemptId
+                    ? "assessments:adaptive.resume"
+                    : availability.latestResultAttemptId
+                      ? "assessments:adaptive.retake"
+                      : "assessments:adaptive.start",
+                )}
+              </Button>
+            )}
+          {availability?.latestResultAttemptId && (
             <Button
               variant="outline"
               onClick={() =>

@@ -10,6 +10,7 @@ export interface InlineDetailLabelEditorProps {
   skillCode: CatalogSkillCode;
   value: string | null | undefined;
   disabled?: boolean;
+  compact?: boolean;
   emptyText?: string;
   showValueBadge?: boolean;
   onSave: (questionId: number, detailLabel: string | null) => Promise<void>;
@@ -22,6 +23,7 @@ export function InlineDetailLabelEditor({
   skillCode,
   value,
   disabled = false,
+  compact = false,
   emptyText,
   showValueBadge = true,
   onSave,
@@ -127,7 +129,9 @@ export function InlineDetailLabelEditor({
             className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-slate-500 hover:bg-slate-100 hover:text-indigo-700 transition-colors"
           >
             <Pencil className="h-3 w-3" />
-            <span>{t("assessments:catalog.actions.editDetailLabel")}</span>
+            {(!compact || !current) && (
+              <span>{t("assessments:catalog.actions.editDetailLabel")}</span>
+            )}
           </button>
         )}
       </span>

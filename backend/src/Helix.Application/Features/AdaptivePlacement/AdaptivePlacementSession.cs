@@ -58,15 +58,16 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db)
             if(others.Any(s=>loads[s] is null)) continue;
             var budget=remaining-others.Sum(s=>loads[s]!.Value);if(budget<1) continue;
             var route=RouteFor(policy,skill,history);var target=Rank(route.Level);
-            var sets=AdaptivePlacementPool.ForSkill(db,bank,policy,skill,skills[skill],null,c.Attempt.Id)
-                .Where(s=>s.Items.Count<=budget);
-            var fresh = AdaptivePlacementPool.ForSkill(db,bank,policy,skill,skills[skill],c.Attempt.StudentId,c.Attempt.Id)
-                .Where(set => set.Items.Count <= budget);
-            if (await fresh.AnyAsync(ct)) sets = fresh;
-            var id=await sets.OrderBy(s=>Math.Abs(s.Items.Average(i=>
-                i.QuestionVersion.TargetCefr=="PreA1"?0.0:i.QuestionVersion.TargetCefr=="A1"?1.0:i.QuestionVersion.TargetCefr=="A2"?2.0:
-                i.QuestionVersion.TargetCefr=="B1"?3.0:i.QuestionVersion.TargetCefr=="B2"?4.0:i.QuestionVersion.TargetCefr=="C1"?5.0:6.0)-target))
+            // Prefer sets this student has not seen. Ask the (expensive) eligibility query for the best fresh
+            // set directly and only fall back to the full pool when none exists, instead of first running a
+            // separate AnyAsync over the same query — same result, one fewer heavy round-trip per skill.
+            Task<long?> Best(IQueryable<QuestionSetVersion> pool)=>pool.Where(s=>s.Items.Count<=budget)
+                .OrderBy(s=>Math.Abs(s.Items.Average(i=>
+                    i.QuestionVersion.TargetCefr=="PreA1"?0.0:i.QuestionVersion.TargetCefr=="A1"?1.0:i.QuestionVersion.TargetCefr=="A2"?2.0:
+                    i.QuestionVersion.TargetCefr=="B1"?3.0:i.QuestionVersion.TargetCefr=="B2"?4.0:i.QuestionVersion.TargetCefr=="C1"?5.0:6.0)-target))
                 .ThenBy(s=>s.Items.Count).ThenBy(s=>s.Id).Select(s=>(long?)s.Id).FirstOrDefaultAsync(ct);
+            var id=await Best(AdaptivePlacementPool.ForSkill(db,bank,policy,skill,skills[skill],c.Attempt.StudentId,c.Attempt.Id))
+                ?? await Best(AdaptivePlacementPool.ForSkill(db,bank,policy,skill,skills[skill],null,c.Attempt.Id));
             if(id is null) continue;
             var set=await db.QuestionSetVersions.AsNoTracking().Include(s=>s.Items).ThenInclude(i=>i.QuestionVersion).ThenInclude(q=>q.Options)
                 .SingleAsync(s=>s.Id==id,ct);
@@ -86,7 +87,7 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db)
             await db.SaveChangesAsync(ct);block.Status="Delivered";await db.SaveChangesAsync(ct);
             if (c.PerItem)
             {
-                await PresentNextAsync(c, block, ct);
+                await PresentNextAsync(c, block, ct, history);
                 c.Snapshot.ProgressRevision++;
                 await db.SaveChangesAsync(ct);
                 return true;
@@ -108,11 +109,13 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db)
             !db.DeliveryResponses.Any(response => response.DeliveryItemId == item.Id))
             .OrderBy(item => item.SequenceNo).FirstOrDefaultAsync(ct);
 
-    internal async Task PresentNextAsync(Context context, DeliveryBlock block, CancellationToken ct)
+    // history: callers that already loaded this attempt's observations (and have not graded anything since)
+    // pass them in to skip a second identical multi-join query.
+    internal async Task PresentNextAsync(Context context, DeliveryBlock block, CancellationToken ct, IReadOnlyList<Observation>? loadedHistory = null)
     {
         var item = await PendingItemAsync(block.Id, ct);
         if (item is null || await db.PlacementItemPresentations.AnyAsync(p => p.DeliveryItemId == item.Id, ct)) return;
-        var history = await HistoryAsync(context.Attempt.Id, ct);
+        var history = loadedHistory ?? await HistoryAsync(context.Attempt.Id, ct);
         var question = await db.QuestionContentVersions.AsNoTracking().SingleAsync(q => q.Id == item.QuestionVersionId, ct);
         var repeated = await db.StudentContentExposures.AnyAsync(e => e.StudentId == context.Attempt.StudentId &&
             e.QuestionFamilyId == question.FamilyId && e.BlockId != block.Id, ct);
@@ -161,12 +164,13 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db)
         await db.SaveChangesAsync(ct);
     }
 
-    internal async Task SaveDraftsAsync(DeliveryBlock block,PlacementAnswer[] answers,CancellationToken ct)
+    // perItem: callers holding the attempt's Context already know the algorithm; passing it skips a snapshot read.
+    internal async Task SaveDraftsAsync(DeliveryBlock block,PlacementAnswer[] answers,CancellationToken ct,bool? perItem=null)
     {
         var items=await db.DeliveryItems.AsNoTracking().Where(i=>i.BlockId==block.Id).ToDictionaryAsync(i=>i.Id,ct);
-        var algorithm = await db.AttemptDeliverySnapshots.AsNoTracking().Where(snapshot => snapshot.AttemptId == block.AssessmentAttemptId)
-            .Select(snapshot => snapshot.AlgorithmVersion).SingleAsync(ct);
-        if (algorithm == Algorithm)
+        var isPerItem = perItem ?? (await db.AttemptDeliverySnapshots.AsNoTracking().Where(snapshot => snapshot.AttemptId == block.AssessmentAttemptId)
+            .Select(snapshot => snapshot.AlgorithmVersion).SingleAsync(ct)) == Algorithm;
+        if (isPerItem)
         {
             var current = await PendingItemAsync(block.Id, ct);
             if (answers.Any(answer => answer.ItemId != current?.Id) ||

@@ -57,12 +57,12 @@ const rows = Array.from({ length: 16 }, (_, i) => ({
   hasResult: i < 12,
   attemptId: i < 12 ? 201 + i : i < 14 ? 201 + i : null,
   assessmentId: 1,
-  assessmentTitle:
-    "Original English placement assessment · School & Campus Life",
+  assessmentTitle: "HELIX adaptive placement",
   percent: i === 0 ? 0 : i < 12 ? 80 : null,
   totalScore: i === 0 ? 0 : i < 12 ? 8 : null,
   maxScore: i < 12 ? 10 : null,
-  cefrLevel: i < 12 ? "B1" : null,
+  estimatedCefr: i < 12 ? "B1" : null,
+  estimationStatus: i < 12 ? "Provisional" : null,
   skillScores: i < 12 ? JSON.stringify(skills) : null,
   testedAt: i < 12 ? "2026-11-04T18:30:00Z" : null,
   startedAt: i < 14 ? "2026-11-04T18:00:00Z" : null,
@@ -160,9 +160,6 @@ try {
           notStartedCount: scope.filter((r) => r.status === "NotStarted")
             .length,
           expiredCount: 0,
-          averagePercent: scored.length
-            ? scored.reduce((n, r) => n + r.percent, 0) / scored.length
-            : null,
         };
         const filtered = scope.filter(
           (r) =>
@@ -186,48 +183,89 @@ try {
       }
       const student = Number(url.pathname.match(/students\/(\d+)/)?.[1]);
       const row = rows.find((r) => r.studentId === student);
-      if (url.pathname.endsWith("/placement-history") && row)
-        return reply(route, [
-          {
-            ...row,
-            totalScore: row.totalScore,
-            maxScore: 10,
-            attemptId: row.attemptId,
-            testedAt: row.testedAt,
+      if (url.pathname.endsWith("/history") && row)
+        return reply(route, {
+          items: [
+            {
+              attemptId: row.attemptId,
+              assessmentId: row.assessmentId,
+              assessmentTitle: row.assessmentTitle,
+              totalScore: row.totalScore,
+              maxScore: 10,
+              percent: row.percent,
+              testedAt: row.testedAt,
+              estimatedCefr: "B1",
+              estimationStatus: "Provisional",
+            },
+            {
+              attemptId: 9999,
+              assessmentId: row.assessmentId,
+              assessmentTitle: "Earlier adaptive attempt",
+              totalScore: 4,
+              maxScore: 10,
+              percent: 40,
+              testedAt: "2026-10-01T18:30:00Z",
+              estimatedCefr: "A2",
+              estimationStatus: "Provisional",
+            },
+          ],
+          pageNumber: 1,
+          pageSize: 10,
+          totalCount: 2,
+          totalPages: 1,
+          hasNextPage: false,
+          hasPreviousPage: false,
+        });
+      const attempt = Number(url.pathname.match(/attempts\/(\d+)/)?.[1]);
+      if (url.pathname.endsWith("/feedback") && attempt)
+        return reply(route, {
+          status: "Completed",
+          language: "en",
+          model: null,
+          errorCode: null,
+          content: {
+            summary: "Practice reading next.",
+            strengths: [],
+            practiceSuggestions: ["Review short passages."],
+            evidence: [],
           },
-          {
-            ...row,
-            totalScore: 4,
-            maxScore: 10,
-            percent: 40,
-            attemptId: 9999,
-            assessmentTitle: "Earlier authored assessment",
-            testedAt: "2026-10-01T18:30:00Z",
-          },
-        ]);
-      if (url.pathname.endsWith("/latest-result") && row) {
+        });
+      if (url.pathname.endsWith("/result") && attempt) {
         if (detailError)
           return reply(
             route,
             { message: "Detail temporarily unavailable" },
             500,
           );
-        const old = url.searchParams.get("attemptId") === "9999";
+        const old = attempt === 9999;
+        const owner = rows.find((r) => r.attemptId === attempt);
         return reply(route, {
-          attemptId: old ? 9999 : row.attemptId,
-          totalScore: old ? 4 : row.totalScore,
-          maxScore: 10,
-          percent: old ? 40 : row.percent,
-          cefrLevel: "B1",
-          skillScores: old
-            ? { 1: { earned: 1, max: 2, percent: 50 } }
-            : {
-                1: { earned: 3, max: 4, percent: 75 },
-                2: { earned: 2, max: 4, percent: 50 },
-                3: { earned: 0, max: 4, percent: 0 },
-                4: { earned: 0, max: 0, percent: 0 },
-              },
-          answersRevealed: true,
+          attemptId: attempt,
+          studentId: owner?.studentId ?? 102,
+          completedAt: old ? "2026-10-01T18:30:00Z" : "2026-11-04T18:30:00Z",
+          status: "Completed",
+          completionReason: "StableEvidence",
+          estimationStatus: "Provisional",
+          estimatedCefr: old ? "A2" : "B1",
+          earned: old ? 4 : 8,
+          maximum: 10,
+          methodVersion: "adaptive-placement-rule-v2",
+          skills: [
+            ["Grammar", 1, 3, 4],
+            ["Vocabulary", 2, 2, 4],
+            ["Reading", 3, 0, 4],
+            ["Listening", 4, 0, 0],
+          ].map(([skillCode, skillAreaId, earned, maximum]) => ({
+            skillAreaId,
+            skillCode,
+            count: maximum,
+            earned,
+            maximum,
+            supportedQuestionLevel: null,
+            bands: maximum
+              ? [{ level: "A1", count: maximum, earned, maximum }]
+              : [],
+          })),
         });
       }
       return reply(route, {}, 404);
@@ -303,18 +341,17 @@ try {
     .click();
   const dialog = page.getByRole("dialog");
   await dialog
-    .getByText(await tr("assessments:resultsView.retryHelp"), { exact: true })
-    .waitFor();
-  await dialog
     .getByRole("combobox", {
       name: await tr("assessments:resultsView.attempt"),
       exact: true,
     })
     .waitFor();
+  await dialog.locator('[data-adaptive-result="202"]').waitFor();
   assert.ok(
-    requests.some((r) =>
-      r.includes("students/102/latest-result?attemptId=202"),
-    ),
+    requests.some((r) => r.includes("AdaptivePlacement/attempts/202/result")),
+  );
+  assert.ok(
+    requests.some((r) => r.includes("AdaptivePlacement/students/102/history?")),
   );
   assert.ok((await dialog.innerText()).includes("05/11/2026"));
   await dialog
@@ -323,15 +360,21 @@ try {
       exact: true,
     })
     .selectOption("9999");
-  await dialog
-    .getByText("Earlier authored assessment", { exact: true })
-    .waitFor();
-  assert.ok(requests.some((r) => r.includes("attemptId=9999")));
-  assert.ok((await dialog.innerText()).includes("40%"));
+  await dialog.locator('[data-adaptive-result="9999"]').waitFor();
+  assert.ok(
+    requests.some((r) => r.includes("AdaptivePlacement/attempts/9999/result")),
+  );
+  const earlier = await dialog.innerText();
+  assert.ok(earlier.includes("4 / 10"));
+  assert.ok(
+    earlier.includes(
+      await tr("assessments:adaptive.provisionalBand", { level: "A2" }),
+    ),
+  );
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
   note(
-    "retake preserves scored attempt; detail/history use explicit attempt IDs and Vietnam date in a US timezone",
+    "retake preserves scored attempt; result/history use explicit attempt IDs and Vietnam date in a US timezone",
   );
   for (const lang of ["en", "vi"]) {
     await page.evaluate(
@@ -411,7 +454,11 @@ try {
     .getByRole("button")
     .click();
   await page.getByRole("dialog").getByRole("combobox").waitFor();
-  assert.ok(requests.some((r) => r.includes("placement-history?programId=2")));
+  assert.ok(
+    requests.some((r) =>
+      r.includes("AdaptivePlacement/students/102/history?programId=2"),
+    ),
+  );
   await page.keyboard.press("Escape");
   note("program filter scopes results and history consistently");
   mode = "empty";
@@ -422,7 +469,7 @@ try {
       exact: true,
     })
     .waitFor();
-  assert.match(await metric("averagePercent").innerText(), /—/);
+  assert.match(await metric("totalStudents").innerText(), /0/);
   assert.match(await metric("resultCount").innerText(), /0/);
   await page.screenshot({
     path: path.join(output, "empty-vi.png"),
@@ -456,23 +503,11 @@ try {
   const failedDetail = page
     .getByRole("dialog")
     .getByRole("alert")
-    .filter({ hasText: "Detail temporarily unavailable" });
+    .filter({ hasText: await tr("assessments:resultsDetailFailed") });
   await failedDetail.waitFor();
   detailError = false;
   await failedDetail.getByRole("button").click();
-  await page
-    .getByRole("dialog")
-    .getByText("Original English placement assessment · School & Campus Life", {
-      exact: true,
-    })
-    .waitFor();
-  skillError = false;
-  await page
-    .getByRole("dialog")
-    .getByRole("alert")
-    .filter({ hasText: await tr("assessments:resultsView.skillsError") })
-    .getByRole("button")
-    .click();
+  await page.getByRole("dialog").locator("[data-adaptive-result]").waitFor();
   await page.getByRole("dialog").getByText("75%", { exact: true }).waitFor();
   await page.screenshot({
     path: path.join(output, "detail-vi.png"),

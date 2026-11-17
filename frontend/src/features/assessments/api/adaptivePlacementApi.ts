@@ -22,6 +22,10 @@ export interface PlacementCapacity {
   groupCount: number;
   minimumGroupLoad: number | null;
   startingLevelQuestionCount: number;
+  /** Questions needed at the starting level for routing to work. Optional: older API omits it. */
+  startingLevelRequired?: number;
+  /** Allowed CEFR levels holding too few questions for routing to leave them. */
+  thinLevels?: string[];
 }
 export interface PlacementConfiguration {
   publishedId: number | null;
@@ -30,7 +34,24 @@ export interface PlacementConfiguration {
   legacyRetired: boolean;
   policy: PlacementPolicy | null;
   capacity: PlacementCapacity[];
+  skills: PlacementSkill[];
 }
+
+/**
+ * Measurement parameters the backend owns (AdaptivePlacementPolicy.Defaults). Coordinators do not
+ * set these: a 4-response window keeps the routing signal above the noise of one lucky or careless
+ * answer, and 3 responses is the least evidence we accept before calling a CEFR level supported.
+ * The backend overwrites whatever is sent, so these values only keep the form honest.
+ */
+export const placementConfigurationKey = ["catalog", "placement-delivery"];
+
+export const PLACEMENT_SYSTEM_DEFAULTS = {
+  audioGrants: 1,
+  routingWindowItems: 4,
+  upThresholdPercent: 75,
+  downThresholdPercent: 50,
+  minimumItemsPerBand: 3,
+} as const;
 export interface PlacementPolicySummary {
   minimumItems: number;
   maximumItems: number;
@@ -78,6 +99,10 @@ export interface AdaptiveState {
   deliveredItems: number;
   policy: PlacementPolicySummary;
   block: AdaptiveBlock | null;
+  // True for the per-item delivery algorithm (v2): submitting an item already grades and saves it,
+  // so the client's answer-save debounce is redundant and only adds latency. False for legacy (v1)
+  // block-based attempts still in flight, where the debounce still matters.
+  perItem: boolean;
 }
 export interface AdaptiveResult {
   attemptId: number;
@@ -132,16 +157,17 @@ export interface PlacementFeedback {
     summary: string;
     strengths: string[];
     practiceSuggestions: string[];
-    evidence: Array<{ itemId: number; observation: string }>;
+    // skillCode ... correctAnswer are filled in by the server from the graded answer (absent on feedback saved earlier).
+    evidence: Array<{
+      itemId: number;
+      observation: string;
+      skillCode?: PlacementSkill | null;
+      correct?: boolean | null;
+      question?: string | null;
+      yourAnswer?: string | null;
+      correctAnswer?: string | null;
+    }>;
   } | null;
-}
-export interface HistoricalPlacementResult {
-  attemptId: number;
-  totalScore: number;
-  maxScore: number;
-  percent: number;
-  cefrLevel: string;
-  skillScores: Record<string, { earned: number; max: number; percent: number }>;
 }
 export interface PlacementHistoryRow {
   attemptId: number;
@@ -150,10 +176,7 @@ export interface PlacementHistoryRow {
   totalScore: number | null;
   maxScore: number | null;
   percent: number | null;
-  suggestedLevel: string | null;
-  cefrLevel: string | null;
   testedAt: string;
-  isAdaptive: boolean;
   estimatedCefr: string | null;
   estimationStatus: string | null;
 }
@@ -169,40 +192,13 @@ export const adaptivePlacementApi = {
     studentId: number,
     programId?: number,
     pageNumber = 1,
-  ): Promise<PagedResponse<PlacementHistoryRow>> => {
-    try {
-      return (
-        await client.get<PagedResponse<PlacementHistoryRow>>(
-          `${base}/students/${studentId}/history`,
-          { params: { programId, pageNumber, pageSize: 10 } },
-        )
-      ).data;
-    } catch (error) {
-      if (normalizeApiError(error).status !== 404) throw error;
-      // Older deployments expose legacy history only. Derive paging from that real response;
-      // never substitute sample results or silently turn another server error into an empty list.
-      const { data } = await client.get<PlacementHistoryRow[]>(
-        `/Assessments/students/${studentId}/placement-history`,
-        { params: { programId } },
-      );
-      return {
-        items: data
-          .slice((pageNumber - 1) * 10, pageNumber * 10)
-          .map((row) => ({
-            ...row,
-            isAdaptive: false,
-            estimatedCefr: null,
-            estimationStatus: null,
-          })),
-        pageNumber,
-        pageSize: 10,
-        totalCount: data.length,
-        totalPages: Math.ceil(data.length / 10),
-        hasNextPage: pageNumber * 10 < data.length,
-        hasPreviousPage: pageNumber > 1,
-      };
-    }
-  },
+  ): Promise<PagedResponse<PlacementHistoryRow>> =>
+    (
+      await client.get<PagedResponse<PlacementHistoryRow>>(
+        `${base}/students/${studentId}/history`,
+        { params: { programId, pageNumber, pageSize: 10 } },
+      )
+    ).data,
   availability: async (): Promise<AdaptiveAvailability> => {
     try {
       return (await client.get<AdaptiveAvailability>(`${base}/availability`))
@@ -290,12 +286,6 @@ export const adaptivePlacementApi = {
       await client.get<PlacementFeedback>(`${base}/attempts/${id}/feedback`, {
         params: { language },
       })
-    ).data,
-  historicalResult: async (id: number) =>
-    (
-      await client.get<HistoricalPlacementResult>(
-        `/Assessments/attempts/${id}/result`,
-      )
     ).data,
   result: async (id: number) =>
     (await client.get<AdaptiveResult>(`${base}/attempts/${id}/result`)).data,

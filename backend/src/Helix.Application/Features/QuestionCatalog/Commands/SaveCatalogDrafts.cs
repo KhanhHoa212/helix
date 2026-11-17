@@ -276,7 +276,7 @@ internal static class CatalogDraftWriter
             };
             db.QuestionContentVersions.Add(version);
         }
-        version.SkillAreaId=skill.Id; version.Type=input.Type.ToString(); version.Prompt=input.Prompt.Trim();
+        version.SkillAreaId=skill.Id; version.Type=input.Type.ToString(); version.Prompt=CatalogPromptText.StripQuestionNumber(input.Prompt.Trim());
         version.MaxPoints=input.MaxPoints; version.TargetCefr=input.TargetCefr; version.OriginKind=input.OriginKind;
         version.ContentJobId=input.ContentJobId;
         version.SourceSegmentId=input.SourceSegmentId ?? version.SourceSegmentId ?? predecessor?.SourceSegmentId;

@@ -76,7 +76,7 @@ public sealed class CatalogAiDetailLabelTests
         var result = await generator.GenerateAsync(request, default);
 
         Assert.Null(result.ErrorCode);
-        Assert.Equal("catalog-document-v6", result.PromptVersion);
+        Assert.Equal("catalog-document-v11", result.PromptVersion);
         var proposal = Assert.Single(result.Proposals);
         Assert.Equal("Reported speech", proposal.Question?.DetailLabel);
 
@@ -92,7 +92,7 @@ public sealed class CatalogAiDetailLabelTests
     }
 
     [Fact]
-    public async Task GeminiCatalogReviewer_ReviewAsync_UsesV5SkillOnlyPrompt_AndOmitsObjectiveChecks()
+    public async Task GeminiCatalogReviewer_ReviewAsync_UsesCurrentSkillOnlyPrompt_AndOmitsObjectiveChecks()
     {
         var http = new CapturingHttpHandler(
             """{"solutions":[{"questionId":1,"answerOptionKeys":["A"],"ambiguous":false,"rationale":"Yesterday takes past simple.","suggestedCefr":"A2"}]}""",
@@ -105,7 +105,7 @@ public sealed class CatalogAiDetailLabelTests
             [new(1, "Yesterday I ____ home early.", "Grammar", "A2", [new("A", "went"), new("B", "go")], ["A"], "Past time marker.", null)]);
 
         Assert.Equal("Succeeded", result.ExecutionStatus);
-        Assert.Equal("catalog-blind-explanation-classification-v5", result.PromptVersion);
+        Assert.Equal(CatalogAiReviewVersion.Current, result.PromptVersion);
         Assert.Empty(result.Findings);
         Assert.Equal(2, http.Requests.Count);
         Assert.All(http.Requests, body =>

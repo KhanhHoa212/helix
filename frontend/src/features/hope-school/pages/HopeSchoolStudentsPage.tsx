@@ -15,7 +15,7 @@ import {
   Search,
   CheckCircle2,
   Clock,
-  BookOpen,
+  GraduationCap,
   FileSpreadsheet,
   X,
   ExternalLink,
@@ -265,11 +265,11 @@ export default function HopeSchoolStudentsPage() {
                 : tr("hopeRep:exportStudents")}
             </button>
             <Link
-              to="/hope-school-rep/programs"
+              to="/hope-school-rep/classes"
               className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 py-2 text-xs font-semibold text-ink shadow-2xs transition-all hover:bg-slate-50 hover:border-slate-300"
             >
-              <BookOpen size={15} className="text-brand-600" />
-              {tr("hopeRep:viewPrograms")}
+              <GraduationCap size={15} className="text-brand-600" />
+              {tr("hopeRep:viewHopeClasses")}
             </Link>
             {/* Submitting a list is the main action of this workspace. */}
             <Link

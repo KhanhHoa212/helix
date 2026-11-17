@@ -3932,7 +3932,7 @@
     "trackingTitle": "Student tracking",
     "trackingIntro": "Track accounts created through approved Hope School lists and their current classes. Approval alone does not add an existing account to this view.",
     "importStudents": "Submit student list",
-    "viewPrograms": "View programs",
+    "viewHopeClasses": "View classes",
     "searchStudents": "Search by student name or email",
     "searchStudentsPlaceholder": "Search by student name or email…",
     "filterPlacement": "Filter by class enrollment",

@@ -119,7 +119,7 @@ public class HopeSchoolPlacementNotificationTests
             NotificationType.Enrollment,
             It.IsAny<string>(),
             It.Is<string>(c => c.Contains("ENG-A") && c.Contains("1 học viên")),
-            "/hope-school-rep/programs"), expectNotification ? Times.Once() : Times.Never());
+            "/hope-school-rep/classes/25"), expectNotification ? Times.Once() : Times.Never());
     }
 
     [Fact]

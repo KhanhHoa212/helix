@@ -131,6 +131,7 @@ internal static class NativeCatalogAcceptance
             await NativeCatalogAuthoringAcceptance.RunAsync(db, coordinator.Id);
             await NativeCatalogDocumentAcceptance.RunAsync(db, coordinator.Id);
             await NativeCatalogLegacyAcceptance.RunAsync(db, assessment.Id);
+            await NativeAiMemoryAcceptance.RunAsync(() => new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(connection).Options));
             await NativeAdaptivePlacementAcceptance.RunAsync(admin);
             Console.WriteLine("PASS: complete source migration chain on PostgreSQL 17; legacy rows preserved; editable drafts; grouped Reading/Listening; seal/review authorization; bank isolation; pilot/regular eligibility; suspended-member exclusion; concurrent seal/membership serialization; taxonomy cycles; unknown-baseline rollback.");
             return 0;

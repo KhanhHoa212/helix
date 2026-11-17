@@ -5,10 +5,10 @@ import { ArrowLeft, Layers, Target } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui";
 import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
-import { LEARNING_GOAL_PRESETS } from "@/features/student/constants";
 import { lookupsApi } from "@/features/lookups/api/lookupsApi";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import { AiPracticeHubView } from "../components/AiPracticeHubView";
+import { statedLevel } from "../utils/studentLevel";
 import { AiRoleplayWorkspace } from "../components/AiRoleplayWorkspace";
 import { AiSkillDrillView } from "../components/AiSkillDrillView";
 import { AiSkillWorkoutView } from "../components/AiSkillWorkoutView";
@@ -90,8 +90,8 @@ export default function AiPracticePage() {
     if (contextQuery.data) return contextQuery.data;
     // Neutral stand-in while the real context loads (or if it fails): no invented skills or weaknesses.
     return {
-      effectiveCefrLevel: "A2",
-      effectiveCourseLevel: "Elementary",
+      effectiveCefrLevel: "A1",
+      effectiveCourseLevel: "Beginner",
       learningGoals: [],
       deviceAvailability: [],
       weakestSkill: null,
@@ -358,10 +358,12 @@ export default function AiPracticePage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="rounded-full bg-brand-50 px-3 py-1 text-[11px] font-bold text-brand-900 border border-brand-100">
-            {contextSummary.effectiveCefrLevel} (
-            {contextSummary.effectiveCourseLevel})
-          </span>
+          {statedLevel(contextSummary) && (
+            <span className="rounded-full bg-brand-50 px-3 py-1 text-[11px] font-bold text-brand-900 border border-brand-100">
+              {contextSummary.effectiveCefrLevel} (
+              {contextSummary.effectiveCourseLevel})
+            </span>
+          )}
         </div>
       </header>
 

@@ -16,7 +16,6 @@ import {
   studentAssignmentEntry,
   studentSlotPath,
 } from "@/features/student/assignmentNavigation";
-import { StudentPlacementSection } from "../placement/components/StudentPlacementSection";
 import { VoyageMap, type ClassTrack } from "@/features/student/home/VoyageMap";
 import {
   CountdownTile,
@@ -63,6 +62,7 @@ import {
 } from "@/features/student/home/homeTime";
 import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 import { useTranslation } from "@/shared/i18n";
+import { statedLevel } from "@/features/student/ai-practice/utils/studentLevel";
 
 function buildTracks(sessions: Session[]): ClassTrack[] {
   const byClass = new Map<number, ClassTrack>();
@@ -190,7 +190,7 @@ export default function StudentDashboardPage() {
     navigate(studentSlotPath(session.classId, session.id));
   const openTask = (assignment: Assignment) =>
     navigate(studentAssignmentEntry(assignment));
-  const openPractice = () => navigate("/student/ai");
+  const openPractice = () => navigate("/student/learning");
 
   const primary =
     nextLesson && lessonJoinable && nextLesson.meetingLink
@@ -353,8 +353,15 @@ export default function StudentDashboardPage() {
           <>
             <StreakTile days={aiContext?.streakDays ?? 0} />
             <LevelTile
-              level={aiContext?.effectiveCefrLevel ?? null}
-              courseLevel={aiContext?.effectiveCourseLevel ?? null}
+              level={
+                aiContext?.placementEvidence?.estimatedCefr ??
+                statedLevel(aiContext)
+              }
+              courseLevel={
+                statedLevel(aiContext)
+                  ? (aiContext?.effectiveCourseLevel ?? null)
+                  : null
+              }
             />
           </>,
         )}
@@ -445,12 +452,6 @@ export default function StudentDashboardPage() {
                 </>,
               ),
             ]}
-
-        {cell(
-          "seabed",
-          "col-span-2 overflow-hidden rounded-[22px] md:col-span-6 xl:col-span-12",
-          <StudentPlacementSection />,
-        )}
       </div>
       <WelcomePhin
         name={name}

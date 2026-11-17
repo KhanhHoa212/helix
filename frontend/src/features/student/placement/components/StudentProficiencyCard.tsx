@@ -9,6 +9,7 @@ import {
   Headphones,
   History,
   Languages,
+  RotateCcw,
   Sparkles,
   SpellCheck,
   type LucideIcon,
@@ -27,6 +28,11 @@ import { statedLevel } from "@/features/student/ai-practice/utils/studentLevel";
 
 export interface StudentProficiencyCardProps {
   context: StudentAiContextSummary;
+  /**
+   * Whether `context` is the student's real data. While it loads or failed to load, the card does not claim the
+   * level is "not measured".
+   */
+  contextState?: "ready" | "loading" | "error";
 }
 
 const SKILL_ICONS: Record<string, LucideIcon> = {
@@ -77,6 +83,7 @@ function SkillBar({
 
 export function StudentProficiencyCard({
   context,
+  contextState = "ready",
 }: StudentProficiencyCardProps) {
   const { t } = useTranslation();
   const { user } = useAuth();
@@ -98,7 +105,8 @@ export function StudentProficiencyCard({
 
   const historyQuery = useQuery({
     queryKey: ["placement-history", user?.id, historyPage],
-    queryFn: () => adaptivePlacementApi.history(user!.id, undefined, historyPage),
+    queryFn: () =>
+      adaptivePlacementApi.history(user!.id, undefined, historyPage),
     enabled: user?.role === "Student",
     staleTime: 60000,
   });
@@ -120,15 +128,33 @@ export function StudentProficiencyCard({
   // Only a measured level is shown. effectiveCefrLevel is the level the AI works at; it starts as an untouched
   // default ("A1" / "Beginner") that nobody measured, so it is never shown as the student's level.
   const measuredLevel = evidence?.estimatedCefr ?? null;
-  const courseLevel = statedLevel(context) ? context.effectiveCourseLevel : null;
+  const courseLevel = statedLevel(context)
+    ? context.effectiveCourseLevel
+    : null;
   const hasAttempt = Boolean(measuredLevel || latestResultId);
   // The newest test can be too short to set a level while an older one did; say so instead of silently showing the old one.
   const latestRow = historyQuery.data?.items[0];
   const latestNotUsed =
-    evidence && measuredLevel && latestRow && latestRow.attemptId !== evidence.attemptId && !latestRow.estimatedCefr
-      ? { latest: formatDateTime(latestRow.testedAt), measured: formatDateTime(evidence.completedAt) }
+    evidence &&
+    measuredLevel &&
+    latestRow &&
+    latestRow.attemptId !== evidence.attemptId &&
+    !latestRow.estimatedCefr
+      ? {
+          latest: formatDateTime(latestRow.testedAt),
+          measured: formatDateTime(evidence.completedAt),
+        }
       : null;
-  const totalAttempts = historyQuery.data?.totalCount ?? (latestResultId ? 1 : 0);
+  const totalAttempts =
+    historyQuery.data?.totalCount ?? (latestResultId ? 1 : 0);
+  const contextReady = contextState === "ready";
+  const availabilityFailed = availabilityQuery.isError && !availability;
+  // Whether the student has a test result is unknown until one source answers; "not tested yet" must not be shown
+  // before that, whether the answer is still on its way or failed.
+  const placementUnknown =
+    !hasAttempt &&
+    !availability &&
+    (availabilityQuery.isLoading || availabilityFailed);
 
   return (
     <section className="space-y-4 rounded-2xl border border-line bg-white p-5">
@@ -141,36 +167,54 @@ export function StudentProficiencyCard({
 
       {/* Level Summary Banner - Clean & Non-wrapping */}
       <div className="rounded-xl border border-brand-100 bg-gradient-to-r from-brand-50/70 to-brand-50/30 p-3.5 space-y-1">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xl font-bold tracking-tight text-brand-950 whitespace-nowrap">
-            {measuredLevel
-              ? `CEFR ${measuredLevel}`
-              : t("studentHome:hub.levelNotMeasured")}
+        {contextState === "loading" ? (
+          <div role="status">
+            <span className="sr-only">
+              {t("studentHome:hub.contextLoading")}
+            </span>
+            <div
+              aria-hidden
+              className="h-7 w-32 animate-pulse rounded bg-brand-100"
+            />
+          </div>
+        ) : contextState === "error" ? (
+          <span className="text-sm font-medium text-ink-muted">
+            {t("studentHome:hub.levelUnavailable")}
           </span>
-          {measuredLevel ? (
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 whitespace-nowrap">
-              <CheckCircle2 size={12} className="shrink-0" />
-              <span>{t("assessments:adaptive.adaptiveVerifiedShort")}</span>
-            </span>
-          ) : evidence ? (
-            <span className="text-[11px] text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200 whitespace-nowrap">
-              {t("assessments:adaptive.notEnoughEvidenceShort")}
-            </span>
-          ) : null}
-        </div>
-        {measuredLevel && evidence && (
-          <p className="text-[11px] text-ink-muted">
-            {t("assessments:adaptive.measuredOn", {
-              date: formatDateTime(evidence.completedAt),
-            })}
-          </p>
-        )}
-        {courseLevel && (
-          <p className="text-xs text-brand-800 font-medium">
-            {t("assessments:adaptive.courseLevelLine", {
-              level: courseLevel,
-            })}
-          </p>
+        ) : (
+          <>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xl font-bold tracking-tight text-brand-950 whitespace-nowrap">
+                {measuredLevel
+                  ? `CEFR ${measuredLevel}`
+                  : t("studentHome:hub.levelNotMeasured")}
+              </span>
+              {measuredLevel ? (
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 whitespace-nowrap">
+                  <CheckCircle2 size={12} className="shrink-0" />
+                  <span>{t("assessments:adaptive.adaptiveVerifiedShort")}</span>
+                </span>
+              ) : evidence ? (
+                <span className="text-[11px] text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200 whitespace-nowrap">
+                  {t("assessments:adaptive.notEnoughEvidenceShort")}
+                </span>
+              ) : null}
+            </div>
+            {measuredLevel && evidence && (
+              <p className="text-[11px] text-ink-muted">
+                {t("assessments:adaptive.measuredOn", {
+                  date: formatDateTime(evidence.completedAt),
+                })}
+              </p>
+            )}
+            {courseLevel && (
+              <p className="text-xs text-brand-800 font-medium">
+                {t("assessments:adaptive.courseLevelLine", {
+                  level: courseLevel,
+                })}
+              </p>
+            )}
+          </>
         )}
       </div>
       {latestNotUsed && (
@@ -182,9 +226,9 @@ export function StudentProficiencyCard({
         </p>
       )}
 
-      {/* Skills breakdown or highlights */}
-      {context.placementEvidence?.skills &&
-      context.placementEvidence.skills.length > 0 ? (
+      {/* Skills breakdown or highlights: only with real data, so no "no data" claim while loading or failed. */}
+      {!contextReady ? null : context.placementEvidence?.skills &&
+        context.placementEvidence.skills.length > 0 ? (
         <div className="space-y-2 pt-1 border-t border-slate-100">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
             {t("assessments:adaptive.title")}
@@ -244,8 +288,33 @@ export function StudentProficiencyCard({
 
       {/* Actions */}
       <div className="space-y-2.5 pt-2 border-t border-slate-100">
-        {/* State 1: Test in progress */}
-        {availability?.resumeAttemptId ? (
+        {placementUnknown ? (
+          availabilityFailed ? (
+            <div role="alert" className="space-y-2">
+              <p className="text-xs font-medium text-amber-800">
+                {t("studentHome:hub.placementUnavailable")}
+              </p>
+              <Button
+                variant="outline"
+                icon={RotateCcw}
+                className="w-full justify-center text-xs"
+                onClick={() => void availabilityQuery.refetch()}
+              >
+                {t("common:actions.retry")}
+              </Button>
+            </div>
+          ) : (
+            <div role="status">
+              <span className="sr-only">
+                {t("studentHome:hub.contextLoading")}
+              </span>
+              <div
+                aria-hidden
+                className="h-9 w-full animate-pulse rounded-lg bg-slate-200"
+              />
+            </div>
+          )
+        ) : /* State 1: Test in progress */ availability?.resumeAttemptId ? (
           <div className="space-y-2">
             <p className="text-xs text-amber-700 font-medium">
               {t("assessments:adaptive.inProgressNotice")}
@@ -358,7 +427,10 @@ export function StudentProficiencyCard({
         size="md"
         footer={
           <div className="flex justify-end">
-            <Button variant="outline" onClick={() => setShowHistoryModal(false)}>
+            <Button
+              variant="outline"
+              onClick={() => setShowHistoryModal(false)}
+            >
               {t("common:actions.close", { defaultValue: "Close" })}
             </Button>
           </div>

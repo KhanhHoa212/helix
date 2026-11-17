@@ -199,7 +199,9 @@ export default function AiPracticePage() {
       <AiPracticeHubView
         context={contextSummary}
         hasContext={Boolean(contextQuery.data)}
-        isContextLoading={contextQuery.isLoading}
+        // While a retry is running the hub shows loading, not the old error.
+        isContextError={contextQuery.isError && !contextQuery.isFetching}
+        onRetryContext={() => void contextQuery.refetch()}
         onSelectCategory={handleSelectCategory}
       />
     );

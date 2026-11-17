@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   ArrowRight,
   BookOpen,
   Check,
@@ -6,6 +7,7 @@ import {
   Headphones,
   Lightbulb,
   Mic,
+  RotateCcw,
   Target,
   type LucideIcon,
 } from "lucide-react";
@@ -22,8 +24,11 @@ import type {
 
 export interface AiPracticeHubViewProps {
   context: StudentAiContextSummary;
+  /** True once the student's context has loaded. Until then the hub shows a loading or error state, never defaults. */
   hasContext?: boolean;
-  isContextLoading?: boolean;
+  /** True when loading the context failed and nothing is being retried. */
+  isContextError?: boolean;
+  onRetryContext?: () => void;
   onSelectCategory: (
     category: PracticeCategory,
     options?: { skillFocus?: SkillFocus },
@@ -139,11 +144,20 @@ function Panel({
 
 export function AiPracticeHubView({
   context,
-  hasContext: _hasContext = false,
-  isContextLoading = false,
+  hasContext = false,
+  isContextError = false,
+  onRetryContext,
   onSelectCategory,
 }: AiPracticeHubViewProps) {
   const { t } = useTranslation();
+  // Everything that depends on the student's own data (next step, streak, week, level, notes) is shown only when it
+  // has really loaded. A failed or pending load must not look like "nothing to review".
+  const contextState: "ready" | "loading" | "error" = hasContext
+    ? "ready"
+    : isContextError
+      ? "error"
+      : "loading";
+  const ready = contextState === "ready";
   // Only a measured level is shown here: effectiveCefrLevel is the level the AI works at and may never have been measured.
   const measuredLevel = context.placementEvidence?.estimatedCefr ?? null;
   const streak = context.streakDays ?? 0;
@@ -178,9 +192,12 @@ export function AiPracticeHubView({
               {t("studentHome:hub.aiPracticeSubtitle")}
             </p>
           </div>
-          {isContextLoading ? (
-            <div className="h-8 w-28 animate-pulse rounded-full bg-slate-200" />
-          ) : (
+          {contextState === "loading" ? (
+            <div
+              aria-hidden
+              className="h-8 w-28 animate-pulse rounded-full bg-slate-200"
+            />
+          ) : ready ? (
             <span className="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50 px-3.5 py-1 text-sm font-semibold text-brand-900">
               {measuredLevel ? (
                 <span>CEFR {measuredLevel}</span>
@@ -190,49 +207,112 @@ export function AiPracticeHubView({
                 </span>
               )}
             </span>
-          )}
+          ) : null}
         </header>
 
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12 lg:gap-8">
           <main className="space-y-8 lg:col-span-8">
             {/* Suggested next step */}
             <section
-              aria-labelledby="today-title"
+              data-hub-context={contextState}
+              aria-busy={contextState === "loading"}
+              {...(contextState === "loading"
+                ? { "aria-label": t("studentHome:hub.contextLoading") }
+                : { "aria-labelledby": "today-title" })}
               className="relative overflow-hidden rounded-2xl border border-sky-200/70 bg-gradient-to-br from-sky-50/70 via-white to-amber-50/40 p-6 shadow-sm"
             >
-              <div className="flex items-center justify-between gap-2">
-                <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-brand-900">
-                  <span
-                    className="size-2 rounded-full bg-amber-500 animate-pulse"
+              {contextState === "loading" ? (
+                <div role="status" className="space-y-3">
+                  <span className="sr-only">
+                    {t("studentHome:hub.contextLoading")}
+                  </span>
+                  <div
                     aria-hidden
+                    className="h-3 w-28 animate-pulse rounded bg-slate-200"
                   />
-                  {t("studentHome:hub.nextStepLabel")}
-                </p>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100/90 px-3 py-1 text-xs font-bold text-amber-900 border border-amber-200/60">
-                  <Flame size={14} className="text-amber-600" aria-hidden />
-                  {streak > 0
-                    ? t("studentHome:hub.streakDays", { count: streak })
-                    : t("studentHome:hub.streakStart")}
-                </span>
-              </div>
-              <h2
-                id="today-title"
-                className="mt-2 text-xl font-bold tracking-tight text-ink"
-              >
-                {nextStep.title}
-              </h2>
-              <p className="mt-1 max-w-xl text-sm text-ink-muted leading-relaxed">
-                {nextStep.body}
-              </p>
-              <div className="mt-5 flex flex-wrap items-center justify-end gap-3 pt-3 border-t border-slate-100">
-                <Button
-                  variant="primary"
-                  icon={ArrowRight}
-                  onClick={() => onSelectCategory(nextStep.category)}
+                  <div
+                    aria-hidden
+                    className="h-6 w-2/3 animate-pulse rounded bg-slate-200"
+                  />
+                  <div
+                    aria-hidden
+                    className="h-4 w-full max-w-xl animate-pulse rounded bg-slate-200"
+                  />
+                  <div
+                    aria-hidden
+                    className="ml-auto h-9 w-28 animate-pulse rounded-lg bg-slate-200"
+                  />
+                </div>
+              ) : contextState === "error" ? (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-start justify-between gap-4"
                 >
-                  {t("studentHome:hub.start")}
-                </Button>
-              </div>
+                  <div className="flex min-w-0 items-start gap-3">
+                    <AlertTriangle
+                      size={20}
+                      className="mt-0.5 shrink-0 text-amber-600"
+                      aria-hidden
+                    />
+                    <div className="space-y-1">
+                      <h2
+                        id="today-title"
+                        className="text-lg font-bold tracking-tight text-ink"
+                      >
+                        {t("studentHome:hub.contextErrorTitle")}
+                      </h2>
+                      <p className="max-w-xl text-sm text-ink-muted leading-relaxed">
+                        {t("studentHome:hub.contextErrorBody")}
+                      </p>
+                    </div>
+                  </div>
+                  {onRetryContext && (
+                    <Button
+                      variant="outline"
+                      icon={RotateCcw}
+                      onClick={onRetryContext}
+                    >
+                      {t("common:actions.retry")}
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-brand-900">
+                      <span
+                        className="size-2 rounded-full bg-amber-500 animate-pulse"
+                        aria-hidden
+                      />
+                      {t("studentHome:hub.nextStepLabel")}
+                    </p>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100/90 px-3 py-1 text-xs font-bold text-amber-900 border border-amber-200/60">
+                      <Flame size={14} className="text-amber-600" aria-hidden />
+                      {streak > 0
+                        ? t("studentHome:hub.streakDays", { count: streak })
+                        : t("studentHome:hub.streakStart")}
+                    </span>
+                  </div>
+                  <h2
+                    id="today-title"
+                    className="mt-2 text-xl font-bold tracking-tight text-ink"
+                  >
+                    {nextStep.title}
+                  </h2>
+                  <p className="mt-1 max-w-xl text-sm text-ink-muted leading-relaxed">
+                    {nextStep.body}
+                  </p>
+                  <div className="mt-5 flex flex-wrap items-center justify-end gap-3 pt-3 border-t border-slate-100">
+                    <Button
+                      variant="primary"
+                      icon={ArrowRight}
+                      onClick={() => onSelectCategory(nextStep.category)}
+                    >
+                      {t("studentHome:hub.start")}
+                    </Button>
+                  </div>
+                </>
+              )}
             </section>
 
             {/* Practice Categories Grid */}
@@ -285,62 +365,83 @@ export function AiPracticeHubView({
           </main>
 
           <aside className="space-y-6 lg:col-span-4">
-            {/* Weekly Activity */}
-            <Panel
-              icon={Flame}
-              title={t("studentHome:hub.thisWeek")}
-              aside={t("studentHome:hub.daysOfSeven", {
-                active: activeDays.size,
-              })}
-            >
-              <ol className="flex items-center justify-between gap-1">
-                {WEEKDAYS.map((day, idx) => {
-                  const done = activeDays.has(idx);
-                  const isToday = idx === today;
-                  return (
-                    <li
-                      key={idx}
-                      className="flex flex-col items-center gap-1.5"
-                    >
-                      <span
-                        className="text-[13px] font-medium text-ink-muted"
-                        aria-hidden
-                      >
-                        {t(`studentHome:hub.weekdays.${day}.short`)}
-                      </span>
-                      <span
-                        className={cn(
-                          "grid size-8 place-items-center rounded-xl",
-                          done
-                            ? "bg-brand-600 text-white"
-                            : isToday
-                              ? "bg-accent-100 text-accent-800 ring-2 ring-accent-600"
-                              : "bg-slate-100 text-ink-subtle",
-                        )}
-                      >
-                        {done ? (
-                          <Check size={14} strokeWidth={3} aria-hidden />
-                        ) : null}
-                        <span className="sr-only">
-                          {t(`studentHome:hub.weekdays.${day}.long`)}
-                          {done
-                            ? `: ${t("studentHome:hub.dayPractised")}`
-                            : isToday
-                              ? `: ${t("studentHome:hub.dayToday")}`
-                              : ""}
-                        </span>
-                      </span>
-                    </li>
-                  );
+            {/* Weekly Activity: real data only, a placeholder while loading, nothing when the load failed. */}
+            {contextState === "loading" && (
+              <section
+                aria-hidden
+                className="space-y-4 rounded-2xl border border-line bg-white p-5"
+              >
+                <div className="h-4 w-24 animate-pulse rounded bg-slate-200" />
+                <div className="flex items-center justify-between gap-1">
+                  {WEEKDAYS.map((day) => (
+                    <div
+                      key={day}
+                      className="size-8 animate-pulse rounded-xl bg-slate-200"
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+            {ready && (
+              <Panel
+                icon={Flame}
+                title={t("studentHome:hub.thisWeek")}
+                aside={t("studentHome:hub.daysOfSeven", {
+                  active: activeDays.size,
                 })}
-              </ol>
-            </Panel>
+              >
+                <ol className="flex items-center justify-between gap-1">
+                  {WEEKDAYS.map((day, idx) => {
+                    const done = activeDays.has(idx);
+                    const isToday = idx === today;
+                    return (
+                      <li
+                        key={idx}
+                        className="flex flex-col items-center gap-1.5"
+                      >
+                        <span
+                          className="text-[13px] font-medium text-ink-muted"
+                          aria-hidden
+                        >
+                          {t(`studentHome:hub.weekdays.${day}.short`)}
+                        </span>
+                        <span
+                          className={cn(
+                            "grid size-8 place-items-center rounded-xl",
+                            done
+                              ? "bg-brand-600 text-white"
+                              : isToday
+                                ? "bg-accent-100 text-accent-800 ring-2 ring-accent-600"
+                                : "bg-slate-100 text-ink-subtle",
+                          )}
+                        >
+                          {done ? (
+                            <Check size={14} strokeWidth={3} aria-hidden />
+                          ) : null}
+                          <span className="sr-only">
+                            {t(`studentHome:hub.weekdays.${day}.long`)}
+                            {done
+                              ? `: ${t("studentHome:hub.dayPractised")}`
+                              : isToday
+                                ? `: ${t("studentHome:hub.dayToday")}`
+                                : ""}
+                          </span>
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </Panel>
+            )}
 
             {/* Proficiency & Placement Test Card */}
-            <StudentProficiencyCard context={context} />
+            <StudentProficiencyCard
+              context={context}
+              contextState={contextState}
+            />
 
             {/* Coach & Mentor Note: only what the student really has; nothing is shown when there is neither. */}
-            {(topMistake || context.lastMentorFeedback) && (
+            {ready && (topMistake || context.lastMentorFeedback) && (
               <Panel icon={Lightbulb} title={t("studentHome:hub.coachNote")}>
                 <div className="space-y-3 text-sm">
                   {topMistake && <p className="text-ink">{topMistake}</p>}

@@ -5250,6 +5250,10 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("revoked_reason");
 
+                    b.Property<DateTimeOffset>("SessionExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("session_expires_at");
+
                     b.Property<string>("Token")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -5266,6 +5270,9 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnName("user_id");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SessionExpiresAt")
+                        .HasDatabaseName("idx_refresh_tokens_session_expires");
 
                     b.HasIndex("Token")
                         .IsUnique()
@@ -6699,6 +6706,12 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
                         .HasColumnName("role");
+
+                    b.Property<int>("SecurityVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("security_version");
 
                     b.Property<string>("Status")
                         .IsRequired()

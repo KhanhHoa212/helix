@@ -450,12 +450,18 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     }
 
     // Set-based revocation: no tracked rows means the revoked_at concurrency token cannot
-    // fail the password reset when a refresh request rotates a token in parallel.
+    // fail the caller when a refresh request rotates a token in parallel. The same statement
+    // bumps security_version, so access tokens already issued stop working too.
     public Task<int> RevokeUserRefreshTokensAsync(long userId, string reason, DateTimeOffset now,
         CancellationToken cancellationToken = default)
     {
         var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
         return Database.ExecuteSqlInterpolatedAsync($"""
+            WITH bumped AS (
+                UPDATE users
+                SET security_version = security_version + 1
+                WHERE user_id = {userId}
+            )
             UPDATE refresh_tokens
             SET is_revoked = TRUE,
                 revoked_reason = {reason},
@@ -465,10 +471,31 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             """, cancellationToken);
     }
 
+    // Deletes, in bounded batches, rows of sessions that ended before the cutoff. A whole
+    // rotation family shares session_expires_at, so reuse detection is never cut short for
+    // a session that could still refresh.
+    public Task<int> PurgeEndedRefreshSessionsAsync(DateTimeOffset endedBefore, int batchSize,
+        CancellationToken cancellationToken = default)
+    {
+        var cutoff = PersistenceTimestamp.ToDatabasePrecision(endedBefore.ToUniversalTime());
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM refresh_tokens
+            WHERE token_id IN (
+                SELECT token_id
+                FROM refresh_tokens
+                WHERE session_expires_at < {cutoff}
+                ORDER BY token_id
+                LIMIT {batchSize}
+            )
+            """, cancellationToken);
+    }
+
     // Logout must close the whole rotation family atomically: a refresh may have committed
     // the successor token just before logout reads the old one. The recursive CTE walks
     // replaced_by_token, so both the presented token and any live successor are revoked in
     // the same statement. UNION (not UNION ALL) also makes a corrupted cycle harmless.
+    // security_version is bumped so the access token in hand dies with the session; the
+    // user's other devices keep their refresh tokens and silently fetch a new access token.
     public Task<int> RevokeRefreshTokenChainAsync(string tokenHash, string reason, DateTimeOffset now,
         CancellationToken cancellationToken = default)
     {
@@ -482,6 +509,11 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                 SELECT rt.token_id, rt.replaced_by_token
                 FROM refresh_tokens rt
                 INNER JOIN session_tokens st ON rt.token = st.replaced_by_token
+            ),
+            bumped AS (
+                UPDATE users
+                SET security_version = security_version + 1
+                WHERE user_id = (SELECT user_id FROM refresh_tokens WHERE token = {tokenHash})
             )
             UPDATE refresh_tokens
             SET is_revoked = TRUE,

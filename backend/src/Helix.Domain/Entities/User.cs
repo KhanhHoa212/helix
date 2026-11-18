@@ -62,6 +62,13 @@ public class User : BaseEntity
     /// </summary>
     public DateTimeOffset? PasswordResetTokenExpiresAt { get; set; }
 
+    /// <summary>
+    /// Carried in every access token as the <c>sv</c> claim. Incremented when the user's
+    /// sessions are ended (password reset, logout, deactivation), which makes every
+    /// access token issued before that moment fail validation instead of living until expiry.
+    /// </summary>
+    public int SecurityVersion { get; set; }
+
     // Navigation properties
     public virtual ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
 

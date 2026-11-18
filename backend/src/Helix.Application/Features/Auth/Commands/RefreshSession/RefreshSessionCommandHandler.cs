@@ -1,3 +1,4 @@
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
@@ -97,7 +98,9 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
             throw new UnauthorizedAccessException("Phiên đăng nhập đã bị thu hồi hoặc đã hết hiệu lực.");
         }
 
-        if (storedToken.ExpiresAt <= now)
+        // A session cannot be extended forever: past its hard end (AuthSessionPolicy) the user
+        // signs in again, even if every token was rotated on time.
+        if (storedToken.ExpiresAt <= now || storedToken.SessionExpiresAt <= now)
         {
             storedToken.IsRevoked = true;
             storedToken.RevokedAt = now;
@@ -123,7 +126,7 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
         // Token rotation: revoke old token and issue a new one
         var newRefreshTokenString = _tokenService.GenerateRefreshToken();
         var hashedNewRefreshToken = _tokenService.HashRefreshToken(newRefreshTokenString);
-        var newExpiresAt = now.AddDays(7);
+        var newExpiresAt = AuthSessionPolicy.TokenExpiry(now, storedToken.SessionExpiresAt);
 
         storedToken.IsRevoked = true;
         storedToken.RevokedAt = now;
@@ -135,6 +138,7 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
             UserId = user.Id,
             Token = hashedNewRefreshToken,
             ExpiresAt = newExpiresAt,
+            SessionExpiresAt = storedToken.SessionExpiresAt,
             IsRevoked = false,
             IpAddress = request.IpAddress,
             UserAgent = request.UserAgent,
@@ -156,7 +160,7 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
         }
 
         var roleString = user.Role.ToString();
-        var accessToken = _tokenService.GenerateAccessToken(user.Id, user.Email, roleString);
+        var accessToken = _tokenService.GenerateAccessToken(user.Id, user.Email, roleString, user.SecurityVersion);
 
         var userDto = new AuthUserDto(
             user.Id,

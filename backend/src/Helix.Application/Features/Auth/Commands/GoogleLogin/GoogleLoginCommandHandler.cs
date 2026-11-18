@@ -1,3 +1,4 @@
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
@@ -85,15 +86,17 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
         }
 
         var roleString = user.Role.ToString();
-        var accessToken = _tokenService.GenerateAccessToken(user.Id, user.Email, roleString);
+        var accessToken = _tokenService.GenerateAccessToken(user.Id, user.Email, roleString, user.SecurityVersion);
         var refreshTokenString = _tokenService.GenerateRefreshToken();
-        var expiresAt = now.AddDays(7);
+        var sessionExpiresAt = AuthSessionPolicy.SessionEnd(now);
+        var expiresAt = AuthSessionPolicy.TokenExpiry(now, sessionExpiresAt);
 
         var refreshToken = new RefreshToken
         {
             UserId = user.Id,
             Token = _tokenService.HashRefreshToken(refreshTokenString),
             ExpiresAt = expiresAt,
+            SessionExpiresAt = sessionExpiresAt,
             IsRevoked = false,
             IpAddress = request.IpAddress,
             UserAgent = request.UserAgent,

@@ -253,7 +253,7 @@ public class LoginCommandHandlerTests
         _identityServiceMock
             .Setup(s => s.VerifyPassword("valid-hash", "correct-password"))
             .Returns(true);
-        _tokenServiceMock.Setup(s => s.GenerateAccessToken(user.Id, user.Email, "Student")).Returns("access");
+        _tokenServiceMock.Setup(s => s.GenerateAccessToken(user.Id, user.Email, "Student", user.SecurityVersion)).Returns("access");
         _tokenServiceMock.Setup(s => s.GenerateRefreshToken()).Returns("refresh");
 
         var handler = CreateHandler();
@@ -372,7 +372,7 @@ public class LoginCommandHandlerTests
             .Setup(s => s.VerifyPassword("valid-hash", "correct-password"))
             .Returns(true);
         _tokenServiceMock
-            .Setup(s => s.GenerateAccessToken(user.Id, user.Email, "Student"))
+            .Setup(s => s.GenerateAccessToken(user.Id, user.Email, "Student", user.SecurityVersion))
             .Returns("access-token-123");
         _tokenServiceMock
             .Setup(s => s.GenerateRefreshToken())
@@ -448,7 +448,7 @@ public class LoginCommandHandlerTests
             .Returns(true);
 
         _tokenServiceMock
-            .Setup(s => s.GenerateAccessToken(user.Id, user.Email, "Admin"))
+            .Setup(s => s.GenerateAccessToken(user.Id, user.Email, "Admin", user.SecurityVersion))
             .Returns("access-token-admin-123");
         _tokenServiceMock
             .Setup(s => s.GenerateRefreshToken())

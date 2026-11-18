@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -66,11 +67,36 @@ public class CurrentAccountTokenValidatorTests
         Assert.NotNull(context.Result?.Failure);
     }
 
-    private static TokenValidatedContext CreateContext(IServiceProvider services, string id, string role) =>
-        new(new DefaultHttpContext { RequestServices = services },
+    [Theory]
+    [InlineData("4", 4, true)]   // current version
+    [InlineData("3", 4, false)]  // issued before a password reset / logout / deactivation
+    [InlineData(null, 0, false)] // issued before the claim existed: the client refreshes once
+    [InlineData("x", 0, false)]
+    public async Task ValidateAsync_ChecksSecurityVersion(string? tokenVersion, int currentVersion, bool accepted)
+    {
+        var db = new Mock<IApplicationDbContext>();
+        db.SetupGet(c => c.Users).Returns(new List<User>
+        {
+            new() { Id = 1, Role = UserRole.Student, Status = UserStatus.Active, SecurityVersion = currentVersion }
+        }.BuildMockDbSet().Object);
+        using var services = new ServiceCollection().AddSingleton(db.Object).BuildServiceProvider();
+        var context = CreateContext(services, "1", "Student", tokenVersion);
+
+        await CurrentAccountTokenValidator.ValidateAsync(context);
+
+        Assert.Equal(accepted, context.Result?.Failure is null);
+    }
+
+    private static TokenValidatedContext CreateContext(
+        IServiceProvider services, string id, string role, string? securityVersion = "0")
+    {
+        var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, id), new(ClaimTypes.Role, role) };
+        if (securityVersion is not null)
+            claims.Add(new Claim(ITokenService.SecurityVersionClaim, securityVersion));
+        return new(new DefaultHttpContext { RequestServices = services },
             new AuthenticationScheme("Bearer", null, typeof(JwtBearerHandler)), new JwtBearerOptions())
         {
-            Principal = new ClaimsPrincipal(new ClaimsIdentity(
-                [new Claim(ClaimTypes.NameIdentifier, id), new Claim(ClaimTypes.Role, role)], "Bearer"))
+            Principal = new ClaimsPrincipal(new ClaimsIdentity(claims, "Bearer"))
         };
+    }
 }

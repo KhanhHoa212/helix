@@ -84,7 +84,7 @@ public class DeploymentConfigurationTests
             .Where(service => service.GetType().Namespace == typeof(ExerciseImportWorker).Namespace).ToArray();
         Type[] enabledWorkers = [typeof(ExerciseImportWorker), typeof(ExerciseTemplateImportWorker), typeof(AssignmentFileDeletionWorker),
             typeof(AttendanceFinalizationWorker), typeof(ScheduledAssignmentWorker), typeof(AttendanceExportWorker), typeof(SubmissionAiFeedbackWorker), typeof(OutboxEmailProcessor),
-            typeof(PronunciationScoringWorker)];
+            typeof(PronunciationScoringWorker), typeof(RefreshTokenCleanupWorker)];
         var expectedTypes = expected ? enabledWorkers : [];
         Assert.Equal(expectedTypes.OrderBy(type => type.FullName), workers.Select(worker => worker.GetType()).OrderBy(type => type.FullName));
     }

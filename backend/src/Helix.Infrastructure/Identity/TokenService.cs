@@ -18,7 +18,7 @@ public class TokenService : ITokenService
         _configuration = configuration;
     }
 
-    public string GenerateAccessToken(long userId, string email, string role)
+    public string GenerateAccessToken(long userId, string email, string role, int securityVersion)
     {
         var canonicalRole = role.ToLowerInvariant() switch
         {
@@ -37,7 +37,10 @@ public class TokenService : ITokenService
             new(ClaimTypes.Role, canonicalRole),
             new(ClaimTypes.Role, canonicalRole.ToLowerInvariant()),
             new("role", canonicalRole),
-            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            new(ITokenService.SecurityVersionClaim,
+                securityVersion.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ClaimValueTypes.Integer32)
         };
 
         var key = new SymmetricSecurityKey(

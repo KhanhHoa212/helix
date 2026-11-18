@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using Helix.Application.Contracts.Identity;
 using Helix.Infrastructure.Identity;
 using Helix.Shared.Constants;
 using Microsoft.Extensions.Configuration;
@@ -37,7 +38,7 @@ public class TokenServiceTests
     public void GenerateAccessToken_EmitsCanonicalAndLowercaseRoleClaims(string inputRole, string expectedCanonicalRole)
     {
         // Act
-        var tokenString = _tokenService.GenerateAccessToken(101, "test@helix.edu.vn", inputRole);
+        var tokenString = _tokenService.GenerateAccessToken(101, "test@helix.edu.vn", inputRole, 3);
 
         // Assert
         var handler = new JwtSecurityTokenHandler();
@@ -50,6 +51,16 @@ public class TokenServiceTests
 
         Assert.Contains(expectedCanonicalRole, roleClaims);
         Assert.Contains(expectedCanonicalRole.ToLowerInvariant(), roleClaims);
+    }
+
+    [Fact]
+    public void GenerateAccessToken_CarriesSecurityVersionClaim()
+    {
+        var tokenString = _tokenService.GenerateAccessToken(101, "test@helix.edu.vn", "student", 7);
+
+        var token = new JwtSecurityTokenHandler().ReadJwtToken(tokenString);
+
+        Assert.Equal("7", Assert.Single(token.Claims, c => c.Type == ITokenService.SecurityVersionClaim).Value);
     }
 
     [Fact]

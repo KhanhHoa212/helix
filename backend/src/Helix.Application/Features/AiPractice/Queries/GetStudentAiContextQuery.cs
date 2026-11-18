@@ -1,8 +1,11 @@
+using Helix.Application.Features.LearningCompanion;
 using System.Text.Json;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Application.Features.DolphinPond;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -45,147 +48,47 @@ public sealed class GetStudentAiContextQueryHandler
         if (student.Role != UserRole.Student || student.Status != UserStatus.Active)
             throw new ForbiddenAccessException();
 
-        // 1. Đọc hoặc khởi tạo bản ghi StudentAiMemory
+        // 1. Read-only: a GET must not create rows. A student with no memory yet gets the defaults in memory;
+        // the row is created lazily by the first write (StudentAiMemoryStore).
         var memory = await _context.StudentAiMemories
+            .AsNoTracking()
             .FirstOrDefaultAsync(m => m.StudentId == studentId, cancellationToken);
 
-        if (memory is null)
-        {
-            // Seed the effective level from the latest placement result when available.
-            var placement = await _context.AssessmentResults
-                .AsNoTracking()
-                .Where(r => r.StudentId == studentId && r.UsedForMatching)
-                .OrderByDescending(r => r.CreatedAt)
-                .Select(r => new { r.CefrLevel, r.SuggestedLevel })
-                .FirstOrDefaultAsync(cancellationToken);
+        var memoryData = DeserializeSafe<MemoryPayload>(memory?.LearningMemoryJson ?? string.Empty) ?? new MemoryPayload();
+        var profileData = DeserializeSafe<CoreProfilePayload>(memory?.CoreProfileJson ?? string.Empty) ?? new CoreProfilePayload();
+        var masteryData = DeserializeSafe<SkillMasteryPayload>(memory?.SkillMasteryJson ?? string.Empty) ?? new SkillMasteryPayload();
 
-            var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
-            memory = new StudentAiMemory
-            {
-                StudentId = studentId,
-                EffectiveCefrLevel = placement?.CefrLevel.ToString() ?? "A1",
-                EffectiveCourseLevel = placement?.SuggestedLevel ?? CourseLevel.Beginner,
-                CreatedAt = now,
-                UpdatedAt = now
-            };
-            _context.StudentAiMemories.Add(memory);
-            await _context.SaveChangesAsync(cancellationToken);
-        }
-
-        var memoryData = DeserializeSafe<MemoryPayload>(memory.LearningMemoryJson) ?? new MemoryPayload();
-        var profileData = DeserializeSafe<CoreProfilePayload>(memory.CoreProfileJson) ?? new CoreProfilePayload();
-        var masteryData = DeserializeSafe<SkillMasteryPayload>(memory.SkillMasteryJson) ?? new SkillMasteryPayload();
-
-        // 2. Tự động tính toán SkillMastery từ kết quả Placement nếu chưa từng có dữ liệu
-        if (masteryData.StrongestSkill is null && masteryData.WeakestSkill is null && _context.SkillAreas is not null)
-        {
-            var latestPlacement = await _context.AssessmentResults
-                .AsNoTracking()
-                .Where(r => r.StudentId == studentId && r.UsedForMatching)
-                .OrderByDescending(r => r.CreatedAt)
-                .Select(r => new { r.SkillScores })
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (latestPlacement is not null && !string.IsNullOrWhiteSpace(latestPlacement.SkillScores) && latestPlacement.SkillScores != "{}")
-            {
-                try
-                {
-                    using var doc = JsonDocument.Parse(latestPlacement.SkillScores);
-                    var skillAreas = await _context.SkillAreas
-                        .AsNoTracking()
-                        .ToDictionaryAsync(s => s.Id, s => s.Name, cancellationToken);
-
-                    var parsedScores = new List<SkillHighlightDto>();
-                    foreach (var prop in doc.RootElement.EnumerateObject())
-                    {
-                        if (int.TryParse(prop.Name, out var skillId) && skillAreas.TryGetValue(skillId, out var skillName))
-                        {
-                            decimal percent = 0;
-                            if (prop.Value.TryGetProperty("percent", out var percentProp) && percentProp.TryGetDecimal(out var pVal))
-                            {
-                                percent = pVal;
-                            }
-                            else if (prop.Value.TryGetProperty("Percent", out var pProp2) && pProp2.TryGetDecimal(out var pVal2))
-                            {
-                                percent = pVal2;
-                            }
-                            parsedScores.Add(new SkillHighlightDto(skillId, skillName, (int)Math.Round(percent)));
-                        }
-                    }
-
-                    if (parsedScores.Count > 0)
-                    {
-                        var sorted = parsedScores.OrderByDescending(s => s.Percent).ToList();
-                        masteryData.StrongestSkill = sorted.First();
-                        masteryData.WeakestSkill = sorted.Last();
-
-                        memory.SkillMasteryJson = JsonSerializer.Serialize(masteryData);
-                        memory.UpdatedAt = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
-                        await _context.SaveChangesAsync(cancellationToken);
-                    }
-                }
-                catch
-                {
-                    // Giữ null an toàn nếu json không khớp format
-                }
-            }
-        }
-
-        // 3. Tính toán streak thực tế và các ngày hoạt động trong tuần hiện tại từ bảng AiPracticeSessions
-        // Days, weeks and streaks follow the Vietnam calendar (UTC+7), like the rest of the student app.
-        var nowUtc = _clock.UtcNow;
-        var today = VietnamDate(nowUtc);
-        var startOfWeek = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+        // 2. Streak and this week's active days come from speaking sessions, counted by Vietnam calendar day
+        // (UTC+7), so a session at 00:30 Vietnam time counts for that day and not the day before.
+        var today = PondCatalog.VietnamDate(_clock.UtcNow);
 
         List<DateTimeOffset> recentSessionDates = [];
         if (_context.AiPracticeSessions is not null)
         {
+            var windowStart = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero).AddDays(-31);
             recentSessionDates = await _context.AiPracticeSessions
                 .AsNoTracking()
-                .Where(s => s.StudentId == studentId && s.CreatedAt >= new DateTimeOffset(DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc)).AddDays(-31))
+                .Where(s => s.StudentId == studentId && s.CreatedAt >= windowStart)
                 .Select(s => s.CreatedAt)
                 .ToListAsync(cancellationToken);
         }
 
-        var distinctDates = recentSessionDates
-            .Select(d => VietnamDate(d.UtcDateTime))
-            .Distinct()
-            .ToHashSet();
+        // The same calculator the rest of the app uses for study days, so the Hub and the Overview cannot disagree.
+        var activeDays = ActivityDayCalculator.ActiveDays(recentSessionDates);
+        var weeklyActiveDays = ActivityDayCalculator.ActiveWeekdays(activeDays, today); // 0 = Monday ... 6 = Sunday
+        var streak = ActivityDayCalculator.CurrentStreak(activeDays, today);
 
-        // 0 = Thứ 2, 1 = Thứ 3, ..., 6 = Chủ Nhật
-        var weeklyActiveDays = new List<int>();
-        for (int i = 0; i < 7; i++)
-        {
-            var day = startOfWeek.AddDays(i);
-            if (distinctDates.Contains(day))
-            {
-                weeklyActiveDays.Add(i);
-            }
-        }
-
-        int streak = 0;
-        var checkDate = today;
-        if (!distinctDates.Contains(checkDate))
-        {
-            checkDate = checkDate.AddDays(-1);
-        }
-        while (distinctDates.Contains(checkDate))
-        {
-            streak++;
-            checkDate = checkDate.AddDays(-1);
-        }
-
-        // 4. Chỉ truy vấn nhận xét Mentor khi memory chưa có sẵn
-        var latestFeedback = memoryData.LastMentorFeedback;
-        if (latestFeedback is null)
-        {
-            latestFeedback = await _context.Submissions
-                .AsNoTracking()
-                .Where(s => s.StudentId == studentId && s.Status == SubmissionStatus.Returned)
-                .OrderByDescending(s => s.UpdatedAt)
-                .Select(s => s.ExerciseAnswersJson)
-                .FirstOrDefaultAsync(cancellationToken);
-        }
+        // 3. The mentor's own feedback is the current grade's Feedback. (It used to read the student's
+        // ExerciseAnswersJson, which is the student's answers, and then froze that copy in memory.)
+        var latestFeedback = await _context.Grades
+            .AsNoTracking()
+            .Where(g => g.IsCurrent
+                && g.Feedback != ""
+                && g.Submission.StudentId == studentId
+                && g.Submission.Status == SubmissionStatus.Returned)
+            .OrderByDescending(g => g.GradedAt)
+            .Select(g => g.Feedback)
+            .FirstOrDefaultAsync(cancellationToken);
 
         AdaptivePlacementResult? placementEvidence=null;
         if(await _context.HasCatalogAuthoringSchemaAsync(cancellationToken))
@@ -199,8 +102,8 @@ public sealed class GetStudentAiContextQueryHandler
         // Structured, attributable evidence is read from immutable results. Do not overwrite
         // Speaking memory or turn a provisional question band into an official global level.
         return new StudentAiContextSummaryDto(
-            EffectiveCefrLevel: memory.EffectiveCefrLevel,
-            EffectiveCourseLevel: memory.EffectiveCourseLevel.ToString(),
+            EffectiveCefrLevel: memory?.EffectiveCefrLevel ?? StudentLevelWording.DefaultCefr,
+            EffectiveCourseLevel: (memory?.EffectiveCourseLevel ?? CourseLevel.Beginner).ToString(),
             LearningGoals: profileData.Goals,
             DeviceAvailability: profileData.Devices,
             StrongestSkill: masteryData.StrongestSkill,
@@ -236,7 +139,4 @@ public sealed class GetStudentAiContextQueryHandler
         public List<string> ActiveWeaknesses { get; set; } = [];
         public string? LastMentorFeedback { get; set; }
     }
-
-    /// <summary>Calendar day in Vietnam (UTC+7) for a UTC instant.</summary>
-    private static DateTime VietnamDate(DateTime utc) => DateTime.SpecifyKind(utc, DateTimeKind.Utc).AddHours(7).Date;
 }

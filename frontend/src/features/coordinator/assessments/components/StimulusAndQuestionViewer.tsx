@@ -16,6 +16,7 @@ import { useTranslation } from "@/shared/i18n";
 import { CatalogAudioPlayer } from "../editor/StimulusFields";
 import { cn } from "@/shared/utils";
 import { InlineDetailLabelEditor } from "./InlineDetailLabelEditor";
+import { SkillBadge } from "./SkillBadge";
 import type {
   CatalogBankType,
   CatalogEntryDto,
@@ -132,13 +133,18 @@ export function StimulusAndQuestionViewer({
         {/* Question Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center rounded-md bg-slate-900 px-2.5 py-0.5 text-xs font-bold text-white">
-              {total > 1
-                ? t("assessments:catalog.editor.questionNumber", {
+            {total > 1 ? (
+              <>
+                <span className="inline-flex items-center rounded-md bg-slate-900 px-2.5 py-0.5 text-xs font-bold text-white">
+                  {t("assessments:catalog.editor.questionNumber", {
                     number: index + 1,
-                  })
-                : q.skillCode}
-            </span>
+                  })}
+                </span>
+                <SkillBadge skill={q.skillCode} />
+              </>
+            ) : (
+              <SkillBadge skill={q.skillCode} />
+            )}
             <span className="inline-flex items-center rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-700">
               {q.targetCefr ?? t("assessments:authoring.unclassified")}
             </span>

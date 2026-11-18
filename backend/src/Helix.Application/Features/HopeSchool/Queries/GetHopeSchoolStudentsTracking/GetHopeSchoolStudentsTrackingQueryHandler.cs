@@ -4,6 +4,7 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.HopeSchool.DTOs;
+using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -47,121 +48,42 @@ public class GetHopeSchoolStudentsTrackingQueryHandler(
     public static IQueryable<long> BuildCountQuery(
         IApplicationDbContext context,
         GetHopeSchoolStudentsTrackingQuery request)
-    {
-        var importedStudentsQuery = context.ImportBatchRows.AsNoTracking()
-            .Where(r => r.CreatedUserId != null
-                && r.ImportBatch.Status == ImportBatchStatus.Approved);
-
-        var query = importedStudentsQuery
-            .Join(
-                context.Users.AsNoTracking(),
-                row => row.CreatedUserId,
-                user => user.Id,
-                (row, user) => new { Row = row, User = user });
-
-        if (!string.IsNullOrWhiteSpace(request.SearchTerm))
-        {
-            var search = request.SearchTerm.Trim().ToLower();
-            query = query.Where(x => EF.Functions.Like(x.User.FullName.ToLower(), $"%{search}%")
-                || EF.Functions.Like(x.User.Email.ToLower(), $"%{search}%"));
-        }
-
-        if (!string.IsNullOrWhiteSpace(request.PlacementStatus) && !string.Equals(request.PlacementStatus, "All", StringComparison.OrdinalIgnoreCase))
-        {
-            if (string.Equals(request.PlacementStatus, "Placed", StringComparison.OrdinalIgnoreCase))
-            {
-                query = query.Where(x => context.Enrollments.Any(e => e.StudentId == x.User.Id && e.Status == EnrollmentStatus.Active));
-            }
-            else if (string.Equals(request.PlacementStatus, "Unassigned", StringComparison.OrdinalIgnoreCase))
-            {
-                query = query.Where(x => !context.Enrollments.Any(e => e.StudentId == x.User.Id && e.Status == EnrollmentStatus.Active));
-            }
-        }
-
-        if (request.ProgramId.HasValue)
-        {
-            query = query.Where(x => context.Enrollments.Any(e =>
-                e.StudentId == x.User.Id
-                && e.Status == EnrollmentStatus.Active
-                && e.Class.Course.ProgramId == request.ProgramId.Value));
-        }
-
-        if (request.CourseId.HasValue)
-        {
-            query = query.Where(x => context.Enrollments.Any(e =>
-                e.StudentId == x.User.Id
-                && e.Status == EnrollmentStatus.Active
-                && e.Class.CourseId == request.CourseId.Value));
-        }
-
-        return query.Select(x => x.User.Id);
-    }
+        => BuildFilteredStudentsQuery(context, request).Select(u => u.Id);
 
     public static IQueryable<HopeSchoolStudentTrackingDto> BuildPagedTrackingQuery(
         IApplicationDbContext context,
         GetHopeSchoolStudentsTrackingQuery request)
     {
-        var importedStudentsQuery = context.ImportBatchRows.AsNoTracking()
-            .Where(r => r.CreatedUserId != null
-                && r.ImportBatch.Status == ImportBatchStatus.Approved);
+        var acceptedRows = HopeSchoolStudentScope.AcceptedRows(context);
+        var visibleClassIds = HopeSchoolClassAccess.VisibleClassIds(context);
 
-        var query = importedStudentsQuery
-            .Join(
-                context.Users.AsNoTracking(),
-                row => row.CreatedUserId,
-                user => user.Id,
-                (row, user) => new { Row = row, User = user });
-
-        if (!string.IsNullOrWhiteSpace(request.SearchTerm))
-        {
-            var search = request.SearchTerm.Trim().ToLower();
-            query = query.Where(x => EF.Functions.Like(x.User.FullName.ToLower(), $"%{search}%")
-                || EF.Functions.Like(x.User.Email.ToLower(), $"%{search}%"));
-        }
-
-        if (!string.IsNullOrWhiteSpace(request.PlacementStatus) && !string.Equals(request.PlacementStatus, "All", StringComparison.OrdinalIgnoreCase))
-        {
-            if (string.Equals(request.PlacementStatus, "Placed", StringComparison.OrdinalIgnoreCase))
-            {
-                query = query.Where(x => context.Enrollments.Any(e => e.StudentId == x.User.Id && e.Status == EnrollmentStatus.Active));
-            }
-            else if (string.Equals(request.PlacementStatus, "Unassigned", StringComparison.OrdinalIgnoreCase))
-            {
-                query = query.Where(x => !context.Enrollments.Any(e => e.StudentId == x.User.Id && e.Status == EnrollmentStatus.Active));
-            }
-        }
-
-        if (request.ProgramId.HasValue)
-        {
-            query = query.Where(x => context.Enrollments.Any(e =>
-                e.StudentId == x.User.Id
-                && e.Status == EnrollmentStatus.Active
-                && e.Class.Course.ProgramId == request.ProgramId.Value));
-        }
-
-        if (request.CourseId.HasValue)
-        {
-            query = query.Where(x => context.Enrollments.Any(e =>
-                e.StudentId == x.User.Id
-                && e.Status == EnrollmentStatus.Active
-                && e.Class.CourseId == request.CourseId.Value));
-        }
-
-        return query
-            .OrderBy(x => x.User.FullName)
-            .ThenBy(x => x.User.Id)
+        // One line per student; the batch shown is the student's most recent accepted import.
+        return BuildFilteredStudentsQuery(context, request)
+            .OrderBy(u => u.FullName)
+            .ThenBy(u => u.Id)
             .Skip((request.PageNumber - 1) * request.PageSize)
             .Take(request.PageSize)
+            .Select(u => new
+            {
+                User = u,
+                LatestRow = acceptedRows
+                    .Where(r => (r.CreatedUserId ?? r.MatchedUserId) == u.Id)
+                    .OrderByDescending(r => r.ImportBatch.CreatedAt)
+                    .ThenByDescending(r => r.Id)
+                    .Select(r => new { r.ImportBatchId, r.ImportBatch.CreatedAt })
+                    .First()
+            })
             .Select(x => new HopeSchoolStudentTrackingDto(
                 x.User.Id,
                 x.User.FullName,
                 x.User.Email,
                 x.User.Phone,
                 x.User.Status.ToString(),
-                x.Row.ImportBatchId,
-                x.Row.ImportBatch.CreatedAt,
+                x.LatestRow.ImportBatchId,
+                x.LatestRow.CreatedAt,
                 context.Enrollments.AsNoTracking()
-                    .Where(e => e.StudentId == x.User.Id && e.Status == EnrollmentStatus.Active)
+                    .Where(e => e.StudentId == x.User.Id && e.Status == EnrollmentStatus.Active
+                        && visibleClassIds.Contains(e.ClassId))
                     .OrderByDescending(e => e.EnrolledAt)
                     .Select(e => new HopeSchoolStudentPlacementDto(
                         e.ClassId,
@@ -172,5 +94,62 @@ public class GetHopeSchoolStudentsTrackingQueryHandler(
                         e.Class.Course.Program.Name,
                         e.EnrolledAt))
                     .ToList()));
+    }
+
+    private static IQueryable<User> BuildFilteredStudentsQuery(
+        IApplicationDbContext context,
+        GetHopeSchoolStudentsTrackingQuery request)
+    {
+        var studentIds = HopeSchoolStudentScope.StudentIds(context);
+        var query = context.Users.AsNoTracking().Where(u => studentIds.Contains(u.Id));
+        // Placement filters only count classes Hope School may open, like the list itself.
+        var visibleClassIds = HopeSchoolClassAccess.VisibleClassIds(context);
+
+        if (!string.IsNullOrWhiteSpace(request.SearchTerm))
+        {
+            var search = request.SearchTerm.Trim().ToLower();
+            // Contains is translated with escaped wildcards, so "%" or "_" match literally.
+            query = query.Where(u => u.FullName.ToLower().Contains(search)
+                || u.Email.ToLower().Contains(search));
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.PlacementStatus) && !string.Equals(request.PlacementStatus, "All", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.Equals(request.PlacementStatus, "Placed", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(u => context.Enrollments.Any(e => e.StudentId == u.Id && e.Status == EnrollmentStatus.Active && visibleClassIds.Contains(e.ClassId)));
+            }
+            else if (string.Equals(request.PlacementStatus, "Unassigned", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(u => !context.Enrollments.Any(e => e.StudentId == u.Id && e.Status == EnrollmentStatus.Active && visibleClassIds.Contains(e.ClassId)));
+            }
+            else if (string.Equals(request.PlacementStatus, "Moved", StringComparison.OrdinalIgnoreCase))
+            {
+                // Students with any transfer or drop in their placement history.
+                query = query.Where(u => context.Enrollments.Any(e => e.StudentId == u.Id
+                    && (e.Status == EnrollmentStatus.Transferred || e.Status == EnrollmentStatus.Dropped)
+                    && visibleClassIds.Contains(e.ClassId)));
+            }
+        }
+
+        if (request.ProgramId.HasValue)
+        {
+            query = query.Where(u => context.Enrollments.Any(e =>
+                e.StudentId == u.Id
+                && e.Status == EnrollmentStatus.Active
+                && visibleClassIds.Contains(e.ClassId)
+                && e.Class.Course.ProgramId == request.ProgramId.Value));
+        }
+
+        if (request.CourseId.HasValue)
+        {
+            query = query.Where(u => context.Enrollments.Any(e =>
+                e.StudentId == u.Id
+                && e.Status == EnrollmentStatus.Active
+                && visibleClassIds.Contains(e.ClassId)
+                && e.Class.CourseId == request.CourseId.Value));
+        }
+
+        return query;
     }
 }

@@ -3,10 +3,11 @@ import { useTranslation } from "@/shared/i18n";
 import { translate as tr } from "@/shared/i18n/config";
 import { formatNumber } from "@/shared/i18n/formatting";
 import React, { useState } from "react";
-import { CheckCircle2, XCircle, ArrowLeft, Search, AlertCircle, AlertTriangle } from "lucide-react";
+import { CheckCircle2, XCircle, ArrowLeft, Search, AlertCircle, AlertTriangle, UserCheck, UserPlus, Download } from "lucide-react";
+import { downloadInvalidRowsCsv } from "./invalidRowsCsv";
 import Pagination from "@/components/common/Pagination";
 import { Badge, Button } from "@/components/ui";
-import type { ImportPreviewRowLike, ImportValidationSummary } from "./types";
+import type { ImportAccountStatus, ImportPreviewRowLike, ImportValidationSummary } from "./types";
 
 export interface ImportPreviewNotice {
   title: string;
@@ -33,6 +34,29 @@ interface ImportPreviewTableProps {
 }
 
 type FilterTab = "all" | "valid" | "invalid";
+
+/** Student import: tells the representative what submitting this row will do. */
+function AccountStatusNote({ status }: { status: ImportAccountStatus }) {
+  const skipped = status === "AlreadyInClass" || status === "Inactive";
+  const Icon = skipped ? AlertTriangle : status === "Existing" ? UserCheck : UserPlus;
+  const key = (
+    {
+      New: "imports:accountNew",
+      Existing: "imports:accountExisting",
+      AlreadyInClass: "imports:accountAlreadyInClass",
+      Inactive: "imports:accountInactive",
+    } as const
+  )[status];
+  return (
+    <span
+      className={`flex items-center gap-1 text-xs ${
+        skipped ? "font-medium text-amber-700" : status === "Existing" ? "text-brand-700" : "text-emerald-700"
+      }`}
+    >
+      <Icon size={13} className="shrink-0" /> {tr(key)}
+    </span>
+  );
+}
 
 export function ImportPreviewTable({
   fileName,
@@ -269,6 +293,17 @@ export function ImportPreviewTable({
             )}
           </div>
 
+          {errorRowsCount > 0 && (
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={Download}
+              onClick={() => downloadInvalidRowsCsv(rows ?? [], fileName)}
+            >
+              {tr("hopeRep:downloadErrorRows")}
+            </Button>
+          )}
+
           {/* Search box */}
           <div className="relative sm:w-80">
             <Search
@@ -347,7 +382,9 @@ export function ImportPreviewTable({
                       )}
                     </td>
                     <td className="px-4 py-3">
-                      {row.isValid ? (
+                      {row.isValid && row.accountStatus ? (
+                        <AccountStatusNote status={row.accountStatus} />
+                      ) : row.isValid ? (
                         <span className="text-emerald-700 text-xs flex items-center gap-1">
                           <CheckCircle2 size={13} /> {validRowNote}
                         </span>

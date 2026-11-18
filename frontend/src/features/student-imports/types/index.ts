@@ -67,6 +67,7 @@ export interface ImportPreviewRow {
     code?: string | null;
     parameters?: Record<string, unknown> | null;
   }[];
+  accountStatus?: "New" | "Existing" | "AlreadyInClass" | "Inactive" | null;
 }
 
 export interface ImportValidationResult {

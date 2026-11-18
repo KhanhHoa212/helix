@@ -1,6 +1,12 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Navigate, Route, Routes } from "react-router-dom";
+import {
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useParams,
+} from "react-router-dom";
 import AppShell from "@/layouts/AppShell";
 import { AuthProvider } from "@/features/auth/AuthContext";
 import ProtectedRoute from "@/features/auth/ProtectedRoute";
@@ -147,8 +153,11 @@ const HopeSchoolDashboardPage = lazy(
 const HopeSchoolStudentsPage = lazy(
   () => import("@/features/hope-school/pages/HopeSchoolStudentsPage"),
 );
-const HopeSchoolProgramsPage = lazy(
-  () => import("@/features/hope-school/pages/HopeSchoolProgramsPage"),
+const HopeSchoolClassesPage = lazy(
+  () => import("@/features/hope-school/pages/HopeSchoolClassesPage"),
+);
+const HopeClassWorkspacePage = lazy(
+  () => import("@/features/hope-school/pages/HopeClassWorkspacePage"),
 );
 const StudentImportPage = lazy(
   () => import("@/features/hope-school/pages/StudentImportPage"),
@@ -189,18 +198,8 @@ const StudentGradesPage = lazy(
 const LearningProfilePage = lazy(
   () => import("@/features/student/pages/LearningProfilePage"),
 );
-const PlacementIntroPage = lazy(() =>
-  import("@/features/student/placement/pages/PlacementIntroPage").then(
-    ({ PlacementIntroPage: page }) => ({ default: page }),
-  ),
-);
 const AdaptivePlacementPage = lazy(
   () => import("@/features/student/placement/pages/AdaptivePlacementPage"),
-);
-const HistoricalPlacementResultPage = lazy(() =>
-  import(
-    "@/features/student/placement/pages/HistoricalPlacementResultPage"
-  ).then(({ HistoricalPlacementResultPage: page }) => ({ default: page })),
 );
 const AssessmentsManagementPage = lazy(() =>
   import(
@@ -279,6 +278,22 @@ const Guarded = ({
     <Shell view={view}>{children}</Shell>
   </ProtectedRoute>
 );
+
+/** `<Navigate>` does not interpolate `:id`, so legacy batch links resolve the param here. */
+const HopeImportBatchRedirect = () => {
+  const { id } = useParams();
+  const target =
+    id && /^\d+$/.test(id)
+      ? `/hope-school-rep/import/history/${id}`
+      : "/hope-school-rep/import/history";
+  return <Navigate to={target} replace />;
+};
+
+/** The learning hub moved off /student/ai; keep old links, bookmarks and ?mode= working. */
+function LegacyAiPracticeRedirect() {
+  const location = useLocation();
+  return <Navigate to={`/student/learning${location.search}`} replace />;
+}
 
 function AppRoutes() {
   const { t } = useTranslation();
@@ -824,25 +839,13 @@ function AppRoutes() {
       />
       <Route
         path="/student/placement"
-        element={
-          <Guarded allow={roles.student} view="student-placement">
-            <PlacementIntroPage />
-          </Guarded>
-        }
+        element={<Navigate to="/student/learning" replace />}
       />
       <Route
         path="/student/placement/adaptive/:attemptId"
         element={
           <Guarded allow={roles.student} view="student-placement-adaptive">
             <AdaptivePlacementPage />
-          </Guarded>
-        }
-      />
-      <Route
-        path="/student/placement/attempt/:attemptId/result"
-        element={
-          <Guarded allow={roles.student} view="student-placement-result">
-            <HistoricalPlacementResultPage />
           </Guarded>
         }
       />
@@ -919,13 +922,14 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/student/ai/*"
+        path="/student/learning"
         element={
           <AppShell containedContent>
             <AiPracticePage />
           </AppShell>
         }
       />
+      <Route path="/student/ai/*" element={<LegacyAiPracticeRedirect />} />
       <Route
         path="/student/assessments"
         element={
@@ -959,12 +963,37 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/hope-school-rep/programs"
+        path="/hope-school-rep/classes"
         element={
-          <Guarded allow={roles.hopeSchool} view="hope-school-programs">
-            <HopeSchoolProgramsPage />
+          <Guarded allow={roles.hopeSchool} view="hope-school-classes">
+            <HopeSchoolClassesPage />
           </Guarded>
         }
+      />
+      <Route
+        path="/hope-school-rep/classes/:classId"
+        element={
+          <Guarded allow={roles.hopeSchool} view="hope-school-class">
+            <HopeClassWorkspacePage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/hope-school-rep/classes/:classId/sessions/:sessionId"
+        element={
+          <Guarded allow={roles.hopeSchool} view="hope-school-class-session">
+            <HopeClassWorkspacePage />
+          </Guarded>
+        }
+      />
+      {/* Programs and Reports were folded into Classes; old links keep working. */}
+      <Route
+        path="/hope-school-rep/programs"
+        element={<Navigate to="/hope-school-rep/classes" replace />}
+      />
+      <Route
+        path="/hope-school-rep/reports"
+        element={<Navigate to="/hope-school-rep/classes" replace />}
       />
       <Route
         path="/hope-school-rep/import"
@@ -1001,7 +1030,7 @@ function AppRoutes() {
       />
       <Route
         path="/hope-school/programs"
-        element={<Navigate to="/hope-school-rep/programs" replace />}
+        element={<Navigate to="/hope-school-rep/classes" replace />}
       />
       <Route
         path="/hope-school/import"
@@ -1013,7 +1042,12 @@ function AppRoutes() {
       />
       <Route
         path="/hope-school/import/history/:id"
-        element={<Navigate to="/hope-school-rep/import/history/:id" replace />}
+        element={<HopeImportBatchRedirect />}
+      />
+      {/* Review-result notifications already stored with this path. */}
+      <Route
+        path="/hope-school/import-history/:id"
+        element={<HopeImportBatchRedirect />}
       />
       <Route
         path="/hope-school-representative"
@@ -1025,7 +1059,7 @@ function AppRoutes() {
       />
       <Route
         path="/hope-school-representative/programs"
-        element={<Navigate to="/hope-school-rep/programs" replace />}
+        element={<Navigate to="/hope-school-rep/classes" replace />}
       />
       <Route
         path="/hope-school-representative/import"
@@ -1037,7 +1071,7 @@ function AppRoutes() {
       />
       <Route
         path="/hope-school-representative/import/history/:id"
-        element={<Navigate to="/hope-school-rep/import/history/:id" replace />}
+        element={<HopeImportBatchRedirect />}
       />
       <Route
         path="*"

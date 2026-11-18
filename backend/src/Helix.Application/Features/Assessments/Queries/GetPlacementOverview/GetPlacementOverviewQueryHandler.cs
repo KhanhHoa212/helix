@@ -19,19 +19,17 @@ public class GetPlacementOverviewQueryHandler : IRequestHandler<GetPlacementOver
         var page = Math.Max(1, request.PageNumber);
         var size = Math.Clamp(request.PageSize, 1, 100);
         // Status/result availability narrow the list, not the scope represented by the three metrics.
-        var scope = BuildRowsQuery(_context, request with { Status = null, HasResult = null },await _context.HasCatalogAuthoringSchemaAsync(cancellationToken));
+        // Results live in the catalog schema. Without it there is nothing to show, but progress still comes from attempts.
+        var resultSchema = await _context.HasCatalogAuthoringSchemaAsync(cancellationToken);
+        var scope = BuildRowsQuery(_context, request with { Status = null, HasResult = null }, resultSchema);
         var summary = await scope.GroupBy(row => 1).Select(group => new PlacementOverviewSummary(
             group.Count(),
             group.Count(row => row.Status == PlacementProgressStatus.NotStarted),
             group.Count(row => row.Status == PlacementProgressStatus.InProgress),
             group.Count(row => row.Status == PlacementProgressStatus.Completed),
             group.Count(row => row.Status == PlacementProgressStatus.Expired),
-            group.Count(row => row.HasResult && !row.IsAdaptive && row.SuggestedLevel == CourseLevel.Beginner),
-            group.Count(row => row.HasResult && !row.IsAdaptive && row.SuggestedLevel == CourseLevel.Elementary),
-            group.Count(row => row.HasResult && !row.IsAdaptive && row.SuggestedLevel == CourseLevel.Intermediate),
-            group.Any(row=>row.HasResult && row.IsAdaptive)?(decimal?)null:group.Average(row => row.Percent),
-            group.Count(row => row.HasResult),group.Count(row=>row.HasResult && row.IsAdaptive))).SingleOrDefaultAsync(cancellationToken);
-        summary ??= new PlacementOverviewSummary(0, 0, 0, 0, 0, 0, 0, 0, null, 0);
+            group.Count(row => row.HasResult))).SingleOrDefaultAsync(cancellationToken);
+        summary ??= new PlacementOverviewSummary(0, 0, 0, 0, 0, 0);
 
         var rows = ApplyListFilters(scope, request);
         var count = await rows.CountAsync(cancellationToken);
@@ -40,21 +38,15 @@ public class GetPlacementOverviewQueryHandler : IRequestHandler<GetPlacementOver
             .Skip((page - 1) * size).Take(size)
             .Select(row => new PlacementOverviewRow(row.StudentId, row.FullName, row.Email, row.Status,
                 row.AttemptId, row.AssessmentId, row.AssessmentTitle, row.Percent,
-                row.SuggestedLevel, row.CefrLevel, row.TestedAt, row.SkillScores,
-                row.HasResult, row.TotalScore, row.MaxScore, row.StartedAt,row.IsAdaptive,row.EstimatedCefr,row.EstimationStatus)).ToListAsync(cancellationToken);
-        // Keep text/jsonb payloads out of the SQL UNION. Load evidence only for this bounded page.
-        var legacyIds=items.Where(row=>row.HasResult && !row.IsAdaptive).Select(row=>row.AttemptId!.Value).ToArray();
-        var adaptiveIds=items.Where(row=>row.HasResult && row.IsAdaptive).Select(row=>row.AttemptId!.Value).ToArray();
-        var legacySkills=legacyIds.Length==0 ? new Dictionary<long,string>() : await _context.AssessmentResults.AsNoTracking()
-            .Where(r=>legacyIds.Contains(r.AttemptId) && r.UsedForMatching)
-            .ToDictionaryAsync(r=>r.AttemptId,r=>r.SkillScores,cancellationToken);
-        var adaptiveSkills=adaptiveIds.Length==0 ? new Dictionary<long,string>() : await _context.ResultEstimates.AsNoTracking()
-            .Where(r=>adaptiveIds.Contains(r.AttemptId) && r.IsCurrent && AdaptivePlacementPolicy.SupportedAlgorithms.Contains(r.MethodVersion))
+                row.TestedAt, row.SkillScores,
+                row.HasResult, row.TotalScore, row.MaxScore, row.StartedAt, row.EstimatedCefr, row.EstimationStatus)).ToListAsync(cancellationToken);
+        // Keep text/jsonb payloads out of the SQL query. Load evidence only for this bounded page.
+        var resultIds=items.Where(row=>row.HasResult).Select(row=>row.AttemptId!.Value).ToArray();
+        var skills=resultIds.Length==0 ? new Dictionary<long,string>() : await _context.ResultEstimates.AsNoTracking()
+            .Where(r=>resultIds.Contains(r.AttemptId) && r.IsCurrent && AdaptivePlacementPolicy.SupportedAlgorithms.Contains(r.MethodVersion))
             .ToDictionaryAsync(r=>r.AttemptId,r=>r.EvidenceSummaryJson,cancellationToken);
-        var normalized=items.Select(row=>row with { CefrLevel=row.IsAdaptive?null:row.CefrLevel,
-            SuggestedLevel=row.IsAdaptive?null:row.SuggestedLevel,SkillScores=row.AttemptId is not long id ? null : row.IsAdaptive
-            ? adaptiveSkills.TryGetValue(id,out var evidence)?AdaptiveSkills(evidence):null
-            : legacySkills.GetValueOrDefault(id) }).ToArray();
+        var normalized=items.Select(row=>row with { SkillScores=row.AttemptId is not long id ? null
+            : skills.TryGetValue(id,out var evidence)?AdaptiveSkills(evidence):null }).ToArray();
         return new(normalized, summary, page, size, count, (int)Math.Ceiling(count / (double)size));
     }
 
@@ -78,7 +70,7 @@ public class GetPlacementOverviewQueryHandler : IRequestHandler<GetPlacementOver
         return rows;
     }
 
-    internal static IQueryable<PlacementOverviewProjection> BuildRowsQuery(IApplicationDbContext context, GetPlacementOverviewQuery request,bool includeAdaptive=false)
+    internal static IQueryable<PlacementOverviewProjection> BuildRowsQuery(IApplicationDbContext context, GetPlacementOverviewQuery request,bool resultSchema=true)
     {
         var students = context.Users.AsNoTracking()
             .Where(u => u.Role == UserRole.Student && u.Status == UserStatus.Active);
@@ -94,13 +86,16 @@ public class GetPlacementOverviewQueryHandler : IRequestHandler<GetPlacementOver
                 context.Enrollments.Any(e => e.StudentId == u.Id && e.Status == EnrollmentStatus.Active && e.Class.Course.ProgramId == programId)
                 || context.AssessmentAttempts.Any(t => t.StudentId == u.Id && t.Assessment.Purpose == AssessmentPurpose.Placement && t.Assessment.ProgramId == programId));
         }
-        var attempts = context.AssessmentAttempts.AsNoTracking().Where(t => t.Assessment.Purpose == AssessmentPurpose.Placement);
+        // A cancelled test (the student quit, or time ran out before anything could be said) is not part of the student's
+        // progress: it has no result, and it must not hide the state of the attempt before it.
+        var attempts = context.AssessmentAttempts.AsNoTracking()
+            .Where(t => t.Assessment.Purpose == AssessmentPurpose.Placement && t.Status != AttemptStatus.Cancelled);
         if(request.ProgramId.HasValue)
-            attempts=includeAdaptive ? attempts.Where(t=>t.Assessment.ProgramId==request.ProgramId ||
+            attempts=resultSchema ? attempts.Where(t=>t.Assessment.ProgramId==request.ProgramId ||
                 context.AssessmentDeliveryConfigs.Any(c=>c.AssessmentId==t.AssessmentId &&
                     context.PlacementBlueprintVersions.Any(b=>b.Id==c.BlueprintVersionId && AdaptivePlacementPolicy.SupportedAlgorithms.Contains(b.AlgorithmVersion))))
                 : attempts.Where(t=>t.Assessment.ProgramId==request.ProgramId);
-        var results=BuildResultsQuery(context,request,includeAdaptive);
+        var results=BuildResultsQuery(context,request,resultSchema);
         var rows = from student in students
                    from attempt in attempts.Where(t => t.StudentId == student.Id)
                        .OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id).Take(1).DefaultIfEmpty()
@@ -120,48 +115,35 @@ public class GetPlacementOverviewQueryHandler : IRequestHandler<GetPlacementOver
                        Percent = !hasResult ? (decimal?)null : result.Percent,
                        TotalScore = !hasResult ? (decimal?)null : result.TotalScore,
                        MaxScore = !hasResult ? (decimal?)null : result.MaxScore,
-                       SuggestedLevel = !hasResult || result.IsAdaptive ? (CourseLevel?)null : result.SuggestedLevel,
-                       CefrLevel = !hasResult || result.IsAdaptive ? (CefrLevel?)null : result.CefrLevel,
                        SkillScores = null,
                        TestedAt = !hasResult ? (DateTimeOffset?)null : result.CreatedAt,
                        StartedAt = attempt == null ? (DateTimeOffset?)null : attempt.StartedAt,
-                       IsAdaptive=hasResult && result.IsAdaptive,
                        EstimatedCefr=!hasResult?null:result.EstimatedCefr,
                        EstimationStatus=!hasResult?null:result.EstimationStatus
                    };
-        if (request.Level.HasValue) rows = rows.Where(row => !row.IsAdaptive && row.SuggestedLevel == request.Level);
         return ApplyListFilters(rows, request);
     }
-    internal static IQueryable<PlacementScoreFact> BuildResultsQuery(IApplicationDbContext context,GetPlacementOverviewQuery request,bool includeAdaptive)
+    internal static IQueryable<PlacementScoreFact> BuildResultsQuery(IApplicationDbContext context,GetPlacementOverviewQuery request,bool resultSchema)
     {
-        // Timed-out attempts can have a real graded result. No result or a zero denominator is not a score of zero.
-        var results = context.AssessmentResults.AsNoTracking().Where(r => r.UsedForMatching
-            && r.Assessment.Purpose == AssessmentPurpose.Placement
-            && (!request.ProgramId.HasValue || r.Assessment.ProgramId == request.ProgramId)
-            && (r.Attempt.Status == AttemptStatus.Graded || r.Attempt.Status == AttemptStatus.Expired)
-            && r.MaxScore > 0 && r.TotalScore >= 0 && r.TotalScore <= r.MaxScore
-            && r.Percent >= 0 && r.Percent <= 100)
-            .Select(r=>new PlacementScoreFact{StudentId=r.StudentId,AttemptId=r.AttemptId,AssessmentId=r.AssessmentId,AssessmentTitle=r.Assessment.Title,
-                Percent=r.Percent,TotalScore=r.TotalScore,MaxScore=r.MaxScore,SuggestedLevel=r.SuggestedLevel,CefrLevel=r.CefrLevel,
-                CreatedAt=r.CreatedAt,IsAdaptive=false,EstimatedCefr=null,EstimationStatus=null});
-        if(includeAdaptive)
-        {
-            var adaptive=from result in context.ResultEstimates.AsNoTracking()
-                         join attempt in context.AssessmentAttempts.AsNoTracking() on result.AttemptId equals attempt.Id
-                         where result.IsCurrent && AdaptivePlacementPolicy.SupportedAlgorithms.Contains(result.MethodVersion) &&
-                            attempt.Assessment.Purpose==AssessmentPurpose.Placement &&
-                            (!request.ProgramId.HasValue || attempt.Assessment.ProgramId==request.ProgramId ||
-                                context.Enrollments.Any(e=>e.StudentId==attempt.StudentId && e.Status==EnrollmentStatus.Active && e.Class.Course.ProgramId==request.ProgramId)) &&
-                            (attempt.Status==AttemptStatus.Graded || attempt.Status==AttemptStatus.Expired) &&
-                            ((result.MaxPoints == null && result.EarnedPoints == null) ||
-                             result.MaxPoints > 0 && result.EarnedPoints >= 0 && result.EarnedPoints <= result.MaxPoints)
-                         select new PlacementScoreFact{StudentId=attempt.StudentId,AttemptId=attempt.Id,AssessmentId=attempt.AssessmentId,AssessmentTitle=attempt.Assessment.Title,
-                            Percent=result.MaxPoints > 0 ? Math.Round(100m*result.EarnedPoints!.Value/result.MaxPoints.Value,2) : (decimal?)null,
-                            TotalScore=result.EarnedPoints,MaxScore=result.MaxPoints,SuggestedLevel=null,CefrLevel=null,
-                            CreatedAt=result.CreatedAt,IsAdaptive=true,EstimatedCefr=result.EstimatedCefr,EstimationStatus=result.EstimationStatus};
-            results=results.Concat(adaptive);
-        }
-        return results;
+        // Results are stored by Adaptive Placement. A deployment without that schema has none, so keep the query on
+        // tables that exist everywhere instead of touching the missing ones.
+        if(!resultSchema)
+            return context.AssessmentAttempts.AsNoTracking().Where(_=>false)
+                .Select(a=>new PlacementScoreFact{StudentId=a.StudentId,AttemptId=a.Id,AssessmentId=a.AssessmentId,CreatedAt=a.CreatedAt});
+        // Timed-out attempts can have a real result. No result or a zero denominator is not a score of zero.
+        return from result in context.ResultEstimates.AsNoTracking()
+               join attempt in context.AssessmentAttempts.AsNoTracking() on result.AttemptId equals attempt.Id
+               where result.IsCurrent && AdaptivePlacementPolicy.SupportedAlgorithms.Contains(result.MethodVersion) &&
+                  attempt.Assessment.Purpose==AssessmentPurpose.Placement &&
+                  (!request.ProgramId.HasValue || attempt.Assessment.ProgramId==request.ProgramId ||
+                      context.Enrollments.Any(e=>e.StudentId==attempt.StudentId && e.Status==EnrollmentStatus.Active && e.Class.Course.ProgramId==request.ProgramId)) &&
+                  (attempt.Status==AttemptStatus.Graded || attempt.Status==AttemptStatus.Expired) &&
+                  ((result.MaxPoints == null && result.EarnedPoints == null) ||
+                   result.MaxPoints > 0 && result.EarnedPoints >= 0 && result.EarnedPoints <= result.MaxPoints)
+               select new PlacementScoreFact{StudentId=attempt.StudentId,AttemptId=attempt.Id,AssessmentId=attempt.AssessmentId,AssessmentTitle=attempt.Assessment.Title,
+                  Percent=result.MaxPoints > 0 ? Math.Round(100m*result.EarnedPoints!.Value/result.MaxPoints.Value,2) : (decimal?)null,
+                  TotalScore=result.EarnedPoints,MaxScore=result.MaxPoints,
+                  CreatedAt=result.CreatedAt,EstimatedCefr=result.EstimatedCefr,EstimationStatus=result.EstimationStatus};
     }
 
 }

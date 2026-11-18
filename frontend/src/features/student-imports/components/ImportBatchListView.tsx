@@ -77,26 +77,23 @@ export default function ImportBatchListView({
     searchTerm: searchTerm.trim() || undefined,
   });
 
-  // Query counts for tabs
-  const pendingCountQuery = useImportBatches({
-    pageNumber: 1,
-    pageSize: 1,
-    status: "Pending",
-  });
-  const allCountQuery = useImportBatches({
-    pageNumber: 1,
-    pageSize: 1,
-  });
+  // Tab counts: when the current list already is that tab (no search), its total is the
+  // count, so the separate count request is skipped.
+  const pendingFromList = activeStatus === "Pending" && !searchTerm;
+  const allFromList = activeStatus === "all" && !searchTerm;
+  const pendingCountQuery = useImportBatches(
+    { pageNumber: 1, pageSize: 1, status: "Pending" },
+    { enabled: !pendingFromList },
+  );
+  const allCountQuery = useImportBatches(
+    { pageNumber: 1, pageSize: 1 },
+    { enabled: !allFromList },
+  );
 
   const pendingCount =
-    activeStatus === "Pending" && !searchTerm
-      ? (query.data?.totalCount ?? 0)
-      : (pendingCountQuery.data?.totalCount ?? 0);
-
+    (pendingFromList ? query.data : pendingCountQuery.data)?.totalCount ?? 0;
   const allCount =
-    activeStatus === "all" && !searchTerm
-      ? (query.data?.totalCount ?? 0)
-      : (allCountQuery.data?.totalCount ?? 0);
+    (allFromList ? query.data : allCountQuery.data)?.totalCount ?? 0;
 
   function changeParam(key: string, value: string, resetPage = true) {
     setParams(

@@ -49,11 +49,13 @@ filenames, reviewer feedback and existing notification title/content remain
 authored. Learning English content is never translated by the UI. Identifiers,
 phone numbers and raw enum values are not locale-formatted.
 
-Overview counts must describe the query: imported students come from approved
-lists; assigned students have Active enrollments (not proof that teaching has
-started); pending accounts are separate from missing class enrollment. Class
-counts include classes in Active/Draft programs and are not filtered catalog
-counts. A representative cannot approve/reject/enroll through translated controls.
+Overview counts must describe the query: imported students are those whose rows
+the coordinator accepted (new or re-imported existing accounts, once each);
+assigned students have Active enrollments (not proof that teaching has started);
+"awaiting coordinator review" counts students in rows still pending review and is
+separate from missing class enrollment. Class counts include classes in Active
+programs only and are not filtered catalog counts; Draft programs are never shown
+to Hope School. A representative cannot approve/reject/enroll through translated controls.
 
 ## Acceptance and checks
 

@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
@@ -41,7 +40,9 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         StudentImportAccess.RequireReviewer(actor);
-        var batch = await _context.ImportBatches.Include(item => item.Rows)
+        var batch = await _context.ImportBatches
+            .Include(item => item.Rows)
+            .Include(item => item.Class)
             .SingleOrDefaultAsync(item => item.Id == request.BatchId, cancellationToken)
             ?? throw new NotFoundException(nameof(ImportBatch), request.BatchId, "IMPORT_BATCH_NOT_FOUND");
         if (batch.Status != ImportBatchStatus.Pending || batch.UpdatedAt != request.ExpectedUpdatedAt)
@@ -90,12 +91,12 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
                 continue;
             }
 
+            var (activationToken, activationTokenHash) = OneTimeToken.Create();
             var user = new User
             {
                 FullName = row.FullName, Email = row.Email, Phone = row.Phone,
                 Role = UserRole.Student, Status = UserStatus.Pending, PasswordHash = null,
-                ActivationToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48))
-                    .Replace('+', '-').Replace('/', '_').TrimEnd('='),
+                ActivationToken = activationTokenHash,
                 ActivationTokenExpiresAt = now.AddHours(72),
                 CreatedAt = now,
                 UpdatedAt = now
@@ -103,14 +104,17 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
             users.Add(user);
             row.CreatedUser = user;
 
+            // This flow creates Pending accounts, which cannot sign in (Google included) until the
+            // link activates them, so it sends the invitation, not the "account ready" email.
             var (userSubject, userBody) = EmailTemplates.AccountActivation(
-                user.FullName, user.Email, _urlService.GetActivationUrl(user.ActivationToken!));
+                user.FullName, user.Email, _urlService.GetActivationUrl(activationToken));
 
             outboxJobs.Add(new OutboxEmailJob
             {
                 ToEmail = user.Email,
                 Subject = userSubject,
                 Body = userBody,
+                ExpiresAt = user.ActivationTokenExpiresAt, // the link is useless afterwards
                 Status = OutboxEmailStatus.Pending,
                 CreatedAt = now,
                 UpdatedAt = now

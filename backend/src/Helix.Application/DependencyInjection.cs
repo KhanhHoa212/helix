@@ -16,6 +16,8 @@ public static class DependencyInjection
         services.AddMediatR(cfg =>
         {
             cfg.RegisterServicesFromAssembly(assembly);
+            // Pre/post processors (e.g. Hope School placement notifications) are found by scanning.
+            cfg.AutoRegisterRequestProcessors = true;
         });
 
         services.AddValidatorsFromAssembly(assembly);
@@ -23,12 +25,21 @@ public static class DependencyInjection
             Features.DolphinPond.Commands.UpgradeDolphin.PondUpgradeRandom>();
 
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(UnhandledExceptionBehavior<,>));
+        // MediatR 14 registers processors but not the steps that run them; without these two
+        // lines IRequestPreProcessor/IRequestPostProcessor implementations are silently ignored.
+        // Post-processors run after validation, the handler and auditing have completed.
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(MediatR.Pipeline.RequestPreProcessorBehavior<,>));
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(MediatR.Pipeline.RequestPostProcessorBehavior<,>));
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(AuditBehavior<,>));
 
         // Per-request audit enrichment bridge (scoped: carries the pending AuditLog row).
         services.AddScoped<IAuditScope, AuditScope>();
         services.AddScoped<Helix.Application.Contracts.Services.IAppNotificationPublisher, Helix.Application.Common.Notifications.AppNotificationPublisher>();
+
+        // Hope School placement notifications (transfer, class completed).
+        services.AddScoped<Features.HopeSchool.Notifications.HopeSchoolPlacementNotifier>();
+        services.AddScoped<Features.HopeSchool.Notifications.ClassStatusBeforeUpdate>();
 
         services.AddAutoMapper(cfg => cfg.AddMaps(assembly));
 

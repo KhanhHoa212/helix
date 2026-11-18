@@ -7,6 +7,12 @@ public sealed record CatalogReviewQuestion(long Id, string Prompt, string Skill,
     IReadOnlyList<CatalogReviewOption> Options, IReadOnlyList<string> CorrectKeys,
     string Explanation, string? SourceText);
 
+// Reviewer prompt v6 compares quotations tolerantly; checks recorded under older prompts are not reused for that finding.
+public static class CatalogAiReviewVersion
+{
+    public const string Current = "catalog-blind-explanation-classification-v6";
+}
+
 public interface ICatalogAiReviewer
 {
     Task<CatalogAiCheckResult> ReviewAsync(IReadOnlyList<CatalogReviewQuestion> questions,

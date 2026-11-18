@@ -23,6 +23,7 @@ import type {
   QuestionLinterIssueDto,
 } from "../types/catalog";
 import type { CatalogQualityCheck } from "../api/catalogApi";
+import type { CatalogCompletionNote } from "../api/catalogDocumentApi";
 
 export interface AiSourceSegment {
   id: string;
@@ -66,11 +67,16 @@ export interface AiProposal {
   removedFromBank?: boolean;
   savedChildren?: Record<string, number>;
   warnings?: string[];
+  completion?: CatalogCompletionNote[];
+  /** The Coordinator has checked the answers the AI filled in. Client-side only; it never reaches the saved question. */
+  aiAnswersConfirmed?: boolean;
   originalSuggestion: { skill: CatalogSkillCode; cefr: CefrBand | null };
 }
 export interface AiSettings {
   autoClassify?: boolean;
-  mode?: "ExtractQuestions" | "GenerateQuestions";
+  mode?: "ExtractQuestions" | "GenerateQuestions" | null;
+  modePinned?: boolean;
+  countOverride?: number | null;
   acknowledgePartialSources?: boolean;
   skills: CatalogSkillCode[];
   levels: CefrBand[];
@@ -103,6 +109,9 @@ export interface AiRun {
   dirty: boolean;
   busy: boolean;
   partial: boolean;
+  limitedByCount?: boolean;
+  completionStatus?: "NotNeeded" | "Pending" | "Done" | "Failed";
+  completing?: boolean;
   discardedProposalCount?: number;
   sourceProgress?: {
     processedSegments: number;
@@ -154,19 +163,236 @@ export function inputsLocked(run: AiRun): boolean {
  * True when the text already looks like an exam bank (numbered questions with lettered options), where
  * extracting keeps the original wording while generating would rewrite it.
  */
-export function looksLikeQuestionBank(text: string): boolean {
-  // The second label is the Vietnamese word for "question". Its accented letter is built from a code point
-  // because this is a matching pattern, not UI copy.
+export interface SourceAnalysis {
+  kind: "questions" | "prose" | "ambiguous" | "mixed";
+  estimatedQuestions: number;
+  wordCount: number;
+  confidence: "high" | "low";
+}
+
+export interface SourceDetectionSummary {
+  items: Array<{ source: AiSource; analysis: SourceAnalysis }>;
+  suggestedMode: "ExtractQuestions" | "GenerateQuestions" | null;
+  hasConflict: boolean;
+  extractSources: AiSource[];
+  generateSources: AiSource[];
+  ambiguousSources: AiSource[];
+  estimatedExtractQuestions: number;
+  estimatedGenerateQuestions: number;
+  totalWords: number;
+}
+
+export function estimateGenerateCount(wordCount: number): number {
+  return Math.max(5, Math.min(20, Math.round(wordCount / 150)));
+}
+
+export function analyzeSource(text: string): SourceAnalysis {
+  const normalized = text.replace(/\r\n?/g, "\n");
+  const trimmed = normalized.trim();
+  const wordCount = trimmed ? trimmed.split(/\s+/).length : 0;
+  if (!wordCount) {
+    return {
+      kind: "ambiguous",
+      estimatedQuestions: 0,
+      wordCount: 0,
+      confidence: "low",
+    };
+  }
+
+  // Match both "Question N" and the localized Vietnamese question prefix constructed via charCode.
   const vietnameseQuestion = `c${String.fromCharCode(0xe2)}u`;
-  const labels =
-    text.match(
-      new RegExp(
-        `\\b(?:question|${vietnameseQuestion})\\s*\\d+\\s*[:.)]`,
-        "gi",
-      ),
-    )?.length ?? 0;
-  const options = text.match(/\b[A-D][.)]\s*\S/g)?.length ?? 0;
-  return labels >= 3 && options >= 8;
+  const leadingQuestionPrefix = new RegExp(
+    `^\\s*(?:(?:question|${vietnameseQuestion}|q\\.?)\\s*\\d+[:.)]?|\\d{1,3}[.)])\\s*`,
+    "i",
+  );
+  const starterPattern = new RegExp(
+    `^\\s*(?:(?:question|${vietnameseQuestion}|q\\.?)\\s*\\d+\\s*[:.)]|\\d{1,3}[.)]\\s+\\S)`,
+    "i",
+  );
+  // The label may end with ".", ")", ":" or "/" (Vietnamese worksheets often write "A/ answer").
+  const singleOptionPattern = /^\s*(?:\(([A-Ha-h])\)|([A-Ha-h])[.):/])\s+\S/;
+  const inlineOptionPattern = /(?:^|\s)(?:\(([A-D])\)|([A-D])[.)/])\s+\S/gi;
+
+  const lines = normalized.split("\n");
+  let questionStarters = 0;
+  let clusters = 0;
+  let currentLetters = new Set<string>();
+  let lastOptionLine = -10;
+
+  const flushCluster = () => {
+    if (
+      currentLetters.size >= 2 &&
+      currentLetters.has("A") &&
+      currentLetters.has("B")
+    ) {
+      clusters += 1;
+    }
+    currentLetters = new Set<string>();
+  };
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (starterPattern.test(line)) {
+      questionStarters += 1;
+    }
+    const afterPrefix = line.replace(leadingQuestionPrefix, "");
+    const inlineMatches = Array.from(afterPrefix.matchAll(inlineOptionPattern))
+      .map((m) => (m[1] ?? m[2] ?? "").toUpperCase())
+      .filter(Boolean);
+    if (inlineMatches.length >= 2) {
+      let lineLetters = new Set<string>();
+      for (const letter of inlineMatches) {
+        if (letter === "A" && lineLetters.has("A") && lineLetters.has("B")) {
+          flushCluster();
+          if (
+            lineLetters.size >= 2 &&
+            lineLetters.has("A") &&
+            lineLetters.has("B")
+          ) {
+            clusters += 1;
+          }
+          lineLetters = new Set<string>();
+        }
+        lineLetters.add(letter);
+      }
+      if (
+        lineLetters.size >= 2 &&
+        lineLetters.has("A") &&
+        lineLetters.has("B")
+      ) {
+        flushCluster();
+        clusters += 1;
+        lastOptionLine = i;
+        continue;
+      }
+    }
+
+    const optMatch = afterPrefix.match(singleOptionPattern);
+    if (optMatch) {
+      const letter = (optMatch[1] ?? optMatch[2] ?? "").toUpperCase();
+      if (letter === "A") {
+        flushCluster();
+        currentLetters.add("A");
+        lastOptionLine = i;
+      } else if (
+        i - lastOptionLine <= 4 &&
+        (currentLetters.size > 0 || letter === "B")
+      ) {
+        currentLetters.add(letter);
+        lastOptionLine = i;
+      }
+    }
+  }
+  flushCluster();
+
+  if (clusters === 1) {
+    return {
+      kind: "ambiguous",
+      estimatedQuestions: 1,
+      wordCount,
+      confidence: "low",
+    };
+  }
+  if (clusters >= 2) {
+    const avgWords = wordCount / clusters;
+    const lowDensity =
+      (wordCount > 1200 && avgWords > 250) ||
+      (clusters === 2 && wordCount > 500);
+    if (lowDensity) {
+      return {
+        kind: "mixed",
+        estimatedQuestions: clusters,
+        wordCount,
+        confidence: "low",
+      };
+    }
+    return {
+      kind: "questions",
+      estimatedQuestions: clusters,
+      wordCount,
+      confidence: "high",
+    };
+  }
+
+  if (questionStarters >= 3 || wordCount < 40) {
+    return {
+      kind: "ambiguous",
+      estimatedQuestions: questionStarters >= 2 ? questionStarters : 0,
+      wordCount,
+      confidence: "low",
+    };
+  }
+  return {
+    kind: "prose",
+    estimatedQuestions: 0,
+    wordCount,
+    confidence: "high",
+  };
+}
+
+export function summarizeSourcesDetection(
+  sources: Array<AiSource>,
+): SourceDetectionSummary {
+  const items = sources.map((source) => ({
+    source,
+    analysis: analyzeSource(source.text),
+  }));
+  const extractSources = items
+    .filter(
+      (x) =>
+        x.analysis.kind === "questions" && x.analysis.confidence === "high",
+    )
+    .map((x) => x.source);
+  const generateSources = items
+    .filter(
+      (x) => x.analysis.kind === "prose" && x.analysis.confidence === "high",
+    )
+    .map((x) => x.source);
+  const ambiguousSources = items
+    .filter(
+      (x) =>
+        !(
+          (x.analysis.kind === "questions" || x.analysis.kind === "prose") &&
+          x.analysis.confidence === "high"
+        ),
+    )
+    .map((x) => x.source);
+
+  const hasConflict = extractSources.length > 0 && generateSources.length > 0;
+  let suggestedMode: "ExtractQuestions" | "GenerateQuestions" | null = null;
+  if (items.length > 0 && extractSources.length === items.length) {
+    suggestedMode = "ExtractQuestions";
+  } else if (items.length > 0 && generateSources.length === items.length) {
+    suggestedMode = "GenerateQuestions";
+  }
+
+  const totalWords = items.reduce((sum, x) => sum + x.analysis.wordCount, 0);
+  const estimatedExtractQuestions = items.reduce(
+    (sum, x) => sum + x.analysis.estimatedQuestions,
+    0,
+  );
+  const estimatedGenerateQuestions =
+    totalWords > 0 ? estimateGenerateCount(totalWords) : 5;
+
+  return {
+    items,
+    suggestedMode,
+    hasConflict,
+    extractSources,
+    generateSources,
+    ambiguousSources,
+    estimatedExtractQuestions,
+    estimatedGenerateQuestions,
+    totalWords,
+  };
+}
+
+export function looksLikeQuestionBank(text: string): boolean {
+  const analysis = analyzeSource(text);
+  return (
+    analysis.kind === "questions" ||
+    (analysis.kind === "mixed" && analysis.estimatedQuestions >= 2)
+  );
 }
 
 export function sampleSources(bank: CatalogBankType): AiSource[] {
@@ -294,7 +520,98 @@ export function proposalIssues(
       severity: "blocker",
       i18nKey: "assessments:aiWorkspace.sourceRequired",
     });
+  // An answer key the AI chose is only a suggestion: saving a draft is fine, approving needs a person to confirm or change it.
+  if (intent === "review")
+    for (const index of unconfirmedAiAnswerQuestions(proposal))
+      issues.push({
+        code: "AI_ANSWER_UNCONFIRMED",
+        field: `questions.${index}.options`,
+        severity: "blocker",
+        i18nKey: "assessments:live.errors.AI_ANSWER_UNCONFIRMED",
+      });
   return issues;
+}
+
+/**
+ * Questions whose correct answer is still exactly the one the AI filled in and that nobody has confirmed.
+ * Changing the answer counts as the Coordinator's own decision, so it is no longer reported.
+ */
+export function unconfirmedAiAnswerQuestions(p: AiProposal): number[] {
+  if (p.aiAnswersConfirmed || !p.completion?.length) return [];
+  if (proposalApproval(p) === "Approved") return [];
+  return p.completion.flatMap((note) => {
+    if (!note.filledFields.includes("answer") || !note.aiAnswerKeys?.length)
+      return [];
+    const question = p.draft.questions[note.questionIndex];
+    if (!question) return [];
+    const current = question.options
+      .filter((option) => option.isCorrect)
+      .map((option) => option.optionKey)
+      .sort();
+    const suggested = [...note.aiAnswerKeys].sort();
+    return current.length === suggested.length &&
+      current.every((key, i) => key === suggested[i])
+      ? [note.questionIndex]
+      : [];
+  });
+}
+
+/**
+ * Brings what the AI completed into a draft the Coordinator has already edited. Only a field that the server filled in
+ * for the first time is applied, and only while the local value is still empty, so earlier edits are never overwritten.
+ */
+export function mergeCompletionIntoDraft(
+  local: CatalogEditorDraft,
+  server: CatalogEditorDraft,
+  previousNotes: CatalogCompletionNote[] | undefined,
+  nextNotes: CatalogCompletionNote[] | undefined,
+): { draft: CatalogEditorDraft; changed: boolean } {
+  if (!nextNotes?.length || local.questions.length !== server.questions.length)
+    return { draft: local, changed: false };
+  let changed = false;
+  const questions = local.questions.map((question, index) => {
+    const note = nextNotes.find((item) => item.questionIndex === index);
+    const filled = server.questions[index];
+    if (!note || !filled) return question;
+    const known =
+      previousNotes?.find((item) => item.questionIndex === index)
+        ?.filledFields ?? [];
+    const fresh = note.filledFields.filter((field) => !known.includes(field));
+    let next = question;
+    if (
+      fresh.includes("answer") &&
+      !question.options.some((option) => option.isCorrect) &&
+      filled.options.some((option) => option.isCorrect)
+    )
+      next = {
+        ...next,
+        options: next.options.map((option) => ({
+          ...option,
+          isCorrect:
+            filled.options.find((item) => item.optionKey === option.optionKey)
+              ?.isCorrect ?? false,
+        })),
+      };
+    if (
+      fresh.includes("explanation") &&
+      !question.explanation.rationale.trim() &&
+      filled.explanation.rationale.trim()
+    )
+      next = {
+        ...next,
+        explanation: {
+          ...next.explanation,
+          rationale: filled.explanation.rationale,
+        },
+      };
+    if (fresh.includes("cefr") && !question.targetCefr && filled.targetCefr)
+      next = { ...next, targetCefr: filled.targetCefr };
+    if (next !== question) changed = true;
+    return next;
+  });
+  return changed
+    ? { draft: { ...local, questions }, changed }
+    : { draft: local, changed };
 }
 export const isSaved = (p: AiProposal) => p.savedRevision === p.revision;
 export function proposalReviewIssues(
@@ -358,6 +675,63 @@ export function proposalTitle(p: AiProposal) {
     ? p.draft.title
     : (p.draft.questions[0]?.prompt ?? "");
 }
+export interface GroupedReference {
+  sourceId: string;
+  segmentId: string;
+  location: string;
+  /** Distinct, non-empty quotations the proposal cites from this place. */
+  quotes: string[];
+  /** Position of the group's first reference in `proposal.references`, for opening the source viewer. */
+  index: number;
+}
+
+/**
+ * One entry per place in the source. A reading set is often cited once per question, which would otherwise show the
+ * same "Reading.docx - Text" chip several times.
+ */
+export function groupReferences(references: AiReference[]): GroupedReference[] {
+  const groups = new Map<string, GroupedReference>();
+  references.forEach((reference, index) => {
+    const key = `${reference.sourceId}:${reference.segmentId}`;
+    const quote = reference.quote?.trim() ?? "";
+    const existing = groups.get(key);
+    if (!existing) {
+      groups.set(key, {
+        sourceId: reference.sourceId,
+        segmentId: reference.segmentId,
+        location: reference.location,
+        quotes: quote ? [quote] : [],
+        index,
+      });
+    } else if (quote && !existing.quotes.includes(quote)) {
+      existing.quotes.push(quote);
+    }
+  });
+  return [...groups.values()];
+}
+
+export interface GroupedProposalIssue {
+  key: string;
+  issue: QuestionLinterIssueDto;
+  count: number;
+}
+
+export function groupProposalIssues(
+  issues: QuestionLinterIssueDto[],
+): GroupedProposalIssue[] {
+  const map = new Map<string, GroupedProposalIssue>();
+  for (const issue of issues) {
+    const key = `${issue.severity}:${issue.code}:${issue.i18nKey}:${JSON.stringify(issue.params ?? {})}`;
+    const existing = map.get(key);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      map.set(key, { key, issue, count: 1 });
+    }
+  }
+  return Array.from(map.values());
+}
+
 export function filterProposals(run: AiRun, heldIds: readonly string[] = []) {
   const normalize = (s: string) =>
     s

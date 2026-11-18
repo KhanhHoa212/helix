@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { AlertCircle, CheckCircle2, HelpCircle, Volume2, X } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
-import type { AiWordPronunciation } from "../types";
+import type { AiPronunciationScores, AiWordPronunciation } from "../types";
 
 interface PronunciationHeatmapProps {
   words: AiWordPronunciation[];
+  /** Acoustic summary from pronunciation-service; shown above the heatmap when present. */
+  scores?: AiPronunciationScores | null;
   onSpeakWord?: (word: string) => void;
   speakingWord?: string | null;
   className?: string;
@@ -12,6 +14,7 @@ interface PronunciationHeatmapProps {
 
 export function PronunciationHeatmap({
   words,
+  scores = null,
   onSpeakWord,
   speakingWord = null,
   className,
@@ -73,6 +76,35 @@ export function PronunciationHeatmap({
           </span>
         </div>
       </div>
+
+      {/* Acoustic score summary (pronunciation-service GOP) */}
+      {scores && (
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          {[
+            { label: "Pronunciation", value: scores.overallScore },
+            { label: "Fluency", value: scores.fluencyScore },
+            { label: "Completeness", value: scores.completenessScore },
+          ].map(({ label, value }) => (
+            <span
+              key={label}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold",
+                value >= 85
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  : value >= 60
+                    ? "border-amber-300 bg-amber-50 text-amber-900"
+                    : "border-rose-300 bg-rose-50 text-rose-900",
+              )}
+            >
+              {label}
+              <span className="font-mono">{value}</span>
+            </span>
+          ))}
+          <span className="text-ink-muted">
+            {scores.speechRateSps.toFixed(1)} syllables/s
+          </span>
+        </div>
+      )}
 
       {/* Words Heatmap Container */}
       <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-line/70 bg-white p-2.5 shadow-xs">
@@ -187,38 +219,38 @@ export function PronunciationHeatmap({
             </div>
           </div>
 
-          {/* IPA Comparison Grid */}
-          {(selectedWord.targetIpa || selectedWord.actualIpa) && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t border-black/5 text-[11px]">
-              {selectedWord.targetIpa && (
-                <div className="rounded-lg bg-white/80 p-2 border border-black/5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-ink-subtle block mb-0.5">
-                    Target IPA:
-                  </span>
-                  <span className="font-mono text-xs font-semibold text-emerald-800">
-                    {selectedWord.targetIpa}
-                  </span>
-                </div>
-              )}
-              {selectedWord.actualIpa && (
-                <div className="rounded-lg bg-white/80 p-2 border border-black/5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-ink-subtle block mb-0.5">
-                    Detected Acoustic IPA:
-                  </span>
+          {/* Per-phoneme acoustic scores (GOP) */}
+          {selectedWord.phones && selectedWord.phones.length > 0 && (
+            <div className="pt-1 border-t border-black/5 space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-ink-subtle block">
+                Sounds (acoustic score):
+              </span>
+              <div className="flex flex-wrap gap-1">
+                {selectedWord.phones.map((phone, phoneIndex) => (
                   <span
+                    key={`${phone.phone}-${phoneIndex}`}
+                    title={`/${phone.phone}/ — ${phone.score}/100`}
                     className={cn(
-                      "font-mono text-xs font-semibold",
-                      selectedWord.score >= 85
-                        ? "text-emerald-800"
-                        : selectedWord.score >= 60
-                          ? "text-amber-800"
-                          : "text-rose-800",
+                      "inline-flex items-baseline gap-1 rounded-md border bg-white/80 px-1.5 py-0.5",
+                      phone.score >= 85
+                        ? "border-emerald-200 text-emerald-800"
+                        : phone.score >= 60
+                          ? "border-amber-300 text-amber-900"
+                          : "border-rose-300 text-rose-900 font-semibold",
                     )}
                   >
-                    {selectedWord.actualIpa}
+                    <span className="font-mono text-xs">/{phone.phone}/</span>
+                    <span className="text-[10px] font-mono opacity-70">{phone.score}</span>
                   </span>
-                </div>
-              )}
+                ))}
+              </div>
+            </div>
+          )}
+
+          {selectedWord.targetIpa && (
+            <div className="pt-1 border-t border-black/5 text-[11px]">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-ink-subtle">Target IPA: </span>
+              <span className="font-mono text-xs font-semibold text-emerald-800">{selectedWord.targetIpa}</span>
             </div>
           )}
 

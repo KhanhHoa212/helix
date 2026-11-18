@@ -6,8 +6,9 @@ Run explicitly from the repository root:
 dotnet run --project backend/tools/Helix.CatalogProviderSmoke -- --env-file backend/.env --storage --ai
 ```
 
-Use `--storage` or `--ai` independently. Configure the existing `R2__*` and
-`Gemini__ApiKey/Model/TimeoutSeconds` settings locally; never paste credentials into
+Use `--storage` or `--ai` independently. Configure the existing `R2__*` settings and, for `--ai`, the
+provider named by `Ai__Provider` (DeepSeek by default: `DeepSeek__ApiKey/Model/BaseUrl`; or Gemini:
+`Gemini__ApiKey/Model/TimeoutSeconds`) locally; never paste credentials into
 logs, reports or source control. Process environment variables override the file.
 
 The tool never connects to a database. It sends its own English grammar fixture;

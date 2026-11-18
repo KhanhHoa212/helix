@@ -1,0 +1,1232 @@
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ChevronDown,
+  FileText,
+  Flag,
+  Lock,
+  Play,
+  RotateCcw,
+  Volume2,
+  X,
+} from "lucide-react";
+import {
+  DolphinMascot,
+  type PhinMood,
+} from "@/components/common/DolphinMascot";
+import { Button } from "@/components/ui";
+import { PhinBubble } from "@/pages/shared/welcome/PhinBubble";
+import { cn } from "@/shared/utils/cn";
+import { aiPracticeApi } from "../../api/aiPracticeApi";
+import type {
+  ListeningQuiz,
+  ListeningQuizQuestion,
+  ListeningReportReason,
+} from "../../types/listening";
+import {
+  ClipDock,
+  ListeningHeader,
+  YoutubeClipPlayer,
+  useYoutubeClip,
+  type StepState,
+} from "./YoutubeClipPlayer";
+
+interface ListeningQuizWorkspaceProps {
+  quiz: ListeningQuiz;
+  onBackToLobby: () => void;
+}
+
+type Phase = "intro" | "watching" | "question" | "finished";
+
+/** The first choice, and a second one only when the first was wrong. */
+type Answer = { first: number; second?: number };
+
+/** How long "Replay this part" goes back at most, so a replay stays short. */
+const MAX_REPLAY_SECONDS = 30;
+
+const REPORT_REASONS: { id: ListeningReportReason; label: string }[] = [
+  { id: "wrong_answer", label: "The answer is wrong" },
+  { id: "not_in_video", label: "It is not in the video" },
+  { id: "unclear", label: "The question is unclear" },
+];
+
+const formatTime = (seconds: number) => {
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  return `${m}:${s.toString().padStart(2, "0")}`;
+};
+
+const firstTryRight = (q: ListeningQuizQuestion, a?: Answer) =>
+  a !== undefined && a.first === q.correctIndex;
+const rightInTheEnd = (q: ListeningQuizQuestion, a?: Answer) =>
+  firstTryRight(q, a) || a?.second === q.correctIndex;
+/** The answer is shown once the student is right, or has used both tries. */
+const isRevealed = (q: ListeningQuizQuestion, a?: Answer) =>
+  a !== undefined && (a.first === q.correctIndex || a.second !== undefined);
+
+const optionKey = (q: ListeningQuizQuestion, index: number) =>
+  q.kind === "true_false" ? (index === 0 ? "T" : "F") : ("ABCD"[index] ?? "");
+
+const LABEL =
+  "text-[12px] font-bold uppercase tracking-[0.08em] text-ink-muted";
+
+/** The part of the page that stays in view as the student answers: a pinned picture on a phone. */
+const CAP = "w-full md:mx-auto md:max-w-xl lg:mx-0 lg:max-w-none";
+
+/** Phin and a speech bubble, the voice of the quiz. */
+function Phin({
+  text,
+  mood = "happy",
+  swim = false,
+  size = 88,
+}: {
+  text: string;
+  mood?: PhinMood;
+  swim?: boolean;
+  size?: number;
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      <div aria-hidden="true" className="shrink-0">
+        <DolphinMascot size={size} mood={mood} swim={swim} />
+      </div>
+      <PhinBubble
+        key={text}
+        text={text}
+        tail="left"
+        className="min-w-0 flex-1"
+      />
+    </div>
+  );
+}
+
+/** "Report a problem" under a question: pick a reason, sent once. */
+function ReportQuestion({
+  videoId,
+  questionId,
+}: {
+  videoId: string;
+  questionId: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const report = useMutation({
+    mutationFn: (reason: ListeningReportReason) =>
+      aiPracticeApi.reportListeningQuestion({ videoId, questionId, reason }),
+  });
+
+  if (report.isSuccess) {
+    return (
+      <p role="status" className="text-[13px] text-ink-muted">
+        Thanks for telling us. We will check this question.
+      </p>
+    );
+  }
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 text-[13px] font-semibold text-ink-muted hover:text-ink"
+      >
+        <Flag size={14} aria-hidden />
+        Report a problem with this question
+      </button>
+    );
+  }
+  return (
+    <div className="space-y-2" role="group" aria-label="What is wrong?">
+      <p className="text-[13px] font-semibold text-ink">What is wrong?</p>
+      <div className="flex flex-wrap gap-2">
+        {REPORT_REASONS.map((reason) => (
+          <button
+            key={reason.id}
+            type="button"
+            disabled={report.isPending}
+            onClick={() => report.mutate(reason.id)}
+            className="min-h-9 cursor-pointer rounded-full border border-line bg-white px-3.5 text-[13px] font-semibold text-ink transition-colors hover:bg-brand-50 disabled:opacity-60"
+          >
+            {reason.label}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="min-h-9 cursor-pointer px-2 text-[13px] text-ink-muted hover:text-ink"
+        >
+          Cancel
+        </button>
+      </div>
+      {report.isError && (
+        <p role="alert" className="text-[13px] text-red-700">
+          Could not send. Please try again.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Replays the part of the video that answers the question. It lives in the sentence place while that is locked; once the sentence opens, hearing it is the one button. */
+function ReplayPartButton({
+  onClick,
+  emphasize,
+}: {
+  onClick: () => void;
+  emphasize?: boolean;
+}) {
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      icon={RotateCcw}
+      onClick={onClick}
+      className={cn("shrink-0", emphasize && "ring-4 ring-brand-200")}
+    >
+      Replay this part
+    </Button>
+  );
+}
+
+/** What the speaker says in the sentence that answers a question, with a button to hear just that sentence. */
+function EvidenceCard({
+  question,
+  onListen,
+  className,
+}: {
+  question: ListeningQuizQuestion;
+  onListen: () => void;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "rounded-2xl border border-brand-300 bg-white p-4",
+        className,
+      )}
+    >
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <h4 className={cn(LABEL, "flex items-center gap-2")}>
+          What the speaker says
+          <time className="rounded-md bg-brand-50 px-1.5 py-0.5 text-xs font-bold normal-case tracking-normal tabular-nums text-brand-800">
+            {formatTime(question.startSeconds)}
+          </time>
+        </h4>
+        <Button
+          variant="outline"
+          size="sm"
+          icon={Volume2}
+          onClick={onListen}
+          className="-mr-1 shrink-0"
+        >
+          Hear sentence
+        </Button>
+      </div>
+      <blockquote className="text-base font-medium leading-relaxed text-ink xl:text-[17px]">
+        “{question.evidenceText}”
+      </blockquote>
+    </div>
+  );
+}
+
+/** The same place before the answer: reserved, so nothing jumps or gets cut when the sentence appears. */
+function LockedEvidence({
+  waiting,
+  onReplay,
+  emphasizeReplay,
+}: {
+  waiting: boolean;
+  onReplay?: () => void;
+  emphasizeReplay?: boolean;
+}) {
+  return (
+    <div className="flex h-full items-center gap-3 rounded-2xl border border-dashed border-line-dark bg-white/60 px-4 text-ink-muted">
+      <Lock size={20} aria-hidden className="shrink-0" />
+      <p className="min-w-0 flex-1 text-[15px]">
+        {waiting
+          ? "Answer to see what the speaker says."
+          : "What the speaker says appears here after each answer."}
+      </p>
+      {waiting && onReplay && (
+        <ReplayPartButton onClick={onReplay} emphasize={emphasizeReplay} />
+      )}
+    </div>
+  );
+}
+
+/** How the questions ended up, as one bar and its key: the result at a glance. */
+function ResultBar({
+  first,
+  second,
+  missed,
+}: {
+  first: number;
+  second: number;
+  missed: number;
+}) {
+  const parts = [
+    { count: first, label: "first try", tone: "bg-emerald-500" },
+    { count: second, label: "second try", tone: "bg-amber-500" },
+    { count: missed, label: "missed", tone: "bg-red-500" },
+  ];
+  return (
+    <div className="w-full space-y-2">
+      <div
+        aria-hidden="true"
+        className="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-line"
+      >
+        {parts
+          .filter((p) => p.count > 0)
+          .map((p) => (
+            <span
+              key={p.label}
+              className={p.tone}
+              style={{ flexGrow: p.count }}
+            />
+          ))}
+      </div>
+      <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-[13px] font-semibold text-ink">
+        {parts.map((p) => (
+          <li key={p.label} className="flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className={cn("size-2.5 rounded-full", p.tone)}
+            />
+            {p.count} {p.label}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * The video plays on the left. It stops by itself right after the part that answers each question, the
+ * question appears on the right, and after answering the video goes on to the next question. A wrong first
+ * answer gets one more try after listening again. At the end the result is saved, and the questions and the
+ * whole transcript can be reviewed and replayed.
+ *
+ * On a wide screen the page does not scroll. The left column is one box whose height is known, and the
+ * video takes whatever is left under the reserved "what the speaker says" place, so the sentence never
+ * gets cut off. Only the right pane scrolls. Narrower screens stack the parts, and on a phone the video
+ * stays pinned while the student answers.
+ */
+export function ListeningQuizWorkspace({
+  quiz,
+  onBackToLobby,
+}: ListeningQuizWorkspaceProps) {
+  const queryClient = useQueryClient();
+  const questions = quiz.questions;
+  const total = questions.length;
+  const [phase, setPhase] = useState<Phase>("intro");
+  const [index, setIndex] = useState(0);
+  const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  /** Which questions are opened for review at the end. A question that was missed starts open. */
+  const [reviewOpen, setReviewOpen] = useState<Record<string, boolean>>({});
+  const [tab, setTab] = useState<"review" | "transcript">("review");
+  /** The review lists only what needs another look, unless the student asks for every question. */
+  const [showAll, setShowAll] = useState(false);
+  const [fullTranscript, setFullTranscript] = useState(false);
+  /** The question whose sentence is marked in the transcript. */
+  const [focusQ, setFocusQ] = useState<number | null>(null);
+
+  const save = useMutation({
+    mutationFn: aiPracticeApi.submitListeningQuizAttempt,
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: ["ai-practice", "listening-quiz-results"],
+      }),
+  });
+
+  // The transcript is only needed at the end (it is cached on the server).
+  const transcript = useQuery({
+    queryKey: ["ai-practice", "video-transcript", quiz.videoId],
+    queryFn: () => aiPracticeApi.getVideoTranscript(quiz.videoId),
+    enabled: phase === "finished",
+    staleTime: 60 * 60 * 1000,
+  });
+
+  // The video stops exactly where the sentence that answers question i ends.
+  const stopAt = (i: number) => questions[i].endSeconds;
+  // A replay starts where the previous question stopped (or 30 s before the stop, if shorter).
+  const replayFrom = (i: number) =>
+    Math.max(i > 0 ? stopAt(i - 1) : 0, stopAt(i) - MAX_REPLAY_SECONDS);
+
+  const player = useYoutubeClip(quiz.videoId, {
+    // While watching, the video pauses by itself at the end of the answer, and the question appears.
+    stopAt: phase === "watching" && index < total ? stopAt(index) : null,
+    onStopped: () => setPhase("question"),
+  });
+
+  const question = questions[index];
+  const answer = question ? answers[question.id] : undefined;
+  const revealed = question ? isRevealed(question, answer) : false;
+  const secondChance =
+    question !== undefined && answer !== undefined && !revealed;
+  const isLast = index === total - 1;
+  const firstTryCount = questions.filter((q) =>
+    firstTryRight(q, answers[q.id]),
+  ).length;
+  const finalCount = questions.filter((q) =>
+    rightInTheEnd(q, answers[q.id]),
+  ).length;
+  const secondTryCount = finalCount - firstTryCount;
+  const missedCount = total - finalCount;
+
+  // Subtitles would give the answers away, so they come back only for the review at the end.
+  const { setCaptions } = player;
+  useEffect(() => {
+    setCaptions(phase === "finished");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, player.ready]);
+
+  // "Show in transcript" switches tabs, then brings the sentence into view.
+  useEffect(() => {
+    if (tab === "transcript" && focusQ !== null) {
+      document
+        .getElementById(`read-q${focusQ}`)
+        ?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  }, [tab, focusQ, transcript.data]);
+
+  const stepStates: StepState[] = questions.map((q, i) => {
+    const a = answers[q.id];
+    if (isRevealed(q, a)) {
+      return firstTryRight(q, a)
+        ? "first"
+        : rightInTheEnd(q, a)
+          ? "second"
+          : "miss";
+    }
+    return i === index && phase !== "intro" && phase !== "finished"
+      ? "current"
+      : "todo";
+  });
+
+  const start = () => {
+    setPhase("watching");
+    player.playFrom(0);
+  };
+
+  const pick = (option: number) => {
+    if (!question || revealed) return;
+    setAnswers((prev) => {
+      const current = prev[question.id];
+      return {
+        ...prev,
+        [question.id]: current
+          ? { ...current, second: option }
+          : { first: option },
+      };
+    });
+  };
+
+  const goOn = () => {
+    if (isLast) {
+      player.pause();
+      setPhase("finished");
+      save.mutate({
+        videoId: quiz.videoId,
+        answers: questions
+          .map((q) => ({
+            questionId: q.id,
+            firstChoice: answers[q.id]?.first ?? -1,
+            secondChoice: answers[q.id]?.second ?? null,
+          }))
+          .filter((a) => a.firstChoice >= 0),
+      });
+      return;
+    }
+    const resumeAt = stopAt(index);
+    setIndex(index + 1);
+    setPhase("watching");
+    player.playFrom(resumeAt);
+  };
+
+  const restart = () => {
+    player.pause();
+    setAnswers({});
+    setReviewOpen({});
+    setTab("review");
+    setShowAll(false);
+    setFullTranscript(false);
+    setFocusQ(null);
+    setIndex(0);
+    save.reset();
+    setPhase("intro");
+  };
+
+  const status =
+    phase === "intro"
+      ? `${total} questions`
+      : phase === "finished"
+        ? "Results"
+        : `Question ${index + 1} of ${total}`;
+
+  // Sentences that answer a question are marked in the transcript.
+  // A sentence belongs to a question when it starts inside that question's evidence (one to three sentences).
+  const questionOf = (s: { startSeconds: number }) => {
+    const i = questions.findIndex(
+      (q) =>
+        s.startSeconds >= q.startSeconds - 0.05 &&
+        s.startSeconds < q.endSeconds - 0.05,
+    );
+    return i < 0 ? undefined : i + 1;
+  };
+  // The transcript starts with just the sentences that answer a question; the whole of it is one tap away.
+  const coveredSentences =
+    transcript.data?.sentences.filter(
+      (s) => s.startSeconds <= quiz.coveredUntilSeconds,
+    ) ?? [];
+  const markedSentences = coveredSentences.filter(
+    (s) => questionOf(s) !== undefined,
+  );
+  const canCollapse =
+    markedSentences.length > 0 &&
+    markedSentences.length < coveredSentences.length;
+  const readSentences =
+    canCollapse && !fullTranscript ? markedSentences : coveredSentences;
+
+  const needsReview = questions.filter((q) => !firstTryRight(q, answers[q.id]));
+  const listAll = showAll || needsReview.length === 0;
+  const reviewList = listAll ? questions : needsReview;
+
+  const replayPart = () => player.playClip(replayFrom(index), stopAt(index));
+
+  const listenToAnswer = (q: ListeningQuizQuestion) =>
+    player.playClip(q.startSeconds, q.endSeconds);
+
+  const finished = phase === "finished";
+  const evidenceShown = phase === "question" && question && revealed;
+
+  const feedbackTone = question
+    ? firstTryRight(question, answer)
+      ? "first"
+      : rightInTheEnd(question, answer)
+        ? "second"
+        : "miss"
+    : "first";
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden bg-canvas">
+      <ListeningHeader
+        title={quiz.title}
+        status={status}
+        steps={stepStates}
+        backButton={
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            icon={ArrowLeft}
+            onClick={onBackToLobby}
+            className="shrink-0 cursor-pointer font-semibold text-ink"
+          >
+            All videos
+          </Button>
+        }
+      />
+
+      <div className="min-h-0 flex-1 overflow-y-auto lg:overflow-hidden">
+        <div
+          className={cn(
+            "mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] content-start gap-x-6 gap-y-4 px-4 pb-6 pt-0 max-md:pb-[calc(65px+env(safe-area-inset-bottom)+16px)] sm:px-6 lg:h-full lg:grid-rows-[minmax(0,1fr)] lg:pt-6 xl:max-w-[1400px] xl:gap-x-8 xl:gap-y-5 xl:pt-8 2xl:max-w-[1680px]",
+            finished
+              ? "lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+              : "lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] 2xl:grid-cols-[minmax(0,13fr)_minmax(0,8fr)]",
+          )}
+        >
+          {/*
+            The left column. On a phone both boxes vanish (display: contents), so the video and the parts
+            under it are grid children and the video can stay pinned. On a wide screen the outer box is a
+            size container and the inner one is as wide as the video can be while it and the reserved sentence
+            place (10rem, which also holds "Replay this part", plus a 0.75rem gap, 10.75rem in all) all fit.
+          */}
+          <div
+            className={cn(
+              "max-lg:contents lg:col-start-1 lg:row-start-1 lg:min-h-0",
+              finished ? "lg:overflow-y-auto" : "lg:[container-type:size]",
+            )}
+          >
+            <div
+              className={cn(
+                "max-lg:contents lg:flex lg:flex-col lg:gap-3",
+                finished
+                  ? "lg:w-full lg:gap-4"
+                  : "lg:mx-auto lg:w-[min(100cqw,calc((100cqh-10.75rem)*16/9))]",
+              )}
+            >
+              <div
+                className={cn(
+                  CAP,
+                  finished && "lg:mx-auto lg:max-w-[19rem]",
+                  "max-md:sticky max-md:top-0 max-md:z-20 max-md:-mx-4 max-md:w-auto max-md:bg-canvas max-md:px-4 max-md:pb-2 max-md:pt-3",
+                )}
+              >
+                <YoutubeClipPlayer player={player} />
+              </div>
+
+              {finished && (
+                <div
+                  role="status"
+                  className={cn(
+                    CAP,
+                    "flex flex-col items-center gap-3 rounded-2xl border border-line bg-white p-5 text-center shadow-sm lg:order-first xl:p-6",
+                  )}
+                >
+                  <div aria-hidden="true">
+                    <DolphinMascot
+                      size={76}
+                      mood={
+                        finalCount >= Math.ceil(total * 0.7)
+                          ? "excited"
+                          : "happy"
+                      }
+                    />
+                  </div>
+                  <div>
+                    <p className="text-5xl font-bold tabular-nums leading-none tracking-tight text-ink xl:text-6xl">
+                      {finalCount}
+                      <span className="text-ink-muted">/{total}</span>
+                    </p>
+                    <p className="mt-1.5 text-[15px] font-semibold text-ink">
+                      {firstTryCount === total
+                        ? "Perfect listening!"
+                        : finalCount >= Math.ceil(total * 0.7)
+                          ? "Nice listening!"
+                          : "Good effort. Take a look at the questions."}
+                    </p>
+                  </div>
+                  <ResultBar
+                    first={firstTryCount}
+                    second={secondTryCount}
+                    missed={missedCount}
+                  />
+                  {save.isPending && (
+                    <p className="text-[13px] text-ink-muted">
+                      Saving your result…
+                    </p>
+                  )}
+                  {save.isError && (
+                    <p role="alert" className="text-[13px] text-red-700">
+                      Your result could not be saved.
+                    </p>
+                  )}
+                  {save.data && (
+                    <p className="text-[13px] text-ink-muted">
+                      Best first-try score: {save.data.bestFirstTryCorrect}/
+                      {total} in {save.data.attempts}{" "}
+                      {save.data.attempts === 1 ? "try" : "tries"}
+                    </p>
+                  )}
+                  <div className="grid w-full gap-2">
+                    <Button
+                      icon={RotateCcw}
+                      onClick={restart}
+                      className="justify-center"
+                    >
+                      Try again
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={onBackToLobby}
+                      className="justify-center"
+                    >
+                      Choose another video
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {/* On a phone the replay button sits under the pinned video; wide screens put it in the sentence place below. */}
+              {!finished && phase === "question" && answer === undefined && (
+                <div className={cn(CAP, "lg:hidden")}>
+                  <ClipDock>
+                    <ReplayPartButton
+                      onClick={replayPart}
+                      emphasize={secondChance}
+                    />
+                  </ClipDock>
+                </div>
+              )}
+
+              {/* The sentence has its place from the start: locked, then opened by the answer. On a phone it follows the answer inside the pane. */}
+              {!finished && (
+                <div className="hidden lg:block lg:h-40 lg:shrink-0">
+                  {evidenceShown ? (
+                    <EvidenceCard
+                      question={question}
+                      onListen={() => listenToAnswer(question)}
+                      className="h-full overflow-y-auto"
+                    />
+                  ) : (
+                    <LockedEvidence
+                      waiting={phase === "question"}
+                      onReplay={replayPart}
+                      emphasizeReplay={secondChance}
+                    />
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* The pane: Phin, the question, or the review. Its main button stays at the bottom. */}
+          <section
+            aria-label={finished ? "Review" : "Question"}
+            className="flex min-w-0 flex-col rounded-2xl border border-line bg-white shadow-sm lg:col-start-2 lg:row-start-1 lg:min-h-0 lg:overflow-hidden"
+          >
+            {finished ? (
+              <>
+                <div className="flex flex-wrap items-center gap-x-2 border-b border-line px-4 pt-2 sm:px-6">
+                  <div
+                    role="tablist"
+                    aria-label="Review"
+                    className="flex gap-1"
+                  >
+                    {(
+                      [
+                        ["review", "Review"],
+                        ["transcript", "Transcript"],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        role="tab"
+                        aria-selected={tab === id}
+                        onClick={() => setTab(id)}
+                        className={cn(
+                          "-mb-px min-h-11 cursor-pointer border-b-2 px-3 text-sm font-semibold transition-colors",
+                          tab === id
+                            ? "border-brand-600 text-ink"
+                            : "border-transparent text-ink-muted hover:text-ink",
+                        )}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {tab === "review" && needsReview.length > 0 && (
+                    <div className="ml-auto flex gap-1.5 pb-2">
+                      {[
+                        {
+                          all: false,
+                          label: `Needs review · ${needsReview.length}`,
+                        },
+                        { all: true, label: `All · ${total}` },
+                      ].map((chip) => (
+                        <button
+                          key={chip.label}
+                          type="button"
+                          aria-pressed={listAll === chip.all}
+                          onClick={() => setShowAll(chip.all)}
+                          className={cn(
+                            "min-h-8 cursor-pointer rounded-full border px-3 text-[13px] font-semibold transition-colors",
+                            listAll === chip.all
+                              ? "border-brand-200 bg-brand-50 text-brand-800"
+                              : "border-line bg-white text-ink-muted hover:text-ink",
+                          )}
+                        >
+                          {chip.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="min-h-0 flex-1 p-4 sm:p-6 lg:overflow-y-auto">
+                  {tab === "review" && (
+                    <>
+                      <ol className="divide-y divide-line">
+                        {reviewList.map((q) => {
+                          const i = questions.indexOf(q);
+                          const a = answers[q.id];
+                          const first = firstTryRight(q, a);
+                          const final = rightInTheEnd(q, a);
+                          // A missed question starts open: that is the one worth reading about.
+                          const open = reviewOpen[q.id] ?? !final;
+                          const chosen = [a?.first, a?.second]
+                            .filter((n): n is number => n !== undefined)
+                            .map((n) => `${optionKey(q, n)}. ${q.options[n]}`);
+                          return (
+                            <li key={q.id}>
+                              <button
+                                type="button"
+                                aria-expanded={open}
+                                aria-controls={`review-${q.id}`}
+                                onClick={() =>
+                                  setReviewOpen((prev) => ({
+                                    ...prev,
+                                    [q.id]: !open,
+                                  }))
+                                }
+                                className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-lg py-3 text-left text-sm text-ink transition-colors hover:bg-surface-muted"
+                              >
+                                <span
+                                  className={cn(
+                                    "grid size-6 shrink-0 place-items-center rounded-full text-white",
+                                    first
+                                      ? "bg-emerald-600"
+                                      : final
+                                        ? "bg-amber-600"
+                                        : "bg-red-600",
+                                  )}
+                                >
+                                  {first ? (
+                                    <Check
+                                      size={13}
+                                      strokeWidth={3}
+                                      aria-label="Right on the first try"
+                                    />
+                                  ) : final ? (
+                                    <RotateCcw
+                                      size={12}
+                                      strokeWidth={3}
+                                      aria-label="Right on the second try"
+                                    />
+                                  ) : (
+                                    <X
+                                      size={13}
+                                      strokeWidth={3}
+                                      aria-label="Missed"
+                                    />
+                                  )}
+                                </span>
+                                <span className="line-clamp-2 min-w-0 flex-1">
+                                  {i + 1}. {q.question}
+                                </span>
+                                {!first && (
+                                  <span
+                                    className={cn(
+                                      "shrink-0 text-[13px] font-semibold",
+                                      final ? "text-amber-800" : "text-red-700",
+                                    )}
+                                  >
+                                    {final ? "2nd try" : "Missed"}
+                                  </span>
+                                )}
+                                <ChevronDown
+                                  size={18}
+                                  aria-hidden
+                                  className={cn(
+                                    "shrink-0 text-ink-muted transition-transform",
+                                    open && "rotate-180",
+                                  )}
+                                />
+                              </button>
+
+                              {open && (
+                                <div
+                                  id={`review-${q.id}`}
+                                  className="mb-3 ml-9 space-y-3 rounded-xl bg-surface-muted p-3.5"
+                                >
+                                  <div className="space-y-0.5">
+                                    <h4 className={LABEL}>Correct answer</h4>
+                                    <p className="text-[15px] font-semibold text-ink">
+                                      {optionKey(q, q.correctIndex)}.{" "}
+                                      {q.options[q.correctIndex]}
+                                    </p>
+                                  </div>
+                                  {!first && chosen.length > 0 && (
+                                    <div className="space-y-0.5">
+                                      <h4 className={LABEL}>You chose</h4>
+                                      <p className="text-sm text-ink-muted">
+                                        {chosen.join("  →  ")}
+                                      </p>
+                                    </div>
+                                  )}
+                                  <p
+                                    lang="vi"
+                                    className="text-[15px] leading-relaxed text-ink"
+                                  >
+                                    {q.explanation}
+                                  </p>
+                                  <blockquote className="flex items-baseline gap-2.5 text-[15px] font-medium text-ink">
+                                    <time className="shrink-0 rounded-md bg-white px-1.5 py-0.5 text-xs font-bold tabular-nums text-brand-800">
+                                      {formatTime(q.startSeconds)}
+                                    </time>
+                                    <span>“{q.evidenceText}”</span>
+                                  </blockquote>
+                                  <div className="-ml-3 flex flex-wrap gap-1">
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      icon={Volume2}
+                                      onClick={() => listenToAnswer(q)}
+                                    >
+                                      Hear sentence
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      icon={FileText}
+                                      onClick={() => {
+                                        setFocusQ(i + 1);
+                                        setTab("transcript");
+                                      }}
+                                    >
+                                      Show in transcript
+                                    </Button>
+                                  </div>
+                                </div>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ol>
+                      {!listAll && firstTryCount > 0 && (
+                        <p className="pt-3 text-center text-[13px] text-ink-muted">
+                          {firstTryCount} right on the first try{" "}
+                          {firstTryCount === 1 ? "is" : "are"} hidden. Choose
+                          “All” to see {firstTryCount === 1 ? "it" : "them"}.
+                        </p>
+                      )}
+                    </>
+                  )}
+
+                  {tab === "transcript" && (
+                    <div className="space-y-3">
+                      <p className="text-sm text-ink-muted">
+                        Tap a sentence to hear it again.
+                        {canCollapse && !fullTranscript
+                          ? " These are the sentences that answer a question."
+                          : " Sentences with a question are marked."}
+                      </p>
+                      {transcript.isLoading && (
+                        <p className="text-sm text-ink-muted">
+                          Loading the transcript…
+                        </p>
+                      )}
+                      {transcript.isError && (
+                        <p className="text-sm text-ink-muted">
+                          The transcript could not be loaded.
+                        </p>
+                      )}
+                      {transcript.data && (
+                        <ol className="space-y-1">
+                          {readSentences.map((s) => {
+                            const asked = questionOf(s);
+                            const opensWindow =
+                              asked !== undefined &&
+                              Math.abs(
+                                s.startSeconds -
+                                  questions[asked - 1].startSeconds,
+                              ) < 0.05;
+                            return (
+                              <li key={s.id}>
+                                <button
+                                  type="button"
+                                  id={
+                                    opensWindow ? `read-q${asked}` : undefined
+                                  }
+                                  onClick={() =>
+                                    player.playClip(
+                                      s.startSeconds,
+                                      s.endSeconds,
+                                    )
+                                  }
+                                  className={cn(
+                                    "flex w-full cursor-pointer items-start gap-3 rounded-lg px-3 py-2 text-left text-[15px] text-ink transition-colors hover:bg-brand-50 xl:text-base",
+                                    asked && "bg-surface-muted",
+                                    asked !== undefined &&
+                                      asked === focusQ &&
+                                      "bg-brand-50 ring-2 ring-brand-400",
+                                  )}
+                                >
+                                  <span className="w-10 shrink-0 pt-0.5 text-[13px] tabular-nums text-ink-muted">
+                                    {formatTime(s.startSeconds)}
+                                  </span>
+                                  <span className="min-w-0 flex-1">
+                                    {s.text}
+                                  </span>
+                                  {asked && (
+                                    <span className="shrink-0 rounded-full bg-brand-100 px-2 py-0.5 text-[12px] font-semibold text-brand-800">
+                                      Q{asked}
+                                    </span>
+                                  )}
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      )}
+                      {transcript.data && canCollapse && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setFullTranscript((open) => !open)}
+                          aria-expanded={fullTranscript}
+                        >
+                          {fullTranscript
+                            ? "Show only the question sentences"
+                            : `Show the full transcript (${coveredSentences.length} sentences)`}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex-1 space-y-5 p-5 sm:p-6 lg:min-h-0 lg:overflow-y-auto xl:space-y-6 xl:p-8">
+                  {phase === "intro" && (
+                    <div className="space-y-6">
+                      <Phin
+                        text={`Hi! Watch this video with me. I will pause it ${total} times to ask you a question${
+                          quiz.coversWholeVideo
+                            ? ""
+                            : ` (about the first ${formatTime(quiz.coveredUntilSeconds)})`
+                        }.`}
+                      />
+                      <ol className="space-y-3.5">
+                        {[
+                          "The video pauses right after the part that answers each question.",
+                          "Get one wrong? Listen to that part again and try once more.",
+                          "At the end, review your answers and read the transcript.",
+                        ].map((line, i) => (
+                          <li
+                            key={line}
+                            className="flex items-start gap-3 text-[15px] text-ink xl:text-[17px]"
+                          >
+                            <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-brand-50 text-xs font-bold text-brand-800">
+                              {i + 1}
+                            </span>
+                            {line}
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  )}
+
+                  {phase === "watching" && (
+                    <Phin
+                      swim
+                      text={`Listen carefully. Question ${index + 1} of ${total} is coming up.`}
+                    />
+                  )}
+
+                  {phase === "question" && question && (
+                    <>
+                      <div className="space-y-2">
+                        <p className={LABEL}>
+                          Question {index + 1} of {total} ·{" "}
+                          {question.kind === "true_false"
+                            ? "True or false?"
+                            : "Choose the best answer"}
+                        </p>
+                        <h3 className="text-xl font-semibold leading-snug tracking-tight text-ink xl:text-2xl">
+                          {question.question}
+                        </h3>
+                      </div>
+
+                      <div
+                        className={cn(
+                          "grid gap-2.5",
+                          question.kind === "true_false" && "sm:grid-cols-2",
+                        )}
+                        role="group"
+                        aria-label="Answers"
+                      >
+                        {question.options.map((option, i) => {
+                          const wrongFirst =
+                            answer?.first === i && i !== question.correctIndex;
+                          const pickedNow =
+                            revealed && (answer?.second ?? answer?.first) === i;
+                          const isCorrect = i === question.correctIndex;
+                          return (
+                            <button
+                              key={i}
+                              type="button"
+                              disabled={revealed || wrongFirst}
+                              aria-pressed={
+                                answer?.first === i || answer?.second === i
+                              }
+                              onClick={() => pick(i)}
+                              className={cn(
+                                "flex min-h-14 w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-[15px] transition-colors xl:min-h-16 xl:gap-4 xl:px-4 xl:text-[17px]",
+                                !revealed &&
+                                  !wrongFirst &&
+                                  "cursor-pointer border-line bg-white text-ink hover:border-brand-400 hover:bg-brand-50",
+                                wrongFirst &&
+                                  "border-red-300 bg-red-50 text-red-950",
+                                revealed &&
+                                  isCorrect &&
+                                  "border-emerald-600 bg-emerald-50 font-semibold text-ink",
+                                revealed &&
+                                  pickedNow &&
+                                  !isCorrect &&
+                                  "border-red-300 bg-red-50 text-red-950",
+                                revealed &&
+                                  !pickedNow &&
+                                  !isCorrect &&
+                                  !wrongFirst &&
+                                  "border-line bg-white text-ink-muted",
+                              )}
+                            >
+                              <span
+                                aria-hidden
+                                className={cn(
+                                  "grid size-8 shrink-0 place-items-center rounded-lg border text-[13px] font-bold xl:size-10 xl:text-sm",
+                                  revealed && isCorrect
+                                    ? "border-emerald-600 bg-emerald-600 text-white"
+                                    : wrongFirst ||
+                                        (revealed && pickedNow && !isCorrect)
+                                      ? "border-red-600 bg-red-600 text-white"
+                                      : "border-brand-100 bg-brand-50 text-brand-800",
+                                )}
+                              >
+                                {optionKey(question, i)}
+                              </span>
+                              <span className="min-w-0 flex-1">{option}</span>
+                              {revealed && isCorrect && (
+                                <Check
+                                  size={18}
+                                  className="shrink-0 text-emerald-700"
+                                  aria-label="Correct answer"
+                                />
+                              )}
+                              {(wrongFirst ||
+                                (revealed && pickedNow && !isCorrect)) && (
+                                <X
+                                  size={18}
+                                  className="shrink-0 text-red-700"
+                                  aria-label="Wrong answer"
+                                />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {secondChance && (
+                        <div
+                          role="status"
+                          className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4"
+                        >
+                          <p className="text-[15px] font-semibold text-amber-950">
+                            Not quite. Listen to this part again, then try once
+                            more.
+                          </p>
+                          {/* On a wide screen the ringed button under the video does this. */}
+                          <Button
+                            variant="outline"
+                            icon={RotateCcw}
+                            onClick={replayPart}
+                            className="lg:hidden"
+                          >
+                            Replay this part
+                          </Button>
+                        </div>
+                      )}
+
+                      {revealed && (
+                        <div
+                          role="status"
+                          className={cn(
+                            "flex items-start gap-3 rounded-2xl p-3.5",
+                            feedbackTone === "first" && "bg-emerald-50",
+                            feedbackTone === "second" && "bg-amber-50",
+                            feedbackTone === "miss" && "bg-red-50",
+                          )}
+                        >
+                          <div aria-hidden="true" className="shrink-0">
+                            <DolphinMascot
+                              size={56}
+                              mood={
+                                feedbackTone === "first"
+                                  ? "excited"
+                                  : feedbackTone === "second"
+                                    ? "happy"
+                                    : "worried"
+                              }
+                            />
+                          </div>
+                          <div className="min-w-0 space-y-1 pt-0.5">
+                            <p
+                              className={cn(
+                                "flex items-center gap-2 text-[15px] font-bold",
+                                feedbackTone === "first" && "text-emerald-900",
+                                feedbackTone === "second" && "text-amber-900",
+                                feedbackTone === "miss" && "text-red-900",
+                              )}
+                            >
+                              {feedbackTone === "first" ? (
+                                <Check size={18} aria-hidden />
+                              ) : feedbackTone === "second" ? (
+                                <RotateCcw size={16} aria-hidden />
+                              ) : (
+                                <X size={18} aria-hidden />
+                              )}
+                              {feedbackTone === "first"
+                                ? "Correct · first try"
+                                : feedbackTone === "second"
+                                  ? "Correct on the second try"
+                                  : "Not this time"}
+                            </p>
+                            <p
+                              lang="vi"
+                              className="text-[15px] leading-relaxed text-ink"
+                            >
+                              {question.explanation}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* On a wide screen the sentence sits under the video; here it follows the answer. */}
+                      {evidenceShown && (
+                        <div className="lg:hidden">
+                          <EvidenceCard
+                            question={question}
+                            onListen={() => listenToAnswer(question)}
+                          />
+                        </div>
+                      )}
+
+                      {revealed && (
+                        <ReportQuestion
+                          key={question.id}
+                          videoId={quiz.videoId}
+                          questionId={question.id}
+                        />
+                      )}
+                    </>
+                  )}
+                </div>
+
+                {phase === "intro" && (
+                  <div className="sticky bottom-0 rounded-b-2xl border-t border-line bg-white/95 px-5 py-3 shadow-[0_-10px_14px_-10px_rgba(8,46,79,0.16)] backdrop-blur max-md:bottom-[calc(65px+env(safe-area-inset-bottom))] sm:px-6">
+                    <Button
+                      icon={Play}
+                      size="lg"
+                      disabled={!player.ready}
+                      onClick={start}
+                      className="w-full justify-center"
+                    >
+                      {player.ready ? "Start" : "Loading video…"}
+                    </Button>
+                  </div>
+                )}
+
+                {phase === "question" && revealed && (
+                  <div className="sticky bottom-0 rounded-b-2xl border-t border-line bg-white/95 px-5 py-3 shadow-[0_-10px_14px_-10px_rgba(8,46,79,0.16)] backdrop-blur max-md:bottom-[calc(65px+env(safe-area-inset-bottom))] sm:px-6">
+                    <Button
+                      size="lg"
+                      onClick={goOn}
+                      trailingIcon={<ArrowRight size={17} aria-hidden />}
+                      className="w-full justify-center"
+                    >
+                      {isLast ? "See results" : "Continue the video"}
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import { formatNumber } from "@/shared/i18n/formatting";
+import { stripLeadingQuestionNumber } from "../utils/questionPrompt";
 import {
   adaptivePlacementApi,
   type PlacementReviewItem,
@@ -63,7 +64,9 @@ export function PlacementResultDetails({ attemptId }: { attemptId: number }) {
         </p>
         {content ? (
           <div className="mt-4 space-y-4 text-sm leading-6 text-slate-700">
-            <p className="whitespace-pre-wrap">{content.summary}</p>
+            <p className="whitespace-pre-wrap text-[15px] leading-7 text-slate-800">
+              {content.summary}
+            </p>
             {!!content.strengths.length && (
               <div>
                 <h4 className="font-semibold text-slate-900">
@@ -80,19 +83,60 @@ export function PlacementResultDetails({ attemptId }: { attemptId: number }) {
               <h4 className="font-semibold text-slate-900">
                 {t("assessments:adaptive.practiceNext")}
               </h4>
-              <ul className="mt-1 list-disc space-y-1 pl-5">
+              <ol className="mt-1 list-decimal space-y-1.5 pl-5 marker:font-semibold marker:text-indigo-700">
                 {content.practiceSuggestions.map((text, index) => (
                   <li key={index}>{text}</li>
                 ))}
-              </ul>
+              </ol>
             </div>
             <div className="space-y-2">
+              <h4 className="font-semibold text-slate-900">
+                {t("assessments:adaptive.examplesTitle")}
+              </h4>
               {content.evidence.map((item, index) => (
                 <div
                   key={index}
                   className="rounded-xl border border-indigo-100 bg-white p-3"
                 >
-                  <p>{item.observation}</p>
+                  {(item.skillCode || item.correct != null) && (
+                    <div className="mb-1.5 flex flex-wrap items-center gap-2 text-xs">
+                      {item.skillCode && (
+                        <span className="font-semibold text-slate-500">
+                          {t(`assessments:adaptive.skills.${item.skillCode}`)}
+                        </span>
+                      )}
+                      {item.correct != null && (
+                        <span
+                          className={`rounded-full px-2 py-0.5 font-semibold ${item.correct ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800"}`}
+                        >
+                          {item.correct
+                            ? t("assessments:adaptive.outcomeCorrect")
+                            : t("assessments:adaptive.outcomeIncorrect")}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {item.question && (
+                    <p className="break-words font-medium text-slate-900">
+                      {item.question}
+                    </p>
+                  )}
+                  {item.yourAnswer && (
+                    <p className="mt-1 text-[13px] text-slate-600">
+                      {t("assessments:adaptive.yourAnswer")}:{" "}
+                      <strong className="break-words">{item.yourAnswer}</strong>
+                      {item.correct === false && item.correctAnswer && (
+                        <>
+                          {" · "}
+                          {t("assessments:adaptive.correctAnswer")}:{" "}
+                          <strong className="break-words">
+                            {item.correctAnswer}
+                          </strong>
+                        </>
+                      )}
+                    </p>
+                  )}
+                  <p className="mt-1.5">{item.observation}</p>
                   <button
                     className="mt-1 font-semibold text-sky-700 hover:underline"
                     onClick={() => {
@@ -109,7 +153,11 @@ export function PlacementResultDetails({ attemptId }: { attemptId: number }) {
         ) : (
           <div
             className="mt-4 text-sm leading-6 text-slate-600"
-            role={failure ? "alert" : "status"}
+            role={
+              failure && feedback.data?.errorCode !== "ADAPTIVE_NO_EVIDENCE"
+                ? "alert"
+                : "status"
+            }
           >
             <p>
               {failure
@@ -222,7 +270,7 @@ function ReviewQuestion({
         </span>
       </div>
       <h4 className="mt-2 whitespace-pre-wrap break-words font-semibold leading-7 text-slate-900">
-        {formatNumber(number)}. {question.prompt}
+        {formatNumber(number)}. {stripLeadingQuestionNumber(question.prompt)}
       </h4>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         {question.options.map((option) => {

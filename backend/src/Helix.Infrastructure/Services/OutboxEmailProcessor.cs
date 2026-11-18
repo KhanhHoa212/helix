@@ -21,6 +21,12 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
 {
     private const int BatchSize = 20;
 
+    /// <summary>
+    /// Bodies carry live activation and password-reset links. Once a job is finished (sent or
+    /// given up) the body is replaced, so the outbox table never keeps usable tokens around.
+    /// </summary>
+    internal const string RemovedBody = "[removed after processing]";
+
     // A send can legitimately take as long as SmtpOptions.TimeoutSeconds (up to 5 minutes),
     // so the claim is heartbeated while the SMTP call is in flight, not only between jobs.
     // On a hard crash the unfinished batch is re-queued within this window.
@@ -57,6 +63,44 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
         _signal.Writer.TryWrite(true);
     }
 
+    /// <summary>An email still undelivered after this long is reported as stuck.</summary>
+    internal static readonly TimeSpan StuckAfter = TimeSpan.FromMinutes(15);
+
+    private static readonly TimeSpan HealthCheckInterval = TimeSpan.FromMinutes(5);
+    private DateTimeOffset _lastHealthCheck = DateTimeOffset.UtcNow;
+
+    /// <summary>
+    /// Makes delivery problems visible in the logs: the API answers activation/reset requests
+    /// with a generic success, so without this an SMTP outage would fail silently. Reports
+    /// emails undelivered for longer than <see cref="StuckAfter"/> (warning) and emails that
+    /// failed permanently since the previous check (error). Returns (stuck, newlyFailed).
+    /// </summary>
+    internal async Task<(int Stuck, int NewlyFailed)> ReportDeliveryHealthAsync(
+        DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        await using var scope = _scopeFactory.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+        var stuckBefore = now - StuckAfter;
+        var failedSince = _lastHealthCheck;
+
+        var stuck = await context.OutboxEmailJobs.AsNoTracking()
+            .CountAsync(job => (job.Status == OutboxEmailStatus.Pending || job.Status == OutboxEmailStatus.Processing)
+                && job.CreatedAt < stuckBefore, cancellationToken);
+        var newlyFailed = await context.OutboxEmailJobs.AsNoTracking()
+            .CountAsync(job => job.Status == OutboxEmailStatus.Failed && job.UpdatedAt >= failedSince, cancellationToken);
+        _lastHealthCheck = now;
+
+        if (stuck > 0)
+            _logger.LogWarning(
+                "Outbox email backlog: {Count} email(s) still undelivered after {Minutes} minutes. Check SMTP settings and the worker.",
+                stuck, (int)StuckAfter.TotalMinutes);
+        if (newlyFailed > 0)
+            _logger.LogError(
+                "Outbox email failures: {Count} email(s) were given up since {Since:u} (SMTP errors or links that expired before delivery).",
+                newlyFailed, failedSince);
+        return (stuck, newlyFailed);
+    }
+
     public async Task<int> ProcessPendingJobsAsync(CancellationToken cancellationToken = default)
     {
         await using var scope = _scopeFactory.CreateAsyncScope();
@@ -75,12 +119,23 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
         {
             foreach (var job in claimedJobs)
             {
+                if (job.ExpiresAt is { } expiresAt && expiresAt <= DateTimeOffset.UtcNow)
+                {
+                    job.Status = OutboxEmailStatus.Failed;
+                    job.LastError = "Expired before delivery.";
+                    job.Body = RemovedBody;
+                    job.UpdatedAt = DateTimeOffset.UtcNow;
+                    await PersistProcessedJobsAsync(context);
+                    continue;
+                }
+
                 try
                 {
                     await SendWithHeartbeatAsync(context, emailService, job, cancellationToken);
                     job.Status = OutboxEmailStatus.Sent;
                     job.SentAt = DateTimeOffset.UtcNow;
                     job.LastError = null;
+                    job.Body = RemovedBody;
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -93,6 +148,7 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
                     if (job.RetryCount >= 3)
                     {
                         job.Status = OutboxEmailStatus.Failed;
+                        job.Body = RemovedBody; // never retried again; a new link must be requested
                     }
                     _logger.LogWarning(ex, "Failed to send outbox email job #{JobId} to {ToEmail}. Attempt {RetryCount}/3.",
                         job.Id, job.ToEmail, job.RetryCount);
@@ -217,6 +273,9 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
                 {
                     processed = await ProcessPendingJobsAsync(stoppingToken);
                 } while (processed > 0 && !stoppingToken.IsCancellationRequested);
+
+                if (DateTimeOffset.UtcNow - _lastHealthCheck >= HealthCheckInterval)
+                    await ReportDeliveryHealthAsync(DateTimeOffset.UtcNow, stoppingToken);
 
                 // Wait for either a trigger signal or a 10-second polling timeout
                 using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));

@@ -5,10 +5,13 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiPractice.Commands.SendAiPracticeTurn;
+using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 using Helix.Domain.Entities;
 using MediatR;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging.Abstractions;
 using MockQueryable.Moq;
 using Moq;
 
@@ -60,148 +63,6 @@ public class SendAiPracticeTurnCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_SpokenTurn_ReturnsWordLevelPronunciationAndClinic()
-    {
-        // Arrange
-        var session = new AiPracticeSession
-        {
-            Id = 1,
-            StudentId = 10,
-            Status = "Active",
-            ScenarioId = "coffee-ordering",
-            ScenarioTitle = "Ordering Coffee",
-            TargetSkillName = "Speaking",
-            Turns = []
-        };
-
-        var wordsBreakdown = new List<AiWordPronunciationDto>
-        {
-            new("I'd", 90, "good"),
-            new("like", 88, "good"),
-            new("a", 92, "good"),
-            new("coffee", 55, "bad", "Nuốt âm /i:/ cuối", "/ˈkɒfi/", "/kɒf/"),
-            new("please", 70, "warning", "Âm /z/ phát âm thành /s/", "/pliːz/", "/pliːs/")
-        };
-
-        var evaluationResult = new GeminiRoleplayEvaluationResult(
-            StudentTranscript: "I'd like a coffee please",
-            Feedback: new AiTurnFeedbackDto(
-                Score: 78,
-                GrammarNote: "Good grammar.",
-                PronunciationNote: "Watch your ending sounds.",
-                CorrectedSentence: "I'd like a hot coffee, please.",
-                Words: wordsBreakdown,
-                VietnameseMistakeClinic: "Học sinh Việt thường nuốt âm đuôi /z/ thành /s/."),
-            AiReplyText: "Sure! What size would you like?",
-            SuggestedReplies: ["Small, please.", "Large with milk."],
-            DetectedWeaknessToTrack: "Ending sounds /z/");
-
-        var (handler, aiServiceMock, _) = CreateHandler([session], evaluationResult);
-
-        using var audioStream = new MemoryStream(Encoding.UTF8.GetBytes("fake-audio-bytes"));
-        var command = new SendAiPracticeTurnCommand(
-            SessionId: 1,
-            Text: null,
-            AudioStream: audioStream,
-            AudioFileName: "test.webm",
-            AudioContentType: "audio/webm",
-            AudioFileSize: 16);
-
-        // Act
-        var result = await handler.Handle(command, CancellationToken.None);
-
-        // Assert
-        Assert.Equal(2, result.Count);
-        var userTurn = result[0];
-        var assistantTurn = result[1];
-
-        Assert.Equal("user", userTurn.Role);
-        Assert.NotNull(userTurn.Feedback);
-        Assert.Equal(78, userTurn.Feedback.Score);
-        Assert.NotNull(userTurn.Feedback.Words);
-        Assert.Equal(5, userTurn.Feedback.Words.Count);
-        Assert.Equal("Nuốt âm /i:/ cuối", userTurn.Feedback.Words[3].Issue);
-        Assert.NotNull(userTurn.Feedback.VietnameseMistakeClinic);
-
-        Assert.Equal("assistant", assistantTurn.Role);
-        Assert.Equal("Sure! What size would you like?", assistantTurn.Content);
-        Assert.Equal(2, assistantTurn.SuggestedReplies!.Count);
-    }
-
-    [Fact]
-    public async Task Handle_RetryTurn_PassesIsRetryAndTargetSentenceToAiService()
-    {
-        // Arrange
-        var previousTurn = new AiPracticeTurn
-        {
-            Id = 101,
-            SessionId = 1,
-            Role = "user",
-            Content = "I want to go restaurant",
-            FeedbackJson = JsonSerializer.Serialize(new AiTurnFeedbackDto(
-                Score: 50,
-                GrammarNote: "Missing article 'the' or 'a'",
-                PronunciationNote: "Missed ending /t/ in restaurant",
-                CorrectedSentence: "I want to go to a restaurant."))
-        };
-
-        var session = new AiPracticeSession
-        {
-            Id = 1,
-            StudentId = 10,
-            Status = "Active",
-            ScenarioId = "travel-directions",
-            ScenarioTitle = "Asking Directions",
-            TargetSkillName = "Speaking",
-            Turns = [previousTurn]
-        };
-
-        var evaluationResult = new GeminiRoleplayEvaluationResult(
-            StudentTranscript: "I want to go to a restaurant",
-            Feedback: new AiTurnFeedbackDto(
-                Score: 88,
-                GrammarNote: "Perfect correction!",
-                PronunciationNote: "Good /t/ sound at the end.",
-                CorrectedSentence: "I want to go to a restaurant.",
-                Words: [new("restaurant", 88, "good")],
-                VietnameseMistakeClinic: null,
-                RetryComparisonNote: "Tuyệt vời! Lần này bạn đã phát âm rõ âm /t/ ở cuối từ 'restaurant', điểm tăng từ 50 lên 88!"),
-            AiReplyText: "There is an Italian restaurant right around the corner.",
-            SuggestedReplies: ["Thank you!", "Is it expensive?"],
-            DetectedWeaknessToTrack: null);
-
-        AiRoleplayPromptContext? capturedContext = null;
-        var (handler, aiServiceMock, _) = CreateHandler(
-            [session],
-            evaluationResult,
-            onEvaluateTurn: ctx => capturedContext = ctx);
-
-        using var audioStream = new MemoryStream(Encoding.UTF8.GetBytes("fake-audio-retry"));
-        var command = new SendAiPracticeTurnCommand(
-            SessionId: 1,
-            Text: null,
-            AudioStream: audioStream,
-            AudioFileName: "retry.webm",
-            AudioContentType: "audio/webm",
-            AudioFileSize: 16,
-            RetryOfTurnId: 101);
-
-        // Act
-        var result = await handler.Handle(command, CancellationToken.None);
-
-        // Assert
-        Assert.NotNull(capturedContext);
-        Assert.True(capturedContext.IsRetry);
-        Assert.Equal("I want to go restaurant", capturedContext.TargetSentenceForRetry);
-        Assert.Contains("Missed ending /t/", capturedContext.PreviousMistakeNote);
-
-        var userTurn = result[0];
-        Assert.Equal(88, userTurn.Feedback!.Score);
-        Assert.NotNull(userTurn.Feedback.RetryComparisonNote);
-        Assert.Contains("Lần này bạn đã phát âm rõ âm /t/", userTurn.Feedback.RetryComparisonNote);
-    }
-
-    [Fact]
     public async Task Handle_WhenSilenceOrInaudibleAudio_StoresNoSpeechDetectedAndDoesNotTrackWeakness()
     {
         // Arrange
@@ -221,7 +82,6 @@ public class SendAiPracticeTurnCommandHandlerTests
             Feedback: new AiTurnFeedbackDto(
                 Score: 0,
                 GrammarNote: "No speech was detected in your recording.",
-                PronunciationNote: "The audio was silent or inaudible. Please check your microphone and speak clearly.",
                 CorrectedSentence: "",
                 Words: []),
             AiReplyText: "I'm sorry, I couldn't hear you. Could you please say that again?",
@@ -273,11 +133,7 @@ public class SendAiPracticeTurnCommandHandlerTests
             Feedback: new AiTurnFeedbackDto(
                 Score: 55,
                 GrammarNote: "Bạn vừa nói tiếng Việt. Trong tiếng Anh, để gọi món này bạn nói: 'Could I have an iced milk coffee with less sugar, please?'.",
-                PronunciationNote: "Hãy thử luyện nói câu tiếng Anh bên dưới nhé!",
                 CorrectedSentence: "Could I have an iced milk coffee with less sugar, please?",
-                Words: [new("Cho", 50, "warning"), new("tôi", 50, "warning")],
-                VietnameseMistakeClinic: null,
-                RetryComparisonNote: null,
                 DetectedLanguage: "vi"),
             AiReplyText: "I got you! In English, you can say: 'Could I have an iced milk coffee with less sugar, please?'. Let's try saying that together!",
             SuggestedReplies: ["Could I have an iced milk coffee, please?", "How much is an iced milk coffee?"],
@@ -311,10 +167,130 @@ public class SendAiPracticeTurnCommandHandlerTests
         Assert.Contains("In English, you can say", assistantTurn.Content);
     }
 
+    private static AiPracticeSession MissionSession(int maxTurns, int userTurnsSoFar, params string[] goals) => new()
+    {
+        Id = 1,
+        StudentId = 10,
+        Status = "Active",
+        ScenarioId = "cafe-order",
+        ScenarioTitle = "Ordering at a Cafe",
+        TargetSkillName = "Speaking",
+        CefrLevel = "A2",
+        MaxUserTurns = maxTurns,
+        ObjectivesJson = AiCallPlan.SerializeObjectives(AiCallPlan.CreateObjectives(goals)),
+        Turns = Enumerable.Range(0, userTurnsSoFar)
+            .Select(i => new AiPracticeTurn { Id = 500 + i, Role = "user", Content = $"answer {i}", CreatedAt = DateTimeOffset.UnixEpoch.AddMinutes(i) })
+            .ToList()
+    };
+
+    private static GeminiRoleplayEvaluationResult Reply(string text, params int[] completed) => new(
+        StudentTranscript: "I'd like a latte, please.",
+        Feedback: new AiTurnFeedbackDto(Score: 85, GrammarNote: null, CorrectedSentence: null),
+        AiReplyText: text,
+        SuggestedReplies: ["Thanks!"],
+        DetectedWeaknessToTrack: null,
+        CompletedObjectives: completed);
+
+    private static SendAiPracticeTurnCommand TextTurn() => new(1, "I'd like a latte, please.", null, null, null, null);
+
+    [Fact]
+    public async Task Handle_MissionTurn_MarksGoalsAndPassesPlanToGemini()
+    {
+        var session = MissionSession(10, 2, "Greet the barista", "Order a drink", "Pay");
+        AiRoleplayPromptContext? sent = null;
+        var (handler, _, _) = CreateHandler([session], Reply("Great choice! Anything else?", 2), ctx => sent = ctx);
+
+        var result = await handler.Handle(TextTurn(), CancellationToken.None);
+
+        Assert.Equal(7, sent!.TurnsLeftAfterThis); // 10 - 2 done - this one
+        Assert.True(sent.CloseWhenGoalsDone);
+        Assert.Equal(3, sent.Objectives!.Count);
+
+        var state = result[1].CallState!;
+        Assert.Equal([false, true, false], state.Objectives.Select(o => o.Completed));
+        Assert.Equal(3, state.UserTurnCount);
+        Assert.False(state.HasEnded);
+        Assert.True(state.CanExtend);
+    }
+
+    [Fact]
+    public async Task Handle_LastGoalDone_EndsTheCall()
+    {
+        var session = MissionSession(10, 3, "Order a drink");
+        var (handler, _, _) = CreateHandler([session], Reply("Enjoy your latte, bye!", 1));
+
+        var result = await handler.Handle(TextTurn(), CancellationToken.None);
+
+        Assert.True(result[1].CallState!.HasEnded);
+    }
+
+    [Fact]
+    public async Task Handle_FinalTurnByLimit_EndsTheCall()
+    {
+        var session = MissionSession(8, 7);
+        AiRoleplayPromptContext? sent = null;
+        var (handler, _, _) = CreateHandler([session], Reply("It was nice talking, bye!"), ctx => sent = ctx);
+
+        var result = await handler.Handle(TextTurn(), CancellationToken.None);
+
+        Assert.Equal(0, sent!.TurnsLeftAfterThis);
+        Assert.True(result[1].CallState!.HasEnded);
+    }
+
+    [Fact]
+    public async Task Handle_A1Scenario_RunsGuidedModeAndReturnsVietnameseMeanings()
+    {
+        var session = MissionSession(8, 0, "Order a drink");
+        session.CefrLevel = "A1";
+        AiRoleplayPromptContext? sent = null;
+        var reply = Reply("Sure! Hot or iced?") with
+        {
+            AiReplyVi = "Được thôi! Nóng hay đá?",
+            SuggestedRepliesVi = ["Cảm ơn!"]
+        };
+        var (handler, _, _) = CreateHandler([session], reply, ctx => sent = ctx);
+
+        var result = await handler.Handle(TextTurn(), CancellationToken.None);
+
+        Assert.True(sent!.IsGuided);
+        Assert.Equal("Được thôi! Nóng hay đá?", result[1].ContentVi);
+        Assert.Equal(["Cảm ơn!"], result[1].SuggestedRepliesVi);
+    }
+
+    [Fact]
+    public async Task Handle_A2Scenario_IsNotGuided()
+    {
+        var session = MissionSession(10, 0, "Order a drink");
+        AiRoleplayPromptContext? sent = null;
+        var (handler, _, _) = CreateHandler([session], Reply("Sure!"), ctx => sent = ctx);
+
+        var result = await handler.Handle(TextTurn(), CancellationToken.None);
+
+        Assert.False(sent!.IsGuided);
+        Assert.Null(result[1].ContentVi);
+    }
+
+    [Fact]
+    public async Task Handle_CallAlreadyEnded_RejectsTurnWithoutCallingGemini()
+    {
+        var session = MissionSession(8, 8);
+        var (handler, aiService, _) = CreateHandler([session]);
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(TextTurn(), CancellationToken.None));
+
+        Assert.Equal("AI_CALL_ENDED", ex.Code);
+        aiService.Verify(
+            s => s.EvaluateAndReplyTurnAsync(It.IsAny<AiRoleplayPromptContext>(), It.IsAny<string?>(), It.IsAny<byte[]?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
     private static (SendAiPracticeTurnCommandHandler Handler, Mock<IAiPersonalizationService> AiService, Mock<IApplicationDbContext> Context) CreateHandler(
         List<AiPracticeSession> sessions,
         GeminiRoleplayEvaluationResult? evaluationResult = null,
-        Action<AiRoleplayPromptContext>? onEvaluateTurn = null)
+        Action<AiRoleplayPromptContext>? onEvaluateTurn = null,
+        Mock<IPronunciationScoringQueue>? scoringQueue = null,
+        Mock<ISender>? sender = null,
+        IMemoryCache? cache = null)
     {
         var contextMock = new Mock<IApplicationDbContext>();
         contextMock.Setup(c => c.AiPracticeSessions).Returns(sessions.BuildMockDbSet().Object);
@@ -338,7 +314,7 @@ public class SendAiPracticeTurnCommandHandlerTests
         var aiService = new Mock<IAiPersonalizationService>();
         var defaultEvaluation = evaluationResult ?? new GeminiRoleplayEvaluationResult(
             StudentTranscript: "Hello",
-            Feedback: new AiTurnFeedbackDto(Score: 80, GrammarNote: null, PronunciationNote: null, CorrectedSentence: null),
+            Feedback: new AiTurnFeedbackDto(Score: 80, GrammarNote: null, CorrectedSentence: null),
             AiReplyText: "Hello there!",
             SuggestedReplies: ["How are you?"],
             DetectedWeaknessToTrack: null);
@@ -355,6 +331,25 @@ public class SendAiPracticeTurnCommandHandlerTests
             })
             .ReturnsAsync(defaultEvaluation);
 
+        sender ??= StudentContextSender();
+        scoringQueue ??= new Mock<IPronunciationScoringQueue>();
+
+        var handler = new SendAiPracticeTurnCommandHandler(
+            contextMock.Object,
+            currentUser.Object,
+            clock.Object,
+            storage.Object,
+            aiService.Object,
+            scoringQueue.Object,
+            cache ?? new MemoryCache(new MemoryCacheOptions()),
+            sender.Object,
+            NullLogger<SendAiPracticeTurnCommandHandler>.Instance);
+
+        return (handler, aiService, contextMock);
+    }
+
+    private static Mock<ISender> StudentContextSender()
+    {
         var sender = new Mock<ISender>();
         sender.Setup(s => s.Send(It.IsAny<GetStudentAiContextQuery>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new StudentAiContextSummaryDto(
@@ -366,15 +361,96 @@ public class SendAiPracticeTurnCommandHandlerTests
                 WeakestSkill: null,
                 ActiveWeaknesses: [],
                 LastMentorFeedback: null));
+        return sender;
+    }
 
-        var handler = new SendAiPracticeTurnCommandHandler(
-            contextMock.Object,
-            currentUser.Object,
-            clock.Object,
-            storage.Object,
-            aiService.Object,
-            sender.Object);
+    private static AiPracticeSession ActiveSession() => new()
+    {
+        Id = 1,
+        StudentId = 10,
+        Status = "Active",
+        ScenarioId = "coffee-ordering",
+        ScenarioTitle = "Ordering Coffee",
+        TargetSkillName = "Speaking",
+        Turns = []
+    };
 
-        return (handler, aiService, contextMock);
+    private static SendAiPracticeTurnCommand SpokenTurn(MemoryStream audio) =>
+        new(1, null, audio, "a.webm", "audio/webm", audio.Length);
+
+    [Fact]
+    public async Task Handle_SpokenEnglishTurn_QueuesGopScoringWithTranscriptAndDoesNotWaitForIt()
+    {
+        var queue = new Mock<IPronunciationScoringQueue>();
+        var (handler, _, _) = CreateHandler(
+            [ActiveSession()],
+            new GeminiRoleplayEvaluationResult(
+                "I'd like a coffee, please.",
+                new AiTurnFeedbackDto(78, null, null),
+                "Sure!", [], null),
+            scoringQueue: queue);
+
+        using var audioStream = new MemoryStream(Encoding.UTF8.GetBytes("fake-audio-bytes"));
+        var result = await handler.Handle(SpokenTurn(audioStream), CancellationToken.None);
+
+        queue.Verify(q => q.Enqueue(It.Is<PronunciationScoringJob>(job =>
+            job.SessionId == 1 &&
+            job.ReferenceText == "I'd like a coffee, please." &&
+            job.FileName == "a.webm" &&
+            job.ContentType == "audio/webm" &&
+            job.AudioBytes.Length == 16)), Times.Once);
+
+        // Reply comes back immediately with Gemini's feedback; acoustic scores arrive later.
+        Assert.Equal(78, result[0].Feedback!.Score);
+        Assert.Null(result[0].Feedback!.PronunciationScores);
+        Assert.Equal("Sure!", result[1].Content);
+    }
+
+    [Theory]
+    [InlineData("Cho tôi một ly cà phê", "vi")]
+    [InlineData("", "en")]
+    [InlineData("[Silence]", "en")]
+    public async Task Handle_VietnameseOrSilentAudio_DoesNotQueueScoring(string transcript, string language)
+    {
+        var queue = new Mock<IPronunciationScoringQueue>();
+        var (handler, _, _) = CreateHandler(
+            [ActiveSession()],
+            new GeminiRoleplayEvaluationResult(
+                transcript,
+                new AiTurnFeedbackDto(50, null, null, DetectedLanguage: language),
+                "Hi!", [], null),
+            scoringQueue: queue);
+
+        using var audioStream = new MemoryStream(Encoding.UTF8.GetBytes("fake-audio-bytes"));
+        await handler.Handle(SpokenTurn(audioStream), CancellationToken.None);
+
+        queue.Verify(q => q.Enqueue(It.IsAny<PronunciationScoringJob>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_TextOnlyTurn_DoesNotQueueScoring()
+    {
+        var queue = new Mock<IPronunciationScoringQueue>();
+        var (handler, _, _) = CreateHandler([ActiveSession()], scoringQueue: queue);
+
+        await handler.Handle(new SendAiPracticeTurnCommand(1, "Hello", null, null, null, null), CancellationToken.None);
+
+        queue.Verify(q => q.Enqueue(It.IsAny<PronunciationScoringJob>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_ConsecutiveTurns_LoadStudentContextOncePerSession()
+    {
+        var sender = StudentContextSender();
+        var cache = new MemoryCache(new MemoryCacheOptions());
+        var session = ActiveSession();
+
+        var (first, _, _) = CreateHandler([session], sender: sender, cache: cache);
+        await first.Handle(new SendAiPracticeTurnCommand(1, "Hello", null, null, null, null), CancellationToken.None);
+
+        var (second, _, _) = CreateHandler([session], sender: sender, cache: cache);
+        await second.Handle(new SendAiPracticeTurnCommand(1, "How are you?", null, null, null, null), CancellationToken.None);
+
+        sender.Verify(s => s.Send(It.IsAny<GetStudentAiContextQuery>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 }

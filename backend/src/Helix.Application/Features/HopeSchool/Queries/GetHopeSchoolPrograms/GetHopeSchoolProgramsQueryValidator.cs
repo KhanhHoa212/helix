@@ -5,13 +5,12 @@ namespace Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolPrograms;
 
 public class GetHopeSchoolProgramsQueryValidator : AbstractValidator<GetHopeSchoolProgramsQuery>
 {
+    // Draft and Archived programs are not shared with Hope School.
     private static readonly string[] AllowedStatuses =
     [
         "all",
-        "draft",
         "active",
-        "completed",
-        "archived"
+        "completed"
     ];
 
     private static readonly string[] AllowedSortBys =

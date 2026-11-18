@@ -7,7 +7,6 @@ import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
 import {
   ArrowUpRight,
   CheckCircle2,
-  Clock3,
   Layers,
   RotateCcw,
   Search,
@@ -36,12 +35,7 @@ function Score({
 }: {
   row: Pick<
     PlacementOverviewRow,
-    | "hasResult"
-    | "percent"
-    | "totalScore"
-    | "maxScore"
-    | "cefrLevel"
-    | "estimatedCefr"
+    "hasResult" | "percent" | "totalScore" | "maxScore" | "estimatedCefr"
   >;
 }) {
   const { t } = useTranslation();
@@ -69,18 +63,12 @@ function Score({
           </span>
         )}
       </div>
-      {row.estimatedCefr ? (
+      {row.estimatedCefr && (
         <span className="inline-flex rounded-md bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800">
           {t("assessments:adaptive.provisionalBand", {
             level: row.estimatedCefr,
           })}
         </span>
-      ) : (
-        row.cefrLevel && (
-          <span className="inline-flex rounded-md bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800">
-            {t("assessments:resultsView.cefr", { level: row.cefrLevel })}
-          </span>
-        )
       )}
     </div>
   );
@@ -249,24 +237,10 @@ export function PlacementResultsPage() {
     enabled: selected?.hasResult === true,
   });
   const historyItems = historyQuery.data?.pages.flatMap((page) => page.items);
-  const chosenHistory = historyItems?.find(
-    (item) => item.attemptId === attemptId,
-  );
-  const selectedAdaptive = chosenHistory
-    ? chosenHistory.isAdaptive
-    : attemptId === selected?.attemptId && selected?.isAdaptive === true;
-  const detailQuery = useQuery({
-    queryKey: ["coord-placement-detail", selected?.studentId, attemptId],
-    queryFn: () =>
-      assessmentAdminApi.getStudentLatestResult(selected!.studentId, attemptId),
-    enabled:
-      selected?.hasResult === true && attemptId !== null && !selectedAdaptive,
-  });
   const adaptiveDetail = useQuery({
     queryKey: ["coord-adaptive-result", attemptId],
     queryFn: () => adaptivePlacementApi.result(attemptId!),
-    enabled:
-      selected?.hasResult === true && attemptId !== null && selectedAdaptive,
+    enabled: selected?.hasResult === true && attemptId !== null,
   });
   const historyControl =
     (historyItems?.length ?? 0) > 1 || historyQuery.hasNextPage ? (
@@ -283,12 +257,8 @@ export function PlacementResultsPage() {
             {historyItems?.map((item) => (
               <option key={item.attemptId} value={item.attemptId}>
                 {formatDateTime(item.testedAt)} · {item.assessmentTitle} ·{" "}
-                {item.isAdaptive
-                  ? (item.estimatedCefr ??
-                    t("assessments:adaptive.notEnoughEvidence"))
-                  : item.percent !== null
-                    ? formatPercentageValue(item.percent)
-                    : "—"}
+                {item.estimatedCefr ??
+                  t("assessments:adaptive.notEnoughEvidence")}
               </option>
             ))}
           </select>
@@ -329,22 +299,9 @@ export function PlacementResultsPage() {
       return t("assessments:resultsView.resultPending");
     return t(`assessments:progress.${row.status}`);
   }
-  const shownHistory = historyItems?.find((h) => h.attemptId === attemptId);
-  const shownTitle =
-    shownHistory?.assessmentTitle ??
-    (attemptId === selected?.attemptId ? selected?.assessmentTitle : null);
-  const shownDate =
-    shownHistory?.testedAt ??
-    (attemptId === selected?.attemptId ? selected?.testedAt : null);
-  const metric = (
-    key: "resultCount" | "inProgressCount" | "averagePercent" | "totalStudents",
-  ) => {
+  const metric = (key: "resultCount" | "inProgressCount" | "totalStudents") => {
     const value = summary?.[key];
-    return isResultNumber(value)
-      ? key === "averagePercent"
-        ? formatNumber(value, { maximumFractionDigits: 1 }) + "%"
-        : formatNumber(value)
-      : "—";
+    return isResultNumber(value) ? formatNumber(value) : "—";
   };
   return (
     <div className="space-y-4" data-placement-results>
@@ -390,9 +347,7 @@ export function PlacementResultsPage() {
             [
               ["resultCount", "resultsCount"],
               ["inProgressCount", "takingCount"],
-              (summary?.adaptiveResultCount ?? 0) > 0
-                ? (["totalStudents", "scopeStudents"] as const)
-                : (["averagePercent", "average"] as const),
+              ["totalStudents", "scopeStudents"],
             ] as const
           ).map(([key, label]) => (
             <div
@@ -410,21 +365,13 @@ export function PlacementResultsPage() {
                   metric(key)
                 )}
               </p>
-              {key === "averagePercent" &&
-                isResultNumber(summary?.averagePercent) && (
-                  <p className="mt-1 text-xs text-slate-500">
-                    {t("assessments:resultsView.averageCount", {
-                      count: summary!.resultCount,
-                    })}
-                  </p>
-                )}
             </div>
           ))}
         </div>
         <p className="mt-3 text-xs leading-5 text-slate-500">
           {t("assessments:resultsView.summaryHelp")}
         </p>
-        {(summary?.adaptiveResultCount ?? 0) > 0 && (
+        {(summary?.resultCount ?? 0) > 0 && (
           <p className="mt-2 text-xs leading-5 text-sky-800">
             {t("assessments:adaptive.scoreLimit")}
           </p>
@@ -743,7 +690,7 @@ export function PlacementResultsPage() {
                   </p>
                 )}
               </div>
-            ) : selectedAdaptive ? (
+            ) : (
               <div className="space-y-4">
                 {historyControl}
                 {historyQuery.isError && (
@@ -768,82 +715,6 @@ export function PlacementResultsPage() {
                   <p role="status">{t("assessments:adaptive.loading")}</p>
                 )}
               </div>
-            ) : (
-              <>
-                {selected.status === "InProgress" && (
-                  <p className="flex items-start gap-2 rounded-xl bg-sky-50 p-3 text-sm leading-6 text-sky-900">
-                    <Clock3 size={17} className="mt-1 shrink-0" />
-                    {t("assessments:resultsView.retryHelp")}
-                  </p>
-                )}
-                {historyQuery.isError && (
-                  <RetryNotice
-                    text={t("assessments:resultsView.historyError")}
-                    retry={() => void historyQuery.refetch()}
-                  />
-                )}
-                {historyControl}
-                {detailQuery.isLoading ? (
-                  <div className="h-48 animate-pulse rounded-xl bg-slate-100" />
-                ) : detailQuery.isError ? (
-                  <RetryNotice
-                    text={formatUiMessage(
-                      normalizeUiError(detailQuery.error, {
-                        key: "assessments:resultsDetailFailed",
-                      }),
-                    )}
-                    retry={() => void detailQuery.refetch()}
-                  />
-                ) : detailQuery.data ? (
-                  <>
-                    <div className="space-y-3 rounded-xl border border-slate-200 p-4">
-                      <p className="break-words text-sm font-medium text-slate-700">
-                        {shownTitle}
-                      </p>
-                      <Score row={{ ...detailQuery.data, hasResult: true }} />
-                      <p className="text-xs text-slate-500">
-                        {t("assessments:resultsView.completedAt")}:{" "}
-                        {shownDate ? formatDateTime(shownDate) : "—"} ·{" "}
-                        {t("assessments:vietnamTime")}
-                      </p>
-                    </div>
-                    <section className="space-y-4 rounded-xl border border-slate-200 p-4">
-                      <h2 className="font-semibold text-slate-900">
-                        {t("assessments:resultsView.skills")}
-                      </h2>
-                      <Skills
-                        lookupState={
-                          areasQuery.isLoading
-                            ? "loading"
-                            : areasQuery.isError
-                              ? "error"
-                              : "ready"
-                        }
-                        scores={parsePlacementSkills(
-                          detailQuery.data.skillScores,
-                          areasQuery.data,
-                        )}
-                      />
-                      <p className="text-xs leading-5 text-slate-500">
-                        {t("assessments:resultsView.skillHelp")}
-                      </p>
-                    </section>
-                    <p className="text-xs leading-5 text-slate-500">
-                      {t("assessments:resultsView.referenceHelp")}
-                    </p>
-                  </>
-                ) : (
-                  <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
-                    {t("assessments:resultsView.resultUnavailable")}
-                  </p>
-                )}
-                {areasQuery.isError && (
-                  <RetryNotice
-                    text={t("assessments:resultsView.skillsError")}
-                    retry={() => void areasQuery.refetch()}
-                  />
-                )}
-              </>
             )}
           </div>
         )}

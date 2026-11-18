@@ -5,6 +5,7 @@ using Helix.Application.Features.StudentImports.DTOs;
 using Helix.Application.Features.StudentImports.Queries.GenerateStudentImportTemplate;
 using Helix.Application.Features.StudentImports.Queries.GetImportBatchDetail;
 using Helix.Application.Features.StudentImports.Queries.GetImportBatches;
+using Helix.Application.Features.StudentImports.Queries.GetRejectedRowsWorkbook;
 using Helix.Application.Features.StudentImports.Queries.ValidateStudentImport;
 using Helix.Domain.Enums;
 using Helix.Shared.Constants;
@@ -69,10 +70,17 @@ public class StudentImportsController : BaseApiController
     public async Task<IActionResult> GetDetail(long id, CancellationToken cancellationToken)
         => Ok(await _sender.Send(new GetImportBatchDetailQuery(id), cancellationToken));
 
+    [HttpGet("{id:long}/rejected-rows")]
+    public async Task<IActionResult> DownloadRejectedRows(long id, CancellationToken cancellationToken, [FromQuery] string? language = null)
+    {
+        var result = await _sender.Send(new GetRejectedRowsWorkbookQuery(id, language), cancellationToken);
+        return File(result.FileBytes, result.ContentType, result.FileName);
+    }
+
     [HttpPost("{id:long}/review")]
     [Authorize(Policy = Policies.CoordinatorOrAbove)]
     public async Task<IActionResult> Review(long id, [FromBody] ReviewStudentImportRequest request, CancellationToken cancellationToken)
-        => Ok(await _sender.Send(new ReviewImportBatchCommand(id, request.ExpectedUpdatedAt, request.Decisions, request.DefaultRejectionReason), cancellationToken));
+        => Ok(await _sender.Send(new ReviewImportBatchCommand(id, request.ExpectedUpdatedAt, request.RowDecisions, request.DefaultRejectionReason), cancellationToken));
 
     [HttpPost("{id:long}/cancel")]
     [Authorize(Roles = Roles.HopeSchoolRepresentative)]
@@ -88,7 +96,8 @@ public class ValidateStudentImportFileRequest
 
 public record ReviewStudentImportRequest(
     DateTimeOffset ExpectedUpdatedAt,
-    IReadOnlyList<ReviewImportBatchRowDecision> Decisions,
+    // JSON field "rowDecisions": must match the frontend ReviewImportBatchInput and the command.
+    IReadOnlyList<ReviewImportBatchRowDecision> RowDecisions,
     string? DefaultRejectionReason = null);
 
 public record CancelStudentImportRequest(DateTimeOffset ExpectedUpdatedAt);

@@ -1,0 +1,86 @@
+using Helix.Application.Features.AiPractice.DTOs;
+
+namespace Helix.Application.Features.AiPractice.Common;
+
+/// <summary>
+/// Spaced-practice state of a recorded mistake: two correct results in a row = Mastered,
+/// a wrong result sends it back to Reviewing. Shared by quiz workouts and spoken "Fix it" drills.
+/// </summary>
+public static class MistakeMastery
+{
+    public const int CorrectInARowToMaster = 2;
+
+    /// <summary>Applies one practice result. Returns true when this result newly masters the mistake.</summary>
+    public static bool Apply(AiRecordedMistakeItem mistake, bool isCorrect, DateTimeOffset now)
+    {
+        var wasMastered = string.Equals(mistake.MasteryStatus, "Mastered", StringComparison.OrdinalIgnoreCase);
+
+        mistake.PracticeCount++;
+        mistake.LastPracticedAt = now;
+
+        if (isCorrect)
+        {
+            mistake.CorrectCount++;
+            mistake.ConsecutiveCorrectCount++;
+            mistake.MasteryStatus = mistake.ConsecutiveCorrectCount >= CorrectInARowToMaster ? "Mastered" : "Reviewing";
+        }
+        else
+        {
+            mistake.ConsecutiveCorrectCount = 0;
+            mistake.MasteryStatus = "Reviewing";
+        }
+
+        return !wasMastered && mistake.MasteryStatus == "Mastered";
+    }
+
+    /// <summary>Most weaknesses kept in memory (and sent to Gemini as "recurring mistakes").</summary>
+    public const int MaxActiveWeaknesses = 12;
+
+    /// <summary>
+    /// The weakness line stored for a mistake: "rule_tag: explanation". Starting with the tag lets
+    /// a mastered mistake remove its own line again (<see cref="ForgetWeaknesses"/>).
+    /// </summary>
+    public static string WeaknessText(AiRecordedMistakeItem mistake) =>
+        string.IsNullOrWhiteSpace(mistake.GrammarRuleTag)
+            ? mistake.Explanation
+            : $"{mistake.GrammarRuleTag}: {mistake.Explanation}";
+
+    /// <summary>Puts the newest weaknesses first, dropping older lines of the same rule.</summary>
+    public static List<string> AddWeaknesses(IEnumerable<string> current, IReadOnlyCollection<AiRecordedMistakeItem> mistakes) =>
+        mistakes.Select(WeaknessText)
+            .Concat(current.Where(w => !mistakes.Any(m => IsLineOf(w, m.GrammarRuleTag))))
+            .Where(w => !string.IsNullOrWhiteSpace(w))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(MaxActiveWeaknesses)
+            .ToList();
+
+    /// <summary>Removes the weakness lines of rules that were just mastered.</summary>
+    public static void ForgetWeaknesses(List<string> weaknesses, IEnumerable<string> masteredTags)
+    {
+        var tags = masteredTags.Where(t => !string.IsNullOrWhiteSpace(t)).ToList();
+        weaknesses.RemoveAll(w => tags.Any(t => w.Contains(t, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private static bool IsLineOf(string weakness, string? tag) =>
+        !string.IsNullOrWhiteSpace(tag) && weakness.StartsWith(tag + ":", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsMastered(AiRecordedMistakeItem mistake) =>
+        string.Equals(mistake.MasteryStatus, "Mastered", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsSound(AiRecordedMistakeItem mistake) =>
+        string.Equals(mistake.MistakeType, "Pronunciation", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// What the learner says aloud to fix a mistake: the better wording for grammar / vocabulary;
+    /// for a weak sound, the drill words of the minimal-pair bank (or, for a sound the bank does
+    /// not cover, the learner's own example words stored in OriginalExcerpt, e.g. "think, three").
+    /// </summary>
+    public static string FixItTarget(AiRecordedMistakeItem mistake)
+    {
+        if (!IsSound(mistake))
+            return mistake.CorrectedExcerpt.Trim();
+
+        var entry = MinimalPairBank.Find(MinimalPairBank.PhoneFromTag(mistake.GrammarRuleTag));
+        return entry is not null ? string.Join(", ", entry.PracticeWords) : mistake.OriginalExcerpt.Trim();
+    }
+}

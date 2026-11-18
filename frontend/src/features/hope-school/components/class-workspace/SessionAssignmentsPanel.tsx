@@ -5,7 +5,6 @@ import { formatNumber } from "@/shared/i18n/formatting";
 import { formatDateTime } from "@/shared/utils/date";
 import { Badge } from "@/components/ui";
 import type { HopeSessionAssignment } from "../../types";
-import { HopeBadge } from "../report/StudentReportTable";
 import { assignmentStyle } from "../report/statusStyles";
 
 function AssignmentCard({ assignment }: { assignment: HopeSessionAssignment }) {
@@ -79,9 +78,8 @@ function AssignmentCard({ assignment }: { assignment: HopeSessionAssignment }) {
                 return (
                   <tr key={r.studentId} className="align-top">
                     <td className="px-4 py-2.5">
-                      <span className="flex items-center gap-1.5 font-semibold text-ink">
-                        <span className="truncate">{r.fullName}</span>
-                        {r.isHopeStudent ? <HopeBadge /> : null}
+                      <span className="block truncate font-semibold text-ink">
+                        {r.fullName}
                       </span>
                       {r.submittedAt ? (
                         <span className="text-[11px] text-ink-subtle">

@@ -19,6 +19,7 @@ public class OutboxEmailJobConfiguration : IEntityTypeConfiguration<OutboxEmailJ
         builder.Property(job => job.ToEmail).HasColumnName("to_email").HasMaxLength(255).IsRequired();
         builder.Property(job => job.Subject).HasColumnName("subject").HasMaxLength(255).IsRequired();
         builder.Property(job => job.Body).HasColumnName("body").IsRequired();
+        builder.Property(job => job.ExpiresAt).HasColumnName("expires_at");
         builder.Property(job => job.Status).HasColumnName("status").HasMaxLength(20)
             .HasDefaultValue(OutboxEmailStatus.Pending)
             .HasConversion(value => value.ToString().ToLowerInvariant(), value => Enum.Parse<OutboxEmailStatus>(value, true));

@@ -16,12 +16,6 @@ namespace Helix.Application.Features.HopeSchool;
 /// </summary>
 public static class HopeSchoolClassAccess
 {
-    /// <summary>
-    /// Product decision (2026-11-16): inside a visible class, Hope School sees every student of
-    /// the class, not only its own students. Rows still say which students are Hope's.
-    /// </summary>
-    public const bool WholeClassVisible = true;
-
     public static async Task<AuthenticatedActor> RequireActorAsync(
         IApplicationDbContext context, ICurrentUserService currentUser, CancellationToken cancellationToken)
     {

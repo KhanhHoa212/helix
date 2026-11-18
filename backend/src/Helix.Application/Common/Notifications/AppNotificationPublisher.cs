@@ -10,6 +10,13 @@ namespace Helix.Application.Common.Notifications;
 
 public class AppNotificationPublisher : IAppNotificationPublisher
 {
+    // Mirrors NotificationConfiguration (title varchar(255), content varchar(500)). Notifications are
+    // usually saved in the business transaction, so an over-long text built from class, course or
+    // user names must be shortened here instead of failing (and rolling back) the operation.
+    public const int MaxTitleLength = 255;
+    public const int MaxContentLength = 500;
+    private const char Ellipsis = '…'; // horizontal ellipsis
+
     private readonly IApplicationDbContext _context;
     private readonly IDateTimeService _clock;
     private readonly INotificationRealtimeService? _realtimeService;
@@ -44,8 +51,8 @@ public class AppNotificationPublisher : IAppNotificationPublisher
         {
             UserId = userId,
             Type = type,
-            Title = title,
-            Content = content,
+            Title = Shorten(title, MaxTitleLength)!,
+            Content = Shorten(content, MaxContentLength),
             LinkUrl = sanitizedLink,
             CreatedAt = now,
             IsRead = false
@@ -67,14 +74,16 @@ public class AppNotificationPublisher : IAppNotificationPublisher
 
         var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
         var sanitizedLink = NotificationUrlSanitizer.Sanitize(linkUrl);
+        var safeTitle = Shorten(title, MaxTitleLength)!;
+        var safeContent = Shorten(content, MaxContentLength);
         foreach (var userId in distinctIds)
         {
             var entity = new Notification
             {
                 UserId = userId,
                 Type = type,
-                Title = title,
-                Content = content,
+                Title = safeTitle,
+                Content = safeContent,
                 LinkUrl = sanitizedLink,
                 CreatedAt = now,
                 IsRead = false
@@ -83,6 +92,19 @@ public class AppNotificationPublisher : IAppNotificationPublisher
             _context.Notifications.Add(entity);
             _queuedNotifications.Add(entity);
         }
+    }
+
+    /// <summary>
+    /// Cuts <paramref name="value"/> to at most <paramref name="maxLength"/> UTF-16 units, ending with an
+    /// ellipsis, without splitting a surrogate pair. Null stays null.
+    /// </summary>
+    private static string? Shorten(string? value, int maxLength)
+    {
+        if (value is null || value.Length <= maxLength) return value;
+
+        var cut = maxLength - 1;
+        if (char.IsHighSurrogate(value[cut - 1])) cut--;
+        return string.Concat(value.AsSpan(0, cut).TrimEnd(), Ellipsis.ToString());
     }
 
     public async Task DispatchQueuedRealtimeAsync(CancellationToken cancellationToken = default)

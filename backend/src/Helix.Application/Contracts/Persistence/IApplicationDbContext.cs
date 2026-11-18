@@ -84,8 +84,11 @@ public interface IApplicationDbContext
     DbSet<OutboxEmailJob> OutboxEmailJobs { get; }
     DbSet<StudentAiMemory> StudentAiMemories { get; }
     DbSet<AiPracticeSession> AiPracticeSessions { get; }
+    DbSet<ListeningQuiz> ListeningQuizzes { get; }
+    DbSet<ListeningQuizAttempt> ListeningQuizAttempts { get; }
+    DbSet<StudentListeningVideo> StudentListeningVideos { get; }
+    DbSet<ListeningQuestionReport> ListeningQuestionReports { get; }
     DbSet<AiPracticeTurn> AiPracticeTurns { get; }
-    DbSet<ShadowingAttempt> ShadowingAttempts { get; }
 
     // Dolphin pond: a pet each student raises with coins earned from study.
     DbSet<StudentDolphin> StudentDolphins { get; }

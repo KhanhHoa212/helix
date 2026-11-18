@@ -191,8 +191,8 @@ public interface IApplicationDbContext
         DateTimeOffset lockoutUntil, DateTimeOffset now, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Revokes every active refresh token of one user in a single set-based UPDATE.
-    /// Password reset must not load the rows and save them one by one: a refresh rotating
+    /// Revokes every active refresh token of one user and bumps the user's security version
+    /// (so issued access tokens stop working) in a single statement. Callers must not load the rows and save them one by one: a refresh rotating
     /// at the same time owns the revoked_at concurrency token and would turn the reset
     /// into a 500 even though the password was already changed. Returns the rows revoked.
     /// </summary>
@@ -203,9 +203,18 @@ public interface IApplicationDbContext
     /// Revokes the active token(s) in one rotation family in a single set-based UPDATE.
     /// Logout can race a refresh: the presented token may already be rotated and the
     /// successor may be the live cookie. Following replaced_by_token closes that race
-    /// without revoking the user's other devices. Returns the rows revoked.
+    /// without revoking the user's other devices' refresh tokens. The user's security version is
+    /// bumped, so the access token in hand stops working; other devices silently refresh.
+    /// Returns the rows revoked.
     /// </summary>
     Task<int> RevokeRefreshTokenChainAsync(string tokenHash, string reason, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes up to <paramref name="batchSize"/> refresh-token rows whose session ended before
+    /// <paramref name="endedBefore"/>. Returns the rows deleted (fewer than the batch = done).
+    /// </summary>
+    Task<int> PurgeEndedRefreshSessionsAsync(DateTimeOffset endedBefore, int batchSize,
         CancellationToken cancellationToken = default);
 
     /// <summary>

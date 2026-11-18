@@ -42,7 +42,7 @@ public class GoogleLoginCommandHandlerTests
             .ReturnsAsync(new GoogleUserInfo("google-id", user.Email, user.FullName, null));
 
         var tokenService = new Mock<ITokenService>();
-        tokenService.Setup(service => service.GenerateAccessToken(user.Id, user.Email, "Coordinator"))
+        tokenService.Setup(service => service.GenerateAccessToken(user.Id, user.Email, "Coordinator", user.SecurityVersion))
             .Returns("access-token");
         tokenService.Setup(service => service.GenerateRefreshToken()).Returns("refresh-token");
         tokenService.Setup(service => service.HashRefreshToken("refresh-token")).Returns("HASHED-refresh-token");
@@ -57,7 +57,7 @@ public class GoogleLoginCommandHandlerTests
         var stored = Assert.Single(refreshTokens);
         Assert.Equal("HASHED-refresh-token", stored.Token);
         tokenService.Verify(
-            service => service.GenerateAccessToken(user.Id, user.Email, "Coordinator"),
+            service => service.GenerateAccessToken(user.Id, user.Email, "Coordinator", user.SecurityVersion),
             Times.Once);
     }
 

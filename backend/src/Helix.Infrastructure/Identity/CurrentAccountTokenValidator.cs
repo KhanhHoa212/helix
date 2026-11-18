@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Domain.Enums;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -7,7 +8,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Helix.Infrastructure.Identity;
 
-/// <summary>Revokes stale access-token privileges at the authentication boundary.</summary>
+/// <summary>
+/// Revokes stale access-token privileges at the authentication boundary: the account must still
+/// be Active, hold the token's role, and have the token's security version. The version moves on
+/// password reset, logout and deactivation, so an access token issued before any of them stops
+/// working at once instead of living until it expires; a role change fails the role check.
+/// </summary>
 internal static class CurrentAccountTokenValidator
 {
     public static async Task ValidateAsync(TokenValidatedContext context)
@@ -23,11 +29,22 @@ internal static class CurrentAccountTokenValidator
         var db = context.HttpContext.RequestServices.GetRequiredService<IApplicationDbContext>();
         var account = await db.Users.AsNoTracking()
             .Where(user => user.Id == userId)
-            .Select(user => new { user.Role, user.Status })
+            .Select(user => new { user.Role, user.Status, user.SecurityVersion })
             .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
         if (account is null || account.Status != UserStatus.Active)
         {
             context.Fail("The account is no longer active.");
+            return;
+        }
+
+        // Tokens issued before the claim existed have none: they fail once and the client
+        // refreshes, receiving a token with the current version.
+        if (!int.TryParse(principal!.FindFirstValue(ITokenService.SecurityVersionClaim),
+                System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture,
+                out var tokenVersion)
+            || tokenVersion != account.SecurityVersion)
+        {
+            context.Fail("The session has ended. Refresh the authenticated session.");
             return;
         }
 

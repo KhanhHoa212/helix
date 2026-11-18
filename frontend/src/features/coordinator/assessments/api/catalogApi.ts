@@ -50,10 +50,7 @@ export function catalogErrorKey(error: unknown) {
   return `assessments:live.errors.${normalized.code || (normalized.status === 403 ? "FORBIDDEN" : "DEFAULT")}`;
 }
 
-async function getEntry(bank: CatalogBankType, id: string) {
-  const { data } = await client.get<CatalogEntryDto>(
-    `${base}/${bank}/entries/${encodeURIComponent(id)}`,
-  );
+async function withAudioUrl(bank: CatalogBankType, data: CatalogEntryDto) {
   if (data.entryKind === "questionSet" && data.set.stimulus.audioStorageKey) {
     const result = await client.get<{ url: string }>(
       `${base}/${bank}/assets/access`,
@@ -64,6 +61,12 @@ async function getEntry(bank: CatalogBankType, id: string) {
     data.set.stimulus.audioUrl = result.data.url;
   }
   return data;
+}
+async function getEntry(bank: CatalogBankType, id: string) {
+  const { data } = await client.get<CatalogEntryDto>(
+    `${base}/${bank}/entries/${encodeURIComponent(id)}`,
+  );
+  return withAudioUrl(bank, data);
 }
 async function check(bank: CatalogBankType, id: string, signal?: AbortSignal) {
   return (
@@ -118,6 +121,89 @@ async function approve(
     },
   );
   return getEntry(bank, entry.id);
+}
+/** The server approves at most this many entries in one request. */
+export const MAX_APPROVE_BATCH = 20;
+export interface CatalogApprovalRequest {
+  entry: CatalogEntryDto;
+  report: CatalogQualityCheck;
+  note?: string;
+}
+/** What happened to one requested entry: the approved entry as stored, or the error code that left it as it was. */
+export type CatalogApprovalOutcome =
+  | { entryId: string; entry: CatalogEntryDto; errorCode?: undefined }
+  | { entryId: string; entry?: undefined; errorCode: string };
+interface ApprovalOutcomeDto {
+  entryId: string;
+  entry: CatalogEntryDto | null;
+  errorCode: string | null;
+}
+async function approveOneByOne(
+  bank: CatalogBankType,
+  items: CatalogApprovalRequest[],
+): Promise<CatalogApprovalOutcome[]> {
+  const outcomes: CatalogApprovalOutcome[] = [];
+  for (const { entry, report, note } of items) {
+    try {
+      outcomes.push({
+        entryId: entry.id,
+        entry: await approve(bank, entry, report, note),
+      });
+    } catch (error) {
+      outcomes.push({
+        entryId: entry.id,
+        errorCode: normalizeApiError(error).code || "DEFAULT",
+      });
+    }
+  }
+  return outcomes;
+}
+/**
+ * Approves several drafts with one request per {@link MAX_APPROVE_BATCH} (one lock, one transaction and one read-back on
+ * the server) instead of an approval and a reload each. An entry the server refuses comes back with its error code and
+ * the others are still approved. If a group request itself fails (an older server, a network error), that group falls
+ * back to one approval per entry, which reports exactly which entry is the problem.
+ */
+async function approveBatch(
+  bank: CatalogBankType,
+  items: CatalogApprovalRequest[],
+): Promise<CatalogApprovalOutcome[]> {
+  if (items.length < 2) return approveOneByOne(bank, items);
+  const outcomes: CatalogApprovalOutcome[] = [];
+  for (let i = 0; i < items.length; i += MAX_APPROVE_BATCH) {
+    const group = items.slice(i, i + MAX_APPROVE_BATCH);
+    try {
+      const { data } = await client.post<ApprovalOutcomeDto[]>(
+        `${base}/${bank}/entries/approve-batch`,
+        {
+          items: group.map(({ entry, report, note }) => ({
+            entryId: entry.id,
+            expectedUpdatedAt: record(entry).updatedAt,
+            qualityCheckId: report.id,
+            reviewComment: note ?? "",
+          })),
+        },
+      );
+      const byId = new Map(data.map((outcome) => [outcome.entryId, outcome]));
+      for (const { entry } of group) {
+        const outcome = byId.get(entry.id);
+        if (outcome?.entry) {
+          outcomes.push({
+            entryId: entry.id,
+            entry: await withAudioUrl(bank, outcome.entry),
+          });
+        } else {
+          outcomes.push({
+            entryId: entry.id,
+            errorCode: outcome?.errorCode || "DEFAULT",
+          });
+        }
+      }
+    } catch {
+      outcomes.push(...(await approveOneByOne(bank, group)));
+    }
+  }
+  return outcomes;
 }
 async function finishSave(
   bank: CatalogBankType,
@@ -193,6 +279,7 @@ export const catalogApi = {
   check,
   checkBatch,
   approve,
+  approveBatch,
   saveQuestionDraft: async (
     draft: CatalogQuestionDraftPayload,
     options?: SaveOptions,

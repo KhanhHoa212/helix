@@ -11,6 +11,15 @@ internal static class NativeCatalogAcceptance
     // Intentionally fixed, isolated test listener. No .env or shared DB input is accepted.
     private const string Server = "Host=127.0.0.1;Port=55439;Username=catalog_test;Database=postgres;Timeout=10;CommandTimeout=60;Pooling=false";
 
+    /// <summary>Only the round-trip budget of catalog review, for quick runs while optimising it.</summary>
+    public static async Task<int> RunReviewBudgetAsync()
+    {
+        await using var admin = new NpgsqlConnection(Server);
+        await admin.OpenAsync();
+        await NativeCatalogReviewBudget.RunAsync(admin);
+        return 0;
+    }
+
     public static async Task<int> RunAsync()
     {
         await using var admin = new NpgsqlConnection(Server);
@@ -133,6 +142,7 @@ internal static class NativeCatalogAcceptance
             await NativeCatalogLegacyAcceptance.RunAsync(db, assessment.Id);
             await NativeAiMemoryAcceptance.RunAsync(() => new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(connection).Options));
             await NativeAdaptivePlacementAcceptance.RunAsync(admin);
+            await NativeCatalogReviewBudget.RunAsync(admin);
             Console.WriteLine("PASS: complete source migration chain on PostgreSQL 17; legacy rows preserved; editable drafts; grouped Reading/Listening; seal/review authorization; bank isolation; pilot/regular eligibility; suspended-member exclusion; concurrent seal/membership serialization; taxonomy cycles; unknown-baseline rollback.");
             return 0;
         }

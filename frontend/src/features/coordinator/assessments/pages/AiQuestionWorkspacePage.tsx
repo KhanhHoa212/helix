@@ -1010,7 +1010,7 @@ export default function AiQuestionWorkspacePage() {
                         className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900"
                       >
                         {t("assessments:live.limitedByCountNotice", {
-                          count: 40,
+                          count: run.settings.count ?? 40,
                         })}
                       </p>
                     )}

@@ -65,6 +65,10 @@ export interface AdaptiveAvailability {
   isLive: boolean;
   reason: string | null;
   resumeAttemptId: number | null;
+  /** When the test that can be resumed runs out of time. Null when there is none to resume. */
+  resumeExpiresAt?: string | null;
+  /** Set only while the wait after a saved result runs: the earliest moment a new test can be started. */
+  retakeAvailableAt?: string | null;
   latestResultAttemptId: number | null;
   policy: PlacementPolicySummary | null;
 }
@@ -91,7 +95,8 @@ export interface AdaptiveBlock {
 }
 export interface AdaptiveState {
   attemptId: number;
-  status: "Running" | "Completed" | "Expired";
+  /** "Cancelled": the student quit, or time ran out before enough was answered. It has no result. */
+  status: "Running" | "Completed" | "Expired" | "Cancelled";
   revision: number;
   serverTime: string;
   expiresAt: string;
@@ -116,6 +121,11 @@ export interface AdaptiveResult {
   maximum: number | null;
   methodVersion: string;
   repeatedItems?: number;
+  /**
+   * Set when enough was answered in every skill yet no level held up: the lowest level tested properly in a skill
+   * with no supported level. "Not yet at this level", as opposed to "not enough answers".
+   */
+  notReachedLevel?: string | null;
   skills: Array<{
     skillAreaId: number;
     skillCode: PlacementSkill;
@@ -179,6 +189,12 @@ export interface PlacementHistoryRow {
   testedAt: string;
   estimatedCefr: string | null;
   estimationStatus: string | null;
+  /** Why the attempt ended (StudentFinished, TimeExpired, ...). Null when the result's evidence cannot be read. */
+  completionReason: string | null;
+  /** Questions the student answered. Null when the result's evidence cannot be read. */
+  answeredItems: number | null;
+  /** The level a finished test did not reach (see AdaptiveResult.notReachedLevel). Null when not applicable. */
+  notReachedLevel?: string | null;
 }
 export const adaptivePlacementKey = (id: number) =>
   ["adaptive-placement", "state", id] as const;
@@ -258,6 +274,9 @@ export const adaptivePlacementApi = {
         answers,
       })
     ).data,
+  /** Quit the test: it ends with no result. Reports the state it ended in, so calling it twice is harmless. */
+  cancel: async (id: number) =>
+    (await client.post<AdaptiveState>(`${base}/attempts/${id}/cancel`)).data,
   audio: async (id: number, blockId: number, requestKey: string) =>
     (
       await client.post<{

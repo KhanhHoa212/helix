@@ -159,6 +159,22 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         return present;
     }
 
+    private static volatile bool cancelSchemaConfirmed;
+
+    public async Task<bool> HasPlacementCancelSchemaAsync(CancellationToken cancellationToken = default)
+    {
+        // The constraint only ever widens, so a positive answer holds until restart; a negative one is never cached, so
+        // applying the migration is noticed without a restart.
+        if (cancelSchemaConfirmed) return true;
+        var present = await Database.SqlQueryRaw<bool>("""
+            SELECT EXISTS (SELECT 1 FROM pg_constraint
+              WHERE conname = 'ck_attempts_status' AND conrelid = to_regclass('public.assessment_attempts')
+                AND pg_get_constraintdef(oid) LIKE '%cancelled%') AS "Value"
+            """).SingleAsync(cancellationToken);
+        if (present) cancelSchemaConfirmed = true;
+        return present;
+    }
+
     private static volatile bool catalogSchemaConfirmed;
 
     public async Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default)

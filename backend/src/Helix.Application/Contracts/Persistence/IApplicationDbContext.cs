@@ -58,6 +58,9 @@ public interface IApplicationDbContext
     DbSet<ContentJobSource> ContentJobSources { get; }
     DbSet<ContentSourceReference> ContentSourceReferences { get; }
     Task<bool> HasPlacementCompletionSchemaAsync(CancellationToken cancellationToken = default);
+    /// <summary>Whether the database accepts the 'cancelled' attempt status (migration AddCancelledAttemptStatus). Until it
+    /// does, a Placement test cannot be cancelled and behaves as before.</summary>
+    Task<bool> HasPlacementCancelSchemaAsync(CancellationToken cancellationToken = default);
     Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default);
     Task ExecuteCatalogAuthoringAsync(Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);

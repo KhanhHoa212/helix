@@ -253,8 +253,11 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     // Module 8: AI Practice & Personalization
     public DbSet<StudentAiMemory> StudentAiMemories => Set<StudentAiMemory>();
     public DbSet<AiPracticeSession> AiPracticeSessions => Set<AiPracticeSession>();
+    public DbSet<ListeningQuiz> ListeningQuizzes => Set<ListeningQuiz>();
+    public DbSet<ListeningQuizAttempt> ListeningQuizAttempts => Set<ListeningQuizAttempt>();
+    public DbSet<StudentListeningVideo> StudentListeningVideos => Set<StudentListeningVideo>();
+    public DbSet<ListeningQuestionReport> ListeningQuestionReports => Set<ListeningQuestionReport>();
     public DbSet<AiPracticeTurn> AiPracticeTurns => Set<AiPracticeTurn>();
-    public DbSet<ShadowingAttempt> ShadowingAttempts => Set<ShadowingAttempt>();
 
     // Dolphin pond
     public DbSet<StudentDolphin> StudentDolphins => Set<StudentDolphin>();

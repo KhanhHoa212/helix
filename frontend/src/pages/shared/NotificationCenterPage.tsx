@@ -15,6 +15,7 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { Button, PageHeader } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
 import { notificationsApi } from "@/features/notifications/api/notificationsApi";
+import { notificationKeys } from "@/features/notifications/api/notificationKeys";
 import type {
   NotificationCategory,
   NotificationItem,
@@ -96,7 +97,12 @@ export default function NotificationCenterPage() {
   const roleCta = getRoleCta();
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ["notifications", activeCategory, unreadOnly, pageNumber],
+    queryKey: notificationKeys.list(
+      user?.id ?? 0,
+      activeCategory,
+      unreadOnly,
+      pageNumber,
+    ),
     queryFn: () =>
       notificationsApi.getNotifications({
         category: activeCategory,
@@ -104,6 +110,7 @@ export default function NotificationCenterPage() {
         pageNumber,
         pageSize: DEFAULT_PAGE_SIZE,
       }),
+    enabled: Boolean(user),
   });
 
   const handleItemClick = (item: NotificationItem) => {

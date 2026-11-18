@@ -1,3 +1,4 @@
+using Helix.UnitTests.TestSupport;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
@@ -105,7 +106,7 @@ public class CreateUserCommandHandlerTests
         var job = Assert.Single(jobs);
         Assert.Equal("invite@example.test", job.ToEmail);
         Assert.Equal(OutboxEmailStatus.Pending, job.Status);
-        Assert.Contains(addedUser.ActivationToken!, job.Body);
+        OneTimeTokenAssert.EmailCarriesRawTokenFor(addedUser.ActivationToken, job.Body);
         notifications.Verify(set => set.Add(It.IsAny<Notification>()), Times.Never);
         processor.Verify(service => service.Trigger(), Times.Once);
         _emailMock.Verify(service => service.SendEmailAsync(

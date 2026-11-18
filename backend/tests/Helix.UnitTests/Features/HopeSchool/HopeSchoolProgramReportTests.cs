@@ -294,10 +294,9 @@ public class HopeSchoolProgramReportTests
         Assert.Equal("Hope Student", sheet.Cell(6, 3).GetString());
         Assert.Equal(0.5, sheet.Cell(6, 9).GetDouble());   // attendance rate
         Assert.Equal(0.5, sheet.Cell(6, 12).GetDouble());  // completion rate
-        Assert.Equal("Có", sheet.Cell(6, 15).GetString());  // Hope student
-        // The whole class is exported; the other student is marked as not from Hope School.
+        // The whole class is exported, with no per-student origin column.
         Assert.Equal("Other Student", sheet.Cell(7, 3).GetString());
-        Assert.Equal("Không", sheet.Cell(7, 15).GetString());
+        Assert.True(sheet.Cell(4, 15).IsEmpty());
         Assert.Equal(7, sheet.LastRowUsed()!.RowNumber());
     }
 }

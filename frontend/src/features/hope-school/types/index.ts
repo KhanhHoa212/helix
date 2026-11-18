@@ -186,8 +186,6 @@ export interface ReportStudentRow {
   attendance: ReportAttendance;
   assignments: ReportAssignments;
   absence: ReportAbsence;
-  /** False for students of the class who did not come from a Hope School list. */
-  isHopeStudent: boolean;
 }
 
 export interface ReportScheduleSlot {
@@ -352,7 +350,6 @@ export interface HopeSessionAttendanceRow {
   studentId: number;
   fullName: string;
   email: string;
-  isHopeStudent: boolean;
   attendance: ReportSessionAttendance;
   note: string | null;
 }
@@ -360,7 +357,6 @@ export interface HopeSessionAttendanceRow {
 export interface HopeAssignmentResult {
   studentId: number;
   fullName: string;
-  isHopeStudent: boolean;
   status: ReportAssignmentStatus;
   submittedAt: string | null;
   /** Null when not graded or not yet released to the student. */

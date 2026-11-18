@@ -22,10 +22,10 @@ const errorKeys = {
   GOOGLE_CREDENTIAL_MISSING: "auth:googleCredentialMissing",
   GOOGLE_SIGN_IN_CANCELLED: "auth:googleCancelled",
   AUTH_INVALID_CREDENTIALS: "auth:invalidCredentials",
-  AUTH_ACCOUNT_INACTIVE: "auth:accountInactive",
   AUTH_ACCOUNT_LOCKED: "auth:accountLocked",
-  AUTH_GOOGLE_ACCOUNT_NOT_FOUND: "auth:googleNotProvisioned",
+  AUTH_GOOGLE_SIGN_IN_UNAVAILABLE: "auth:googleNotProvisioned",
   AUTH_GOOGLE_TOKEN_INVALID: "auth:googleTokenInvalid",
+  AUTH_GOOGLE_UNAVAILABLE: "auth:googleTemporarilyUnavailable",
   MATERIAL_POPUP_BLOCKED: "academic:classContent.popupBlocked",
   MATERIAL_LINK_UNAVAILABLE: "academic:classContent.linkUnavailable",
   MATERIAL_DOWNLOAD_ONLY: "materials:downloadOnly",
@@ -151,11 +151,6 @@ export function getErrorMessage(
     error.message === "Invalid email or password."
   )
     return translate("auth:invalidCredentials");
-  if (
-    error.code === "AUTH_ACCOUNT_INACTIVE" ||
-    error.message === "Your account is currently inactive."
-  )
-    return translate("auth:accountInactive");
   if (
     error.code === "IMPORT_FILE_SHEET" ||
     error.message?.includes("sheet named 'Students'")

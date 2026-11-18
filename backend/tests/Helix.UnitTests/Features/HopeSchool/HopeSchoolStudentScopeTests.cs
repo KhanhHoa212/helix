@@ -241,6 +241,30 @@ public class HopeSchoolStudentScopeTests
         Assert.Equal(1, workbook.Worksheets.First().LastRowUsed()!.RowNumber()); // header only
     }
 
+    [Fact]
+    public async Task Export_MoreStudentsThanTheLimit_IsRefusedInsteadOfTruncated()
+    {
+        Arrange();
+        var batch = new ImportBatch { Id = 9, SubmittedById = RepId, Status = ImportBatchStatus.Approved, CreatedAt = T0 };
+        var users = _context.Object.Users.ToList();
+        var rows = _context.Object.ImportBatchRows.ToList();
+        // 101 and 103 are already accepted; add enough to pass the limit by one.
+        for (var i = 0; i < ExportHopeSchoolStudentsQueryHandler.MaxRows - 1; i++)
+        {
+            var id = 10_000 + i;
+            users.Add(new User { Id = id, FullName = $"Bulk {i:D5}", Email = $"b{i}@test.com", Role = UserRole.Student, Status = UserStatus.Active });
+            rows.Add(new ImportBatchRow { Id = id, ImportBatchId = 9, ImportBatch = batch, CreatedUserId = id, ReviewStatus = ImportRowReviewStatus.Accepted });
+        }
+        _context.Setup(c => c.Users).Returns(users.BuildMockDbSet().Object);
+        _context.Setup(c => c.ImportBatchRows).Returns(rows.BuildMockDbSet().Object);
+        var handler = new ExportHopeSchoolStudentsQueryHandler(_context.Object, _currentUser.Object, Mock.Of<IDateTimeService>());
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            handler.Handle(new ExportHopeSchoolStudentsQuery(), CancellationToken.None));
+
+        Assert.Equal("HOPE_EXPORT_TOO_LARGE", ex.Code);
+    }
+
     // Student 101 started in ENG-B and was transferred to ENG-A.
     private void AddTransferHistoryFor101()
     {

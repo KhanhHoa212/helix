@@ -40,6 +40,7 @@ import ImportRequestError from "@/features/student-imports/components/ImportRequ
 import type { ImportBatchRow } from "@/features/student-imports/types";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDateTime, fromNow } from "@/shared/utils/date";
+import { downloadBlob } from "@/shared/utils/downloadFile";
 
 /** The batch was reviewed, cancelled or edited by someone else: the page must reload. */
 function isConcurrentChange(cause: unknown) {
@@ -196,14 +197,7 @@ export default function ImportBatchDetailView({
       const blob = await studentImportsApi.rejectedRows(batch.id, {
         params: { language: getLanguage() },
       });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `student_list_${batch.id}_rejected.xlsx`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, `student_list_${batch.id}_rejected.xlsx`);
       toast.success(t("imports:rejectedDownloaded"));
     } catch (cause) {
       toast.error(getErrorMessage(normalizeApiError(cause)));
@@ -217,14 +211,7 @@ export default function ImportBatchDetailView({
     const blob = new Blob([buildImportReportCsv(batch)], {
       type: "text/csv;charset=utf-8",
     });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute("download", `student_import_batch_${batch.id}_report.csv`);
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    downloadBlob(blob, `student_import_batch_${batch.id}_report.csv`);
     toast.success(<UiNotice message={{ key: "imports:csvExported" }} />);
   }
 

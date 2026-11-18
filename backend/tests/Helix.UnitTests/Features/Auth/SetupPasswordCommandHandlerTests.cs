@@ -1,3 +1,4 @@
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
@@ -61,13 +62,13 @@ public class SetupPasswordCommandHandlerTests
             Id = 1,
             Email = "student@helix.local",
             Status = UserStatus.Pending,
-            ActivationToken = "valid_token",
+            ActivationToken = OneTimeToken.Hash("valid_token"),
             ActivationTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
         };
         _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
         _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         _contextMock.Setup(c => c.ConsumeActivationTokenAsync(
-                "valid_token", "HASHED_PW", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+                OneTimeToken.Hash("valid_token"), "HASHED_PW", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var command = new SetupPasswordCommand("valid_token", "MyNewPassword123!");
@@ -79,7 +80,7 @@ public class SetupPasswordCommandHandlerTests
         // conditional UPDATE (single-use gate, BR-03).
         Assert.True(result.Success);
         _contextMock.Verify(c => c.ConsumeActivationTokenAsync(
-            "valid_token", "HASHED_PW", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Once);
+            OneTimeToken.Hash("valid_token"), "HASHED_PW", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -94,7 +95,7 @@ public class SetupPasswordCommandHandlerTests
             Email = "raced@helix.local",
             Role = UserRole.Student,
             Status = UserStatus.Pending,
-            ActivationToken = "raced_token",
+            ActivationToken = OneTimeToken.Hash("raced_token"),
             ActivationTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
         };
         var notifications = new List<Notification>();
@@ -131,7 +132,7 @@ public class SetupPasswordCommandHandlerTests
             Email = "student@helix.local",
             Role = UserRole.Student,
             Status = UserStatus.Pending,
-            ActivationToken = "valid_token",
+            ActivationToken = OneTimeToken.Hash("valid_token"),
             ActivationTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
         };
         var notifications = new List<Notification>();
@@ -173,7 +174,7 @@ public class SetupPasswordCommandHandlerTests
             Email = "mentor@helix.local",
             Role = UserRole.Mentor,
             Status = UserStatus.Pending,
-            ActivationToken = "mentor_token",
+            ActivationToken = OneTimeToken.Hash("mentor_token"),
             ActivationTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
         };
         var notifications = new List<Notification>();
@@ -210,7 +211,7 @@ public class SetupPasswordCommandHandlerTests
             Email = "rep@helix.local",
             Role = UserRole.HopeSchoolRepresentative,
             Status = UserStatus.Pending,
-            ActivationToken = "rep_token",
+            ActivationToken = OneTimeToken.Hash("rep_token"),
             ActivationTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
         };
         var notifications = new List<Notification>();
@@ -258,7 +259,7 @@ public class SetupPasswordCommandHandlerTests
             Id = 5,
             Email = "no-expiry@helix.local",
             Status = UserStatus.Pending,
-            ActivationToken = "no_expiry_token",
+            ActivationToken = OneTimeToken.Hash("no_expiry_token"),
             ActivationTokenExpiresAt = null
         };
         _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
@@ -282,7 +283,7 @@ public class SetupPasswordCommandHandlerTests
             Id = 1,
             Email = "student@helix.local",
             Status = UserStatus.Pending,
-            ActivationToken = "expired_token",
+            ActivationToken = OneTimeToken.Hash("expired_token"),
             ActivationTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(-1)
         };
         _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
@@ -307,7 +308,7 @@ public class SetupPasswordCommandHandlerTests
             Email = "student@helix.local",
             Status = UserStatus.Active,
             PasswordHash = "EXISTING_HASH",
-            ActivationToken = "reused_token",
+            ActivationToken = OneTimeToken.Hash("reused_token"),
             ActivationTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
         };
         _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);

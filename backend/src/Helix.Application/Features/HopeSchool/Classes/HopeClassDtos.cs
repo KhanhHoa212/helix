@@ -49,7 +49,6 @@ public sealed record HopeSessionAttendanceRowDto(
     long StudentId,
     string FullName,
     string Email,
-    bool IsHopeStudent,
     string Attendance,
     string? Note);
 
@@ -57,7 +56,6 @@ public sealed record HopeSessionAttendanceRowDto(
 public sealed record HopeAssignmentResultDto(
     long StudentId,
     string FullName,
-    bool IsHopeStudent,
     string Status,
     DateTimeOffset? SubmittedAt,
     decimal? Score,

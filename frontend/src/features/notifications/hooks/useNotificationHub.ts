@@ -16,6 +16,7 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { getFreshAccessToken } from "@/shared/api/client";
 import { translate } from "@/shared/i18n/config";
 import type { NotificationItem } from "@/features/notifications/types";
+import { notificationKeys } from "../api/notificationKeys";
 import {
   isSafeInternalRoute,
   isSafeExternalUrl,
@@ -92,7 +93,11 @@ export function useNotificationHub() {
   // Read the latest router callback without restarting the socket on navigation.
   const receiveNotification = useEffectEvent(
     (notification: NotificationItem) => {
-      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      if (userId !== undefined) {
+        void queryClient.invalidateQueries({
+          queryKey: notificationKeys.forUser(userId),
+        });
+      }
       toast.info(notification.title, {
         description: notification.content || undefined,
         action: notification.linkUrl
@@ -150,7 +155,7 @@ export function useNotificationHub() {
 
     const refetchNotifications = () => {
       void queryClient.invalidateQueries({
-        queryKey: ["notifications"],
+        queryKey: notificationKeys.forUser(userId),
       });
     };
 
@@ -233,7 +238,7 @@ export function useNotificationHub() {
         return;
       }
       void queryClient.invalidateQueries({
-        queryKey: ["notifications", "unread-count"],
+        queryKey: notificationKeys.unreadCount(userId),
       });
       if (connection.state === HubConnectionState.Disconnected) {
         clearRetryTimer();

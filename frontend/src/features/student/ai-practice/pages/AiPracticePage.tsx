@@ -12,7 +12,7 @@ import { statedLevel } from "../utils/studentLevel";
 import { AiRoleplayWorkspace } from "../components/AiRoleplayWorkspace";
 import { AiSkillDrillView } from "../components/AiSkillDrillView";
 import { AiSkillWorkoutView } from "../components/AiSkillWorkoutView";
-import { AiYoutubeListeningWorkspace } from "../components/listening/AiYoutubeListeningWorkspace";
+import { ListeningQuizWorkspace } from "../components/listening/ListeningQuizWorkspace";
 import { ListeningLobbyView } from "../components/listening/ListeningLobbyView";
 import { useAiRoleplaySession } from "../hooks/useAiRoleplaySession";
 import type {
@@ -21,7 +21,7 @@ import type {
   SkillFocus,
   StudentAiContextSummary,
   WorkoutMode,
-  ShadowingLesson,
+  ListeningQuiz,
 } from "../types";
 
 export default function AiPracticePage() {
@@ -43,9 +43,10 @@ export default function AiPracticePage() {
     modeParam || "adaptive_mix",
   );
 
-  // Listening Lesson state
-  const [selectedListeningLesson, setSelectedListeningLesson] =
-    useState<ShadowingLesson | null>(null);
+  // The listening quiz the student opened.
+  const [listeningQuiz, setListeningQuiz] = useState<ListeningQuiz | null>(
+    null,
+  );
 
   // Roleplay Session Hook
   const {
@@ -235,13 +236,13 @@ export default function AiPracticePage() {
     );
   }
 
-  // Category: YouTube Interactive Listening
+  // Category: Listening (AI quiz on YouTube videos)
   if (activeCategory === "listening") {
-    if (selectedListeningLesson) {
+    if (listeningQuiz) {
       return (
-        <AiYoutubeListeningWorkspace
-          lesson={selectedListeningLesson}
-          onBackToLobby={() => setSelectedListeningLesson(null)}
+        <ListeningQuizWorkspace
+          quiz={listeningQuiz}
+          onBackToLobby={() => setListeningQuiz(null)}
         />
       );
     }
@@ -258,14 +259,9 @@ export default function AiPracticePage() {
           >
             All Practice Modes
           </Button>
-          <span className="rounded-full border border-brand-200 bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-800">
-            Shadowing
-          </span>
         </header>
         <main className="flex-1 min-h-0 overflow-hidden">
-          <ListeningLobbyView
-            onSelectLesson={(lesson) => setSelectedListeningLesson(lesson)}
-          />
+          <ListeningLobbyView onOpen={setListeningQuiz} />
         </main>
       </div>
     );

@@ -292,6 +292,9 @@ const DEFAULT_LIVE_PROSE =
   "Source evidence about English grammar and reading comprehension in daily university classrooms. Instructors prepare varied examples to build clear understanding across tense usage, contextual vocabulary, sentence transformation, and structured paragraph reasoning for placement assessment so learners demonstrate practical communication skills consistently in academic situations.";
 
 let liveJobId = 600;
+const refusedApprovals = new Set();
+const approveBatchSizes = [];
+
 async function withLiveDocuments(action, sourceText = DEFAULT_LIVE_PROSE) {
   const originalDocuments = { ...documents },
     originalApi = { ...api };
@@ -407,10 +410,20 @@ async function withLiveDocuments(action, sourceText = DEFAULT_LIVE_PROSE) {
   };
   api.getEntry = async (_bank, id) =>
     structuredClone([...saved.values()].find((entry) => entry.id === id));
-  api.approve = async (_bank, entry) => ({
+  const approved = (entry) => ({
     ...entry,
     item: { ...entry.item, reviewStatus: "Approved" },
   });
+  api.approve = async (_bank, entry) => approved(entry);
+  // The store approves a group with one request; an item the server refuses comes back with its code, not as an error.
+  api.approveBatch = async (_bank, items) => {
+    approveBatchSizes.push(items.length);
+    return items.map(({ entry }) =>
+      refusedApprovals.has(entry.id)
+        ? { entryId: entry.id, errorCode: "CATALOG_REVIEW_BLOCKED" }
+        : { entryId: entry.id, entry: approved(entry) },
+    );
+  };
   try {
     const run = store.create("Placement", undefined, true);
     store.setLookups(run.id, lookups);
@@ -512,6 +525,44 @@ test("inline live approval approves valid items and keeps blocked items as draft
       model.proposalApproval(store.get(run.id).proposals[1]),
       "Draft",
     );
+  });
+});
+
+test("approving a group sends one request and a refused item keeps its reason while the others are approved", async () => {
+  await withLiveDocuments(async (run) => {
+    await store.generate(run.id, 0);
+    const proposals = store.get(run.id).proposals;
+    await store.commit(
+      run.id,
+      proposals.map((p) => p.id),
+      "draft",
+    );
+    const clean = (id) => ({
+      id,
+      contentFingerprint: "synthetic",
+      executionStatus: "Succeeded",
+      errorCode: null,
+      findings: [],
+    });
+    refusedApprovals.add(store.get(run.id).proposals[1].savedEntry.id);
+    approveBatchSizes.length = 0;
+    const result = await store.commit(
+      run.id,
+      proposals.map((p) => p.id),
+      "approve",
+      false,
+      "Checked",
+      Object.fromEntries(proposals.map((p) => [p.id, p.revision])),
+      Object.fromEntries(proposals.map((p, index) => [p.id, clean(index + 1)])),
+    );
+    assert.deepEqual(approveBatchSizes, [2], "one request carries the group");
+    assert.equal(result.saved, 1);
+    assert.deepEqual(result.failures, [proposals[1].id]);
+    const [first, second] = store.get(run.id).proposals;
+    assert.equal(model.proposalApproval(first), "Approved");
+    assert.equal(model.proposalApproval(second), "Draft");
+    assert.equal(second.approvalFailure, "CATALOG_REVIEW_BLOCKED");
+    assert.equal(first.approvalFailure, undefined);
   });
 });
 

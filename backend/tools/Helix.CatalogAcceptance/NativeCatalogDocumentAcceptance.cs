@@ -11,17 +11,17 @@ using Microsoft.EntityFrameworkCore;
 
 internal static class NativeCatalogDocumentAcceptance
 {
-    private sealed class Reviewer : ICatalogAiReviewer
+    internal sealed class Reviewer : ICatalogAiReviewer
     {
         public Task<CatalogAiCheckResult> ReviewAsync(IReadOnlyList<CatalogReviewQuestion> questions, CancellationToken ct)
             => Task.FromResult(new CatalogAiCheckResult("Succeeded", "synthetic-reviewer", "regression-test", []));
     }
-    private sealed class Actor(long id) : ICurrentUserService
+    internal sealed class Actor(long id) : ICurrentUserService
     {
         public string? UserId => id.ToString(System.Globalization.CultureInfo.InvariantCulture);
         public string? Email => null; public bool IsAuthenticated => true; public string? IpAddress => null; public string? UserAgent => null;
     }
-    private sealed class Storage : IFileStorageService, ICatalogDocumentStorage
+    internal sealed class Storage : IFileStorageService, ICatalogDocumentStorage
     {
         public int Uploads { get; private set; }
         public string GenerateStorageKey(string name) => $"synthetic/{Guid.NewGuid():N}/{name}";
@@ -34,7 +34,7 @@ internal static class NativeCatalogDocumentAcceptance
         public Task<string> CopyFileAsync(string key, string name, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<string> UploadFileAsync(Stream stream, string name, string type, CancellationToken ct = default) => throw new NotSupportedException();
     }
-    private sealed class Journal : IAssetReconciliationService
+    internal sealed class Journal : IAssetReconciliationService
     {
         public Task<long> RecordOperationAsync(string type, string key, string? source, long? entity, string entityType, CancellationToken ct = default) => Task.FromResult(1L);
         public Task MarkCompletedAsync(long id, CancellationToken ct = default) => Task.CompletedTask;

@@ -1383,6 +1383,7 @@
     "read": "Read",
     "unread": "Unread",
     "viewAll": "View all notifications",
+    "view": "View",
     "popoverEmpty": "New notifications will appear here.",
     "messageContent": "Message",
     "noContent": "No additional message.",

@@ -35,9 +35,12 @@ import {
 } from "@/components/common/AsyncStates";
 import Pagination from "@/components/common/Pagination";
 import StudentDetailModal from "../components/StudentDetailModal";
+import { downloadBlob } from "@/shared/utils/downloadFile";
 
 /** Classes listed per row; the rest are one click away in the student detail. */
 const PLACEMENT_PREVIEW_LIMIT = 2;
+/** Mirrors ExportHopeSchoolStudentsQueryHandler.MaxRows on the server. */
+const STUDENT_EXPORT_LIMIT = 5000;
 
 export default function HopeSchoolStudentsPage() {
   useTranslation("hopeRep");
@@ -188,6 +191,13 @@ export default function HopeSchoolStudentsPage() {
   const [exporting, setExporting] = useState(false);
   async function exportStudents() {
     if (exporting) return;
+    // The server refuses (409) rather than truncating; say so before downloading anything.
+    if ((studentsData?.totalCount ?? 0) > STUDENT_EXPORT_LIMIT) {
+      toast.error(
+        tr("hopeRep:exportTooLarge", { limit: STUDENT_EXPORT_LIMIT }),
+      );
+      return;
+    }
     setExporting(true);
     try {
       // Same filters as the list on screen; the server returns every matching student.
@@ -199,14 +209,7 @@ export default function HopeSchoolStudentsPage() {
         courseId,
         language: getLanguage(),
       });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "hope_school_students.xlsx";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, "hope_school_students.xlsx");
       toast.success(tr("hopeRep:exportDone"));
     } catch (cause) {
       toast.error(getErrorMessage(normalizeApiError(cause)));

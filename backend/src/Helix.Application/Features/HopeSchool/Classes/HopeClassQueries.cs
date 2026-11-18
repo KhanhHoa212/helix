@@ -191,7 +191,7 @@ public class GetHopeClassQueryHandler(
             .SingleAsync(cancellationToken));
 
         var report = await HopeSchoolProgramReportBuilder.BuildAsync(
-            context, program, utcNow, cancellationToken, classId, HopeSchoolClassAccess.WholeClassVisible);
+            context, program, utcNow, cancellationToken, classId, wholeClass: true);
         // A class whose students all left still opens, with an empty roster.
         var classReport = report.Classes.SingleOrDefault(c => c.ClassId == classId)
             ?? EmptyReport(card);
@@ -235,8 +235,7 @@ public class GetHopeClassStudentQueryHandler(
         await HopeSchoolClassAccess.RequireActorAsync(context, currentUser, cancellationToken);
         var (classId, program) = await HopeSchoolClassAccess.LoadVisibleClassAsync(context, request.ClassId, cancellationToken);
         return await ReportStudentDetailBuilder.BuildAsync(
-            context, program, classId, request.StudentId, clock.UtcNow,
-            HopeSchoolClassAccess.WholeClassVisible, cancellationToken);
+            context, program, classId, request.StudentId, clock.UtcNow, cancellationToken);
     }
 }
 
@@ -256,7 +255,7 @@ public class ExportHopeClassQueryHandler(
         await HopeSchoolClassAccess.RequireActorAsync(context, currentUser, cancellationToken);
         var (classId, program) = await HopeSchoolClassAccess.LoadVisibleClassAsync(context, request.ClassId, cancellationToken);
         var report = await HopeSchoolProgramReportBuilder.BuildAsync(
-            context, program, clock.UtcNow, cancellationToken, classId, HopeSchoolClassAccess.WholeClassVisible);
+            context, program, clock.UtcNow, cancellationToken, classId, wholeClass: true);
         return ProgramReportExcel.Build(report, request.Language,
             $"hope_school_class_{classId}_{clock.UtcNow:yyyyMMdd}.xlsx");
     }

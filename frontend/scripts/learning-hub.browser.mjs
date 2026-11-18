@@ -63,8 +63,80 @@ const contexts = {
     weeklyActiveDays: [0, 1, 2],
   },
 };
-let contextMode = "empty"; // hold | error | empty | mistake
-let availabilityMode = "ok"; // ok | error
+// A measured level (attempt 11, level A1), and the test history that goes with it. Newest first. Attempts 14, 13 and
+// 12 ended without a level for three different reasons; only attempt 11 set one.
+const measuredContext = {
+  ...baseContext,
+  placementEvidence: {
+    attemptId: 11,
+    completedAt: "2026-11-01T08:00:00Z",
+    estimationStatus: "Provisional",
+    estimatedCefr: "A1",
+    skills: [
+      { skillCode: "Grammar", count: 10, supportedQuestionLevel: "A1" },
+      { skillCode: "Vocabulary", count: 10, supportedQuestionLevel: "A2" },
+      { skillCode: "Reading", count: 10, supportedQuestionLevel: "A1" },
+    ],
+  },
+};
+// Three days from now at midday Vietnam time, so the date is the same in every timezone the audit may run in.
+const RETAKE_FROM = "2026-11-20T05:00:00Z";
+const historyRow = (attemptId, testedAt, over) => ({
+  attemptId,
+  assessmentId: 1,
+  assessmentTitle: "Placement test",
+  percent: 0,
+  testedAt,
+  estimatedCefr: null,
+  estimationStatus: "InsufficientEvidence",
+  ...over,
+});
+const timeExpired = historyRow(14, "2026-11-15T08:00:00Z", {
+  totalScore: 3,
+  maxScore: 12,
+  completionReason: "TimeExpired",
+  answeredItems: 12,
+});
+// Enough answered, yet no level held up: "not yet at A1", not "not enough evidence".
+const notReached = historyRow(15, "2026-11-14T08:00:00Z", {
+  totalScore: 9,
+  maxScore: 28,
+  completionReason: "StudentFinished",
+  answeredItems: 28,
+  notReachedLevel: "A1",
+});
+const endedEarly = historyRow(13, "2026-11-12T08:00:00Z", {
+  totalScore: 2,
+  maxScore: 6,
+  completionReason: "StudentFinished",
+  answeredItems: 6,
+});
+const ranItsCourse = historyRow(12, "2026-11-10T08:00:00Z", {
+  totalScore: 9,
+  maxScore: 40,
+  completionReason: "MaximumItems",
+  answeredItems: 40,
+});
+const withLevel = historyRow(11, "2026-11-01T08:00:00Z", {
+  totalScore: 20,
+  maxScore: 30,
+  estimatedCefr: "A1",
+  estimationStatus: "Provisional",
+  completionReason: "StableEvidence",
+  answeredItems: 30,
+});
+const histories = {
+  empty: [],
+  // The newest test ran out of time: it never had a fair chance, so no "level comes from an older test" note.
+  mixed: [timeExpired, notReached, endedEarly, ranItsCourse, withLevel],
+  // The newest test ran its course and still found too little evidence: that is worth explaining.
+  skipped: [ranItsCourse, withLevel],
+  // The newest test answered enough and still reached no level: that, too, is worth explaining.
+  belowRange: [notReached, withLevel],
+};
+let contextMode = "empty"; // hold | error | empty | mistake | measured
+let availabilityMode = "ok"; // ok | error | resume | cooldown
+let historyMode = "empty"; // empty | mixed | skipped | belowRange
 const held = [];
 const release = () => {
   while (held.length) held.shift()();
@@ -112,7 +184,11 @@ try {
           return reply(route, { message: "Temporary service error" }, 500);
         return reply(
           route,
-          contextMode === "mistake" ? contexts.mistake : contexts.empty,
+          contextMode === "mistake"
+            ? contexts.mistake
+            : contextMode === "measured"
+              ? measuredContext
+              : contexts.empty,
         );
       }
       // A completed learning profile keeps the "complete your profile" dialog out of the way.
@@ -122,21 +198,37 @@ try {
         return availabilityMode === "error"
           ? reply(route, { message: "Temporary service error" }, 500)
           : reply(route, {
-              available: true,
+              // The wait after a saved result: no new test until the date shown.
+              available: availabilityMode !== "cooldown",
               isLive: true,
-              reason: null,
-              resumeAttemptId: null,
-              latestResultAttemptId: null,
+              reason:
+                availabilityMode === "cooldown"
+                  ? "ADAPTIVE_RETAKE_COOLDOWN"
+                  : null,
+              retakeAvailableAt:
+                availabilityMode === "cooldown" ? RETAKE_FROM : null,
+              resumeAttemptId: availabilityMode === "resume" ? 99 : null,
+              // Twelve and a half minutes: shown rounded up, whatever the few seconds the page took to load.
+              resumeExpiresAt:
+                availabilityMode === "resume"
+                  ? new Date(Date.now() + 12.5 * 60000).toISOString()
+                  : null,
+              latestResultAttemptId:
+                contextMode === "measured" || availabilityMode === "cooldown"
+                  ? 11
+                  : null,
               policy: null,
             });
-      if (url.pathname.endsWith("/history"))
+      if (url.pathname.endsWith("/history")) {
+        const items = histories[historyMode];
         return reply(route, {
-          items: [],
+          items,
           pageNumber: 1,
           pageSize: 10,
-          totalCount: 0,
-          totalPages: 0,
+          totalCount: items.length,
+          totalPages: items.length ? 1 : 0,
         });
+      }
       if (url.pathname === "/api/skillareas")
         return reply(route, [
           { id: 1, name: "Grammar" },
@@ -364,6 +456,174 @@ try {
   note(
     "an unknown placement status is not shown as 'not tested yet', and retry recovers",
   );
+
+  // 6. A measured level is a provisional question level, not a verified CEFR result, and every past test says what
+  // came of it: a level, or why there is none.
+  historyMode = "mixed";
+  await load("measured");
+  await waitState("ready");
+  const level = () => tr("assessments:adaptive.levelLabel", { level: "A1" });
+  const levelLabel = await level();
+  const provisional = await tr("assessments:adaptive.provisionalShort");
+  assert.equal(
+    await count(levelLabel),
+    2,
+    "the level shows in the header pill and on the card",
+  );
+  assert.equal(await count(provisional), 2, "both mark it as provisional");
+  assert.equal(await count("CEFR A1", false), 0, "it is not called CEFR");
+  assert.equal(await count("Adaptive Test", false), 0, "no verified badge");
+  // Opening the history waits for it to load, so the checks below see the real rows.
+  const historyButton = page.getByRole("button", {
+    name: await tr("assessments:adaptive.viewHistory", { count: 5 }),
+  });
+  await historyButton.click();
+  const chips = page.locator("[data-attempt-status]");
+  await chips.first().waitFor();
+  assert.deepEqual(
+    await chips.evaluateAll((els) =>
+      els.map((el) => el.getAttribute("data-attempt-status")),
+    ),
+    ["timeExpired", "belowRange", "endedEarly", "noLevel", "level"],
+  );
+  const chipLabels = [
+    await tr("assessments:adaptive.historyTimeExpired"),
+    await tr("assessments:adaptive.notReachedShort", { level: "A1" }),
+    await tr("assessments:adaptive.historyEndedEarly"),
+    await tr("assessments:adaptive.historyNoLevel"),
+    levelLabel,
+  ];
+  assert.deepEqual(await chips.allTextContents(), chipLabels);
+  for (const [answered, earned, max] of [
+    [12, 3, 12],
+    [28, 9, 28],
+    [6, 2, 6],
+    [40, 9, 40],
+    [30, 20, 30],
+  ]) {
+    assert.equal(
+      await count(
+        await tr("assessments:adaptive.historyAnswered", { count: answered }),
+      ),
+      1,
+      `${answered} answered questions`,
+    );
+    assert.equal(
+      await count(
+        await tr("assessments:adaptive.historyScore", { earned, max }),
+      ),
+      1,
+      `${earned}/${max} points`,
+    );
+  }
+  assert.equal(await count("Under evaluation", false), 0);
+  assert.equal(
+    await page.locator('p[role="note"]').count(),
+    0,
+    "a newest test that ran out of time needs no 'level comes from an older test' note",
+  );
+  await page.screenshot({ path: path.join(output, "history-en.png") });
+  await page.evaluate(() => window.hubTest.changeLanguage("vi"));
+  const viLabels = [
+    await tr("assessments:adaptive.historyTimeExpired"),
+    await tr("assessments:adaptive.notReachedShort", { level: "A1" }),
+    await tr("assessments:adaptive.historyEndedEarly"),
+    await tr("assessments:adaptive.historyNoLevel"),
+    await level(),
+  ];
+  assert.notDeepEqual(viLabels, chipLabels);
+  await page.waitForFunction(
+    (expected) =>
+      [...document.querySelectorAll("[data-attempt-status]")]
+        .map((el) => el.textContent)
+        .join("|") === expected.join("|"),
+    viLabels,
+  );
+  await page.screenshot({ path: path.join(output, "history-vi.png") });
+  await page.evaluate(() => window.hubTest.changeLanguage("en"));
+  await page.setViewportSize({ width: 390, height: 900 });
+  const lastChip = await chips.last().boundingBox();
+  assert.ok(
+    lastChip && lastChip.x >= 0 && lastChip.x + lastChip.width <= 391,
+    "the history rows fit a phone screen",
+  );
+  await page.screenshot({ path: path.join(output, "history-en-mobile.png") });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  note(
+    "a measured level is a provisional question level, and each past test says what came of it",
+  );
+
+  // 7. When the newest test ran its course and still set no level, the page explains why the level is an older one.
+  historyMode = "skipped";
+  await load("measured");
+  await waitState("ready");
+  await page
+    .getByRole("button", {
+      name: await tr("assessments:adaptive.viewHistory", { count: 2 }),
+    })
+    .waitFor();
+  assert.equal(await page.locator('p[role="note"]').count(), 1);
+  note(
+    "a completed newest test with no level explains where the shown level comes from",
+  );
+
+  // 8. A newest test that answered enough and reached no level is explained too, and says which level was not reached.
+  historyMode = "belowRange";
+  await load("measured");
+  await waitState("ready");
+  await page
+    .getByRole("button", {
+      name: await tr("assessments:adaptive.viewHistory", { count: 2 }),
+    })
+    .waitFor();
+  assert.equal(await page.locator('p[role="note"]').count(), 1);
+  note(
+    "a newest test that answered enough but reached no level is explained like any other completed test",
+  );
+
+  // 9. A test with time left is offered for resuming and says how long is left.
+  historyMode = "empty";
+  await load("empty", "resume");
+  await waitState("ready");
+  await page
+    .getByRole("button", {
+      name: await tr("assessments:adaptive.resumeTestButton"),
+      exact: true,
+    })
+    .waitFor();
+  assert.equal(
+    await count(await tr("assessments:adaptive.resumeTimeLeft", { count: 13 })),
+    1,
+  );
+  assert.equal(await count(await tr("assessments:adaptive.takeTestPrompt")), 0);
+  note("a test with time left can be resumed and says how many minutes remain");
+
+  // 10. After a saved result the retake is closed until a date, and the card says which.
+  historyMode = "mixed";
+  await load("measured", "cooldown");
+  await waitState("ready");
+  await page
+    .getByRole("button", {
+      name: await tr("assessments:adaptive.viewHistory", { count: 5 }),
+    })
+    .waitFor();
+  assert.equal(
+    await count(
+      await tr("assessments:adaptive.retakeFrom", { date: "20/11/2026" }),
+    ),
+    1,
+    "The card did not say when the test can be taken again",
+  );
+  assert.equal(
+    await count(await tr("assessments:adaptive.retakeTest")),
+    0,
+    "A retake was offered inside the wait",
+  );
+  await page.screenshot({ path: path.join(output, "cooldown-en.png") });
+  await page.setViewportSize({ width: 390, height: 900 });
+  await noSideOverflow("cooldown on mobile");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  note("the retake is closed until the date shown after a saved result");
 
   assert.deepEqual(errors, []);
   await fs.rm(path.join(output, "failure.json"), { force: true });

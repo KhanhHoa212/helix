@@ -387,73 +387,17 @@ public sealed class CheckCatalogEntriesBatchHandler(IApplicationDbContext db, IC
 public sealed class ApproveCatalogEntryHandler(IApplicationDbContext db,ICurrentUserService user)
     : IRequestHandler<ApproveCatalogEntryCommand,CatalogMutationResult>
 {
+    // Approving one entry is the shared approval core with a group of one, so it behaves exactly as the batch does.
     public async Task<CatalogMutationResult> Handle(ApproveCatalogEntryCommand request,CancellationToken token)
     {
         var actor=await CatalogAuthoringAccess.RequireAsync(db,user,token);
+        var bank=await CatalogAuthoringAccess.BankAsync(db,request.BankType,token);
+        var item=new CatalogApprovalItem(request.EntryId,request.ExpectedUpdatedAt,request.QualityCheckId,request.ReviewComment);
         CatalogMutationResult result=null!;
         await db.ExecuteCatalogAuthoringAsync(async ct=>
         {
-            var bank=await CatalogAuthoringAccess.BankAsync(db,request.BankType,ct);
-            var target=await CatalogReviewReader.LoadAsync(db,bank.BankId,request.EntryId,ct);
-            CatalogDraftWriter.CheckRevision(target.UpdatedAt,request.ExpectedUpdatedAt);
-            if(target.Set.ReviewStatus!="Draft" || target.Set.SealedAt is not null)
-                throw new ConflictException("This content is already reviewed. Reload it before continuing.","CATALOG_VERSION_SEALED");
-            var report=await db.ContentQualityChecks.AsNoTracking().SingleOrDefaultAsync(r=>r.Id==request.QualityCheckId &&
-                (target.Standalone==null ? r.SetVersionId==target.Set.Id : r.QuestionVersionId==target.Standalone.Id),ct);
-            if(report is null || report.ContentFingerprint!=target.Fingerprint || report.PolicyVersion!="catalog-quality-v1")
-                throw new ConflictException("Run a check against the current content before approval.","CATALOG_CHECK_STALE");
-            if(report.ExecutionStatus!="Succeeded")
-                throw new ConflictException("The AI check did not complete. The content remains a draft.",report.ErrorCode ?? "CATALOG_CHECK_FAILED");
-            var findings=JsonSerializer.Deserialize<CatalogQualityFinding[]>(report.FindingsJson) ?? [];
-            var currentIssues=await CatalogReviewReader.FindingsAsync(db,target,bank.BankId,ct,includeCrossBankSimilarity:false);
-            if(findings.Concat(currentIssues).Any(f=>f.Severity=="blocker"))
-                throw new ConflictException("Resolve the blocking issues before approving this content.","CATALOG_REVIEW_BLOCKED");
-            if(findings.Concat(currentIssues).Any(f=>f.Severity=="warning") && string.IsNullOrWhiteSpace(request.ReviewComment))
-                throw new ConflictException("Review the warnings and record the reason for your decision.","CATALOG_REVIEW_NOTE_REQUIRED");
-            target.Set.ReviewStatus="InReview";
-            await db.SaveChangesAsync(ct);
-            // Set sealing also seals its members; reload database hashes, never use client fingerprints as review hashes.
-            await db.ReloadCatalogSealedContentAsync(target.Set.Id,ct);
-            target=await CatalogReviewReader.LoadAsync(db,bank.BankId,request.EntryId,ct);
-            foreach(var q in target.Questions)
-                db.QuestionReviewDecisions.Add(new QuestionReviewDecision { QuestionVersionId=q.Id,Decision="Approved",ReviewerId=actor.Id,Comment=request.ReviewComment ?? "",ContentHash=q.ContentHash });
-            await db.SaveChangesAsync(ct);
-            // Retire the earlier current versions of every approved question with one query, not one per question.
-            var approvedVersionIds=target.Questions.Select(q=>q.Id).ToArray();
-            var approvedBaseIds=target.Questions.Select(q=>q.QuestionId).Distinct().ToArray();
-            var older=await db.QuestionContentVersions.Where(v=>approvedBaseIds.Contains(v.QuestionId) && !approvedVersionIds.Contains(v.Id) && v.IsCurrentForSelection).ToArrayAsync(ct);
-            foreach(var version in older) version.IsCurrentForSelection=false;
-            var previousSets=await db.QuestionSetVersions.Where(s=>s.SetKey==target.Set.SetKey && s.Id!=target.Set.Id && s.IsCurrentForSelection).ToArrayAsync(ct);
-            foreach(var set in previousSets) set.IsCurrentForSelection=false;
-            await db.SaveChangesAsync(ct);
-            foreach(var q in target.Questions) { q.ReviewStatus="Approved"; q.EligibilityStatus="Eligible"; q.IsCurrentForSelection=true; }
-            await db.SaveChangesAsync(ct);
-            var approvedQuestionIds=target.Questions.Select(q=>q.QuestionId).Distinct().ToArray();
-            var approvedLabels=approvedQuestionIds.Length==0
-                ? new Dictionary<long,QuestionDetailLabel>()
-                : await db.QuestionDetailLabels.Where(l=>approvedQuestionIds.Contains(l.QuestionId))
-                    .ToDictionaryAsync(l=>l.QuestionId,ct);
-            var labelSyncNow=DateTimeOffset.UtcNow;
-            foreach(var q in target.Questions)
-            {
-                if(!approvedLabels.TryGetValue(q.QuestionId,out var detailLabel) || detailLabel.SkillAreaId==q.SkillAreaId)
-                    continue;
-                var matchingInSkill=await db.QuestionDetailLabels.AsNoTracking()
-                    .Where(x=>x.BankId==bank.BankId && x.SkillAreaId==q.SkillAreaId && x.LabelKey==detailLabel.LabelKey && x.QuestionId!=q.QuestionId)
-                    .ToArrayAsync(ct);
-                detailLabel.SkillAreaId=q.SkillAreaId;
-                detailLabel.Label=CatalogDetailLabel.ResolveCanonicalSpelling(matchingInSkill,detailLabel.Label,detailLabel.LabelKey);
-                detailLabel.UpdatedAt=labelSyncNow;
-                detailLabel.UpdatedBy=actor.Id;
-            }
-            db.QuestionSetReviewDecisions.Add(new QuestionSetReviewDecision { SetVersionId=target.Set.Id,Decision="Approved",ReviewerId=actor.Id,Comment=request.ReviewComment ?? "",ContentHash=target.Set.ContentHash });
-            await db.SaveChangesAsync(ct);
-            target.Set.ReviewStatus="Approved"; target.Set.EligibilityStatus="Eligible"; target.Set.IsCurrentForSelection=true;
-            await db.SaveChangesAsync(ct);
-            var storedRevision=target.Standalone is not null
-                ? await db.QuestionContentVersions.AsNoTracking().Where(q=>q.Id==target.Id).Select(q=>q.UpdatedAt).SingleAsync(ct)
-                : await db.QuestionSetVersions.AsNoTracking().Where(q=>q.Id==target.Id).Select(q=>q.UpdatedAt).SingleAsync(ct);
-            result=new(target.EntryId,target.Id,storedRevision);
+            var outcomes=await CatalogApprovalCore.ApproveAsync(db,actor.Id,bank.BankId,[item],failFast:true,ct);
+            result=outcomes[0].Result!;
         },token);
         return result;
     }

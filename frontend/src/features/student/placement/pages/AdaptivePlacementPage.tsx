@@ -47,7 +47,11 @@ export default function AdaptivePlacementPage() {
   const result = useQuery({
     queryKey: ["adaptive-placement", "result", id],
     queryFn: () => adaptivePlacementApi.result(id),
-    enabled: !!state.data && state.data.status !== "Running",
+    // A cancelled test has no result to fetch.
+    enabled:
+      !!state.data &&
+      state.data.status !== "Running" &&
+      state.data.status !== "Cancelled",
     retry: 1,
   });
   // The test and its result share this route, so the page keeps the scroll position of the last question.
@@ -104,6 +108,26 @@ export default function AdaptivePlacementPage() {
         state={state.data}
       />
     );
+  if (state.data.status === "Cancelled")
+    return (
+      <div
+        className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6"
+        data-adaptive-cancelled={id}
+      >
+        {back}
+        <section
+          role="status"
+          className="space-y-2 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7"
+        >
+          <h1 className="text-xl font-bold text-slate-900">
+            {t("assessments:adaptive.cancelledTitle")}
+          </h1>
+          <p className="text-sm leading-6 text-slate-600">
+            {t("assessments:adaptive.cancelledBody")}
+          </p>
+        </section>
+      </div>
+    );
   return (
     <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
       {back}
@@ -145,6 +169,7 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
   const [saved, setSaved] = useState(() => fingerprint(answers));
   const dirty = fingerprint(answers) !== saved;
   const [confirm, setConfirm] = useState(false);
+  const [quitOpen, setQuitOpen] = useState(false);
   const [autoFailed, setAutoFailed] = useState(false);
   const [clock] = useState(() => ({
     local: Date.now(),
@@ -225,8 +250,27 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
       if (expiredOnce.current) setAutoFailed(true);
     },
   });
+  // Quitting ends the test with no result. The page then shows the cancelled state itself (the state the server reports
+  // replaces this one), so there is no navigation to guard against.
+  const quit = useMutation({
+    retry: 0,
+    mutationFn: () => adaptivePlacementApi.cancel(state.attemptId),
+    onSuccess: (next) => {
+      cache.setQueryData<AdaptiveState>(
+        adaptivePlacementKey(state.attemptId),
+        next,
+      );
+      setQuitOpen(false);
+      void cache.invalidateQueries({
+        queryKey: ["adaptive-placement", "availability"],
+      });
+      void cache.invalidateQueries({ queryKey: ["placement-history"] });
+    },
+  });
   const blocker = useBlocker(dirty || mutation.isPending);
   const { mutate, isPending } = mutation;
+  // A result is only saved once the minimum number of questions is answered, so ending early is not offered before that.
+  const canFinish = state.submittedItems >= state.policy.minimumItems;
   const changingGroup = isPending && mutation.variables !== "save";
   // Submitting the last allowed question ends the test, so there is no "next question" to choose.
   const isLastQuestion =
@@ -460,15 +504,16 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
       <footer className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <Button
           variant="outline"
-          disabled={isPending}
-          onClick={() => navigate("/student/learning")}
+          disabled={isPending || quit.isPending}
+          onClick={() => setQuitOpen(true)}
         >
-          {t("assessments:adaptive.pause")}
+          {t("assessments:adaptive.quit")}
         </Button>
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
-            disabled={isPending || remaining <= 0}
+            disabled={isPending || remaining <= 0 || !canFinish}
+            aria-describedby={canFinish ? undefined : "finish-locked"}
             onClick={() => setConfirm(true)}
           >
             {t("assessments:adaptive.finish")}
@@ -487,7 +532,49 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
                 : t("assessments:adaptive.next")}
           </Button>
         </div>
+        {!canFinish && (
+          <p
+            id="finish-locked"
+            className="basis-full text-right text-xs text-slate-500"
+          >
+            {t("assessments:adaptive.finishLocked", {
+              min: state.policy.minimumItems,
+              done: state.submittedItems,
+            })}
+          </p>
+        )}
       </footer>
+      <Modal
+        open={quitOpen}
+        title={t("assessments:adaptive.quitTitle")}
+        onClose={() => !quit.isPending && setQuitOpen(false)}
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              disabled={quit.isPending}
+              onClick={() => setQuitOpen(false)}
+            >
+              {t("assessments:adaptive.keepWorking")}
+            </Button>
+            <Button isLoading={quit.isPending} onClick={() => quit.mutate()}>
+              {t("assessments:adaptive.quitConfirm")}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm leading-6 text-slate-600">
+          {t("assessments:adaptive.quitHelp")}
+        </p>
+        {quit.isError && (
+          <p role="alert" className="mt-3 text-sm text-red-700">
+            {t(adaptiveErrorKey(quit.error), {
+              defaultValue: t("assessments:adaptive.errors.DEFAULT"),
+            })}
+          </p>
+        )}
+      </Modal>
       <Modal
         open={confirm}
         title={t("assessments:adaptive.finishTitle")}

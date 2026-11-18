@@ -200,7 +200,16 @@ export function AiPracticeHubView({
           ) : ready ? (
             <span className="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50 px-3.5 py-1 text-sm font-semibold text-brand-900">
               {measuredLevel ? (
-                <span>CEFR {measuredLevel}</span>
+                <>
+                  <span>
+                    {t("assessments:adaptive.levelLabel", {
+                      level: measuredLevel,
+                    })}
+                  </span>
+                  <span className="text-xs font-medium text-ink-muted">
+                    {t("assessments:adaptive.provisionalShort")}
+                  </span>
+                </>
               ) : (
                 <span className="font-medium text-ink-muted">
                   {t("studentHome:hub.levelPillUnknown")}

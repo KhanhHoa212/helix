@@ -267,8 +267,8 @@ public sealed class CatalogAiDetailLabelTests
         db.Setup(x => x.ExecuteCatalogAuthoringAsync(It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
             .Returns((Func<CancellationToken, Task> op, CancellationToken ct) => op(ct));
         db.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
-        db.Setup(x => x.ReloadCatalogSealedContentAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()))
-            .Callback<long, CancellationToken>((_, _) =>
+        db.Setup(x => x.ReloadCatalogSealedContentAsync(It.IsAny<IReadOnlyCollection<long>>(), It.IsAny<CancellationToken>()))
+            .Callback<IReadOnlyCollection<long>, CancellationToken>((_, _) =>
             {
                 set.SealedAt = DateTimeOffset.UtcNow;
                 set.ContentHash = "sealed-set";

@@ -36,6 +36,13 @@ public class NotificationConfiguration : IEntityTypeConfiguration<Notification>
 
         builder.HasIndex(n => new { n.UserId, n.IsRead }).HasDatabaseName("idx_notifications_user_read");
         builder.HasIndex(n => n.CreatedAt).HasDatabaseName("idx_notifications_created");
+        // Serves the paged list: WHERE user_id = ? ORDER BY created_at DESC, notification_id DESC.
+        // Built CONCURRENTLY: a plain CREATE INDEX blocks every INSERT into notifications, and most
+        // business commands insert notifications in their own transaction.
+        builder.HasIndex(n => new { n.UserId, n.CreatedAt, n.Id })
+            .IsDescending(false, true, true)
+            .IsCreatedConcurrently()
+            .HasDatabaseName("idx_notifications_user_created");
 
         builder.HasOne(n => n.User)
             .WithMany(u => u.Notifications)

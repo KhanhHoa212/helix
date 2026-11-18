@@ -9,17 +9,23 @@ public static class RateLimitingPolicies
     /// <summary>Authenticated per-student budget for pond mutations.</summary>
     public const string PondWrite = "PondWriteRateLimit";
     /// <summary>
-    /// Strict sliding-window rate limit partitioned by client IP for authentication endpoints
-    /// (login, forgot-password, reset-password, activation).
-    /// Drops brute-force floods at the HTTP pipeline level before reaching database or BCrypt.
+    /// Sign-in (password and Google), partitioned by client IP. Sized for a whole class signing
+    /// in at once behind one school NAT address; guessing one account is stopped separately by
+    /// the per-account lockout (BR-01). Drops floods before they reach the database or BCrypt.
     /// </summary>
     public const string Auth = "AuthRateLimit";
 
     /// <summary>
-    /// Lenient sliding-window rate limit partitioned by the hashed refresh-token cookie
-    /// (IP fallback) for silent session endpoints (refresh, logout). Sessions behind a shared
-    /// NAT IP (e.g. one school) keep independent quotas while replay floods from a single
-    /// stolen cookie stay bounded before reaching the database.
+    /// Account recovery (forgot password, reset password, activation/setup), partitioned by
+    /// client IP. Stricter than sign-in: these are rare per person and forgot-password sends
+    /// email, so a low quota limits mail abuse without blocking a class signing in.
+    /// </summary>
+    public const string AuthRecovery = "AuthRecoveryRateLimit";
+
+    /// <summary>
+    /// Lenient sliding-window rate limit partitioned by client IP for silent session endpoints
+    /// (refresh, logout). Never keyed on the refresh cookie: it is unauthenticated when the
+    /// limiter runs, and per-cookie partitions would be unbounded.
     /// </summary>
     public const string AuthSession = "AuthSessionRateLimit";
 

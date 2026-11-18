@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
@@ -90,12 +89,12 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
                 continue;
             }
 
+            var (activationToken, activationTokenHash) = OneTimeToken.Create();
             var user = new User
             {
                 FullName = row.FullName, Email = row.Email, Phone = row.Phone,
                 Role = UserRole.Student, Status = UserStatus.Pending, PasswordHash = null,
-                ActivationToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48))
-                    .Replace('+', '-').Replace('/', '_').TrimEnd('='),
+                ActivationToken = activationTokenHash,
                 ActivationTokenExpiresAt = now.AddHours(72),
                 CreatedAt = now,
                 UpdatedAt = now
@@ -104,7 +103,7 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
             row.CreatedUser = user;
 
             var (userSubject, userBody) = EmailTemplates.AccountActivation(
-                user.FullName, user.Email, _urlService.GetActivationUrl(user.ActivationToken!));
+                user.FullName, user.Email, _urlService.GetActivationUrl(activationToken));
 
             outboxJobs.Add(new OutboxEmailJob
             {

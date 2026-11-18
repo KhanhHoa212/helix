@@ -174,11 +174,11 @@ public interface IApplicationDbContext
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Atomically consumes an activation token (single-use, BR-03), setting the password and
-    /// activating the account in one conditional UPDATE. Returns false when the token no
-    /// longer matches (expired, already consumed, or unknown).
+    /// Atomically consumes an activation token (single-use, BR-03), matched by its stored hash,
+    /// setting the password and activating the account in one conditional UPDATE. Returns false
+    /// when the token no longer matches (expired, already consumed, or unknown).
     /// </summary>
-    Task<bool> ConsumeActivationTokenAsync(string token, string passwordHash, DateTimeOffset now,
+    Task<bool> ConsumeActivationTokenAsync(string tokenHash, string passwordHash, DateTimeOffset now,
         CancellationToken cancellationToken = default);
 
     /// <summary>

@@ -40,7 +40,9 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         StudentImportAccess.RequireReviewer(actor);
-        var batch = await _context.ImportBatches.Include(item => item.Rows)
+        var batch = await _context.ImportBatches
+            .Include(item => item.Rows)
+            .Include(item => item.Class)
             .SingleOrDefaultAsync(item => item.Id == request.BatchId, cancellationToken)
             ?? throw new NotFoundException(nameof(ImportBatch), request.BatchId, "IMPORT_BATCH_NOT_FOUND");
         if (batch.Status != ImportBatchStatus.Pending || batch.UpdatedAt != request.ExpectedUpdatedAt)
@@ -102,6 +104,8 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
             users.Add(user);
             row.CreatedUser = user;
 
+            // This flow creates Pending accounts, which cannot sign in (Google included) until the
+            // link activates them, so it sends the invitation, not the "account ready" email.
             var (userSubject, userBody) = EmailTemplates.AccountActivation(
                 user.FullName, user.Email, _urlService.GetActivationUrl(activationToken));
 

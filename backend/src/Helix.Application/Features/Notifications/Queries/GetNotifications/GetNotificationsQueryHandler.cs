@@ -33,23 +33,25 @@ public class GetNotificationsQueryHandler : IRequestHandler<GetNotificationsQuer
             query = query.Where(n => n.IsRead == request.IsRead.Value);
         }
 
-        if (!string.IsNullOrWhiteSpace(request.Category) && !request.Category.Equals("all", StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(request.Category) && !request.Category.Trim().Equals(NotificationCategories.All, StringComparison.OrdinalIgnoreCase))
         {
             var category = request.Category.Trim().ToLowerInvariant();
             query = category switch
             {
-                "classes" => query.Where(n =>
+                NotificationCategories.Classes => query.Where(n =>
                     n.Type == NotificationType.Enrollment ||
                     n.Type == NotificationType.SessionChanged ||
                     n.Type == NotificationType.SessionCancelled ||
-                    n.Type == NotificationType.MaterialAdded),
-                "assignments" => query.Where(n =>
+                    n.Type == NotificationType.MaterialAdded ||
+                    n.Type == NotificationType.MentorAssigned),
+                NotificationCategories.Assignments => query.Where(n =>
                     n.Type == NotificationType.NewAssignment ||
                     n.Type == NotificationType.GradeReturned ||
                     n.Type == NotificationType.DeadlineReminder ||
-                    n.Type == NotificationType.SubmissionReceived),
-                "system" => query.Where(n => n.Type == NotificationType.System),
-                _ => query
+                    n.Type == NotificationType.SubmissionReceived ||
+                    n.Type == NotificationType.AssignmentScheduleFailed),
+                NotificationCategories.System => query.Where(n => n.Type == NotificationType.System),
+                _ => query // Unreachable: the validator rejects unknown categories.
             };
         }
 

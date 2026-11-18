@@ -52,6 +52,9 @@ public class ScheduledPublicationTests
         Assert.Null(f.Assignment.ScheduledPublishAt);
         f.Publisher.Verify(p => p.EnqueueMany(It.IsAny<IEnumerable<long>>(), NotificationType.NewAssignment,
             It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>()), Times.Never);
+        // Typed so the stopped schedule shows under the mentor's "assignments" filter.
+        f.Publisher.Verify(p => p.Enqueue(It.IsAny<long>(), NotificationType.AssignmentScheduleFailed,
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>()), Times.Once);
     }
 
     [Fact]

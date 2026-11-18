@@ -91,13 +91,13 @@ public class AssignMentorToClassCommandHandler : IRequestHandler<AssignMentorToC
             var notificationContent = $"Bạn đã được phân công làm Giảng viên phụ trách lớp {targetClass.Name} thuộc khóa học {targetClass.Course.Name}.";
             var notificationLink = $"/mentor/classes/{targetClass.Id}";
 
-            _publisher.Enqueue(mentor.Id, NotificationType.System, notificationTitle, notificationContent, notificationLink);
+            _publisher.Enqueue(mentor.Id, NotificationType.MentorAssigned, notificationTitle, notificationContent, notificationLink);
 
             if (oldMentorId.HasValue && oldMentorId.Value != mentor.Id)
             {
                 var oldMentorTitle = $"Điều chỉnh phân công lớp {targetClass.Name}";
                 var oldMentorContent = $"Bạn không còn phụ trách lớp {targetClass.Name} thuộc khóa học {targetClass.Course.Name}.";
-                _publisher.Enqueue(oldMentorId.Value, NotificationType.System, oldMentorTitle, oldMentorContent, "/mentor/classes");
+                _publisher.Enqueue(oldMentorId.Value, NotificationType.MentorAssigned, oldMentorTitle, oldMentorContent, "/mentor/classes");
             }
 
             var activeStudentIds = targetClass.Enrollments
@@ -109,7 +109,7 @@ public class AssignMentorToClassCommandHandler : IRequestHandler<AssignMentorToC
             {
                 var studentTitle = $"Cập nhật giảng viên - {targetClass.Name}";
                 var studentContent = $"Lớp {targetClass.Name} đã được phân công giảng viên phụ trách mới: {mentor.FullName}.";
-                _publisher.EnqueueMany(activeStudentIds, NotificationType.System, studentTitle, studentContent, "/student/courses");
+                _publisher.EnqueueMany(activeStudentIds, NotificationType.MentorAssigned, studentTitle, studentContent, "/student/courses");
             }
         }
 

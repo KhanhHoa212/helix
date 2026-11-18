@@ -46,6 +46,7 @@ import SessionMaterialsPanel from "../components/class-workspace/SessionMaterial
 import type { StudentRowActions } from "../components/report/StudentReportTable";
 import { sessionStatusStyle } from "../components/report/statusStyles";
 import type { HopeClassCard, HopeSessionDetail } from "../types";
+import { downloadBlob } from "@/shared/utils/downloadFile";
 
 // The student modal is only needed after a click, so its code loads on demand.
 const ReportStudentModal = lazy(loadReportStudentModal);
@@ -365,14 +366,7 @@ export default function HopeClassWorkspacePage() {
     setExporting(true);
     try {
       const blob = await hopeSchoolApi.exportClass(classId, getLanguage());
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `hope_school_class_${classId}.xlsx`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, `hope_school_class_${classId}.xlsx`);
       toast.success(tr("hopeRep:reportExported"));
     } catch (cause) {
       toast.error(getErrorMessage(normalizeApiError(cause)));

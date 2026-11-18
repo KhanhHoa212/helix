@@ -134,6 +134,7 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
                 ToEmail = user.Email,
                 Subject = subject,
                 Body = body,
+                ExpiresAt = activationTokenExpiresAt, // invite link; null for the welcome email
                 Status = OutboxEmailStatus.Pending,
                 CreatedAt = now,
                 UpdatedAt = now

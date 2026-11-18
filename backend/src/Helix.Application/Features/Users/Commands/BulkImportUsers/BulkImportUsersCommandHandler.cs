@@ -122,6 +122,7 @@ public class BulkImportUsersCommandHandler
                 ToEmail = u.Email,
                 Subject = subject,
                 Body = body,
+                ExpiresAt = u.ActivationTokenExpiresAt,
                 Status = OutboxEmailStatus.Pending,
                 CreatedAt = now,
                 UpdatedAt = now

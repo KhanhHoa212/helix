@@ -101,33 +101,15 @@ public class BulkImportUsersCommandHandler
                 FullName = row.FullName,
                 Email = row.Email,
                 Phone = row.Phone,
-                PasswordHash = null, // set by student via activation link
+                PasswordHash = null, // set by student via activation link if desired
                 Role = UserRole.Student,
-                Status = UserStatus.Pending,
+                Status = UserStatus.Active,
                 ActivationToken = tokenHash,
                 ActivationTokenExpiresAt = now.AddHours(ActivationTokenExpiryHours)
             };
             return (User: user, RawToken: rawToken);
         }).ToList();
         var users = invites.Select(invite => invite.User).ToList();
-
-        var outboxJobs = invites.Select(invite =>
-        {
-            var u = invite.User;
-            var (subject, body) = EmailTemplates.AccountActivation(
-                u.FullName, u.Email, _appUrlService.GetActivationUrl(invite.RawToken));
-
-            return new OutboxEmailJob
-            {
-                ToEmail = u.Email,
-                Subject = subject,
-                Body = body,
-                ExpiresAt = u.ActivationTokenExpiresAt,
-                Status = OutboxEmailStatus.Pending,
-                CreatedAt = now,
-                UpdatedAt = now
-            };
-        }).ToList();
 
         var importRequest = new BulkImportRequest
         {
@@ -142,10 +124,12 @@ public class BulkImportUsersCommandHandler
         };
 
         BulkImportResultDto? result = null;
+        var outboxJobs = new List<OutboxEmailJob>();
         try
         {
             if (request.ClassId is not long classId)
             {
+                outboxJobs = CreateOutboxJobs(invites, now, className: null);
                 await _context.ExecuteInTransactionAsync(async transactionToken =>
                 {
                     _context.Users.AddRange(users);
@@ -177,6 +161,8 @@ public class BulkImportUsersCommandHandler
                         }
 
                         ValidateAdmissionClass(targetClass, users.Count);
+
+                        outboxJobs = CreateOutboxJobs(invites, now, className: targetClass.Name);
 
                         _context.Users.AddRange(users);
                         _context.OutboxEmailJobs.AddRange(outboxJobs);
@@ -379,7 +365,7 @@ public class BulkImportUsersCommandHandler
             $"Accounts: {users.Count} student accounts added\n" +
             fileLine +
             classLine +
-            "Status: Pending (Activation emails queued)\n" +
+            "Status: Active (Activation emails queued)\n" +
             $"Emails: {string.Join(", ", users.Select(u => u.Email))}";
         if (details.Length > 1000)
         {
@@ -387,6 +373,35 @@ public class BulkImportUsersCommandHandler
         }
 
         _auditScope.Enrich(auditEntityId, details);
+    }
+
+    private List<OutboxEmailJob> CreateOutboxJobs(
+        IEnumerable<(User User, string RawToken)> invites,
+        DateTimeOffset now,
+        string? className = null)
+    {
+        return invites.Select(invite =>
+        {
+            var u = invite.User;
+            // Admin imports are approved immediately: the account is Active (and enrolled when a
+            // class was chosen), so the link only sets an optional password.
+            var (subject, body) = EmailTemplates.ImportedStudentAccountReady(
+                u.FullName,
+                u.Email,
+                _appUrlService.GetActivationUrl(invite.RawToken),
+                className: className);
+
+            return new OutboxEmailJob
+            {
+                ToEmail = u.Email,
+                Subject = subject,
+                Body = body,
+                ExpiresAt = u.ActivationTokenExpiresAt,
+                Status = OutboxEmailStatus.Pending,
+                CreatedAt = now,
+                UpdatedAt = now
+            };
+        }).ToList();
     }
 
     private sealed record ClassAdmissionSnapshot(

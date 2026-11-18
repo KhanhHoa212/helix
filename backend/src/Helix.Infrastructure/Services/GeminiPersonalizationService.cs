@@ -200,6 +200,170 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
             ? result with { Feedback = feedback with { CorrectedSentence = null } }
             : result;
     }
+    public async Task<IReadOnlyList<GeneratedListeningQuestion>> GenerateListeningQuizAsync(
+        string videoTitle,
+        IReadOnlyList<TranscriptSentenceDto> sentences,
+        int questionCount,
+        CancellationToken cancellationToken = default)
+    {
+        // Fixed instruction first (prefix caching); the transcript is the only part that changes.
+        const string systemPrompt = """
+            You write listening comprehension questions for Vietnamese learners of English (A2 to B2)
+            about a YouTube video. You get only its transcript, split into numbered sentences with the
+            time they are said, like [s12 1:05]. The video pauses after the sentence that answers each
+            question, so the student answers while watching.
+
+            First find the key points of the video: its main message, the important facts, reasons,
+            results, examples and the speaker's opinions. Then write one question per key point.
+
+            A good question:
+            - checks that the student understood something that matters for the video's message,
+              such as the main idea, a key fact, a cause or result, an example and what it shows,
+              or what the speaker thinks;
+            - can only be answered by listening: common sense or general knowledge is not enough;
+            - is answered clearly by one sentence, or by two or three CONSECUTIVE sentences, of the
+              transcript. Put their ids (for example ["s12", "s13"]) in evidenceSentenceIds, in video
+              order. Use as few sentences as possible, never more than 3, never skipping one in the
+              middle;
+            - has exactly one correct answer, so a careful listener cannot argue for another option;
+            - has its answer written IN the evidence sentences: the name, reason, number or idea
+              behind the correct option (or the fact a true/false statement is about) must be said
+              there. If the sentence the question points at does not say it, because the speaker
+              names it a sentence or two earlier or later, include that sentence too. The video
+              pauses after the LAST evidence sentence, so do not add sentences that come after the
+              answer has been given.
+
+            Never write:
+            - trivia: a single word, an exact number or date that does not matter, a name said once
+              in passing, or how something was worded;
+            - trick questions, double negatives, or "Which is NOT ..." questions;
+            - questions whose answer is in the question itself, or that give away a later answer;
+            - questions about the title, the speaker's appearance, music or anything not said.
+
+            Format:
+            - Mix the kinds: about one third "true_false", the rest "multiple_choice". Include one or two
+              questions about the main idea.
+            - multiple_choice: exactly 4 short options, exactly one correct. Wrong options should use
+              ideas from the video or close misunderstandings of it, but be clearly wrong.
+            - true_false: options are exactly ["True", "False"]. A false statement must change something
+              important (not one small word).
+            - correctIndex is the 0-based position of the correct option.
+            - Spread the questions evenly over the whole video, from the beginning to the end.
+              Each question uses a different evidence sentence. Keep them in video order.
+            - Use simple, plain English for A2 to B2 learners.
+            - explanation: one or two short sentences in Vietnamese saying why the answer is right,
+              based on what the speaker said.
+
+            Output only a JSON array, with no other text. Each item has exactly these fields:
+            {"kind": "multiple_choice" or "true_false", "question": string, "options": [string, ...],
+             "correctIndex": number, "evidenceSentenceIds": [string, ...], "explanation": string}
+            """;
+
+        var transcript = string.Join("\n", sentences.Select(s =>
+            $"[{s.Id} {(int)s.StartSeconds / 60}:{(int)s.StartSeconds % 60:00}] {s.Text}"));
+        var userParts = new List<object>
+        {
+            new { text = $"Video title: {videoTitle}\nWrite exactly {questionCount} questions.\n\nTranscript:\n{transcript}" }
+        };
+
+        var responseSchema = new
+        {
+            type = "ARRAY",
+            items = new
+            {
+                type = "OBJECT",
+                properties = new
+                {
+                    kind = new { type = "STRING", @enum = new[] { "multiple_choice", "true_false" } },
+                    question = new { type = "STRING" },
+                    options = new { type = "ARRAY", items = new { type = "STRING" } },
+                    correctIndex = new { type = "INTEGER" },
+                    evidenceSentenceIds = new { type = "ARRAY", items = new { type = "STRING" } },
+                    explanation = new { type = "STRING" }
+                },
+                required = new[] { "kind", "question", "options", "correctIndex", "evidenceSentenceIds", "explanation" }
+            }
+        };
+
+        return await SendGeminiStructuredRequestAsync<List<GeneratedListeningQuestion>>(
+            GeminiCallKind.Analysis,
+            systemPrompt,
+            userParts,
+            responseSchema,
+            cancellationToken,
+            temperature: 0.4);
+    }
+
+    public async Task<IReadOnlyList<ListeningQuestionReview>> ReviewListeningQuizAsync(
+        string videoTitle,
+        IReadOnlyList<TranscriptSentenceDto> sentences,
+        IReadOnlyList<ListeningQuizQuestionDto> questions,
+        CancellationToken cancellationToken = default)
+    {
+        // A second, strict reader: the writer is asked for more questions than needed and this
+        // pass removes the weak ones, so only meaningful questions reach students.
+        const string systemPrompt = """
+            You are a strict reviewer of listening comprehension questions for Vietnamese learners of
+            English (A2 to B2). You get a video transcript and questions written about it, each with
+            its marked answer and the sentence that is supposed to answer it.
+
+            Keep a question only if ALL of these are true:
+            1. The marked answer is correct according to the transcript, and the evidence text
+               (one to three sentences) really states it: the name, reason, number or idea of the
+               correct option, or the fact of a true/false statement, is written in the evidence
+               itself. If the answer only appears in a sentence outside the evidence, reject it.
+            2. Exactly one option is correct; no other option could also be defended.
+            3. It checks something that matters for understanding the video: the main idea, a key
+               fact, a cause or result, an example and what it shows, or the speaker's view.
+               Reject trivia: a single word, an unimportant number or date, a name said in passing,
+               or exact wording.
+            4. It cannot be answered by common sense or general knowledge without listening.
+            5. It is clear and simple, not a trick, and does not contain its own answer.
+
+            Return one item per question, in the same order:
+            {"questionId": string, "keep": true or false, "reason": short English reason}
+            Output only a JSON array, with no other text.
+            """;
+
+        var transcript = string.Join("\n", sentences.Select(s => $"[{s.Id}] {s.Text}"));
+        var items = questions.Select(q => new
+        {
+            questionId = q.Id,
+            question = q.Question,
+            options = q.Options,
+            markedAnswer = q.Options[q.CorrectIndex],
+            evidence = q.EvidenceText
+        });
+        var userParts = new List<object>
+        {
+            new { text = $"Video title: {videoTitle}\n\nTranscript:\n{transcript}\n\nQuestions:\n{JsonSerializer.Serialize(items, JsonOptions)}" }
+        };
+
+        var responseSchema = new
+        {
+            type = "ARRAY",
+            items = new
+            {
+                type = "OBJECT",
+                properties = new
+                {
+                    questionId = new { type = "STRING" },
+                    keep = new { type = "BOOLEAN" },
+                    reason = new { type = "STRING" }
+                },
+                required = new[] { "questionId", "keep", "reason" }
+            }
+        };
+
+        return await SendGeminiStructuredRequestAsync<List<ListeningQuestionReview>>(
+            GeminiCallKind.Analysis,
+            systemPrompt,
+            userParts,
+            responseSchema,
+            cancellationToken,
+            temperature: 0.0);
+    }
+
     public async Task<IReadOnlyList<AiWorkoutQuestionDto>> GenerateSkillWorkoutAsync(
         StudentAiContextSummaryDto context,
         string targetSkillName,

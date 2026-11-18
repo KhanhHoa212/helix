@@ -4191,6 +4191,7 @@
     "exportStudents": "Xuất Excel",
     "exporting": "Đang xuất…",
     "exportDone": "Đã xuất danh sách học viên theo bộ lọc hiện tại.",
+    "exportTooLarge": "Chỉ xuất được tối đa {{limit, number}} học viên mỗi lần. Hãy thu hẹp bộ lọc rồi thử lại.",
     "movedOption": "Đã chuyển lớp hoặc rời lớp",
     "pastClasses": "Lớp đã học trước đây",
     "transferredTo": "Chuyển sang {{className}} ngày {{date}}",

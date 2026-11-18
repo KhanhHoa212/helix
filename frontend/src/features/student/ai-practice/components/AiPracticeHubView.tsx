@@ -356,8 +356,8 @@ export function AiPracticeHubView({
                   icon={Headphones}
                   accent="purple"
                   tag={t("studentHome:hub.tagYoutube")}
-                  title={t("studentHome:hub.cardShadowingTitle")}
-                  description={t("studentHome:hub.cardShadowingDesc")}
+                  title={t("studentHome:hub.cardListeningTitle")}
+                  description={t("studentHome:hub.cardListeningDesc")}
                   onClick={() => onSelectCategory("listening")}
                 />
               </div>

@@ -96,6 +96,83 @@ public class EmailTemplatesTests
     }
 
     [Fact]
+    public void ImportedStudentAccountReady_WithClassName_ContainsClassAndGoogleInstructions()
+    {
+        // Arrange
+        const string fullName = "Tran Thi Mai";
+        const string email = "mai.tran@hope.edu.vn";
+        const string setupUrl = "https://helix.edu.vn/activate?token=abc-123";
+        const string className = "Hope English A1";
+
+        // Act
+        var (subject, body) = EmailTemplates.ImportedStudentAccountReady(
+            fullName, email, setupUrl, className: className);
+
+        // Assert
+        Assert.Contains(fullName, body);
+        Assert.Contains(email, body);
+        Assert.Contains(className, subject);
+        Assert.Contains(className, body);
+        Assert.Contains("Google", body);
+        Assert.Contains("Thiết lập mật khẩu", body);
+        Assert.Contains(setupUrl, body);
+        Assert.Contains("72 giờ", body);
+    }
+
+    [Fact]
+    public void ImportedStudentAccountReady_ClassNameWithAmpersand_IsRawInSubjectAndEncodedOnceInHtml()
+    {
+        // Act
+        var (subject, body) = EmailTemplates.ImportedStudentAccountReady(
+            "Tran Thi Mai", "mai.tran@hope.edu.vn", "https://helix.edu.vn/activate?token=abc", className: "Reading & Writing");
+
+        // Assert: the subject is a plain-text header, the body is HTML encoded exactly once.
+        Assert.Contains("Lớp Reading & Writing", subject);
+        Assert.DoesNotContain("&amp;", subject);
+        Assert.Contains("Reading &amp; Writing", body);
+        Assert.DoesNotContain("&amp;amp;", body);
+    }
+
+    [Fact]
+    public void ImportedStudentAccountReady_WithoutClass_UsesGenericSubjectAndExplainsExpiredLink()
+    {
+        // Act
+        var (subject, body) = EmailTemplates.ImportedStudentAccountReady(
+            "Tran Thi Mai", "mai.tran@hope.edu.vn", "https://helix.edu.vn/activate?token=abc");
+
+        // Assert
+        Assert.Equal("Tài khoản HELIX của bạn đã được kích hoạt", subject);
+        Assert.DoesNotContain("ghi danh vào lớp", body);
+        // An expired link must not strand a student who does not use Google.
+        Assert.Contains("Quên mật khẩu", body);
+    }
+
+    [Fact]
+    public void AccountActivation_ForPendingInvite_AsksToActivateAndDoesNotPromiseGoogleSignIn()
+    {
+        // Act: Pending accounts cannot sign in (Google included) until the link activates them.
+        var (subject, body) = EmailTemplates.AccountActivation(
+            "Nguyen Van An", "an@helix.test", "https://helix.edu.vn/activate?token=abc", "Mentor");
+
+        // Assert
+        Assert.Equal("Kích hoạt tài khoản HELIX của bạn", subject);
+        Assert.Contains("Thiết lập mật khẩu &amp; Kích hoạt", body);
+        Assert.DoesNotContain("Đăng nhập bằng Google", body);
+        Assert.DoesNotContain("đã được kích hoạt thành công", body);
+    }
+
+    [Fact]
+    public void AccountCreated_RoleWithAmpersand_IsEncodedOnceInPreheader()
+    {
+        // Act
+        var (_, body) = EmailTemplates.AccountCreated("Le Tat Kien", "Mentor & Coach");
+
+        // Assert
+        Assert.Contains("Mentor &amp; Coach", body);
+        Assert.DoesNotContain("&amp;amp;", body);
+    }
+
+    [Fact]
     public void AccountActivation_WithHtmlInjection_EncodesUserInput()
     {
         // Arrange

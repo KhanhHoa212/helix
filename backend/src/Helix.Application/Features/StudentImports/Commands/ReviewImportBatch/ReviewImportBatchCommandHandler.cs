@@ -195,8 +195,13 @@ public class ReviewImportBatchCommandHandler : IRequestHandler<ReviewImportBatch
                             user.ActivationTokenExpiresAt = now.AddHours(72);
                             isModified = true;
 
-                            var (subject, body) = EmailTemplates.AccountActivation(
-                                user.FullName, user.Email, _urlService.GetActivationUrl(activationToken));
+                            // The account is Active and enrolled now: Google sign-in works at once,
+                            // the link only sets an optional password.
+                            var (subject, body) = EmailTemplates.ImportedStudentAccountReady(
+                                user.FullName,
+                                user.Email,
+                                _urlService.GetActivationUrl(activationToken),
+                                className: targetClass.Name);
 
                             outboxJobs.Add(new OutboxEmailJob
                             {

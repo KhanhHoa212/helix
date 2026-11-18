@@ -28,6 +28,8 @@ public sealed class AdaptivePlacementController(IMediator mediator) : BaseApiCon
     [HttpPost("attempts/{id:long}/finish"),Authorize(Roles=Roles.Student)]
     public Task<AdaptivePlacementState> Finish(long id,FinishBody body,CancellationToken ct)=>
         mediator.Send(new FinishAdaptivePlacementCommand(id,body.ExpectedRevision,body.BlockId,body.Answers),ct);
+    [HttpPost("attempts/{id:long}/cancel"),Authorize(Roles=Roles.Student)]
+    public Task<AdaptivePlacementState> Cancel(long id,CancellationToken ct)=>mediator.Send(new CancelAdaptivePlacementCommand(id),ct);
     [HttpPost("attempts/{id:long}/audio"),Authorize(Roles=Roles.Student)]
     public Task<PlacementAudioGrant> Audio(long id,AudioBody body,CancellationToken ct)=>
         mediator.Send(new RequestAdaptivePlacementAudioCommand(id,body.BlockId,body.RequestKey),ct);

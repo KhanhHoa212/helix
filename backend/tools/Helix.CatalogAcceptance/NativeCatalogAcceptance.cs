@@ -11,6 +11,15 @@ internal static class NativeCatalogAcceptance
     // Intentionally fixed, isolated test listener. No .env or shared DB input is accepted.
     private const string Server = "Host=127.0.0.1;Port=55439;Username=catalog_test;Database=postgres;Timeout=10;CommandTimeout=60;Pooling=false";
 
+    /// <summary>Only the round-trip budget of catalog review, for quick runs while optimising it.</summary>
+    public static async Task<int> RunReviewBudgetAsync()
+    {
+        await using var admin = new NpgsqlConnection(Server);
+        await admin.OpenAsync();
+        await NativeCatalogReviewBudget.RunAsync(admin);
+        return 0;
+    }
+
     public static async Task<int> RunAsync()
     {
         await using var admin = new NpgsqlConnection(Server);
@@ -27,9 +36,17 @@ internal static class NativeCatalogAcceptance
             var foundation = Array.FindIndex(migrations, x => x.EndsWith("_AddQuestionCatalogFoundation", StringComparison.Ordinal));
             Require(foundation > 0, "Foundation migration not found.");
             await db.GetService<IMigrator>().MigrateAsync(migrations[foundation - 1]);
-            var coordinator = new User { Email = "catalog-coordinator@example.invalid", FullName = "Catalog Coordinator", Role = UserRole.Coordinator };
-            var student = new User { Email = "catalog-student@example.invalid", FullName = "Catalog Student", Role = UserRole.Student };
-            db.Users.AddRange(coordinator, student);
+            // The two accounts are written with SQL, not through the model: the schema is stopped before the catalog migration,
+            // and the model has since gained user columns (such as security_version) that this older schema does not have.
+            long coordinatorId, studentId;
+            await using (var seed = new NpgsqlConnection(connection))
+            {
+                await seed.OpenAsync();
+                coordinatorId = Convert.ToInt64(await Scalar(seed, "INSERT INTO users(full_name,email,role) VALUES('Catalog Coordinator','catalog-coordinator@example.invalid','coordinator') RETURNING user_id"));
+                studentId = Convert.ToInt64(await Scalar(seed, "INSERT INTO users(full_name,email,role) VALUES('Catalog Student','catalog-student@example.invalid','student') RETURNING user_id"));
+            }
+            var coordinator = new { Id = coordinatorId };
+            var student = new { Id = studentId };
             var skill = await db.SkillAreas.FirstOrDefaultAsync(s => s.Name == "Grammar");
             if (skill is null) { skill = new SkillArea { Name = "Grammar" }; db.SkillAreas.Add(skill); }
             await db.SaveChangesAsync();
@@ -133,6 +150,7 @@ internal static class NativeCatalogAcceptance
             await NativeCatalogLegacyAcceptance.RunAsync(db, assessment.Id);
             await NativeAiMemoryAcceptance.RunAsync(() => new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(connection).Options));
             await NativeAdaptivePlacementAcceptance.RunAsync(admin);
+            await NativeCatalogReviewBudget.RunAsync(admin);
             Console.WriteLine("PASS: complete source migration chain on PostgreSQL 17; legacy rows preserved; editable drafts; grouped Reading/Listening; seal/review authorization; bank isolation; pilot/regular eligibility; suspended-member exclusion; concurrent seal/membership serialization; taxonomy cycles; unknown-baseline rollback.");
             return 0;
         }

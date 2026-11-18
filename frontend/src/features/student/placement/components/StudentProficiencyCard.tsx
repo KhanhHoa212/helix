@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookText,
-  CheckCircle2,
   ExternalLink,
   GraduationCap,
   Headphones,
@@ -19,12 +18,19 @@ import { useAuth } from "@/features/auth/AuthContext";
 import {
   adaptivePlacementApi,
   adaptivePlacementKey,
+  type PlacementHistoryRow,
 } from "@/features/assessments/api/adaptivePlacementApi";
-import { formatDateTime } from "@/shared/utils/date";
+import { formatDate, formatDateTime } from "@/shared/utils/date";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 import type { StudentAiContextSummary } from "@/features/student/ai-practice/types";
 import { statedLevel } from "@/features/student/ai-practice/utils/studentLevel";
+import {
+  placementAttemptKind,
+  shouldExplainSkippedResult,
+  type PlacementAttemptKind,
+} from "../placementAttemptLabels";
+import { useMinutesLeft } from "../useMinutesLeft";
 
 export interface StudentProficiencyCardProps {
   context: StudentAiContextSummary;
@@ -41,6 +47,43 @@ const SKILL_ICONS: Record<string, LucideIcon> = {
   Reading: BookText,
   Listening: Headphones,
 };
+
+const ATTEMPT_CHIP_TONE: Record<PlacementAttemptKind, string> = {
+  level: "border-brand-200 bg-brand-50 text-brand-800",
+  belowRange: "border-slate-200 bg-slate-50 text-slate-700",
+  endedEarly: "border-slate-200 bg-slate-50 text-slate-700",
+  timeExpired: "border-amber-200 bg-amber-50 text-amber-800",
+  noLevel: "border-amber-200 bg-amber-50 text-amber-800",
+};
+
+/** One word on what came of an attempt: a level, or why there is none. */
+function AttemptStatusChip({ row }: { row: PlacementHistoryRow }) {
+  const { t } = useTranslation();
+  const kind = placementAttemptKind(row);
+  const label =
+    kind === "level"
+      ? t("assessments:adaptive.levelLabel", { level: row.estimatedCefr })
+      : kind === "belowRange"
+        ? t("assessments:adaptive.notReachedShort", {
+            level: row.notReachedLevel,
+          })
+        : kind === "endedEarly"
+          ? t("assessments:adaptive.historyEndedEarly")
+          : kind === "timeExpired"
+            ? t("assessments:adaptive.historyTimeExpired")
+            : t("assessments:adaptive.historyNoLevel");
+  return (
+    <span
+      data-attempt-status={kind}
+      className={cn(
+        "rounded-full border px-2.5 py-0.5 font-semibold",
+        ATTEMPT_CHIP_TONE[kind],
+      )}
+    >
+      {label}
+    </span>
+  );
+}
 
 function SkillBar({
   label,
@@ -102,6 +145,7 @@ export function StudentProficiencyCard({
   });
 
   const availability = availabilityQuery.data;
+  const minutesToResume = useMinutesLeft(availability?.resumeExpiresAt);
 
   const historyQuery = useQuery({
     queryKey: ["placement-history", user?.id, historyPage],
@@ -132,14 +176,15 @@ export function StudentProficiencyCard({
     ? context.effectiveCourseLevel
     : null;
   const hasAttempt = Boolean(measuredLevel || latestResultId);
-  // The newest test can be too short to set a level while an older one did; say so instead of silently showing the old one.
+  // A completed test can find too little evidence to set a level while an older one did; say so instead of silently
+  // showing the old one. A test the student ended early or that ran out of time needs no such note.
   const latestRow = historyQuery.data?.items[0];
   const latestNotUsed =
     evidence &&
     measuredLevel &&
     latestRow &&
     latestRow.attemptId !== evidence.attemptId &&
-    !latestRow.estimatedCefr
+    shouldExplainSkippedResult(latestRow)
       ? {
           latest: formatDateTime(latestRow.testedAt),
           measured: formatDateTime(evidence.completedAt),
@@ -183,16 +228,17 @@ export function StudentProficiencyCard({
           </span>
         ) : (
           <>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
               <span className="text-xl font-bold tracking-tight text-brand-950 whitespace-nowrap">
                 {measuredLevel
-                  ? `CEFR ${measuredLevel}`
+                  ? t("assessments:adaptive.levelLabel", {
+                      level: measuredLevel,
+                    })
                   : t("studentHome:hub.levelNotMeasured")}
               </span>
               {measuredLevel ? (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 whitespace-nowrap">
-                  <CheckCircle2 size={12} className="shrink-0" />
-                  <span>{t("assessments:adaptive.adaptiveVerifiedShort")}</span>
+                <span className="text-[11px] font-semibold text-brand-800 bg-white/70 px-2 py-0.5 rounded-full border border-brand-200 whitespace-nowrap">
+                  {t("assessments:adaptive.provisionalShort")}
                 </span>
               ) : evidence ? (
                 <span className="text-[11px] text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200 whitespace-nowrap">
@@ -252,9 +298,7 @@ export function StudentProficiencyCard({
                     </span>
                   </span>
                   <span className="font-semibold text-brand-800 text-[11px] whitespace-nowrap ml-1 font-mono">
-                    {skill.supportedQuestionLevel
-                      ? `CEFR ${skill.supportedQuestionLevel}`
-                      : "—"}
+                    {skill.supportedQuestionLevel ?? "—"}
                   </span>
                 </div>
               );
@@ -319,6 +363,13 @@ export function StudentProficiencyCard({
             <p className="text-xs text-amber-700 font-medium">
               {t("assessments:adaptive.inProgressNotice")}
             </p>
+            {minutesToResume !== null && (
+              <p className="text-xs text-ink-muted">
+                {t("assessments:adaptive.resumeTimeLeft", {
+                  count: minutesToResume,
+                })}
+              </p>
+            )}
             <Button
               variant="primary"
               className="w-full justify-center text-xs"
@@ -369,6 +420,13 @@ export function StudentProficiencyCard({
                 </button>
               )}
             </div>
+            {availability?.retakeAvailableAt && (
+              <p className="text-xs text-ink-muted">
+                {t("assessments:adaptive.retakeFrom", {
+                  date: formatDate(availability.retakeAvailableAt),
+                })}
+              </p>
+            )}
           </div>
         ) : (
           /* State 3: Not tested yet */
@@ -456,22 +514,23 @@ export function StudentProficiencyCard({
                     <p className="text-sm font-semibold text-slate-800">
                       {formatDateTime(row.testedAt)}
                     </p>
-                    <div className="flex items-center gap-2 text-xs text-slate-500">
-                      {row.estimatedCefr ? (
-                        <span className="font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                          CEFR {row.estimatedCefr}
-                        </span>
-                      ) : (
-                        <span className="font-medium text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
-                          {t("assessments:adaptive.underEvaluation")}
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                      <AttemptStatusChip row={row} />
+                      {row.answeredItems !== null && (
+                        <span>
+                          {t("assessments:adaptive.historyAnswered", {
+                            count: row.answeredItems,
+                          })}
                         </span>
                       )}
-                      <span className="text-slate-500">
-                        {t("assessments:adaptive.itemsAnswered", {
-                          count: row.totalScore ?? 0,
-                          total: row.maxScore ?? 0,
-                        })}
-                      </span>
+                      {row.totalScore !== null && row.maxScore !== null && (
+                        <span>
+                          {t("assessments:adaptive.historyScore", {
+                            earned: row.totalScore,
+                            max: row.maxScore,
+                          })}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <Button

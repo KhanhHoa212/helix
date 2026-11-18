@@ -1,3 +1,4 @@
+using Helix.Application.Features.LearningCompanion;
 using System.Text.Json;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
@@ -60,7 +61,6 @@ public sealed class GetStudentAiContextQueryHandler
         // 2. Streak and this week's active days come from speaking sessions, counted by Vietnam calendar day
         // (UTC+7), so a session at 00:30 Vietnam time counts for that day and not the day before.
         var today = PondCatalog.VietnamDate(_clock.UtcNow);
-        var startOfWeek = today.AddDays(-(((int)today.DayOfWeek + 6) % 7)); // Monday
 
         List<DateTimeOffset> recentSessionDates = [];
         if (_context.AiPracticeSessions is not null)
@@ -73,32 +73,10 @@ public sealed class GetStudentAiContextQueryHandler
                 .ToListAsync(cancellationToken);
         }
 
-        var distinctDates = recentSessionDates
-            .Select(d => PondCatalog.VietnamDate(d.UtcDateTime))
-            .Distinct()
-            .ToHashSet();
-
-        // 0 = Monday, 1 = Tuesday, ..., 6 = Sunday
-        var weeklyActiveDays = new List<int>();
-        for (int i = 0; i < 7; i++)
-        {
-            if (distinctDates.Contains(startOfWeek.AddDays(i)))
-            {
-                weeklyActiveDays.Add(i);
-            }
-        }
-
-        int streak = 0;
-        var checkDate = today;
-        if (!distinctDates.Contains(checkDate))
-        {
-            checkDate = checkDate.AddDays(-1);
-        }
-        while (distinctDates.Contains(checkDate))
-        {
-            streak++;
-            checkDate = checkDate.AddDays(-1);
-        }
+        // The same calculator the rest of the app uses for study days, so the Hub and the Overview cannot disagree.
+        var activeDays = ActivityDayCalculator.ActiveDays(recentSessionDates);
+        var weeklyActiveDays = ActivityDayCalculator.ActiveWeekdays(activeDays, today); // 0 = Monday ... 6 = Sunday
+        var streak = ActivityDayCalculator.CurrentStreak(activeDays, today);
 
         // 3. The mentor's own feedback is the current grade's Feedback. (It used to read the student's
         // ExerciseAnswersJson, which is the student's answers, and then froze that copy in memory.)

@@ -251,6 +251,27 @@ try {
                 },
               ],
       });
+    if (p.endsWith("/entries/approve-batch") && m === "POST") {
+      const { items } = req.postDataJSON();
+      return send(
+        items.map((item) => {
+          const entry = entries.find((e) => e.id === item.entryId);
+          if (!entry)
+            return {
+              entryId: item.entryId,
+              entry: null,
+              errorCode: "CATALOG_ENTRY_NOT_FOUND",
+            };
+          entry.item.reviewStatus = "Approved";
+          entry.item.eligibilityStatus = "Eligible";
+          return {
+            entryId: entry.id,
+            entry: structuredClone(entry),
+            errorCode: null,
+          };
+        }),
+      );
+    }
     if (p.endsWith("/approve")) {
       const entry = entries.find((e) => p.includes(`/entries/${e.id}/`));
       entry.item.reviewStatus = "Approved";

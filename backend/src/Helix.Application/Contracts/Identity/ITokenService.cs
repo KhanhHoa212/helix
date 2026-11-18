@@ -2,7 +2,15 @@ namespace Helix.Application.Contracts.Identity;
 
 public interface ITokenService
 {
-    string GenerateAccessToken(long userId, string email, string role);
+    /// <summary>
+    /// Signed access token. <paramref name="securityVersion"/> (users.security_version) is carried
+    /// as the <see cref="SecurityVersionClaim"/> claim; the authentication boundary rejects a token
+    /// whose version no longer matches, so ending a user's sessions also kills issued tokens.
+    /// </summary>
+    string GenerateAccessToken(long userId, string email, string role, int securityVersion);
+
+    /// <summary>Claim type holding the user's security version.</summary>
+    const string SecurityVersionClaim = "sv";
 
     string GenerateRefreshToken();
 

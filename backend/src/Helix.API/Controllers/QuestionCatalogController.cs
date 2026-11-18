@@ -72,6 +72,11 @@ public sealed class QuestionCatalogController(IMediator mediator) : BaseApiContr
     public Task<CatalogMutationResult> Approve(BankType bankType,string entryId,ApproveBody body,CancellationToken ct)
         =>mediator.Send(new ApproveCatalogEntryCommand(bankType,entryId,body.ExpectedUpdatedAt,body.QualityCheckId,body.ReviewComment),ct);
 
+    public sealed record ApproveBatchBody(IReadOnlyList<CatalogApprovalItem>? Items);
+    [HttpPost("{bankType}/entries/approve-batch")]
+    public Task<IReadOnlyList<CatalogApprovalOutcome>> ApproveBatch(BankType bankType,ApproveBatchBody body,CancellationToken ct)
+        =>mediator.Send(new ApproveCatalogEntriesBatchCommand(bankType,body.Items ?? []),ct);
+
     public sealed record DeleteBody(DateTimeOffset ExpectedUpdatedAt);
     [HttpPost("{bankType}/assets/audio")]
     [RequestSizeLimit(12*1024*1024)]

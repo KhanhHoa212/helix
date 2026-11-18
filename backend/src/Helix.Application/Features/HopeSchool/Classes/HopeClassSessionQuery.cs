@@ -56,10 +56,8 @@ public class GetHopeClassSessionQueryHandler(
             && !SessionJoinWindow.HasEnded(session.SessionDate, session.EndTime, utcNow)
             && session.Status != SessionStatus.Cancelled;
 
-        var hopeIds = HopeSchoolStudentScope.StudentIds(context);
         var enrollments = await context.Enrollments.AsNoTracking()
-            .Where(e => e.ClassId == classId
-                && (HopeSchoolClassAccess.WholeClassVisible || hopeIds.Contains(e.StudentId)))
+            .Where(e => e.ClassId == classId)
             .ToListAsync(cancellationToken);
         var records = await context.AttendanceRecords.AsNoTracking()
             .Where(r => r.SessionId == session.Id)
@@ -86,7 +84,6 @@ public class GetHopeClassSessionQueryHandler(
             .Where(u => studentIdsArray.Contains(u.Id))
             .Select(u => new { u.Id, u.FullName, u.Email })
             .ToDictionaryAsync(u => u.Id, cancellationToken);
-        var hopeSet = (await hopeIds.Where(id => studentIdsArray.Contains(id)).ToListAsync(cancellationToken)).ToHashSet();
 
         // A cancelled lesson has no roll call: return no rows instead of "Upcoming".
         var cancelled = session.Status == SessionStatus.Cancelled;
@@ -97,14 +94,14 @@ public class GetHopeClassSessionQueryHandler(
                 recordByStudent.TryGetValue(id, out var record);
                 var status = !held ? "Upcoming" : record is null ? "NotRecorded" : record.Status.ToString();
                 return new HopeSessionAttendanceRowDto(
-                    id, users[id].FullName, users[id].Email, hopeSet.Contains(id), status, held ? record?.Note : null);
+                    id, users[id].FullName, users[id].Email, status, held ? record?.Note : null);
             })
             .OrderBy(r => r.FullName).ThenBy(r => r.StudentId)
             .ToList();
 
         var assignments = await LoadAssignmentsAsync(
             classId, session.Id, activeIds, enrollments, users.ToDictionary(u => u.Key, u => u.Value.FullName),
-            hopeSet, now, cancellationToken);
+            now, cancellationToken);
         var materials = await LoadMaterialsAsync(classId, session.Id, cancellationToken);
 
         return new HopeSessionDetailDto(
@@ -118,7 +115,7 @@ public class GetHopeClassSessionQueryHandler(
 
     private async Task<IReadOnlyList<HopeSessionAssignmentDto>> LoadAssignmentsAsync(
         long classId, long sessionId, HashSet<long> activeIds, List<Enrollment> enrollments,
-        Dictionary<long, string> names, HashSet<long> hopeSet, DateTimeOffset now, CancellationToken cancellationToken)
+        Dictionary<long, string> names, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var assignments = await context.Assignments.AsNoTracking()
             .Where(a => a.ClassId == classId && a.SessionId == sessionId && a.Status != AssignmentStatus.Draft)
@@ -172,7 +169,6 @@ public class GetHopeClassSessionQueryHandler(
                 rows.Add(new HopeAssignmentResultDto(
                     studentId,
                     names.GetValueOrDefault(studentId, $"#{studentId}"),
-                    hopeSet.Contains(studentId),
                     counted ? latest!.Status.ToString() : a.Deadline <= now ? "Missing" : "Open",
                     counted ? latest!.SubmittedAt : null,
                     grade is not null && (a.ShowScoreImmediately || returned) ? grade.Score : null,

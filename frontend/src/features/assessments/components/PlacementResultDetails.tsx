@@ -153,7 +153,11 @@ export function PlacementResultDetails({ attemptId }: { attemptId: number }) {
         ) : (
           <div
             className="mt-4 text-sm leading-6 text-slate-600"
-            role={failure ? "alert" : "status"}
+            role={
+              failure && feedback.data?.errorCode !== "ADAPTIVE_NO_EVIDENCE"
+                ? "alert"
+                : "status"
+            }
           >
             <p>
               {failure
@@ -266,8 +270,7 @@ function ReviewQuestion({
         </span>
       </div>
       <h4 className="mt-2 whitespace-pre-wrap break-words font-semibold leading-7 text-slate-900">
-        {formatNumber(number)}.{" "}
-        {stripLeadingQuestionNumber(question.prompt)}
+        {formatNumber(number)}. {stripLeadingQuestionNumber(question.prompt)}
       </h4>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         {question.options.map((option) => {

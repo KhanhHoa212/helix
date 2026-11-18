@@ -12,16 +12,17 @@ import { useTranslation } from "@/shared/i18n";
 import { useCatalogLookups } from "../editor/CatalogLookupContext";
 import { catalogSourceLocation } from "../directory/catalogLabels";
 import type { CatalogQualityCheck } from "../api/catalogApi";
-import { AiAnswerConfirmation } from "./AiAnswerConfirmation";
 import {
   groupProposalIssues,
   isSaved,
   proposalApproval,
   proposalReviewIssues,
   proposalLevel,
+  unconfirmedAiAnswerQuestions,
   type AiProposal,
   type AiRun,
 } from "./aiWorkspaceModel";
+import { aiWorkspaceStore as store } from "./aiWorkspaceStore";
 
 export function AiProposalCard({
   run,
@@ -135,27 +136,69 @@ export function AiProposalCard({
           </div>
         )}
         <div className="grid min-w-0 gap-2 sm:grid-cols-2">
-          {question.options.map((option, optionIndex) => (
-            <div
-              key={option.optionKey}
-              className={`flex min-w-0 items-start gap-2 rounded-lg border px-3 py-2 text-sm leading-6 ${option.isCorrect ? "border-emerald-200 bg-emerald-50 text-emerald-950" : "border-slate-200 bg-slate-50/60 text-slate-700"}`}
-            >
-              <span className="shrink-0 font-semibold">
-                {String.fromCharCode(65 + optionIndex)}.
-              </span>
-              <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">
-                {option.content}
-              </span>
-              {option.isCorrect && answerSuggested && aiBadge}
-              {option.isCorrect && (
-                <Check
-                  aria-label={t("assessments:documentFlow.proposedAnswer")}
-                  size={16}
-                  className="mt-1 shrink-0 text-emerald-700"
-                />
-              )}
-            </div>
-          ))}
+          {question.options.map((option, optionIndex) => {
+            const isUnconfirmed = unconfirmedAiAnswerQuestions(p).includes(index);
+            const isUnconfirmedAnswer = option.isCorrect && isUnconfirmed;
+            return (
+              <div
+                key={option.optionKey}
+                className={`flex min-w-0 rounded-lg border p-2.5 sm:px-3 text-sm leading-6 transition-all ${
+                  isUnconfirmedAnswer
+                    ? "flex-col gap-2 border-amber-300 bg-amber-50/60 text-amber-950 shadow-xs ring-1 ring-amber-200/60"
+                    : `items-start gap-2 ${
+                        option.isCorrect
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-950"
+                          : "border-slate-200 bg-slate-50/60 text-slate-700"
+                      }`
+                }`}
+              >
+                <div className="flex min-w-0 flex-1 items-start gap-2">
+                  <span className="shrink-0 font-semibold">
+                    {String.fromCharCode(65 + optionIndex)}.
+                  </span>
+                  <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">
+                    {option.content}
+                  </span>
+                  {option.isCorrect && answerSuggested && aiBadge}
+                  {option.isCorrect && !isUnconfirmedAnswer && (
+                    <Check
+                      aria-label={t("assessments:documentFlow.proposedAnswer")}
+                      size={16}
+                      className="mt-1 shrink-0 text-emerald-700"
+                    />
+                  )}
+                </div>
+
+                {isUnconfirmedAnswer && (
+                  <div
+                    role="group"
+                    data-testid="ai-answer-confirmation"
+                    className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-200/80 pt-2 text-xs text-amber-950"
+                  >
+                    <div className="flex min-w-0 flex-1 items-start gap-1.5">
+                      <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                      <p className="min-w-0 text-[11px] leading-4 text-amber-900">
+                        <span>
+                          {t("assessments:live.errors.AI_ANSWER_UNCONFIRMED")}
+                        </span>
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => store.confirmAiAnswers(run.id, p.id)}
+                      className="h-7 shrink-0 rounded-lg border-emerald-300 bg-white px-2.5 text-xs font-semibold text-emerald-900 shadow-2xs hover:bg-emerald-50"
+                    >
+                      <Check className="mr-1 h-3.5 w-3.5 text-emerald-600" />
+                      {t("assessments:live.confirmAiAnswers")}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
         {!question.options.some((option) => option.isCorrect) && (
           <p className="text-xs text-amber-800">
@@ -323,7 +366,6 @@ export function AiProposalCard({
           <p>{t("assessments:reviewCheck.failedHelp")}</p>
         </div>
       )}
-      <AiAnswerConfirmation run={run} proposal={p} disabled={busy} />
       {groupedBlockers.length > 0 && (
         <ul className="mb-3 space-y-1 rounded-lg bg-amber-50 p-3 text-sm leading-6 text-amber-900">
           {groupedBlockers.map((group) => (

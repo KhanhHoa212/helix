@@ -15,7 +15,10 @@ public class ExportHopeSchoolStudentsQueryHandler(
     ICurrentUserService currentUser,
     IDateTimeService clock) : IRequestHandler<ExportHopeSchoolStudentsQuery, HopeSchoolExportFile>
 {
-    /// <summary>Bounded export: far above a school's intake, small enough for one request.</summary>
+    /// <summary>
+    /// Bounded export: far above a school's intake, small enough for one request. A larger match is
+    /// refused (409 HOPE_EXPORT_TOO_LARGE) instead of silently writing only the first rows.
+    /// </summary>
     public const int MaxRows = 5000;
 
     private const string ContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -35,6 +38,16 @@ public class ExportHopeSchoolStudentsQueryHandler(
         var tracking = new GetHopeSchoolStudentsTrackingQuery(
             request.SearchTerm, request.PlacementStatus, request.ProgramId, request.CourseId,
             PageNumber: 1, PageSize: MaxRows);
+        var matching = await GetHopeSchoolStudentsTrackingQueryHandler
+            .BuildCountQuery(context, tracking)
+            .CountAsync(cancellationToken);
+        if (matching > MaxRows)
+        {
+            throw new ConflictException(
+                $"The export is limited to {MaxRows} students but {matching} match the current filters. Narrow the filters and try again.",
+                "HOPE_EXPORT_TOO_LARGE");
+        }
+
         var students = await GetHopeSchoolStudentsTrackingQueryHandler
             .BuildPagedTrackingQuery(context, tracking)
             .ToListAsync(cancellationToken);

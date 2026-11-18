@@ -74,6 +74,41 @@ timeout, only answers already saved on the server can be graded; late payloads c
 change the result. Students access only their own attempts/results. Coordinators
 can inspect results; Mentor and Hope Rep result access is not added by this phase.
 
+Routing only counts answers given at the level a skill is on, so it is bounded to the
+levels the bank can fill: a level with fewer questions than one routing window (four) is
+never routed to, and the first and last usable levels are the floor and ceiling at which
+a skill settles. The router therefore cannot be held at a level it cannot leave, and the
+test ends once every skill has settled instead of running to the maximum. A finished
+test that answered enough in every skill yet reached no level reports `notReachedLevel`
+(the lowest level tested properly, PreA1 included: "not yet at PreA1" or "not yet at A1"), which is a different
+message from "not enough evidence".
+
+A result is saved only once the policy's minimum number of questions is answered. The
+Student's Finish is refused below it (`ADAPTIVE_FINISH_TOO_EARLY`; the screen keeps the
+button off), **Quit test** ends the attempt as `Cancelled` with no result, and a test
+whose time ran out below the minimum is cancelled too. A test that was never returned
+to is settled the next time the Student reads availability or starts a test. Cancelled
+attempts keep their answers as evidence but are not part of history, the Coordinator
+overview or resuming. Resuming is offered only while time remains (availability returns
+`resumeExpiresAt`); leaving the page without quitting keeps the test resumable. Cancelling
+needs migration `AddCancelledAttemptStatus` (it only widens `ck_attempts_status`); until
+it is applied, quitting answers `ADAPTIVE_CANCEL_SCHEMA_REQUIRED` and a timed-out test
+keeps the earlier behaviour of a result with insufficient evidence.
+
+After a saved result the Student waits five days before a new test (agreed 2026-11-17).
+**While the test itself is being tested the wait is switched off (0 days)**; set
+`AdaptivePlacementPolicy.RetakeCooldownDays` back to 5 before it goes to students.
+The wait starts when the result is saved, so a cancelled test never starts it, and it
+does not hold back a test that is already running. Availability then returns
+`reason: ADAPTIVE_RETAKE_COOLDOWN`, `available: false` and `retakeAvailableAt`, and starting
+is refused with the same code. The five days are a system constant
+(`AdaptivePlacementPolicy.RetakeCooldown`), not a Coordinator policy setting.
+
+No AI summary is requested for a result that has no level and fewer answered questions
+than the policy minimum: the server answers `ADAPTIVE_NO_EVIDENCE` without calling the
+provider, and the page says there are too few answers instead of showing an error. A
+summary written before this rule is still shown.
+
 Immutable `ResultEstimate` evidence retains the method/policy, delivered skill/band
 counts and raw points. Insufficient evidence stays explicit; no default CEFR/course
 level is invented. The displayed provisional band means supported **question difficulty**,

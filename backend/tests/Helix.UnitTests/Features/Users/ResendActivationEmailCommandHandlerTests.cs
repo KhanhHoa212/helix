@@ -1,3 +1,4 @@
+using Helix.UnitTests.TestSupport;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
@@ -71,7 +72,7 @@ public class ResendActivationEmailCommandHandlerTests
         _emailMock.Verify(e => e.SendEmailAsync(
             "pending@helix.local",
             It.IsAny<string>(),
-            It.Is<string>(body => body.Contains(user.ActivationToken)),
+            It.Is<string>(body => OneTimeTokenAssert.Carries(user.ActivationToken, body)),
             It.IsAny<CancellationToken>()), Times.Once);
 
         Assert.Equal("42", auditLog.EntityId);

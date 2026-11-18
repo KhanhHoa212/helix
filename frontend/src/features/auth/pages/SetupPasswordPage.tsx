@@ -1,6 +1,7 @@
 import { useTranslation } from "@/shared/i18n";
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { useOneTimeLinkToken } from "@/features/auth/hooks/useOneTimeLinkToken";
 import {
   CheckCircle2,
   Eye,
@@ -16,8 +17,8 @@ import { ApiError, normalizeApiError } from "@/shared/api/apiError";
 
 export default function SetupPasswordPage() {
   const { t } = useTranslation();
-  const [searchParams] = useSearchParams();
-  const token = searchParams.get("token");
+  // Read once, then removed from the URL (history, Referer).
+  const token = useOneTimeLinkToken();
   const navigate = useNavigate();
 
   const [password, setPassword] = useState("");

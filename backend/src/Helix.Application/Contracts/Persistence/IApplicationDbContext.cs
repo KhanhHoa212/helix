@@ -89,8 +89,11 @@ public interface IApplicationDbContext
     DbSet<OutboxEmailJob> OutboxEmailJobs { get; }
     DbSet<StudentAiMemory> StudentAiMemories { get; }
     DbSet<AiPracticeSession> AiPracticeSessions { get; }
+    DbSet<ListeningQuiz> ListeningQuizzes { get; }
+    DbSet<ListeningQuizAttempt> ListeningQuizAttempts { get; }
+    DbSet<StudentListeningVideo> StudentListeningVideos { get; }
+    DbSet<ListeningQuestionReport> ListeningQuestionReports { get; }
     DbSet<AiPracticeTurn> AiPracticeTurns { get; }
-    DbSet<ShadowingAttempt> ShadowingAttempts { get; }
 
     // Dolphin pond: a pet each student raises with coins earned from study.
     DbSet<StudentDolphin> StudentDolphins { get; }
@@ -170,20 +173,32 @@ public interface IApplicationDbContext
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Atomically consumes a password reset token (single-use, BR-02): the conditional UPDATE
-    /// matches the token only while it is unconsumed and unexpired, so two concurrent
-    /// submissions cannot both reset the password. Returns false when the token no longer
-    /// matches (expired, already consumed by a racing request, or unknown).
+    /// Atomically consumes a password reset token (single-use, BR-02), matched by its stored
+    /// hash (<see cref="Helix.Application.Common.Security.OneTimeToken"/>). The same statement
+    /// sets the new password, revokes every refresh token of the user and bumps the security
+    /// version, so the password change and the end of all sessions commit or fail together.
+    /// Returns false when the token no longer matches (expired, already consumed, or unknown).
     /// </summary>
-    Task<bool> ConsumePasswordResetTokenAsync(string token, string passwordHash, DateTimeOffset now,
+    Task<bool> ConsumePasswordResetTokenAsync(string tokenHash, string passwordHash, DateTimeOffset now,
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Atomically consumes an activation token (single-use, BR-03), setting the password and
-    /// activating the account in one conditional UPDATE. Returns false when the token no
-    /// longer matches (expired, already consumed, or unknown).
+    /// Issues a password reset link and queues its email in one statement, but only when the
+    /// user's current link (if any) expires no later than <paramref name="replaceOnlyIfExpiringBy"/>
+    /// (the per-account cooldown). The row lock makes concurrent requests safe: only one of them
+    /// can pass the cooldown, so no second email replaces the link the user just received.
+    /// Returns false when the cooldown is still running or the user no longer exists.
     /// </summary>
-    Task<bool> ConsumeActivationTokenAsync(string token, string passwordHash, DateTimeOffset now,
+    Task<bool> IssuePasswordResetAsync(long userId, string tokenHash, DateTimeOffset expiresAt,
+        DateTimeOffset replaceOnlyIfExpiringBy, OutboxEmailJob email, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atomically consumes an activation token (single-use, BR-03), matched by its stored hash,
+    /// setting the password and activating the account in one conditional UPDATE. Returns false
+    /// when the token no longer matches (expired, already consumed, or unknown).
+    /// </summary>
+    Task<bool> ConsumeActivationTokenAsync(string tokenHash, string passwordHash, DateTimeOffset now,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -196,8 +211,8 @@ public interface IApplicationDbContext
         DateTimeOffset lockoutUntil, DateTimeOffset now, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Revokes every active refresh token of one user in a single set-based UPDATE.
-    /// Password reset must not load the rows and save them one by one: a refresh rotating
+    /// Revokes every active refresh token of one user and bumps the user's security version
+    /// (so issued access tokens stop working) in a single statement. Callers must not load the rows and save them one by one: a refresh rotating
     /// at the same time owns the revoked_at concurrency token and would turn the reset
     /// into a 500 even though the password was already changed. Returns the rows revoked.
     /// </summary>
@@ -208,9 +223,18 @@ public interface IApplicationDbContext
     /// Revokes the active token(s) in one rotation family in a single set-based UPDATE.
     /// Logout can race a refresh: the presented token may already be rotated and the
     /// successor may be the live cookie. Following replaced_by_token closes that race
-    /// without revoking the user's other devices. Returns the rows revoked.
+    /// without revoking the user's other devices' refresh tokens. The user's security version is
+    /// bumped, so the access token in hand stops working; other devices silently refresh.
+    /// Returns the rows revoked.
     /// </summary>
     Task<int> RevokeRefreshTokenChainAsync(string tokenHash, string reason, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes up to <paramref name="batchSize"/> refresh-token rows whose session ended before
+    /// <paramref name="endedBefore"/>. Returns the rows deleted (fewer than the batch = done).
+    /// </summary>
+    Task<int> PurgeEndedRefreshSessionsAsync(DateTimeOffset endedBefore, int batchSize,
         CancellationToken cancellationToken = default);
 
     /// <summary>

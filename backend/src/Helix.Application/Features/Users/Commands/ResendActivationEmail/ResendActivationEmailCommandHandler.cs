@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
@@ -54,10 +53,10 @@ public class ResendActivationEmailCommandHandler : IRequestHandler<ResendActivat
                 $"Only pending users awaiting activation can receive a new activation email. This account is currently {user.Status}.");
         }
 
-        var newToken = GenerateActivationToken();
+        var (newToken, newTokenHash) = OneTimeToken.Create();
         var expiresAt = DateTimeOffset.UtcNow.AddHours(ActivationTokenExpiryHours);
 
-        user.ActivationToken = newToken;
+        user.ActivationToken = newTokenHash;
         user.ActivationTokenExpiresAt = expiresAt;
 
         // Enrich BEFORE SaveChanges so the details commit atomically with the
@@ -88,12 +87,5 @@ public class ResendActivationEmailCommandHandler : IRequestHandler<ResendActivat
         }
 
         return new ResendActivationEmailResultDto(user.Id, user.Email, expiresAt, emailSent);
-    }
-
-    private static string GenerateActivationToken()
-    {
-        var bytes = new byte[32];
-        RandomNumberGenerator.Fill(bytes);
-        return Convert.ToHexString(bytes).ToLowerInvariant();
     }
 }

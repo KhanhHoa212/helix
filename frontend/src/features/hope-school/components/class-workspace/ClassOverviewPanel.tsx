@@ -71,7 +71,6 @@ export default function ClassOverviewPanel({
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const [attentionOnly, setAttentionOnly] = useState(false);
-  const [hopeOnly, setHopeOnly] = useState(false);
 
   // Flags depend only on the data: one pass per report.
   const flagged = useMemo(() => {
@@ -86,14 +85,13 @@ export default function ClassOverviewPanel({
     const result: ReportStudentRow[] = [];
     for (const row of report.students) {
       if (attentionOnly && !flagged.has(row.studentId)) continue;
-      if (hopeOnly && !row.isHopeStudent) continue;
       if (term && !normalize(row.fullName).includes(term)) continue;
       result.push(row);
     }
     return result;
-  }, [report.students, flagged, deferredSearch, attentionOnly, hopeOnly]);
+  }, [report.students, flagged, deferredSearch, attentionOnly]);
 
-  const filtering = Boolean(deferredSearch.trim()) || attentionOnly || hopeOnly;
+  const filtering = Boolean(deferredSearch.trim()) || attentionOnly;
 
   return (
     <div className="space-y-4">
@@ -101,11 +99,7 @@ export default function ClassOverviewPanel({
         <Metric
           label={tr("hopeRep:classStudentsMetric")}
           value={formatNumber(report.students.length)}
-        >
-          <p className="text-xs text-ink-muted">
-            {tr("hopeRep:hopeAmongThem", { count: report.hopeStudents })}
-          </p>
-        </Metric>
+        />
         <Metric
           label={tr("hopeRep:reportAttendanceRate")}
           value={<Rate value={report.attendance.rate} />}
@@ -198,21 +192,6 @@ export default function ClassOverviewPanel({
               >
                 {tr("hopeRep:reportShowBelowOnly")} (
                 {formatNumber(flagged.size)})
-              </button>
-            ) : null}
-            {report.hopeStudents > 0 &&
-            report.hopeStudents < report.students.length ? (
-              <button
-                type="button"
-                aria-pressed={hopeOnly}
-                onClick={() => setHopeOnly((value) => !value)}
-                className={`h-9 rounded-lg border px-3 text-xs font-semibold transition-colors ${
-                  hopeOnly
-                    ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                    : "border-line text-ink-muted hover:text-ink"
-                }`}
-              >
-                {tr("hopeRep:onlyHopeStudents", { count: report.hopeStudents })}
               </button>
             ) : null}
           </div>

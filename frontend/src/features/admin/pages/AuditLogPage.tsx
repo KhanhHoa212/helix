@@ -47,6 +47,7 @@ import { useDebounce } from "@/shared/hooks/useDebounce";
 import { pageCount, pageItems } from "@/shared/hooks/useApiResource";
 import { formatDateTime } from "@/shared/utils/date";
 import { DolphinSpinner } from "@/components/common/DolphinMascot";
+import { downloadBlob } from "@/shared/utils/downloadFile";
 
 type DatePreset = "all" | "today" | "7days" | "month";
 
@@ -184,14 +185,7 @@ export default function AuditLogPage() {
         },
         { onDownloadProgress: (percent) => setExportPercent(percent) },
       );
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = fileName;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, fileName);
       setNotice({
         tone: "success",
         text: t("audit.exportSuccess", { count: total, fileName }),

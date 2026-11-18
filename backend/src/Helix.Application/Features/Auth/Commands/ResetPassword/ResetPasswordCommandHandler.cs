@@ -1,3 +1,4 @@
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
@@ -32,8 +33,10 @@ public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand,
     {
         var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
 
+        // Only the hash is stored; the raw token exists solely in the emailed link.
+        var tokenHash = OneTimeToken.Hash(request.Token);
         var user = await _context.Users
-            .FirstOrDefaultAsync(u => u.PasswordResetToken == request.Token, cancellationToken);
+            .FirstOrDefaultAsync(u => u.PasswordResetToken == tokenHash, cancellationToken);
 
         if (user is null)
         {
@@ -57,11 +60,12 @@ public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand,
                 "This password reset link has expired (valid for 15 minutes). Please request a new link.");
         }
 
-        // ── Atomic single-use consume (BR-02) ───────────────────────────────
-        // The conditional UPDATE inside ConsumePasswordResetTokenAsync is the gate:
-        // two concurrent submissions with the same link can only succeed once.
+        // ── Atomic single-use consume + end of every session (BR-02) ───────
+        // One statement: the password change, the revocation of every refresh token and the
+        // security-version bump (which kills issued access tokens) commit or fail together.
+        // Two concurrent submissions with the same link can only succeed once.
         var consumed = await _context.ConsumePasswordResetTokenAsync(
-            request.Token,
+            tokenHash,
             _identityService.HashPassword(request.NewPassword),
             now,
             cancellationToken);
@@ -77,16 +81,9 @@ public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand,
                 "Invalid or expired password reset link. Please request a new link.");
         }
 
-        // Invalidate active sessions for security. Set-based UPDATE on purpose: loading the
-        // rows would race the revoked_at concurrency token against a parallel refresh and
-        // return 500 after the password was already changed.
-        // Reason must stay inside ck_refresh_tokens_revoked_reason + MaxLength(20).
-        var revokedSessions = await _context.RevokeUserRefreshTokensAsync(
-            user.Id, "compromised", now, cancellationToken);
-
         _logger.LogInformation(
-            "Password successfully reset for user {UserId} ({Email}). {RevokedSessions} active session(s) revoked.",
-            user.Id, user.Email, revokedSessions);
+            "Password successfully reset for user {UserId} ({Email}); every session was ended.",
+            user.Id, user.Email);
 
         return new ResetPasswordResult(
             true,

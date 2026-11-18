@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
@@ -191,19 +190,20 @@ public class ReviewImportBatchCommandHandler : IRequestHandler<ReviewImportBatch
                         if (user.Status == UserStatus.Pending)
                         {
                             user.Status = UserStatus.Active;
-                            user.ActivationToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48))
-                                .Replace('+', '-').Replace('/', '_').TrimEnd('=');
+                            var (activationToken, activationTokenHash) = OneTimeToken.Create();
+                            user.ActivationToken = activationTokenHash;
                             user.ActivationTokenExpiresAt = now.AddHours(72);
                             isModified = true;
 
                             var (subject, body) = EmailTemplates.AccountActivation(
-                                user.FullName, user.Email, _urlService.GetActivationUrl(user.ActivationToken));
+                                user.FullName, user.Email, _urlService.GetActivationUrl(activationToken));
 
                             outboxJobs.Add(new OutboxEmailJob
                             {
                                 ToEmail = user.Email,
                                 Subject = subject,
                                 Body = body,
+                                ExpiresAt = user.ActivationTokenExpiresAt,
                                 Status = OutboxEmailStatus.Pending,
                                 CreatedAt = now,
                                 UpdatedAt = now

@@ -9,15 +9,6 @@ export interface StudentRowActions {
   onPreview: (classId: number, studentId: number) => void;
 }
 
-/** "Hope" badge next to a student who came from a Hope School list. */
-export function HopeBadge() {
-  return (
-    <span className="inline-flex shrink-0 items-center rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
-      {tr("hopeRep:hopeBadge")}
-    </span>
-  );
-}
-
 /**
  * Students of one class with attendance, the 20% absence allowance and submission.
  * Rows arrive already filtered; `flagged` is computed once per data change by the caller.
@@ -78,7 +69,6 @@ export default function StudentReportTable({
                     <span className="truncate text-sm font-semibold text-ink underline-offset-2 group-hover:text-brand-700 group-hover:underline">
                       {s.fullName}
                     </span>
-                    {s.isHopeStudent ? <HopeBadge /> : null}
                   </button>
                 </td>
                 <td className="px-4 py-3 text-xs text-ink">

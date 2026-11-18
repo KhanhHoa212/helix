@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Features.Auth.Commands.GoogleLogin;
 
 namespace Helix.API.Middlewares;
 
@@ -89,6 +90,10 @@ public class ExceptionHandlingMiddleware
                 HttpStatusCode.Conflict,
                 exception.Message,
                 (IDictionary<string, string[]>?)null),
+            ServiceUnavailableException => (
+                HttpStatusCode.ServiceUnavailable,
+                exception.Message,
+                (IDictionary<string, string[]>?)null),
             _ => (
                 HttpStatusCode.InternalServerError,
                 "An unexpected error occurred.",
@@ -105,8 +110,9 @@ public class ExceptionHandlingMiddleware
             code = exception switch
             {
                 UnauthorizedAccessException when exception.Message == "Invalid email or password." => "AUTH_INVALID_CREDENTIALS",
-                UnauthorizedAccessException when exception.Message == "Your account is currently inactive." => "AUTH_ACCOUNT_INACTIVE",
+                UnauthorizedAccessException when exception.Message == GoogleLoginCommandHandler.SignInUnavailableMessage => "AUTH_GOOGLE_SIGN_IN_UNAVAILABLE",
                 ConflictException conflict => conflict.Code,
+                ServiceUnavailableException unavailable => unavailable.Code,
                 AiQuotaExceededException quota => quota.Code,
                 NotFoundException missing => missing.Code,
                 ForbiddenAccessException forbidden => forbidden.Code,

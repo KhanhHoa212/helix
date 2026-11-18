@@ -17,8 +17,8 @@ public static class HopeSchoolProgramReportBuilder
 {
     /// <param name="onlyClassId">Restricts the report to one class of the program (class workspace, student detail).</param>
     /// <param name="wholeClass">
-    /// Includes every student of the class, not only Hope School students (class workspace,
-    /// see <see cref="HopeSchoolClassAccess.WholeClassVisible"/>). Rows say which students are Hope's.
+    /// Reports every student enrolled in the class (class workspace, its export and student detail).
+    /// Otherwise only students from accepted Hope School lists (<see cref="HopeSchoolStudentScope"/>).
     /// </param>
     public static async Task<ProgramReportDto> BuildAsync(
         IApplicationDbContext context, Program program, DateTime utcNow, CancellationToken cancellationToken,
@@ -47,9 +47,8 @@ public static class HopeSchoolProgramReportBuilder
             .ToListAsync(cancellationToken);
         var classIds = classes.Select(c => c.Id).ToArray();
 
-        // Every enrollment in these classes (of Hope students only, unless the whole class is
-        // reported): Active ones form the roster, past ones still decide which earlier sessions
-        // the student was expected at.
+        // Every enrollment in these classes: Active ones form the roster, past ones still decide
+        // which earlier sessions the student was expected at.
         var enrollments = await context.Enrollments.AsNoTracking()
             .Where(e => classIds.Contains(e.ClassId) && (wholeClass || hopeIds.Contains(e.StudentId)))
             .ToListAsync(cancellationToken);
@@ -58,9 +57,6 @@ public static class HopeSchoolProgramReportBuilder
             .GroupBy(e => e.ClassId)
             .ToDictionary(g => g.Key, g => g.Select(e => e.StudentId).Distinct().ToArray());
         var studentIds = rosterByClass.Values.SelectMany(ids => ids).Distinct().ToArray();
-        var hopeStudentIds = wholeClass
-            ? (await hopeIds.Where(id => studentIds.Contains(id)).ToListAsync(cancellationToken)).ToHashSet()
-            : studentIds.ToHashSet();
 
         var names = await context.Users.AsNoTracking()
             .Where(u => studentIds.Contains(u.Id))
@@ -140,8 +136,7 @@ public static class HopeSchoolProgramReportBuilder
                     Attendance(present, late, absent, excused, notRecorded),
                     Assignments(due.Count, done),
                     // The student is on the active roster, so every upcoming session is theirs.
-                    HopeSchoolAttendancePolicy.Evaluate(expectedHeld + upcomingCount, absent),
-                    hopeStudentIds.Contains(studentId)));
+                    HopeSchoolAttendancePolicy.Evaluate(expectedHeld + upcomingCount, absent)));
             }
 
             rows = rows.OrderBy(r => r.FullName).ThenBy(r => r.StudentId).ToList();
@@ -154,7 +149,7 @@ public static class HopeSchoolProgramReportBuilder
                 ReportSchedule.From(cls.ScheduleSlots));
             classReports.Add(new ClassReportDto(
                 cls.Id, cls.Name, cls.CourseName, cls.Status, cls.StartDate, cls.EndDate,
-                rows.Count(r => r.IsHopeStudent),
+                rows.Count,
                 Attendance(
                     rows.Sum(r => r.Attendance.Present), rows.Sum(r => r.Attendance.Late),
                     rows.Sum(r => r.Attendance.Absent), rows.Sum(r => r.Attendance.Excused),

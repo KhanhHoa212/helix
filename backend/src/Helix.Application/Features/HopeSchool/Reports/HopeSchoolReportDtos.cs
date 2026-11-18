@@ -35,8 +35,7 @@ public sealed record StudentReportRow(
     string FullName,
     AttendanceFigures Attendance,
     AssignmentFigures Assignments,
-    AbsenceFigures Absence,
-    bool IsHopeStudent = true);
+    AbsenceFigures Absence);
 
 public sealed record ReportScheduleSlot(string DayOfWeek, TimeOnly StartTime, TimeOnly EndTime);
 

@@ -93,7 +93,7 @@ import type { SubmissionFile } from "@/features/submissions/types";
 import { studentSlotPath } from "@/features/student/assignmentNavigation";
 import { fileSubmissionState } from "@/features/student/fileSubmissionState";
 import { useUnsavedChanges } from "@/shared/hooks/useUnsavedChanges";
-import { downloadFile } from "@/shared/utils/downloadFile";
+import { downloadBlob, downloadFile } from "@/shared/utils/downloadFile";
 import { canPreviewFile } from "@/shared/utils/filePreview";
 
 function generateDemoSubmission(
@@ -503,14 +503,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
       assignment?.className,
       format,
     );
-    const url = URL.createObjectURL(demo.sampleFile);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = demo.sampleFile.name;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    downloadBlob(demo.sampleFile, demo.sampleFile.name);
     setNotice({
       tone: "info",
       text: studentMessage("downloadedSampleFileYouCanDragAndDrop", {

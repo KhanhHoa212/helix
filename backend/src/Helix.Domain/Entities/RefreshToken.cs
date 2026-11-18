@@ -19,6 +19,12 @@ public class RefreshToken
 
     public DateTimeOffset ExpiresAt { get; set; }
 
+    /// <summary>
+    /// Hard end of the login session this token belongs to; copied unchanged on every rotation
+    /// so a session cannot be extended forever (see <c>AuthSessionPolicy</c>).
+    /// </summary>
+    public DateTimeOffset SessionExpiresAt { get; set; }
+
     public bool IsRevoked { get; set; }
 
     /// <summary>Timestamp when the token was revoked (logout, rotation, or compromise).</summary>

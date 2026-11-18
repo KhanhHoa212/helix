@@ -1,8 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { translate as tr } from "@/shared/i18n/config";
 import { formatNumber } from "@/shared/i18n/formatting";
 import type { HopeSessionAttendanceRow } from "../../types";
-import { HopeBadge } from "../report/StudentReportTable";
 import { attendanceStyle } from "../report/statusStyles";
 import StudentAvatar from "../StudentAvatar";
 
@@ -24,7 +23,6 @@ export default function SessionAttendancePanel({
   /** A cancelled lesson has no roll call. */
   cancelled?: boolean;
 }) {
-  const [hopeOnly, setHopeOnly] = useState(false);
   // Counts per status in one pass.
   const counts = useMemo(() => {
     const result = new Map<string, number>();
@@ -32,11 +30,6 @@ export default function SessionAttendancePanel({
       result.set(row.attendance, (result.get(row.attendance) ?? 0) + 1);
     return result;
   }, [rows]);
-  const hopeCount = useMemo(
-    () => rows.filter((r) => r.isHopeStudent).length,
-    [rows],
-  );
-  const shown = hopeOnly ? rows.filter((r) => r.isHopeStudent) : rows;
 
   if (cancelled || rows.length === 0)
     return (
@@ -51,7 +44,7 @@ export default function SessionAttendancePanel({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap gap-1.5">
           {ORDER.filter((key) => (counts.get(key) ?? 0) > 0).map((key) => (
             <span
@@ -65,20 +58,6 @@ export default function SessionAttendancePanel({
             </span>
           ))}
         </div>
-        {hopeCount > 0 && hopeCount < rows.length ? (
-          <button
-            type="button"
-            aria-pressed={hopeOnly}
-            onClick={() => setHopeOnly((value) => !value)}
-            className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
-              hopeOnly
-                ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                : "border-line text-ink-muted hover:text-ink"
-            }`}
-          >
-            {tr("hopeRep:onlyHopeStudents", { count: hopeCount })}
-          </button>
-        ) : null}
       </div>
       <div className="relative overflow-x-auto rounded-lg border border-line">
         <table className="w-full min-w-[640px] text-left text-xs">
@@ -99,7 +78,7 @@ export default function SessionAttendancePanel({
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
-            {shown.map((row, index) => {
+            {rows.map((row, index) => {
               const style = attendanceStyle[row.attendance];
               return (
                 <tr
@@ -115,9 +94,8 @@ export default function SessionAttendancePanel({
                     <div className="flex items-center gap-2.5">
                       <StudentAvatar name={row.fullName} />
                       <div className="min-w-0">
-                        <p className="flex items-center gap-1.5 font-semibold text-ink">
-                          <span className="truncate">{row.fullName}</span>
-                          {row.isHopeStudent ? <HopeBadge /> : null}
+                        <p className="truncate font-semibold text-ink">
+                          {row.fullName}
                         </p>
                         <p className="truncate text-[11px] text-ink-subtle">
                           {row.email}

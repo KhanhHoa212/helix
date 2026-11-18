@@ -161,9 +161,8 @@ try {
         mimeType: "application/pdf",
         buffer: Buffer.from("%PDF-1.4\nTest"),
       });
-      await page
-        .getByRole("combobox", { name: "Skill area" })
-        .selectOption("1");
+      await page.getByRole("combobox", { name: "Skill area" }).click();
+      await page.getByRole("option", { name: "Reading", exact: true }).click();
       await page
         .getByRole("dialog")
         .getByRole("button", { name: "Upload file", exact: true })
@@ -236,9 +235,10 @@ try {
   const materialRequests = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/hubs/**", (route) => route.abort());
-  const files = Array.from({ length: 21 }, (_, index) => ({
+  // The class workspace uses ten rows per page: the eleventh checks page two.
+  const files = Array.from({ length: 11 }, (_, index) => ({
     id: index + 1,
-    title: index === 20 ? "Needle worksheet" : `Worksheet ${index + 1}`,
+    title: index === 10 ? "Needle worksheet" : `Worksheet ${index + 1}`,
     classId: 10,
     fileType: "Pdf",
     skillAreaId: 1,
@@ -276,6 +276,17 @@ try {
           },
         ]),
       );
+    if (url.pathname === "/api/classes/10")
+      return json({
+        id: 10,
+        name: "Grade 4",
+        mentorId: 7,
+        courseId: 1,
+        courseName: "English",
+        status: "Active",
+        capacity: 15,
+        activeEnrollmentsCount: 0,
+      });
     if (url.pathname === "/api/skillareas")
       return json([
         { id: 1, name: "Reading" },
@@ -331,7 +342,7 @@ try {
   );
   assert.deepEqual(errors, []);
   await page.goto(`${origin}/mentor/classes/10?view=invalid&tab=invalid`);
-  await page.getByText("Select a slot", { exact: true }).waitFor();
+  await page.getByRole("heading", { name: "No session slots scheduled yet for Grade 4", exact: true }).waitFor();
   assert.deepEqual(errors, []);
   await context.close();
   console.log(

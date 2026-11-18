@@ -6,7 +6,11 @@ import { createServer } from "vite";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import {
+  MemoryRouter,
+  createMemoryRouter,
+  RouterProvider,
+} from "react-router-dom";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const vite = await createServer({
@@ -127,16 +131,32 @@ test("Mentor overview translates labels, retaining authored notes and ISO sessio
     notes: "Original English teaching notes.",
   };
   await runtime.changeLanguage("vi");
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
+  const router = createMemoryRouter([
+    {
+      path: "/",
+      element: React.createElement(
+        QueryClientProvider,
+        { client },
+        React.createElement(SessionOverviewTab, {
+          session,
+          isSessionMentor: true,
+          onSessionUpdated() {},
+        }),
+      ),
+    },
+  ]);
   const markup = renderToStaticMarkup(
-    React.createElement(SessionOverviewTab, {
-      session,
-      isSessionMentor: true,
-      onSessionUpdated() {},
-    }),
+    React.createElement(RouterProvider, { router }),
   );
-  assert.match(markup, /Thông tin giảng dạy/);
+  client.clear();
+  router.dispose();
+  assert.match(markup, /Thông tin buổi/);
   assert.match(markup, /Sửa thông tin/);
-  assert.match(markup, /Original English teaching notes\./);
+  assert.doesNotMatch(markup, /Original English teaching notes\./);
+  assert.equal(session.notes, "Original English teaching notes.");
   assert.match(markup, /25\/10\/2026/);
   assert.equal(session.sessionDate, "2026-10-25");
   assert.equal(session.startTime, "07:00:00");

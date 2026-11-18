@@ -12,8 +12,8 @@ import type {
 const base = "/student/pond";
 
 export const pondApi = {
-  getMine: async (): Promise<PondState> =>
-    (await client.get<PondState>(base)).data,
+  getMine: async (signal?: AbortSignal): Promise<PondState> =>
+    (await client.get<PondState>(base, { signal })).data,
   checkIn: async (signal?: AbortSignal): Promise<PondLoginResult> =>
     (
       await client.post<PondLoginResult>(`${base}/check-in`, undefined, {

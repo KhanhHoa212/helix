@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   cappedFoodGrowth,
   decorSlots,
+  dailyDeals,
   nextUpgrade,
   PREVIEW_ITEMS,
   priceItems,
@@ -68,4 +69,14 @@ test("unlocked level controls cosmetics and pond capacity even after weight loss
   const items = priceItems(PREVIEW_ITEMS, 5000, new Set(), "ancient", "orca");
   assert.equal(items.find((i) => i.key === "crown").locked, false);
   assert.equal(decorSlots("ancient"), decorSlots("baby"));
+});
+
+// Discount removal also applies to stale preview/catalogue inputs.
+test("shop always uses full catalogue prices and offers no daily discounts", () => {
+  assert.equal(dailyDeals(100).size, 0);
+  const stale = new Set(PREVIEW_ITEMS.map((item) => item.key));
+  for (const item of priceItems(PREVIEW_ITEMS, 5000, stale)) {
+    assert.equal(item.price, item.originalPrice);
+    assert.equal(item.deal, false);
+  }
 });

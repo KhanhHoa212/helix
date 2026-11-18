@@ -16,6 +16,7 @@ import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 import { VOCAB_KEY, vocabApi } from "./vocabApi";
 import type { VocabOverview } from "./vocabTypes";
+import { toPagePx } from "@/shared/utils/zoom";
 
 type Celebrate = (options: {
   amount: number;
@@ -123,10 +124,14 @@ export function VocabWalletProvider({ children }: { children: ReactNode }) {
       if (!wallet || !layer || reducedMotion()) return;
       const from = origin?.getBoundingClientRect();
       const to = wallet.getBoundingClientRect();
-      const sx = from ? from.left + from.width / 2 : window.innerWidth / 2;
-      const sy = from ? from.top + from.height / 2 : window.innerHeight / 2;
-      const ex = to.left + 26;
-      const ey = to.top + to.height / 2;
+      const sx = toPagePx(
+        from ? from.left + from.width / 2 : window.innerWidth / 2,
+      );
+      const sy = toPagePx(
+        from ? from.top + from.height / 2 : window.innerHeight / 2,
+      );
+      const ex = toPagePx(to.left) + 26;
+      const ey = toPagePx(to.top + to.height / 2);
       const count = Math.min(12, Math.max(4, Math.round(amount / 4)));
       for (let i = 0; i < count; i++) {
         const coin = document.createElement("span");

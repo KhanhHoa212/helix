@@ -5,11 +5,13 @@ using Helix.Application.Features.AiPractice.Commands.GenerateMistakeWorkout;
 using Helix.Application.Features.AiPractice.Commands.SendAiPracticeTurn;
 using Helix.Application.Features.AiPractice.Commands.StartAiPracticeSession;
 using Helix.Application.Features.AiPractice.Commands.SubmitFixItAttempt;
-using Helix.Application.Features.AiPractice.Commands.SubmitShadowingAttempt;
 using Helix.Application.Features.AiPractice.Commands.SubmitWorkoutResults;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.AiPractice.Queries.GetFixItItems;
-using Helix.Application.Features.AiPractice.Queries.GetShadowingProgress;
+using Helix.Application.Features.AiPractice.Queries.GetListeningQuiz;
+using Helix.Application.Features.AiPractice.Queries.GetListeningQuizResults;
+using Helix.Application.Features.AiPractice.Commands.ListeningQuizResults;
+using Helix.Application.Features.AiPractice.Queries.GetVideoTranscript;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiPracticeSessionDetail;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiPracticeSessions;
@@ -116,29 +118,53 @@ public sealed class StudentAiPracticeController : ControllerBase
         return Ok(result);
     }
 
-    [HttpPost("shadowing/attempts")]
-    [RequestSizeLimit(12 * 1024 * 1024)]
-    public async Task<IActionResult> SubmitShadowingAttempt(
-        [FromForm] ShadowingAttemptFormRequest request,
+    [HttpGet("listening-quiz")]
+    public async Task<IActionResult> GetListeningQuiz(
+        [FromQuery] string videoId,
         CancellationToken cancellationToken)
     {
-        await using var audioStream = request.Audio?.OpenReadStream();
-        var result = await _sender.Send(new SubmitShadowingAttemptCommand(
-            TargetText: request.TargetText ?? string.Empty,
-            LessonId: request.LessonId,
-            SegmentId: request.SegmentId,
-            AttemptNumber: request.AttemptNumber,
-            AudioStream: audioStream,
-            AudioFileName: request.Audio?.FileName,
-            AudioContentType: request.Audio?.ContentType,
-            AudioFileSize: request.Audio?.Length), cancellationToken);
+        var result = await _sender.Send(new GetListeningQuizQuery(videoId ?? string.Empty), cancellationToken);
         return Ok(result);
     }
 
-    [HttpGet("shadowing/progress")]
-    public async Task<IActionResult> GetShadowingProgress(CancellationToken cancellationToken)
+    [HttpPost("listening-quiz/attempts")]
+    public async Task<IActionResult> SubmitListeningQuizAttempt(
+        [FromBody] SubmitListeningQuizAttemptCommand command,
+        CancellationToken cancellationToken)
     {
-        var result = await _sender.Send(new GetShadowingProgressQuery(), cancellationToken);
+        var result = await _sender.Send(command, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpGet("listening-quiz/results")]
+    public async Task<IActionResult> GetListeningQuizResults(CancellationToken cancellationToken)
+    {
+        var result = await _sender.Send(new GetListeningQuizResultsQuery(), cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpDelete("listening-quiz/opened/{videoId}")]
+    public async Task<IActionResult> ForgetListeningVideo(string videoId, CancellationToken cancellationToken)
+    {
+        await _sender.Send(new ForgetListeningVideoCommand(videoId), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("listening-quiz/reports")]
+    public async Task<IActionResult> ReportListeningQuestion(
+        [FromBody] ReportListeningQuestionCommand command,
+        CancellationToken cancellationToken)
+    {
+        var result = await _sender.Send(command, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpGet("video-transcript")]
+    public async Task<IActionResult> GetVideoTranscript(
+        [FromQuery] string videoId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _sender.Send(new GetVideoTranscriptQuery(videoId ?? string.Empty), cancellationToken);
         return Ok(result);
     }
 
@@ -202,15 +228,6 @@ public sealed class SendAiTurnFormRequest
 public sealed class FixItAttemptFormRequest
 {
     public string? MistakeId { get; set; }
-    public int AttemptNumber { get; set; } = 1;
-    public IFormFile? Audio { get; set; }
-}
-
-public sealed class ShadowingAttemptFormRequest
-{
-    public string? TargetText { get; set; }
-    public string? LessonId { get; set; }
-    public string? SegmentId { get; set; }
     public int AttemptNumber { get; set; } = 1;
     public IFormFile? Audio { get; set; }
 }

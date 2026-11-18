@@ -139,6 +139,9 @@ public static class DependencyInjection
         // Shared health state, so every scoring call backs off together while the service is down.
         services.AddSingleton<PronunciationServiceCircuit>();
 
+        // YouTube captions for the listening quiz.
+        services.AddSingleton<IVideoTranscriptService, YoutubeVideoTranscriptService>();
+
         // Per-session caches (e.g. the student's AI context during a speaking call).
         services.AddMemoryCache();
 

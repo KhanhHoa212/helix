@@ -206,4 +206,34 @@ public class NotificationHandlerTests
         Assert.False(invalidPageSize.IsValid);
         Assert.True(valid.IsValid);
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("all")]
+    [InlineData("classes")]
+    [InlineData("Assignments")]
+    [InlineData(" system ")]
+    public void Validator_KnownOrMissingCategory_IsValid(string? category)
+    {
+        var validator = new GetNotificationsQueryValidator();
+
+        var result = validator.Validate(new GetNotificationsQuery(Category: category));
+
+        Assert.True(result.IsValid);
+    }
+
+    [Theory]
+    [InlineData("grades")]
+    [InlineData("class")]
+    [InlineData("<script>")]
+    public void Validator_UnknownCategory_IsRejected(string category)
+    {
+        var validator = new GetNotificationsQueryValidator();
+
+        var result = validator.Validate(new GetNotificationsQuery(Category: category));
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.PropertyName == nameof(GetNotificationsQuery.Category));
+    }
 }

@@ -81,9 +81,32 @@ public static class AdaptivePlacementPolicy
     }
     public sealed record Observation(string Skill,string Level,decimal Earned,decimal Maximum,long Sequence);
     public sealed record Route(string Level,bool Stable);
-    public static Route RouteFor(PlacementPolicyInput p,string skill,IReadOnlyList<Observation> history)
+    /// <summary>The levels the router moves between for one skill. Routing only counts answers given at the level it is on, so
+    /// a level the bank holds less than one window of questions for can be entered but never left: the skill would stay
+    /// "unstable" and the test would run to its maximum. <paramref name="routable"/> is the levels that do hold a window;
+    /// the first and last of them are then the floor and ceiling, and reaching one makes the skill stable. Without it
+    /// (older attempts, tests) every allowed level is used. If none qualifies the allowed levels are kept rather than
+    /// leaving the router with nowhere to go.</summary>
+    public static string[] RoutingLevels(PlacementPolicyInput p,IReadOnlyCollection<string>? routable)
     {
-        var levels=p.AllowedLevels.OrderBy(Rank).ToArray();var index=Array.IndexOf(levels,p.StartingLevel);
+        var allowed=p.AllowedLevels.OrderBy(Rank).ToArray();
+        if(routable is null) return allowed;
+        var usable=allowed.Where(routable.Contains).ToArray();
+        return usable.Length==0?allowed:usable;
+    }
+    // The configured starting level if the router can use it, otherwise the nearest usable one (the lower on a tie).
+    private static int StartIndex(string[] levels,string start)
+    {
+        var exact=Array.IndexOf(levels,start);
+        if(exact>=0) return exact;
+        var best=0;
+        for(var i=1;i<levels.Length;i++)
+            if(Math.Abs(Rank(levels[i])-Rank(start))<Math.Abs(Rank(levels[best])-Rank(start))) best=i;
+        return best;
+    }
+    public static Route RouteFor(PlacementPolicyInput p,string skill,IReadOnlyList<Observation> history,IReadOnlyCollection<string>? routable=null)
+    {
+        var levels=RoutingLevels(p,routable);var index=StartIndex(levels,p.StartingLevel);
         var window=new List<Observation>();var stable=false;
         foreach(var item in history.Where(x=>x.Skill==skill).OrderBy(x=>x.Sequence))
         {
@@ -98,8 +121,58 @@ public static class AdaptivePlacementPolicy
         }
         return new(levels[index],stable);
     }
-    public static bool CanStop(PlacementPolicyInput p,IReadOnlyList<Observation> history)=>history.Count>=p.MinimumItems &&
-        Skills.All(skill=>history.Count(x=>x.Skill==skill)>=p.MinimumItemsPerSkill && RouteFor(p,skill,history).Stable);
+    public static bool CanStop(PlacementPolicyInput p,IReadOnlyList<Observation> history,IReadOnlyDictionary<string,string[]>? routable=null)=>
+        history.Count>=p.MinimumItems && Skills.All(skill=>history.Count(x=>x.Skill==skill)>=p.MinimumItemsPerSkill &&
+            RouteFor(p,skill,history,routable?.GetValueOrDefault(skill)).Stable);
+    public static DateTimeOffset ExpiresAt(DateTimeOffset startedAt,PlacementPolicyInput p)=>startedAt.AddMinutes(p.Minutes);
+    /// <summary>Days a student waits after a saved result before a new test. The agreed rule (2026-11-17) is 5. It is 0 (no wait)
+    /// for now, only while the test itself is being tested; set it back to 5 before the test goes to students. A test the
+    /// student quit, or that was cancelled for too few answers, never starts the wait, whatever this is.</summary>
+    public const int RetakeCooldownDays=0;
+    public static readonly TimeSpan RetakeCooldown=TimeSpan.FromDays(RetakeCooldownDays);
+    /// <summary>The earliest moment a new test can start after a result saved at <paramref name="resultSavedAt"/>. With no
+    /// wait that is the moment the result was saved, which is already past, so nothing holds the student back.</summary>
+    public static DateTimeOffset RetakeAvailableAt(DateTimeOffset resultSavedAt,TimeSpan? cooldown=null)=>resultSavedAt+(cooldown ?? RetakeCooldown);
+    public enum Settlement { Finish, Cancel, TooEarly }
+    /// <summary>What ending an attempt means, by how much was answered. A result is only saved once the policy's minimum
+    /// number of questions is answered: below that there is nothing to say, and a result saying so is worse than none.
+    /// The student ending the test early is refused (the screen keeps the button off until then). Time running out below
+    /// the minimum cancels the attempt, when the database can record that. Any other ending (question limit, empty pool)
+    /// keeps its result, as before.</summary>
+    public static Settlement Settle(string reason,int answered,PlacementPolicyInput p,bool canCancel)
+    {
+        if(answered>=p.MinimumItems) return Settlement.Finish;
+        return reason switch
+        {
+            "StudentFinished"=>Settlement.TooEarly,
+            "TimeExpired" when canCancel=>Settlement.Cancel,
+            _=>Settlement.Finish
+        };
+    }
+    /// <summary>What a finished attempt can say. <see cref="Level"/> is set when every skill has a supported level.
+    /// <see cref="NotReachedLevel"/> is set when enough was answered everywhere yet no level held up: the lowest level
+    /// at which a skill with no supported level was tested properly. That is "not yet at this level", which is a different
+    /// message from "not enough answers".</summary>
+    public sealed record Outcome(bool Enough,string? Level,string? NotReachedLevel);
+    public static Outcome Decide(PlacementPolicyInput p,int answered,IReadOnlyList<PlacementSkillEvidence> skills)
+    {
+        if(answered>=p.MinimumItems && skills.All(s=>s.SupportedQuestionLevel is not null))
+            return new(true,skills.OrderBy(s=>Rank(s.SupportedQuestionLevel!)).First().SupportedQuestionLevel,null);
+        if(answered<p.MinimumItems || skills.Any(s=>s.Count<p.MinimumItemsPerSkill)) return new(false,null,null);
+        // Every skill without a supported level needs a band with a real amount of evidence to say it was not reached;
+        // a thin band proves nothing either way.
+        var lowest=new List<string>();
+        foreach(var skill in skills.Where(s=>s.SupportedQuestionLevel is null))
+        {
+            var solid=skill.Bands.Where(b=>b.Count>=p.MinimumItemsPerBand && b.Maximum>0).OrderBy(b=>Rank(b.Level)).FirstOrDefault();
+            if(solid is null) return new(false,null,null);
+            lowest.Add(solid.Level);
+        }
+        // The lowest level tested, PreA1 included. This used to stop at A1 because PreA1 had too few questions to say anything
+        // about; the bank now has a full routing window at PreA1 for every skill (checked 2026-11-18), so "not yet at PreA1"
+        // is something the test can measure.
+        return new(false,null,Levels[lowest.Select(Rank).Min()]);
+    }
     public static int? MinimumLoad(IEnumerable<int> groupSizes,int required,int maximum)
     {
         var reachable=new bool[maximum+1];reachable[0]=true;

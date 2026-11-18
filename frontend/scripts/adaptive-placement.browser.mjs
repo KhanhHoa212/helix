@@ -323,6 +323,15 @@ try {
       };
       return reply(route, state);
     }
+    if (p.endsWith("/901/cancel")) {
+      state = {
+        ...state,
+        status: "Cancelled",
+        revision: state.revision + 1,
+        block: null,
+      };
+      return reply(route, state);
+    }
     if (p.endsWith("/901/result")) return reply(route, result);
     if (p.endsWith("/availability"))
       return reply(route, {
@@ -400,7 +409,10 @@ try {
     "Editing during autosave retains both answers; reload restores server drafts.",
   );
   await page.getByRole("radio").nth(3).check();
-  await page.getByRole("button", { name: en.pause, exact: true }).click();
+  // There is no Leave button any more (Quit ends the test), but moving to another page still guards unsaved answers.
+  await page.evaluate(() =>
+    window.adaptiveTest.router.navigate("/student/learning"),
+  );
   await page
     .getByRole("dialog")
     .getByRole("button", { name: en.saveAndLeave, exact: true })
@@ -418,7 +430,9 @@ try {
       document.querySelector('[role="status"]')?.textContent ===
       "Answers saved",
   );
-  note("Pause saves pending changes before navigation and resume keeps them.");
+  note(
+    "Leaving the page saves pending changes before navigation and resume keeps them.",
+  );
   for (const language of ["en", "vi"]) {
     await page.evaluate((l) => window.adaptiveTest.changeLanguage(l), language);
     for (const width of [390, 768, 1366]) {
@@ -463,7 +477,30 @@ try {
   note(
     "Listening group shares its audio counter and restores the last access after reload.",
   );
-  await page.getByRole("button", { name: en.finish, exact: true }).click();
+  // Ending early is only offered once the minimum number of questions is answered.
+  const finishButton = page.getByRole("button", {
+    name: en.finish,
+    exact: true,
+  });
+  assert.equal(await finishButton.isDisabled(), true);
+  assert.equal(
+    await page
+      .getByText(
+        en.finishLocked
+          .replace("{{min}}", String(policy.minimumItems))
+          .replace("{{done}}", String(state.submittedItems)),
+        { exact: true },
+      )
+      .count(),
+    1,
+    "The finish button did not say why it is off",
+  );
+  state = { ...state, submittedItems: policy.minimumItems };
+  await page.reload();
+  await page.locator('[data-adaptive-block="602"]').waitFor();
+  assert.equal(await finishButton.isEnabled(), true);
+  assert.equal(await page.getByText(en.finishLocked.split("{{")[0]).count(), 0);
+  await finishButton.click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: en.finish, exact: true })
@@ -479,6 +516,12 @@ try {
     1,
   );
   assert.equal(await page.getByText(en.noEvidence, { exact: true }).count(), 2);
+  // The raw total sits quietly under its own label, and the reason says the student chose to stop.
+  assert.equal(await page.getByText(en.rawScore, { exact: true }).count(), 1);
+  assert.equal(
+    await page.getByText(en.reasons.StudentFinished, { exact: true }).count(),
+    1,
+  );
   assert.equal(await page.getByText(/official CEFR certificate/i).count(), 0);
   await page
     .getByText("This observation is grounded in your saved response.", {
@@ -526,6 +569,29 @@ try {
   note(
     "Early completion shows insufficient evidence and leaves unmeasured skills empty.",
   );
+  // A test that answered enough yet reached no level says which level it did not reach, not "not enough evidence".
+  result.notReachedLevel = "A1";
+  await page.reload();
+  await page.locator('[data-adaptive-result="901"]').waitFor();
+  await page
+    .getByText(en.notReachedTitle.replace("{{level}}", "A1"), { exact: true })
+    .waitFor();
+  assert.equal(
+    await page.getByText(en.notEnoughEvidence, { exact: true }).count(),
+    0,
+  );
+  assert.equal(
+    await page
+      .getByText(en.notReachedHelp.replace("{{level}}", "A1"), { exact: true })
+      .count(),
+    1,
+  );
+  result.notReachedLevel = null;
+  await page.reload();
+  await page.locator('[data-adaptive-result="901"]').waitFor();
+  note(
+    "A test that answered enough but reached no level says which level it did not reach.",
+  );
   perItemMode = true;
   state = {
     ...state,
@@ -563,6 +629,31 @@ try {
   note(
     "A single answer advances within the same group, resets answer state and keeps CEFR/correctness hidden.",
   );
+  // Quitting asks first, then ends the test with no result: the page says so and never asks for a result.
+  const resultCalls = calls.filter((c) =>
+    c.path.endsWith("/901/result"),
+  ).length;
+  await page.getByRole("button", { name: en.quit, exact: true }).click();
+  const quitDialog = page.getByRole("dialog");
+  await quitDialog.getByText(en.quitHelp, { exact: true }).waitFor();
+  await quitDialog
+    .getByRole("button", { name: en.keepWorking, exact: true })
+    .click();
+  await quitDialog.waitFor({ state: "hidden" });
+  assert.equal(state.status, "Running", "Keep working must not quit");
+  await page.getByRole("button", { name: en.quit, exact: true }).click();
+  await quitDialog
+    .getByRole("button", { name: en.quitConfirm, exact: true })
+    .click();
+  await page.locator('[data-adaptive-cancelled="901"]').waitFor();
+  assert.equal(state.status, "Cancelled");
+  await page.getByText(en.cancelledTitle, { exact: true }).waitFor();
+  assert.equal(
+    calls.filter((c) => c.path.endsWith("/901/result")).length,
+    resultCalls,
+    "A cancelled test asked for a result",
+  );
+  note("Quitting asks first, ends the test with no result and says so.");
   await page.goto(base + "?configuration=1");
   await page
     .getByRole("button", { name: en.configuration, exact: true })

@@ -52,8 +52,7 @@ public class TokenService : ITokenService
             issuer: _configuration["Jwt:Issuer"],
             audience: _configuration["Jwt:Audience"],
             claims: claims,
-            expires: DateTime.UtcNow.AddMinutes(
-                double.Parse(_configuration["Jwt:ExpiryInMinutes"] ?? "60")),
+            expires: DateTime.UtcNow.AddMinutes(JwtSettings.AccessTokenMinutes(_configuration)),
             signingCredentials: credentials);
 
         return new JwtSecurityTokenHandler().WriteToken(token);

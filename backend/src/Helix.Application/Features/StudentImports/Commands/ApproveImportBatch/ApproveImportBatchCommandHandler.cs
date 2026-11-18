@@ -110,6 +110,7 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
                 ToEmail = user.Email,
                 Subject = userSubject,
                 Body = userBody,
+                ExpiresAt = user.ActivationTokenExpiresAt, // the link is useless afterwards
                 Status = OutboxEmailStatus.Pending,
                 CreatedAt = now,
                 UpdatedAt = now

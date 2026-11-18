@@ -203,6 +203,7 @@ public class ReviewImportBatchCommandHandler : IRequestHandler<ReviewImportBatch
                                 ToEmail = user.Email,
                                 Subject = subject,
                                 Body = body,
+                                ExpiresAt = user.ActivationTokenExpiresAt,
                                 Status = OutboxEmailStatus.Pending,
                                 CreatedAt = now,
                                 UpdatedAt = now

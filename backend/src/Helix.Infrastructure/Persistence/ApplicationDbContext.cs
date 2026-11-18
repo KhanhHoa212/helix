@@ -6,6 +6,7 @@ using Helix.Domain.Common;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using Helix.Infrastructure.Services;
 using Npgsql;
 
 namespace Helix.Infrastructure.Persistence;
@@ -600,6 +601,21 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         int batchSize, TimeSpan lease, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+
+        // A pending email whose link already expired is useless; dropping it also removes the
+        // live-looking token from the table instead of leaving it there while the queue is stuck.
+        await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE outbox_email_jobs
+            SET status = 'failed',
+                body = {OutboxEmailProcessor.RemovedBody},
+                last_error = 'Expired before delivery.',
+                claimed_at = NULL,
+                claimed_by = NULL,
+                updated_at = {timestamp}
+            WHERE status = 'pending'
+              AND expires_at IS NOT NULL
+              AND expires_at <= {timestamp}
+            """, cancellationToken);
 
         await Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE outbox_email_jobs

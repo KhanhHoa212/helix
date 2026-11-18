@@ -6204,9 +6204,6 @@
     "phinOpen": "Trò chuyện với Phin",
     "phinPond": "Hồ cá heo",
     "hub": {
-      "streakDays_one": "Chuỗi {{count}} ngày",
-      "streakDays_other": "Chuỗi {{count}} ngày",
-      "streakStart": "Bắt đầu chuỗi ngày học",
       "start": "Bắt đầu",
       "speakingTitle": "Nói",
       "workoutTitle": "Luyện điểm yếu",

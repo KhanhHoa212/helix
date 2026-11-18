@@ -265,7 +265,6 @@ export function AiSessionHistoryView({
   const latestCompleted = sessions.find((s) => s.status === "Completed");
   const weekDays = new Set(context?.weeklyActiveDays ?? []);
   const today = (new Date().getDay() + 6) % 7;
-  const streak = context?.streakDays ?? 0;
 
   const handleStatusChange = (status: string) => {
     setStatusFilter(status);
@@ -399,7 +398,6 @@ export function AiSessionHistoryView({
             })}
           </ol>
           <p className="text-[13px] text-ink-muted">
-            {streak > 0 ? `${streak}-day streak` : "No streak yet"} ·{" "}
             {weekDays.size} {weekDays.size === 1 ? "day" : "days"} practised
           </p>
         </section>

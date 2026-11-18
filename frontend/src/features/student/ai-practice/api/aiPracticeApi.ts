@@ -3,8 +3,12 @@ import type { ApiRequestConfig, PagedResponse } from "@/shared/types/api";
 import type {
   AiCallState,
   FixItAttemptResult,
-  ShadowingAttemptResult,
-  ShadowingProgressItem,
+  ListeningLesson,
+  ListeningQuiz,
+  ListeningQuizAnswer,
+  ListeningQuizAttemptResult,
+  ListeningQuizResultItem,
+  ListeningReportReason,
   FixItItem,
   AiConversationTurn,
   AiPracticeSession,
@@ -96,29 +100,63 @@ export const aiPracticeApi = {
     return (await client.post<FixItAttemptResult>("/student/ai-practice/fix-it/attempts", form)).data;
   },
 
-  submitShadowingAttempt: async (input: {
-    targetText: string;
-    lessonId?: string;
-    segmentId?: string;
-    attemptNumber: number;
-    audioBlob: Blob;
-    fileName?: string;
-  }): Promise<ShadowingAttemptResult> => {
-    const form = new FormData();
-    form.append("TargetText", input.targetText);
-    if (input.lessonId) form.append("LessonId", input.lessonId);
-    if (input.segmentId) form.append("SegmentId", input.segmentId);
-    form.append("AttemptNumber", String(input.attemptNumber));
-    form.append(
-      "Audio",
-      input.audioBlob,
-      input.fileName || (input.audioBlob.type.includes("mp4") ? "speech.m4a" : "speech.webm"),
+  /** AI comprehension questions for a video (written once per video, then saved). */
+  /** Saves a finished quiz; the server grades the choices itself. */
+  submitListeningQuizAttempt: async (input: {
+    videoId: string;
+    answers: ListeningQuizAnswer[];
+  }): Promise<ListeningQuizAttemptResult> =>
+    (
+      await client.post<ListeningQuizAttemptResult>(
+        "/student/ai-practice/listening-quiz/attempts",
+        input,
+      )
+    ).data,
+
+  getListeningQuizResults: async (): Promise<ListeningQuizResultItem[]> =>
+    (
+      await client.get<ListeningQuizResultItem[]>(
+        "/student/ai-practice/listening-quiz/results",
+      )
+    ).data,
+
+  /** Takes a video the student opened but never finished off their recent list. */
+  forgetListeningVideo: async (videoId: string): Promise<void> => {
+    await client.delete(
+      `/student/ai-practice/listening-quiz/opened/${encodeURIComponent(videoId)}`,
     );
-    return (await client.post<ShadowingAttemptResult>("/student/ai-practice/shadowing/attempts", form)).data;
   },
 
-  getShadowingProgress: async (): Promise<ShadowingProgressItem[]> =>
-    (await client.get<ShadowingProgressItem[]>("/student/ai-practice/shadowing/progress")).data,
+  /** Tells us a question has a problem; enough reports hide it for everyone. */
+  reportListeningQuestion: async (input: {
+    videoId: string;
+    questionId: string;
+    reason: ListeningReportReason;
+  }): Promise<{ hidden: boolean }> =>
+    (
+      await client.post<{ hidden: boolean }>(
+        "/student/ai-practice/listening-quiz/reports",
+        input,
+      )
+    ).data,
+
+  getListeningQuiz: async (videoId: string): Promise<ListeningQuiz> =>
+    (
+      await client.get<ListeningQuiz>("/student/ai-practice/listening-quiz", {
+        params: { videoId },
+        // The first quiz for a video waits for the AI.
+        timeout: 90_000,
+      })
+    ).data,
+
+  /** The whole video cut into sentences, from its English captions. */
+  getVideoTranscript: async (videoId: string): Promise<ListeningLesson> => {
+    const { data } = await client.get<Omit<ListeningLesson, "id">>(
+      "/student/ai-practice/video-transcript",
+      { params: { videoId } },
+    );
+    return { ...data, id: `yt-${videoId}` };
+  },
 
   extendSession: async (sessionId: number): Promise<AiCallState> =>
     (

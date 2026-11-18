@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Domain.Enums;
@@ -29,7 +30,7 @@ internal static class CurrentAccountTokenValidator
         var db = context.HttpContext.RequestServices.GetRequiredService<IApplicationDbContext>();
         var account = await db.Users.AsNoTracking()
             .Where(user => user.Id == userId)
-            .Select(user => new { user.Role, user.Status, user.SecurityVersion })
+            .Select(user => new { user.Id, user.Role, user.Status, user.SecurityVersion, user.FullName })
             .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
         if (account is null || account.Status != UserStatus.Active)
         {
@@ -53,6 +54,13 @@ internal static class CurrentAccountTokenValidator
             .Select(claim => claim.Value.Replace("_", "", StringComparison.Ordinal))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (roles.Count != 1 || !string.Equals(roles[0], account.Role.ToString(), StringComparison.OrdinalIgnoreCase))
+        {
             context.Fail("The account role changed. Refresh the authenticated session.");
+            return;
+        }
+
+        // Hand the row to CurrentActorResolver so handlers do not read the same user again.
+        context.HttpContext.Items[ValidatedActor.HttpItemKey] =
+            new AuthenticatedActor(account.Id, account.Role, account.Status, account.FullName);
     }
 }

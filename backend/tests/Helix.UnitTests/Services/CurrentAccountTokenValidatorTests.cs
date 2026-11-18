@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Domain.Entities;
@@ -85,6 +86,40 @@ public class CurrentAccountTokenValidatorTests
         await CurrentAccountTokenValidator.ValidateAsync(context);
 
         Assert.Equal(accepted, context.Result?.Failure is null);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_WhenAccepted_LeavesTheAccountRowForTheRequest()
+    {
+        var db = new Mock<IApplicationDbContext>();
+        db.SetupGet(c => c.Users).Returns(new List<User>
+        {
+            new() { Id = 1, Role = UserRole.Mentor, Status = UserStatus.Active, FullName = "Lan" }
+        }.BuildMockDbSet().Object);
+        using var services = new ServiceCollection().AddSingleton(db.Object).BuildServiceProvider();
+        var context = CreateContext(services, "1", "Mentor");
+
+        await CurrentAccountTokenValidator.ValidateAsync(context);
+
+        Assert.Equal(new AuthenticatedActor(1, UserRole.Mentor, UserStatus.Active, "Lan"),
+            context.HttpContext.Items[ValidatedActor.HttpItemKey]);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_WhenRejected_LeavesNoAccountRow()
+    {
+        var db = new Mock<IApplicationDbContext>();
+        db.SetupGet(c => c.Users).Returns(new List<User>
+        {
+            new() { Id = 1, Role = UserRole.Student, Status = UserStatus.Active, SecurityVersion = 2 }
+        }.BuildMockDbSet().Object);
+        using var services = new ServiceCollection().AddSingleton(db.Object).BuildServiceProvider();
+        var context = CreateContext(services, "1", "Student", securityVersion: "1");
+
+        await CurrentAccountTokenValidator.ValidateAsync(context);
+
+        Assert.NotNull(context.Result?.Failure);
+        Assert.False(context.HttpContext.Items.ContainsKey(ValidatedActor.HttpItemKey));
     }
 
     private static TokenValidatedContext CreateContext(

@@ -4021,6 +4021,11 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId", "IsRead")
                         .HasDatabaseName("idx_notifications_user_read");
 
+                    b.HasIndex("UserId", "CreatedAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("idx_notifications_user_created")
+                        .HasAnnotation("Npgsql:CreatedConcurrently", true);
+
                     b.ToTable("notifications", null, t =>
                         {
                             t.HasCheckConstraint("ck_notifications_type", "type IN ('new_assignment', 'grade_returned', 'deadline_reminder', 'enrollment', 'system', 'session_changed', 'session_cancelled', 'submission_received', 'material_added')");

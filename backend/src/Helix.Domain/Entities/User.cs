@@ -52,8 +52,8 @@ public class User : BaseEntity
     public DateTimeOffset? LockoutEnd { get; set; }
 
     /// <summary>
-    /// Single-use token sent via email for password reset (BR-02).
-    /// Null when no password reset request is active or after consumption.
+    /// SHA-256 hash (lowercase hex) of the single-use password reset token sent via email
+    /// (BR-02); the raw token only exists in the link. Null when no reset is pending.
     /// </summary>
     public string? PasswordResetToken { get; set; }
 

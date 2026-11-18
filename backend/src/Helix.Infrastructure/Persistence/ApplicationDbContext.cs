@@ -427,24 +427,43 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             """, cancellationToken);
     }
 
-    // Auth token consumption: the conditional UPDATE is the single-use gate. Two concurrent
-    // submissions with the same link both issue this statement; the token match can succeed
-    // exactly once, so the loser receives a generic invalid/expired failure.
-    public async Task<bool> ConsumePasswordResetTokenAsync(string token, string passwordHash, DateTimeOffset now,
+    // Auth token consumption: one statement consumes the link AND ends every session, so the
+    // password change and the revocation commit or roll back together (no window where the
+    // new password is set but old refresh tokens still work). The FOR UPDATE row lock is the
+    // single-use gate: a racing submission waits, re-checks the token on the committed row
+    // (now NULL) and matches nothing, so the loser gets a generic failure. Bumping
+    // security_version makes every access token issued before the reset invalid.
+    public async Task<bool> ConsumePasswordResetTokenAsync(string tokenHash, string passwordHash, DateTimeOffset now,
         CancellationToken cancellationToken = default)
     {
         var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
         var affected = await Database.ExecuteSqlInterpolatedAsync($"""
+            WITH target AS (
+                SELECT user_id
+                FROM users
+                WHERE password_reset_token = {tokenHash}
+                  AND password_reset_token_expires_at IS NOT NULL
+                  AND password_reset_token_expires_at >= {timestamp}
+                FOR UPDATE
+            ),
+            revoked AS (
+                UPDATE refresh_tokens
+                SET is_revoked = TRUE,
+                    revoked_reason = 'compromised',
+                    revoked_at = {timestamp}
+                WHERE user_id IN (SELECT user_id FROM target)
+                  AND is_revoked = FALSE
+            )
             UPDATE users
             SET password_hash = {passwordHash},
                 password_reset_token = NULL,
                 password_reset_token_expires_at = NULL,
                 failed_login_attempts = 0,
                 lockout_end = NULL,
+                security_version = users.security_version + 1,
                 updated_at = {timestamp}
-            WHERE password_reset_token = {token}
-              AND password_reset_token_expires_at IS NOT NULL
-              AND password_reset_token_expires_at >= {timestamp}
+            FROM target
+            WHERE users.user_id = target.user_id
             """, cancellationToken);
 
         return affected == 1;
@@ -523,6 +542,38 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             WHERE token_id IN (SELECT token_id FROM session_tokens)
               AND is_revoked = FALSE
             """, cancellationToken);
+    }
+
+    // Cooldown check, token write and email queueing in one statement. Two concurrent requests
+    // both reach the UPDATE; the second waits on the row lock, then re-checks the condition
+    // against the committed row (whose link is now fresh) and matches nothing, so it neither
+    // replaces the token nor queues a second email. The INSERT only runs for an issued token;
+    // the email expires with its link (AUTH-05).
+    public async Task<bool> IssuePasswordResetAsync(long userId, string tokenHash, DateTimeOffset expiresAt,
+        DateTimeOffset replaceOnlyIfExpiringBy, OutboxEmailJob email, DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        var expiry = PersistenceTimestamp.ToDatabasePrecision(expiresAt.ToUniversalTime());
+        var cutoff = PersistenceTimestamp.ToDatabasePrecision(replaceOnlyIfExpiringBy.ToUniversalTime());
+
+        var queued = await Database.ExecuteSqlInterpolatedAsync($"""
+            WITH issued AS (
+                UPDATE users
+                SET password_reset_token = {tokenHash},
+                    password_reset_token_expires_at = {expiry},
+                    updated_at = {timestamp}
+                WHERE user_id = {userId}
+                  AND (password_reset_token_expires_at IS NULL
+                       OR password_reset_token_expires_at <= {cutoff})
+                RETURNING user_id
+            )
+            INSERT INTO outbox_email_jobs (to_email, subject, body, status, retry_count, expires_at, created_at, updated_at)
+            SELECT {email.ToEmail}, {email.Subject}, {email.Body}, 'pending', 0, {expiry}, {timestamp}, {timestamp}
+            FROM issued
+            """, cancellationToken);
+
+        return queued == 1;
     }
 
     public async Task<bool> ConsumeActivationTokenAsync(string tokenHash, string passwordHash, DateTimeOffset now,

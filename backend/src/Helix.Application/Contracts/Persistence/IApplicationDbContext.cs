@@ -165,12 +165,24 @@ public interface IApplicationDbContext
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Atomically consumes a password reset token (single-use, BR-02): the conditional UPDATE
-    /// matches the token only while it is unconsumed and unexpired, so two concurrent
-    /// submissions cannot both reset the password. Returns false when the token no longer
-    /// matches (expired, already consumed by a racing request, or unknown).
+    /// Atomically consumes a password reset token (single-use, BR-02), matched by its stored
+    /// hash (<see cref="Helix.Application.Common.Security.OneTimeToken"/>). The same statement
+    /// sets the new password, revokes every refresh token of the user and bumps the security
+    /// version, so the password change and the end of all sessions commit or fail together.
+    /// Returns false when the token no longer matches (expired, already consumed, or unknown).
     /// </summary>
-    Task<bool> ConsumePasswordResetTokenAsync(string token, string passwordHash, DateTimeOffset now,
+    Task<bool> ConsumePasswordResetTokenAsync(string tokenHash, string passwordHash, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Issues a password reset link and queues its email in one statement, but only when the
+    /// user's current link (if any) expires no later than <paramref name="replaceOnlyIfExpiringBy"/>
+    /// (the per-account cooldown). The row lock makes concurrent requests safe: only one of them
+    /// can pass the cooldown, so no second email replaces the link the user just received.
+    /// Returns false when the cooldown is still running or the user no longer exists.
+    /// </summary>
+    Task<bool> IssuePasswordResetAsync(long userId, string tokenHash, DateTimeOffset expiresAt,
+        DateTimeOffset replaceOnlyIfExpiringBy, OutboxEmailJob email, DateTimeOffset now,
         CancellationToken cancellationToken = default);
 
     /// <summary>

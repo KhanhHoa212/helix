@@ -492,7 +492,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             """, cancellationToken);
     }
 
-    public async Task<bool> ConsumeActivationTokenAsync(string token, string passwordHash, DateTimeOffset now,
+    public async Task<bool> ConsumeActivationTokenAsync(string tokenHash, string passwordHash, DateTimeOffset now,
         CancellationToken cancellationToken = default)
     {
         var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
@@ -503,7 +503,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                 activation_token = NULL,
                 activation_token_expires_at = NULL,
                 updated_at = {timestamp}
-            WHERE activation_token = {token}
+            WHERE activation_token = {tokenHash}
               AND (status = 'pending' OR status = 'active')
               AND activation_token_expires_at IS NOT NULL
               AND activation_token_expires_at >= {timestamp}

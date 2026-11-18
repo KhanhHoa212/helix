@@ -3638,6 +3638,151 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.ToTable("learning_profiles", (string)null);
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.ListeningQuestionReport", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("QuestionId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("question_id");
+
+                    b.Property<long>("QuizId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("quiz_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("reason");
+
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("student_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("QuizId", "QuestionId", "StudentId")
+                        .IsUnique();
+
+                    b.ToTable("listening_question_reports", (string)null);
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.ListeningQuiz", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ChannelTitle")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("channel_title");
+
+                    b.Property<double>("CoveredUntilSeconds")
+                        .HasColumnType("double precision")
+                        .HasColumnName("covered_until_seconds");
+
+                    b.Property<bool>("CoversWholeVideo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("covers_whole_video");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("QuestionsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("questions_json");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("title");
+
+                    b.Property<string>("VideoId")
+                        .IsRequired()
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)")
+                        .HasColumnName("video_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VideoId")
+                        .IsUnique();
+
+                    b.ToTable("listening_quizzes", (string)null);
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.ListeningQuizAttempt", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("AnswersJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("answers_json");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("FinalCorrect")
+                        .HasColumnType("integer")
+                        .HasColumnName("final_correct");
+
+                    b.Property<int>("FirstTryCorrect")
+                        .HasColumnType("integer")
+                        .HasColumnName("first_try_correct");
+
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("student_id");
+
+                    b.Property<int>("TotalQuestions")
+                        .HasColumnType("integer")
+                        .HasColumnName("total_questions");
+
+                    b.Property<string>("VideoId")
+                        .IsRequired()
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)")
+                        .HasColumnName("video_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId", "VideoId");
+
+                    b.ToTable("listening_quiz_attempts", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_listening_quiz_attempts_counts", "first_try_correct >= 0 AND first_try_correct <= final_correct AND final_correct <= total_questions");
+                        });
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.Material", b =>
                 {
                     b.Property<long>("Id")
@@ -5648,63 +5793,6 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Helix.Domain.Entities.ShadowingAttempt", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasColumnName("id");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
-
-                    b.Property<int>("AttemptNumber")
-                        .HasColumnType("integer")
-                        .HasColumnName("attempt_number");
-
-                    b.Property<int>("CompletenessScore")
-                        .HasColumnType("integer")
-                        .HasColumnName("completeness_score");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("LessonId")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
-                        .HasColumnName("lesson_id");
-
-                    b.Property<int>("OverallScore")
-                        .HasColumnType("integer")
-                        .HasColumnName("overall_score");
-
-                    b.Property<bool>("Passed")
-                        .HasColumnType("boolean")
-                        .HasColumnName("passed");
-
-                    b.Property<string>("SegmentId")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
-                        .HasColumnName("segment_id");
-
-                    b.Property<long>("StudentId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("student_id");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("StudentId", "LessonId");
-
-                    b.ToTable("shadowing_attempts", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_shadowing_attempts_completeness_score", "completeness_score BETWEEN 0 AND 100");
-
-                            t.HasCheckConstraint("ck_shadowing_attempts_overall_score", "overall_score BETWEEN 0 AND 100");
-                        });
-                });
-
             modelBuilder.Entity("Helix.Domain.Entities.SkillArea", b =>
                 {
                     b.Property<int>("Id")
@@ -6217,6 +6305,37 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_learning_plan_state", "status IN ('Active','Paused','Completed') AND revision >= 0 AND jsonb_typeof(preferences_json) = 'object'");
                         });
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.StudentListeningVideo", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("LastOpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_opened_at");
+
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("student_id");
+
+                    b.Property<string>("VideoId")
+                        .IsRequired()
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)")
+                        .HasColumnName("video_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId", "VideoId")
+                        .IsUnique();
+
+                    b.ToTable("student_listening_videos", (string)null);
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.StudentPlanStep", b =>
@@ -7811,6 +7930,36 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.Navigation("Student");
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.ListeningQuestionReport", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.ListeningQuiz", "Quiz")
+                        .WithMany()
+                        .HasForeignKey("QuizId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Helix.Domain.Entities.User", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Quiz");
+
+                    b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.ListeningQuizAttempt", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Student");
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.Material", b =>
                 {
                     b.HasOne("Helix.Domain.Entities.Class", "Class")
@@ -8278,17 +8427,6 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.Navigation("Session");
                 });
 
-            modelBuilder.Entity("Helix.Domain.Entities.ShadowingAttempt", b =>
-                {
-                    b.HasOne("Helix.Domain.Entities.User", "Student")
-                        .WithMany()
-                        .HasForeignKey("StudentId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Student");
-                });
-
             modelBuilder.Entity("Helix.Domain.Entities.SourceDocumentVersion", b =>
                 {
                     b.HasOne("Helix.Domain.Entities.CatalogBank", null)
@@ -8372,6 +8510,17 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasForeignKey("StudentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.StudentListeningVideo", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Student");
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.StudentPlanStep", b =>

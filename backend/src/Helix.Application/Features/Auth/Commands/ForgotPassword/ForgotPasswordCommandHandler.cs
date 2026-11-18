@@ -1,7 +1,9 @@
-using System.Security.Cryptography;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Notifications;
+using Helix.Domain.Entities;
+using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -11,24 +13,27 @@ namespace Helix.Application.Features.Auth.Commands.ForgotPassword;
 public class ForgotPasswordCommandHandler : IRequestHandler<ForgotPasswordCommand, ForgotPasswordResult>
 {
     private const int ResetTokenExpiryMinutes = 15;
+
+    /// <summary>Minimum time between two reset emails for the same account.</summary>
+    internal static readonly TimeSpan ResendCooldown = TimeSpan.FromMinutes(2);
     private const string GenericSuccessMessage =
         "If your email is registered in our system, you will receive a password reset link shortly.";
 
     private readonly IApplicationDbContext _context;
-    private readonly IEmailService _emailService;
+    private readonly IOutboxEmailProcessor _outboxProcessor;
     private readonly IAppUrlService _appUrlService;
     private readonly IDateTimeService _clock;
     private readonly ILogger<ForgotPasswordCommandHandler> _logger;
 
     public ForgotPasswordCommandHandler(
         IApplicationDbContext context,
-        IEmailService emailService,
+        IOutboxEmailProcessor outboxProcessor,
         IAppUrlService appUrlService,
         IDateTimeService clock,
         ILogger<ForgotPasswordCommandHandler> logger)
     {
         _context = context;
-        _emailService = emailService;
+        _outboxProcessor = outboxProcessor;
         _appUrlService = appUrlService;
         _clock = clock;
         _logger = logger;
@@ -41,7 +46,10 @@ public class ForgotPasswordCommandHandler : IRequestHandler<ForgotPasswordComman
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
 
         var user = await _context.Users
-            .FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail, cancellationToken);
+            .AsNoTracking()
+            .Where(u => u.Email.ToLower() == normalizedEmail)
+            .Select(u => new { u.Id, u.FullName, u.Email })
+            .FirstOrDefaultAsync(cancellationToken);
 
         // BR-04: Do not reveal whether the email exists.
         if (user is null)
@@ -49,42 +57,51 @@ public class ForgotPasswordCommandHandler : IRequestHandler<ForgotPasswordComman
             return new ForgotPasswordResult(true, GenericSuccessMessage);
         }
 
-        var token = GenerateSecureToken();
-        var expiresAt = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc))
-            .AddMinutes(ResetTokenExpiryMinutes);
+        var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
+        var expiresAt = now.AddMinutes(ResetTokenExpiryMinutes);
 
-        user.PasswordResetToken = token;
-        user.PasswordResetTokenExpiresAt = expiresAt;
+        // Only the hash is stored; the raw token exists solely in the emailed link.
+        var (token, tokenHash) = OneTimeToken.Create();
 
-        await _context.SaveChangesAsync(cancellationToken);
-
-        try
+        // BR-04: the mail goes through the outbox, so the request never waits on SMTP (whose
+        // latency would reveal that the account exists). The worker clears the body once sent.
+        var (subject, body) = EmailTemplates.PasswordReset(
+            user.FullName, user.Email, _appUrlService.GetPasswordResetUrl(token));
+        var email = new OutboxEmailJob
         {
-            var resetUrl = _appUrlService.GetPasswordResetUrl(token);
-            var (subject, body) = EmailTemplates.PasswordReset(
-                user.FullName, user.Email, resetUrl);
+            ToEmail = user.Email,
+            Subject = subject,
+            Body = body,
+            ExpiresAt = expiresAt,
+            Status = OutboxEmailStatus.Pending,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
 
-            await _emailService.SendEmailAsync(user.Email, subject, body, cancellationToken);
-            // Security: never log the reset URL/token — whoever reads the logs
-            // could take over the account within the 15-minute window (BR-02).
+        // Per-account cooldown: a link issued less than ResendCooldown ago is kept, so repeated
+        // (even simultaneous) requests can neither flood the inbox nor invalidate the link the
+        // user is about to open. "Issued before now - cooldown" means "expires no later than
+        // now - cooldown + lifetime". The check, the token write and the email are one statement.
+        var issued = await _context.IssuePasswordResetAsync(
+            user.Id, tokenHash, expiresAt,
+            replaceOnlyIfExpiringBy: now - ResendCooldown + TimeSpan.FromMinutes(ResetTokenExpiryMinutes),
+            email, now, cancellationToken);
+        if (!issued)
+        {
             _logger.LogInformation(
-                "Password reset link generated for user {UserId} ({Email}). Expires at {ExpiresAt}.",
-                user.Id, user.Email, expiresAt);
+                "Password reset for user {UserId} skipped: a link was issued less than {Cooldown} ago.",
+                user.Id, ResendCooldown);
+            return new ForgotPasswordResult(true, GenericSuccessMessage);
         }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex,
-                "Failed to dispatch password reset email to user {UserId} ({Email}).",
-                user.Id, user.Email);
-        }
+
+        _outboxProcessor.Trigger();
+
+        // Security: never log the reset URL/token — whoever reads the logs
+        // could take over the account within the 15-minute window (BR-02).
+        _logger.LogInformation(
+            "Password reset link queued for user {UserId} ({Email}). Expires at {ExpiresAt}.",
+            user.Id, user.Email, expiresAt);
 
         return new ForgotPasswordResult(true, GenericSuccessMessage);
-    }
-
-    private static string GenerateSecureToken()
-    {
-        var bytes = new byte[32];
-        RandomNumberGenerator.Fill(bytes);
-        return Convert.ToHexString(bytes).ToLowerInvariant();
     }
 }

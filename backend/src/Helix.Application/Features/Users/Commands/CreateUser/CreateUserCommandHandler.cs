@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
@@ -58,14 +57,14 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
 
         var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
         var isInvite = string.IsNullOrWhiteSpace(request.Password);
-        string? activationToken = null;
+        string? activationToken = null; // raw: only for the emailed link
+        string? activationTokenHash = null;
         DateTimeOffset? activationTokenExpiresAt = null;
         string? passwordHash = null;
 
         if (isInvite)
         {
-            activationToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48))
-                .Replace('+', '-').Replace('/', '_').TrimEnd('=');
+            (activationToken, activationTokenHash) = OneTimeToken.Create();
             activationTokenExpiresAt = now.AddHours(72);
         }
         else
@@ -81,7 +80,7 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
             Role = request.Role,
             Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
             Status = isInvite ? UserStatus.Pending : UserStatus.Active,
-            ActivationToken = activationToken,
+            ActivationToken = activationTokenHash,
             ActivationTokenExpiresAt = activationTokenExpiresAt
         };
 
@@ -135,6 +134,7 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
                 ToEmail = user.Email,
                 Subject = subject,
                 Body = body,
+                ExpiresAt = activationTokenExpiresAt, // invite link; null for the welcome email
                 Status = OutboxEmailStatus.Pending,
                 CreatedAt = now,
                 UpdatedAt = now

@@ -1,3 +1,5 @@
+using Helix.Application.Common.Security;
+
 namespace Helix.Application.Contracts.Services;
 
 public interface ICurrentUserService
@@ -17,4 +19,10 @@ public interface ICurrentUserService
     /// Server-observed User-Agent header. Null outside HTTP context.
     /// </summary>
     string? UserAgent { get; }
+
+    /// <summary>
+    /// The account row the JWT validator read for the current request, or null when there is
+    /// none (no HTTP request, a WebSocket connection, an unauthenticated call).
+    /// </summary>
+    AuthenticatedActor? ValidatedActor => null;
 }

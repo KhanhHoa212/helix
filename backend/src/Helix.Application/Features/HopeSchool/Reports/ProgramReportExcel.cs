@@ -12,8 +12,8 @@ public static class ProgramReportExcel
     {
         var vi = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase);
         string[] headers = vi
-            ? ["Lớp", "Khóa học", "Học viên", "Có mặt", "Đi muộn", "Vắng", "Có phép", "Chưa điểm danh", "Tỉ lệ chuyên cần", "Bài tập đến hạn", "Đã nộp", "Tỉ lệ nộp bài", "Số buổi được nghỉ (20%)", "Nghỉ quá 20%", "Học viên Hope"]
-            : ["Class", "Course", "Student", "Present", "Late", "Absent", "Excused", "Not recorded", "Attendance rate", "Assignments due", "Submitted", "Completion rate", "Absences allowed (20%)", "Over 20% absences", "Hope student"];
+            ? ["Lớp", "Khóa học", "Học viên", "Có mặt", "Đi muộn", "Vắng", "Có phép", "Chưa điểm danh", "Tỉ lệ chuyên cần", "Bài tập đến hạn", "Đã nộp", "Tỉ lệ nộp bài", "Số buổi được nghỉ (20%)", "Nghỉ quá 20%"]
+            : ["Class", "Course", "Student", "Present", "Late", "Absent", "Excused", "Not recorded", "Attendance rate", "Assignments due", "Submitted", "Completion rate", "Absences allowed (20%)", "Over 20% absences"];
         var yes = vi ? "Có" : "Yes";
         var no = vi ? "Không" : "No";
         var classTotal = vi ? "Tổng lớp" : "Class total";
@@ -38,7 +38,6 @@ public static class ProgramReportExcel
             Write(sheet, row, cls.ClassName, cls.CourseName, $"{classTotal} ({cls.Students.Count})", cls.Attendance, cls.Assignments);
             // Class row: how many students are over the absence allowance.
             sheet.Cell(row, 14).SetValue(cls.StudentsOverAbsenceLimit);
-            sheet.Cell(row, 15).SetValue(cls.HopeStudents);
             sheet.Row(row).Style.Font.SetBold();
             sheet.Row(row).Style.Fill.SetBackgroundColor(XLColor.FromHtml("#EFF8FE"));
             row++;
@@ -49,7 +48,6 @@ public static class ProgramReportExcel
                 sheet.Cell(row, 14).SetValue(student.Absence.ExceedsLimit ? yes : no);
                 if (student.Absence.ExceedsLimit)
                     sheet.Cell(row, 14).Style.Font.SetFontColor(XLColor.FromHtml("#B91C1C"));
-                sheet.Cell(row, 15).SetValue(student.IsHopeStudent ? yes : no);
                 row++;
             }
         }

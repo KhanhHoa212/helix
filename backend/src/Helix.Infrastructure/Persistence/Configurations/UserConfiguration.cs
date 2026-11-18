@@ -85,6 +85,11 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.PasswordResetTokenExpiresAt)
             .HasColumnName("password_reset_token_expires_at");
 
+        builder.Property(u => u.SecurityVersion)
+            .HasColumnName("security_version")
+            .IsRequired()
+            .HasDefaultValue(0);
+
         builder.Property(u => u.CreatedAt)
             .HasColumnName("created_at")
             .HasDefaultValueSql("CURRENT_TIMESTAMP");

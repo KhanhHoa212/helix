@@ -15,13 +15,16 @@ export const studentImportKeys = {
     ["student-imports", actorScope, "detail", id] as const,
 };
 
-export function useImportBatches(params: ImportBatchListParams) {
+export function useImportBatches(
+  params: ImportBatchListParams,
+  options: { enabled?: boolean } = {},
+) {
   const { user } = useAuth();
   const actorScope = user ? `${user.id}:${user.role}` : null;
   return useQuery({
     queryKey: studentImportKeys.list(actorScope, params),
     queryFn: ({ signal }) => studentImportsApi.list(params, { signal }),
-    enabled: Boolean(user),
+    enabled: Boolean(user) && (options.enabled ?? true),
   });
 }
 

@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Helix.API.Middlewares;
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Features.Auth.Commands.GoogleLogin;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -53,6 +54,31 @@ public class ExceptionHandlingMiddlewareTests
         Assert.Equal(409, context.Response.StatusCode);
         Assert.Equal("QUESTION_CHANGED", response.RootElement.GetProperty("code").GetString());
         Assert.Equal("Question changed.", response.RootElement.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task InvokeAsync_WhenUpstreamIsUnavailable_Returns503WithCode()
+    {
+        var middleware = CreateMiddleware(new ServiceUnavailableException(
+            "Google sign-in is temporarily unavailable. Please try again in a moment.", "AUTH_GOOGLE_UNAVAILABLE",
+            new HttpRequestException("connection reset")));
+        var context = CreateContext();
+        await middleware.InvokeAsync(context);
+        using var response = await ReadResponseAsync(context);
+        Assert.Equal(503, context.Response.StatusCode);
+        Assert.Equal("AUTH_GOOGLE_UNAVAILABLE", response.RootElement.GetProperty("code").GetString());
+        Assert.DoesNotContain("connection reset", response.RootElement.GetRawText());
+    }
+
+    [Fact]
+    public async Task InvokeAsync_WhenGoogleAccountCannotSignIn_ReturnsUnifiedCode()
+    {
+        var middleware = CreateMiddleware(new UnauthorizedAccessException(GoogleLoginCommandHandler.SignInUnavailableMessage));
+        var context = CreateContext();
+        await middleware.InvokeAsync(context);
+        using var response = await ReadResponseAsync(context);
+        Assert.Equal(401, context.Response.StatusCode);
+        Assert.Equal("AUTH_GOOGLE_SIGN_IN_UNAVAILABLE", response.RootElement.GetProperty("code").GetString());
     }
 
     [Fact]

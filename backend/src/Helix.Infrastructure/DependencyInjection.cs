@@ -58,6 +58,8 @@ public static class DependencyInjection
                 "JWT Secret is not configured for this environment. Set a random secret of at least 32 bytes via Jwt__Secret.");
         }
 
+        JwtSettings.Validate(configuration, environment.IsDevelopment());
+
         services.AddAuthentication(options =>
         {
             options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -182,6 +184,7 @@ public static class DependencyInjection
             services.AddHostedService<ExerciseTemplateImportWorker>();
             services.AddHostedService<AssignmentFileDeletionWorker>();
             services.AddHostedService<AttendanceFinalizationWorker>();
+            services.AddHostedService<RefreshTokenCleanupWorker>();
             services.AddHostedService<ScheduledAssignmentWorker>();
             services.AddHostedService<AttendanceExportWorker>();
             services.AddHostedService<SubmissionAiFeedbackWorker>();
@@ -200,10 +203,21 @@ public static class DependencyInjection
             services.AddSingleton<IPronunciationScoringQueue, DisabledPronunciationScoringQueue>();
         }
 
-        // SMTP email. Bound but NOT validated on startup:
-        // email is best-effort and must never prevent the API from booting.
-        // SmtpEmailService throws a clear error at send-time when unconfigured.
+        // SMTP email. Development and hosts without background jobs may boot without it
+        // (SmtpEmailService throws a clear error at send-time). A real host that runs the outbox
+        // worker must have it: activation and password-reset links only arrive by email, and the
+        // API answers those requests with a generic success, so a missing SMTP setup would fail
+        // silently for every user.
         services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.SectionName));
+        var smtp = configuration.GetSection(SmtpOptions.SectionName).Get<SmtpOptions>() ?? new SmtpOptions();
+        if (!environment.IsDevelopment()
+            && configuration.GetValue("BackgroundJobs:Enabled", true)
+            && !smtp.IsConfigured)
+        {
+            throw new InvalidOperationException(
+                "SMTP is not configured for this environment. Set Smtp__Host, Smtp__Username and Smtp__Password, "
+                + "or set BackgroundJobs__Enabled=false for a host that must not send email.");
+        }
         services.AddScoped<IEmailService, SmtpEmailService>();
 
         // Transactional Outbox processor for reliable, non-duplicated email delivery

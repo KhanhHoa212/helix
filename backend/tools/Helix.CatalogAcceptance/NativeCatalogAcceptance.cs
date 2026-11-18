@@ -36,9 +36,17 @@ internal static class NativeCatalogAcceptance
             var foundation = Array.FindIndex(migrations, x => x.EndsWith("_AddQuestionCatalogFoundation", StringComparison.Ordinal));
             Require(foundation > 0, "Foundation migration not found.");
             await db.GetService<IMigrator>().MigrateAsync(migrations[foundation - 1]);
-            var coordinator = new User { Email = "catalog-coordinator@example.invalid", FullName = "Catalog Coordinator", Role = UserRole.Coordinator };
-            var student = new User { Email = "catalog-student@example.invalid", FullName = "Catalog Student", Role = UserRole.Student };
-            db.Users.AddRange(coordinator, student);
+            // The two accounts are written with SQL, not through the model: the schema is stopped before the catalog migration,
+            // and the model has since gained user columns (such as security_version) that this older schema does not have.
+            long coordinatorId, studentId;
+            await using (var seed = new NpgsqlConnection(connection))
+            {
+                await seed.OpenAsync();
+                coordinatorId = Convert.ToInt64(await Scalar(seed, "INSERT INTO users(full_name,email,role) VALUES('Catalog Coordinator','catalog-coordinator@example.invalid','coordinator') RETURNING user_id"));
+                studentId = Convert.ToInt64(await Scalar(seed, "INSERT INTO users(full_name,email,role) VALUES('Catalog Student','catalog-student@example.invalid','student') RETURNING user_id"));
+            }
+            var coordinator = new { Id = coordinatorId };
+            var student = new { Id = studentId };
             var skill = await db.SkillAreas.FirstOrDefaultAsync(s => s.Name == "Grammar");
             if (skill is null) { skill = new SkillArea { Name = "Grammar" }; db.SkillAreas.Add(skill); }
             await db.SaveChangesAsync();

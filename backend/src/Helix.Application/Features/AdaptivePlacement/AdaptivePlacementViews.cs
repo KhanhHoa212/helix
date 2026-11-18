@@ -19,6 +19,20 @@ internal static class AdaptivePlacementViews
         return actor.Id;
     }
     private sealed record Counts(int Submitted,int Delivered);
+    internal sealed record LatestResult(long AttemptId,DateTimeOffset SavedAt);
+    /// <summary>The student's newest saved placement result, which is what starts the retake cooldown.</summary>
+    internal static Task<LatestResult?> LatestResultAsync(IApplicationDbContext db,long student,CancellationToken ct)=>
+        (from e in db.ResultEstimates.AsNoTracking() join a in db.AssessmentAttempts.AsNoTracking() on e.AttemptId equals a.Id
+            where a.StudentId==student && e.IsCurrent && SupportedAlgorithms.Contains(e.MethodVersion)
+            orderby e.CreatedAt descending,e.Id descending select new LatestResult(a.Id,e.CreatedAt)).FirstOrDefaultAsync(ct);
+    /// <summary>The state name the client sees. "Cancelled" has no result to fetch, unlike "Completed" and "Expired".</summary>
+    internal static string StatusOf(AttemptStatus status)=>status switch
+    {
+        AttemptStatus.InProgress=>"Running",
+        AttemptStatus.Expired=>"Expired",
+        AttemptStatus.Cancelled=>"Cancelled",
+        _=>"Completed"
+    };
     // known: the caller's already-loaded context from the same DbContext. Its tracked attempt/snapshot already reflect every
     // write the request made, so reusing it skips two reads; callers without one (plain GET) load it as before.
     internal static async Task<AdaptivePlacementState> StateAsync(IApplicationDbContext db,long attempt,long student,CancellationToken ct,
@@ -69,7 +83,7 @@ internal static class AdaptivePlacementViews
                 db.DeliveryItems.Count(i => db.DeliveryBlocks.Any(b => b.Id == i.BlockId && b.AssessmentAttemptId == attempt)))).SingleAsync(ct);
         var submitted = counts.Submitted;
         var delivered = counts.Delivered;
-        return new(attempt,context.Attempt.Status==AttemptStatus.InProgress?"Running":context.Attempt.Status==AttemptStatus.Expired?"Expired":"Completed",
+        return new(attempt,StatusOf(context.Attempt.Status),
             context.Snapshot.ProgressRevision,DateTimeOffset.UtcNow,context.Attempt.StartedAt.AddMinutes(context.Policy.Minutes),submitted,delivered,Summary(context.Policy),view,context.PerItem);
     }
     internal static async Task<AdaptivePlacementResult> ResultAsync(IApplicationDbContext db,long attempt,CancellationToken ct)

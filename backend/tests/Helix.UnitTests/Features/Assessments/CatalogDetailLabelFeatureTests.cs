@@ -371,17 +371,19 @@ public sealed class CatalogDetailLabelFeatureTests
             Db.Setup(x => x.ExecuteCatalogAuthoringAsync(It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
                 .Returns((Func<CancellationToken, Task> op, CancellationToken ct) => op(ct));
             Db.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
-            Db.Setup(x => x.ReloadCatalogSealedContentAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()))
-                .Callback<long, CancellationToken>((setId, _) =>
+            Db.Setup(x => x.ReloadCatalogSealedContentAsync(It.IsAny<IReadOnlyCollection<long>>(), It.IsAny<CancellationToken>()))
+                .Callback<IReadOnlyCollection<long>, CancellationToken>((setIds, _) =>
                 {
-                    var set = SetVersions.Single(s => s.Id == setId);
-                    set.SealedAt = DateTimeOffset.UtcNow;
-                    set.ContentHash ??= "sealed-set-hash";
-                    foreach (var item in set.Items)
+                    foreach (var set in SetVersions.Where(s => setIds.Contains(s.Id)))
                     {
-                        var q = QuestionVersions.Single(v => v.Id == item.QuestionVersionId);
-                        q.SealedAt = set.SealedAt;
-                        q.ContentHash ??= "sealed-q-hash";
+                        set.SealedAt = DateTimeOffset.UtcNow;
+                        set.ContentHash ??= "sealed-set-hash";
+                        foreach (var item in set.Items)
+                        {
+                            var q = QuestionVersions.Single(v => v.Id == item.QuestionVersionId);
+                            q.SealedAt = set.SealedAt;
+                            q.ContentHash ??= "sealed-q-hash";
+                        }
                     }
                 })
                 .Returns(Task.CompletedTask);

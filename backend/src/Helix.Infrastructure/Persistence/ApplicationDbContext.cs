@@ -160,6 +160,22 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         return present;
     }
 
+    private static volatile bool cancelSchemaConfirmed;
+
+    public async Task<bool> HasPlacementCancelSchemaAsync(CancellationToken cancellationToken = default)
+    {
+        // The constraint only ever widens, so a positive answer holds until restart; a negative one is never cached, so
+        // applying the migration is noticed without a restart.
+        if (cancelSchemaConfirmed) return true;
+        var present = await Database.SqlQueryRaw<bool>("""
+            SELECT EXISTS (SELECT 1 FROM pg_constraint
+              WHERE conname = 'ck_attempts_status' AND conrelid = to_regclass('public.assessment_attempts')
+                AND pg_get_constraintdef(oid) LIKE '%cancelled%') AS "Value"
+            """).SingleAsync(cancellationToken);
+        if (present) cancelSchemaConfirmed = true;
+        return present;
+    }
+
     private static volatile bool catalogSchemaConfirmed;
 
     public async Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default)
@@ -190,14 +206,28 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             await operation(token);
         }, cancellationToken);
 
-    public async Task ReloadCatalogSealedContentAsync(long setVersionId, CancellationToken cancellationToken = default)
+    public async Task ReloadCatalogSealedContentAsync(IReadOnlyCollection<long> setVersionIds, CancellationToken cancellationToken = default)
     {
-        var set = QuestionSetVersions.Local.Single(x => x.Id == setVersionId);
-        await Entry(set).ReloadAsync(cancellationToken);
-        var questionIds = await QuestionSetItems.AsNoTracking().Where(i => i.SetVersionId == setVersionId)
-            .Select(i => i.QuestionVersionId).ToArrayAsync(cancellationToken);
-        foreach (var version in QuestionContentVersions.Local.Where(q => questionIds.Contains(q.Id)).ToArray())
-            await Entry(version).ReloadAsync(cancellationToken);
+        if (setVersionIds.Count == 0) return;
+        var setIds = setVersionIds.ToArray();
+        // Two reads for the whole group instead of a reload per set and per question: the stored values replace the tracked
+        // ones and the entries return to Unchanged, which is what Reload does one entity at a time.
+        var sets = await QuestionSetVersions.AsNoTracking().Where(s => setIds.Contains(s.Id)).ToArrayAsync(cancellationToken);
+        var questionIds = await QuestionSetItems.AsNoTracking().Where(i => setIds.Contains(i.SetVersionId))
+            .Select(i => i.QuestionVersionId).Distinct().ToArrayAsync(cancellationToken);
+        var versions = await QuestionContentVersions.AsNoTracking().Where(q => questionIds.Contains(q.Id)).ToArrayAsync(cancellationToken);
+        foreach (var stored in sets)
+            Refresh(QuestionSetVersions.Local.Single(x => x.Id == stored.Id), stored);
+        foreach (var stored in versions)
+            if (QuestionContentVersions.Local.FirstOrDefault(x => x.Id == stored.Id) is { } tracked) Refresh(tracked, stored);
+    }
+
+    private void Refresh<T>(T tracked, T stored) where T : class
+    {
+        var entry = Entry(tracked);
+        entry.CurrentValues.SetValues(stored);
+        entry.OriginalValues.SetValues(stored);
+        entry.State = EntityState.Unchanged;
     }
 
     public async Task ExecuteDolphinPondAsync(long studentId, Func<CancellationToken, Task> operation,

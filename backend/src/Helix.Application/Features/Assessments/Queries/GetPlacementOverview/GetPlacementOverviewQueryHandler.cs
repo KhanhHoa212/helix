@@ -86,7 +86,10 @@ public class GetPlacementOverviewQueryHandler : IRequestHandler<GetPlacementOver
                 context.Enrollments.Any(e => e.StudentId == u.Id && e.Status == EnrollmentStatus.Active && e.Class.Course.ProgramId == programId)
                 || context.AssessmentAttempts.Any(t => t.StudentId == u.Id && t.Assessment.Purpose == AssessmentPurpose.Placement && t.Assessment.ProgramId == programId));
         }
-        var attempts = context.AssessmentAttempts.AsNoTracking().Where(t => t.Assessment.Purpose == AssessmentPurpose.Placement);
+        // A cancelled test (the student quit, or time ran out before anything could be said) is not part of the student's
+        // progress: it has no result, and it must not hide the state of the attempt before it.
+        var attempts = context.AssessmentAttempts.AsNoTracking()
+            .Where(t => t.Assessment.Purpose == AssessmentPurpose.Placement && t.Status != AttemptStatus.Cancelled);
         if(request.ProgramId.HasValue)
             attempts=resultSchema ? attempts.Where(t=>t.Assessment.ProgramId==request.ProgramId ||
                 context.AssessmentDeliveryConfigs.Any(c=>c.AssessmentId==t.AssessmentId &&

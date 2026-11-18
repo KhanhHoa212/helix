@@ -9,6 +9,8 @@ import {
   adaptivePlacementKey,
   type AdaptiveAvailability,
 } from "@/features/assessments/api/adaptivePlacementApi";
+import { useMinutesLeft } from "../useMinutesLeft";
+import { formatDate } from "@/shared/utils/date";
 
 /**
  * The one card for the placement test. It also renders while the test is unavailable, so the
@@ -26,6 +28,7 @@ export function AdaptivePlacementEntry({
   const navigate = useNavigate();
   const cache = useQueryClient();
   const [confirm, setConfirm] = useState(false);
+  const minutesToResume = useMinutesLeft(availability?.resumeExpiresAt);
   const start = useMutation({
     mutationFn: adaptivePlacementApi.start,
     onSuccess: (state) => {
@@ -65,6 +68,20 @@ export function AdaptivePlacementEntry({
           {actionable && (
             <p className="mt-2 text-sm text-slate-600">
               {t("assessments:adaptive.retakesHelp")}
+            </p>
+          )}
+          {availability?.retakeAvailableAt && (
+            <p className="mt-2 text-sm font-medium text-amber-800">
+              {t("assessments:adaptive.retakeFrom", {
+                date: formatDate(availability.retakeAvailableAt),
+              })}
+            </p>
+          )}
+          {availability?.resumeAttemptId && minutesToResume !== null && (
+            <p className="mt-2 text-sm font-medium text-amber-800">
+              {t("assessments:adaptive.resumeTimeLeft", {
+                count: minutesToResume,
+              })}
             </p>
           )}
           {availability?.policy && (

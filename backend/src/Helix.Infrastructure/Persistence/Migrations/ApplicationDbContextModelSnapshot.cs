@@ -401,7 +401,7 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     b.ToTable("assessment_attempts", null, t =>
                         {
-                            t.HasCheckConstraint("ck_attempts_status", "status IN ('in_progress', 'submitted', 'graded', 'expired')");
+                            t.HasCheckConstraint("ck_attempts_status", "status IN ('in_progress', 'submitted', 'graded', 'expired', 'cancelled')");
                         });
                 });
 

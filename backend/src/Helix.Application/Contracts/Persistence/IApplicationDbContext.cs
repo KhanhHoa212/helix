@@ -58,10 +58,15 @@ public interface IApplicationDbContext
     DbSet<ContentJobSource> ContentJobSources { get; }
     DbSet<ContentSourceReference> ContentSourceReferences { get; }
     Task<bool> HasPlacementCompletionSchemaAsync(CancellationToken cancellationToken = default);
+    /// <summary>Whether the database accepts the 'cancelled' attempt status (migration AddCancelledAttemptStatus). Until it
+    /// does, a Placement test cannot be cancelled and behaves as before.</summary>
+    Task<bool> HasPlacementCancelSchemaAsync(CancellationToken cancellationToken = default);
     Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default);
     Task ExecuteCatalogAuthoringAsync(Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
-    Task ReloadCatalogSealedContentAsync(long setVersionId, CancellationToken cancellationToken = default);
+    /// <summary>Refreshes the tracked sets and their questions after the database sealed them (sealed_at, content_hash),
+    /// whatever the number of sets: a constant number of queries, not one per set and per question.</summary>
+    Task ReloadCatalogSealedContentAsync(IReadOnlyCollection<long> setVersionIds, CancellationToken cancellationToken = default);
     Task ExecutePlacementSessionAsync(long studentId,Func<CancellationToken,Task> operation,
         CancellationToken cancellationToken=default);
     DbSet<QuestionContentVersion> QuestionContentVersions { get; }

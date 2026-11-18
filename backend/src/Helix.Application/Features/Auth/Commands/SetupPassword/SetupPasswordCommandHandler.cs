@@ -1,3 +1,4 @@
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
@@ -35,8 +36,10 @@ public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand,
         SetupPasswordCommand request,
         CancellationToken cancellationToken)
     {
+        // Only the hash is stored; the raw token exists solely in the emailed link.
+        var tokenHash = OneTimeToken.Hash(request.Token);
         var user = await _context.Users
-            .FirstOrDefaultAsync(u => u.ActivationToken == request.Token, cancellationToken);
+            .FirstOrDefaultAsync(u => u.ActivationToken == tokenHash, cancellationToken);
 
         if (user is null)
         {
@@ -68,7 +71,7 @@ public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand,
         // The conditional UPDATE inside ConsumeActivationTokenAsync is the gate: two
         // concurrent submissions with the same link can only activate the account once.
         var consumed = await _context.ConsumeActivationTokenAsync(
-            request.Token,
+            tokenHash,
             _identityService.HashPassword(request.Password),
             nowOffset,
             cancellationToken);

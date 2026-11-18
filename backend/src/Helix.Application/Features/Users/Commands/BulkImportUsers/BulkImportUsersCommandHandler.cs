@@ -92,28 +92,37 @@ public class BulkImportUsersCommandHandler
 
         // ── Create user entities ──────────────────────────────────────
         var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
-        var users = normalizedRows.Select(row => new User
+        // The raw token only goes into the emailed link; the user row stores its hash.
+        var invites = normalizedRows.Select(row =>
         {
-            FullName = row.FullName,
-            Email = row.Email,
-            Phone = row.Phone,
-            PasswordHash = null, // set by student via activation link
-            Role = UserRole.Student,
-            Status = UserStatus.Pending,
-            ActivationToken = GenerateActivationToken(),
-            ActivationTokenExpiresAt = now.AddHours(ActivationTokenExpiryHours)
+            var (rawToken, tokenHash) = OneTimeToken.Create();
+            var user = new User
+            {
+                FullName = row.FullName,
+                Email = row.Email,
+                Phone = row.Phone,
+                PasswordHash = null, // set by student via activation link
+                Role = UserRole.Student,
+                Status = UserStatus.Pending,
+                ActivationToken = tokenHash,
+                ActivationTokenExpiresAt = now.AddHours(ActivationTokenExpiryHours)
+            };
+            return (User: user, RawToken: rawToken);
         }).ToList();
+        var users = invites.Select(invite => invite.User).ToList();
 
-        var outboxJobs = users.Select(u =>
+        var outboxJobs = invites.Select(invite =>
         {
+            var u = invite.User;
             var (subject, body) = EmailTemplates.AccountActivation(
-                u.FullName, u.Email, _appUrlService.GetActivationUrl(u.ActivationToken!));
+                u.FullName, u.Email, _appUrlService.GetActivationUrl(invite.RawToken));
 
             return new OutboxEmailJob
             {
                 ToEmail = u.Email,
                 Subject = subject,
                 Body = body,
+                ExpiresAt = u.ActivationTokenExpiresAt,
                 Status = OutboxEmailStatus.Pending,
                 CreatedAt = now,
                 UpdatedAt = now
@@ -378,18 +387,6 @@ public class BulkImportUsersCommandHandler
         }
 
         _auditScope.Enrich(auditEntityId, details);
-    }
-
-    /// <summary>
-    /// URL-safe Base64 token, 48 random bytes → 64 characters.
-    /// </summary>
-    private static string GenerateActivationToken()
-    {
-        var bytes = RandomNumberGenerator.GetBytes(48);
-        return Convert.ToBase64String(bytes)
-            .Replace('+', '-')
-            .Replace('/', '_')
-            .TrimEnd('=');
     }
 
     private sealed record ClassAdmissionSnapshot(

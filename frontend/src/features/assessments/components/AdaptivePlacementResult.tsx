@@ -39,6 +39,8 @@ export function AdaptivePlacementResult({
           rank(skill.supportedQuestionLevel) > rank(result.estimatedCefr!),
       )
     : [];
+  // The reason text for a test that reached its question limit says how many were answered.
+  const answered = result.skills.reduce((sum, skill) => sum + skill.count, 0);
   return (
     <div className="space-y-5" data-adaptive-result={result.attemptId}>
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -50,17 +52,16 @@ export function AdaptivePlacementResult({
             {formatDateTime(result.completedAt)}
           </p>
         </div>
+        {/* A raw total across questions of different levels is not a grade, so it is shown quietly, not as the headline. */}
         <div className="text-right">
           <p className="text-xs font-medium text-slate-500">
-            {t("assessments:adaptive.resultScore")}
+            {t("assessments:adaptive.rawScore")}
           </p>
-          <div className="mt-1 inline-flex items-center gap-1.5 rounded-xl bg-sky-50 px-3 py-1 text-sm font-bold text-sky-900 border border-sky-200">
-            <span>
-              {result.earned !== null && result.maximum !== null
-                ? `${formatNumber(result.earned)} / ${formatNumber(result.maximum)}`
-                : "—"}
-            </span>
-          </div>
+          <p className="mt-0.5 text-sm font-semibold tabular-nums text-slate-700">
+            {result.earned !== null && result.maximum !== null
+              ? `${formatNumber(result.earned)} / ${formatNumber(result.maximum)}`
+              : "—"}
+          </p>
         </div>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
@@ -141,11 +142,22 @@ export function AdaptivePlacementResult({
             ? t("assessments:adaptive.provisionalBand", {
                 level: result.estimatedCefr,
               })
-            : t("assessments:adaptive.notEnoughEvidence")}
+            : result.notReachedLevel
+              ? t("assessments:adaptive.notReachedTitle", {
+                  level: result.notReachedLevel,
+                })
+              : t("assessments:adaptive.notEnoughEvidence")}
         </p>
         {result.estimatedCefr && (
           <p className="text-sky-800 text-xs">
             {t("assessments:adaptive.overallIsCautious")}
+          </p>
+        )}
+        {!result.estimatedCefr && result.notReachedLevel && (
+          <p className="text-sky-800 text-xs">
+            {t("assessments:adaptive.notReachedHelp", {
+              level: result.notReachedLevel,
+            })}
           </p>
         )}
         {ahead.length > 0 && (
@@ -174,6 +186,7 @@ export function AdaptivePlacementResult({
         )}
         <p className="text-xs font-medium text-sky-800">
           {t(`assessments:adaptive.reasons.${result.completionReason}`, {
+            count: answered,
             defaultValue: t("assessments:adaptive.finished"),
           })}
         </p>

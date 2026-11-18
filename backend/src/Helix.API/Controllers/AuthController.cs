@@ -139,7 +139,7 @@ public class AuthController : BaseApiController
     /// to set their password and activate their account.
     /// </summary>
     [HttpPost("setup-password")]
-    [EnableRateLimiting(RateLimitingPolicies.Auth)]
+    [EnableRateLimiting(RateLimitingPolicies.AuthRecovery)]
     public async Task<IActionResult> SetupPassword(
         [FromBody] SetupPasswordRequest request,
         CancellationToken cancellationToken)
@@ -161,7 +161,7 @@ public class AuthController : BaseApiController
     /// Always returns 200 with generic success message to prevent user enumeration (BR-04).
     /// </summary>
     [HttpPost("forgot-password")]
-    [EnableRateLimiting(RateLimitingPolicies.Auth)]
+    [EnableRateLimiting(RateLimitingPolicies.AuthRecovery)]
     public async Task<IActionResult> ForgotPassword(
         [FromBody] ForgotPasswordRequest request,
         CancellationToken cancellationToken)
@@ -177,7 +177,7 @@ public class AuthController : BaseApiController
     /// Resets user password using the single-use token sent via email (BR-02).
     /// </summary>
     [HttpPost("reset-password")]
-    [EnableRateLimiting(RateLimitingPolicies.Auth)]
+    [EnableRateLimiting(RateLimitingPolicies.AuthRecovery)]
     public async Task<IActionResult> ResetPassword(
         [FromBody] ResetPasswordRequest request,
         CancellationToken cancellationToken)

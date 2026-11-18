@@ -992,6 +992,52 @@ export const aiWorkspaceStore = {
       update(id, (r) => ({ ...r, busy: true, error: null }));
       let saved = 0;
       const failures: string[] = [];
+      const awaitingApproval: {
+        p: (typeof targets)[number];
+        entry: CatalogEntryDto;
+      }[] = [];
+      const applySaved = (
+        p: (typeof targets)[number],
+        entry: CatalogEntryDto,
+      ) =>
+        update(id, (r) => ({
+          ...r,
+          proposals: r.proposals.map((current) =>
+            current.id === p.id
+              ? {
+                  ...current,
+                  savedRevision: p.revision,
+                  savedEntry: entry,
+                  selected:
+                    (entry.entryKind === "question" ? entry.item : entry.set)
+                      .reviewStatus === "Approved"
+                      ? false
+                      : current.selected,
+                  approvalFailure: undefined,
+                  savedChildren:
+                    entry.entryKind === "questionSet"
+                      ? Object.fromEntries(
+                          p.draft.questions.map((q, i) => [
+                            q.clientId,
+                            entry.set.questions[i].id,
+                          ]),
+                        )
+                      : undefined,
+                }
+              : current,
+          ),
+        }));
+      const markApprovalFailure = (proposalId: string, code: string) => {
+        failures.push(proposalId);
+        update(id, (r) => ({
+          ...r,
+          proposals: r.proposals.map((current) =>
+            current.id === proposalId
+              ? { ...current, approvalFailure: code }
+              : current,
+          ),
+        }));
+      };
       // One request saves a whole group of drafts (one lock, one transaction, one read-back) instead of one request each.
       // Each save costs dozens of database round trips, so this is most of the waiting when many proposals are approved.
       // If the group request fails, the one-by-one path below still runs and reports exactly which proposal is the problem.
@@ -1037,7 +1083,7 @@ export const aiWorkspaceStore = {
             };
           }
           const payload = proposalPayload(p, initial);
-          let entry =
+          const entry =
             initial.live && isSaved(p) && p.savedEntry
               ? p.savedEntry
               : initial.live
@@ -1062,54 +1108,34 @@ export const aiWorkspaceStore = {
                         reviewNotes: reviewComment,
                       },
                     );
-          if (initial.live && mode === "approve")
-            entry = await catalogApi.approve(
-              initial.bank,
-              entry,
-              qualityChecks![p.id],
-              reviewComment,
-            );
-          update(id, (r) => ({
-            ...r,
-            proposals: r.proposals.map((current) =>
-              current.id === p.id
-                ? {
-                    ...current,
-                    savedRevision: p.revision,
-                    savedEntry: entry,
-                    selected:
-                      (entry.entryKind === "question" ? entry.item : entry.set)
-                        .reviewStatus === "Approved"
-                        ? false
-                        : current.selected,
-                    approvalFailure: undefined,
-                    savedChildren:
-                      entry.entryKind === "questionSet"
-                        ? Object.fromEntries(
-                            p.draft.questions.map((q, i) => [
-                              q.clientId,
-                              entry.set.questions[i].id,
-                            ]),
-                          )
-                        : undefined,
-                  }
-                : current,
-            ),
-          }));
+          if (initial.live && mode === "approve") {
+            // Approved together once every draft is saved: one request instead of an approval and a reload each.
+            awaitingApproval.push({ p, entry });
+            continue;
+          }
+          applySaved(p, entry);
           saved++;
         } catch (error) {
           if (!(initial.live && mode === "approve")) throw error;
-          const code = normalizeApiError(error).code || "DEFAULT";
-          failures.push(p.id);
-          update(id, (r) => ({
-            ...r,
-            proposals: r.proposals.map((current) =>
-              current.id === p.id
-                ? { ...current, approvalFailure: code }
-                : current,
-            ),
-          }));
+          markApprovalFailure(p.id, normalizeApiError(error).code || "DEFAULT");
         }
+      }
+      if (awaitingApproval.length) {
+        const outcomes = await catalogApi.approveBatch(
+          initial.bank,
+          awaitingApproval.map(({ p, entry }) => ({
+            entry,
+            report: qualityChecks![p.id],
+            note: reviewComment,
+          })),
+        );
+        awaitingApproval.forEach(({ p }, index) => {
+          const outcome = outcomes[index];
+          if (outcome.entry) {
+            applySaved(p, outcome.entry);
+            saved++;
+          } else markApprovalFailure(p.id, outcome.errorCode);
+        });
       }
       update(id, (r) => ({
         ...r,

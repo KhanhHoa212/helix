@@ -811,8 +811,10 @@ internal static class CatalogProposalSaver
 {
     internal static async Task<(string SavedId, CatalogDocumentManifest Manifest)> SaveAsync(IApplicationDbContext db,
         AuthenticatedActor actor, CatalogBank bank, BankType bankType, ContentJob job, CatalogDocumentManifest manifest,
-        Func<Task<long[]>> sourceIdsAsync, string proposalId, CatalogQuestionInput? question, CatalogSetInput? set, CancellationToken token)
+        Func<Task<long[]>> sourceIdsAsync, string proposalId, CatalogQuestionInput? question, CatalogSetInput? set, CancellationToken token,
+        CatalogSaveContext? context = null)
     {
+        context ??= new CatalogSaveContext(bank);
         string savedId;
         var stored = manifest.Proposals.SingleOrDefault(p => p.Proposal.Id == proposalId) ?? throw new NotFoundException("Proposal", proposalId);
         if (stored.Discarded) throw new ConflictException("This proposal was removed from the document run.", "CATALOG_PROPOSAL_DISCARDED");
@@ -821,7 +823,7 @@ internal static class CatalogProposalSaver
         if (stored.SavedEntryId is not null && stored.SavedPayloadFingerprint == fingerprint) return (stored.SavedEntryId, manifest);
         var sourceIds = await sourceIdsAsync();
         var references = stored.Proposal.References;
-        if (!await db.SourceSegments.AnyAsync(s => s.Id == references[0].SegmentId && sourceIds.Contains(s.DocumentVersionId), token))
+        if (!await context.SegmentInJobSourcesAsync(db, references[0].SegmentId, sourceIds, token))
             throw new ForbiddenAccessException("The proposal source is not part of this job.");
         if (existing is not null && (existing.Item?.ReviewStatus ?? existing.Set!.ReviewStatus) != "Draft")
             throw new ConflictException("Edit approved content from the bank to create a new version.", "CATALOG_VERSION_SEALED");
@@ -836,7 +838,7 @@ internal static class CatalogProposalSaver
             var validation = await new CatalogQuestionInputValidator().ValidateAsync(input, token);
             if (!validation.IsValid) throw new Common.Exceptions.ValidationException(validation.Errors);
             if (input.SkillCode is not ("Grammar" or "Vocabulary")) throw new Common.Exceptions.ValidationException("SkillCode", "Use Grammar or Vocabulary for a standalone question.");
-            var saved = await CatalogDraftWriter.SaveStandaloneAsync(db, input, actor.Id, token); savedId = $"q-{saved.Id}"; questionIds = [saved.Id];
+            var saved = await CatalogDraftWriter.SaveStandaloneAsync(db, input, actor.Id, token, context); savedId = $"q-{saved.Id}"; questionIds = [saved.Id];
         }
         else if (stored.Proposal.EntryKind == "questionSet" && set is not null && question is null)
         {
@@ -845,12 +847,18 @@ internal static class CatalogProposalSaver
             if (existing is null && input.Questions.Any(q => q.Id is not null)) throw new Common.Exceptions.ValidationException("Questions", "New proposals cannot overwrite existing questions.");
             var validation = await new SaveCatalogSetValidator().ValidateAsync(new SaveCatalogSetCommand(input), token);
             if (!validation.IsValid) throw new Common.Exceptions.ValidationException(validation.Errors);
-            var saved = await CatalogDraftWriter.SaveSetAsync(db, input, actor.Id, token); savedId = $"set-{saved.Id}";
-            questionIds = await db.QuestionSetItems.Where(i => i.SetVersionId == saved.Id).Select(i => i.QuestionVersionId).ToArrayAsync(token); stimulusId = saved.StimulusVersionId;
+            var childIds = new List<long>();
+            var saved = await CatalogDraftWriter.SaveSetAsync(db, input, actor.Id, token, context, childIds); savedId = $"set-{saved.Id}";
+            questionIds = childIds.ToArray(); stimulusId = saved.StimulusVersionId;
         }
         else throw new Common.Exceptions.ValidationException("Proposal", "The content type differs from the generated proposal.");
-        var priorRefs = await db.ContentSourceReferences.Where(x => questionIds.Contains(x.QuestionVersionId ?? 0) || x.StimulusVersionId == stimulusId && stimulusId != null).ToArrayAsync(token);
-        db.ContentSourceReferences.RemoveRange(priorRefs);
+        // Nothing was saved for this proposal before, and a proposal never supersedes anything, so the question versions and the
+        // passage created above are brand new and cannot have earlier references.
+        if (existing is not null)
+        {
+            var priorRefs = await db.ContentSourceReferences.Where(x => questionIds.Contains(x.QuestionVersionId ?? 0) || x.StimulusVersionId == stimulusId && stimulusId != null).ToArrayAsync(token);
+            db.ContentSourceReferences.RemoveRange(priorRefs);
+        }
         foreach (var reference in references)
         {
             foreach (var id in questionIds) db.ContentSourceReferences.Add(new ContentSourceReference { QuestionVersionId = id,
@@ -923,11 +931,12 @@ public sealed class SaveCatalogDocumentProposalsBatchHandler(IApplicationDbConte
             var manifest = CatalogDocumentJobs.ReadManifest(job.ResultManifestJson);
             var changed = false;
             long[]? sourceIds = null;
+            var context = new CatalogSaveContext(bank); // what cannot change under the lock is asked of the database once
             foreach (var item in r.Items)
             {
                 var (id, next) = await CatalogProposalSaver.SaveAsync(db, actor, bank, r.BankType, job, manifest,
                     async () => sourceIds ??= await db.ContentJobSources.Where(s => s.ContentJobId == job.Id).Select(s => s.DocumentVersionId).ToArrayAsync(token),
-                    item.ProposalId, item.Question, item.Set, token);
+                    item.ProposalId, item.Question, item.Set, token, context);
                 saved.Add((item.ProposalId, id));
                 if (!ReferenceEquals(next, manifest)) { manifest = next; changed = true; }
             }

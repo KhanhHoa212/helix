@@ -84,6 +84,24 @@ public class PlacementResultsOverviewTests
     }
 
     [Fact]
+    public async Task Overview_IgnoresCancelledTests_SoTheyNeitherHideAResultNorCountAsStarted()
+    {
+        var f = new Fixture(); f.Student(1); f.Student(2);
+        f.Result(f.Attempt(10, 1, AttemptStatus.Graded), 9, cefr: "B2");
+        f.Attempt(20, 1, AttemptStatus.Cancelled); // newer than the result
+        f.Attempt(30, 2, AttemptStatus.Cancelled); // the only test student 2 ever started
+
+        var response = await f.Overview();
+
+        var withResult = response.Items.Single(i => i.StudentId == 1);
+        Assert.Equal(PlacementProgressStatus.Completed, withResult.Status);
+        Assert.Equal(10, withResult.AttemptId);
+        var neverFinished = response.Items.Single(i => i.StudentId == 2);
+        Assert.Equal(PlacementProgressStatus.NotStarted, neverFinished.Status);
+        Assert.Null(neverFinished.AttemptId);
+    }
+
+    [Fact]
     public async Task Overview_WithTimedOutZeroScore_DistinguishesRealZeroFromNoScorableResult()
     {
         var f = new Fixture(); f.Student(1); f.Student(2); f.Student(3);
@@ -185,4 +203,87 @@ public class PlacementResultsOverviewTests
         Assert.Equal(1, item.AttemptId); Assert.Equal(5m, item.TotalScore); Assert.Equal(50m, item.Percent);
         Assert.Equal("B1", item.EstimatedCefr); Assert.Equal(1, history.TotalCount);
     }
+
+    private static string Evidence(string reason, params int[] answeredPerSkill) =>
+        AdaptivePlacementPolicy.Write(new AdaptivePlacementResult(1, 1, DateTimeOffset.UtcNow, "Completed", reason,
+            "InsufficientEvidence", null, 3, 10, AdaptivePlacementPolicy.Algorithm,
+            answeredPerSkill.Select((count, i) => new PlacementSkillEvidence(i + 1, $"Skill{i + 1}", count, 0, count, null, [])).ToArray()));
+
+    private static Task<Helix.Application.Common.Responses.PagedResponse<PlacementHistoryRow>> History(Fixture f, long studentId)
+    {
+        f.Students.Add(new User { Id = 99, Role = UserRole.Coordinator, Status = UserStatus.Active });
+        var actor = new Mock<ICurrentUserService>(); actor.SetupGet(a => a.IsAuthenticated).Returns(true); actor.SetupGet(a => a.UserId).Returns("99");
+        return new GetPlacementHistoryHandler(f.Context.Object, actor.Object).Handle(new GetPlacementHistoryQuery(studentId), CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task History_ReportsWhyEachAttemptEndedAndHowManyQuestionsWereAnswered()
+    {
+        var f = new Fixture(); f.Student(1);
+        f.Result(f.Attempt(1, 1, AttemptStatus.Expired), 3, 10, null, "InsufficientEvidence", Evidence("TimeExpired", 5, 4, 3));
+        f.Result(f.Attempt(2, 1, AttemptStatus.Graded), 2, 6, null, "InsufficientEvidence", Evidence("StudentFinished", 3, 2, 1));
+        f.Result(f.Attempt(3, 1, AttemptStatus.Graded), 30, 40, "B1", "Provisional", Evidence("StableEvidence", 10, 8, 8));
+
+        var items = (await History(f, 1)).Items.ToDictionary(x => x.AttemptId);
+
+        Assert.Equal(("TimeExpired", 12), (items[1].CompletionReason, items[1].AnsweredItems));
+        Assert.Equal(("StudentFinished", 6), (items[2].CompletionReason, items[2].AnsweredItems));
+        Assert.Equal(("StableEvidence", 26), (items[3].CompletionReason, items[3].AnsweredItems));
+    }
+
+    [Fact]
+    public async Task History_ForATestThatAnsweredEnoughButReachedNoLevel_ReportsTheLevelItDidNotReach()
+    {
+        var f = new Fixture(); f.Student(1);
+        var evidence = AdaptivePlacementPolicy.Write(new AdaptivePlacementResult(1, 1, DateTimeOffset.UtcNow, "Completed", "MaximumItems",
+            "InsufficientEvidence", null, 9, 40, AdaptivePlacementPolicy.Algorithm,
+            [new PlacementSkillEvidence(1, "Grammar", 40, 9, 40, null, [])], 0, "A1"));
+        f.Result(f.Attempt(1, 1, AttemptStatus.Graded), 9, 40, null, "InsufficientEvidence", evidence);
+        f.Result(f.Attempt(2, 1, AttemptStatus.Graded), 3, 10, null, "InsufficientEvidence", Evidence("StudentFinished", 5));
+
+        var items = (await History(f, 1)).Items.ToDictionary(x => x.AttemptId);
+
+        Assert.Equal("A1", items[1].NotReachedLevel);
+        Assert.Null(items[2].NotReachedLevel);
+    }
+
+    [Theory]
+    [InlineData("broken-json")]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    public async Task History_WhenEvidenceCannotBeRead_StillListsTheResultWithoutTheExtraFacts(string evidence)
+    {
+        var f = new Fixture(); f.Student(1);
+        f.Result(f.Attempt(1, 1, AttemptStatus.Graded), 5, 10, "B1", "Provisional", evidence);
+
+        var item = Assert.Single((await History(f, 1)).Items);
+
+        Assert.Equal(50m, item.Percent); Assert.Equal("B1", item.EstimatedCefr);
+        Assert.Null(item.CompletionReason); Assert.Null(item.AnsweredItems);
+    }
+
+    [Theory]
+    [InlineData(null, null, null)]
+    [InlineData("", null, null)]
+    [InlineData("not json", null, null)]
+    [InlineData("{}", null, null)]
+    [InlineData("""{"completionReason":"MaximumItems"}""", "MaximumItems", null)]
+    [InlineData("""{"completionReason":7,"skills":[]}""", null, null)]
+    [InlineData("""{"skills":[{"count":4},{"skillCode":"x"},{"count":"9"},{"count":6}]}""", null, 10)]
+    [InlineData("""{"completionReason":"TimeExpired","skills":[{"count":0}]}""", "TimeExpired", 0)]
+    public void HistoryEvidence_Read_ExtractsOnlyWhatIsPresent(string? json, string? reason, int? answered)
+    {
+        var summary = PlacementHistoryEvidence.Read(json);
+
+        Assert.Equal(reason, summary.CompletionReason);
+        Assert.Equal(answered, summary.AnsweredItems);
+        Assert.Null(summary.NotReachedLevel);
+    }
+
+    [Theory]
+    [InlineData("""{"notReachedLevel":"A1"}""", "A1")]
+    [InlineData("""{"notReachedLevel":null}""", null)]
+    [InlineData("""{"notReachedLevel":1}""", null)]
+    public void HistoryEvidence_Read_TakesTheNotReachedLevelOnlyWhenItIsText(string json, string? level) =>
+        Assert.Equal(level, PlacementHistoryEvidence.Read(json).NotReachedLevel);
 }

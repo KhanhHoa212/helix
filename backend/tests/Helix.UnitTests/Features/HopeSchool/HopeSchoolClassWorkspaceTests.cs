@@ -171,7 +171,7 @@ public class HopeSchoolClassWorkspaceTests
     }
 
     [Fact]
-    public async Task Class_Detail_ShowsWholeClassAndMarksHopeStudents()
+    public async Task Class_Detail_ShowsEveryEnrolledStudent()
     {
         Arrange();
 
@@ -179,9 +179,7 @@ public class HopeSchoolClassWorkspaceTests
             .Handle(new GetHopeClassQuery(25), CancellationToken.None);
 
         Assert.Equal(new[] { "Hope Student", "Other Student" }, detail.Report.Students.Select(s => s.FullName));
-        Assert.True(detail.Report.Students.Single(s => s.StudentId == 101).IsHopeStudent);
-        Assert.False(detail.Report.Students.Single(s => s.StudentId == 200).IsHopeStudent);
-        Assert.Equal(1, detail.Report.HopeStudents);
+        Assert.Equal(2, detail.Report.HopeStudents);
         Assert.Equal(new[] { 1, 2, 3 }, detail.Sessions.Select(s => s.Number));
         Assert.Equal(new[] { "Completed", "Scheduled", "Scheduled" }, detail.Sessions.Select(s => s.Status));
     }
@@ -198,7 +196,6 @@ public class HopeSchoolClassWorkspaceTests
         var hope = session.Attendance.Single(a => a.StudentId == 101);
         Assert.Equal("Absent", hope.Attendance);
         Assert.Equal("Sick", hope.Note);
-        Assert.True(hope.IsHopeStudent);
         Assert.Equal("Present", session.Attendance.Single(a => a.StudentId == 200).Attendance);
 
         var assignment = Assert.Single(session.Assignments); // the draft is hidden

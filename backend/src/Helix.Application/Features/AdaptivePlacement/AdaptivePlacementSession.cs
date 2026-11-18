@@ -13,6 +13,8 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db)
     internal sealed record Context(AssessmentAttempt Attempt,AttemptDeliverySnapshot Snapshot,PlacementPolicyInput Policy)
     {
         internal bool PerItem => Snapshot.AlgorithmVersion == Algorithm;
+        // Filled on first use and kept for the rest of the request: the bank does not change while one answer is handled.
+        internal IReadOnlyDictionary<string,string[]>? RoutableLevels { get; set; }
     }
     internal async Task<Context> OwnedAsync(long attemptId,long studentId,CancellationToken ct,bool track=true)
     {
@@ -25,7 +27,17 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db)
         if(!SupportedAlgorithms.Contains(snapshot.AlgorithmVersion)) throw Error("ADAPTIVE_POLICY_UNSUPPORTED");
         return new(attempt,snapshot,FromSnapshot(snapshot.PolicySnapshotJson));
     }
-    internal static bool Expired(Context c)=>DateTimeOffset.UtcNow>=c.Attempt.StartedAt.AddMinutes(c.Policy.Minutes);
+    internal static bool Expired(Context c)=>DateTimeOffset.UtcNow>=ExpiresAt(c.Attempt.StartedAt,c.Policy);
+    /// <summary>The student quit, or time ran out before enough was answered: the attempt ends with no result. Answers already
+    /// given stay as evidence; only the test itself is closed, and the question on screen is withdrawn.</summary>
+    internal async Task CancelAsync(Context c,CancellationToken ct)
+    {
+        if(c.Attempt.Status!=AttemptStatus.InProgress) return;
+        var current=await CurrentAsync(c.Attempt.Id,ct);
+        if(current is not null){current.Status="Invalidated";current.Revision++;}
+        c.Attempt.Status=AttemptStatus.Cancelled;c.Attempt.SubmittedAt=DateTimeOffset.UtcNow;
+        c.Snapshot.ProgressRevision++;await db.SaveChangesAsync(ct);
+    }
     internal static void Revision(Context c,long expected)
     {if(c.Snapshot.ProgressRevision!=expected) throw Error("ADAPTIVE_REVISION_CONFLICT");}
     internal Task<DeliveryBlock?> CurrentAsync(long attemptId,CancellationToken ct)=>db.DeliveryBlocks.SingleOrDefaultAsync(b=>
@@ -41,10 +53,23 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db)
         orderby b.SequenceNo,i.SequenceNo
         select new Observation(s.Name,q.TargetCefr!,e.EarnedPoints!.Value,e.MaxPoints,(long)b.SequenceNo*1000+i.SequenceNo)).ToArrayAsync(ct);
 
+    internal Task<long> BankAsync(Context c,CancellationToken ct)=>
+        db.PlacementBlueprintVersions.AsNoTracking().Where(p=>p.Id==c.Snapshot.BlueprintVersionId).Select(p=>p.BankId).SingleAsync(ct);
+    /// <summary>Per skill, the levels the router can both enter and leave. See <see cref="AdaptivePlacementPolicy.RoutingLevels"/>.</summary>
+    internal async Task<IReadOnlyDictionary<string,string[]>> RoutableAsync(Context c,CancellationToken ct)
+    {
+        if(c.RoutableLevels is not null) return c.RoutableLevels;
+        var skills=await AdaptivePlacementPool.SkillsAsync(db,ct);var bank=await BankAsync(c,ct);
+        var levels=new Dictionary<string,string[]>();
+        foreach(var skill in Skills)
+            levels[skill]=await AdaptivePlacementPool.RoutableLevelsAsync(db,bank,c.Policy,skill,skills[skill],ct);
+        return c.RoutableLevels=levels;
+    }
+
     internal async Task<bool> AllocateAsync(Context c,CancellationToken ct)
     {
         var policy=c.Policy;var skills=await AdaptivePlacementPool.SkillsAsync(db,ct);
-        var bank=await db.PlacementBlueprintVersions.AsNoTracking().Where(p=>p.Id==c.Snapshot.BlueprintVersionId).Select(p=>p.BankId).SingleAsync(ct);
+        var bank=await BankAsync(c,ct);
         if(!await db.CatalogBanks.AsNoTracking().AnyAsync(b=>b.BankId==bank && b.Status=="Active",ct)) return false;
         var history=await HistoryAsync(c.Attempt.Id,ct);var remaining=policy.MaximumItems-history.Count;
         if(remaining<=0) return false;
@@ -57,11 +82,18 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db)
             var others=Skills.Where(s=>s!=skill).ToArray();
             if(others.Any(s=>loads[s] is null)) continue;
             var budget=remaining-others.Sum(s=>loads[s]!.Value);if(budget<1) continue;
-            var route=RouteFor(policy,skill,history);var target=Rank(route.Level);
+            var routable=(await RoutableAsync(c,ct))[skill];
+            var route=RouteFor(policy,skill,history,routable);var target=Rank(route.Level);
+            // Once a skill has its minimum answers, a set far from the level the router asked for tells the router
+            // nothing (it only counts answers at its own level) and just spends the test. Until then, whatever is
+            // nearest is still served, so every skill gets its minimum evidence.
+            var near=policy.AllowedLevels.Where(l=>Math.Abs(Rank(l)-target)<=1).ToArray();
+            var needsEvidence=history.Count(x=>x.Skill==skill)<policy.MinimumItemsPerSkill;
             // Prefer sets this student has not seen. Ask the (expensive) eligibility query for the best fresh
             // set directly and only fall back to the full pool when none exists, instead of first running a
             // separate AnyAsync over the same query — same result, one fewer heavy round-trip per skill.
-            Task<long?> Best(IQueryable<QuestionSetVersion> pool)=>pool.Where(s=>s.Items.Count<=budget)
+            Task<long?> Best(IQueryable<QuestionSetVersion> pool)=>(needsEvidence?pool:AdaptivePlacementPool.WithinLevels(pool,near))
+                .Where(s=>s.Items.Count<=budget)
                 .OrderBy(s=>Math.Abs(s.Items.Average(i=>
                     i.QuestionVersion.TargetCefr=="PreA1"?0.0:i.QuestionVersion.TargetCefr=="A1"?1.0:i.QuestionVersion.TargetCefr=="A2"?2.0:
                     i.QuestionVersion.TargetCefr=="B1"?3.0:i.QuestionVersion.TargetCefr=="B2"?4.0:i.QuestionVersion.TargetCefr=="C1"?5.0:6.0)-target))
@@ -82,7 +114,7 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db)
                 db.DeliveryItems.Add(new(){BlockId=block.Id,QuestionVersionId=member.QuestionVersionId,SequenceNo=member.DisplayOrder+1,
                     MaxPointsSnapshot=member.QuestionVersion.MaxPoints,OptionOrderJson=Write(keys),
                     SelectionReasonJson=Write(new{method=c.Snapshot.AlgorithmVersion,skill,requestedLevel=route.Level,actualLevel=member.QuestionVersion.TargetCefr,
-                        priorItems=history.Count(x=>x.Skill==skill),wholeGroup=true})});
+                        routableLevels=routable,priorItems=history.Count(x=>x.Skill==skill),wholeGroup=true})});
             }
             await db.SaveChangesAsync(ct);block.Status="Delivered";await db.SaveChangesAsync(ct);
             if (c.PerItem)
@@ -116,6 +148,7 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db)
         var item = await PendingItemAsync(block.Id, ct);
         if (item is null || await db.PlacementItemPresentations.AnyAsync(p => p.DeliveryItemId == item.Id, ct)) return;
         var history = loadedHistory ?? await HistoryAsync(context.Attempt.Id, ct);
+        var routable = await RoutableAsync(context, ct);
         var question = await db.QuestionContentVersions.AsNoTracking().SingleAsync(q => q.Id == item.QuestionVersionId, ct);
         var repeated = await db.StudentContentExposures.AnyAsync(e => e.StudentId == context.Attempt.StudentId &&
             e.QuestionFamilyId == question.FamilyId && e.BlockId != block.Id, ct);
@@ -123,7 +156,7 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db)
         {
             DeliveryItemId = item.Id,
             AbilitySnapshotJson = Write(new { method = context.Snapshot.AlgorithmVersion, submittedItems = history.Count, repeated,
-                skills = Skills.ToDictionary(skill => skill, skill => RouteFor(context.Policy, skill, history)) })
+                skills = Skills.ToDictionary(skill => skill, skill => RouteFor(context.Policy, skill, history, routable[skill])) })
         });
         if (!await db.StudentContentExposures.AnyAsync(e => e.BlockId == block.Id && e.QuestionFamilyId == question.FamilyId, ct))
             db.StudentContentExposures.Add(new() { StudentId = context.Attempt.StudentId, BlockId = block.Id, QuestionFamilyId = question.FamilyId });
@@ -232,7 +265,15 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db)
             }
         }
         else if (current is not null) await GradeAsync(current, false, ct);
-        var history=await HistoryAsync(c.Attempt.Id,ct);var skillIds=await AdaptivePlacementPool.SkillsAsync(db,ct);
+        var history=await HistoryAsync(c.Attempt.Id,ct);
+        // A result is saved only once enough is answered. Below that, the student asking to finish is refused (this
+        // rolls back the answer submitted just above) and time running out cancels the test.
+        switch(Settle(reason,history.Count,c.Policy,reason=="TimeExpired" && await db.HasPlacementCancelSchemaAsync(ct)))
+        {
+            case Settlement.TooEarly: throw Error("ADAPTIVE_FINISH_TOO_EARLY");
+            case Settlement.Cancel: await CancelAsync(c,ct); return;
+        }
+        var skillIds=await AdaptivePlacementPool.SkillsAsync(db,ct);
         var evidence=new List<PlacementSkillEvidence>();
         foreach(var skill in Skills)
         {
@@ -243,8 +284,7 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db)
                 b.Maximum>0 && 100m*b.Earned/b.Maximum>=c.Policy.UpThresholdPercent).OrderByDescending(b=>Rank(b.Level)).FirstOrDefault()?.Level : null;
             evidence.Add(new(skillIds[skill],skill,rows.Length,rows.Sum(x=>x.Earned),rows.Sum(x=>x.Maximum),supported,bands));
         }
-        var enough=history.Count>=c.Policy.MinimumItems && evidence.All(s=>s.SupportedQuestionLevel is not null);
-        var level=enough?evidence.OrderBy(s=>Rank(s.SupportedQuestionLevel!)).First().SupportedQuestionLevel:null;
+        var outcome=Decide(c.Policy,history.Count,evidence);var enough=outcome.Enough;var level=outcome.Level;
         var now=DateTimeOffset.UtcNow;var maximum=history.Sum(x=>x.Maximum);var earned=history.Sum(x=>x.Earned);
         c.Attempt.Status=reason=="TimeExpired"?AttemptStatus.Expired:AttemptStatus.Graded;c.Attempt.SubmittedAt=now;
         c.Attempt.TotalScore=earned;c.Attempt.MaxScore=maximum;c.Attempt.Percent=maximum>0?Math.Round(100m*earned/maximum,2):0;
@@ -257,7 +297,7 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db)
             repeatedItems = presentations.Count(json => Read<System.Text.Json.JsonElement>(json).TryGetProperty("repeated", out var flag) && flag.GetBoolean());
         }
         var result=new AdaptivePlacementResult(c.Attempt.Id,c.Attempt.StudentId,now,c.Attempt.Status==AttemptStatus.Expired?"Expired":"Completed",
-            reason,enough?"Provisional":"InsufficientEvidence",level,maximum>0?earned:null,maximum>0?maximum:null,c.Snapshot.AlgorithmVersion,evidence,repeatedItems);
+            reason,enough?"Provisional":"InsufficientEvidence",level,maximum>0?earned:null,maximum>0?maximum:null,c.Snapshot.AlgorithmVersion,evidence,repeatedItems,outcome.NotReachedLevel);
         db.ResultEstimates.Add(new(){AttemptId=c.Attempt.Id,MethodVersion=c.Snapshot.AlgorithmVersion,EstimationStatus=result.EstimationStatus,EstimatedCefr=level,
             EarnedPoints=result.Earned,MaxPoints=result.Maximum,EstimatedScopeJson=Write(new{skills=Skills,provisional=true,meaning="supported_question_difficulty_not_certification"}),
             EvidenceSummaryJson=Write(result)});

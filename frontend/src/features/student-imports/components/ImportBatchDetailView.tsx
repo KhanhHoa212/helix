@@ -1,6 +1,9 @@
 import { buildImportReportCsv } from "@/features/student-imports/utils/importReport";
 import { UiNotice } from "@/shared/i18n/message";
 import { useTranslation } from "@/shared/i18n";
+import { getLanguage } from "@/shared/i18n/config";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import { studentImportsApi } from "@/features/student-imports/api/studentImportsApi";
 import { formatNumber } from "@/shared/i18n/formatting";
 import { useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
@@ -15,6 +18,7 @@ import {
   Clock,
   Copy,
   Download,
+  FileSpreadsheet,
   RefreshCw,
   School,
   Search,
@@ -36,6 +40,7 @@ import ImportRequestError from "@/features/student-imports/components/ImportRequ
 import type { ImportBatchRow } from "@/features/student-imports/types";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDateTime, fromNow } from "@/shared/utils/date";
+import { downloadBlob } from "@/shared/utils/downloadFile";
 
 /** The batch was reviewed, cancelled or edited by someone else: the page must reload. */
 function isConcurrentChange(cause: unknown) {
@@ -183,19 +188,30 @@ export default function ImportBatchDetailView({
     setTimeout(() => setCopiedEmail(null), 2000);
   }
 
+  // Hope School: get the rejected students back as an import file to fix and submit again.
+  const [downloadingRejected, setDownloadingRejected] = useState(false);
+  async function downloadRejectedRows() {
+    if (!batch || downloadingRejected) return;
+    setDownloadingRejected(true);
+    try {
+      const blob = await studentImportsApi.rejectedRows(batch.id, {
+        params: { language: getLanguage() },
+      });
+      downloadBlob(blob, `student_list_${batch.id}_rejected.xlsx`);
+      toast.success(t("imports:rejectedDownloaded"));
+    } catch (cause) {
+      toast.error(getErrorMessage(normalizeApiError(cause)));
+    } finally {
+      setDownloadingRejected(false);
+    }
+  }
+
   function exportCsvReport() {
     if (!batch) return;
     const blob = new Blob([buildImportReportCsv(batch)], {
       type: "text/csv;charset=utf-8",
     });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute("download", `student_import_batch_${batch.id}_report.csv`);
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    downloadBlob(blob, `student_import_batch_${batch.id}_report.csv`);
     toast.success(<UiNotice message={{ key: "imports:csvExported" }} />);
   }
 
@@ -381,6 +397,18 @@ export default function ImportBatchDetailView({
                 {t("imports:rejectAll")}
               </Button>
             </>
+          )}
+
+          {!review && rejectedCount > 0 && (
+            <Button
+              variant="secondary"
+              icon={FileSpreadsheet}
+              disabled={downloadingRejected}
+              title={t("imports:resubmitRejectedHelp")}
+              onClick={() => void downloadRejectedRows()}
+            >
+              {t("imports:resubmitRejected", { count: rejectedCount })}
+            </Button>
           )}
 
           {!review && batch.status === "Pending" && (

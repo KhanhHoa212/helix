@@ -92,33 +92,24 @@ public class BulkImportUsersCommandHandler
 
         // ── Create user entities ──────────────────────────────────────
         var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
-        var users = normalizedRows.Select(row => new User
+        // The raw token only goes into the emailed link; the user row stores its hash.
+        var invites = normalizedRows.Select(row =>
         {
-            FullName = row.FullName,
-            Email = row.Email,
-            Phone = row.Phone,
-            PasswordHash = null, // set by student via activation link
-            Role = UserRole.Student,
-            Status = UserStatus.Pending,
-            ActivationToken = GenerateActivationToken(),
-            ActivationTokenExpiresAt = now.AddHours(ActivationTokenExpiryHours)
-        }).ToList();
-
-        var outboxJobs = users.Select(u =>
-        {
-            var (subject, body) = EmailTemplates.AccountActivation(
-                u.FullName, u.Email, _appUrlService.GetActivationUrl(u.ActivationToken!));
-
-            return new OutboxEmailJob
+            var (rawToken, tokenHash) = OneTimeToken.Create();
+            var user = new User
             {
-                ToEmail = u.Email,
-                Subject = subject,
-                Body = body,
-                Status = OutboxEmailStatus.Pending,
-                CreatedAt = now,
-                UpdatedAt = now
+                FullName = row.FullName,
+                Email = row.Email,
+                Phone = row.Phone,
+                PasswordHash = null, // set by student via activation link if desired
+                Role = UserRole.Student,
+                Status = UserStatus.Active,
+                ActivationToken = tokenHash,
+                ActivationTokenExpiresAt = now.AddHours(ActivationTokenExpiryHours)
             };
+            return (User: user, RawToken: rawToken);
         }).ToList();
+        var users = invites.Select(invite => invite.User).ToList();
 
         var importRequest = new BulkImportRequest
         {
@@ -133,10 +124,12 @@ public class BulkImportUsersCommandHandler
         };
 
         BulkImportResultDto? result = null;
+        var outboxJobs = new List<OutboxEmailJob>();
         try
         {
             if (request.ClassId is not long classId)
             {
+                outboxJobs = CreateOutboxJobs(invites, now, className: null);
                 await _context.ExecuteInTransactionAsync(async transactionToken =>
                 {
                     _context.Users.AddRange(users);
@@ -168,6 +161,8 @@ public class BulkImportUsersCommandHandler
                         }
 
                         ValidateAdmissionClass(targetClass, users.Count);
+
+                        outboxJobs = CreateOutboxJobs(invites, now, className: targetClass.Name);
 
                         _context.Users.AddRange(users);
                         _context.OutboxEmailJobs.AddRange(outboxJobs);
@@ -370,7 +365,7 @@ public class BulkImportUsersCommandHandler
             $"Accounts: {users.Count} student accounts added\n" +
             fileLine +
             classLine +
-            "Status: Pending (Activation emails queued)\n" +
+            "Status: Active (Activation emails queued)\n" +
             $"Emails: {string.Join(", ", users.Select(u => u.Email))}";
         if (details.Length > 1000)
         {
@@ -380,16 +375,33 @@ public class BulkImportUsersCommandHandler
         _auditScope.Enrich(auditEntityId, details);
     }
 
-    /// <summary>
-    /// URL-safe Base64 token, 48 random bytes → 64 characters.
-    /// </summary>
-    private static string GenerateActivationToken()
+    private List<OutboxEmailJob> CreateOutboxJobs(
+        IEnumerable<(User User, string RawToken)> invites,
+        DateTimeOffset now,
+        string? className = null)
     {
-        var bytes = RandomNumberGenerator.GetBytes(48);
-        return Convert.ToBase64String(bytes)
-            .Replace('+', '-')
-            .Replace('/', '_')
-            .TrimEnd('=');
+        return invites.Select(invite =>
+        {
+            var u = invite.User;
+            // Admin imports are approved immediately: the account is Active (and enrolled when a
+            // class was chosen), so the link only sets an optional password.
+            var (subject, body) = EmailTemplates.ImportedStudentAccountReady(
+                u.FullName,
+                u.Email,
+                _appUrlService.GetActivationUrl(invite.RawToken),
+                className: className);
+
+            return new OutboxEmailJob
+            {
+                ToEmail = u.Email,
+                Subject = subject,
+                Body = body,
+                ExpiresAt = u.ActivationTokenExpiresAt,
+                Status = OutboxEmailStatus.Pending,
+                CreatedAt = now,
+                UpdatedAt = now
+            };
+        }).ToList();
     }
 
     private sealed record ClassAdmissionSnapshot(

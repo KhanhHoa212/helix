@@ -23,6 +23,7 @@ public class RefreshTokenConfiguration : IEntityTypeConfiguration<RefreshToken>
         builder.Property(r => r.UserId).HasColumnName("user_id").IsRequired();
         builder.Property(r => r.Token).HasColumnName("token").IsRequired().HasMaxLength(500);
         builder.Property(r => r.ExpiresAt).HasColumnName("expires_at").IsRequired();
+        builder.Property(r => r.SessionExpiresAt).HasColumnName("session_expires_at").IsRequired();
         builder.Property(r => r.IsRevoked).HasColumnName("is_revoked").HasDefaultValue(false);
         // Concurrency token: every revocation UPDATE carries `WHERE revoked_at IS NULL (original)`,
         // so two requests racing on the same refresh token cannot both rotate it successfully.
@@ -36,6 +37,8 @@ public class RefreshTokenConfiguration : IEntityTypeConfiguration<RefreshToken>
         builder.HasIndex(r => r.Token).IsUnique().HasDatabaseName("uq_refresh_tokens_token");
         builder.HasIndex(r => r.UserId).HasDatabaseName("idx_refresh_tokens_user");
         builder.HasIndex(r => new { r.UserId, r.IsRevoked }).HasDatabaseName("idx_refresh_tokens_user_active");
+        // Purge scan: rows of sessions past their hard end.
+        builder.HasIndex(r => r.SessionExpiresAt).HasDatabaseName("idx_refresh_tokens_session_expires");
 
         builder.HasOne(r => r.User)
             .WithMany(u => u.RefreshTokens)

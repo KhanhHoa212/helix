@@ -92,18 +92,6 @@ export interface SkillAreaDto {
   name: string;
 }
 
-export interface LatestResultDto {
-  attemptId: number;
-  assessmentId: number;
-  totalScore: number;
-  maxScore: number;
-  percent: number;
-  suggestedLevel: CourseLevel;
-  cefrLevel: CefrLevel;
-  skillScores: Record<string, { earned: number; max: number; percent: number }>;
-  answersRevealed: boolean;
-}
-
 export interface PlacementOverviewRow {
   studentId: number;
   fullName: string;
@@ -113,8 +101,6 @@ export interface PlacementOverviewRow {
   assessmentId: number | null;
   assessmentTitle: string | null;
   percent: number | null;
-  suggestedLevel: CourseLevel | null;
-  cefrLevel: CefrLevel | null;
   testedAt: string | null;
   skillScores?:
     | string
@@ -124,7 +110,6 @@ export interface PlacementOverviewRow {
   totalScore: number | null;
   maxScore: number | null;
   startedAt: string | null;
-  isAdaptive?: boolean;
   estimatedCefr?: string | null;
   estimationStatus?: string | null;
 }
@@ -135,12 +120,7 @@ export interface PlacementOverviewSummary {
   inProgressCount: number;
   completedCount: number;
   expiredCount: number;
-  beginnerCount: number;
-  elementaryCount: number;
-  intermediateCount: number;
-  averagePercent: number | null;
   resultCount: number;
-  adaptiveResultCount?: number;
 }
 
 export interface PlacementOverviewResponse {
@@ -150,18 +130,6 @@ export interface PlacementOverviewResponse {
   pageSize: number;
   totalCount: number;
   totalPages: number;
-}
-
-export interface PlacementHistoryItem {
-  attemptId: number;
-  assessmentId: number;
-  assessmentTitle: string;
-  totalScore: number;
-  maxScore: number;
-  percent: number;
-  suggestedLevel: string;
-  cefrLevel: string;
-  testedAt: string;
 }
 
 export * from "./catalog";

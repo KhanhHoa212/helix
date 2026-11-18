@@ -17,6 +17,9 @@ import { normalizeApiError } from "@/shared/api/apiError";
 import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { useTranslation } from "@/shared/i18n";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import { SelectControl } from "@/components/common/SelectControl";
+import { toast } from "@/shared/utils/toast";
+import { UiNotice } from "@/shared/i18n/message";
 
 export function MaterialEditDialog({
   material,
@@ -91,6 +94,7 @@ export function MaterialEditDialog({
         externalUrl: url,
         expectedUpdatedAt: material.updatedAt,
       });
+      toast.success(<UiNotice message={{ key: "materials:updated" }} />);
       onRefresh();
       onClose();
     } catch (e) {
@@ -141,7 +145,7 @@ export function MaterialEditDialog({
             <fieldset disabled={busy} className="min-w-0 space-y-4">
               <Field label={t("materials:materialTitle")} required>
                 <input
-                  className={fieldControlClassName}
+                  className={`${fieldControlClassName} rounded-xl`}
                   required
                   maxLength={255}
                   value={title}
@@ -150,37 +154,35 @@ export function MaterialEditDialog({
               </Field>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label={t("materials:skillArea")} required>
-                  <select
-                    className={fieldControlClassName}
-                    value={skill}
-                    onChange={(e) => setSkill(Number(e.target.value))}
-                  >
-                    {skills.data?.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
+                  <SelectControl
+                    label={t("materials:skillArea")}
+                    value={String(skill)}
+                    onChange={(value) => setSkill(Number(value))}
+                    options={(skills.data ?? []).map((s) => ({
+                      value: String(s.id),
+                      label: s.name,
+                    }))}
+                    disabled={busy}
+                  />
                 </Field>
                 <Field label={t("materials:level")}>
-                  <select
-                    className={fieldControlClassName}
+                  <SelectControl<MaterialLevel>
+                    label={t("materials:level")}
                     value={level}
-                    onChange={(e) => setLevel(e.target.value as MaterialLevel)}
-                  >
-                    {(
+                    onChange={setLevel}
+                    disabled={busy}
+                    options={(
                       ["All", "Beginner", "Elementary", "Intermediate"] as const
-                    ).map((v) => (
-                      <option key={v} value={v}>
-                        {t(`materials:level${v}`)}
-                      </option>
-                    ))}
-                  </select>
+                    ).map((value) => ({
+                      value,
+                      label: t(`materials:level${value}`),
+                    }))}
+                  />
                 </Field>
               </div>
               <Field label={t("materials:description")}>
                 <textarea
-                  className={fieldControlClassName}
+                  className={`${fieldControlClassName} rounded-xl`}
                   rows={3}
                   maxLength={5000}
                   value={description}
@@ -188,15 +190,17 @@ export function MaterialEditDialog({
                 />
               </Field>
               <Field label={t("materials:source")}>
-                <select
-                  className={fieldControlClassName}
+                <SelectControl
+                  label={t("materials:source")}
                   value={source}
-                  onChange={(e) => setSource(e.target.value)}
-                >
-                  <option value="keep">{t("materials:keepSource")}</option>
-                  <option value="file">{t("materials:replaceFile")}</option>
-                  <option value="link">{t("materials:replaceLink")}</option>
-                </select>
+                  onChange={setSource}
+                  disabled={busy}
+                  options={[
+                    { value: "keep", label: t("materials:keepSource") },
+                    { value: "file", label: t("materials:replaceFile") },
+                    { value: "link", label: t("materials:replaceLink") },
+                  ]}
+                />
               </Field>
               {source === "file" && (
                 <Field label={t("materials:replaceFile")} required>

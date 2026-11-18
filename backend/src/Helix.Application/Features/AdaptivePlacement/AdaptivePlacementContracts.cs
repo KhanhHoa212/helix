@@ -7,15 +7,22 @@ public sealed record PlacementPolicyInput(string StartingLevel, string[] Allowed
     int MaximumItems, int MinimumItemsPerSkill, int Minutes, int AudioGrants, int RoutingWindowItems,
     decimal UpThresholdPercent, decimal DownThresholdPercent, int MinimumItemsPerBand);
 public sealed record PlacementPolicySummary(int MinimumItems,int MaximumItems,int MinimumItemsPerSkill,int Minutes,int AudioGrants,string[] Skills);
-public sealed record PlacementCapacity(string SkillCode,int QuestionCount,int GroupCount,int? MinimumGroupLoad,int StartingLevelQuestionCount);
+public sealed record PlacementCapacity(string SkillCode,int QuestionCount,int GroupCount,int? MinimumGroupLoad,
+    int StartingLevelQuestionCount,int StartingLevelRequired,IReadOnlyList<string> ThinLevels);
 public sealed record PlacementConfiguration(long? PublishedId,int? VersionNumber,DateTimeOffset? PublishedAt,
-    bool LegacyRetired,PlacementPolicyInput? Policy,IReadOnlyList<PlacementCapacity> Capacity);
+    bool LegacyRetired,PlacementPolicyInput? Policy,IReadOnlyList<PlacementCapacity> Capacity,string[] Skills);
 public sealed record GetPlacementConfigurationQuery : IRequest<PlacementConfiguration>;
 public sealed record PreviewPlacementPolicyQuery(PlacementPolicyInput Policy) : IRequest<IReadOnlyList<PlacementCapacity>>;
 public sealed record PublishPlacementPolicyCommand(PlacementPolicyInput Policy,long? ExpectedPublishedId) : IRequest<PlacementConfiguration>;
 public sealed record ActivatePlacementCommand(long PublishedId) : IRequest<PlacementConfiguration>;
 public sealed record AdaptivePlacementAvailability(bool Available,string? Reason,long? ResumeAttemptId,
-    long? LatestResultAttemptId,PlacementPolicySummary? Policy,bool IsLive=false);
+    long? LatestResultAttemptId,PlacementPolicySummary? Policy,bool IsLive=false,
+    // When the test that can be resumed runs out of time. Null when there is none: a test whose time has run out is
+    // settled (result, or cancelled) instead of being offered for resuming.
+    DateTimeOffset? ResumeExpiresAt=null,
+    // Set only while the retake cooldown runs: the earliest moment a new test can be started. Null when nothing is holding
+    // the student back.
+    DateTimeOffset? RetakeAvailableAt=null);
 public sealed record GetAdaptivePlacementAvailabilityQuery : IRequest<AdaptivePlacementAvailability>;
 public sealed record StartAdaptivePlacementCommand : IRequest<AdaptivePlacementState>;
 public sealed record GetAdaptivePlacementStateQuery(long AttemptId) : IRequest<AdaptivePlacementState>;
@@ -26,11 +33,17 @@ public sealed record SubmitAdaptivePlacementBlockCommand(long AttemptId,long Blo
     PlacementAnswer[] Answers) : IRequest<AdaptivePlacementState>;
 public sealed record FinishAdaptivePlacementCommand(long AttemptId,long ExpectedRevision,long? BlockId,
     PlacementAnswer[] Answers) : IRequest<AdaptivePlacementState>;
+/// <summary>The student quits the test: it ends with no result. Idempotent for a test that already ended.</summary>
+public sealed record CancelAdaptivePlacementCommand(long AttemptId) : IRequest<AdaptivePlacementState>;
 public sealed record RequestAdaptivePlacementAudioCommand(long AttemptId,long BlockId,string RequestKey) : IRequest<PlacementAudioGrant>;
 public sealed record GetAdaptivePlacementResultQuery(long AttemptId) : IRequest<AdaptivePlacementResult>;
 public sealed record PlacementHistoryRow(long AttemptId,long AssessmentId,string AssessmentTitle,decimal? TotalScore,
-    decimal? MaxScore,decimal? Percent,string? SuggestedLevel,string? CefrLevel,DateTimeOffset TestedAt,
-    bool IsAdaptive,string? EstimatedCefr,string? EstimationStatus);
+    decimal? MaxScore,decimal? Percent,DateTimeOffset TestedAt,string? EstimatedCefr,string? EstimationStatus,
+    // Why the attempt ended (StudentFinished, TimeExpired, ...) and how many questions were answered. Null for a
+    // result whose evidence cannot be read, so the list shows it without the extra facts.
+    string? CompletionReason=null,int? AnsweredItems=null,
+    // The level a finished test did not reach (see AdaptivePlacementResult.NotReachedLevel). Null when not applicable.
+    string? NotReachedLevel=null);
 public sealed record GetPlacementHistoryQuery(long StudentId,long? ProgramId=null,int PageNumber=1,int PageSize=10)
     : IRequest<PagedResponse<PlacementHistoryRow>>;
 public sealed record PlacementOption(string OptionKey,string Content);
@@ -38,11 +51,17 @@ public sealed record PlacementQuestion(long ItemId,string Type,string Prompt,IRe
 public sealed record PlacementBlock(long Id,int SequenceNo,string SkillCode,string? Passage,bool HasAudio,
     int AudioGrantsUsed,int AudioGrantsAllowed,IReadOnlyList<PlacementQuestion> Questions,string? LastAudioRequestKey=null);
 public sealed record AdaptivePlacementState(long AttemptId,string Status,long Revision,DateTimeOffset ServerTime,
-    DateTimeOffset ExpiresAt,int SubmittedItems,int DeliveredItems,PlacementPolicySummary Policy,PlacementBlock? Block);
+    DateTimeOffset ExpiresAt,int SubmittedItems,int DeliveredItems,PlacementPolicySummary Policy,PlacementBlock? Block,
+    // Per-item delivery (algorithm v2) grades on submit, so the client's answer-save debounce is
+    // redundant there; older in-flight attempts (v1) still need it. See AdaptivePlacementSession.Context.PerItem.
+    bool PerItem=true);
 public sealed record PlacementAudioGrant(string Url,int GrantNumber,int AllowedGrants,DateTimeOffset ExpiresAt);
 public sealed record PlacementBandEvidence(string Level,int Count,decimal Earned,decimal Maximum);
 public sealed record PlacementSkillEvidence(int SkillAreaId,string SkillCode,int Count,decimal Earned,decimal Maximum,
     string? SupportedQuestionLevel,IReadOnlyList<PlacementBandEvidence> Bands);
 public sealed record AdaptivePlacementResult(long AttemptId,long StudentId,DateTimeOffset CompletedAt,string Status,
     string CompletionReason,string EstimationStatus,string? EstimatedCefr,decimal? Earned,decimal? Maximum,
-    string MethodVersion,IReadOnlyList<PlacementSkillEvidence> Skills,int RepeatedItems=0);
+    string MethodVersion,IReadOnlyList<PlacementSkillEvidence> Skills,int RepeatedItems=0,
+    // Set when enough was answered in every skill yet no level held up: the lowest level tested properly in a skill with
+    // no supported level. "Not yet at this level", as opposed to "not enough answers". Null in every other outcome.
+    string? NotReachedLevel=null);

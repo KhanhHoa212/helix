@@ -68,6 +68,46 @@ function selectBestEnVoice(
   );
 }
 
+/**
+ * Said only when a reply is slow, so a long wait isn't dead silence. They are "please wait"
+ * phrases, not reactions: the reply itself opens with a reaction ("Oh, nice!"), and a filler
+ * like "Oh, I see." right before it sounded repeated. Spoken with the persona's own neural
+ * voice and cached by the voice service; never routed through the robotic browser fallback.
+ */
+export const FILLER_PHRASES = [
+  "Just a moment...",
+  "One second...",
+  "Let me think...",
+] as const;
+
+function ttsUrl(text: string, voice: string, rate: string): string {
+  return `/ai-voice/api/v1/tts/synthesize?text=${encodeURIComponent(
+    text,
+  )}&voice=${encodeURIComponent(voice)}&rate=${encodeURIComponent(rate)}`;
+}
+
+function resolveVoice(options: SpeakOptions) {
+  const { neuralRate, browserRate } = getSpeedByCefrLevel(
+    options.cefrLevel,
+    options.isElementary,
+  );
+  const voice = options.voiceName || "en-US-AvaMultilingualNeural";
+  const rate = options.rate || neuralRate;
+
+  // Preserve caller speed overrides (e.g. "-25%" -> 0.75) in Web Speech fallback.
+  const rateMatch = /^([+-]?\d+(?:\.\d+)?)%$/.exec(rate.trim());
+  const pctDelta = rateMatch ? Number(rateMatch[1]) : Number.NaN;
+  const resolvedBrowserRate = Number.isFinite(pctDelta)
+    ? Math.min(1.5, Math.max(0.55, Number((1 + pctDelta / 100).toFixed(2))))
+    : browserRate;
+
+  return {
+    voice,
+    rate,
+    browserRate: resolvedBrowserRate,
+  };
+}
+
 export function useAiSpeech() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentText, setCurrentText] = useState<string | null>(null);
@@ -78,6 +118,9 @@ export function useAiSpeech() {
   });
 
   const activeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const fillerAudioRef = useRef<HTMLAudioElement | null>(null);
+  const lastFillerRef = useRef<string | null>(null);
+  const warmedVoicesRef = useRef<Set<string>>(new Set());
   const stoppedRef = useRef<boolean>(false);
   const generationRef = useRef<number>(0);
 
@@ -95,6 +138,18 @@ export function useAiSpeech() {
     }
   }, []);
 
+  const stopFiller = useCallback(() => {
+    if (fillerAudioRef.current) {
+      try {
+        fillerAudioRef.current.pause();
+        fillerAudioRef.current.src = "";
+      } catch {
+        // Ignore filler stop errors
+      }
+      fillerAudioRef.current = null;
+    }
+  }, []);
+
   const toggleAutoSpeech = useCallback(() => {
     setAutoSpeechEnabled((prev) => {
       const next = !prev;
@@ -106,6 +161,7 @@ export function useAiSpeech() {
   const stop = useCallback(() => {
     stoppedRef.current = true;
     generationRef.current += 1;
+    stopFiller();
     if (activeAudioRef.current) {
       try {
         activeAudioRef.current.pause();
@@ -124,13 +180,14 @@ export function useAiSpeech() {
     }
     setIsPlaying(false);
     setCurrentText(null);
-  }, []);
+  }, [stopFiller]);
 
   // Cleanup on unmount
   useEffect(() => {
     return () => {
       stoppedRef.current = true;
       generationRef.current += 1;
+      stopFiller();
       if (activeAudioRef.current) {
         try {
           activeAudioRef.current.pause();
@@ -187,7 +244,6 @@ export function useAiSpeech() {
       // Pick the crystal-clear voice (Google US English, Jenny, Zira, Samantha, etc.)
       const voices = window.speechSynthesis.getVoices();
       const enVoice = selectBestEnVoice(voices);
-
       if (enVoice) {
         utterance.voice = enVoice;
       }
@@ -231,25 +287,16 @@ export function useAiSpeech() {
       const clean = text.trim();
       if (!clean) return;
 
-      stop();
+      // Let a filler that is still playing finish its last word instead of cutting it off.
+      const filler = fillerAudioRef.current;
+      const fillerPlaying = filler !== null && !filler.paused && !filler.ended;
+      if (!fillerPlaying) stop();
+
       stoppedRef.current = false;
       generationRef.current += 1;
       const currentGen = generationRef.current;
 
-      const { neuralRate, browserRate } = getSpeedByCefrLevel(
-        options.cefrLevel,
-        options.isElementary,
-      );
-
-      const voice = options.voiceName || "en-US-JennyNeural";
-      const rate = options.rate || neuralRate;
-
-      // Preserve caller speed overrides (e.g. "-25%" -> 0.75) in Web Speech fallback.
-      const rateMatch = /^([+-]?\d+(?:\.\d+)?)%$/.exec(rate.trim());
-      const pctDelta = rateMatch ? Number(rateMatch[1]) : Number.NaN;
-      const resolvedBrowserRate = Number.isFinite(pctDelta)
-        ? Math.min(1.5, Math.max(0.55, Number((1 + pctDelta / 100).toFixed(2))))
-        : browserRate;
+      const { voice, rate, browserRate } = resolveVoice(options);
 
       const aiVoiceEnabled = import.meta.env.VITE_ENABLE_AI_VOICE === "true";
 
@@ -263,7 +310,7 @@ export function useAiSpeech() {
       }
 
       if (!aiVoiceEnabled || edgeTtsOffline) {
-        fallbackSpeak(clean, resolvedBrowserRate, currentGen);
+        fallbackSpeak(clean, browserRate, currentGen);
         return;
       }
 
@@ -277,11 +324,7 @@ export function useAiSpeech() {
         }
       };
 
-      const ttsUrl = `/ai-voice/api/v1/tts/synthesize?text=${encodeURIComponent(
-        clean,
-      )}&voice=${encodeURIComponent(voice)}&rate=${encodeURIComponent(rate)}`;
-
-      const audio = new Audio(ttsUrl);
+      const audio = new Audio(ttsUrl(clean, voice, rate));
       activeAudioRef.current = audio;
       setIsPlaying(true);
       setCurrentText(clean);
@@ -298,24 +341,92 @@ export function useAiSpeech() {
         if (stoppedRef.current || currentGen !== generationRef.current) return;
         activeAudioRef.current = null;
         markEdgeTtsOffline();
-        fallbackSpeak(clean, resolvedBrowserRate, currentGen);
+        fallbackSpeak(clean, browserRate, currentGen);
       };
 
-      audio.play().catch((err: unknown) => {
-        // If playback was cancelled by stop(), do not trigger fallback audio
+      const start = () => {
+        // A newer speak() or stop() since then wins.
         if (
+          activeAudioRef.current !== audio ||
           stoppedRef.current ||
-          currentGen !== generationRef.current ||
-          (err instanceof Error && err.name === "AbortError")
+          currentGen !== generationRef.current
         ) {
           return;
         }
-        activeAudioRef.current = null;
-        markEdgeTtsOffline();
-        fallbackSpeak(clean, resolvedBrowserRate, currentGen);
-      });
+        audio.play().catch((err: unknown) => {
+          if (
+            stoppedRef.current ||
+            currentGen !== generationRef.current ||
+            (err instanceof Error && err.name === "AbortError")
+          ) {
+            return;
+          }
+          activeAudioRef.current = null;
+          markEdgeTtsOffline();
+          fallbackSpeak(clean, browserRate, currentGen);
+        });
+      };
+
+      if (fillerPlaying) {
+        filler.onended = () => {
+          if (fillerAudioRef.current === filler) fillerAudioRef.current = null;
+          start();
+        };
+      } else {
+        start();
+      }
     },
     [fallbackSpeak, stop],
+  );
+
+  /** Pre-synthesizes the filler phrases for a voice so they play instantly later. */
+  const warmFillers = useCallback((options: SpeakOptions = {}) => {
+    const { voice, rate } = resolveVoice(options);
+    const key = `${voice}|${rate}`;
+    if (warmedVoicesRef.current.has(key)) return;
+    warmedVoicesRef.current.add(key);
+
+    fetch("/ai-voice/api/v1/tts/warmup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        items: FILLER_PHRASES.map((text) => ({ text, voice, rate })),
+      }),
+    })
+      .then(() => {
+        // Pull the files into the browser cache too (the endpoint sends long-lived cache headers).
+        FILLER_PHRASES.forEach((text) => {
+          fetch(ttsUrl(text, voice, rate)).catch(() => {});
+        });
+      })
+      .catch(() => {
+        warmedVoicesRef.current.delete(key);
+      });
+  }, []);
+
+  /**
+   * Plays one short thinking sound ("Hmm, okay.") without touching `isPlaying`, so the call
+   * keeps showing "thinking". Any real speech (`speak` / `stop`) cuts it off.
+   */
+  const playFiller = useCallback(
+    (options: SpeakOptions = {}) => {
+      stopFiller();
+      const { voice, rate } = resolveVoice(options);
+      const choices = FILLER_PHRASES.filter((p) => p !== lastFillerRef.current);
+      const text = choices[Math.floor(Math.random() * choices.length)];
+      lastFillerRef.current = text;
+
+      const audio = new Audio(ttsUrl(text, voice, rate));
+      audio.volume = 0.9;
+      fillerAudioRef.current = audio;
+      audio.onended = () => {
+        if (fillerAudioRef.current === audio) fillerAudioRef.current = null;
+      };
+      audio.play().catch(() => {
+        if (fillerAudioRef.current === audio) fillerAudioRef.current = null;
+      });
+    },
+    [stopFiller],
   );
 
   return {
@@ -325,5 +436,8 @@ export function useAiSpeech() {
     speak,
     stop,
     toggleAutoSpeech,
+    warmFillers,
+    playFiller,
+    stopFiller,
   };
 }

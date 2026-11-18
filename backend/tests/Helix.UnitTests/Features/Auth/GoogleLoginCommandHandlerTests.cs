@@ -5,6 +5,7 @@ using Helix.Application.Features.Auth.Commands.GoogleLogin;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Helix.UnitTests.TestSupport;
+using Microsoft.Extensions.Logging;
 using Moq;
 
 namespace Helix.UnitTests.Features.Auth;
@@ -42,11 +43,12 @@ public class GoogleLoginCommandHandlerTests
             .ReturnsAsync(new GoogleUserInfo("google-id", user.Email, user.FullName, null));
 
         var tokenService = new Mock<ITokenService>();
-        tokenService.Setup(service => service.GenerateAccessToken(user.Id, user.Email, "Coordinator"))
+        tokenService.Setup(service => service.GenerateAccessToken(user.Id, user.Email, "Coordinator", user.SecurityVersion))
             .Returns("access-token");
         tokenService.Setup(service => service.GenerateRefreshToken()).Returns("refresh-token");
         tokenService.Setup(service => service.HashRefreshToken("refresh-token")).Returns("HASHED-refresh-token");
-        var handler = new GoogleLoginCommandHandler(context.Object, googleAuth.Object, tokenService.Object, CreateClock().Object);
+        var handler = new GoogleLoginCommandHandler(context.Object, googleAuth.Object, tokenService.Object, CreateClock().Object,
+            Mock.Of<ILogger<GoogleLoginCommandHandler>>());
 
         // Act
         var result = await handler.Handle(new GoogleLoginCommand("credential"), CancellationToken.None);
@@ -57,7 +59,7 @@ public class GoogleLoginCommandHandlerTests
         var stored = Assert.Single(refreshTokens);
         Assert.Equal("HASHED-refresh-token", stored.Token);
         tokenService.Verify(
-            service => service.GenerateAccessToken(user.Id, user.Email, "Coordinator"),
+            service => service.GenerateAccessToken(user.Id, user.Email, "Coordinator", user.SecurityVersion),
             Times.Once);
     }
 
@@ -85,13 +87,38 @@ public class GoogleLoginCommandHandlerTests
             .ReturnsAsync(new GoogleUserInfo("google-id", user.Email, user.FullName, null));
 
         var tokenService = new Mock<ITokenService>();
-        var handler = new GoogleLoginCommandHandler(context.Object, googleAuth.Object, tokenService.Object, CreateClock(now).Object);
+        var handler = new GoogleLoginCommandHandler(context.Object, googleAuth.Object, tokenService.Object, CreateClock(now).Object,
+            Mock.Of<ILogger<GoogleLoginCommandHandler>>());
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
             () => handler.Handle(new GoogleLoginCommand("credential"), CancellationToken.None));
-        Assert.Contains("temporarily locked due to multiple failed login attempts", ex.Message);
-        Assert.Contains("25 minute(s)", ex.Message);
-        tokenService.Verify(service => service.GenerateAccessToken(It.IsAny<long>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        // BR-04: a locked account gets the same answer as any account that cannot sign in.
+        Assert.Equal(GoogleLoginCommandHandler.SignInUnavailableMessage, ex.Message);
+        tokenService.Verify(service => service.GenerateAccessToken(It.IsAny<long>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()), Times.Never);
+    }
+    [Theory]
+    [InlineData(null)]                 // not provisioned
+    [InlineData(UserStatus.Inactive)]
+    [InlineData(UserStatus.Pending)]
+    public async Task GoogleLogin_WhenAccountCannotSignIn_GivesOneAnswerForEveryReason(UserStatus? status)
+    {
+        var users = status is null
+            ? new List<User>()
+            : new List<User> { new() { Id = 9, Email = "someone@example.com", FullName = "S", Role = UserRole.Student, Status = status.Value } };
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(users).Object);
+        var googleAuth = new Mock<IGoogleAuthService>();
+        googleAuth.Setup(service => service.ValidateIdTokenAsync("credential", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new GoogleUserInfo("google-id", "someone@example.com", "S", null));
+        var tokenService = new Mock<ITokenService>();
+        var handler = new GoogleLoginCommandHandler(context.Object, googleAuth.Object, tokenService.Object, CreateClock().Object,
+            Mock.Of<ILogger<GoogleLoginCommandHandler>>());
+
+        var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => handler.Handle(new GoogleLoginCommand("credential"), CancellationToken.None));
+
+        Assert.Equal(GoogleLoginCommandHandler.SignInUnavailableMessage, ex.Message);
+        tokenService.Verify(service => service.GenerateRefreshToken(), Times.Never);
     }
 }

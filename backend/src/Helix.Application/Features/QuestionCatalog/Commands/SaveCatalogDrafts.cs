@@ -107,16 +107,79 @@ public sealed class SaveCatalogSetHandler(IApplicationDbContext db, ICurrentUser
     }
 }
 
+/// <summary>
+/// Facts that cannot change while one request holds the catalog authoring lock (the skills, the bank, a source segment and
+/// the job that produced it), remembered so a request that saves many drafts asks the database about each only once. Only
+/// positive answers are kept, so a missing or mismatched fact is still checked every time. A fresh context behaves exactly
+/// like having none: every lookup goes to the database.
+/// </summary>
+internal sealed class CatalogSaveContext(CatalogBank? bank = null)
+{
+    private readonly Dictionary<string, SkillArea> skills = new(StringComparer.Ordinal);
+    private readonly HashSet<(long BankId, long SegmentId)> segmentsInBank = [];
+    private readonly HashSet<(long BankId, long JobId)> jobsInBank = [];
+    private readonly HashSet<long> segmentsInJobSources = [];
+    private readonly Dictionary<long, BankType> bankTypes = bank is null ? [] : new() { [bank.BankId] = bank.Bank.Type };
+
+    internal CatalogBank? Bank { get; } = bank;
+
+    internal async Task<SkillArea?> SkillAsync(IApplicationDbContext db, string name, CancellationToken ct)
+    {
+        if (skills.TryGetValue(name, out var cached)) return cached;
+        var skill = await db.SkillAreas.AsNoTracking().SingleOrDefaultAsync(s => s.Name == name, ct);
+        if (skill is not null) skills[name] = skill;
+        return skill;
+    }
+
+    internal async Task<bool> SegmentInBankAsync(IApplicationDbContext db, long segmentId, long bankId, CancellationToken ct)
+    {
+        if (segmentsInBank.Contains((bankId, segmentId))) return true;
+        var found = await (from s in db.SourceSegments join d in db.SourceDocumentVersions on s.DocumentVersionId equals d.Id
+            where s.Id == segmentId && d.BankId == bankId select s.Id).AnyAsync(ct);
+        if (found) segmentsInBank.Add((bankId, segmentId));
+        return found;
+    }
+
+    internal async Task<bool> JobInBankAsync(IApplicationDbContext db, long jobId, long bankId, CancellationToken ct)
+    {
+        if (jobsInBank.Contains((bankId, jobId))) return true;
+        var found = await db.ContentJobs.AnyAsync(j => j.Id == jobId && j.BankId == bankId, ct);
+        if (found) jobsInBank.Add((bankId, jobId));
+        return found;
+    }
+
+    /// <summary>Whether the segment belongs to the sources of the one job this context serves.</summary>
+    internal async Task<bool> SegmentInJobSourcesAsync(IApplicationDbContext db, long segmentId, long[] documentVersionIds, CancellationToken ct)
+    {
+        if (segmentsInJobSources.Contains(segmentId)) return true;
+        var found = await db.SourceSegments.AnyAsync(s => s.Id == segmentId && documentVersionIds.Contains(s.DocumentVersionId), ct);
+        if (found) segmentsInJobSources.Add(segmentId);
+        return found;
+    }
+
+    internal async Task<BankType> BankTypeAsync(IApplicationDbContext db, long bankId, CancellationToken ct)
+    {
+        if (bankTypes.TryGetValue(bankId, out var cached)) return cached;
+        var type = await db.QuestionBanks.Where(b => b.Id == bankId).Select(b => b.Type).SingleAsync(ct);
+        bankTypes[bankId] = type;
+        return type;
+    }
+}
+
 internal static class CatalogDraftWriter
 {
 
-    internal static async Task<QuestionContentVersion> SaveStandaloneAsync(IApplicationDbContext db, CatalogQuestionInput input, long actorId, CancellationToken ct)
+    internal static async Task<QuestionContentVersion> SaveStandaloneAsync(IApplicationDbContext db, CatalogQuestionInput input, long actorId, CancellationToken ct,
+        CatalogSaveContext? context = null)
     {
-        var bank = await CatalogAuthoringAccess.BankAsync(db, input.BankType, ct);
-        var saved = await QuestionAsync(db, input, bank.BankId, actorId, null, ct);
+        var bank = context?.Bank is { } known && known.Bank.Type == input.BankType
+            ? known
+            : await CatalogAuthoringAccess.BankAsync(db, input.BankType, ct);
+        var saved = await QuestionAsync(db, input, bank.BankId, actorId, null, ct, context);
         await db.SaveChangesAsync(ct);
         // Standalone cards remain single questions in the UI. Versioned delivery always pins a set.
-        var membership = await db.QuestionSetItems.Include(x => x.SetVersion)
+        // A version created by this call (no Id) cannot belong to a set yet, so that lookup is only for an edit.
+        var membership = input.Id is null ? null : await db.QuestionSetItems.Include(x => x.SetVersion)
             .Where(x => x.QuestionVersionId == saved.Id && x.SetVersion.StimulusVersionId == null && x.SetVersion.DeletedAt == null)
             .SingleOrDefaultAsync(ct);
         if (membership is null)
@@ -125,7 +188,9 @@ internal static class CatalogDraftWriter
                 ? await db.QuestionSetItems.Where(i => i.QuestionVersionId == previous && i.SetVersion.StimulusVersionId == null)
                     .Select(i => i.SetVersion.SetKey).FirstOrDefaultAsync(ct) : null;
             var key = previousSetKey ?? $"single:{Guid.NewGuid():N}";
-            var version = await db.QuestionSetVersions.Where(s => s.SetKey == key).Select(s => (int?)s.VersionNumber).MaxAsync(ct) ?? 0;
+            // A brand-new key has no versions, so only a successor needs to look up the highest existing number.
+            var version = previousSetKey is null ? 0
+                : await db.QuestionSetVersions.Where(s => s.SetKey == key).Select(s => (int?)s.VersionNumber).MaxAsync(ct) ?? 0;
             var set = new QuestionSetVersion { SetKey=key, BankId=bank.BankId, VersionNumber=version+1, CreatedBy=actorId,
                 Title=saved.Prompt.Length>300 ? saved.Prompt[..300] : saved.Prompt };
             db.QuestionSetVersions.Add(set);
@@ -141,10 +206,15 @@ internal static class CatalogDraftWriter
         return saved;
     }
 
-    internal static async Task<QuestionSetVersion> SaveSetAsync(IApplicationDbContext db, CatalogSetInput input, long actorId, CancellationToken ct)
+    /// <param name="questionVersionIds">When given, receives the id of every question version that ends up in the set, so a caller
+    /// that needs them does not read the set's items back.</param>
+    internal static async Task<QuestionSetVersion> SaveSetAsync(IApplicationDbContext db, CatalogSetInput input, long actorId, CancellationToken ct,
+        CatalogSaveContext? context = null, List<long>? questionVersionIds = null)
     {
         QuestionSetVersion saved;
-        var bank = await CatalogAuthoringAccess.BankAsync(db, input.BankType, ct);
+        var bank = context?.Bank is { } known && known.Bank.Type == input.BankType
+            ? known
+            : await CatalogAuthoringAccess.BankAsync(db, input.BankType, ct);
         QuestionSetVersion? previous = null;
         if (input.Id is long id)
         {
@@ -200,10 +270,12 @@ internal static class CatalogDraftWriter
                 throw new Common.Exceptions.ValidationException("Questions", "A saved question must already belong to this set.");
             if (q.SupersedesVersionId is long oldId && (previous is null || !previous.Items.Any(i => i.QuestionVersionId == oldId)))
                 throw new Common.Exceptions.ValidationException("Questions", "The successor must refer to a question in the previous set.");
-            var child = await QuestionAsync(db, q, bank.BankId, actorId, stimulus, ct);
+            var child = await QuestionAsync(db, q, bank.BankId, actorId, stimulus, ct, context);
             child.PayloadJson = JsonSerializer.Serialize(new { allowedPlays=input.Stimulus.AllowedPlays });
-            await db.SaveChangesAsync(ct);
+            // Not saved here: the question version already has its id, and this change, its options and its set item go to the
+            // database together with the next question (or the final save below) instead of in a statement of their own.
             if (!included.Add(child.Id)) throw new Common.Exceptions.ValidationException("Questions", "A question cannot appear twice in one set.");
+            questionVersionIds?.Add(child.Id);
             db.QuestionSetItems.Add(new QuestionSetItem { BankId=bank.BankId, SetVersionId=saved.Id, QuestionVersionId=child.Id, DisplayOrder=index });
         }
         foreach (var removed in oldItems.Where(i => !included.Contains(i.QuestionVersionId)))
@@ -223,19 +295,22 @@ internal static class CatalogDraftWriter
     }
 
     internal static async Task<QuestionContentVersion> QuestionAsync(IApplicationDbContext db,
-        CatalogQuestionInput input, long bankId, long actorId, ContentStimulusVersion? stimulus, CancellationToken ct)
+        CatalogQuestionInput input, long bankId, long actorId, ContentStimulusVersion? stimulus, CancellationToken ct,
+        CatalogSaveContext? context = null)
     {
-        var skill = await db.SkillAreas.AsNoTracking().SingleOrDefaultAsync(s => s.Name == input.SkillCode, ct);
+        context ??= new CatalogSaveContext();
+        var skill = await context.SkillAsync(db, input.SkillCode, ct);
         if (skill is null || skill.Id != input.SkillAreaId)
             throw new Common.Exceptions.ValidationException("SkillAreaId", "The skill ID does not match the selected skill. Reload the lookup data.");
         _ = CatalogDetailLabel.NormalizeManualOrThrow(input.DetailLabel);
-        if (input.SourceSegmentId is long segment && !await (from s in db.SourceSegments join d in db.SourceDocumentVersions on s.DocumentVersionId equals d.Id
-            where s.Id == segment && d.BankId == bankId select s.Id).AnyAsync(ct))
+        if (input.SourceSegmentId is long segment && !await context.SegmentInBankAsync(db, segment, bankId, ct))
             throw new Common.Exceptions.ValidationException("SourceSegmentId", "The source does not belong to this bank.");
-        if (input.OriginKind is "AI" or "Import" && (input.ContentJobId is null || !await db.ContentJobs.AnyAsync(j => j.Id == input.ContentJobId && j.BankId == bankId, ct)))
+        if (input.OriginKind is "AI" or "Import" && (input.ContentJobId is not long jobId || !await context.JobInBankAsync(db, jobId, bankId, ct)))
             throw new Common.Exceptions.ValidationException("ContentJobId", "Keep the source processing job for imported or generated content.");
         QuestionContentVersion version;
         QuestionContentVersion? predecessor = null;
+        Question? newCarrier = null;
+        QuestionFamily? newFamily = null;
         if (input.Id is long id)
         {
             version = await db.QuestionContentVersions.Include(q => q.Options)
@@ -256,17 +331,16 @@ internal static class CatalogDraftWriter
                 if (await db.QuestionContentVersions.AnyAsync(q => q.QuestionId == previous.QuestionId && q.ReviewStatus == "Draft" && q.DeletedAt == null, ct))
                     throw new ConflictException("A draft already exists for this question. Open that draft to continue.", "CATALOG_DRAFT_EXISTS");
             }
-            long questionId;
-            long familyId;
+            long questionId = 0;
+            long familyId = 0;
             predecessor = previous;
             if (previous is not null) { questionId=previous.QuestionId; familyId=previous.FamilyId; }
             else
             {
-                var bankType = await db.QuestionBanks.Where(b => b.Id == bankId).Select(b => b.Type).SingleAsync(ct);
-                var carrier = CatalogWorkflowPolicy.CreateCarrier(bankId,bankType,skill.Id,input.Type,actorId);
-                var family = new QuestionFamily { Code=$"catalog:{Guid.NewGuid():N}", ProtectedPurpose=bankType == BankType.Placement ? "Placement" : "None" };
-                db.Questions.Add(carrier); db.QuestionFamilies.Add(family);
-                await db.SaveChangesAsync(ct); questionId=carrier.Id; familyId=family.Id;
+                var bankType = await context.BankTypeAsync(db, bankId, ct);
+                newCarrier = CatalogWorkflowPolicy.CreateCarrier(bankId,bankType,skill.Id,input.Type,actorId);
+                newFamily = new QuestionFamily { Code=$"catalog:{Guid.NewGuid():N}", ProtectedPurpose=bankType == BankType.Placement ? "Placement" : "None" };
+                db.Questions.Add(newCarrier); db.QuestionFamilies.Add(newFamily);
             }
             version = new QuestionContentVersion
             {
@@ -274,9 +348,12 @@ internal static class CatalogDraftWriter
                 VersionNumber=previous is null ? 1 : (await db.QuestionContentVersions.Where(q => q.QuestionId == questionId).MaxAsync(q => q.VersionNumber, ct))+1,
                 SupersedesVersionId=previous?.Id
             };
+            // A new question's carrier and family are saved in the same statement batch as its first version; the database
+            // assigns their ids and fills in the version's foreign keys, so the carrier needs no round trip of its own.
+            if (newCarrier is not null) { version.Question=newCarrier; version.Family=newFamily!; }
             db.QuestionContentVersions.Add(version);
         }
-        version.SkillAreaId=skill.Id; version.Type=input.Type.ToString(); version.Prompt=input.Prompt.Trim();
+        version.SkillAreaId=skill.Id; version.Type=input.Type.ToString(); version.Prompt=CatalogPromptText.StripQuestionNumber(input.Prompt.Trim());
         version.MaxPoints=input.MaxPoints; version.TargetCefr=input.TargetCefr; version.OriginKind=input.OriginKind;
         version.ContentJobId=input.ContentJobId;
         version.SourceSegmentId=input.SourceSegmentId ?? version.SourceSegmentId ?? predecessor?.SourceSegmentId;
@@ -288,6 +365,8 @@ internal static class CatalogDraftWriter
         version.StimulusVersionId=stimulus?.Id; version.UpdatedAt=DateTimeOffset.UtcNow;
         version.DuplicateFingerprint=CatalogWorkflowPolicy.Fingerprint(version.Prompt,input.Options.Select(o => o.Content),stimulus?.Text ?? stimulus?.ContentHash);
         await db.SaveChangesAsync(ct);
+        // The database already filled these in from the navigations; stating them keeps the version's keys explicit for the code below.
+        if (newCarrier is not null) { version.QuestionId=newCarrier.Id; version.FamilyId=newFamily!.Id; }
         if (predecessor is not null)
         {
             var references = await db.ContentSourceReferences.AsNoTracking()
@@ -304,7 +383,9 @@ internal static class CatalogDraftWriter
         foreach (var (option,index) in input.Options.OrderBy(x => x.DisplayOrder).Select((value,index)=>(value,index)))
             version.Options.Add(new QuestionVersionOption { QuestionVersionId=version.Id, OptionKey=option.OptionKey, Content=option.Content.Trim(), DisplayOrder=index, IsCorrect=option.IsCorrect });
         var preserveExistingSkillArea = version.SupersedesVersionId.HasValue && !version.IsCurrentForSelection;
-        await UpsertDetailLabelAsync(db, bankId, skill.Id, version.QuestionId, input.DetailLabel, actorId, preserveExistingSkillArea, version.UpdatedAt, ct);
+        // A question carrier created by this call (no Id, no predecessor) cannot have a label yet.
+        await UpsertDetailLabelAsync(db, bankId, skill.Id, version.QuestionId, input.DetailLabel, actorId, preserveExistingSkillArea, version.UpdatedAt, ct,
+            questionIsNew: input.Id is null && predecessor is null);
         return version;
     }
 
@@ -317,10 +398,11 @@ internal static class CatalogDraftWriter
         long actorId,
         bool preserveExistingSkillArea,
         DateTimeOffset now,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool questionIsNew = false)
     {
         var normalized = CatalogDetailLabel.NormalizeManualOrThrow(rawDetailLabel);
-        var existing = await db.QuestionDetailLabels.SingleOrDefaultAsync(x => x.QuestionId == questionId, ct);
+        var existing = questionIsNew ? null : await db.QuestionDetailLabels.SingleOrDefaultAsync(x => x.QuestionId == questionId, ct);
         if (normalized is null)
         {
             if (existing is not null)

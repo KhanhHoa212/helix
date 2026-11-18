@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2,
   Layers,
   RefreshCw,
   Sparkles,
+  Trophy,
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -11,6 +13,7 @@ import { Button, Card } from "@/components/ui";
 import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
 import { cn } from "@/shared/utils/cn";
 import { aiPracticeApi } from "../api/aiPracticeApi";
+import { statedLevel } from "../utils/studentLevel";
 import type { SkillArea } from "@/features/lookups/types";
 import type {
   AiWorkoutQuestion,
@@ -32,6 +35,7 @@ export function AiSkillDrillView({
   isLoadingSkills = false,
   initialFocus = null,
 }: AiSkillDrillViewProps) {
+  const queryClient = useQueryClient();
   const [userSelectedSkillId, setUserSelectedSkillId] = useState<number | null>(
     null,
   );
@@ -41,6 +45,7 @@ export function AiSkillDrillView({
     Record<string, string>
   >({});
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
+  const [hasSubmittedThisSet, setHasSubmittedThisSet] = useState(false);
 
   const visibleSkillAreas = useMemo(() => {
     if (!initialFocus) return skillAreas;
@@ -70,6 +75,7 @@ export function AiSkillDrillView({
     setIsGenerating(true);
     setSelectedAnswers({});
     setRevealedIds({});
+    setHasSubmittedThisSet(false);
     try {
       const result = await aiPracticeApi.generateSkillWorkout(skillId);
       setQuestions(result);
@@ -96,10 +102,51 @@ export function AiSkillDrillView({
     setSelectedAnswers((prev) => ({ ...prev, [questionId]: optionId }));
   };
 
-  const handleCheckAnswer = (questionId: string) => {
+  const handleCheckAnswer = async (questionId: string) => {
     if (!selectedAnswers[questionId]) return;
-    setRevealedIds((prev) => ({ ...prev, [questionId]: true }));
+    const nextRevealed = { ...revealedIds, [questionId]: true };
+    setRevealedIds(nextRevealed);
+
+    const allChecked =
+      questions.length > 0 &&
+      questions.every((q) => q.id === questionId || nextRevealed[q.id]);
+
+    if (allChecked && !hasSubmittedThisSet) {
+      setHasSubmittedThisSet(true);
+      const mistakeItems = questions
+        .filter((q) => Boolean(q.mistakeId))
+        .map((q) => ({
+          mistakeId: q.mistakeId!,
+          isCorrect: Boolean(
+            selectedAnswers[q.id] &&
+              q.acceptedAnswers.includes(selectedAnswers[q.id]),
+          ),
+        }));
+
+      if (mistakeItems.length > 0) {
+        try {
+          await aiPracticeApi.submitWorkoutResults(mistakeItems);
+          queryClient.invalidateQueries({
+            queryKey: ["ai-practice", "context"],
+          });
+        } catch {
+          // ignore background sync error
+        }
+      }
+    }
   };
+
+  const correctCount = useMemo(() => {
+    return questions.filter(
+      (q) =>
+        revealedIds[q.id] &&
+        selectedAnswers[q.id] &&
+        q.acceptedAnswers.includes(selectedAnswers[q.id]),
+    ).length;
+  }, [questions, revealedIds, selectedAnswers]);
+
+  const allCompleted =
+    questions.length > 0 && questions.every((q) => revealedIds[q.id]);
 
   return (
     <div className="h-full overflow-y-auto bg-canvas p-4 sm:p-6 lg:p-8">
@@ -115,8 +162,8 @@ export function AiSkillDrillView({
                 Skill-Focused Training
               </h3>
               <p className="text-xs text-ink-muted">
-                {context
-                  ? `Choose a skill you want to practice in depth. AI will automatically generate 5 questions tailored to your CEFR ${context.effectiveCefrLevel} level.`
+                {statedLevel(context)
+                  ? `Choose a skill you want to practice in depth. AI will automatically generate 5 questions tailored to your CEFR ${statedLevel(context)} level.`
                   : "Choose a skill you want to practice in depth. AI will automatically generate 5 questions for that skill."}
               </p>
             </div>
@@ -194,8 +241,8 @@ export function AiSkillDrillView({
                 ...
               </h4>
               <p className="text-xs text-ink-muted">
-                {context
-                  ? `Calibrating difficulty for level ${context.effectiveCefrLevel} (${context.effectiveCourseLevel}).`
+                {statedLevel(context)
+                  ? `Calibrating difficulty for level ${statedLevel(context)} (${context?.effectiveCourseLevel}).`
                   : "Adapting questions to the selected skill."}
               </p>
             </div>
@@ -336,6 +383,41 @@ export function AiSkillDrillView({
             </Card>
           );
         })}
+
+        {/* Completion Card */}
+        {allCompleted && (
+          <div className="rounded-2xl border border-emerald-300 bg-gradient-to-br from-emerald-50 via-white to-teal-50 p-6 shadow-sm space-y-4 text-center">
+            <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/30">
+              <Trophy size={28} />
+            </div>
+            <div className="space-y-1">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">
+                SET COMPLETED!
+              </span>
+              <h3 className="text-xl font-extrabold text-slate-900">
+                You got {correctCount} / {questions.length} correct (
+                {Math.round((correctCount / questions.length) * 100)}%)
+              </h3>
+              <p className="text-xs text-slate-600 max-w-md mx-auto">
+                {correctCount === questions.length
+                  ? "Flawless score! Your mastery in this skill area has been reinforced."
+                  : "Great effort! Review the explanations above to solidify your understanding."}
+              </p>
+            </div>
+            {selectedSkillId !== null && (
+              <div className="flex justify-center gap-3 pt-2">
+                <Button
+                  variant="primary"
+                  icon={RefreshCw}
+                  disabled={isGenerating}
+                  onClick={() => fetchQuestionsForSkill(selectedSkillId)}
+                >
+                  {isGenerating ? "Generating..." : "Practice 5 More Questions"}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

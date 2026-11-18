@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -113,21 +113,44 @@ export function PondStatsHud({
 
 /* ----------------------------------------------------------- wallet */
 
+/** Animate only the small wallet, keeping the pond SVG out of these frame updates. */
+function useAnimatedCoins(target: number, duration = 700) {
+  const [value, setValue] = useState(target);
+  const from = useRef(target);
+  useEffect(() => {
+    const start = from.current;
+    if (start === target) return;
+    const begun = Date.now();
+    let timer = 0;
+    const tick = () => {
+      const p = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? 1
+        : Math.min((Date.now() - begun) / duration, 1);
+      const next = Math.round(start + (target - start) * (1 - (1 - p) ** 3));
+      setValue(next);
+      from.current = next;
+      if (p < 1) timer = window.setTimeout(tick, 16);
+    };
+    tick();
+    return () => window.clearTimeout(timer);
+  }, [target, duration]);
+  return value;
+}
+
 /** Coins, streak and rank in the pond's top-right corner. */
 export function PondWalletHud({
   dolphin,
-  coins,
   rank,
   total,
   onRank,
 }: {
   dolphin: PondDolphin;
-  coins: number;
   rank: number | null;
   total: number;
   onRank: () => void;
 }) {
   const { t } = useTranslation("pond");
+  const coins = useAnimatedCoins(dolphin.coinBalance);
   return (
     <div
       className={cn(

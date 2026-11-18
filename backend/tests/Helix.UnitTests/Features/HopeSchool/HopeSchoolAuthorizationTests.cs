@@ -44,12 +44,31 @@ public class HopeSchoolAuthorizationTests : IDisposable
                 nameof(HopeSchoolController.GetPrograms)
             };
 
+            // The class workspace and dashboard reads are for the Hope School representative only.
+            var hopeOnlyEndpoints = new[]
+            {
+                nameof(HopeSchoolController.GetToday),
+                nameof(HopeSchoolController.GetAttention),
+                nameof(HopeSchoolController.GetStudentAttendance),
+                nameof(HopeSchoolController.GetStudentGradebook),
+                nameof(HopeSchoolController.GetClasses),
+                nameof(HopeSchoolController.GetClass),
+                nameof(HopeSchoolController.GetClassSession),
+                nameof(HopeSchoolController.GetClassStudent),
+                nameof(HopeSchoolController.GetClassMaterialUrl),
+                nameof(HopeSchoolController.ExportClass)
+            };
+
             foreach (var role in roles)
             {
                 var allowed = role is Roles.Admin or Roles.Coordinator or Roles.HopeSchoolRepresentative;
                 foreach (var endpoint in endpoints)
                 {
                     cases.Add(endpoint, role, allowed);
+                }
+                foreach (var endpoint in hopeOnlyEndpoints)
+                {
+                    cases.Add(endpoint, role, role == Roles.HopeSchoolRepresentative);
                 }
             }
             return cases;

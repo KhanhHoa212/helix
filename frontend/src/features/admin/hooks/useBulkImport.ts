@@ -3,6 +3,7 @@ import { getLanguage } from "@/shared/i18n";
 import { usersApi } from "../api/usersApi";
 import { ADMIN_USERS_QUERY_KEY } from "./useUsers";
 import type { BulkImportRowInput } from "../types";
+import { downloadBlob } from "@/shared/utils/downloadFile";
 
 export const CLASS_LOOKUP_QUERY_KEY = ["admin", "class-lookup"] as const;
 
@@ -46,12 +47,5 @@ export function useConfirmBulkImport() {
 
 export async function downloadStudentImportTemplate() {
   const blob = await usersApi.downloadImportTemplate(getLanguage());
-  const url = window.URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = "student_import_template.xlsx";
-  document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
-  window.URL.revokeObjectURL(url);
+  downloadBlob(blob, "student_import_template.xlsx");
 }

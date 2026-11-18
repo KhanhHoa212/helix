@@ -82,6 +82,8 @@ export interface CatalogTaxonomySummaryDto {
   pilotCount?: number;
   studentVisibilityReady: boolean;
   skills: SkillTreeBranchDto[];
+  /** Skills the placement test draws on. Optional so an older API degrades to no warning. */
+  placementSkills?: CatalogSkillCode[];
 }
 
 export interface ContentStimulusVersionDto {

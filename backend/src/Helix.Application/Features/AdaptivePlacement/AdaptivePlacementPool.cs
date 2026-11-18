@@ -10,7 +10,7 @@ internal static class AdaptivePlacementPool
     internal static async Task<Dictionary<string,int>> SkillsAsync(IApplicationDbContext db,CancellationToken ct)
     {
         var skills=await db.SkillAreas.AsNoTracking().Where(s=>AdaptivePlacementPolicy.Skills.Contains(s.Name)).ToDictionaryAsync(s=>s.Name,s=>s.Id,ct);
-        if(skills.Count!=4) throw AdaptivePlacementPolicy.Error("ADAPTIVE_SKILLS_MISSING");
+        if(skills.Count!=AdaptivePlacementPolicy.Skills.Length) throw AdaptivePlacementPolicy.Error("ADAPTIVE_SKILLS_MISSING");
         return skills;
     }
     internal static IQueryable<QuestionSetVersion> Eligible(IApplicationDbContext db,long bankId,PlacementPolicyInput policy,long? studentId=null,long? attemptId=null)
@@ -57,15 +57,41 @@ internal static class AdaptivePlacementPool
         var sizes=await sets.GroupBy(s=>s.Items.Count).Select(g=>new{Size=g.Key,Count=g.Count()}).ToArrayAsync(ct);
         return AdaptivePlacementPolicy.MinimumLoad(sizes.SelectMany(g=>Enumerable.Repeat(g.Size,Math.Min(g.Count,maximum/Math.Max(1,g.Size)))),required,maximum);
     }
+    /// <summary>The sets whose questions are all at one of <paramref name="near"/> (the requested level and its neighbours).</summary>
+    internal static IQueryable<QuestionSetVersion> WithinLevels(IQueryable<QuestionSetVersion> pool,string[] near)=>
+        pool.Where(s=>s.Items.All(i=>near.Contains(i.QuestionVersion.TargetCefr!)));
+    /// <summary>How many distinct approved questions the bank holds for a skill, in total and at each level. This is the
+    /// whole bank, not what one student has left.</summary>
+    private static async Task<(Dictionary<string,int> PerLevel,int Total)> LevelCountsAsync(IQueryable<QuestionSetVersion> query,CancellationToken ct)
+    {
+        var levelled=await query.SelectMany(s=>s.Items)
+            .Select(i=>new{i.QuestionVersionId,i.QuestionVersion.TargetCefr}).Distinct().ToArrayAsync(ct);
+        var perLevel=levelled.Where(x=>x.TargetCefr!=null).GroupBy(x=>x.TargetCefr!)
+            .ToDictionary(g=>g.Key,g=>g.Count(),StringComparer.Ordinal);
+        return (perLevel,levelled.Length);
+    }
+    /// <summary>The levels of one skill that hold at least one routing window of questions: the levels the router can
+    /// both enter and leave. See <see cref="AdaptivePlacementPolicy.RoutingLevels"/>.</summary>
+    internal static async Task<string[]> RoutableLevelsAsync(IApplicationDbContext db,long bank,PlacementPolicyInput p,string skill,int skillId,CancellationToken ct)
+    {
+        var (perLevel,_)=await LevelCountsAsync(ForSkill(db,bank,p,skill,skillId),ct);
+        return p.AllowedLevels.Where(level=>perLevel.GetValueOrDefault(level)>=p.RoutingWindowItems)
+            .OrderBy(AdaptivePlacementPolicy.Rank).ToArray();
+    }
     internal static async Task<PlacementCapacity[]> CapacityAsync(IApplicationDbContext db,long bank,PlacementPolicyInput p,CancellationToken ct)
     {
         var skills=await SkillsAsync(db,ct);var result=new List<PlacementCapacity>();
         foreach(var skill in AdaptivePlacementPolicy.Skills)
         {
             var query=ForSkill(db,bank,p,skill,skills[skill]);
-            result.Add(new(skill,await query.SelectMany(s=>s.Items).Select(i=>i.QuestionVersionId).Distinct().CountAsync(ct),
+            // Routing only counts answers given at the level it is currently on, so a level holding fewer
+            // than one window of questions is a level routing can enter but never leave. Report those.
+            var (perLevel,total)=await LevelCountsAsync(query,ct);
+            var thin=p.AllowedLevels.Where(level=>perLevel.GetValueOrDefault(level)<p.RoutingWindowItems)
+                .OrderBy(AdaptivePlacementPolicy.Rank).ToArray();
+            result.Add(new(skill,total,
                 await query.CountAsync(ct),await MinimumLoadAsync(query,p.MinimumItemsPerSkill,p.MaximumItems,ct),
-                await query.SelectMany(s=>s.Items).Where(i=>i.QuestionVersion.TargetCefr==p.StartingLevel).Select(i=>i.QuestionVersionId).Distinct().CountAsync(ct)));
+                perLevel.GetValueOrDefault(p.StartingLevel),p.RoutingWindowItems,thin));
         }
         return result.ToArray();
     }
@@ -75,7 +101,10 @@ internal static class AdaptivePlacementPool
         if(capacity.Any(c=>c.MinimumGroupLoad is null) || capacity.Sum(c=>c.MinimumGroupLoad!.Value)>p.MaximumItems ||
             capacity.Sum(c=>c.QuestionCount)<p.MinimumItems)
             throw AdaptivePlacementPolicy.Error("ADAPTIVE_POOL_INCOMPLETE");
-        if(capacity.Any(c=>c.StartingLevelQuestionCount==0))
+        // Routing reads a window of answers at the current level and ignores everything else, so a skill
+        // with fewer than a full window at the starting level can never move off it: that skill would be
+        // pinned to the starting level for every student and drag the whole estimate down with it.
+        if(capacity.Any(c=>c.StartingLevelQuestionCount<p.RoutingWindowItems))
             throw AdaptivePlacementPolicy.Error("ADAPTIVE_START_LEVEL_MISSING");
     }
 }

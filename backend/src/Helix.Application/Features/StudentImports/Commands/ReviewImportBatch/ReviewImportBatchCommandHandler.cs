@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
@@ -191,19 +190,25 @@ public class ReviewImportBatchCommandHandler : IRequestHandler<ReviewImportBatch
                         if (user.Status == UserStatus.Pending)
                         {
                             user.Status = UserStatus.Active;
-                            user.ActivationToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48))
-                                .Replace('+', '-').Replace('/', '_').TrimEnd('=');
+                            var (activationToken, activationTokenHash) = OneTimeToken.Create();
+                            user.ActivationToken = activationTokenHash;
                             user.ActivationTokenExpiresAt = now.AddHours(72);
                             isModified = true;
 
-                            var (subject, body) = EmailTemplates.AccountActivation(
-                                user.FullName, user.Email, _urlService.GetActivationUrl(user.ActivationToken));
+                            // The account is Active and enrolled now: Google sign-in works at once,
+                            // the link only sets an optional password.
+                            var (subject, body) = EmailTemplates.ImportedStudentAccountReady(
+                                user.FullName,
+                                user.Email,
+                                _urlService.GetActivationUrl(activationToken),
+                                className: targetClass.Name);
 
                             outboxJobs.Add(new OutboxEmailJob
                             {
                                 ToEmail = user.Email,
                                 Subject = subject,
                                 Body = body,
+                                ExpiresAt = user.ActivationTokenExpiresAt,
                                 Status = OutboxEmailStatus.Pending,
                                 CreatedAt = now,
                                 UpdatedAt = now
@@ -324,9 +329,10 @@ public class ReviewImportBatchCommandHandler : IRequestHandler<ReviewImportBatch
 
         // Q4: Enqueue summary notification to HopeSchoolRepresentative submitter
         var targetClassName = targetClass != null ? targetClass.Name : "lớp học";
+        // Enrollment, not System: it reports students placed into a class (the "classes" filter).
         _publisher.Enqueue(
             batch.SubmittedById,
-            NotificationType.System,
+            NotificationType.Enrollment,
             "Kết quả duyệt danh sách học viên",
             $"Đợt tải lên #{batch.Id} ({targetClassName}) đã được duyệt: {acceptedCount} chấp thuận, {rejectedCount} từ chối.",
             $"/hope-school-rep/import/history/{batch.Id}");

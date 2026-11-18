@@ -18,6 +18,7 @@
   --blue-100: #dceefd;
   --blue-50: #eff8fe;
   --orange-700: #d95324;
+  --orange-800: #b4441c; /* small orange text on --orange-100: 5.5:1 */
   --orange-600: #f3703f;
   --orange-500: #ff8754;
   --orange-100: #fff0e8;
@@ -96,6 +97,14 @@
 html {
   min-width: 320px;
   scroll-behavior: smooth;
+  /* The whole app renders at 93.5%, like browser zoom. Viewport units are compensated
+     in postcss.config.js so full-height panes still fill the screen. Screen
+     coordinates must go through src/shared/utils/zoom.ts. */
+  zoom: var(--app-zoom);
+}
+
+:root {
+  --app-zoom: 0.935;
 }
 
 body {
@@ -312,52 +321,79 @@ a {
 /* WorkBridge toast surface. Sonner owns stacking, focus/hover pause and exit
    animation; notifications never occupy or move the page layout. */
 .app-toaster[data-sonner-toaster] {
-  --width: 400px;
+  --width: 440px;
+  max-width: calc(100vw - 32px);
   font-family: inherit;
 }
+@media (max-width: 600px) {
+  .app-toaster[data-sonner-toaster] {
+    --width: 100%;
+    max-width: 100%;
+  }
+}
 .app-toaster[data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
-  min-height: 64px;
+  min-height: 56px;
   gap: 12px;
   border: 1px solid var(--line);
   border-radius: 16px;
-  padding: 12px 16px;
+  padding: 14px 44px 14px 16px;
   background: var(--surface);
   color: var(--ink);
   box-shadow:
     0 10px 15px -3px rgb(0 0 0 / 0.1),
     0 4px 6px -2px rgb(0 0 0 / 0.05);
   font-size: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  position: relative;
 }
 .app-toaster[data-sonner-toaster] [data-sonner-toast] [data-icon] {
   width: 20px;
   height: 20px;
   margin: 0;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+.app-toaster[data-sonner-toaster] [data-sonner-toast] [data-content] {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 .app-toaster[data-sonner-toaster] [data-title] {
   font-weight: 600;
-  line-height: 1.5;
+  line-height: 1.45;
   text-wrap: pretty;
 }
 .app-toaster[data-sonner-toaster] [data-sonner-toast] [data-description] {
   color: var(--ink-2);
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.45;
 }
 .app-toaster[data-sonner-toaster] [data-sonner-toast] [data-close-button] {
-  position: static;
-  order: 3;
-  flex-shrink: 0;
-  width: 32px;
-  height: 32px;
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  left: auto;
+  width: 28px;
+  height: 28px;
   margin: 0;
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--ink-2);
+  color: var(--ink-3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
   transform: none;
+  opacity: 1;
+  transition: background-color 150ms, color 150ms;
 }
 .app-toaster[data-sonner-toaster]
-  [data-sonner-toast]:hover
+  [data-sonner-toast]
   [data-close-button]:hover {
   background: var(--blue-50);
   color: var(--ink);
@@ -367,10 +403,30 @@ a {
   border-radius: 8px;
   background: var(--blue-50);
   color: var(--blue-700);
-  transition: background-color 150ms;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 0 12px;
+  margin: 6px 0 0 32px;
+  border: 1px solid var(--blue-100);
+  transition: background-color 150ms, color 150ms;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .app-toaster[data-sonner-toaster] [data-sonner-toast] [data-button]:hover {
   background: var(--blue-100);
+  color: var(--blue-800);
+}
+.app-toaster[data-sonner-toaster] [data-sonner-toast] [data-cancel] {
+  background: var(--surface-2);
+  color: var(--ink-2);
+  border: 1px solid var(--line);
+  margin-left: 8px;
+}
+.app-toaster[data-sonner-toaster] [data-sonner-toast] [data-cancel]:hover {
+  background: var(--line);
+  color: var(--ink);
 }
 
 /* Adapt to the available panel width, not only the browser viewport. */

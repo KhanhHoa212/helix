@@ -1,8 +1,8 @@
-using System.Text.Json;
 using FluentValidation;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -50,97 +50,46 @@ public sealed class GetStudentAiPracticeSessionDetailQueryHandler
             .FirstOrDefaultAsync(s => s.Id == request.SessionId && s.StudentId == studentId, cancellationToken)
             ?? throw new NotFoundException("AI practice session not found.");
 
+        var turnDtos = await AiTurnMapper.ToDtosAsync(session.Turns, _storage, cancellationToken);
+
+        // Report of a finished call. Mistakes come from the student's memory, so they keep the ids
+        // and practice state that "Fix it" needs. A mistake that has since been dropped from the
+        // memory (it keeps at most 30) is rebuilt from the stored summary, for reading only.
         AiSessionSummaryDto? summaryDto = null;
-        if (!string.IsNullOrWhiteSpace(session.SummaryFeedbackJson))
+        if (AiPracticeJson.Read<GeminiSessionSummaryResult>(session.SummaryFeedbackJson) is { } summary)
         {
-            try
-            {
-                var summaryResult = JsonSerializer.Deserialize<GeminiSessionSummaryResult>(
-                    session.SummaryFeedbackJson,
-                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            var memoryJson = await _context.StudentAiMemories
+                .AsNoTracking()
+                .Where(m => m.StudentId == studentId)
+                .Select(m => m.LearningMemoryJson)
+                .FirstOrDefaultAsync(cancellationToken);
+            var stored = AiPracticeJson.Memory(memoryJson).RecordedMistakes;
 
-                if (summaryResult is not null)
+            var sessionMistakes = stored.Where(m => m.SessionId == session.Id).ToList();
+            var mistakes = sessionMistakes.Count > 0
+                ? sessionMistakes
+                : summary.ExtractedMistakes.Select(m => new AiRecordedMistakeItem
                 {
-                    var mappedMistakes = summaryResult.ExtractedMistakes.Select(m => new AiRecordedMistakeItem
-                    {
-                        SessionId = session.Id,
-                        MistakeType = m.MistakeType,
-                        OriginalExcerpt = m.OriginalExcerpt,
-                        CorrectedExcerpt = m.CorrectedExcerpt,
-                        Explanation = m.Explanation,
-                        GrammarRuleTag = m.GrammarRuleTag,
-                        MasteryStatus = "New",
-                        CreatedAt = session.CompletedAt ?? session.CreatedAt
-                    }).ToList();
+                    SessionId = session.Id,
+                    MistakeType = m.MistakeType,
+                    OriginalExcerpt = m.OriginalExcerpt,
+                    CorrectedExcerpt = m.CorrectedExcerpt,
+                    Explanation = m.Explanation,
+                    GrammarRuleTag = m.GrammarRuleTag,
+                    CreatedAt = session.CompletedAt ?? session.CreatedAt
+                }).ToList();
 
-                    summaryDto = new AiSessionSummaryDto(
-                        SessionId: session.Id,
-                        IsAbandoned: string.Equals(session.Status, "Abandoned", StringComparison.OrdinalIgnoreCase),
-                        OverallScore: summaryResult.OverallScore,
-                        FluencyScore: summaryResult.FluencyScore,
-                        AccuracyScore: summaryResult.AccuracyScore,
-                        EncouragingFeedback: summaryResult.EncouragingFeedback,
-                        NewMistakes: mappedMistakes,
-                        AllUnmasteredMistakes: mappedMistakes);
-                }
-            }
-            catch
-            {
-                // Fallback gracefully if summary JSON is not deserializable
-            }
-        }
-
-        var turnDtos = new List<AiConversationTurnDto>(session.Turns.Count);
-        foreach (var t in session.Turns)
-        {
-            AiTurnFeedbackDto? feedback = null;
-            if (!string.IsNullOrWhiteSpace(t.FeedbackJson))
-            {
-                try
-                {
-                    feedback = JsonSerializer.Deserialize<AiTurnFeedbackDto>(
-                        t.FeedbackJson,
-                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                }
-                catch { }
-            }
-
-            IReadOnlyList<string>? suggestedReplies = null;
-            if (!string.IsNullOrWhiteSpace(t.SuggestedRepliesJson))
-            {
-                try
-                {
-                    suggestedReplies = JsonSerializer.Deserialize<List<string>>(
-                        t.SuggestedRepliesJson,
-                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                }
-                catch { }
-            }
-
-            string? presignedAudioUrl = null;
-            if (!string.IsNullOrWhiteSpace(t.AudioStorageKey))
-            {
-                try
-                {
-                    presignedAudioUrl = await _storage.GetPresignedUrlAsync(
-                        t.AudioStorageKey,
-                        TimeSpan.FromMinutes(15),
-                        cancellationToken);
-                }
-                catch
-                {
-                    // Fallback to null if storage key expired or storage call fails
-                }
-            }
-
-            turnDtos.Add(new AiConversationTurnDto(
-                Id: t.Id.ToString(),
-                Role: t.Role,
-                Content: t.Content,
-                CreatedAt: t.CreatedAt,
-                AudioUrl: presignedAudioUrl,
-                Feedback: feedback,
-                SuggestedReplies: suggestedReplies));
+            summaryDto = new AiSessionSummaryDto(
+                SessionId: session.Id,
+                IsAbandoned: string.Equals(session.Status, "Abandoned", StringComparison.OrdinalIgnoreCase),
+                OverallScore: summary.OverallScore,
+                FluencyScore: summary.FluencyScore,
+                AccuracyScore: summary.AccuracyScore,
+                EncouragingFeedback: summary.EncouragingFeedback,
+                NewMistakes: mistakes,
+                AllUnmasteredMistakes: stored.Where(m => !MistakeMastery.IsMastered(m)).ToList(),
+                Pronunciation: PronunciationSessionStats.Build(turnDtos.Where(t => t.Role == "user").Select(t => t.Feedback)),
+                Objectives: AiCallPlan.ObjectiveDtos(session.ObjectivesJson));
         }
 
         return new StudentAiPracticeSessionDetailDto(

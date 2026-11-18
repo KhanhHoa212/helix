@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 if (args.Length == 1 && args[0] == "--native") return await NativeCatalogAcceptance.RunAsync();
+if (args.Length == 1 && args[0] == "--review-budget") return await NativeCatalogAcceptance.RunReviewBudgetAsync();
 
 // Generate only. There is intentionally no configurable database connection or Migrate call.
 if (args.Length != 2 || args[0] is not ("--script" or "--catalog-script")) { Console.Error.WriteLine("Usage: --native | --script <all-new-migrations.sql> | --catalog-script <foundation-and-groups.sql>"); return 2; }

@@ -102,4 +102,30 @@ public class HopeSchoolQuerySqlTranslationTests
         Assert.NotNull(sql);
         Assert.Contains("SELECT", sql);
     }
+
+    [Fact]
+    public void ClassCardsQuery_ProductionQueryBuilder_TranslatesToSql_WithoutException()
+    {
+        using var context = CreateDbContext();
+        var visible = Helix.Application.Features.HopeSchool.HopeSchoolClassAccess.VisibleClasses(context);
+
+        // Hope head-count, held/total sessions and the next lesson are all computed in SQL.
+        var sql = Helix.Application.Features.HopeSchool.Classes.HopeClassCards
+            .Project(visible.OrderBy(c => c.Id).Take(10), context, DateTime.UtcNow)
+            .ToQueryString();
+
+        Assert.Contains("SELECT", sql);
+        Assert.Contains("import_batch_rows", sql);
+    }
+
+    [Fact]
+    public void FilterOptionsQuery_ProductionQueryBuilder_TranslatesToSql_WithoutException()
+    {
+        using var context = CreateDbContext();
+
+        var sql = Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolFilterOptions
+            .GetHopeSchoolFilterOptionsQueryHandler.BuildQuery(context).ToQueryString();
+
+        Assert.Contains("SELECT", sql);
+    }
 }

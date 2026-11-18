@@ -1,6 +1,12 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Navigate, Route, Routes, useParams } from "react-router-dom";
+import {
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useParams,
+} from "react-router-dom";
 import AppShell from "@/layouts/AppShell";
 import { AuthProvider } from "@/features/auth/AuthContext";
 import ProtectedRoute from "@/features/auth/ProtectedRoute";
@@ -131,6 +137,9 @@ const PondPage = lazy(() => import("@/features/student/pond/PondPage"));
 const PondLeaderboardPage = lazy(
   () => import("@/features/student/pond/PondLeaderboardPage"),
 );
+const StudentGamesPage = lazy(
+  () => import("@/features/student/games/StudentGamesPage"),
+);
 const VocabHubPage = lazy(
   () => import("@/features/student/vocab/VocabHubPage"),
 );
@@ -146,8 +155,11 @@ const HopeSchoolDashboardPage = lazy(
 const HopeSchoolStudentsPage = lazy(
   () => import("@/features/hope-school/pages/HopeSchoolStudentsPage"),
 );
-const HopeSchoolProgramsPage = lazy(
-  () => import("@/features/hope-school/pages/HopeSchoolProgramsPage"),
+const HopeSchoolClassesPage = lazy(
+  () => import("@/features/hope-school/pages/HopeSchoolClassesPage"),
+);
+const HopeClassWorkspacePage = lazy(
+  () => import("@/features/hope-school/pages/HopeClassWorkspacePage"),
 );
 const StudentImportPage = lazy(
   () => import("@/features/hope-school/pages/StudentImportPage"),
@@ -188,18 +200,8 @@ const StudentGradesPage = lazy(
 const LearningProfilePage = lazy(
   () => import("@/features/student/pages/LearningProfilePage"),
 );
-const PlacementIntroPage = lazy(() =>
-  import("@/features/student/placement/pages/PlacementIntroPage").then(
-    ({ PlacementIntroPage: page }) => ({ default: page }),
-  ),
-);
 const AdaptivePlacementPage = lazy(
   () => import("@/features/student/placement/pages/AdaptivePlacementPage"),
-);
-const HistoricalPlacementResultPage = lazy(() =>
-  import(
-    "@/features/student/placement/pages/HistoricalPlacementResultPage"
-  ).then(({ HistoricalPlacementResultPage: page }) => ({ default: page })),
 );
 const AssessmentsManagementPage = lazy(() =>
   import(
@@ -239,11 +241,13 @@ const Shell = ({ children, view }: { children: ReactNode; view: string }) => {
   const isContained =
     view === "coordinator-classes" ||
     view === "mentor-teaching-workspace" ||
+    view === "student-class-workspace" ||
     view === "coordinator-content-editor";
   // coordinator-classes is a full-viewport 2-column workspace — no max-width centering
   const isFullBleed =
     view === "mentor-teaching-workspace" ||
     view === "coordinator-classes" ||
+    view === "student-class-workspace" ||
     view === "coordinator-content-editor";
 
   return (
@@ -286,6 +290,12 @@ const HopeImportBatchRedirect = () => {
       : "/hope-school-rep/import/history";
   return <Navigate to={target} replace />;
 };
+
+/** The learning hub moved off /student/ai; keep old links, bookmarks and ?mode= working. */
+function LegacyAiPracticeRedirect() {
+  const location = useLocation();
+  return <Navigate to={`/student/learning${location.search}`} replace />;
+}
 
 function AppRoutes() {
   const { t } = useTranslation();
@@ -782,6 +792,14 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/student/games"
+        element={
+          <Guarded allow={roles.student} view="student-games">
+            <StudentGamesPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/student/vocab"
         element={
           <Guarded allow={roles.student} view="student-vocab">
@@ -823,25 +841,13 @@ function AppRoutes() {
       />
       <Route
         path="/student/placement"
-        element={
-          <Guarded allow={roles.student} view="student-placement">
-            <PlacementIntroPage />
-          </Guarded>
-        }
+        element={<Navigate to="/student/learning" replace />}
       />
       <Route
         path="/student/placement/adaptive/:attemptId"
         element={
           <Guarded allow={roles.student} view="student-placement-adaptive">
             <AdaptivePlacementPage />
-          </Guarded>
-        }
-      />
-      <Route
-        path="/student/placement/attempt/:attemptId/result"
-        element={
-          <Guarded allow={roles.student} view="student-placement-result">
-            <HistoricalPlacementResultPage />
           </Guarded>
         }
       />
@@ -864,7 +870,7 @@ function AppRoutes() {
       <Route
         path="/student/classes/:classId/sessions/:sessionId"
         element={
-          <Guarded allow={roles.student} view="student-timetable">
+          <Guarded allow={roles.student} view="student-class-workspace">
             <StudentSessionWorkspacePage />
           </Guarded>
         }
@@ -918,6 +924,7 @@ function AppRoutes() {
         }
       />
       <Route
+      <Route
         path="/student/ai/dictation"
         element={
           <Guarded allow={roles.student} view="student-dictation-practice">
@@ -934,7 +941,23 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/student/ai/*"
+        path="/student/learning/dictation"
+        element={
+          <Guarded allow={roles.student} view="student-dictation-practice">
+            <DictationQuestLobbyPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/learning/dictation/:deckId"
+        element={
+          <Guarded allow={roles.student} view="student-dictation-arena">
+            <DictationGameArenaPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/learning"
         element={
           <ProtectedRoute roles={roles.student}>
             <AppShell containedContent>
@@ -943,6 +966,7 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       />
+      <Route path="/student/ai/*" element={<LegacyAiPracticeRedirect />} />
       <Route
         path="/student/assessments"
         element={
@@ -976,12 +1000,37 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/hope-school-rep/programs"
+        path="/hope-school-rep/classes"
         element={
-          <Guarded allow={roles.hopeSchool} view="hope-school-programs">
-            <HopeSchoolProgramsPage />
+          <Guarded allow={roles.hopeSchool} view="hope-school-classes">
+            <HopeSchoolClassesPage />
           </Guarded>
         }
+      />
+      <Route
+        path="/hope-school-rep/classes/:classId"
+        element={
+          <Guarded allow={roles.hopeSchool} view="hope-school-class">
+            <HopeClassWorkspacePage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/hope-school-rep/classes/:classId/sessions/:sessionId"
+        element={
+          <Guarded allow={roles.hopeSchool} view="hope-school-class-session">
+            <HopeClassWorkspacePage />
+          </Guarded>
+        }
+      />
+      {/* Programs and Reports were folded into Classes; old links keep working. */}
+      <Route
+        path="/hope-school-rep/programs"
+        element={<Navigate to="/hope-school-rep/classes" replace />}
+      />
+      <Route
+        path="/hope-school-rep/reports"
+        element={<Navigate to="/hope-school-rep/classes" replace />}
       />
       <Route
         path="/hope-school-rep/import"
@@ -1018,7 +1067,7 @@ function AppRoutes() {
       />
       <Route
         path="/hope-school/programs"
-        element={<Navigate to="/hope-school-rep/programs" replace />}
+        element={<Navigate to="/hope-school-rep/classes" replace />}
       />
       <Route
         path="/hope-school/import"
@@ -1047,7 +1096,7 @@ function AppRoutes() {
       />
       <Route
         path="/hope-school-representative/programs"
-        element={<Navigate to="/hope-school-rep/programs" replace />}
+        element={<Navigate to="/hope-school-rep/classes" replace />}
       />
       <Route
         path="/hope-school-representative/import"

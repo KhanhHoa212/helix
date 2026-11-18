@@ -238,16 +238,18 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
       ) : (
         <MaterialTable
           materials={attachedItems.map((item) => item.material)}
+          metadata={(m) => (
+            <span className="rounded-full bg-surface-muted px-2 py-1 text-xs text-ink-muted">
+              {t(
+                attachedItems.find((item) => item.material.id === m.id)
+                  ?.isPostSession
+                  ? "materials:postSession"
+                  : "materials:preSession",
+              )}
+            </span>
+          )}
           actions={(m) => (
             <>
-              <span className="rounded-full bg-surface-muted px-2 py-1 text-xs text-ink-muted">
-                {t(
-                  attachedItems.find((item) => item.material.id === m.id)
-                    ?.isPostSession
-                    ? "materials:postSession"
-                    : "materials:preSession",
-                )}
-              </span>
               {m.fileType === "Audio" && <MaterialAudioButton material={m} />}
               {m.fileType !== "Audio" &&
                 m.fileType !== "Docx" &&

@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -48,63 +50,38 @@ public sealed class SubmitWorkoutResultsCommandHandler
             return new WorkoutMasteryUpdateSummaryDto(request.Results.Count, 0, 0, []);
         }
 
-        var learningPayload = !string.IsNullOrWhiteSpace(memory.LearningMemoryJson)
-            ? JsonSerializer.Deserialize<LearningMemoryPayload>(memory.LearningMemoryJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
-            : new LearningMemoryPayload();
-
-        learningPayload ??= new LearningMemoryPayload();
-
         var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
-        var newlyMasteredTags = new List<string>();
+        LearningMemoryPayload learningPayload = null!;
+        List<string> newlyMasteredTags = [];
 
-        foreach (var item in request.Results)
+        void ApplyResults(StudentAiMemory row)
         {
-            if (string.IsNullOrWhiteSpace(item.MistakeId)) continue;
+            learningPayload = AiPracticeJson.Memory(row.LearningMemoryJson);
+            newlyMasteredTags = [];
 
-            var mistake = learningPayload.RecordedMistakes
-                .FirstOrDefault(m => string.Equals(m.Id, item.MistakeId, StringComparison.OrdinalIgnoreCase));
-
-            if (mistake is null) continue;
-
-            mistake.PracticeCount++;
-            mistake.LastPracticedAt = now;
-
-            if (item.IsCorrect)
+            foreach (var item in request.Results)
             {
-                mistake.CorrectCount++;
-                mistake.ConsecutiveCorrectCount++;
+                if (string.IsNullOrWhiteSpace(item.MistakeId)) continue;
 
-                if (mistake.ConsecutiveCorrectCount >= 2)
+                var mistake = learningPayload.RecordedMistakes
+                    .FirstOrDefault(m => string.Equals(m.Id, item.MistakeId, StringComparison.OrdinalIgnoreCase));
+
+                if (mistake is null) continue;
+
+                if (MistakeMastery.Apply(mistake, item.IsCorrect, now) && !string.IsNullOrWhiteSpace(mistake.GrammarRuleTag))
                 {
-                    mistake.MasteryStatus = "Mastered";
-                    if (!string.IsNullOrWhiteSpace(mistake.GrammarRuleTag))
-                    {
-                        newlyMasteredTags.Add(mistake.GrammarRuleTag);
-                    }
-                }
-                else
-                {
-                    mistake.MasteryStatus = "Reviewing";
+                    newlyMasteredTags.Add(mistake.GrammarRuleTag);
                 }
             }
-            else
-            {
-                mistake.ConsecutiveCorrectCount = 0;
-                mistake.MasteryStatus = "Reviewing";
-            }
+
+            MistakeMastery.ForgetWeaknesses(learningPayload.ActiveWeaknesses, newlyMasteredTags);
+
+            row.LearningMemoryJson = JsonSerializer.Serialize(learningPayload);
+            row.UpdatedAt = now;
         }
 
-        // If any tags were mastered, remove corresponding rule strings from ActiveWeaknesses
-        if (newlyMasteredTags.Count > 0)
-        {
-            learningPayload.ActiveWeaknesses.RemoveAll(w =>
-                newlyMasteredTags.Any(t => w.Contains(t, StringComparison.OrdinalIgnoreCase)));
-        }
-
-        memory.LearningMemoryJson = JsonSerializer.Serialize(learningPayload);
-        memory.UpdatedAt = now;
-
-        await _context.SaveChangesAsync(cancellationToken);
+        ApplyResults(memory);
+        await StudentAiMemoryStore.SaveAsync(_context, memory, ApplyResults, cancellationToken);
 
         var masteredCount = learningPayload.RecordedMistakes.Count(m =>
             string.Equals(m.MasteryStatus, "Mastered", StringComparison.OrdinalIgnoreCase));

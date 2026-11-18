@@ -143,7 +143,18 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-app.UseSerilogRequestLogging();
+app.UseSerilogRequestLogging(options =>
+{
+    // A request the browser cancelled (closed tab, superseded search, pressed stop) is not a server failure: the exception
+    // that unwinds it is a cancellation of the caller's own token, and no response was wanted. Everything else keeps the
+    // default levels: an exception or a 5xx is an error.
+    options.GetLevel = (httpContext, _, exception) =>
+        httpContext.RequestAborted.IsCancellationRequested && (exception is null or OperationCanceledException)
+            ? Serilog.Events.LogEventLevel.Debug
+            : exception is not null || httpContext.Response.StatusCode > 499
+                ? Serilog.Events.LogEventLevel.Error
+                : Serilog.Events.LogEventLevel.Information;
+});
 
 if (!app.Environment.IsDevelopment()) app.UseHsts();
 app.UseHttpsRedirection();

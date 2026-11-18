@@ -176,6 +176,16 @@ Frontend behavior and conventions:
   per tab plus a single retry reduces parallel refresh storms. The API treats an
   immediate replay of a just-rotated token as a benign multi-tab race, and refresh
   failure no longer clears the shared cookie so a winning tab keeps its session.
+- Access tokens live 15 minutes and carry `sv` (`users.security_version`). The JWT validator
+  rejects a token whose version is stale; the version is bumped by password reset, logout
+  and deactivation, so those end issued access tokens at once (role changes are already
+  rejected by the role check; the user's other devices silently refresh). A login session has a hard 30-day end
+  (`refresh_tokens.session_expires_at`, `AuthSessionPolicy`); rotation slides 7 days but never
+  past it, and `RefreshTokenCleanupWorker` deletes rows of sessions ended over a day ago.
+  The validator leaves the account row it read in `HttpContext.Items` (`ValidatedActor`), so
+  `CurrentActorResolver` does not read the same user again in that request (WebSocket traffic
+  always re-reads). Outbox emails carrying an activation/reset link have `expires_at`; an
+  undelivered job past it is dropped and its body cleared.
 - `useApiResource` is a common query wrapper. Both direct async calls with explicit
   query invalidation and TanStack `useMutation` are used (for example in coordinator
   assessments, placement, and learning-profile screens).
@@ -227,8 +237,8 @@ data.
 
 These are current code facts, not replacement requirements:
 
-| BR-01 lockout | Implemented: 5 consecutive failed logins lock account for 30 minutes |
-| BR-02/03 reset/activation | Implemented: activation links (72h) and password reset flow (15-min token, single-use, anti-enumeration) |
+| BR-01 lockout | Implemented: 5 consecutive failed logins lock account for 30 minutes; unknown emails and locked accounts still spend one BCrypt check (`IIdentityService.SimulatePasswordVerification`) so timing does not reveal accounts |
+| BR-02/03 reset/activation | Implemented: activation links (72h) and password reset flow (15-min token, single-use, anti-enumeration). Tokens are stored as SHA-256 (`OneTimeToken`); the raw token exists only in the emailed link. Reset emails go through the outbox (no SMTP wait in the request) and processed outbox bodies are cleared. A new reset link for the same account is issued at most every 2 minutes (same public answer); the cooldown check, token write and outbox email are one SQL statement, so concurrent requests cannot both pass. Google verification outages answer 503 `AUTH_GOOGLE_UNAVAILABLE` instead of an invalid-credential error. Refresh/logout are rate-limited per client IP, never per (unauthenticated) cookie. Login failures share one public answer (inactive accounts included; Google: `AUTH_GOOGLE_SIGN_IN_UNAVAILABLE` for unprovisioned, inactive or locked) with the reason logged. The reset/setup pages drop the token from the URL on load and suppress Referer. `Jwt__ExpiryInMinutes` is validated at startup (1-60, required outside Development). The password change, refresh-token revocation and `security_version` bump are one SQL statement |
 | BR-16 24-hour attendance grace | Mentor updates are limited to the Vietnam-local session date |
 | BR-19/20 late submission and penalty | Validator and DB require late submission off and penalty zero |
 | BR-30–38 risk/class health | No model, job, API, or UI implementation |

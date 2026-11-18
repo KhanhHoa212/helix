@@ -1,8 +1,11 @@
 import { UiNotice } from "@/shared/i18n/message";
 import { createElement, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/features/auth/AuthContext";
+import { getAuthSessionVersion } from "@/shared/api/client";
 import { notificationsApi } from "../api/notificationsApi";
+import { notificationKeys } from "../api/notificationKeys";
 import type { NotificationItem } from "../types";
 import {
   isSafeInternalRoute,
@@ -13,9 +16,52 @@ import { toast } from "@/shared/utils/toast";
 // Module-scoped FIFO queue to serialize mark-as-read mutations across all hook instances
 let globalMutationQueue: Promise<unknown> = Promise.resolve();
 
+type NotificationPage = { items: NotificationItem[] };
+
+function isNotificationPage(data: unknown): data is NotificationPage {
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    Array.isArray((data as { items?: unknown }).items)
+  );
+}
+
+/** Sets isRead on the matching items of every cached list of one user. */
+function setReadState(
+  queryClient: QueryClient,
+  userId: number,
+  isRead: boolean,
+  matches: (item: NotificationItem) => boolean,
+) {
+  queryClient.setQueriesData<unknown>(
+    { queryKey: notificationKeys.forUser(userId) },
+    (oldData: unknown) => {
+      if (!isNotificationPage(oldData)) return oldData;
+      return {
+        ...oldData,
+        items: oldData.items.map((n) => (matches(n) ? { ...n, isRead } : n)),
+      };
+    },
+  );
+}
+
+/** Ids of the items currently cached as unread for one user. */
+function cachedUnreadIds(queryClient: QueryClient, userId: number) {
+  const ids = new Set<number>();
+  for (const [, data] of queryClient.getQueriesData<unknown>({
+    queryKey: notificationKeys.forUser(userId),
+  })) {
+    if (!isNotificationPage(data)) continue;
+    for (const item of data.items) if (!item.isRead) ids.add(item.id);
+  }
+  return ids;
+}
+
 export function useNotificationActions() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const userId = user?.id;
   const [selectedNotification, setSelectedNotification] =
     useState<NotificationItem | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
@@ -35,70 +81,58 @@ export function useNotificationActions() {
     setSelectedNotification(null);
   };
 
+  // Every cache write, toast and UI update below is gated on the auth session
+  // that queued the mutation. Sign-out, sign-in and an account switch in
+  // another tab all bump the session version and clear the cache; a request
+  // that settles afterwards must not write the old account's data or messages
+  // into the new session. The version is captured when the mutation is
+  // queued, not when it runs, because the queue outlives sessions.
   const markAsRead = (item: NotificationItem): Promise<boolean> => {
-    if (item.isRead) return Promise.resolve(true);
+    if (item.isRead || userId === undefined) return Promise.resolve(true);
+    const sessionVersion = getAuthSessionVersion();
+    const isSameSession = () => getAuthSessionVersion() === sessionVersion;
+    const countKey = notificationKeys.unreadCount(userId);
 
     const runMutation = async (): Promise<boolean> => {
+      if (!isSameSession()) return false;
       setMarkingId(item.id);
 
-      // 1. Snapshot previous unread count and queries data for full rollback
-      const previousUnreadCount = queryClient.getQueryData<number>([
-        "notifications",
-        "unread-count",
-      ]);
-      const previousQueries = queryClient.getQueriesData<unknown>({
-        queryKey: ["notifications"],
-      });
-
-      // 2. Optimistically decrement unread count
-      if (typeof previousUnreadCount === "number" && previousUnreadCount > 0) {
-        queryClient.setQueryData(
-          ["notifications", "unread-count"],
-          Math.max(0, previousUnreadCount - 1),
+      // Optimistic update, reverted item by item on failure. No snapshot is
+      // restored: that would also discard anything fetched in the meantime.
+      const previousUnreadCount = queryClient.getQueryData<number>(countKey);
+      const decremented =
+        typeof previousUnreadCount === "number" && previousUnreadCount > 0;
+      if (decremented) {
+        queryClient.setQueryData<number>(countKey, (count) =>
+          Math.max(0, (count ?? 1) - 1),
         );
       }
-
-      // 3. Optimistically mark item as read across all notification queries
-      queryClient.setQueriesData<unknown>(
-        { queryKey: ["notifications"] },
-        (oldData: unknown) => {
-          if (!oldData || typeof oldData !== "object") return oldData;
-          const candidate = oldData as { items?: NotificationItem[] };
-          if (!Array.isArray(candidate.items)) return oldData;
-
-          return {
-            ...candidate,
-            items: candidate.items.map((n) =>
-              n.id === item.id ? { ...n, isRead: true } : n,
-            ),
-          };
-        },
-      );
-
-      // Also update selectedNotification state if it's currently open
+      setReadState(queryClient, userId, true, (n) => n.id === item.id);
       setSelectedNotification((prev) =>
         prev && prev.id === item.id ? { ...prev, isRead: true } : prev,
       );
 
       try {
         await notificationsApi.markAsRead(item.id);
-        void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+        if (!isSameSession()) return false;
+        void queryClient.invalidateQueries({
+          queryKey: notificationKeys.forUser(userId),
+        });
         return true;
       } catch {
-        // 4. Rollback cache to exact snapshots on failure
-        if (previousUnreadCount !== undefined) {
-          queryClient.setQueryData(
-            ["notifications", "unread-count"],
-            previousUnreadCount,
+        if (!isSameSession()) return false;
+        if (decremented) {
+          queryClient.setQueryData<number>(countKey, (count) =>
+            typeof count === "number" ? count + 1 : count,
           );
         }
-        previousQueries.forEach(([qKey, qData]) => {
-          queryClient.setQueryData(qKey, qData);
-        });
+        setReadState(queryClient, userId, false, (n) => n.id === item.id);
         setSelectedNotification((prev) =>
           prev && prev.id === item.id ? { ...prev, isRead: false } : prev,
         );
-        void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+        void queryClient.invalidateQueries({
+          queryKey: notificationKeys.forUser(userId),
+        });
         toast.error(
           createElement(UiNotice, {
             message: { key: "notifications:markFailed" },
@@ -116,35 +150,27 @@ export function useNotificationActions() {
   };
 
   const markAllAsRead = (): Promise<number> => {
+    if (userId === undefined) return Promise.resolve(0);
+    const sessionVersion = getAuthSessionVersion();
+    const isSameSession = () => getAuthSessionVersion() === sessionVersion;
+    const countKey = notificationKeys.unreadCount(userId);
+
     const runMutation = async (): Promise<number> => {
+      if (!isSameSession()) return 0;
       setIsMarkingAll(true);
-      const previousUnreadCount = queryClient.getQueryData<number>([
-        "notifications",
-        "unread-count",
-      ]);
-      const previousQueries = queryClient.getQueriesData<unknown>({
-        queryKey: ["notifications"],
-      });
 
-      // Optimistic update
-      queryClient.setQueryData(["notifications", "unread-count"], 0);
-      queryClient.setQueriesData<unknown>(
-        { queryKey: ["notifications"] },
-        (oldData: unknown) => {
-          if (!oldData || typeof oldData !== "object") return oldData;
-          const candidate = oldData as { items?: NotificationItem[] };
-          if (!Array.isArray(candidate.items)) return oldData;
-
-          return {
-            ...candidate,
-            items: candidate.items.map((n) => ({ ...n, isRead: true })),
-          };
-        },
-      );
+      // Remember only what this update changes, so a failure reverts exactly that.
+      const previousUnreadCount = queryClient.getQueryData<number>(countKey);
+      const unreadIds = cachedUnreadIds(queryClient, userId);
+      queryClient.setQueryData(countKey, 0);
+      setReadState(queryClient, userId, true, () => true);
 
       try {
         const count = await notificationsApi.markAllAsRead();
-        void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+        if (!isSameSession()) return 0;
+        void queryClient.invalidateQueries({
+          queryKey: notificationKeys.forUser(userId),
+        });
         toast.success(
           createElement(UiNotice, {
             message:
@@ -155,17 +181,17 @@ export function useNotificationActions() {
         );
         return count;
       } catch {
-        // Rollback
-        if (previousUnreadCount !== undefined) {
-          queryClient.setQueryData(
-            ["notifications", "unread-count"],
-            previousUnreadCount,
-          );
+        if (!isSameSession()) return 0;
+        if (
+          previousUnreadCount !== undefined &&
+          queryClient.getQueryData<number>(countKey) === 0
+        ) {
+          queryClient.setQueryData(countKey, previousUnreadCount);
         }
-        previousQueries.forEach(([qKey, qData]) => {
-          queryClient.setQueryData(qKey, qData);
+        setReadState(queryClient, userId, false, (n) => unreadIds.has(n.id));
+        void queryClient.invalidateQueries({
+          queryKey: notificationKeys.forUser(userId),
         });
-        void queryClient.invalidateQueries({ queryKey: ["notifications"] });
         toast.error(
           createElement(UiNotice, {
             message: { key: "notifications:markAllFailed" },

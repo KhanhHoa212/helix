@@ -6,9 +6,11 @@ import {
   CalendarX,
   Clock,
   FileText,
+  FileX,
   FolderDown,
   Inbox,
   Award,
+  UserCheck,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import type { NotificationType } from "../types";
@@ -34,6 +36,10 @@ export function getNotificationIcon(
       return <Inbox className="text-indigo-600" size={size} />;
     case "MaterialAdded":
       return <FolderDown className="text-teal-600" size={size} />;
+    case "MentorAssigned":
+      return <UserCheck className="text-sky-600" size={size} />;
+    case "AssignmentScheduleFailed":
+      return <FileX className="text-orange-600" size={size} />;
     case "System":
     default:
       return <Bell className="text-blue-600" size={size} />;
@@ -58,6 +64,10 @@ export function getNotificationBadgeStyle(type: NotificationType): string {
       return "bg-indigo-50 text-indigo-700 border-indigo-200";
     case "MaterialAdded":
       return "bg-teal-50 text-teal-700 border-teal-200";
+    case "MentorAssigned":
+      return "bg-sky-50 text-sky-700 border-sky-200";
+    case "AssignmentScheduleFailed":
+      return "bg-orange-50 text-orange-700 border-orange-200";
     case "System":
     default:
       return "bg-blue-50 text-blue-700 border-blue-200";
@@ -82,6 +92,10 @@ export function getNotificationTypeLabel(type: NotificationType): string {
       return translate("notifications:types.submission");
     case "MaterialAdded":
       return translate("notifications:types.material");
+    case "MentorAssigned":
+      return translate("notifications:types.mentorAssigned");
+    case "AssignmentScheduleFailed":
+      return translate("notifications:types.assignmentScheduleFailed");
     case "System":
     default:
       return translate("notifications:types.system");

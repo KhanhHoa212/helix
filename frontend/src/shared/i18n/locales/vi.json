@@ -1364,8 +1364,10 @@
       "reminder": "Nhắc nhở",
       "scheduleUpdate": "Thay đổi lịch học",
       "sessionCancelled": "Buổi học đã hủy",
-      "submission": "Bài nộp mới",
+      "submission": "Bài nộp",
       "material": "Tài liệu học tập",
+      "mentorAssigned": "Phân công giảng viên",
+      "assignmentScheduleFailed": "Lịch phát hành bị dừng",
       "system": "Thông báo hệ thống"
     },
     "cta": {
@@ -1383,6 +1385,7 @@
     "read": "Đã đọc",
     "unread": "Chưa đọc",
     "viewAll": "Xem tất cả thông báo",
+    "view": "Xem",
     "popoverEmpty": "Thông báo mới sẽ xuất hiện tại đây.",
     "messageContent": "Nội dung thông báo",
     "noContent": "Không có nội dung bổ sung.",

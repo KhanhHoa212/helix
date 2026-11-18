@@ -1364,8 +1364,10 @@
       "reminder": "Reminder",
       "scheduleUpdate": "Schedule update",
       "sessionCancelled": "Session cancelled",
-      "submission": "New submission",
+      "submission": "Submission",
       "material": "Learning material",
+      "mentorAssigned": "Mentor assignment",
+      "assignmentScheduleFailed": "Publication stopped",
       "system": "System notice"
     },
     "cta": {
@@ -1383,6 +1385,7 @@
     "read": "Read",
     "unread": "Unread",
     "viewAll": "View all notifications",
+    "view": "View",
     "popoverEmpty": "New notifications will appear here.",
     "messageContent": "Message",
     "noContent": "No additional message.",

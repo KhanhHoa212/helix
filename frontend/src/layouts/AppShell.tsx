@@ -37,6 +37,7 @@ import FullscreenToggle from "@/components/common/FullscreenToggle";
 import LanguageSelector from "@/components/common/LanguageSelector";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { notificationsApi } from "@/features/notifications/api/notificationsApi";
+import { notificationKeys } from "@/features/notifications/api/notificationKeys";
 import { useNotificationHub } from "@/features/notifications/hooks/useNotificationHub";
 import { NotificationPopover } from "@/features/notifications/components/NotificationPopover";
 import { NotificationErrorBoundary } from "@/features/notifications/components/NotificationErrorBoundary";
@@ -751,7 +752,7 @@ export default function AppShell({
   useNotificationHub();
 
   const { data: unreadNotificationsCount = 0 } = useQuery({
-    queryKey: ["notifications", "unread-count"],
+    queryKey: notificationKeys.unreadCount(user?.id ?? 0),
     queryFn: () => notificationsApi.getUnreadCount(),
     enabled: Boolean(user),
     refetchOnWindowFocus: true,

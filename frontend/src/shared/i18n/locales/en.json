@@ -1366,6 +1366,8 @@
       "sessionCancelled": "Session cancelled",
       "submission": "Submission",
       "material": "Learning material",
+      "mentorAssigned": "Mentor assignment",
+      "assignmentScheduleFailed": "Publication stopped",
       "system": "System notice"
     },
     "cta": {

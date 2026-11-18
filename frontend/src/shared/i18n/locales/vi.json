@@ -1366,6 +1366,8 @@
       "sessionCancelled": "Buổi học đã hủy",
       "submission": "Bài nộp",
       "material": "Tài liệu học tập",
+      "mentorAssigned": "Phân công giảng viên",
+      "assignmentScheduleFailed": "Lịch phát hành bị dừng",
       "system": "Thông báo hệ thống"
     },
     "cta": {

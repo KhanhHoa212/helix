@@ -63,12 +63,14 @@ Configure through the portal, preferably Key Vault references for secrets. Do no
 | `ConnectionStrings__DefaultConnection` | Supabase **Npgsql key/value** string, not a PostgreSQL URI |
 | `Jwt__Secret` | A new, securely generated secret of at least 32 bytes; never a development/default password |
 | `Jwt__Issuer`, `Jwt__Audience` | `Helix.API`, `Helix.Client`, unless deliberately configured otherwise |
+| `Jwt__ExpiryInMinutes` | Required outside Development: whole number 1-60 (15 recommended). The app refuses to start with a missing or invalid value |
 | `FrontendBaseUrl` | `<app-origin>`, e.g. `https://<actual-hostname>`; no path/query/fragment |
 | `Cors__AllowedOrigins__0` | Same public HTTPS origin, **no trailing slash**; add further exact HTTPS origins only if needed |
 | `AllowedHosts` | Actual default/custom hostnames separated by semicolons, **without** scheme/path; include the default hostname for health probes |
 | `ForwardedHeaders__UseAzureAppServiceDefaults` | `true` only for direct App Service hosting, described below |
 | `Frontend__Enabled` | `true` (also the non-Development default) |
-| `BackgroundJobs__Enabled` | `true` for normal operation. `false` only for an intentional isolated/staging host; this logs a warning and stops queue processing |
+| `BackgroundJobs__Enabled` | `true` for normal operation. `false` only for an intentional isolated/staging host; this logs a warning and stops queue processing, including outbox email delivery (activation/reset links) and `RefreshTokenCleanupWorker` (refresh-token rows then accumulate) |
+| `Smtp__Host`, `Smtp__Username`, `Smtp__Password` | Required whenever background jobs run outside Development: the app refuses to start without them, because activation and password-reset links only arrive by email. Send one real activation/reset email before go-live. The outbox worker logs a warning for emails undelivered after 15 minutes and an error for emails given up; alert on both. Sign-in quotas log `Rate limit … rejected … with 429` (path and policy only) — watch it after go-live to tune `RateLimiting__*` |
 | `RateLimiting__Auth__PermitLimit` | Optional. Default `60` password/Google sign-in requests per 60 seconds **per client IP**, sized for a class signing in together behind one school/NAT address (per-account lockout still stops guessing one account). Raise it if a larger group signs in at once; watch 429 responses after go-live. `RateLimiting__AuthRecovery__PermitLimit` (default `10`) covers forgot/reset/setup-password; refresh/logout use a separate per-IP quota (`RateLimiting__AuthSession__PermitLimit`, default 300 per 60 seconds, sized for a school NAT where every tab refreshes about every 10 minutes; never keyed on the unauthenticated cookie). Requires correct forwarded-header trust below, otherwise all users share the proxy IP. |
 | `LocalOcr__Enabled` | `false` |
 | `R2__AccessKeyId`, `R2__SecretAccessKey` | Scoped private-bucket credentials |

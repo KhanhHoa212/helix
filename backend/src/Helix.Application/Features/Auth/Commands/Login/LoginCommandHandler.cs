@@ -48,6 +48,9 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
 
         if (user == null || string.IsNullOrEmpty(user.PasswordHash))
         {
+            // BR-04: spend the same BCrypt work as a real check, otherwise the response time
+            // tells an attacker which emails have an account.
+            _identityService.SimulatePasswordVerification(request.Password);
             throw new UnauthorizedAccessException("Invalid email or password.");
         }
 
@@ -62,6 +65,8 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
                     "Login rejected for {Email}: account is locked until {LockoutEnd}.",
                     normalizedEmail, user.LockoutEnd);
 
+                // Same timing as any failed login; the real hash is never checked while locked.
+                _identityService.SimulatePasswordVerification(request.Password);
                 throw new UnauthorizedAccessException("Invalid email or password.");
             }
 
@@ -102,7 +107,10 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
                 await _context.SaveChangesAsync(cancellationToken);
             }
 
-            throw new UnauthorizedAccessException("Your account is currently inactive.");
+            // BR-04: same public answer as a wrong password; the real reason stays in the log.
+            _logger.LogWarning(
+                "Login rejected for user {UserId}: account status is {Status}.", user.Id, user.Status);
+            throw new UnauthorizedAccessException("Invalid email or password.");
         }
 
         // Successful authentication: reset failed attempts and lockout

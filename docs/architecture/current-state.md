@@ -198,9 +198,13 @@ any account whose import row a coordinator **accepted** (new or matched existing
 defined once in `HopeSchoolStudentScope`; Draft and Archived programs are never shown to
 representatives; imports are only accepted into Active programs. Class visibility is defined
 once in `HopeSchoolClassAccess`: a class is visible when it is not archived, its program is
-Active or Completed, and a Hope student is or was enrolled; inside a visible class the **whole
-class** is shown (`WholeClassVisible`, product decision 2026-11-16) and rows say who is a Hope
-student. The same rule limits every list or count of a student's classes (student detail,
+Active or Completed, and a Hope student is or was enrolled; inside a visible class every
+enrolled student is shown. HELIX serves Hope School students only, so the workspace does not mark
+or filter students by origin (no Hope badge, "Hope students only" toggle or "Hope student" Excel
+column; the former `IsHopeStudent` DTO field and `WholeClassVisible` switch were removed on
+2026-11-17). The student Excel export is capped at 5,000 rows: a larger match is refused with
+409 `HOPE_EXPORT_TOO_LARGE` (the page warns before downloading) instead of being truncated.
+The same rule limits every list or count of a student's classes (student detail,
 tracking list and its Placed/Unassigned/program/course filters and Excel export, dashboard
 counts) via `HopeSchoolClassAccess.VisibleClassIds`, so Hope School never sees or links to a
 class it cannot open. There is no sharing switch any more (`programs.share_report_with_hope_school` was

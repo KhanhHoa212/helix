@@ -21,11 +21,11 @@ public static class ReportStudentDetailBuilder
 
     public static async Task<ReportStudentDetailDto> BuildAsync(
         IApplicationDbContext context, Program program, long classId, long studentId, DateTime utcNow,
-        bool wholeClass, CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
     {
         var request = new StudentInClass(classId, studentId);
         var report = await HopeSchoolProgramReportBuilder.BuildAsync(
-            context, program, utcNow, cancellationToken, classId, wholeClass);
+            context, program, utcNow, cancellationToken, classId, wholeClass: true);
 
         // Missing class, class of another program, student outside the reported roster or not in
         // the class all look the same to the caller.

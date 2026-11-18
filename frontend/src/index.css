@@ -97,6 +97,14 @@
 html {
   min-width: 320px;
   scroll-behavior: smooth;
+  /* The whole app renders at 93.5%, like browser zoom. Viewport units are compensated
+     in postcss.config.js so full-height panes still fill the screen. Screen
+     coordinates must go through src/shared/utils/zoom.ts. */
+  zoom: var(--app-zoom);
+}
+
+:root {
+  --app-zoom: 0.935;
 }
 
 body {

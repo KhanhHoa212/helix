@@ -54,9 +54,11 @@ export function MaterialTypeIcon({ type }: { type: FileType }) {
 export function MaterialTable({
   materials,
   actions,
+  metadata,
 }: {
   materials: Material[];
   actions: (material: Material) => ReactNode;
+  metadata?: (material: Material) => ReactNode;
 }) {
   const { t } = useTranslation();
   return (
@@ -100,6 +102,11 @@ export function MaterialTable({
                         {t("materials:archived")}
                       </span>
                     )}
+                    {metadata && (
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {metadata(material)}
+                      </div>
+                    )}
                     {material.description && (
                       <p className="mt-1 break-words text-pretty text-xs leading-5 text-ink-muted [overflow-wrap:anywhere]">
                         {material.description}
@@ -124,9 +131,7 @@ export function MaterialTable({
                 <span className="mb-1 block text-xs text-ink-muted xl:hidden">
                   {t("materials:level")}
                 </span>
-                {!material.level || material.level === "All"
-                  ? t("materials:allLevels")
-                  : material.level}
+                {t(`materials:level${material.level || "All"}`)}
               </td>
               <td className="min-w-0 text-xs tabular-nums text-ink-muted xl:px-2 xl:py-4">
                 <span className="mb-1 block xl:hidden">

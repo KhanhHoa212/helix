@@ -1,8 +1,7 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import {
   CalendarCheck,
   Check,
-  ChevronDown,
   Coins,
   Crown,
   Flame,
@@ -15,7 +14,6 @@ import {
   NotebookPen,
   ShoppingBag,
   Star,
-  Tag,
   TrendingDown,
   UtensilsCrossed,
   X,
@@ -110,24 +108,6 @@ function useItemName() {
   return (key: string) => t(`items.${key}`, { defaultValue: key });
 }
 
-/** Hours and minutes until the next Vietnam day, when deals change. */
-function useUntilMidnight() {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
-  const vn = new Date(now + 7 * 3_600_000);
-  const left =
-    86_400_000 -
-    ((vn.getUTCHours() * 60 + vn.getUTCMinutes()) * 60_000 +
-      vn.getUTCSeconds() * 1000);
-  return {
-    hours: Math.floor(left / 3_600_000),
-    minutes: Math.floor((left % 3_600_000) / 60_000),
-  };
-}
-
 function PriceTag({
   item,
   quantity = 1,
@@ -141,11 +121,6 @@ function PriceTag({
       {Number.isSafeInteger(quantity) && quantity > 0
         ? (item.price * quantity).toLocaleString()
         : "—"}
-      {item.deal && (
-        <span className="ml-0.5 text-xs font-semibold line-through opacity-70">
-          {(item.originalPrice * quantity).toLocaleString()}
-        </span>
-      )}
     </span>
   );
 }
@@ -207,6 +182,7 @@ function BuyButton({
     <button
       type="button"
       disabled={!affordable || busy}
+      aria-busy={busy}
       onClick={() => onBuy(item, quantity)}
       aria-label={t(quantity > 1 ? "purchase.buyManyLabel" : "buyLabel", {
         item: t(`items.${item.key}`, { defaultValue: item.key }),
@@ -335,25 +311,21 @@ function StackPurchase({
 export function ShopPanel({
   dolphin,
   items,
-  busyKey,
+  busyKeys,
   onBuy,
   onTryOn,
 }: {
   dolphin: Dolphin;
   items: PondItem[];
-  busyKey: string | null;
+  busyKeys: ReadonlySet<string>;
   onBuy: (item: PondItem, quantity?: number) => Promise<boolean>;
   onTryOn: (item: PondItem | null) => void;
 }) {
   const { t } = useTranslation("pond");
   const itemName = useItemName();
-  const until = useUntilMidnight();
   const [category, setCategory] = useState<PondCategory>("food");
   const [grade, setGrade] = useState<PondRarity | "all">("all");
   const [showcase, setShowcase] = useState<PondItem | null>(null);
-  const [dealsOpen, setDealsOpen] = useState(false);
-  const dealsId = useId();
-  const deals = items.filter((i) => i.deal);
   const inCategory = items.filter(
     (i) =>
       i.category === category &&
@@ -385,80 +357,6 @@ export function ShopPanel({
       <div className="mb-3 border-b border-slate-100 pb-2">
         <PondFeedingGuide dolphin={dolphin} />
       </div>
-      {deals.length > 0 && (
-        <section className="mb-3 overflow-hidden rounded-xl bg-gradient-to-r from-orange-500 to-amber-400 text-white">
-          <button
-            type="button"
-            onClick={() => setDealsOpen((value) => !value)}
-            aria-expanded={dealsOpen}
-            aria-controls={dealsId}
-            className="flex min-h-9 w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left"
-          >
-            <span className="flex items-center gap-2 text-sm font-semibold">
-              <Tag className="h-4 w-4" aria-hidden />
-              {t("dealsTitle", { percent: POND_RULES.dealPercentOff })}
-            </span>
-            <span className="flex items-center gap-2 text-xs">
-              <span className="hidden sm:inline">
-                {t("dealsEnds", { hours: until.hours, minutes: until.minutes })}
-              </span>
-              <ChevronDown
-                className={cn(
-                  "h-4 w-4 transition-transform",
-                  dealsOpen && "rotate-180",
-                )}
-                aria-hidden
-              />
-            </span>
-          </button>
-          <div
-            id={dealsId}
-            aria-hidden={!dealsOpen}
-            inert={!dealsOpen}
-            className={cn(
-              "grid transition-[grid-template-rows] duration-150 motion-reduce:transition-none",
-              dealsOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
-            )}
-          >
-            <div className="overflow-hidden">
-              <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-2 px-3 pb-3">
-                {deals.map((item) => (
-                  <li
-                    key={item.key}
-                    {...hover(item)}
-                    className="flex items-center gap-3 rounded-xl bg-white/95 p-2 text-slate-800"
-                  >
-                    <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-orange-50">
-                      <ItemPreview
-                        item={item}
-                        species={dolphin.species}
-                        equipment={dolphin.equipment}
-                        width={64}
-                      />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-bold">
-                        {itemName(item.key)}
-                      </span>
-                      <span className="block text-xs text-slate-500">
-                        {t(`categories.${item.category}`)}
-                      </span>
-                    </span>
-                    <span className="w-24 shrink-0">
-                      <BuyButton
-                        item={item}
-                        dolphin={dolphin}
-                        busy={busyKey !== null}
-                        onBuy={onBuy}
-                      />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </section>
-      )}
 
       <div
         data-pond-shop-toolbar
@@ -569,11 +467,6 @@ export function ShopPanel({
               RARITY_STYLE[item.rarity].ring,
             )}
           >
-            {item.deal && (
-              <span className="absolute -right-1 -top-1 z-10 rounded-full bg-orange-500 px-2 py-0.5 text-[11px] font-bold text-white">
-                -{POND_RULES.dealPercentOff}%
-              </span>
-            )}
             <RarityHalo rarity={item.rarity}>
               {item.category === "skin" ? (
                 <button
@@ -634,14 +527,14 @@ export function ShopPanel({
                 <StackPurchase
                   item={item}
                   dolphin={dolphin}
-                  busy={busyKey !== null}
+                  busy={busyKeys.has(item.key)}
                   onBuy={onBuy}
                 />
               ) : (
                 <BuyButton
                   item={item}
                   dolphin={dolphin}
-                  busy={busyKey !== null}
+                  busy={busyKeys.has(item.key)}
                   onBuy={onBuy}
                 />
               )}
@@ -668,7 +561,7 @@ export function ShopPanel({
         <SkinShowcase
           item={items.find((i) => i.key === showcase.key) ?? showcase}
           dolphin={dolphin}
-          busy={busyKey !== null}
+          busy={busyKeys.has(showcase.key)}
           onBuy={onBuy}
           onClose={() => setShowcase(null)}
         />
@@ -1319,15 +1212,9 @@ export function EarnPanel({ streak = 0 }: { streak?: number }) {
     {
       icon: BookOpenCheck,
       title: t("earn.vocab"),
-      coins: t("earn.vocabCoins", { perMinute: 2, perTest: 50 }),
-      body: t("earn.vocabBody", {
-        perMinute: 2,
-        minutes: 30,
-        studyMax: 60,
-        perCorrect: 3,
-        max: 50,
-      }),
-      to: "/student/vocab",
+      coins: t("earn.vocabCoins"),
+      body: t("earn.vocabBody"),
+      to: "/student/games",
       cta: t("earn.vocabCta"),
     },
   ];
@@ -1344,7 +1231,6 @@ export function EarnPanel({ streak = 0 }: { streak?: number }) {
       body: t("earn.efficiency", { kg: r.halfEfficiencyGrams / 1000 }),
     },
     { icon: Lock, body: t("earn.locks") },
-    { icon: Tag, body: t("earn.deals", { percent: r.dealPercentOff }) },
   ];
   return (
     <div>

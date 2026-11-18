@@ -162,6 +162,8 @@ export async function installWorkspaceFixtures(context, state = {}) {
           (row) => row.id === Number(pathname.split("/").at(-1)),
         ),
       });
+    if (/^\/api\/sessions\/\d+\/materials$/.test(pathname) && method === "GET")
+      return route.fulfill({ json: [] });
     if (pathname === "/api/assignments/options")
       return route.fulfill({
         json: {
@@ -265,7 +267,7 @@ async function checkSlotLayout(browser, origin, out) {
     await page
       .getByRole("heading", { name: classItem.name, exact: true })
       .waitFor();
-    if (width < 1024)
+    if (width < 900)
       await page
         .getByRole("button", { name: "Show session slots", exact: true })
         .click();
@@ -318,7 +320,7 @@ async function checkSlotLayout(browser, origin, out) {
     );
     await panel.locator('button[title="Slot #12"]').click();
     await page.waitForURL("**/sessions/912?view=session&tab=overview");
-    if (width < 1024)
+    if (width < 900)
       await page
         .getByRole("button", { name: "Show session slots", exact: true })
         .click();
@@ -353,9 +355,7 @@ async function checkSlotLayout(browser, origin, out) {
     }
 
     // Class picker must paint above the sidebar, not behind it (the reported overlap).
-    await panel
-      .getByRole("combobox", { name: "Slot status", exact: true })
-      .selectOption("Upcoming");
+    await panel.getByRole("button", { name: "Upcoming", exact: true }).click();
     await page.getByText("Selected session", { exact: true }).waitFor();
     assert.equal(
       await panel.locator('button[title^="Slot #"]').count(),
@@ -371,9 +371,7 @@ async function checkSlotLayout(browser, origin, out) {
       ).replace(/\s+/g, ""),
       `Slots${state.sessions.filter((row) => row.status !== "Cancelled").length}`,
     );
-    await panel
-      .getByRole("combobox", { name: "Slot status", exact: true })
-      .selectOption("");
+    await panel.getByRole("button", { name: "All", exact: true }).click();
     await panel.locator('button[title="Slot #1"]').waitFor();
     await page
       .getByRole("button", {
@@ -412,10 +410,10 @@ async function checkSlotLayout(browser, origin, out) {
     await page.keyboard.press("Escape");
     assert.equal(
       state.sessionRequests.every(
-        (request) => request.pageSize === 10 && request.excludeCancelled,
+        (request) => request.pageSize === 100 && request.excludeCancelled,
       ),
       true,
-      "Slot paging requests ten non-cancelled rows and filters on the server",
+      "The complete non-cancelled timetable is read for whole-class progress, then shown ten rows per page",
     );
     for (const [label, title] of [
       ["Materials", "Class Materials"],
@@ -613,7 +611,7 @@ async function run() {
         .waitFor();
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
 
-      if (width < 1024) {
+      if (width < 900) {
         const slotsTrigger = page.getByRole("button", {
           name: "Show session slots",
           exact: true,
@@ -662,7 +660,7 @@ async function run() {
           .waitFor();
       }
 
-      if (width < 1024)
+      if (width < 900)
         await page
           .getByRole("button", { name: "Show session slots", exact: true })
           .click();
@@ -674,7 +672,7 @@ async function run() {
           { exact: true },
         )
         .waitFor();
-      if (width < 1024)
+      if (width < 900)
         assert.equal(await page.locator("#session-slots").count(), 0);
 
       state.mode = "error";
@@ -727,7 +725,7 @@ async function run() {
         .getByRole("button", { name: "Back to class schedule", exact: true })
         .click();
       await page.waitForURL(`${origin}/mentor/classes/13?view=session`);
-      if (width < 1024)
+      if (width < 900)
         await page
           .getByRole("button", { name: "Show session slots", exact: true })
           .click();

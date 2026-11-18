@@ -10,6 +10,7 @@ import {
 import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
+import { toPagePx, toScreenPx } from "@/shared/utils/zoom";
 
 export interface DropdownOption<T extends string | number = string> {
   value: T;
@@ -98,14 +99,16 @@ export function CoordinatorSelectDropdown<T extends string | number = string>({
     const menu = menuRef.current;
     const position = () => {
       const rect = buttonRef.current!.getBoundingClientRect();
-      menu.style.minWidth = `${rect.width}px`;
-      menu.style.left = `${Math.max(8, Math.min(align === "right" ? rect.right - menu.offsetWidth : rect.left, window.innerWidth - menu.offsetWidth - 8))}px`;
+      const menuWidth = toScreenPx(menu.offsetWidth);
+      const menuHeight = toScreenPx(menu.offsetHeight);
+      menu.style.minWidth = `${toPagePx(rect.width)}px`;
+      menu.style.left = `${toPagePx(Math.max(8, Math.min(align === "right" ? rect.right - menuWidth : rect.left, window.innerWidth - menuWidth - 8)))}px`;
       const below = window.innerHeight - rect.bottom - 12;
       const above = rect.top - 12;
       const opensAbove =
-        below < Math.min(menu.scrollHeight, 256) && above > below;
-      menu.style.maxHeight = `${Math.max(40, Math.min(256, opensAbove ? above : below))}px`;
-      menu.style.top = `${opensAbove ? Math.max(8, rect.top - menu.offsetHeight - 4) : rect.bottom + 4}px`;
+        below < Math.min(toScreenPx(menu.scrollHeight), 256) && above > below;
+      menu.style.maxHeight = `${toPagePx(Math.max(40, Math.min(256, opensAbove ? above : below)))}px`;
+      menu.style.top = `${toPagePx(opensAbove ? Math.max(8, rect.top - menuHeight - 4) : rect.bottom + 4)}px`;
     };
     position();
     (

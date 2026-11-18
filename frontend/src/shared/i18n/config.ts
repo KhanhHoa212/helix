@@ -33,6 +33,8 @@ export const namespaces = [
   "hopeRep",
   "mentor",
   "studentSession",
+  "classSpace",
+  "studentGuide",
   "attendanceHistory",
   "attendanceSheet",
   "studentAssignments",

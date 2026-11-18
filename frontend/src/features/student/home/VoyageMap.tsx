@@ -16,8 +16,10 @@ import { DolphinMascot } from "@/components/common/DolphinMascot";
 import type { Session } from "@/features/sessions/types";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
+import { voyageProgress } from "./voyageProgress";
 import {
   sessionInstant,
+  vnDateKey,
   shortDayMonth,
   weekdayLabel,
 } from "@/features/student/home/homeTime";
@@ -99,7 +101,21 @@ export function VoyageMap({
   const points = sessions.map(
     (_, index) => [PAD + index * step, routeY(index)] as [number, number],
   );
-  const walked = curveThrough(points.slice(0, Math.max(focus, 0) + 1));
+  const progress = voyageProgress(
+    sessions.map((session) => session.sessionDate),
+    vnDateKey(now),
+  );
+  const reachedPaths = progress.runs.map(([start, end]) =>
+    curveThrough(points.slice(start, end + 1)),
+  );
+  const walked = reachedPaths.join(" ");
+  // Glide only along the reached run ending at today's (or the latest past) stop.
+  const rideIndex = progress.runs.findIndex(
+    ([, end]) => end === progress.lastIndex,
+  );
+  const ridePath = reachedPaths[rideIndex] ?? "";
+  const anchorX = points[progress.lastIndex]?.[0];
+  const anchorY = points[progress.lastIndex]?.[1];
   const walkedPath = useRef<SVGPathElement>(null);
   const phin = useRef<HTMLDivElement>(null);
 
@@ -109,17 +125,20 @@ export function VoyageMap({
   useLayoutEffect(() => {
     const path = walkedPath.current;
     const rider = phin.current;
-    if (!path || !rider || !walked) return;
-    const total = path.getTotalLength();
-    const end = Math.max(0, total - 84);
+    if (!rider || anchorX === undefined || anchorY === undefined) return;
+    const end = path && ridePath ? path.getTotalLength() : 0;
     const w = rider.offsetWidth;
     const h = rider.offsetHeight;
     const at = (distance: number) => {
-      const point = path.getPointAtLength(distance);
+      const point =
+        path && ridePath
+          ? path.getPointAtLength(distance)
+          : { x: anchorX, y: anchorY };
       return `translate(${point.x - w / 2}px, ${point.y - h * 1.78}px)`;
     };
     rider.style.transform = at(end);
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!end || window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+      return;
     const samples = 90;
     const keyframes = Array.from({ length: samples + 1 }, (_, i) => ({
       transform: at((end * i) / samples),
@@ -131,7 +150,7 @@ export function VoyageMap({
       fill: "backwards",
     });
     return () => ride.cancel();
-  }, [walked, classId, step]);
+  }, [ridePath, classId, step, anchorX, anchorY]);
 
   useEffect(() => {
     const el = scroller.current;
@@ -334,7 +353,7 @@ export function VoyageMap({
               height={HEIGHT}
             >
               <path
-                d={curveThrough(points.slice(Math.max(focus, 0)))}
+                d={curveThrough(points)}
                 fill="none"
                 stroke="var(--blue-100)"
                 strokeWidth="5"
@@ -343,7 +362,7 @@ export function VoyageMap({
               />
               <path
                 key={`${classId}-${step}`}
-                ref={walkedPath}
+                data-voyage-progress
                 className="voyage-walked"
                 pathLength={1}
                 d={walked}
@@ -352,8 +371,9 @@ export function VoyageMap({
                 strokeWidth="5"
                 strokeLinecap="round"
               />
+              <path ref={walkedPath} d={ridePath} fill="none" stroke="none" />
             </svg>
-            {walked && (
+            {anchorX !== undefined && (
               <div
                 key={`phin-${classId}-${step}`}
                 aria-hidden="true"
@@ -389,6 +409,7 @@ export function VoyageMap({
               return (
                 <li
                   key={session.id}
+                  data-voyage-stop={state}
                   className="absolute flex flex-col items-center"
                   style={{
                     left: x,

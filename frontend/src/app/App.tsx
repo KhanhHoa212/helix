@@ -129,6 +129,9 @@ const PondPage = lazy(() => import("@/features/student/pond/PondPage"));
 const PondLeaderboardPage = lazy(
   () => import("@/features/student/pond/PondLeaderboardPage"),
 );
+const StudentGamesPage = lazy(
+  () => import("@/features/student/games/StudentGamesPage"),
+);
 const VocabHubPage = lazy(
   () => import("@/features/student/vocab/VocabHubPage"),
 );
@@ -237,11 +240,13 @@ const Shell = ({ children, view }: { children: ReactNode; view: string }) => {
   const isContained =
     view === "coordinator-classes" ||
     view === "mentor-teaching-workspace" ||
+    view === "student-class-workspace" ||
     view === "coordinator-content-editor";
   // coordinator-classes is a full-viewport 2-column workspace — no max-width centering
   const isFullBleed =
     view === "mentor-teaching-workspace" ||
     view === "coordinator-classes" ||
+    view === "student-class-workspace" ||
     view === "coordinator-content-editor";
 
   return (
@@ -770,6 +775,14 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/student/games"
+        element={
+          <Guarded allow={roles.student} view="student-games">
+            <StudentGamesPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/student/vocab"
         element={
           <Guarded allow={roles.student} view="student-vocab">
@@ -852,7 +865,7 @@ function AppRoutes() {
       <Route
         path="/student/classes/:classId/sessions/:sessionId"
         element={
-          <Guarded allow={roles.student} view="student-timetable">
+          <Guarded allow={roles.student} view="student-class-workspace">
             <StudentSessionWorkspacePage />
           </Guarded>
         }

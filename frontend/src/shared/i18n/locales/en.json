@@ -6204,9 +6204,6 @@
     "phinOpen": "Talk to Phin",
     "phinPond": "Dolphin pond",
     "hub": {
-      "streakDays_one": "{{count}}-day streak",
-      "streakDays_other": "{{count}}-day streak",
-      "streakStart": "Start daily streak",
       "start": "Start",
       "speakingTitle": "Speaking",
       "workoutTitle": "Weakness workout",

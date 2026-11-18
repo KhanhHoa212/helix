@@ -358,7 +358,26 @@ const shot = (page, name) =>
 for (const width of [1280, 390]) {
   const tag = width > 800 ? "desktop" : "mobile";
   const { context, page, questions } = await open(width);
-  await page.goto(`${origin}/student/vocab`);
+  await page.goto(`${origin}/student/games`);
+  await page.getByRole("heading", { name: "Góc chơi", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Săn từ", exact: true }).waitFor();
+  assert.equal(
+    await page.locator('header a[href="/student/vocab"]').count(),
+    0,
+    "vocabulary is no longer a top-level header item",
+  );
+  assert.ok(
+    await page.getByRole("link", { name: "Ôn từ đã học", exact: true }).count(),
+  );
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > innerWidth,
+    ),
+    false,
+  );
+  await shot(page, `${tag}-0-arcade`);
+  await page.getByRole("link", { name: "Chọn chủ đề", exact: true }).click();
+  await page.waitForURL("**/student/vocab");
   await page.getByRole("heading", { level: 1 }).waitFor();
   await shot(page, `${tag}-1-map`);
   await page

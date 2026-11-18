@@ -1,5 +1,6 @@
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
 import {
+  type QueryClient,
   keepPreviousData,
   useQuery,
   useQueryClient,
@@ -93,6 +94,36 @@ const POND_KEY = ["student-pond"] as const;
 const BOARD_KEY = ["student-pond", "leaderboard"] as const;
 const LEDGER_KEY = ["student-pond", "ledger"] as const;
 
+// Serialize mutations for this signed-in query cache, including multiple usePond
+// consumers. Each result is applied before the next command can read its inventory.
+const mutations = new WeakMap<QueryClient, Promise<unknown>>();
+function enqueue<T>(client: QueryClient, action: () => Promise<T>): Promise<T> {
+  const query = client
+    .getQueryCache()
+    .find({ queryKey: POND_KEY, exact: true });
+  const owner = client.getQueryData<PondState>(POND_KEY)?.dolphin;
+  const guarded = () => {
+    const current = client.getQueryData<PondState>(POND_KEY)?.dolphin;
+    if (
+      client.getQueryCache().find({ queryKey: POND_KEY, exact: true }) !==
+        query ||
+      current?.id !== owner?.id ||
+      current?.species !== owner?.species
+    )
+      throw new PondActionError("changed");
+    return action();
+  };
+  const result = (mutations.get(client) ?? Promise.resolve()).then(
+    guarded,
+    guarded,
+  );
+  mutations.set(
+    client,
+    result.catch(() => undefined),
+  );
+  return result;
+}
+
 /** The server owns ordering and the viewer's rank; the page displays at most ten. */
 export function usePondLeaderboard(enabled = true) {
   return useQuery({
@@ -111,7 +142,7 @@ export function usePond({
   const queryClient = useQueryClient();
   const pond = useQuery({
     queryKey: POND_KEY,
-    queryFn: pondApi.getMine,
+    queryFn: ({ signal }) => pondApi.getMine(signal),
     retry: false,
     staleTime: 30_000,
     refetchOnMount: verifyOnMount ? "always" : true,
@@ -124,42 +155,57 @@ export function usePond({
       : "error";
   const board = usePondLeaderboard(loadLeaderboard && mode === "live");
 
-  // Responses can arrive out of order (a slow claim after a quick purchase). Each request
-  // gets a number when it starts; an older reply never overwrites a newer one, it only
-  // asks the server for the current state.
-  const requestSeq = useRef(0);
-  const appliedSeq = useRef(0);
   const applyLive = useCallback(
-    (next: PondState, seq = ++requestSeq.current) => {
-      if (seq < appliedSeq.current) {
-        void queryClient.invalidateQueries({ queryKey: POND_KEY });
-        return;
-      }
-      appliedSeq.current = seq;
+    async (next: PondState) => {
+      // Cancel an older GET (for example a window-focus refresh) before writing the
+      // confirmed mutation snapshot. Axios receives its abort signal below.
+      await queryClient.cancelQueries({ queryKey: POND_KEY, exact: true });
+      const old = queryClient.getQueryData<PondState>(POND_KEY);
       queryClient.setQueryData(POND_KEY, next);
-      queryClient.setQueryData<VocabOverview>(VOCAB_KEY, (old) =>
-        old && next.dolphin
-          ? { ...old, hasDolphin: true, coinBalance: next.dolphin.coinBalance }
-          : old,
+      queryClient.setQueryData<VocabOverview>(VOCAB_KEY, (previous) =>
+        previous && next.dolphin
+          ? {
+              ...previous,
+              hasDolphin: true,
+              coinBalance: next.dolphin.coinBalance,
+            }
+          : previous,
       );
-      void queryClient.invalidateQueries({ queryKey: VOCAB_KEY });
-      void queryClient.invalidateQueries({ queryKey: BOARD_KEY });
-      void queryClient.invalidateQueries({ queryKey: LEDGER_KEY });
+      // These pages refetch when visited. Feeding must not trigger several extra
+      // SQL-backed requests, and its unchanged coin ledger needs no refresh at all.
+      void queryClient.invalidateQueries({
+        queryKey: BOARD_KEY,
+        refetchType: "none",
+      });
+      if (
+        JSON.stringify(old?.recentEntries) !==
+        JSON.stringify(next.recentEntries)
+      )
+        void queryClient.invalidateQueries({ queryKey: LEDGER_KEY });
     },
     [queryClient],
   );
   const run = useCallback(
-    async (action: () => Promise<PondState>) => {
-      const seq = ++requestSeq.current;
-      try {
-        const next = await action();
-        applyLive(next, seq);
-        return next;
-      } catch (error) {
-        throw toActionError(error);
-      }
-    },
-    [applyLive],
+    (action: () => Promise<PondState>) =>
+      enqueue(queryClient, async () => {
+        try {
+          const query = queryClient
+            .getQueryCache()
+            .find({ queryKey: POND_KEY, exact: true });
+          const next = await action();
+          if (
+            queryClient
+              .getQueryCache()
+              .find({ queryKey: POND_KEY, exact: true }) !== query
+          )
+            throw new PondActionError("changed");
+          await applyLive(next);
+          return next;
+        } catch (error) {
+          throw toActionError(error);
+        }
+      }),
+    [applyLive, queryClient],
   );
   const adopt = useCallback(
     async (species: string, name: string) => {
@@ -167,27 +213,32 @@ export function usePond({
     },
     [run],
   );
-  // A purchase can complete a set and a breakthrough can reach a milestone: collect those
-  // bonuses right away instead of waiting for the next pond visit.
+  const claim = useCallback(
+    () =>
+      enqueue(queryClient, async () => {
+        try {
+          const query = queryClient
+            .getQueryCache()
+            .find({ queryKey: POND_KEY, exact: true });
+          const result = await pondApi.claim();
+          if (
+            queryClient
+              .getQueryCache()
+              .find({ queryKey: POND_KEY, exact: true }) !== query
+          )
+            throw new PondActionError("changed");
+          await applyLive(result.state);
+          return result.totalAdded;
+        } catch (error) {
+          throw toActionError(error);
+        }
+      }),
+    [applyLive, queryClient],
+  );
+  // Only collection purchases and breakthroughs can unlock these bonuses.
   const collectBonuses = useCallback(() => {
-    const seq = ++requestSeq.current;
-    pondApi.claim().then(
-      (result) => {
-        if (result.totalAdded > 0) applyLive(result.state, seq);
-      },
-      () => undefined,
-    );
-  }, [applyLive]);
-  const claim = useCallback(async () => {
-    const seq = ++requestSeq.current;
-    try {
-      const result = await pondApi.claim();
-      applyLive(result.state, seq);
-      return result.totalAdded;
-    } catch (error) {
-      throw toActionError(error);
-    }
-  }, [applyLive]);
+    void claim().catch(() => undefined);
+  }, [claim]);
   const change = useCallback(
     async (
       requestId: string,
@@ -206,9 +257,12 @@ export function usePond({
       if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 999)
         throw new PondActionError("invalidQuantity");
       await run(() => pondApi.buy(itemKey, quantity));
-      collectBonuses();
+      const item = queryClient
+        .getQueryData<PondState>(POND_KEY)
+        ?.items.find((i) => i.key === itemKey)?.category;
+      if (item !== "food" && item !== "material") collectBonuses();
     },
-    [run, collectBonuses],
+    [run, collectBonuses, queryClient],
   );
   const feed = useCallback(
     (itemKey: string) => run(() => pondApi.feed(itemKey)),
@@ -223,17 +277,27 @@ export function usePond({
   );
   const upgrade = useCallback(
     async (requestId: string, expectedLevel: number) => {
-      const seq = ++requestSeq.current;
-      try {
-        const result = await pondApi.upgrade(requestId, expectedLevel);
-        applyLive(result.state, seq);
-        collectBonuses();
-        return result.outcome;
-      } catch (error) {
-        throw toActionError(error);
-      }
+      return enqueue(queryClient, async () => {
+        try {
+          const query = queryClient
+            .getQueryCache()
+            .find({ queryKey: POND_KEY, exact: true });
+          const result = await pondApi.upgrade(requestId, expectedLevel);
+          if (
+            queryClient
+              .getQueryCache()
+              .find({ queryKey: POND_KEY, exact: true }) !== query
+          )
+            throw new PondActionError("changed");
+          await applyLive(result.state);
+          collectBonuses();
+          return result.outcome;
+        } catch (error) {
+          throw toActionError(error);
+        }
+      });
     },
-    [applyLive, collectBonuses],
+    [applyLive, collectBonuses, queryClient],
   );
   return {
     mode,

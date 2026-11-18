@@ -3,7 +3,7 @@ import type { ApiError } from "@/shared/api/apiError";
 import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { UiNotice } from "@/shared/i18n/message";
 import { useTranslation } from "@/shared/i18n";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -17,6 +17,9 @@ import {
   Pencil,
   Trash2,
   Upload,
+  Search,
+  RotateCw,
+  X,
 } from "lucide-react";
 import { toast } from "@/shared/utils/toast";
 import { Button, Field, Modal } from "@/components/ui";
@@ -45,7 +48,9 @@ import { MaterialLibraryUploadDialog } from "@/features/materials/components/Mat
 import { MaterialEditDialog } from "@/features/materials/components/MaterialEditDialog";
 import ActionMenu from "@/components/common/ActionMenu";
 import type { MaterialLevel, FileType } from "@/features/materials/types";
-import { fieldControlClassName } from "@/components/ui";
+import { SelectControl } from "@/components/common/SelectControl";
+import { formatDate } from "@/shared/utils/date";
+import { formatNumber } from "@/shared/i18n/formatting";
 
 export interface LibrarySelection {
   materialIds: number[];
@@ -74,12 +79,21 @@ export function MaterialLibraryBrowser({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [folderId, setFolderId] = useState<number | null>(null);
+  const [folderPath, setFolderPath] = useState<MaterialFolder[]>([]);
   const [folderPage, setFolderPage] = useState(1);
   const [filePage, setFilePage] = useState(1);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [materialEditing, setMaterialEditing] = useState<Material | null>(null);
   const [archiving, setArchiving] = useState<Material | null>(null);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  useEffect(() => {
+    const timeout = window.setTimeout(
+      () => setDebouncedSearch(search.trim()),
+      300,
+    );
+    return () => window.clearTimeout(timeout);
+  }, [search]);
   const [archived, setArchived] = useState(false);
   const [level, setLevel] = useState<MaterialLevel | "">("");
   const [fileType, setFileType] = useState<FileType | "">("");
@@ -101,7 +115,7 @@ export function MaterialLibraryBrowser({
           folderPage,
           filePage,
           pageSize: 20,
-          search: search.trim() || undefined,
+          search: debouncedSearch || undefined,
           archived,
           level: level || undefined,
           fileType: audioOnly ? "Audio" : fileType || undefined,
@@ -117,7 +131,7 @@ export function MaterialLibraryBrowser({
         folderId,
         folderPage,
         filePage,
-        search,
+        debouncedSearch,
         archived,
         level,
         fileType,
@@ -128,6 +142,20 @@ export function MaterialLibraryBrowser({
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: ["material-library", ownerId] });
   const navigate = (id: number | null) => {
+    const path = resource.data?.breadcrumbs ?? folderPath;
+    const index = path.findIndex((folder) => folder.id === id);
+    const child = resource.data?.folders.items.find(
+      (folder) => folder.id === id,
+    );
+    setFolderPath(
+      id === null
+        ? []
+        : index >= 0
+          ? path.slice(0, index + 1)
+          : child
+            ? [...path, child]
+            : path,
+    );
     setFolderId(id);
     setFolderPage(1);
     setFilePage(1);
@@ -161,7 +189,10 @@ export function MaterialLibraryBrowser({
       });
       setEditing(null);
       await refresh();
-      toast.success(<UiNotice message={{ key: "materials:folderSaved" }} />);
+      toast.success(<UiNotice message={{ key: "materials:folderSaved" }} />, {
+        id: `material-library:${ownerId}`,
+        duration: 2500,
+      });
     } catch (cause) {
       setError(normalizeApiError(cause));
     } finally {
@@ -176,9 +207,20 @@ export function MaterialLibraryBrowser({
       if (removing.kind === "folder")
         await materialsApi.deleteFolder(removing.id, shared);
       else await materialsApi.delete(removing.id);
+      // Deleting the last row must reveal the preceding page instead of an empty one.
+      if (
+        removing.kind === "folder" &&
+        resource.data?.folders.items.length === 1
+      )
+        setFolderPage((page) => Math.max(1, page - 1));
+      if (removing.kind === "file" && resource.data?.files.items.length === 1)
+        setFilePage((page) => Math.max(1, page - 1));
       await refresh();
       setRemoving(null);
-      toast.success(<UiNotice message={{ key: "materials:deleted" }} />);
+      toast.success(<UiNotice message={{ key: "materials:deleted" }} />, {
+        id: `material-library:${ownerId}`,
+        duration: 2500,
+      });
     } catch (cause) {
       setError(normalizeApiError(cause));
     } finally {
@@ -187,12 +229,12 @@ export function MaterialLibraryBrowser({
   };
   const [fileActionId, setFileActionId] = useState<number | null>(null);
   const fileActionLock = useRef(false);
-  const openFile = async (file: Material) => {
+  const openFile = async (file: Material, download = false) => {
     if (fileActionLock.current) return;
     fileActionLock.current = true;
     setFileActionId(file.id);
     try {
-      if (["Docx", "Audio"].includes(file.fileType))
+      if (download || ["Docx", "Audio"].includes(file.fileType))
         await downloadMaterial(
           (await materialsApi.download(file.id)).url,
           materialDownloadName(file.title, file.fileType),
@@ -210,7 +252,19 @@ export function MaterialLibraryBrowser({
     }
   };
   const data = resource.data;
-  const currentFolder = data?.breadcrumbs.at(-1);
+  const breadcrumbs = data?.breadcrumbs ?? folderPath;
+  const currentFolder = breadcrumbs.at(-1);
+  const hasFilters = Boolean(
+    search || level || (!audioOnly && fileType) || archived,
+  );
+  const resetFilters = () => {
+    setSearch("");
+    setDebouncedSearch("");
+    setLevel("");
+    setFileType("");
+    setArchived(false);
+    setFilePage(1);
+  };
   const selectButton = (
     kind: keyof LibrarySelection,
     id: number,
@@ -239,8 +293,11 @@ export function MaterialLibraryBrowser({
       </button>
     );
   return (
-    <div className="min-w-0 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div
+      className="min-w-0 rounded-2xl border border-line bg-surface"
+      data-material-library
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
         <div className="flex min-w-0 items-center gap-2">
           {folderId !== null && (
             <Button
@@ -251,105 +308,190 @@ export function MaterialLibraryBrowser({
               {t("materials:back")}
             </Button>
           )}
-          <h2 className="min-w-0 break-words text-base font-semibold text-ink">
+          <h2 className="min-w-0 break-words text-base font-semibold text-ink [overflow-wrap:anywhere]">
             {currentFolder?.name ??
               (shared ? t("materials:shared") : t("materials:personal"))}
           </h2>
+          <button
+            type="button"
+            aria-label={t("common:actions.refresh")}
+            disabled={resource.loading || resource.refreshing}
+            onClick={() => void refresh()}
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted disabled:opacity-50"
+          >
+            <RotateCw
+              className={cn(
+                "size-4",
+                resource.refreshing &&
+                  "animate-spin motion-reduce:animate-none",
+              )}
+              aria-hidden
+            />
+          </button>
         </div>
         {canManage && (
           <div className="flex flex-wrap gap-2">
             <Button
+              size="sm"
               variant="secondary"
               icon={FolderPlus}
               onClick={() => startEdit("new")}
             >
               {t("materials:newFolder")}
             </Button>
-            <Button icon={Upload} onClick={() => setUploadOpen(true)}>
+            <Button size="sm" icon={Upload} onClick={() => setUploadOpen(true)}>
               {t("materials:upload")}
             </Button>
           </div>
         )}
       </div>
       {folderId !== null && (
-        <Button variant="ghost" onClick={() => navigate(null)}>
-          {t("materials:allFolders")}
-        </Button>
+        <nav
+          className="flex min-w-0 flex-wrap items-center gap-1 border-t border-line px-4 py-2 text-xs sm:px-5"
+          aria-label={t("materials:folderPath")}
+        >
+          <button
+            type="button"
+            onClick={() => navigate(null)}
+            className="min-h-8 rounded-lg px-2 text-brand-700 hover:bg-brand-50"
+          >
+            {t("materials:allFolders")}
+          </button>
+          {breadcrumbs.map((folder, index) => (
+            <span
+              key={folder.id}
+              className="flex min-w-0 max-w-full items-center gap-1"
+            >
+              <ChevronRight
+                className="size-3 shrink-0 text-ink-muted"
+                aria-hidden
+              />
+              <button
+                type="button"
+                onClick={() => navigate(folder.id)}
+                aria-current={
+                  index === breadcrumbs.length - 1 ? "page" : undefined
+                }
+                className="min-h-8 min-w-0 max-w-full break-words rounded-lg px-2 text-ink-muted hover:bg-surface-muted [overflow-wrap:anywhere]"
+              >
+                {folder.name}
+              </button>
+            </span>
+          ))}
+        </nav>
       )}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label={t("common:actions.search")}>
-          <input
-            type="search"
-            maxLength={100}
-            className={fieldControlClassName}
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setFilePage(1);
-            }}
-          />
-        </Field>
-        <Field label={t("materials:level")}>
-          <select
-            className={fieldControlClassName}
-            value={level}
-            onChange={(e) => {
-              setLevel(e.target.value as MaterialLevel | "");
-              setFilePage(1);
-            }}
-          >
-            <option value="">{t("materials:allLevels")}</option>
-            {(["All", "Beginner", "Elementary", "Intermediate"] as const).map(
-              (v) => (
-                <option key={v} value={v}>
-                  {t(`materials:level${v}`)}
-                </option>
-              ),
-            )}
-          </select>
-        </Field>
-        <Field label={t("materials:format")}>
-          <select
-            className={fieldControlClassName}
-            value={audioOnly ? "Audio" : fileType}
-            disabled={audioOnly}
-            onChange={(e) => {
-              setFileType(e.target.value as FileType | "");
-              setFilePage(1);
-            }}
-          >
-            <option value="">{t("materials:allFormats")}</option>
-            {["Pdf", "Docx", "Video", "Audio", "Link"].map((v) => (
-              <option key={v} value={v}>
-                {v === "Audio"
-                  ? t("materials:audio")
-                  : v === "Pdf"
-                    ? "PDF"
-                    : v === "Docx"
-                      ? "Word"
-                      : v === "Link"
-                        ? t("academic:classContent.fileLink")
-                        : v}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {canManage && !selection && (
-          <Field label={t("materials:status")}>
-            <select
-              className={fieldControlClassName}
-              value={String(archived)}
+      <div className="mx-4 mb-4 grid gap-3 rounded-xl border border-line bg-surface-muted p-3 sm:grid-cols-2 sm:mx-5 lg:grid-cols-[minmax(12rem,1fr)_minmax(9rem,.55fr)_minmax(9rem,.55fr)_minmax(9rem,.55fr)]">
+        <label className="grid min-w-0 content-start gap-1.5 text-xs font-medium text-ink-muted">
+          {t("common:actions.search")}
+          <span className="relative block">
+            <Search
+              className="pointer-events-none absolute left-3 top-3 size-4 text-ink-muted"
+              aria-hidden
+            />
+            <input
+              type="search"
+              maxLength={100}
+              placeholder={t("materials:searchFiles")}
+              className="min-h-10 w-full min-w-0 rounded-xl border border-line-dark bg-surface py-2 pl-9 pr-3 text-sm font-normal text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/10"
+              value={search}
               onChange={(e) => {
-                setArchived(e.target.value === "true");
+                setSearch(e.target.value);
                 setFilePage(1);
               }}
-            >
-              <option value="false">{t("materials:active")}</option>
-              <option value="true">{t("materials:archived")}</option>
-            </select>
-          </Field>
+            />
+          </span>
+        </label>
+        <div className="min-w-0 space-y-1.5">
+          <p className="text-xs font-medium text-ink-muted">
+            {t("materials:level")}
+          </p>
+          <SelectControl
+            label={t("materials:level")}
+            value={level}
+            onChange={(value) => {
+              setLevel(value);
+              setFilePage(1);
+            }}
+            options={[
+              { value: "", label: t("materials:allLevels") },
+              ...(
+                ["All", "Beginner", "Elementary", "Intermediate"] as const
+              ).map((value) => ({
+                value,
+                label: t(
+                  value === "All"
+                    ? "materials:levelAllOnly"
+                    : `materials:level${value}`,
+                ),
+              })),
+            ]}
+          />
+        </div>
+        <div className="min-w-0 space-y-1.5">
+          <p className="text-xs font-medium text-ink-muted">
+            {t("materials:format")}
+          </p>
+          <SelectControl
+            label={t("materials:format")}
+            value={audioOnly ? "Audio" : fileType}
+            disabled={audioOnly}
+            onChange={(value) => {
+              setFileType(value);
+              setFilePage(1);
+            }}
+            options={[
+              { value: "", label: t("materials:allFormats") },
+              ...(["Pdf", "Docx", "Video", "Audio", "Link"] as const).map(
+                (value) => ({
+                  value,
+                  label:
+                    value === "Audio"
+                      ? t("materials:audio")
+                      : value === "Pdf"
+                        ? "PDF"
+                        : value === "Docx"
+                          ? "Word"
+                          : value === "Link"
+                            ? t("academic:classContent.fileLink")
+                            : "Video",
+                }),
+              ),
+            ]}
+          />
+        </div>
+        {canManage && !selection && (
+          <div className="min-w-0 space-y-1.5">
+            <p className="text-xs font-medium text-ink-muted">
+              {t("materials:status")}
+            </p>
+            <SelectControl
+              label={t("materials:status")}
+              value={String(archived)}
+              onChange={(value) => {
+                setArchived(value === "true");
+                setFilePage(1);
+              }}
+              options={[
+                { value: "false", label: t("materials:active") },
+                { value: "true", label: t("materials:archived") },
+              ]}
+            />
+          </div>
         )}
       </div>
+      {hasFilters && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 pb-3 text-xs text-ink-muted sm:px-5">
+          <span>{t("materials:filterHint")}</span>
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-brand-700 hover:bg-brand-50"
+          >
+            <X className="size-3.5" aria-hidden />
+            {t("materials:clearFilters")}
+          </button>
+        </div>
+      )}
       {resource.error ? (
         <ErrorState error={resource.error} onRetry={resource.reload} />
       ) : resource.loading ? (
@@ -357,26 +499,36 @@ export function MaterialLibraryBrowser({
       ) : (
         data && (
           <div
-            className="overflow-hidden rounded-xl border border-line bg-surface"
+            className="min-w-0 overflow-hidden rounded-b-2xl border-t border-line bg-surface"
             aria-busy={resource.refreshing}
           >
             {!data.folders.totalCount && !data.files.totalCount && (
               <EmptyState
-                title={t("materials:empty")}
+                title={t(
+                  hasFilters ? "materials:noMatches" : "materials:empty",
+                )}
                 description={
-                  canManage
-                    ? t("materials:emptyManage")
-                    : t("materials:emptyRead")
+                  hasFilters
+                    ? t("materials:adjustFilters")
+                    : canManage
+                      ? t("materials:emptyManage")
+                      : t("materials:emptyRead")
                 }
               />
             )}
             {data.folders.totalCount > 0 && (
               <section aria-label={t("materials:folders")}>
+                <h3 className="flex items-center gap-2 bg-surface-muted/70 px-4 py-2.5 text-xs font-medium text-ink-muted sm:px-5">
+                  {t("materials:folders")}
+                  <span className="tabular-nums">
+                    {formatNumber(data.folders.totalCount)}
+                  </span>
+                </h3>
                 <ul className="divide-y divide-line">
                   {data.folders.items.map((folder) => (
                     <li
                       key={folder.id}
-                      className="flex flex-wrap items-center gap-2 p-3 sm:px-4"
+                      className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-1.5 sm:px-4"
                     >
                       {selectButton(
                         "folderIds",
@@ -455,12 +607,18 @@ export function MaterialLibraryBrowser({
                 aria-label={t("materials:files")}
                 className="border-t border-line first:border-t-0"
               >
+                <h3 className="flex items-center gap-2 bg-surface-muted/70 px-4 py-2.5 text-xs font-medium text-ink-muted sm:px-5">
+                  {t("materials:files")}
+                  <span className="tabular-nums">
+                    {formatNumber(data.files.totalCount)}
+                  </span>
+                </h3>
                 <ul className="divide-y divide-line">
                   {data.files.items.map((file) => {
                     return (
                       <li
                         key={file.id}
-                        className="flex min-w-0 flex-wrap items-center gap-3 p-4"
+                        className="flex min-w-0 flex-wrap items-center gap-3 px-4 py-3 sm:px-5"
                       >
                         {selectButton(
                           "materialIds",
@@ -488,6 +646,14 @@ export function MaterialLibraryBrowser({
                             <span className="inline-block rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-800">
                               {file.skillAreaName || t("materials:general")}
                             </span>
+                            <span className="text-xs text-ink-muted">
+                              {t(`materials:level${file.level || "All"}`)}
+                            </span>
+                            {file.createdAt && (
+                              <span className="text-xs tabular-nums text-ink-muted">
+                                · {formatDate(file.createdAt)}
+                              </span>
+                            )}
                           </div>
                         </div>
                         <div className="ml-auto flex max-w-full flex-wrap items-center gap-1.5">
@@ -502,6 +668,24 @@ export function MaterialLibraryBrowser({
                           )}
                           {file.fileType === "Audio" && (
                             <MaterialAudioButton material={file} />
+                          )}
+                          {!["Docx", "Audio", "Link"].includes(
+                            file.fileType,
+                          ) && (
+                            <button
+                              type="button"
+                              onClick={() => void openFile(file, true)}
+                              disabled={fileActionId !== null}
+                              aria-label={t("materials:downloadNamed", {
+                                name: file.title,
+                              })}
+                              title={t("materials:downloadNamed", {
+                                name: file.title,
+                              })}
+                              className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-line-dark bg-surface text-ink-muted transition-colors hover:bg-brand-50 hover:text-brand-700"
+                            >
+                              <Download className="size-4" aria-hidden />
+                            </button>
                           )}
                           <button
                             type="button"
@@ -596,6 +780,14 @@ export function MaterialLibraryBrowser({
                 />
               </section>
             )}
+            {data.folders.totalCount > 0 &&
+              !data.files.totalCount &&
+              hasFilters && (
+                <EmptyState
+                  title={t("materials:noMatches")}
+                  description={t("materials:adjustFilters")}
+                />
+              )}
           </div>
         )
       )}
@@ -675,6 +867,18 @@ export function MaterialLibraryBrowser({
           void materialsApi
             .archive(archiving.id, !archiving.isArchived, archiving.updatedAt)
             .then(() => {
+              toast.success(
+                <UiNotice
+                  message={{
+                    key: archiving.isArchived
+                      ? "materials:restoredSuccess"
+                      : "materials:archivedSuccess",
+                  }}
+                />,
+                { id: `material-library:${ownerId}`, duration: 2500 },
+              );
+              if (resource.data?.files.items.length === 1)
+                setFilePage((page) => Math.max(1, page - 1));
               setArchiving(null);
               void queryClient.invalidateQueries({
                 queryKey: ["class-materials"],

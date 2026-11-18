@@ -28,7 +28,6 @@ import {
   Fish,
   type LucideIcon,
   ClipboardList,
-  Languages,
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
 import FullscreenToggle from "@/components/common/FullscreenToggle";
@@ -272,7 +271,6 @@ function buildNavigation(
     student: [
       { to: "/student", label: t("overview"), icon: LayoutDashboard },
       { to: "/student/pond", label: t("dolphinPond"), icon: Fish },
-      { to: "/student/vocab", label: t("vocabGame"), icon: Languages },
       {
         to: "/student/courses",
         label: t("classroom"),
@@ -462,7 +460,7 @@ function DesktopNavigation({ nav }: { nav: NavItem[] }) {
   }, []);
   return (
     <nav
-      className="max-[1280px]:hidden flex h-full min-w-0 items-stretch gap-5 overflow-x-clip whitespace-nowrap min-[1400px]:gap-8"
+      className="max-[1280px]:hidden flex h-full min-w-0 items-stretch gap-5 whitespace-nowrap min-[1400px]:gap-8"
       ref={navRef}
       onMouseLeave={handleDropdownLeave}
       onBlur={(event) => {
@@ -568,7 +566,7 @@ function DesktopNavigation({ nav }: { nav: NavItem[] }) {
                 onMouseEnter={() => handleDropdownEnter(item.to)}
               >
                 {/* Visible Card Container - clean, restrained, professional */}
-                <div className="relative w-[300px] rounded-xl border border-slate-200/80 bg-white/95 backdrop-blur-md p-1.5 shadow-xl ring-1 ring-slate-900/5">
+                <div className="relative w-[300px] whitespace-normal rounded-xl border border-slate-200/80 bg-white/95 backdrop-blur-md p-1.5 shadow-xl ring-1 ring-slate-900/5">
                   <div className="space-y-0.5">
                     {item.children?.map((child) => {
                       const isChildActive = isChildItemActive(

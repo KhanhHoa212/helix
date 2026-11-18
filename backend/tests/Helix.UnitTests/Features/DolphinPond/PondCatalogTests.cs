@@ -192,25 +192,16 @@ public class PondCatalogTests
     }
 
     [Fact]
-    public void DailyDeals_AreStablePerDayAndNeverFoodOrFree()
+    public void DailyDeals_AreDisabledEveryDay()
     {
-        var deals = PondCatalog.DailyDeals(Today);
-        Assert.Equal(PondCatalog.DealCount, deals.Count);
-        Assert.Equal(deals, PondCatalog.DailyDeals(Today));
-        Assert.All(deals, key =>
-        {
-            var item = PondCatalog.Find(key)!;
-            Assert.NotEqual(PondItemCategory.Food, item.Category);
-            Assert.True(item.Price > 0);
-        });
-        Assert.Contains(Enumerable.Range(1, 7), offset => !PondCatalog.DailyDeals(Today.AddDays(offset)).SetEquals(deals));
+        Assert.All(Enumerable.Range(0, 7), offset => Assert.Empty(PondCatalog.DailyDeals(Today.AddDays(offset))));
     }
 
     [Fact]
-    public void PriceOn_TakesTheDealDiscount()
+    public void PriceOn_AlwaysUsesCataloguePriceEvenWithStaleDealKeys()
     {
         var crown = PondCatalog.Find("crown")!;
-        Assert.Equal(840, PondCatalog.PriceOn(crown, new HashSet<string> { "crown" }));
+        Assert.Equal(1_200, PondCatalog.PriceOn(crown, new HashSet<string> { "crown" }));
         Assert.Equal(1_200, PondCatalog.PriceOn(crown, new HashSet<string>()));
     }
 

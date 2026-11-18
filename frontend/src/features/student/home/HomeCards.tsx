@@ -412,7 +412,7 @@ export function WelcomeSteps({
     {
       title: t("stepPlacement"),
       hint: t("stepPlacementHint"),
-      to: "/student/placement",
+      to: "/student/learning",
     },
     { title: t("stepWait"), hint: t("stepWaitHint"), to: null },
   ];

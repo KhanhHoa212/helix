@@ -14,7 +14,8 @@ public class GetStudentAiContextQueryHandlerTests
     public async Task Handle_WhenNoMemoryOrPlacement_ReturnsEmptyPersonalizationWithoutFabricatedDefaults()
     {
         // Arrange
-        var handler = CreateHandler([], []);
+        var memories = new List<StudentAiMemory>();
+        var (handler, context) = Create(memories);
 
         // Act
         var result = await handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
@@ -30,30 +31,9 @@ public class GetStudentAiContextQueryHandlerTests
         Assert.Null(result.LastMentorFeedback);
         Assert.Equal(0, result.StreakDays);
         Assert.Empty(result.WeeklyActiveDays!);
-    }
-
-    [Fact]
-    public async Task Handle_WhenNewMemoryHasPlacementResult_SeedsLevelFromPlacement()
-    {
-        // Arrange
-        var placement = new AssessmentResult
-        {
-            StudentId = 10,
-            CefrLevel = CefrLevel.B1,
-            SuggestedLevel = CourseLevel.Elementary,
-            UsedForMatching = true,
-            CreatedAt = DateTimeOffset.UtcNow.AddDays(-2)
-        };
-        var handler = CreateHandler([], [placement]);
-
-        // Act
-        var result = await handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
-
-        // Assert
-        Assert.Equal("B1", result.EffectiveCefrLevel);
-        Assert.Equal("Elementary", result.EffectiveCourseLevel);
-        Assert.Null(result.WeakestSkill);
-        Assert.Empty(result.ActiveWeaknesses);
+        // Reading the context never writes: no memory row is created and nothing is saved.
+        Assert.Empty(memories);
+        context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -67,11 +47,11 @@ public class GetStudentAiContextQueryHandlerTests
             EffectiveCourseLevel = CourseLevel.Elementary,
             CoreProfileJson = """{"Goals":["Travel"],"Devices":["Phone"]}""",
             SkillMasteryJson = """{"StrongestSkill":{"Id":2,"Name":"Reading","Percent":82},"WeakestSkill":{"Id":4,"Name":"Grammar","Percent":41}}""",
-            LearningMemoryJson = """{"ActiveWeaknesses":["Past tense"],"LastMentorFeedback":"Good effort"}""",
+            LearningMemoryJson = """{"ActiveWeaknesses":["Past tense"],"LastMentorFeedback":"{\"answers\":[1,2]}"}""",
             CreatedAt = DateTimeOffset.UtcNow.AddDays(-3),
             UpdatedAt = DateTimeOffset.UtcNow.AddDays(-1)
         };
-        var handler = CreateHandler([memory], []);
+        var handler = Create([memory]).Handler;
 
         // Act
         var result = await handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
@@ -86,42 +66,83 @@ public class GetStudentAiContextQueryHandlerTests
         Assert.Equal(["Travel"], result.LearningGoals);
         Assert.Equal(["Phone"], result.DeviceAvailability);
         Assert.Equal(["Past tense"], result.ActiveWeaknesses);
-        Assert.Equal("Good effort", result.LastMentorFeedback);
+        // An old copy frozen in memory (it held the student's answers) is ignored.
+        Assert.Null(result.LastMentorFeedback);
     }
 
     [Fact]
-    public async Task Handle_WhenPlacementHasSkillScoresAndNoMemoryMastery_CalculatesStrongestAndWeakestSkill()
+    public async Task Handle_WhenAGradeWasReturned_UsesTheMentorFeedbackOfTheLatestCurrentGrade()
     {
-        // Arrange: Placement with Reading (85%) and Listening (42%)
-        var placement = new AssessmentResult
+        // Arrange
+        Grade Grade(long id, string feedback, long studentId, SubmissionStatus status, bool current, int daysAgo) => new()
         {
-            StudentId = 10,
-            CefrLevel = CefrLevel.A2,
-            SuggestedLevel = CourseLevel.Elementary,
-            UsedForMatching = true,
-            SkillScores = """{"1":{"percent":85.0},"2":{"percent":42.0}}""",
-            CreatedAt = DateTimeOffset.UtcNow.AddDays(-1)
+            Id = id,
+            Feedback = feedback,
+            IsCurrent = current,
+            GradedAt = new DateTimeOffset(2026, 10, 22, 0, 0, 0, TimeSpan.Zero).AddDays(-daysAgo),
+            Submission = new Submission { StudentId = studentId, Status = status }
         };
-
-        var skillAreas = new List<SkillArea>
+        var grades = new List<Grade>
         {
-            new() { Id = 1, Name = "Reading" },
-            new() { Id = 2, Name = "Listening" }
+            Grade(1, "Older returned feedback", 10, SubmissionStatus.Returned, current: true, daysAgo: 5),
+            Grade(2, "Newest returned feedback", 10, SubmissionStatus.Returned, current: true, daysAgo: 1),
+            Grade(3, "Replaced grade", 10, SubmissionStatus.Returned, current: false, daysAgo: 0),
+            Grade(4, "Another student's feedback", 11, SubmissionStatus.Returned, current: true, daysAgo: 0),
+            Grade(5, "Not returned yet", 10, SubmissionStatus.Graded, current: true, daysAgo: 0)
         };
-
-        var handler = CreateHandler([], [placement], skillAreas: skillAreas);
+        var handler = Create([], grades: grades).Handler;
 
         // Act
         var result = await handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
 
         // Assert
-        Assert.NotNull(result.StrongestSkill);
-        Assert.Equal("Reading", result.StrongestSkill!.Name);
-        Assert.Equal(85, result.StrongestSkill.Percent);
+        Assert.Equal("Newest returned feedback", result.LastMentorFeedback);
+    }
 
-        Assert.NotNull(result.WeakestSkill);
-        Assert.Equal("Listening", result.WeakestSkill!.Name);
-        Assert.Equal(42, result.WeakestSkill.Percent);
+    [Fact]
+    public async Task Handle_WhenASessionHappenedAfterMidnightInVietnam_CountsItForThatVietnameseDay()
+    {
+        // Arrange: 17:30 UTC on 21 Oct is 00:30 on Thursday 22 Oct in Vietnam; "now" is 10:00 on 22 Oct there.
+        var now = new DateTime(2026, 10, 22, 3, 0, 0, DateTimeKind.Utc);
+        var sessions = new List<AiPracticeSession>
+        {
+            new() { StudentId = 10, CreatedAt = new DateTimeOffset(2026, 10, 21, 17, 30, 0, TimeSpan.Zero) }
+        };
+        var handler = Create([], sessions: sessions, fixedClock: now).Handler;
+
+        // Act
+        var result = await handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
+
+        // Assert: Thursday (Monday = 0) is active, not Wednesday.
+        Assert.Equal(1, result.StreakDays);
+        Assert.Equal([3], result.WeeklyActiveDays);
+    }
+
+    [Fact]
+    public async Task Handle_WhenAFixedPaperPlacementResultStillExists_DoesNotSeedLevelOrSkillMastery()
+    {
+        // Arrange: a result kept from the retired fixed-paper test must not feed the AI memory any more.
+        var legacyResult = new AssessmentResult
+        {
+            StudentId = 10,
+            CefrLevel = CefrLevel.B1,
+            SuggestedLevel = CourseLevel.Elementary,
+            UsedForMatching = true,
+            SkillScores = """{"1":{"percent":85.0},"2":{"percent":42.0}}""",
+            CreatedAt = DateTimeOffset.UtcNow.AddDays(-1)
+        };
+        var skillAreas = new List<SkillArea> { new() { Id = 1, Name = "Reading" }, new() { Id = 2, Name = "Listening" } };
+        var (handler, context) = Create([], skillAreas: skillAreas, legacyResults: [legacyResult]);
+
+        // Act
+        var result = await handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
+
+        // Assert
+        Assert.Equal("A1", result.EffectiveCefrLevel);
+        Assert.Equal("Beginner", result.EffectiveCourseLevel);
+        Assert.Null(result.StrongestSkill);
+        Assert.Null(result.WeakestSkill);
+        context.VerifyGet(c => c.AssessmentResults, Times.Never);
     }
 
     [Fact]
@@ -135,7 +156,7 @@ public class GetStudentAiContextQueryHandlerTests
             new() { StudentId = 10, CreatedAt = new DateTimeOffset(fixedDate.AddDays(-1)) }
         };
 
-        var handler = CreateHandler([], [], sessions: sessions, fixedClock: fixedDate);
+        var handler = Create([], sessions: sessions, fixedClock: fixedDate).Handler;
 
         // Act
         var result = await handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
@@ -146,12 +167,13 @@ public class GetStudentAiContextQueryHandlerTests
         Assert.True(result.WeeklyActiveDays.Count >= 2);
     }
 
-    private static GetStudentAiContextQueryHandler CreateHandler(
+    private static (GetStudentAiContextQueryHandler Handler, Mock<IApplicationDbContext> Context) Create(
         List<StudentAiMemory> memories,
-        List<AssessmentResult> placements,
         List<AiPracticeSession>? sessions = null,
         List<SkillArea>? skillAreas = null,
-        DateTime? fixedClock = null)
+        List<AssessmentResult>? legacyResults = null,
+        DateTime? fixedClock = null,
+        List<Grade>? grades = null)
     {
         var contextMock = new Mock<IApplicationDbContext>();
 
@@ -169,12 +191,13 @@ public class GetStudentAiContextQueryHandlerTests
 
         contextMock.Setup(c => c.Users).Returns(users.BuildMockDbSet().Object);
         contextMock.Setup(c => c.StudentAiMemories).Returns(memories.BuildMockDbSet().Object);
-        contextMock.Setup(c => c.AssessmentResults).Returns(placements.BuildMockDbSet().Object);
+        contextMock.Setup(c => c.AssessmentResults).Returns((legacyResults ?? []).BuildMockDbSet().Object);
         contextMock.Setup(c => c.AiPracticeSessions).Returns((sessions ?? []).BuildMockDbSet().Object);
         contextMock.Setup(c => c.SkillAreas).Returns((skillAreas ?? []).BuildMockDbSet().Object);
         contextMock
             .Setup(c => c.Submissions)
             .Returns(new List<Submission>().BuildMockDbSet().Object);
+        contextMock.Setup(c => c.Grades).Returns((grades ?? []).BuildMockDbSet().Object);
         contextMock
             .Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(1);
@@ -186,9 +209,9 @@ public class GetStudentAiContextQueryHandlerTests
         var clock = new Mock<IDateTimeService>();
         clock.SetupGet(c => c.UtcNow).Returns(fixedClock ?? new DateTime(2026, 10, 22, 0, 0, 0, DateTimeKind.Utc));
 
-        return new GetStudentAiContextQueryHandler(
+        return (new GetStudentAiContextQueryHandler(
             contextMock.Object,
             currentUser.Object,
-            clock.Object);
+            clock.Object), contextMock);
     }
 }

@@ -27,6 +27,11 @@ interface AnswerQuestionProps {
   acceptedAnswers?: string[];
   explanation?: string | null;
   showAnswerKey?: boolean;
+  /**
+   * Hide the "Correct answer" note under choice options when the caller already shows
+   * the per-question result elsewhere (the options themselves still mark the key).
+   */
+  hideOptionResultNote?: boolean;
 }
 export default function AnswerQuestion({
   id,
@@ -49,6 +54,7 @@ export default function AnswerQuestion({
   acceptedAnswers,
   explanation,
   showAnswerKey,
+  hideOptionResultNote = false,
 }: AnswerQuestionProps) {
   const { t } = useTranslation();
   const [prevImageUrl, setPrevImageUrl] = useState(imageUrl);
@@ -243,6 +249,11 @@ export default function AnswerQuestion({
               value,
               acceptedAnswers ?? [],
             );
+            const showResultNote =
+              correct !== null &&
+              Boolean(acceptedAnswers?.length) &&
+              isAnswered &&
+              !(hideOptionResultNote && options.length > 0);
 
             return (
               <>
@@ -395,12 +406,11 @@ export default function AnswerQuestion({
                   />
                 )}
 
-                {practiceMode && isRevealed && (
-                  <div className="mt-3.5 space-y-2 pt-3 border-t border-line/60">
-                    {correct !== null &&
-                      acceptedAnswers &&
-                      acceptedAnswers.length > 0 &&
-                      isAnswered && (
+                {practiceMode &&
+                  isRevealed &&
+                  (showResultNote || explanation) && (
+                    <div className="mt-3.5 space-y-2 pt-3 border-t border-line/60">
+                      {showResultNote && (
                         <div
                           className={cn(
                             "flex items-center gap-2 rounded-lg p-2.5 text-xs",
@@ -418,27 +428,27 @@ export default function AnswerQuestion({
                             {correct
                               ? t("common:exerciseUi.correctSentence")
                               : t("common:exerciseUi.correctAnswer", {
-                                  answer: acceptedAnswers.join(", "),
+                                  answer: (acceptedAnswers ?? []).join(", "),
                                 })}
                           </span>
                         </div>
                       )}
 
-                    {explanation && (
-                      <div className="flex items-start gap-2 rounded-lg border border-amber-200/80 bg-amber-50/50 p-2.5 text-xs text-amber-950">
-                        <Lightbulb className="h-3.5 w-3.5 text-amber-600 shrink-0 mt-0.5" />
-                        <div className="space-y-0.5">
-                          <strong className="font-bold uppercase tracking-wider text-[10px] text-amber-900">
-                            {t("common:exerciseUi.explanation")}{" "}
-                          </strong>
-                          <p className="whitespace-pre-wrap leading-relaxed">
-                            {explanation}
-                          </p>
+                      {explanation && (
+                        <div className="flex items-start gap-2 rounded-lg border border-amber-200/80 bg-amber-50/50 p-2.5 text-xs text-amber-950">
+                          <Lightbulb className="h-3.5 w-3.5 text-amber-600 shrink-0 mt-0.5" />
+                          <div className="space-y-0.5">
+                            <strong className="font-bold uppercase tracking-wider text-[10px] text-amber-900">
+                              {t("common:exerciseUi.explanation")}{" "}
+                            </strong>
+                            <p className="whitespace-pre-wrap leading-relaxed">
+                              {explanation}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                    )}
-                  </div>
-                )}
+                      )}
+                    </div>
+                  )}
               </>
             );
           })()}

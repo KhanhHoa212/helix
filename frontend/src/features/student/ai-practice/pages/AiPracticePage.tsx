@@ -5,13 +5,15 @@ import { ArrowLeft, Layers, Target } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui";
 import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
-import { LEARNING_GOAL_PRESETS } from "@/features/student/constants";
 import { lookupsApi } from "@/features/lookups/api/lookupsApi";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import { AiPracticeHubView } from "../components/AiPracticeHubView";
+import { statedLevel } from "../utils/studentLevel";
 import { AiRoleplayWorkspace } from "../components/AiRoleplayWorkspace";
 import { AiSkillDrillView } from "../components/AiSkillDrillView";
 import { AiSkillWorkoutView } from "../components/AiSkillWorkoutView";
+import { ListeningQuizWorkspace } from "../components/listening/ListeningQuizWorkspace";
+import { ListeningLobbyView } from "../components/listening/ListeningLobbyView";
 import { useAiRoleplaySession } from "../hooks/useAiRoleplaySession";
 import type {
   AiWorkoutQuestion,
@@ -19,6 +21,7 @@ import type {
   SkillFocus,
   StudentAiContextSummary,
   WorkoutMode,
+  ListeningQuiz,
 } from "../types";
 
 export default function AiPracticePage() {
@@ -40,6 +43,11 @@ export default function AiPracticePage() {
     modeParam || "adaptive_mix",
   );
 
+  // The listening quiz the student opened.
+  const [listeningQuiz, setListeningQuiz] = useState<ListeningQuiz | null>(
+    null,
+  );
+
   // Roleplay Session Hook
   const {
     currentSession,
@@ -56,6 +64,9 @@ export default function AiPracticePage() {
     completeSession,
     clearSessionSummary,
     clearSession,
+    callState,
+    isExtendingCall,
+    extendCall,
   } = useAiRoleplaySession();
 
   // Workout state
@@ -64,14 +75,12 @@ export default function AiPracticePage() {
   );
   const [isGeneratingWorkout, setIsGeneratingWorkout] = useState(false);
 
-  // 1. Fetch student's AI personalization context from backend
   const contextQuery = useQuery({
     queryKey: ["ai-practice", "context"],
     queryFn: () => aiPracticeApi.getContextSummary(),
     staleTime: 5 * 60 * 1000,
   });
 
-  // 2. Fetch Skill Areas list for Skill-by-Skill mode
   const skillAreasQuery = useQuery({
     queryKey: ["skill-areas"],
     queryFn: lookupsApi.skillAreas,
@@ -80,21 +89,18 @@ export default function AiPracticePage() {
 
   const contextSummary: StudentAiContextSummary = useMemo(() => {
     if (contextQuery.data) return contextQuery.data;
+    // Neutral stand-in while the real context loads (or if it fails): no invented skills or weaknesses.
     return {
-      effectiveCefrLevel: "A2",
-      effectiveCourseLevel: "Elementary",
-      learningGoals: [LEARNING_GOAL_PRESETS[0], LEARNING_GOAL_PRESETS[2]],
-      deviceAvailability: ["Laptop"],
-      weakestSkill: { id: 1, name: "Listening", percent: 48 },
-      activeWeaknesses: [
-        "Pay attention to past simple verb forms when narrating events",
-        "Catch key words in daily conversations",
-      ],
+      effectiveCefrLevel: "A1",
+      effectiveCourseLevel: "Beginner",
+      learningGoals: [],
+      deviceAvailability: [],
+      weakestSkill: null,
+      activeWeaknesses: [],
       lastMentorFeedback: null,
     };
   }, [contextQuery.data]);
 
-  // 3. Generate quiz workout targeting weaknesses and speaking mistakes
   const handleGenerateWorkout = useCallback(
     async (mode?: WorkoutMode, targetSessionId?: number) => {
       setIsGeneratingWorkout(true);
@@ -194,7 +200,9 @@ export default function AiPracticePage() {
       <AiPracticeHubView
         context={contextSummary}
         hasContext={Boolean(contextQuery.data)}
-        isContextLoading={contextQuery.isLoading}
+        // While a retry is running the hub shows loading, not the old error.
+        isContextError={contextQuery.isError && !contextQuery.isFetching}
+        onRetryContext={() => void contextQuery.refetch()}
         onSelectCategory={handleSelectCategory}
       />
     );
@@ -221,7 +229,41 @@ export default function AiPracticePage() {
         onNavigateToWorkout={handleNavigateToWorkout}
         onBackToHub={handleBackToHub}
         onExitToSpeakingHub={handleExitToSpeakingHub}
+        callState={callState}
+        isExtendingCall={isExtendingCall}
+        onExtendCall={extendCall}
       />
+    );
+  }
+
+  // Category: Listening (AI quiz on YouTube videos)
+  if (activeCategory === "listening") {
+    if (listeningQuiz) {
+      return (
+        <ListeningQuizWorkspace
+          quiz={listeningQuiz}
+          onBackToLobby={() => setListeningQuiz(null)}
+        />
+      );
+    }
+
+    return (
+      <div className="flex h-full flex-col overflow-hidden bg-canvas">
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-line bg-white px-4 sm:px-6 shadow-2xs">
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={ArrowLeft}
+            onClick={handleBackToHub}
+            className="font-bold text-ink hover:text-brand-900 cursor-pointer"
+          >
+            All Practice Modes
+          </Button>
+        </header>
+        <main className="flex-1 min-h-0 overflow-hidden">
+          <ListeningLobbyView onOpen={setListeningQuiz} />
+        </main>
+      </div>
     );
   }
 
@@ -314,10 +356,12 @@ export default function AiPracticePage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="rounded-full bg-brand-50 px-3 py-1 text-[11px] font-bold text-brand-900 border border-brand-100">
-            {contextSummary.effectiveCefrLevel} (
-            {contextSummary.effectiveCourseLevel})
-          </span>
+          {statedLevel(contextSummary) && (
+            <span className="rounded-full bg-brand-50 px-3 py-1 text-[11px] font-bold text-brand-900 border border-brand-100">
+              {contextSummary.effectiveCefrLevel} (
+              {contextSummary.effectiveCourseLevel})
+            </span>
+          )}
         </div>
       </header>
 

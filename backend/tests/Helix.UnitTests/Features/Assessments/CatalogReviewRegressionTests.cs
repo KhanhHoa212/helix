@@ -53,6 +53,19 @@ public class CatalogReviewRegressionTests
         Assert.Equal(5, saved.ContentJobId);
     }
 
+    [Theory]
+    [InlineData("8.What do you usually do ____ the weekend?", "What do you usually do ____ the weekend?")]
+    [InlineData("  Question 31. Which word fits?  ", "Which word fits?")]
+    [InlineData("Question 1:", "Question 1:")]
+    [InlineData("3.14 is the value of pi. True or false?", "3.14 is the value of pi. True or false?")]
+    public async Task Save_DropsTheSourceQuestionNumberFromAnyPrompt(string prompt, string expected)
+    {
+        var fixture = new Fixture();
+        var saved = await CatalogDraftWriter.QuestionAsync(fixture.Db.Object,
+            fixture.Input with { Id = fixture.Question.Id, ExpectedUpdatedAt = fixture.Question.UpdatedAt, Prompt = prompt }, 4, 19, null, default);
+        Assert.Equal(expected, saved.Prompt);
+    }
+
     [Fact]
     public async Task Edit_WithPreviouslyLostSourceId_RecoversItFromSavedEvidence()
     {
@@ -131,6 +144,42 @@ public class CatalogReviewRegressionTests
         reviewer.Verify(x => x.ReviewAsync(It.IsAny<IReadOnlyList<CatalogReviewQuestion>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Theory]
+    [InlineData("catalog-blind-v3", false)] // recorded before the tolerant quote check: the old warning is not reused
+    [InlineData("catalog-blind-explanation-classification-v6", true)] // recorded by the tolerant check: kept
+    public async Task CheckCatalogEntry_CachedQuoteWarning_IsReusedOnlyWhenTheTolerantCheckProducedIt(string promptVersion, bool keepsQuoteWarning)
+    {
+        var fixture = new Fixture();
+        fixture.ConfigureValidPublishableQuestion(fixture.Question, fixture.Set);
+        var checks = new List<ContentQualityCheck>();
+        var checkSet = checks.BuildMockDbSet();
+        checkSet.Setup(x => x.Add(It.IsAny<ContentQualityCheck>())).Callback<ContentQualityCheck>(c =>
+        {
+            c.Id = checks.Count + 1;
+            checks.Add(c);
+        });
+        fixture.Db.Setup(x => x.ContentQualityChecks).Returns(checkSet.Object);
+
+        var reviewer = new Mock<ICatalogAiReviewer>();
+        reviewer.Setup(x => x.ReviewAsync(It.IsAny<IReadOnlyList<CatalogReviewQuestion>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CatalogAiCheckResult("Succeeded", "gemini-2.5-flash", promptVersion,
+            [
+                new CatalogQualityFinding("AI_UNVERIFIED_QUOTE", "warning", "quote", null, "questions.11.source"),
+                new CatalogQualityFinding("AI_LEVEL_DIFFERENCE", "warning", "Suggested B1", "B1", "questions.11.targetCefr")
+            ]));
+
+        var handler = new CheckCatalogEntryHandler(fixture.Db.Object, fixture.User.Object, reviewer.Object);
+        var fresh = await handler.Handle(new(BankType.Placement, "q-11"), default);
+        var reused = await handler.Handle(new(BankType.Placement, "q-11"), default);
+        var reusedAgain = await handler.Handle(new(BankType.Placement, "q-11"), default);
+
+        Assert.Contains(fresh.Findings, f => f.Code == "AI_UNVERIFIED_QUOTE"); // a fresh result is never filtered
+        Assert.Equal(keepsQuoteWarning, reused.Findings.Any(f => f.Code == "AI_UNVERIFIED_QUOTE"));
+        Assert.Single(reused.Findings, f => f.Code == "AI_LEVEL_DIFFERENCE");
+        Assert.Equal(reused.Id, reusedAgain.Id); // the cleaned check is stored, so it is stable from then on
+        reviewer.Verify(x => x.ReviewAsync(It.IsAny<IReadOnlyList<CatalogReviewQuestion>>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     [Fact]
     public async Task CheckCatalogEntriesBatch_MultipleEntries_BatchesAiReviewIntoSingleProviderCall()
     {
@@ -179,6 +228,36 @@ public class CatalogReviewRegressionTests
         Assert.Empty(result["q-11"].Findings);
         Assert.Single(result["q-12"].Findings, f => f.Code == "AI_LEVEL_DIFFERENCE");
         reviewer.Verify(x => x.ReviewAsync(It.Is<IReadOnlyList<CatalogReviewQuestion>>(q => q.Count == 2), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CheckCatalogEntry_DoesNotQueryTheRetiredPracticeBank_AndKeepsExactDuplicateBlocking()
+    {
+        var fixture = new Fixture();
+        fixture.ConfigureValidPublishableQuestion(fixture.Question, fixture.Set);
+        // An approved copy in the same bank still blocks: exact-duplicate detection is the fingerprint lookup, not the old Practice scan.
+        var approvedCopy = new QuestionContentVersion { Id = 99, QuestionId = 98, BankId = 4, FamilyId = 97, SkillAreaId = 6,
+            ReviewStatus = "Approved", DuplicateFingerprint = fixture.Question.DuplicateFingerprint };
+        fixture.Db.Setup(x => x.QuestionContentVersions).Returns(new[] { fixture.Question, approvedCopy }.BuildMockDbSet().Object);
+        var checks = new List<ContentQualityCheck>();
+        var checkSet = checks.BuildMockDbSet();
+        checkSet.Setup(x => x.Add(It.IsAny<ContentQualityCheck>())).Callback<ContentQualityCheck>(c =>
+        {
+            c.Id = checks.Count + 1;
+            checks.Add(c);
+        });
+        fixture.Db.Setup(x => x.ContentQualityChecks).Returns(checkSet.Object);
+        var reviewer = new Mock<ICatalogAiReviewer>();
+
+        var result = await new CheckCatalogEntryHandler(fixture.Db.Object, fixture.User.Object, reviewer.Object)
+            .Handle(new(BankType.Placement, "q-11"), default);
+
+        Assert.Contains(result.Findings, f => f.Code == "CATALOG_DUPLICATE_IN_BANK" && f.Severity == "blocker");
+        Assert.DoesNotContain(result.Findings, f => f.Code == "CATALOG_PREVIOUS_PRACTICE_EXPOSURE");
+        // Legacy Practice rows are no longer read, so a review costs no extra round trip for them.
+        fixture.Db.VerifyGet(x => x.Questions, Times.Never);
+        fixture.Db.VerifyGet(x => x.AssessmentQuestions, Times.Never);
+        reviewer.Verify(x => x.ReviewAsync(It.IsAny<IReadOnlyList<CatalogReviewQuestion>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     private sealed class Fixture

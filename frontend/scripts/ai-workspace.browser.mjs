@@ -966,6 +966,136 @@ try {
   note(
     "invalid questions remain actionable in the queue; the final approval shows a localized completion state and bank link",
   );
+
+  // Verify P0 & P3 UI/UX geometry, zero-shift chips, split-pane resizing & source panel separation
+  await page.evaluate(async () => {
+    window.aiTest.changeLanguage("vi");
+    const run = window.aiTest.store.create("Placement");
+    await window.aiTest.router.navigate(
+      "/coordinator/question-bank/ai/" + run.id + "?bank=Placement&preview=1",
+    );
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator("[data-ai-source-pane]").waitFor();
+
+  // Single-tier header & no duplicate collapse control inside right pane
+  const headerGeometry = await page.evaluate(() => {
+    const back = Array.from(document.querySelectorAll("a, button")).find((el) =>
+      el.textContent?.includes("Quay lại ngân hàng câu hỏi"),
+    );
+    const h1 = document.querySelector("h1");
+    if (!back || !h1) return null;
+    const b = back.getBoundingClientRect();
+    const h = h1.getBoundingClientRect();
+    return {
+      verticalDelta: Math.abs(b.top + b.height / 2 - (h.top + h.height / 2)),
+      collapseCount: document.querySelectorAll("[data-ai-source-close]").length,
+    };
+  });
+  assert.ok(headerGeometry && headerGeometry.verticalDelta < 24);
+  assert.equal(headerGeometry.collapseCount, 1);
+
+  // Split-pane resize via keyboard & pointer persists in localStorage
+  const initialPaneWidth = await page
+    .locator("[data-ai-source-pane]")
+    .evaluate((el) => el.getBoundingClientRect().width);
+  assert.ok(initialPaneWidth >= 340 && initialPaneWidth <= 380);
+  const separator = page.locator('[role="separator"]');
+  await separator.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  const resizedWidth = await page
+    .locator("[data-ai-source-pane]")
+    .evaluate((el) => el.getBoundingClientRect().width);
+  assert.ok(resizedWidth > initialPaneWidth + 30);
+  const storedWidth = await page.evaluate(() =>
+    Number(window.localStorage.getItem("helix.aiSourceWidth")),
+  );
+  assert.ok(Math.abs(storedWidth - resizedWidth) < 3);
+
+  // View pill vs AI checkbox separation, safety notice visibility, and focus restoration
+  assert.equal(
+    await page.locator("[data-source-view-pill] svg").count(),
+    0,
+    "view-only source pills must not display status checkmarks",
+  );
+  const checkboxBefore = await page
+    .locator('[data-ai-source-pane] input[type="checkbox"]')
+    .first()
+    .isChecked();
+  const viewPills = page.locator("[data-source-view-pill]");
+  if ((await viewPills.count()) > 1) {
+    await viewPills.nth(1).click();
+    assert.equal(
+      await page
+        .locator('[data-ai-source-pane] input[type="checkbox"]')
+        .first()
+        .isChecked(),
+      checkboxBefore,
+    );
+  }
+  await page.locator("[data-ai-source-close]").click();
+  await page.locator("[data-ai-source-trigger]").waitFor();
+  assert.equal(
+    await page.evaluate(
+      () => document.activeElement?.hasAttribute("data-ai-source-trigger"),
+    ),
+    true,
+  );
+  await page.locator("[data-ai-source-trigger]").click();
+  await page.locator("[data-ai-source-pane]").waitFor();
+
+  // Zero-shift Skill & CEFR chips across desktop and mobile
+  await page.evaluate(() => {
+    const run = window.aiTest.store.latest("Placement");
+    window.aiTest.store.view(run.id, { sourceOpen: false });
+  });
+  await page.locator("[data-ai-cefr-chip]").first().waitFor();
+  for (const vp of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(vp);
+    const chipSnapshot = (selector) =>
+      page.locator(selector).evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect();
+          return { x: r.x, width: r.width };
+        }),
+      );
+    await page.locator("[data-ai-skill-chip]").first().scrollIntoViewIfNeeded();
+    const skillsBefore = await chipSnapshot("[data-ai-skill-chip]");
+    await page.locator("[data-ai-skill-chip]").first().click();
+    const skillsAfter = await chipSnapshot("[data-ai-skill-chip]");
+    skillsBefore.forEach((b, i) => {
+      assert.ok(
+        Math.abs(b.width - skillsAfter[i].width) <= 0.5 &&
+          Math.abs(b.x - skillsAfter[i].x) <= 0.5,
+        `Skill chip ${i} shifted at ${vp.width}px`,
+      );
+    });
+    await page.locator('[data-ai-cefr-chip="B1"]').scrollIntoViewIfNeeded();
+    const cefrBefore = await chipSnapshot("[data-ai-cefr-chip]");
+    await page.locator('[data-ai-cefr-chip="B1"]').click();
+    const cefrAfter = await chipSnapshot("[data-ai-cefr-chip]");
+    cefrBefore.forEach((b, i) => {
+      assert.ok(
+        Math.abs(b.width - cefrAfter[i].width) <= 0.5 &&
+          Math.abs(b.x - cefrAfter[i].x) <= 0.5,
+        `CEFR chip ${i} shifted at ${vp.width}px`,
+      );
+    });
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+      ),
+    );
+  }
+  await page.evaluate(() => window.localStorage.removeItem("helix.aiSourceWidth"));
+  note(
+    "P0/P3 verified: zero-shift chips at 1440px/390px, single-tier header, persistent split-pane resize, focus restore, and separated source pills",
+  );
   await fs.writeFile(
     path.join(output, "results.json"),
     JSON.stringify({ checks, errors, requests }, null, 2),

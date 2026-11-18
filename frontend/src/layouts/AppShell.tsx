@@ -3,6 +3,7 @@ import { useTranslation } from "@/shared/i18n";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
+  GraduationCap,
   Bell,
   LayoutDashboard,
   Users,
@@ -28,12 +29,14 @@ import {
   Fish,
   type LucideIcon,
   ClipboardList,
+  Sparkles,
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
 import FullscreenToggle from "@/components/common/FullscreenToggle";
 import LanguageSelector from "@/components/common/LanguageSelector";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { notificationsApi } from "@/features/notifications/api/notificationsApi";
+import { notificationKeys } from "@/features/notifications/api/notificationKeys";
 import { useNotificationHub } from "@/features/notifications/hooks/useNotificationHub";
 import { NotificationPopover } from "@/features/notifications/components/NotificationPopover";
 import { NotificationErrorBoundary } from "@/features/notifications/components/NotificationErrorBoundary";
@@ -270,6 +273,7 @@ function buildNavigation(
     ],
     student: [
       { to: "/student", label: t("overview"), icon: LayoutDashboard },
+      { to: "/student/learning", label: t("learningHub"), icon: Sparkles },
       { to: "/student/pond", label: t("dolphinPond"), icon: Fish },
       {
         to: "/student/courses",
@@ -311,14 +315,6 @@ function buildNavigation(
             description: t("gradesDescription"),
             accent: "emerald",
           },
-          {
-            to: "/student/placement",
-            label: t("placementTest"),
-            icon: ClipboardList,
-            description: t("placementDescription"),
-            tags: ["Reading", "Writing", "Listening", "Speaking"],
-            accent: "purple",
-          },
         ],
       },
       {
@@ -339,8 +335,12 @@ function buildNavigation(
     ],
     "hope-school": [
       { to: "/hope-school-rep", label: t("overview"), icon: LayoutDashboard },
+      {
+        to: "/hope-school-rep/classes",
+        label: t("hopeClasses"),
+        icon: GraduationCap,
+      },
       { to: "/hope-school-rep/students", label: t("students"), icon: Users },
-      { to: "/hope-school-rep/programs", label: t("programs"), icon: BookOpen },
       {
         to: "/hope-school-rep/import/history",
         label: t("hopeStudentLists"),
@@ -750,7 +750,7 @@ export default function AppShell({
   useNotificationHub();
 
   const { data: unreadNotificationsCount = 0 } = useQuery({
-    queryKey: ["notifications", "unread-count"],
+    queryKey: notificationKeys.unreadCount(user?.id ?? 0),
     queryFn: () => notificationsApi.getUnreadCount(),
     enabled: Boolean(user),
     refetchOnWindowFocus: true,
@@ -1249,11 +1249,11 @@ export default function AppShell({
         </div>
       </header>
 
-      <div className={containedContent ? "min-h-0 flex-1" : "min-h-screen"}>
+      <div className={containedContent ? "min-h-0 flex-1 flex flex-col" : "min-h-screen"}>
         <main
           className={
             containedContent
-              ? "h-full min-h-0 w-full"
+              ? "h-full min-h-0 w-full flex-1 flex flex-col"
               : "w-full px-[clamp(22px,3.2vw,52px)] pb-[78px] pt-[38px] max-[1080px]:pt-7 max-md:px-4 max-md:pb-[90px]"
           }
         >

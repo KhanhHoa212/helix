@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useBlocker, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import { formatNumber } from "@/shared/i18n/formatting";
 import { PlacementResultDetails } from "@/features/assessments/components/PlacementResultDetails";
 import { AdaptivePlacementResult } from "@/features/assessments/components/AdaptivePlacementResult";
+import { stripLeadingQuestionNumber } from "@/features/assessments/utils/questionPrompt";
 import {
   adaptiveErrorKey,
   adaptivePlacementApi,
@@ -45,15 +47,26 @@ export default function AdaptivePlacementPage() {
   const result = useQuery({
     queryKey: ["adaptive-placement", "result", id],
     queryFn: () => adaptivePlacementApi.result(id),
-    enabled: !!state.data && state.data.status !== "Running",
+    // A cancelled test has no result to fetch.
+    enabled:
+      !!state.data &&
+      state.data.status !== "Running" &&
+      state.data.status !== "Cancelled",
     retry: 1,
   });
+  // The test and its result share this route, so the page keeps the scroll position of the last question.
+  // Start the result at the top.
+  const finished = !!state.data && state.data.status !== "Running";
+  useEffect(() => {
+    if (finished) window.scrollTo({ top: 0 });
+  }, [finished]);
   const back = (
     <Link
-      to="/student/learning-profile#placement"
-      className="text-sm font-semibold text-sky-700 hover:underline"
+      to="/student/learning"
+      className="inline-flex items-center gap-1.5 text-sm font-semibold text-sky-700 hover:text-sky-800 hover:underline"
     >
-      {t("assessments:adaptive.back")}
+      <ArrowLeft size={16} />
+      {t("assessments:adaptive.backToHub")}
     </Link>
   );
   if (!Number.isSafeInteger(id) || id <= 0)
@@ -94,6 +107,26 @@ export default function AdaptivePlacementPage() {
         key={`${state.data.block.id}-${state.data.block.questions.map((q) => q.itemId).join("-")}`}
         state={state.data}
       />
+    );
+  if (state.data.status === "Cancelled")
+    return (
+      <div
+        className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6"
+        data-adaptive-cancelled={id}
+      >
+        {back}
+        <section
+          role="status"
+          className="space-y-2 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7"
+        >
+          <h1 className="text-xl font-bold text-slate-900">
+            {t("assessments:adaptive.cancelledTitle")}
+          </h1>
+          <p className="text-sm leading-6 text-slate-600">
+            {t("assessments:adaptive.cancelledBody")}
+          </p>
+        </section>
+      </div>
     );
   return (
     <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
@@ -136,6 +169,7 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
   const [saved, setSaved] = useState(() => fingerprint(answers));
   const dirty = fingerprint(answers) !== saved;
   const [confirm, setConfirm] = useState(false);
+  const [quitOpen, setQuitOpen] = useState(false);
   const [autoFailed, setAutoFailed] = useState(false);
   const [clock] = useState(() => ({
     local: Date.now(),
@@ -209,16 +243,38 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
       }
       if (intent === "leave") {
         if (blocker.state === "blocked") blocker.proceed();
-        else navigate("/student/learning-profile#placement");
+        else navigate("/student/learning");
       }
     },
     onError: () => {
       if (expiredOnce.current) setAutoFailed(true);
     },
   });
+  // Quitting ends the test with no result. The page then shows the cancelled state itself (the state the server reports
+  // replaces this one), so there is no navigation to guard against.
+  const quit = useMutation({
+    retry: 0,
+    mutationFn: () => adaptivePlacementApi.cancel(state.attemptId),
+    onSuccess: (next) => {
+      cache.setQueryData<AdaptiveState>(
+        adaptivePlacementKey(state.attemptId),
+        next,
+      );
+      setQuitOpen(false);
+      void cache.invalidateQueries({
+        queryKey: ["adaptive-placement", "availability"],
+      });
+      void cache.invalidateQueries({ queryKey: ["placement-history"] });
+    },
+  });
   const blocker = useBlocker(dirty || mutation.isPending);
   const { mutate, isPending } = mutation;
+  // A result is only saved once the minimum number of questions is answered, so ending early is not offered before that.
+  const canFinish = state.submittedItems >= state.policy.minimumItems;
   const changingGroup = isPending && mutation.variables !== "save";
+  // Submitting the last allowed question ends the test, so there is no "next question" to choose.
+  const isLastQuestion =
+    state.perItem && state.submittedItems + 1 >= state.policy.maximumItems;
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       if (!dirty && !isPending) return;
@@ -233,12 +289,25 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
     return () => clearInterval(id);
   }, []);
   useEffect(() => {
+    // Per-item delivery (v2) grades and persists the answer the moment it's submitted via
+    // "next"/"finish", so this debounce would only add a redundant ~3s save round-trip between
+    // picking an option and being able to continue. Only legacy (v1) block-based attempts,
+    // where submission happens once per block instead of per item, still need the autosave.
+    if (state.perItem) return;
     if (!dirty || isPending || mutation.isError || remaining <= 0) return;
     saveTimer.current = setTimeout(() => mutate("save"), 700);
     return () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
-  }, [dirty, isPending, mutation.isError, remaining, answers, mutate]);
+  }, [
+    dirty,
+    isPending,
+    mutation.isError,
+    remaining,
+    answers,
+    mutate,
+    state.perItem,
+  ]);
   useEffect(() => {
     if (remaining > 0 || isPending || expiredOnce.current) return;
     expiredOnce.current = true;
@@ -263,6 +332,24 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
   const allAnswered = block.questions.every(
     (q) => (answers[q.itemId] ?? []).length > 0,
   );
+  // Choosing the next question is the slow step (several seconds on a remote database), so say what is happening instead
+  // of only greying the page out. Per-item attempts no longer autosave, so "unsaved"/"saved" would be misleading there:
+  // the answer is submitted by "Next question", which is what the status points the student to.
+  const statusText = changingGroup
+    ? isLastQuestion
+      ? t("assessments:adaptive.finishing")
+      : t("assessments:adaptive.choosingNext")
+    : isPending
+      ? t("assessments:adaptive.saving")
+      : state.perItem
+        ? !allAnswered
+          ? t("assessments:adaptive.pickAnswer")
+          : dirty
+            ? t("assessments:adaptive.readyToSubmit")
+            : t("assessments:adaptive.saved")
+        : dirty
+          ? t("assessments:adaptive.unsaved")
+          : t("assessments:adaptive.saved");
   return (
     <main
       className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6"
@@ -276,7 +363,11 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
             </h1>
             <p className="mt-1 text-sm text-slate-600">
               {t(`assessments:adaptive.skills.${block.skillCode}`)} ·{" "}
-              {t("assessments:adaptive.group", { number: block.sequenceNo })}
+              {state.perItem
+                ? t("assessments:adaptive.currentQuestion", {
+                    number: state.submittedItems + 1,
+                  })
+                : t("assessments:adaptive.group", { number: block.sequenceNo })}
             </p>
           </div>
           <div className="text-right">
@@ -297,12 +388,11 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
               max: formatNumber(state.policy.maximumItems),
             })}
           </span>
-          <span role="status">
-            {isPending
-              ? t("assessments:adaptive.saving")
-              : dirty
-                ? t("assessments:adaptive.unsaved")
-                : t("assessments:adaptive.saved")}
+          <span
+            role="status"
+            className={changingGroup ? "font-semibold text-sky-800" : undefined}
+          >
+            {statusText}
           </span>
         </div>
       </header>
@@ -358,7 +448,8 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
       )}
       <fieldset
         disabled={remaining <= 0 || changingGroup}
-        className="space-y-4"
+        aria-busy={changingGroup}
+        className={`space-y-4 transition-opacity ${changingGroup ? "opacity-60" : ""}`}
       >
         <legend className="sr-only">
           {t("assessments:adaptive.questions")}
@@ -369,7 +460,8 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
             className="rounded-2xl border border-slate-200 bg-white p-5"
           >
             <h2 className="break-words font-semibold leading-7 text-slate-900">
-              {state.submittedItems + index + 1}. {question.prompt}
+              {state.submittedItems + index + 1}.{" "}
+              {stripLeadingQuestionNumber(question.prompt)}
             </h2>
             <p className="mt-1 text-xs text-slate-500">
               {t(
@@ -412,15 +504,16 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
       <footer className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <Button
           variant="outline"
-          disabled={isPending}
-          onClick={() => navigate("/student/learning-profile#placement")}
+          disabled={isPending || quit.isPending}
+          onClick={() => setQuitOpen(true)}
         >
-          {t("assessments:adaptive.pause")}
+          {t("assessments:adaptive.quit")}
         </Button>
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
-            disabled={isPending || remaining <= 0}
+            disabled={isPending || remaining <= 0 || !canFinish}
+            aria-describedby={canFinish ? undefined : "finish-locked"}
             onClick={() => setConfirm(true)}
           >
             {t("assessments:adaptive.finish")}
@@ -430,10 +523,58 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
             isLoading={isPending}
             onClick={() => run("next")}
           >
-            {t("assessments:adaptive.next")}
+            {changingGroup
+              ? isLastQuestion
+                ? t("assessments:adaptive.finishing")
+                : t("assessments:adaptive.choosingNext")
+              : isLastQuestion
+                ? t("assessments:adaptive.submitLast")
+                : t("assessments:adaptive.next")}
           </Button>
         </div>
+        {!canFinish && (
+          <p
+            id="finish-locked"
+            className="basis-full text-right text-xs text-slate-500"
+          >
+            {t("assessments:adaptive.finishLocked", {
+              min: state.policy.minimumItems,
+              done: state.submittedItems,
+            })}
+          </p>
+        )}
       </footer>
+      <Modal
+        open={quitOpen}
+        title={t("assessments:adaptive.quitTitle")}
+        onClose={() => !quit.isPending && setQuitOpen(false)}
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              disabled={quit.isPending}
+              onClick={() => setQuitOpen(false)}
+            >
+              {t("assessments:adaptive.keepWorking")}
+            </Button>
+            <Button isLoading={quit.isPending} onClick={() => quit.mutate()}>
+              {t("assessments:adaptive.quitConfirm")}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm leading-6 text-slate-600">
+          {t("assessments:adaptive.quitHelp")}
+        </p>
+        {quit.isError && (
+          <p role="alert" className="mt-3 text-sm text-red-700">
+            {t(adaptiveErrorKey(quit.error), {
+              defaultValue: t("assessments:adaptive.errors.DEFAULT"),
+            })}
+          </p>
+        )}
+      </Modal>
       <Modal
         open={confirm}
         title={t("assessments:adaptive.finishTitle")}

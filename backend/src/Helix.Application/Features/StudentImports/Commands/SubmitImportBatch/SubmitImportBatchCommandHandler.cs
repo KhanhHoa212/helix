@@ -20,24 +20,28 @@ public class SubmitImportBatchCommandHandler : IRequestHandler<SubmitImportBatch
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
     private readonly IAuditScope _auditScope;
+    private readonly IAppNotificationPublisher _publisher;
 
     public SubmitImportBatchCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IDateTimeService clock,
-        IAuditScope auditScope)
+        IAuditScope auditScope,
+        IAppNotificationPublisher publisher)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
         _auditScope = auditScope;
+        _publisher = publisher;
     }
 
     public SubmitImportBatchCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
-        IAuditScope auditScope)
-        : this(context, currentUser, new SystemDateTimeService(), auditScope)
+        IAuditScope auditScope,
+        IAppNotificationPublisher publisher)
+        : this(context, currentUser, new SystemDateTimeService(), auditScope, publisher)
     {
     }
 
@@ -66,6 +70,7 @@ public class SubmitImportBatchCommandHandler : IRequestHandler<SubmitImportBatch
             throw new ConflictException("Cannot import students into an archived or completed class.", "IMPORT_CLASS_CLOSED");
 
         AcademicDeliveryPolicy.RequireOpenCourse(targetClass.Course.Status, targetClass.Course.Program.Status);
+        StudentImportAccess.RequirePublishedProgram(targetClass.Course.Program.Status);
 
         var alreadyEnrolledUserIds = new HashSet<long>();
         foreach (var enrollment in targetClass.Enrollments.Where(e => e.Status == EnrollmentStatus.Active))
@@ -151,6 +156,12 @@ public class SubmitImportBatchCommandHandler : IRequestHandler<SubmitImportBatch
             else
             {
                 // Reuse existing account (BR-05 / BR-08)
+                if (existingUser.Role != UserRole.Student)
+                {
+                    // Never enroll a staff or representative account as a student.
+                    throw new ValidationException(nameof(request.Rows), $"Row {row.SourceRowNumber}: this email belongs to a non-student account and cannot be imported.", "IMPORT_EMAIL_NOT_STUDENT");
+                }
+
                 if (existingUser.Status == UserStatus.Inactive)
                 {
                     // Inactive accounts cannot be reactivated by Coordinator (Admin only)
@@ -224,7 +235,24 @@ public class SubmitImportBatchCommandHandler : IRequestHandler<SubmitImportBatch
         };
 
         _context.ImportBatches.Add(batch);
+
+        // Tell the Coordinators a list is waiting for review. Saved with the batch, so neither exists
+        // without the other; a replayed request returned above and never notifies twice. The batch id
+        // is not known before the save, so the message names the sender, size and class instead.
+        var coordinatorIds = await _context.Users.AsNoTracking()
+            .Where(user => user.Role == UserRole.Coordinator && user.Status == UserStatus.Active)
+            .Select(user => user.Id)
+            .ToListAsync(cancellationToken);
+        var senderName = string.IsNullOrWhiteSpace(actor.FullName) ? "Đại diện Hope School" : actor.FullName.Trim();
+        _publisher.EnqueueMany(
+            coordinatorIds,
+            NotificationType.Enrollment,
+            "Danh sách học viên mới chờ duyệt",
+            $"{senderName} đã gửi danh sách {batchRows.Count} học viên cho lớp {targetClass.Name}.",
+            "/coordinator/import-reviews");
+
         await _context.SaveChangesAsync(cancellationToken);
+        await _publisher.DispatchQueuedRealtimeAsync(cancellationToken);
 
         _auditScope.Enrich(batch.Id.ToString(), $"Submitted student import batch with {batchRows.Count} rows for class #{request.ClassId}.");
 

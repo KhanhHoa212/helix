@@ -26,8 +26,9 @@ public class User : BaseEntity
     public string? AvatarUrl { get; set; }
 
     /// <summary>
-    /// Single-use token sent via email for account activation (set-password flow).
-    /// Null after activation is complete or if the account was created with a password.
+    /// SHA-256 hash (lowercase hex) of the single-use activation token sent via email
+    /// (set-password flow); the raw token only exists in the link. Null after activation is
+    /// complete or if the account was created with a password.
     /// BR-03: activation links are single-use; expires after <see cref="ActivationTokenExpiresAt"/>.
     /// </summary>
     public string? ActivationToken { get; set; }
@@ -51,8 +52,8 @@ public class User : BaseEntity
     public DateTimeOffset? LockoutEnd { get; set; }
 
     /// <summary>
-    /// Single-use token sent via email for password reset (BR-02).
-    /// Null when no password reset request is active or after consumption.
+    /// SHA-256 hash (lowercase hex) of the single-use password reset token sent via email
+    /// (BR-02); the raw token only exists in the link. Null when no reset is pending.
     /// </summary>
     public string? PasswordResetToken { get; set; }
 
@@ -60,6 +61,13 @@ public class User : BaseEntity
     /// UTC expiry for the password reset token. BR-02: 15 minutes from creation.
     /// </summary>
     public DateTimeOffset? PasswordResetTokenExpiresAt { get; set; }
+
+    /// <summary>
+    /// Carried in every access token as the <c>sv</c> claim. Incremented when the user's
+    /// sessions are ended (password reset, logout, deactivation), which makes every
+    /// access token issued before that moment fail validation instead of living until expiry.
+    /// </summary>
+    public int SecurityVersion { get; set; }
 
     // Navigation properties
     public virtual ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();

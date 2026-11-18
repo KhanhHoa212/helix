@@ -62,15 +62,15 @@ internal static class CatalogReviewReader
         return new(set,questions,kind=="question" ? questions.Single(q=>q.Id==id) : null,stimulus);
     }
 
-    internal static async Task<List<CatalogQualityFinding>> FindingsAsync(IApplicationDbContext db, ReviewTarget target, long bankId, CancellationToken ct, bool placement = true, bool includeCrossBankSimilarity = true)
+    internal static async Task<List<CatalogQualityFinding>> FindingsAsync(IApplicationDbContext db, ReviewTarget target, long bankId, CancellationToken ct, bool includeCrossBankSimilarity = true)
     {
-        var map = await FindingsForTargetsAsync(db, [target], bankId, ct, placement, includeCrossBankSimilarity);
+        var map = await FindingsForTargetsAsync(db, [target], bankId, ct, includeCrossBankSimilarity);
         return map.TryGetValue(target.EntryId, out var findings) ? findings : [];
     }
 
     internal static async Task<Dictionary<string, List<CatalogQualityFinding>>> FindingsForTargetsAsync(
         IApplicationDbContext db, IReadOnlyList<ReviewTarget> targets, long bankId, CancellationToken ct,
-        bool placement = true, bool includeCrossBankSimilarity = true)
+        bool includeCrossBankSimilarity = true)
     {
         var result = targets.ToDictionary(t => t.EntryId, _ => new List<CatalogQualityFinding>(), StringComparer.Ordinal);
         var allQuestions = targets.SelectMany(t => t.Questions).ToArray();
@@ -116,14 +116,6 @@ internal static class CatalogReviewReader
             sharedStimulusHashes = shared.ToHashSet(StringComparer.Ordinal);
         }
 
-        var loweredPrompts = allQuestions.Select(q => q.Prompt.ToLower()).Distinct().ToArray();
-        var legacyCandidates = (placement && db.Questions is not null && loweredPrompts.Length > 0)
-            ? await db.Questions.AsNoTracking().Include(old => old.Options)
-                .Where(old => loweredPrompts.Contains(old.Content.ToLower()) && db.AssessmentQuestions.Any(aq => aq.QuestionId == old.Id &&
-                    db.Assessments.Any(a => a.Id == aq.AssessmentId && a.Purpose == AssessmentPurpose.Practice)))
-                .Take(100).ToArrayAsync(ct)
-            : [];
-
         foreach (var target in targets)
         {
             var findings = result[target.EntryId];
@@ -157,20 +149,6 @@ internal static class CatalogReviewReader
                     findings.Add(new("CATALOG_SHARED_SOURCE_OTHER_BANK", "warning",
                         "The same passage or recording is used in the other bank. Consider what students may already have seen.",
                         null, $"questions.{q.Id}.source"));
-
-                // Historical Practice assessments may reference a question that still belongs to a Placement bank.
-                // Inspect actual use, not only the bank label, when flagging previously exposed material.
-                if (placement && legacyCandidates.Length > 0)
-                {
-                    var text = q.Prompt.ToLower();
-                    if (legacyCandidates.Any(old => old.Content.ToLower() == text &&
-                        CatalogWorkflowPolicy.Fingerprint(old.Content, old.Options.Select(o => o.Content), target.Stimulus?.Text ?? target.Stimulus?.ContentHash) == q.DuplicateFingerprint))
-                    {
-                        findings.Add(new("CATALOG_PREVIOUS_PRACTICE_EXPOSURE", "blocker",
-                            "This question was previously included in practice. Do not reuse it as an unseen Placement question.",
-                            null, $"questions.{q.Id}"));
-                    }
-                }
             }
         }
         return result;
@@ -209,6 +187,13 @@ internal static class CatalogReviewReader
     internal static bool IsAiFinding(CatalogQualityFinding finding) =>
         finding.Code.StartsWith("AI_", StringComparison.Ordinal) || finding.Code == "AUDIO_REVIEW_REQUIRED";
 
+    // Quote checks recorded before reviewer prompt v6 compared raw text, so a double space or curly quote left by a Word
+    // extraction flagged correct evidence. Those findings carry no quotation to re-check, so they are not reused.
+    internal static CatalogQualityFinding[] ReusableAiFindings(ContentQualityCheck cached, IEnumerable<CatalogQualityFinding> cachedFindings) =>
+        cachedFindings.Where(IsAiFinding)
+            .Where(f => f.Code != "AI_UNVERIFIED_QUOTE" || cached.PromptVersion == CatalogAiReviewVersion.Current)
+            .ToArray();
+
     internal static async Task<ContentQualityCheck?> FindCachedCheckAsync(
         IApplicationDbContext db, ReviewTarget target, string fingerprint, CancellationToken ct)
     {
@@ -233,7 +218,7 @@ public sealed class CheckCatalogEntryHandler(IApplicationDbContext db, ICurrentU
         var bank=await CatalogAuthoringAccess.BankAsync(db,request.BankType,ct);
         var target=await CatalogReviewReader.LoadAsync(db,bank.BankId,request.EntryId,ct,track:false);
         var fingerprint=target.Fingerprint;
-        var findings=await CatalogReviewReader.FindingsAsync(db,target,bank.BankId,ct,request.BankType==BankType.Placement);
+        var findings=await CatalogReviewReader.FindingsAsync(db,target,bank.BankId,ct);
 
         CatalogAiCheckResult result;
         if (findings.Any(f => f.Severity == "blocker"))
@@ -246,7 +231,7 @@ public sealed class CheckCatalogEntryHandler(IApplicationDbContext db, ICurrentU
             if (cached is not null)
             {
                 var cachedFindings = JsonSerializer.Deserialize<CatalogQualityFinding[]>(cached.FindingsJson) ?? [];
-                var aiFindings = cachedFindings.Where(CatalogReviewReader.IsAiFinding).ToArray();
+                var aiFindings = CatalogReviewReader.ReusableAiFindings(cached, cachedFindings);
                 findings.AddRange(aiFindings);
                 if (JsonSerializer.Serialize(findings) == cached.FindingsJson)
                     return new(cached.Id, fingerprint, cached.ExecutionStatus, findings, cached.ErrorCode);
@@ -303,7 +288,7 @@ public sealed class CheckCatalogEntriesBatchHandler(IApplicationDbContext db, IC
         var targets = targetsByRequestedId.Values.DistinctBy(t => t.EntryId).ToArray();
         var fingerprints = targets.ToDictionary(t => t.EntryId, t => t.Fingerprint, StringComparer.Ordinal);
         var findingsByTarget = await CatalogReviewReader.FindingsForTargetsAsync(
-            db, targets, bank.BankId, ct, request.BankType == BankType.Placement);
+            db, targets, bank.BankId, ct);
 
         var resultsByEntryId = new Dictionary<string, CatalogCheckDto>(StringComparer.Ordinal);
         var targetsNeedingAi = new List<ReviewTarget>();
@@ -322,7 +307,7 @@ public sealed class CheckCatalogEntriesBatchHandler(IApplicationDbContext db, IC
             if (cached is not null)
             {
                 var cachedFindings = JsonSerializer.Deserialize<CatalogQualityFinding[]>(cached.FindingsJson) ?? [];
-                var aiFindings = cachedFindings.Where(CatalogReviewReader.IsAiFinding).ToArray();
+                var aiFindings = CatalogReviewReader.ReusableAiFindings(cached, cachedFindings);
                 findings.AddRange(aiFindings);
                 if (JsonSerializer.Serialize(findings) == cached.FindingsJson)
                 {
@@ -402,73 +387,17 @@ public sealed class CheckCatalogEntriesBatchHandler(IApplicationDbContext db, IC
 public sealed class ApproveCatalogEntryHandler(IApplicationDbContext db,ICurrentUserService user)
     : IRequestHandler<ApproveCatalogEntryCommand,CatalogMutationResult>
 {
+    // Approving one entry is the shared approval core with a group of one, so it behaves exactly as the batch does.
     public async Task<CatalogMutationResult> Handle(ApproveCatalogEntryCommand request,CancellationToken token)
     {
         var actor=await CatalogAuthoringAccess.RequireAsync(db,user,token);
+        var bank=await CatalogAuthoringAccess.BankAsync(db,request.BankType,token);
+        var item=new CatalogApprovalItem(request.EntryId,request.ExpectedUpdatedAt,request.QualityCheckId,request.ReviewComment);
         CatalogMutationResult result=null!;
         await db.ExecuteCatalogAuthoringAsync(async ct=>
         {
-            var bank=await CatalogAuthoringAccess.BankAsync(db,request.BankType,ct);
-            var target=await CatalogReviewReader.LoadAsync(db,bank.BankId,request.EntryId,ct);
-            CatalogDraftWriter.CheckRevision(target.UpdatedAt,request.ExpectedUpdatedAt);
-            if(target.Set.ReviewStatus!="Draft" || target.Set.SealedAt is not null)
-                throw new ConflictException("This content is already reviewed. Reload it before continuing.","CATALOG_VERSION_SEALED");
-            var report=await db.ContentQualityChecks.AsNoTracking().SingleOrDefaultAsync(r=>r.Id==request.QualityCheckId &&
-                (target.Standalone==null ? r.SetVersionId==target.Set.Id : r.QuestionVersionId==target.Standalone.Id),ct);
-            if(report is null || report.ContentFingerprint!=target.Fingerprint || report.PolicyVersion!="catalog-quality-v1")
-                throw new ConflictException("Run a check against the current content before approval.","CATALOG_CHECK_STALE");
-            if(report.ExecutionStatus!="Succeeded")
-                throw new ConflictException("The AI check did not complete. The content remains a draft.",report.ErrorCode ?? "CATALOG_CHECK_FAILED");
-            var findings=JsonSerializer.Deserialize<CatalogQualityFinding[]>(report.FindingsJson) ?? [];
-            var currentIssues=await CatalogReviewReader.FindingsAsync(db,target,bank.BankId,ct,request.BankType==BankType.Placement,includeCrossBankSimilarity:false);
-            if(findings.Concat(currentIssues).Any(f=>f.Severity=="blocker"))
-                throw new ConflictException("Resolve the blocking issues before approving this content.","CATALOG_REVIEW_BLOCKED");
-            if(findings.Concat(currentIssues).Any(f=>f.Severity=="warning") && string.IsNullOrWhiteSpace(request.ReviewComment))
-                throw new ConflictException("Review the warnings and record the reason for your decision.","CATALOG_REVIEW_NOTE_REQUIRED");
-            target.Set.ReviewStatus="InReview";
-            await db.SaveChangesAsync(ct);
-            // Set sealing also seals its members; reload database hashes, never use client fingerprints as review hashes.
-            await db.ReloadCatalogSealedContentAsync(target.Set.Id,ct);
-            target=await CatalogReviewReader.LoadAsync(db,bank.BankId,request.EntryId,ct);
-            foreach(var q in target.Questions)
-                db.QuestionReviewDecisions.Add(new QuestionReviewDecision { QuestionVersionId=q.Id,Decision="Approved",ReviewerId=actor.Id,Comment=request.ReviewComment ?? "",ContentHash=q.ContentHash });
-            await db.SaveChangesAsync(ct);
-            foreach(var q in target.Questions)
-            {
-                var older=await db.QuestionContentVersions.Where(v=>v.QuestionId==q.QuestionId && v.Id!=q.Id && v.IsCurrentForSelection).ToArrayAsync(ct);
-                foreach(var version in older) version.IsCurrentForSelection=false;
-            }
-            var previousSets=await db.QuestionSetVersions.Where(s=>s.SetKey==target.Set.SetKey && s.Id!=target.Set.Id && s.IsCurrentForSelection).ToArrayAsync(ct);
-            foreach(var set in previousSets) set.IsCurrentForSelection=false;
-            await db.SaveChangesAsync(ct);
-            foreach(var q in target.Questions) { q.ReviewStatus="Approved"; q.EligibilityStatus="Eligible"; q.IsCurrentForSelection=true; }
-            await db.SaveChangesAsync(ct);
-            var approvedQuestionIds=target.Questions.Select(q=>q.QuestionId).Distinct().ToArray();
-            var approvedLabels=approvedQuestionIds.Length==0
-                ? new Dictionary<long,QuestionDetailLabel>()
-                : await db.QuestionDetailLabels.Where(l=>approvedQuestionIds.Contains(l.QuestionId))
-                    .ToDictionaryAsync(l=>l.QuestionId,ct);
-            var labelSyncNow=DateTimeOffset.UtcNow;
-            foreach(var q in target.Questions)
-            {
-                if(!approvedLabels.TryGetValue(q.QuestionId,out var detailLabel) || detailLabel.SkillAreaId==q.SkillAreaId)
-                    continue;
-                var matchingInSkill=await db.QuestionDetailLabels.AsNoTracking()
-                    .Where(x=>x.BankId==bank.BankId && x.SkillAreaId==q.SkillAreaId && x.LabelKey==detailLabel.LabelKey && x.QuestionId!=q.QuestionId)
-                    .ToArrayAsync(ct);
-                detailLabel.SkillAreaId=q.SkillAreaId;
-                detailLabel.Label=CatalogDetailLabel.ResolveCanonicalSpelling(matchingInSkill,detailLabel.Label,detailLabel.LabelKey);
-                detailLabel.UpdatedAt=labelSyncNow;
-                detailLabel.UpdatedBy=actor.Id;
-            }
-            db.QuestionSetReviewDecisions.Add(new QuestionSetReviewDecision { SetVersionId=target.Set.Id,Decision="Approved",ReviewerId=actor.Id,Comment=request.ReviewComment ?? "",ContentHash=target.Set.ContentHash });
-            await db.SaveChangesAsync(ct);
-            target.Set.ReviewStatus="Approved"; target.Set.EligibilityStatus="Eligible"; target.Set.IsCurrentForSelection=true;
-            await db.SaveChangesAsync(ct);
-            var storedRevision=target.Standalone is not null
-                ? await db.QuestionContentVersions.AsNoTracking().Where(q=>q.Id==target.Id).Select(q=>q.UpdatedAt).SingleAsync(ct)
-                : await db.QuestionSetVersions.AsNoTracking().Where(q=>q.Id==target.Id).Select(q=>q.UpdatedAt).SingleAsync(ct);
-            result=new(target.EntryId,target.Id,storedRevision);
+            var outcomes=await CatalogApprovalCore.ApproveAsync(db,actor.Id,bank.BankId,[item],failFast:true,ct);
+            result=outcomes[0].Result!;
         },token);
         return result;
     }

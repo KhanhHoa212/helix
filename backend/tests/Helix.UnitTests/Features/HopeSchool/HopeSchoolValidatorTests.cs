@@ -47,6 +47,7 @@ public class HopeSchoolValidatorTests
     [InlineData("All")]
     [InlineData("Placed")]
     [InlineData("Unassigned")]
+    [InlineData("Moved")]
     [InlineData("placed")]
     [InlineData("UNASSIGNED")]
     public void TrackingValidator_ValidPlacementStatus_Passes(string? status)
@@ -94,6 +95,8 @@ public class HopeSchoolValidatorTests
     [InlineData("InvalidStatus")]
     [InlineData("Deleted")]
     [InlineData("Inactive")]
+    [InlineData("Draft")] // drafts are not shared with Hope School
+    [InlineData("Archived")]
     public void ProgramsValidator_InvalidStatus_Fails(string status)
     {
         var query = new GetHopeSchoolProgramsQuery(Status: status, PageNumber: 1, PageSize: 20);

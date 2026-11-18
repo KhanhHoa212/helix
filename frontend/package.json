@@ -22,6 +22,7 @@
     "format": "prettier --write \"src/**/*.{js,jsx,ts,tsx,css}\" \"scripts/**/*.mjs\" \"*.{js,ts,json,md}\" \"tsconfig.json\"",
     "format:check": "prettier --check \"src/**/*.{js,jsx,ts,tsx,css}\" \"scripts/**/*.mjs\" \"*.{js,ts,json,md}\" \"tsconfig.json\"",
     "test:routes": "node scripts/render-previews.mjs",
+    "test:learning-hub": "node --experimental-strip-types --test scripts/placement-attempt-labels.unit.test.mjs && node scripts/learning-hub.browser.mjs",
     "test:attendance": "node scripts/attendance.browser.mjs && node scripts/attendance-workspace.browser.mjs",
     "test:timetable": "node --test scripts/timetable-model.unit.test.mjs && node scripts/timetable-configuration.browser.mjs && node scripts/timetable-assignment.browser.mjs && node scripts/cancelled-timetable.browser.mjs",
     "test:attendance:live": "node scripts/attendance-live.browser.mjs",
@@ -73,6 +74,7 @@
     "test": "npm run test:security && npm run typecheck && npm run test:quality && npm run test:routes && npm run test:e2e",
     "test:mentor-task-completion": "node scripts/mentor-task-completion.browser.mjs",
     "test:unit:paging": "node --experimental-strip-types --test scripts/collect-pages.unit.test.mjs",
+    "test:unit:question-prompt": "node --experimental-strip-types --test scripts/question-prompt.unit.test.mjs",
     "test:teaching-completion": "node scripts/teaching-completion.browser.mjs"
   },
   "dependencies": {

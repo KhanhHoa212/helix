@@ -1,24 +1,21 @@
-import React from "react";
-import { useNavigate } from "react-router-dom";
 import {
+  AlertTriangle,
   ArrowRight,
-  ArrowUpRight,
   BookOpen,
-  CheckCircle2,
+  Check,
   Flame,
-  GraduationCap,
   Headphones,
   Lightbulb,
-  MessagesSquare,
-  Sparkles,
+  Mic,
+  RotateCcw,
   Target,
-  TrendingUp,
+  type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui";
-import {
-  CEFR_LABEL,
-  type CefrLevel,
-} from "@/features/assessments/types/proficiency";
+import { useTranslation } from "@/shared/i18n";
+import { StudentProficiencyCard } from "../../placement/components/StudentProficiencyCard";
+import { cn } from "@/shared/utils/cn";
+import { formatMistakeTag } from "../utils/formatMistake";
 import type {
   PracticeCategory,
   SkillFocus,
@@ -27,498 +24,447 @@ import type {
 
 export interface AiPracticeHubViewProps {
   context: StudentAiContextSummary;
+  /** True once the student's context has loaded. Until then the hub shows a loading or error state, never defaults. */
   hasContext?: boolean;
-  isContextLoading?: boolean;
+  /** True when loading the context failed and nothing is being retried. */
+  isContextError?: boolean;
+  onRetryContext?: () => void;
   onSelectCategory: (
     category: PracticeCategory,
     options?: { skillFocus?: SkillFocus },
   ) => void;
 }
 
-export function AiPracticeHubView({
-  context,
-  hasContext: _hasContext = false,
-  isContextLoading = false,
-  onSelectCategory,
-}: AiPracticeHubViewProps) {
-  const navigate = useNavigate();
+const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
-  const cefrBadge =
-    CEFR_LABEL[context.effectiveCefrLevel as CefrLevel] ||
-    context.effectiveCefrLevel;
+/** A whole card is one real button: one tab stop, no interactive element nested inside. */
+function ActionCard({
+  icon: Icon,
+  title,
+  description,
+  tag,
+  accent = "sky",
+  onClick,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description: string;
+  tag?: string;
+  accent?: "sky" | "amber" | "emerald" | "purple";
+  onClick: () => void;
+}) {
+  const accentStyles = {
+    sky: "bg-sky-50 text-sky-700 group-hover:bg-sky-100/80 group-hover:text-sky-800",
+    amber:
+      "bg-amber-50 text-amber-700 group-hover:bg-amber-100/80 group-hover:text-amber-800",
+    emerald:
+      "bg-emerald-50 text-emerald-700 group-hover:bg-emerald-100/80 group-hover:text-emerald-800",
+    purple:
+      "bg-purple-50 text-purple-700 group-hover:bg-purple-100/80 group-hover:text-purple-800",
+  }[accent];
 
-  // Real habit and streak tracker based on actual database activity
-  const streak = context.streakDays ?? 0;
-  const activeDaysSet = new Set(context.weeklyActiveDays ?? []);
-  const todayDayIndex = (new Date().getDay() + 6) % 7; // 0 = Mon, ..., 6 = Sun
-  const dayLabels = ["M", "T", "W", "T", "F", "S", "S"];
-  const dayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-  const weekDays = dayLabels.map((day, idx) => ({
-    day,
-    label: dayNames[idx],
-    done: activeDaysSet.has(idx),
-    active: idx === todayDayIndex,
-  }));
-
-  const hasSkillData = Boolean(context.weakestSkill || context.strongestSkill);
+  const borderHover = {
+    sky: "hover:border-sky-300 hover:bg-sky-50/20",
+    amber: "hover:border-amber-300 hover:bg-amber-50/20",
+    emerald: "hover:border-emerald-300 hover:bg-emerald-50/20",
+    purple: "hover:border-purple-300 hover:bg-purple-50/20",
+  }[accent];
 
   return (
-    <div className="h-full overflow-y-auto bg-[#f8faf9] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-      <div className="mx-auto max-w-6xl xl:max-w-7xl space-y-6 pb-12">
-        {/* =========================================================
-            TOP HEADER ROW
-        ========================================================= */}
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/70 pb-5">
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
-              AI Practice
-            </h1>
-            <span className="grid h-6 w-6 place-items-center rounded-full bg-emerald-100 text-emerald-700">
-              <Sparkles size={13} />
-            </span>
-          </div>
-
-          {/* Level Pill */}
-          {isContextLoading ? (
-            <div className="h-8 w-28 animate-pulse rounded-full bg-slate-200" />
-          ) : (
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-white px-3.5 py-1 text-xs font-bold text-slate-800 shadow-2xs">
-              <span className="font-extrabold text-emerald-700">
-                {cefrBadge}
-              </span>
-              <span className="text-slate-300">·</span>
-              <span className="font-medium text-slate-600">
-                {context.effectiveCourseLevel}
-              </span>
-            </div>
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "group flex w-full cursor-pointer flex-col gap-3.5 rounded-2xl border border-line bg-white p-4 sm:p-5 text-left transition-all hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        borderHover,
+      )}
+    >
+      <span className="flex items-center justify-between">
+        <span
+          className={cn(
+            "grid size-10 place-items-center rounded-xl transition-colors",
+            accentStyles,
           )}
+        >
+          <Icon size={20} aria-hidden />
+        </span>
+        <div className="flex items-center gap-2">
+          {tag && (
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+              {tag}
+            </span>
+          )}
+          <ArrowRight
+            size={16}
+            className="text-slate-300 group-hover:text-brand-700 group-hover:translate-x-0.5 transition-all"
+            aria-hidden
+          />
+        </div>
+      </span>
+      <span className="space-y-1">
+        <span className="block text-base font-semibold text-ink group-hover:text-brand-900 transition-colors">
+          {title}
+        </span>
+        <span className="block text-sm text-ink-muted leading-relaxed">
+          {description}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function Panel({
+  icon: Icon,
+  title,
+  aside,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  aside?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="space-y-4 rounded-2xl border border-line bg-white p-5">
+      <header className="flex items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-[15px] font-semibold text-ink">
+          <Icon size={17} className="text-brand-700" aria-hidden />
+          {title}
+        </h2>
+        {aside && (
+          <span className="text-[13px] font-medium text-ink-muted">
+            {aside}
+          </span>
+        )}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+export function AiPracticeHubView({
+  context,
+  hasContext = false,
+  isContextError = false,
+  onRetryContext,
+  onSelectCategory,
+}: AiPracticeHubViewProps) {
+  const { t } = useTranslation();
+  // Everything that depends on the student's own data (next step, streak, week, level, notes) is shown only when it
+  // has really loaded. A failed or pending load must not look like "nothing to review".
+  const contextState: "ready" | "loading" | "error" = hasContext
+    ? "ready"
+    : isContextError
+      ? "error"
+      : "loading";
+  const ready = contextState === "ready";
+  // Only a measured level is shown here: effectiveCefrLevel is the level the AI works at and may never have been measured.
+  const measuredLevel = context.placementEvidence?.estimatedCefr ?? null;
+  const streak = context.streakDays ?? 0;
+  const activeDays = new Set(context.weeklyActiveDays ?? []);
+  const today = (new Date().getDay() + 6) % 7; // 0 = Mon … 6 = Sun
+  // One suggestion, chosen from what the student actually has: a recorded mistake to review, else a first
+  // conversation. Nothing here is a made-up default.
+  const topMistake = context.activeWeaknesses[0]
+    ? formatMistakeTag(context.activeWeaknesses[0])
+    : null;
+  const nextStep = topMistake
+    ? {
+        category: "workout" as const,
+        title: t("studentHome:hub.nextStepMistakeTitle"),
+        body: t("studentHome:hub.nextStepMistakeBody", { mistake: topMistake }),
+      }
+    : {
+        category: "roleplay" as const,
+        title: t("studentHome:hub.nextStepFirstTitle"),
+        body: t("studentHome:hub.nextStepFirstBody"),
+      };
+
+  return (
+    <div className="h-full overflow-y-auto px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <div className="mx-auto max-w-6xl space-y-8 pb-12">
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight text-ink">
+              {t("studentHome:hub.aiPracticeTitle")}
+            </h1>
+            <p className="mt-1 text-[15px] text-ink-muted">
+              {t("studentHome:hub.aiPracticeSubtitle")}
+            </p>
+          </div>
+          {contextState === "loading" ? (
+            <div
+              aria-hidden
+              className="h-8 w-28 animate-pulse rounded-full bg-slate-200"
+            />
+          ) : ready ? (
+            <span className="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50 px-3.5 py-1 text-sm font-semibold text-brand-900">
+              {measuredLevel ? (
+                <>
+                  <span>
+                    {t("assessments:adaptive.levelLabel", {
+                      level: measuredLevel,
+                    })}
+                  </span>
+                  <span className="text-xs font-medium text-ink-muted">
+                    {t("assessments:adaptive.provisionalShort")}
+                  </span>
+                </>
+              ) : (
+                <span className="font-medium text-ink-muted">
+                  {t("studentHome:hub.levelPillUnknown")}
+                </span>
+              )}
+            </span>
+          ) : null}
         </header>
 
-        {/* =========================================================
-            TWO-COLUMN GRID (MAIN 8 COLS + COMPANION SIDEBAR 4 COLS)
-        ========================================================= */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8 items-start">
-          {/* =======================================================
-              LEFT / PRIMARY COLUMN (8 COLS): UI Wireframe
-          ======================================================= */}
-          <main className="space-y-6 lg:col-span-8">
-            {/* TODAY CARD: 3-MINUTE CHALLENGE */}
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() => onSelectCategory("workout")}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  onSelectCategory("workout");
-                }
-              }}
-              className="group relative overflow-hidden rounded-2xl border border-amber-200/70 bg-gradient-to-br from-amber-50/70 via-white to-emerald-50/40 p-5 sm:p-6 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md cursor-pointer"
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12 lg:gap-8">
+          <main className="space-y-8 lg:col-span-8">
+            {/* Suggested next step */}
+            <section
+              data-hub-context={contextState}
+              aria-busy={contextState === "loading"}
+              {...(contextState === "loading"
+                ? { "aria-label": t("studentHome:hub.contextLoading") }
+                : { "aria-labelledby": "today-title" })}
+              className="relative overflow-hidden rounded-2xl border border-sky-200/70 bg-gradient-to-br from-sky-50/70 via-white to-amber-50/40 p-6 shadow-sm"
             >
-              {/* Soft Ambient Glow */}
-              <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-amber-200/25 blur-2xl" />
-
-              {/* Card Top Labels */}
-              <div className="flex items-center justify-between text-xs font-black tracking-wider uppercase">
-                <span className="inline-flex items-center gap-1.5 text-amber-700">
-                  <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
-                  TODAY
-                </span>
-                <span className="text-[11px] font-bold text-slate-400">
-                  DAILY LEARNING
-                </span>
-              </div>
-
-              {/* Main Title & Subtitle */}
-              <div className="mt-3.5 space-y-1">
-                <h2 className="text-lg sm:text-xl font-black text-slate-900 group-hover:text-amber-800 transition-colors">
-                  Your 3-minute challenge
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-xl">
-                  A personalized activity based on your learning progress and
-                  recent practice.
-                </p>
-              </div>
-
-              {/* Bottom Streak & Start Action */}
-              <div className="mt-5 flex items-center justify-between pt-1">
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-white/95 border border-amber-200/80 px-3.5 py-1 text-xs font-extrabold text-amber-800 shadow-2xs">
-                  <span className="text-sm">🔥</span>
-                  <span>
-                    {streak > 0 ? `${streak}-day streak` : "Start daily streak"}
+              {contextState === "loading" ? (
+                <div role="status" className="space-y-3">
+                  <span className="sr-only">
+                    {t("studentHome:hub.contextLoading")}
                   </span>
+                  <div
+                    aria-hidden
+                    className="h-3 w-28 animate-pulse rounded bg-slate-200"
+                  />
+                  <div
+                    aria-hidden
+                    className="h-6 w-2/3 animate-pulse rounded bg-slate-200"
+                  />
+                  <div
+                    aria-hidden
+                    className="h-4 w-full max-w-xl animate-pulse rounded bg-slate-200"
+                  />
+                  <div
+                    aria-hidden
+                    className="ml-auto h-9 w-28 animate-pulse rounded-lg bg-slate-200"
+                  />
                 </div>
-
-                <Button
-                  variant="primary"
-                  size="sm"
-                  icon={ArrowRight}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-black px-4 py-2 rounded-xl border-none shadow-xs group-hover:scale-105 transition-transform"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSelectCategory("workout");
-                  }}
+              ) : contextState === "error" ? (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-start justify-between gap-4"
                 >
-                  Start
-                </Button>
-              </div>
-            </div>
+                  <div className="flex min-w-0 items-start gap-3">
+                    <AlertTriangle
+                      size={20}
+                      className="mt-0.5 shrink-0 text-amber-600"
+                      aria-hidden
+                    />
+                    <div className="space-y-1">
+                      <h2
+                        id="today-title"
+                        className="text-lg font-bold tracking-tight text-ink"
+                      >
+                        {t("studentHome:hub.contextErrorTitle")}
+                      </h2>
+                      <p className="max-w-xl text-sm text-ink-muted leading-relaxed">
+                        {t("studentHome:hub.contextErrorBody")}
+                      </p>
+                    </div>
+                  </div>
+                  {onRetryContext && (
+                    <Button
+                      variant="outline"
+                      icon={RotateCcw}
+                      onClick={onRetryContext}
+                    >
+                      {t("common:actions.retry")}
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-brand-900">
+                      <span
+                        className="size-2 rounded-full bg-amber-500 animate-pulse"
+                        aria-hidden
+                      />
+                      {t("studentHome:hub.nextStepLabel")}
+                    </p>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100/90 px-3 py-1 text-xs font-bold text-amber-900 border border-amber-200/60">
+                      <Flame size={14} className="text-amber-600" aria-hidden />
+                      {streak > 0
+                        ? t("studentHome:hub.streakDays", { count: streak })
+                        : t("studentHome:hub.streakStart")}
+                    </span>
+                  </div>
+                  <h2
+                    id="today-title"
+                    className="mt-2 text-xl font-bold tracking-tight text-ink"
+                  >
+                    {nextStep.title}
+                  </h2>
+                  <p className="mt-1 max-w-xl text-sm text-ink-muted leading-relaxed">
+                    {nextStep.body}
+                  </p>
+                  <div className="mt-5 flex flex-wrap items-center justify-end gap-3 pt-3 border-t border-slate-100">
+                    <Button
+                      variant="primary"
+                      icon={ArrowRight}
+                      onClick={() => onSelectCategory(nextStep.category)}
+                    >
+                      {t("studentHome:hub.start")}
+                    </Button>
+                  </div>
+                </>
+              )}
+            </section>
 
-            {/* PRACTICE BY SKILL (2x2 GRID) */}
-            <section className="space-y-3">
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
-                PRACTICE BY SKILL
-              </h3>
-
+            {/* Practice Categories Grid */}
+            <section aria-labelledby="skills-title" className="space-y-3">
+              <h2
+                id="skills-title"
+                className="text-[13px] font-semibold text-ink-muted uppercase tracking-wider"
+              >
+                {t("studentHome:hub.skillsHeading")}
+              </h2>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {/* 1. Speaking */}
-                <div
-                  role="button"
-                  tabIndex={0}
+                <ActionCard
+                  icon={Mic}
+                  accent="sky"
+                  tag={t("studentHome:hub.tagAiTutor")}
+                  title={t("studentHome:hub.speakingTitle")}
+                  description={t("studentHome:hub.cardSpeakingDesc")}
                   onClick={() => onSelectCategory("roleplay")}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      onSelectCategory("roleplay");
-                    }
-                  }}
-                  className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-md cursor-pointer"
-                >
-                  <div className="space-y-3">
-                    <div className="grid h-10 w-10 place-items-center rounded-xl bg-sky-50 text-sky-600 border border-sky-100 transition-transform group-hover:scale-105">
-                      <MessagesSquare size={20} />
-                    </div>
-
-                    <div className="space-y-1">
-                      <h4 className="text-base font-extrabold text-slate-900 group-hover:text-sky-700 transition-colors">
-                        Speaking
-                      </h4>
-                      <p className="text-xs text-slate-500">
-                        Roleplay · Conversation
-                      </p>
-                      <p className="text-xs text-slate-400">
-                        Pronunciation & accent clinic
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 2. Weakness workout */}
-                <div
-                  role="button"
-                  tabIndex={0}
+                />
+                <ActionCard
+                  icon={Target}
+                  accent="amber"
+                  tag={t("studentHome:hub.tagAdaptive")}
+                  title={t("studentHome:hub.workoutTitle")}
+                  description={t("studentHome:hub.cardWorkoutDesc")}
                   onClick={() => onSelectCategory("workout")}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      onSelectCategory("workout");
-                    }
-                  }}
-                  className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md cursor-pointer"
-                >
-                  <div className="space-y-3">
-                    <div className="grid h-10 w-10 place-items-center rounded-xl bg-amber-50 text-amber-600 border border-amber-100 transition-transform group-hover:scale-105">
-                      <Target size={20} />
-                    </div>
-
-                    <div className="space-y-1">
-                      <h4 className="text-base font-extrabold text-slate-900 group-hover:text-amber-700 transition-colors">
-                        Weakness workout
-                      </h4>
-                      <p className="text-xs text-slate-500">
-                        Target your weak skills
-                      </p>
-                      <p className="text-xs text-slate-400">
-                        Adaptive mistake review
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 3. Grammar & Vocabulary */}
-                <div
-                  role="button"
-                  tabIndex={0}
+                />
+                <ActionCard
+                  icon={BookOpen}
+                  accent="emerald"
+                  tag={t("studentHome:hub.tagDrills")}
+                  title={t("studentHome:hub.grammarTitle")}
+                  description={t("studentHome:hub.cardGrammarDesc")}
                   onClick={() =>
                     onSelectCategory("skill-drill", {
                       skillFocus: "grammar-vocabulary",
                     })
                   }
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      onSelectCategory("skill-drill", {
-                        skillFocus: "grammar-vocabulary",
-                      });
-                    }
-                  }}
-                  className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md cursor-pointer"
-                >
-                  <div className="space-y-3">
-                    <div className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 transition-transform group-hover:scale-105">
-                      <BookOpen size={20} />
-                    </div>
-
-                    <div className="space-y-1">
-                      <h4 className="text-base font-extrabold text-slate-900 group-hover:text-indigo-700 transition-colors">
-                        Grammar & Vocabulary
-                      </h4>
-                      <p className="text-xs text-slate-500">
-                        Learn · Practice · Review
-                      </p>
-                      <p className="text-xs text-slate-400">
-                        Adaptive contextual drills
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 4. Listening & Reading */}
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() =>
-                    onSelectCategory("skill-drill", {
-                      skillFocus: "listening-reading",
-                    })
-                  }
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      onSelectCategory("skill-drill", {
-                        skillFocus: "listening-reading",
-                      });
-                    }
-                  }}
-                  className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-teal-300 hover:shadow-md cursor-pointer"
-                >
-                  <div className="space-y-3">
-                    <div className="grid h-10 w-10 place-items-center rounded-xl bg-teal-50 text-teal-600 border border-teal-100 transition-transform group-hover:scale-105">
-                      <Headphones size={20} />
-                    </div>
-
-                    <div className="space-y-1">
-                      <h4 className="text-base font-extrabold text-slate-900 group-hover:text-teal-700 transition-colors">
-                        Listening & Reading
-                      </h4>
-                      <p className="text-xs text-slate-500">
-                        Comprehension practice
-                      </p>
-                      <p className="text-xs text-slate-400">
-                        Audio cues & passages
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            {/* LEARNING GOALS */}
-            <section className="space-y-3">
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
-                LEARNING GOALS
-              </h3>
-
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={() => navigate("/student/placement")}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    navigate("/student/placement");
-                  }
-                }}
-                className="group flex items-center justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md cursor-pointer"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-100 transition-transform group-hover:scale-105">
-                    <GraduationCap size={22} />
-                  </div>
-
-                  <div className="space-y-0.5">
-                    <h4 className="text-base font-extrabold text-slate-900 group-hover:text-emerald-700 transition-colors">
-                      Exam & Placement
-                    </h4>
-                    <p className="text-xs text-slate-500">
-                      Assess your CEFR level and set your target milestone.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 group-hover:text-emerald-600 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all">
-                  <ArrowUpRight size={18} />
-                </div>
+                />
+                <ActionCard
+                  icon={Headphones}
+                  accent="purple"
+                  tag={t("studentHome:hub.tagYoutube")}
+                  title={t("studentHome:hub.cardListeningTitle")}
+                  description={t("studentHome:hub.cardListeningDesc")}
+                  onClick={() => onSelectCategory("listening")}
+                />
               </div>
             </section>
           </main>
 
-          {/* =======================================================
-              RIGHT / SIDEBAR (4 COLS): Habits, Progress & AI Coach
-          ======================================================= */}
           <aside className="space-y-6 lg:col-span-4">
-            {/* Widget 1: Weekly Practice Habit */}
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="grid h-7 w-7 place-items-center rounded-lg bg-amber-50 text-amber-600">
-                    <Flame size={16} />
-                  </div>
-                  <h4 className="text-sm font-extrabold text-slate-900">
-                    Weekly Streak
-                  </h4>
-                </div>
-                <span className="text-xs font-black text-amber-700">
-                  {activeDaysSet.size}/7 Days
-                </span>
-              </div>
-
-              {/* 7-Day Dots/Pills */}
-              <div className="flex items-center justify-between gap-1 pt-1">
-                {weekDays.map((item, idx) => (
-                  <div key={idx} className="flex flex-col items-center gap-1.5">
-                    <span className="text-[10px] font-bold text-slate-400">
-                      {item.day}
-                    </span>
+            {/* Weekly Activity: real data only, a placeholder while loading, nothing when the load failed. */}
+            {contextState === "loading" && (
+              <section
+                aria-hidden
+                className="space-y-4 rounded-2xl border border-line bg-white p-5"
+              >
+                <div className="h-4 w-24 animate-pulse rounded bg-slate-200" />
+                <div className="flex items-center justify-between gap-1">
+                  {WEEKDAYS.map((day) => (
                     <div
-                      className={`grid h-8 w-8 place-items-center rounded-xl text-xs font-extrabold transition-all ${
-                        item.active
-                          ? "bg-amber-500 text-white shadow-xs shadow-amber-500/30 ring-2 ring-amber-300"
-                          : item.done
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-slate-100 text-slate-400"
-                      }`}
-                    >
-                      {item.done ? "✓" : "·"}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <p className="text-[11px] text-slate-500 leading-snug">
-                Consistent daily practice builds speaking reflex 3x faster than
-                cramming once a week.
-              </p>
-            </div>
-
-            {/* Widget 2: Skill Proficiency Snapshot */}
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="grid h-7 w-7 place-items-center rounded-lg bg-emerald-50 text-emerald-600">
-                    <TrendingUp size={16} />
-                  </div>
-                  <h4 className="text-sm font-extrabold text-slate-900">
-                    Skill Snapshot
-                  </h4>
+                      key={day}
+                      className="size-8 animate-pulse rounded-xl bg-slate-200"
+                    />
+                  ))}
                 </div>
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                  CEFR {cefrBadge}
-                </span>
-              </div>
+              </section>
+            )}
+            {ready && (
+              <Panel
+                icon={Flame}
+                title={t("studentHome:hub.thisWeek")}
+                aside={t("studentHome:hub.daysOfSeven", {
+                  active: activeDays.size,
+                })}
+              >
+                <ol className="flex items-center justify-between gap-1">
+                  {WEEKDAYS.map((day, idx) => {
+                    const done = activeDays.has(idx);
+                    const isToday = idx === today;
+                    return (
+                      <li
+                        key={idx}
+                        className="flex flex-col items-center gap-1.5"
+                      >
+                        <span
+                          className="text-[13px] font-medium text-ink-muted"
+                          aria-hidden
+                        >
+                          {t(`studentHome:hub.weekdays.${day}.short`)}
+                        </span>
+                        <span
+                          className={cn(
+                            "grid size-8 place-items-center rounded-xl",
+                            done
+                              ? "bg-brand-600 text-white"
+                              : isToday
+                                ? "bg-accent-100 text-accent-800 ring-2 ring-accent-600"
+                                : "bg-slate-100 text-ink-subtle",
+                          )}
+                        >
+                          {done ? (
+                            <Check size={14} strokeWidth={3} aria-hidden />
+                          ) : null}
+                          <span className="sr-only">
+                            {t(`studentHome:hub.weekdays.${day}.long`)}
+                            {done
+                              ? `: ${t("studentHome:hub.dayPractised")}`
+                              : isToday
+                                ? `: ${t("studentHome:hub.dayToday")}`
+                                : ""}
+                          </span>
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </Panel>
+            )}
 
-              {hasSkillData ? (
-                <div className="space-y-3 pt-1">
-                  {context.weakestSkill && (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-slate-700 flex items-center gap-1.5">
-                          <Target size={13} className="text-amber-500" />
-                          {context.weakestSkill.name}
-                        </span>
-                        <span className="font-extrabold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-[10px]">
-                          {context.weakestSkill.percent}% · Priority Focus
-                        </span>
-                      </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                        <div
-                          className="h-full rounded-full bg-amber-500"
-                          style={{
-                            width: `${Math.min(100, Math.max(5, context.weakestSkill.percent))}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  )}
+            {/* Proficiency & Placement Test Card */}
+            <StudentProficiencyCard
+              context={context}
+              contextState={contextState}
+            />
 
-                  {context.strongestSkill && (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-slate-700 flex items-center gap-1.5">
-                          <CheckCircle2
-                            size={13}
-                            className="text-emerald-500"
-                          />
-                          {context.strongestSkill.name}
-                        </span>
-                        <span className="font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded text-[10px]">
-                          {context.strongestSkill.percent}% · Top Strength
-                        </span>
-                      </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                        <div
-                          className="h-full rounded-full bg-emerald-500"
-                          style={{
-                            width: `${Math.min(100, Math.max(5, context.strongestSkill.percent))}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
+            {/* Coach & Mentor Note: only what the student really has; nothing is shown when there is neither. */}
+            {ready && (topMistake || context.lastMentorFeedback) && (
+              <Panel icon={Lightbulb} title={t("studentHome:hub.coachNote")}>
+                <div className="space-y-3 text-sm">
+                  {topMistake && <p className="text-ink">{topMistake}</p>}
+                  {context.lastMentorFeedback && (
+                    <p className="rounded-xl bg-brand-50 p-3 text-brand-900">
+                      <span className="font-semibold">
+                        {t("studentHome:hub.mentorPrefix")}
+                      </span>
+                      {context.lastMentorFeedback}
+                    </p>
                   )}
                 </div>
-              ) : (
-                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-4 text-center space-y-2">
-                  <p className="text-xs text-slate-500 leading-relaxed">
-                    No skill assessment data yet. Complete the Placement Test to
-                    unlock detailed skill analytics.
-                  </p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => navigate("/student/placement")}
-                    className="text-xs font-bold text-emerald-700 border-emerald-300 hover:bg-emerald-50"
-                  >
-                    Take Placement Test
-                  </Button>
-                </div>
-              )}
-            </div>
-
-            {/* Widget 3: AI Coach Insights */}
-            <div className="rounded-2xl border border-sky-100/90 bg-gradient-to-br from-sky-50/50 via-white to-amber-50/30 p-5 shadow-2xs space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="grid h-7 w-7 place-items-center rounded-lg bg-sky-100 text-sky-700">
-                    <Lightbulb size={16} />
-                  </div>
-                  <h4 className="text-sm font-extrabold text-slate-900">
-                    AI Coach Note
-                  </h4>
-                </div>
-                <span className="inline-flex items-center rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-800">
-                  Tip
-                </span>
-              </div>
-
-              {/* Dynamic or Recommended Tip */}
-              <div className="rounded-xl border border-white/80 bg-white/95 p-3.5 shadow-2xs text-xs text-slate-700 leading-relaxed space-y-1.5">
-                <div className="font-bold text-slate-900 flex items-center gap-1 text-[11px] uppercase tracking-wider text-sky-800">
-                  <span>💡</span> Focus Area
-                </div>
-                <p>
-                  {context.activeWeaknesses[0] ||
-                    "Pay attention to past simple verb forms when narrating daily experiences."}
-                </p>
-              </div>
-
-              {context.lastMentorFeedback && (
-                <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3 text-xs text-blue-900 leading-snug">
-                  <span className="font-bold">Mentor: </span>
-                  {context.lastMentorFeedback}
-                </div>
-              )}
-            </div>
+              </Panel>
+            )}
           </aside>
         </div>
       </div>

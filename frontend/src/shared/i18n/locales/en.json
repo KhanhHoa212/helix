@@ -335,10 +335,10 @@
     "setupDescription": "Enter a new password for your HELIX account",
     "saveNewPassword": "Save new password",
     "invalidCredentials": "Incorrect email or password. Please try again.",
-    "accountInactive": "Your account is not active yet. Please contact your administrator.",
     "accountLocked": "Account temporarily locked for 30 minutes due to multiple failed attempts.",
-    "googleNotProvisioned": "This Google account is not enrolled in HELIX. Please contact your coordinator or administrator.",
+    "googleNotProvisioned": "This Google account cannot sign in to HELIX. Please contact your coordinator or administrator.",
     "googleTokenInvalid": "Google authentication failed. Invalid token.",
+    "googleTemporarilyUnavailable": "Google sign-in is temporarily unavailable. Please try again in a moment.",
     "capsLockWarning": "Caps Lock is on",
     "forgotPasswordAction": "Reset password",
     "tryGoogleHint": "Using a school-provided account? Try signing in with Google below."

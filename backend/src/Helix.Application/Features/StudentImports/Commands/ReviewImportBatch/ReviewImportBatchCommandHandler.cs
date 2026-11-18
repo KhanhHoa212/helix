@@ -324,9 +324,10 @@ public class ReviewImportBatchCommandHandler : IRequestHandler<ReviewImportBatch
 
         // Q4: Enqueue summary notification to HopeSchoolRepresentative submitter
         var targetClassName = targetClass != null ? targetClass.Name : "lớp học";
+        // Enrollment, not System: it reports students placed into a class (the "classes" filter).
         _publisher.Enqueue(
             batch.SubmittedById,
-            NotificationType.System,
+            NotificationType.Enrollment,
             "Kết quả duyệt danh sách học viên",
             $"Đợt tải lên #{batch.Id} ({targetClassName}) đã được duyệt: {acceptedCount} chấp thuận, {rejectedCount} từ chối.",
             $"/hope-school-rep/import/history/{batch.Id}");

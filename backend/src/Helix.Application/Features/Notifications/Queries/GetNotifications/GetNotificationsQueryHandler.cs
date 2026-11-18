@@ -42,12 +42,14 @@ public class GetNotificationsQueryHandler : IRequestHandler<GetNotificationsQuer
                     n.Type == NotificationType.Enrollment ||
                     n.Type == NotificationType.SessionChanged ||
                     n.Type == NotificationType.SessionCancelled ||
-                    n.Type == NotificationType.MaterialAdded),
+                    n.Type == NotificationType.MaterialAdded ||
+                    n.Type == NotificationType.MentorAssigned),
                 NotificationCategories.Assignments => query.Where(n =>
                     n.Type == NotificationType.NewAssignment ||
                     n.Type == NotificationType.GradeReturned ||
                     n.Type == NotificationType.DeadlineReminder ||
-                    n.Type == NotificationType.SubmissionReceived),
+                    n.Type == NotificationType.SubmissionReceived ||
+                    n.Type == NotificationType.AssignmentScheduleFailed),
                 NotificationCategories.System => query.Where(n => n.Type == NotificationType.System),
                 _ => query // Unreachable: the validator rejects unknown categories.
             };

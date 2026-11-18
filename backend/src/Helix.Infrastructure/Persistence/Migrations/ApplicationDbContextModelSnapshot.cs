@@ -4028,7 +4028,7 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     b.ToTable("notifications", null, t =>
                         {
-                            t.HasCheckConstraint("ck_notifications_type", "type IN ('new_assignment', 'grade_returned', 'deadline_reminder', 'enrollment', 'system', 'session_changed', 'session_cancelled', 'submission_received', 'material_added')");
+                            t.HasCheckConstraint("ck_notifications_type", "type IN ('new_assignment', 'grade_returned', 'deadline_reminder', 'enrollment', 'system', 'session_changed', 'session_cancelled', 'submission_received', 'material_added', 'mentor_assigned', 'assignment_schedule_failed')");
                         });
                 });
 

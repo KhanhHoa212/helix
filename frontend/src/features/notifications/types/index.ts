@@ -7,7 +7,9 @@ export type NotificationType =
   | "SessionChanged"
   | "SessionCancelled"
   | "SubmissionReceived"
-  | "MaterialAdded";
+  | "MaterialAdded"
+  | "MentorAssigned"
+  | "AssignmentScheduleFailed";
 
 export type NotificationCategory = "all" | "classes" | "assignments" | "system";
 

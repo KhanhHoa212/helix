@@ -24,7 +24,7 @@ internal static class PlacementConfigurationReader
     {
         var published=await CurrentAsync(db,bank.BankId,ct);var policy=published is null?null:Policy(published);
         return new(published?.Id,published?.VersionNumber,published?.PublishedAt,bank.LegacyPlacementRetiredAt!=null,policy,
-            policy is null ? [] : await AdaptivePlacementPool.CapacityAsync(db,bank.BankId,policy,ct));
+            policy is null ? [] : await AdaptivePlacementPool.CapacityAsync(db,bank.BankId,policy,ct),AdaptivePlacementPolicy.Skills);
     }
 }
 public sealed class GetPlacementConfigurationHandler(IApplicationDbContext db,ICurrentUserService user)
@@ -42,9 +42,10 @@ public sealed class PreviewPlacementPolicyHandler(IApplicationDbContext db,ICurr
 {
     public async Task<IReadOnlyList<PlacementCapacity>> Handle(PreviewPlacementPolicyQuery r,CancellationToken ct)
     {
-        await CatalogAuthoringAccess.RequireAsync(db,user,ct);AdaptivePlacementPolicy.Require(r.Policy);
+        await CatalogAuthoringAccess.RequireAsync(db,user,ct);
+        var policy=AdaptivePlacementPolicy.Normalize(r.Policy)!;AdaptivePlacementPolicy.Require(policy);
         var bank=await CatalogAuthoringAccess.BankAsync(db,BankType.Placement,ct);
-        return await AdaptivePlacementPool.CapacityAsync(db,bank.BankId,r.Policy,ct);
+        return await AdaptivePlacementPool.CapacityAsync(db,bank.BankId,policy,ct);
     }
 }
 public sealed class PublishPlacementPolicyHandler(IApplicationDbContext db,ICurrentUserService user)
@@ -52,7 +53,8 @@ public sealed class PublishPlacementPolicyHandler(IApplicationDbContext db,ICurr
 {
     public async Task<PlacementConfiguration> Handle(PublishPlacementPolicyCommand r,CancellationToken ct)
     {
-        var actor=await CatalogAuthoringAccess.RequireAsync(db,user,ct);AdaptivePlacementPolicy.Require(r.Policy);
+        var actor=await CatalogAuthoringAccess.RequireAsync(db,user,ct);
+        var policy=AdaptivePlacementPolicy.Normalize(r.Policy)!;AdaptivePlacementPolicy.Require(policy);
         CatalogBank bank=null!;
         await db.ExecuteCatalogAuthoringAsync(async token=>
         {
@@ -61,8 +63,8 @@ public sealed class PublishPlacementPolicyHandler(IApplicationDbContext db,ICurr
             if(old is null && await db.PlacementBlueprintVersions.AnyAsync(p=>p.BankId==bank.BankId && p.ScopeKey=="global" && p.Status=="Published",token))
                 throw AdaptivePlacementPolicy.Error("ADAPTIVE_POLICY_UNSUPPORTED");
             if(old?.Id!=r.ExpectedPublishedId) throw AdaptivePlacementPolicy.Error("ADAPTIVE_POLICY_CHANGED");
-            if(old?.AlgorithmVersion==AdaptivePlacementPolicy.Algorithm && AdaptivePlacementPolicy.Equivalent(PlacementConfigurationReader.Policy(old),r.Policy)) return;
-            await AdaptivePlacementPool.RequireReadyAsync(db,bank.BankId,r.Policy,token);
+            if(old?.AlgorithmVersion==AdaptivePlacementPolicy.Algorithm && AdaptivePlacementPolicy.Equivalent(PlacementConfigurationReader.Policy(old),policy)) return;
+            await AdaptivePlacementPool.RequireReadyAsync(db,bank.BankId,policy,token);
             if(old is not null)
             {
                 var previous=await db.PlacementBlueprintVersions.SingleAsync(x=>x.Id==old.Id,token);
@@ -71,7 +73,7 @@ public sealed class PublishPlacementPolicyHandler(IApplicationDbContext db,ICurr
             var number=(await db.PlacementBlueprintVersions.Where(p=>p.Code==PlacementConfigurationReader.Code)
                 .MaxAsync(p=>(int?)p.VersionNumber,token)??0)+1;
             var skills=await AdaptivePlacementPool.SkillsAsync(db,token);
-            using var snapshot=JsonDocument.Parse(AdaptivePlacementPolicy.Snapshot(r.Policy,skills));
+            using var snapshot=JsonDocument.Parse(AdaptivePlacementPolicy.Snapshot(policy,skills));
             string Part(string name)=>snapshot.RootElement.GetProperty(name).GetRawText();
             var version=new PlacementBlueprintVersion { Code=PlacementConfigurationReader.Code,BankId=bank.BankId,
                 VersionNumber=number,CreatedBy=actor.Id,AlgorithmVersion=AdaptivePlacementPolicy.Algorithm,
@@ -80,7 +82,7 @@ public sealed class PublishPlacementPolicyHandler(IApplicationDbContext db,ICurr
             db.PlacementBlueprintVersions.Add(version);await db.SaveChangesAsync(token);
             version.Status="Published";await db.SaveChangesAsync(token);
             var assessment=new Assessment { Title="HELIX adaptive placement",Purpose=AssessmentPurpose.Placement,Status=AssessmentStatus.Published,
-                BankId=bank.BankId,TimeLimitMinutes=r.Policy.Minutes,MaxAttempts=1,CreatedBy=actor.Id };
+                BankId=bank.BankId,TimeLimitMinutes=policy.Minutes,MaxAttempts=1,CreatedBy=actor.Id };
             db.Assessments.Add(assessment);await db.SaveChangesAsync(token);
             db.AssessmentDeliveryConfigs.Add(new(){AssessmentId=assessment.Id,BlueprintVersionId=version.Id});
             await db.SaveChangesAsync(token);

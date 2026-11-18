@@ -75,7 +75,7 @@ public class BulkImportUsersCommandHandlerTests
     };
 
     [Fact]
-    public async Task Handle_WithValidRows_CreatesUsersInPendingStatusAndQueuesOutboxJobs()
+    public async Task Handle_WithValidRows_CreatesUsersInActiveStatusAndQueuesOutboxJobs()
     {
         // Arrange
         _contextMock.Setup(c => c.Users).Returns(UsersWithAdmin().BuildMockDbSet().Object);
@@ -95,7 +95,7 @@ public class BulkImportUsersCommandHandlerTests
         Assert.Equal(2, result.CreatedCount);
         Assert.Equal(0, result.SkippedCount);
         Assert.Equal(2, result.CreatedUsers.Count);
-        _contextMock.Verify(c => c.Users.AddRange(It.Is<IEnumerable<User>>(u => u.Count() == 2)), Times.Once);
+        _contextMock.Verify(c => c.Users.AddRange(It.Is<IEnumerable<User>>(u => u.Count() == 2 && u.All(x => x.Status == UserStatus.Active))), Times.Once);
         Assert.Equal(2, _outboxJobs.Count);
         Assert.Contains(_outboxJobs, j => j.ToEmail == "a@helix.local" && j.Body.Contains("/auth/setup-password?token="));
         Assert.Contains(_outboxJobs, j => j.ToEmail == "b@helix.local" && j.Body.Contains("/auth/setup-password?token="));
@@ -159,7 +159,7 @@ public class BulkImportUsersCommandHandlerTests
         Assert.NotNull(auditLog.Details);
         Assert.Contains("Accounts: 2 student accounts added", auditLog.Details);
         Assert.Contains("File: students_k18.xlsx", auditLog.Details);
-        Assert.Contains("Status: Pending", auditLog.Details);
+        Assert.Contains("Status: Active", auditLog.Details);
         _outboxProcessorMock.Verify(p => p.Trigger(), Times.Once);
     }
 

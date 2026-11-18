@@ -1,567 +1,751 @@
 import { useEffect, useState } from "react";
 import {
-  AlertCircle,
-  History,
+  Captions,
   Lightbulb,
+  Loader2,
+  MessageSquare,
   Mic,
   PhoneOff,
-  RotateCcw,
-  Sparkles,
+  Play,
   Square,
   Volume2,
-  VolumeX,
-  X,
+  type LucideIcon,
 } from "lucide-react";
-import { Button } from "@/components/ui";
 import { cn } from "@/shared/utils/cn";
 import { getScenarioPersona } from "../data/scenarios";
-import type { RecorderStatus } from "../hooks/useVoiceRecorder";
-import type { AiConversationTurn, AiScenarioPreset } from "../types";
+import type {
+  AiCallState,
+  AiConversationTurn,
+  AiScenarioPreset,
+} from "../types";
 import { DolphinSpinner } from "@/components/common/DolphinMascot";
+
+/** Everything the call screen can be doing, resolved by the workspace. */
+export type CallStatus =
+  | "aiSpeaking"
+  | "yourTurn"
+  | "listening"
+  | "finishing"
+  | "thinking"
+  | "paused"
+  | "completing"
+  /** Every goal done or turn limit reached, and the goodbye has been said. */
+  | "ended";
+
+export type SpeakingMode = "handsFree" | "tap";
+
+/** One contextual helper at a time, shown in place of the status line. */
+export interface CallHelper {
+  text: string;
+  actionLabel?: string;
+  onAction?: () => void;
+  /** Adds a small speaker button that reads this sentence aloud (hints). */
+  speakText?: string;
+  /** Vietnamese meaning shown under the text (guided mode). */
+  textVi?: string | null;
+  tone?: "neutral" | "warning";
+}
 
 interface AiVoiceCallViewProps {
   scenario: Partial<AiScenarioPreset> | null;
-  cefrLevel?: string;
   turns: AiConversationTurn[];
-  isAiSpeaking: boolean;
+  status: CallStatus;
+  mode: SpeakingMode;
   speakingText: string | null;
-  isAiResponding: boolean;
-  recorderStatus: RecorderStatus;
-  recordingSeconds: number;
-  recorderError: string | null;
-  hasLastBlob: boolean;
-  retryingTurn: AiConversationTurn | null;
-  autoSpeechEnabled: boolean;
-  isCompleting: boolean;
-  hasUserTurns: boolean;
+  showSubtitles: boolean;
+  /** 0–1 live microphone level. */
+  micLevel: number;
+  /** 0–1 countdown before a hands-free turn is sent. */
+  silenceProgress: number;
+  helper: CallHelper | null;
+  /** First-run explainer; the call only starts listening after "Start call". */
+  showIntro: boolean;
+  onStartCall: () => void;
+  /** Pause/resume (hands-free) or start/stop recording (tap). */
+  onPrimary: () => void;
+  /** Tap on the avatar: interrupt the AI, or send now while talking. */
+  onAvatarTap: () => void;
+  onEndCall?: () => void;
   onSpeak: (text: string) => void;
-  onStopSpeech: () => void;
-  onToggleAutoSpeech: () => void;
-  onStartRecord: () => void;
-  onStopRecord: () => void;
-  onCancelRecord: () => void;
-  onCancelRetry: () => void;
-  onRetryBlob: () => void;
-  onClearError: () => void;
-  onCompleteSession?: () => void;
-  onTriggerReset?: () => void;
+  /** Shows a sentence the learner can say; undefined when there is nothing to offer now. */
+  onHint?: () => void;
+  onToggleSubtitles?: () => void;
+  onOpenTranscript?: () => void;
+  /** Mission goals and turn budget; null for older sessions. */
+  callState?: AiCallState | null;
+  /** "Keep talking" after the call ended (once per call). */
+  onExtend?: () => void;
+  isExtending?: boolean;
+  /** Guided (beginner) mode: show the Vietnamese meaning under the subtitle. */
+  showVietnamese?: boolean;
 }
 
-function formatDuration(seconds: number): string {
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `${mins}:${secs.toString().padStart(2, "0")}`;
-}
+const STATUS_TEXT: Record<
+  CallStatus,
+  (name: string, mode: SpeakingMode) => string
+> = {
+  aiSpeaking: (name) => `${name} is talking…`,
+  yourTurn: (_, mode) =>
+    mode === "handsFree" ? "Your turn" : "Tap the mic and talk",
+  listening: (_, mode) =>
+    mode === "handsFree" ? "Listening…" : "Listening… tap ■ when you're done",
+  finishing: () => "Got it…",
+  thinking: (name) => `${name} is thinking…`,
+  paused: () => "Paused — tap ▶ to continue",
+  completing: () => "Wrapping up your call…",
+  ended: () => "Call finished",
+};
+
+const AVATAR_RING_RADIUS = 47;
+const AVATAR_RING_CIRCUMFERENCE = 2 * Math.PI * AVATAR_RING_RADIUS;
 
 export function AiVoiceCallView({
   scenario,
-  cefrLevel,
   turns,
-  isAiSpeaking,
+  status,
+  mode,
   speakingText,
-  isAiResponding,
-  recorderStatus,
-  recordingSeconds,
-  recorderError,
-  hasLastBlob,
-  retryingTurn,
-  autoSpeechEnabled,
-  isCompleting,
-  hasUserTurns,
+  showSubtitles,
+  micLevel,
+  silenceProgress,
+  helper,
+  showIntro,
+  onStartCall,
+  onPrimary,
+  onAvatarTap,
+  onEndCall,
   onSpeak,
-  onStopSpeech,
-  onToggleAutoSpeech,
-  onStartRecord,
-  onStopRecord,
-  onCancelRecord,
-  onCancelRetry,
-  onRetryBlob,
-  onClearError,
-  onCompleteSession,
-  onTriggerReset,
+  onHint,
+  onToggleSubtitles,
+  onOpenTranscript,
+  callState = null,
+  onExtend,
+  isExtending = false,
+  showVietnamese = false,
 }: AiVoiceCallViewProps) {
   const persona = getScenarioPersona(scenario);
-  const [showSubtitles, setShowSubtitles] = useState(true);
-  const [showTranscriptDrawer, setShowTranscriptDrawer] = useState(false);
   const [imgError, setImgError] = useState(false);
 
-  const isRecording = recorderStatus === "recording";
-  const isRequesting = recorderStatus === "requesting";
-  const isSending = recorderStatus === "sending";
-  const isBusy = isRequesting || isSending || isAiResponding || isCompleting;
-
-  // Find latest AI turn
   const lastAiTurn = [...turns].reverse().find((t) => t.role === "assistant");
+  const subtitle =
+    status === "aiSpeaking" && speakingText
+      ? speakingText
+      : lastAiTurn?.content;
 
-  // Keyboard shortcut: Esc to cancel recording
+  const isAiSpeaking = status === "aiSpeaking";
+  const isUserTalking = status === "listening" || status === "finishing";
+  const isRecordingTap = mode === "tap" && isUserTalking;
+  const isWaitingForAi = status === "thinking" || status === "completing";
+  const isEnded = status === "ended";
+  const objectives = callState?.objectives ?? [];
+  const avatarScale = isUserTalking ? 1 + Math.min(micLevel, 1) * 0.08 : 1;
+
+  const avatarHint = isAiSpeaking
+    ? `Tap to interrupt ${persona.name}`
+    : isUserTalking
+      ? "Tap when you're done"
+      : undefined;
+
+  // Space: same as tapping the avatar while someone is talking, otherwise the main button.
   useEffect(() => {
+    if (showIntro || isEnded) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isRecording) {
-        e.preventDefault();
-        onCancelRecord();
+      if (e.code !== "Space" || e.repeat) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.isContentEditable ||
+          /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(target.tagName))
+      ) {
+        return;
       }
+      e.preventDefault();
+      if (isAiSpeaking || isUserTalking) onAvatarTap();
+      else if (!isWaitingForAi) onPrimary();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isRecording, onCancelRecord]);
-
-  const handleMicClick = () => {
-    if (isBusy) return;
-    if (isRecording) {
-      onStopRecord();
-    } else {
-      if (isAiSpeaking) {
-        onStopSpeech();
-      }
-      onStartRecord();
-    }
-  };
-
-  // Determine current status message
-  const getStatusText = () => {
-    if (isCompleting) return "Analyzing your conversation...";
-    if (isAiSpeaking) return `${persona.name} is speaking...`;
-    if (isRecording) return `Listening to your voice (${formatDuration(recordingSeconds)})`;
-    if (isSending) return "Recognizing speech...";
-    if (isAiResponding) return `${persona.name} is thinking...`;
-    if (retryingTurn) return `Practicing pronunciation retry`;
-    return "Tap the microphone to speak";
-  };
-
-  // Suggested starters / responses
-  const suggestedReplies =
-    lastAiTurn?.suggestedReplies && lastAiTurn.suggestedReplies.length > 0
-      ? lastAiTurn.suggestedReplies
-      : scenario?.suggestedStarters ?? [];
+  }, [
+    showIntro,
+    isEnded,
+    isAiSpeaking,
+    isUserTalking,
+    isWaitingForAi,
+    onAvatarTap,
+    onPrimary,
+  ]);
 
   return (
-    <div className="relative flex h-full flex-col justify-between overflow-hidden bg-radial from-brand-900/5 via-canvas to-canvas px-4 py-4 sm:py-6 select-none">
-      {/* Top Floating Bar: Call Status + Subtitles toggle + History drawer button */}
-      <div className="mx-auto flex w-full max-w-2xl items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-2">
-          <span className="relative flex h-2.5 w-2.5">
-            <span
-              className={cn(
-                "absolute inline-flex h-full w-full rounded-full opacity-75",
-                isAiSpeaking
-                  ? "animate-ping bg-emerald-400"
-                  : isRecording
-                    ? "animate-ping bg-rose-400"
-                    : "bg-emerald-500",
-              )}
-            />
-            <span
-              className={cn(
-                "relative inline-flex h-2.5 w-2.5 rounded-full",
-                isAiSpeaking
-                  ? "bg-emerald-500"
-                  : isRecording
-                    ? "bg-rose-500"
-                    : "bg-emerald-500",
-              )}
-            />
-          </span>
-          <span className="font-bold text-ink">Live Voice Call</span>
-          <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-extrabold text-brand-900 border border-brand-200">
-            {cefrLevel || scenario?.cefrLevel || "A2"}
-          </span>
-        </div>
+    <div className="flex h-full select-none flex-col items-center">
+      {objectives.length > 0 && !showIntro && (
+        <GoalStepper objectives={objectives} callState={callState} />
+      )}
 
-        <div className="flex items-center gap-2">
-          {/* Subtitles Toggle */}
-          <button
-            type="button"
-            onClick={() => setShowSubtitles((v) => !v)}
-            className={cn(
-              "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer",
-              showSubtitles
-                ? "border-brand-200 bg-brand-50 text-brand-900"
-                : "border-line bg-white text-ink-muted hover:text-ink",
-            )}
-            title="Toggle live captions on screen"
-          >
-            <span>{showSubtitles ? "Subtitles: ON" : "Subtitles: OFF"}</span>
-          </button>
-
-          {/* Transcript History Drawer Button */}
-          {turns.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowTranscriptDrawer(true)}
-              className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-1 text-[11px] font-semibold text-ink-muted hover:border-brand-300 hover:text-brand-900 transition cursor-pointer"
-              title="View conversation history log"
-            >
-              <History size={13} />
-              <span>Transcript ({turns.length})</span>
-            </button>
-          )}
-
-          {/* Speaker Sound Toggle */}
-          <button
-            type="button"
-            onClick={onToggleAutoSpeech}
-            className={cn(
-              "grid h-7 w-7 place-items-center rounded-full border transition cursor-pointer",
-              autoSpeechEnabled
-                ? "border-brand-200 bg-brand-50 text-brand-900"
-                : "border-line bg-white text-ink-muted hover:text-ink",
-            )}
-            title={autoSpeechEnabled ? "Voice output enabled" : "Voice output muted"}
-          >
-            {autoSpeechEnabled ? <Volume2 size={13} /> : <VolumeX size={13} />}
-          </button>
-        </div>
-      </div>
-
-      {/* Main Center Stage: Virtual Persona Avatar & Dynamic Sound Wave Pulses */}
-      <div className="relative my-auto flex flex-col items-center justify-center py-2 text-center">
-        {/* Pulsing Concentric Sound Waves Container */}
-        <div className="relative flex items-center justify-center">
-          {/* AI Speaking Waves (Emerald Ripples) */}
-          {isAiSpeaking && (
-            <>
-              <div className="absolute h-48 w-48 sm:h-60 sm:w-60 rounded-full border border-emerald-400/40 bg-emerald-100/20 animate-ping duration-1000" />
-              <div className="absolute h-56 w-56 sm:h-72 sm:w-72 rounded-full border border-emerald-400/25 bg-emerald-50/15 animate-pulse duration-700" />
-            </>
-          )}
-
-          {/* User Recording Waves (Rose / Coral Pulsing) */}
-          {isRecording && (
-            <>
-              <div className="absolute h-48 w-48 sm:h-60 sm:w-60 rounded-full border-2 border-rose-400/50 bg-rose-100/30 animate-pulse duration-500" />
-              <div className="absolute h-56 w-56 sm:h-72 sm:w-72 rounded-full border border-rose-300/30 animate-ping duration-1000" />
-            </>
-          )}
-
-          {/* AI Responding (Rotating Gradient Halo) */}
-          {isAiResponding && (
-            <div className="absolute h-44 w-44 sm:h-56 sm:w-56 rounded-full border-2 border-dashed border-brand-500 animate-spin duration-1000" />
-          )}
-
-          {/* Persona Avatar Frame */}
-          <div
-            className={cn(
-              "relative z-10 h-36 w-36 sm:h-44 sm:w-44 overflow-hidden rounded-full border-4 shadow-xl transition-all duration-300",
-              isAiSpeaking
-                ? "border-emerald-500 ring-4 ring-emerald-300/50 scale-105"
-                : isRecording
-                  ? "border-rose-500 ring-4 ring-rose-300/50 scale-105"
-                  : isAiResponding
-                    ? "border-brand-500 ring-4 ring-brand-300/40"
-                    : "border-white ring-2 ring-line/80",
-            )}
-          >
-            {!imgError ? (
-              <img
-                src={persona.avatarUrl}
-                alt={persona.name}
-                onError={() => setImgError(true)}
-                className="h-full w-full object-cover"
+      {/* `my-auto` (not justify-center) centres the content when there is room and lets it scroll
+          from the top when there is not (small phones, landscape). */}
+      <div className="flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto px-4 py-2 text-center [mask-image:linear-gradient(to_bottom,#000_calc(100%-20px),transparent)]">
+        {/* A phone held sideways (short screen) puts the portrait beside the text instead of above it. */}
+        <div className="my-auto flex w-full flex-col items-center [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:justify-center [@media(max-height:500px)]:gap-6">
+          <div className="flex shrink-0 flex-col items-center">
+            {/* Two thin rings around the portrait (sized as a share of it); the portrait's own ring shows who is talking */}
+            <div className="relative m-[clamp(1.5rem,5vh,2.5rem)] [@media(max-height:500px)]:m-4">
+              <span
+                aria-hidden
+                className="pointer-events-none absolute -inset-[10%] rounded-full border border-brand-200"
               />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center bg-linear-to-tr from-brand-700 to-brand-900 text-3xl font-black text-white">
-                {persona.name.charAt(0)}
-              </div>
-            )}
-          </div>
-        </div>
+              <span
+                aria-hidden
+                className="pointer-events-none absolute -inset-[20%] rounded-full border border-brand-100 [@media(max-height:500px)]:hidden"
+              />
 
-        {/* Character Name & Role Description */}
-        <div className="mt-5 space-y-1">
-          <h2 className="text-xl sm:text-2xl font-black tracking-tight text-ink">
-            {persona.name}
-          </h2>
-          <p className="text-xs sm:text-sm font-semibold text-brand-700">
-            {persona.role}
-          </p>
-          <p className="text-[11px] text-ink-muted">
-            {scenario?.title || "Conversational English"}
-          </p>
-        </div>
-
-        {/* Real-time Status Pill with Animated Soundbars */}
-        <div className="mt-4 flex items-center justify-center">
-          <div
-            className={cn(
-              "inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-bold shadow-xs transition-all",
-              isAiSpeaking
-                ? "bg-emerald-500 text-white shadow-emerald-500/20"
-                : isRecording
-                  ? "bg-rose-500 text-white animate-pulse shadow-rose-500/20"
-                  : isAiResponding
-                    ? "bg-brand-900 text-white"
-                    : "border border-line bg-white/90 text-ink-muted backdrop-blur-xs",
-            )}
-          >
-            {isAiSpeaking && (
-              <span className="flex items-center gap-0.5">
-                <span className="h-2 w-0.5 rounded bg-white animate-[pulse_0.4s_infinite]" />
-                <span className="h-3.5 w-0.5 rounded bg-white animate-[pulse_0.3s_infinite_0.1s]" />
-                <span className="h-2 w-0.5 rounded bg-white animate-[pulse_0.5s_infinite_0.2s]" />
-              </span>
-            )}
-            {isRecording && <span className="h-2 w-2 rounded-full bg-white animate-ping" />}
-            {isAiResponding && <DolphinSpinner size={13} className="text-white" />}
-            <span>{getStatusText()}</span>
-
-            {/* Quick stop AI speaking button */}
-            {isAiSpeaking && (
               <button
                 type="button"
-                onClick={onStopSpeech}
-                className="ml-1 rounded-full bg-emerald-600 p-0.5 hover:bg-emerald-700 cursor-pointer"
-                title="Mute AI voice"
+                onClick={avatarHint ? onAvatarTap : undefined}
+                disabled={!avatarHint}
+                aria-label={avatarHint ?? persona.name}
+                title={avatarHint}
+                className={cn(
+                  "relative grid place-items-center rounded-full outline-none focus-visible:ring-4 focus-visible:ring-brand-300",
+                  avatarHint ? "cursor-pointer" : "cursor-default",
+                )}
               >
-                <X size={11} />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Retry Badge when practicing a specific turn */}
-        {retryingTurn && !isRecording && (
-          <div className="mt-3 inline-flex items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-1.5 text-xs text-brand-950 shadow-2xs">
-            <span className="font-semibold">
-              Practicing retry: &ldquo;{retryingTurn.content}&rdquo;
-            </span>
-            <button
-              type="button"
-              onClick={onCancelRetry}
-              className="rounded p-0.5 text-brand-600 hover:bg-brand-100 cursor-pointer"
-              title="Cancel retry"
-            >
-              <X size={13} />
-            </button>
-          </div>
-        )}
-
-        {/* Live Subtitles / Spoken Speech Preview (Subtle Closed Captions Card) */}
-        {showSubtitles && (
-          <div className="mt-4 w-full max-w-xl transition-all duration-200">
-            {lastAiTurn && (
-              <div className="rounded-2xl border border-line/80 bg-white/80 p-3.5 sm:p-4 text-center shadow-xs backdrop-blur-sm">
-                <div className="flex items-center justify-center gap-1.5 text-[10px] font-bold text-ink-muted uppercase tracking-wider mb-1">
-                  <Sparkles size={11} className="text-brand-600" />
-                  <span>{persona.name} said:</span>
-                </div>
-                <p
+                {/* Halo: pulses while the AI talks, follows your voice while you talk */}
+                <span
+                  aria-hidden
                   className={cn(
-                    "text-xs sm:text-sm font-medium leading-relaxed text-ink transition-colors",
-                    isAiSpeaking && speakingText === lastAiTurn.content && "text-brand-900 font-semibold",
+                    "absolute inset-0 rounded-full transition-all duration-150",
+                    isAiSpeaking &&
+                      "animate-pulse bg-brand-300/30 ring-8 ring-brand-200/60",
+                    isUserTalking && "bg-brand-200/50",
                   )}
-                >
-                  &ldquo;{lastAiTurn.content}&rdquo;
-                </p>
-                <div className="mt-2 flex items-center justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onSpeak(lastAiTurn.content)}
-                    className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2.5 py-0.5 text-[11px] font-semibold text-brand-800 hover:bg-brand-50 transition cursor-pointer"
-                    title="Listen to this line again"
-                  >
-                    <Volume2 size={12} />
-                    <span>Listen</span>
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+                  style={
+                    isUserTalking
+                      ? { transform: `scale(${1.08 + micLevel * 0.25})` }
+                      : undefined
+                  }
+                />
 
-      {/* Suggested Starter Chips (to inspire the student if hesitant) */}
-      {!isRecording && suggestedReplies.length > 0 && (
-        <div className="mx-auto w-full max-w-xl pb-2">
-          <div className="flex items-center justify-center gap-1.5 text-[11px] font-semibold text-ink-muted mb-1.5">
-            <Lightbulb size={12} className="text-amber-500" />
-            <span>Need inspiration? You can say:</span>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-1.5">
-            {suggestedReplies.slice(0, 2).map((starter, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => onSpeak(starter)}
-                className="group inline-flex items-center gap-1.5 rounded-full border border-line bg-white/90 px-3 py-1 text-xs text-ink transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-900 cursor-pointer shadow-2xs"
-                title="Click to hear how to say this"
-              >
-                <Volume2 size={11} className="text-brand-600 opacity-60 group-hover:opacity-100" />
-                <span className="italic line-clamp-1">&ldquo;{starter}&rdquo;</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Error Banner if mic/session failed */}
-      {recorderError && (
-        <div className="mx-auto mb-2 flex w-full max-w-md items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900 shadow-xs">
-          <div className="flex items-center gap-2">
-            <AlertCircle size={14} className="shrink-0 text-rose-600" />
-            <span>{recorderError}</span>
-          </div>
-          <div className="flex items-center gap-1">
-            {hasLastBlob && (
-              <button
-                type="button"
-                onClick={onRetryBlob}
-                className="font-bold text-rose-700 hover:underline"
-              >
-                Retry
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onClearError}
-              className="p-1 text-rose-500 hover:text-rose-700"
-            >
-              <X size={13} />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Bottom Call Controls Dock */}
-      <div className="mx-auto flex w-full max-w-md items-center justify-center gap-6 sm:gap-8 pt-2">
-        {/* Left Action: Cancel / Restart Session */}
-        {isRecording ? (
-          <button
-            type="button"
-            onClick={onCancelRecord}
-            className="grid h-12 w-12 place-items-center rounded-full border border-line bg-white text-ink-muted shadow-sm hover:bg-surface-muted hover:text-ink cursor-pointer transition"
-            title="Cancel recording (Esc)"
-          >
-            <X size={20} />
-          </button>
-        ) : onTriggerReset ? (
-          <button
-            type="button"
-            onClick={onTriggerReset}
-            disabled={isBusy}
-            className="grid h-12 w-12 place-items-center rounded-full border border-line bg-white text-ink-muted shadow-sm hover:border-brand-300 hover:bg-brand-50 hover:text-brand-900 disabled:opacity-40 cursor-pointer transition"
-            title="Restart call with this character"
-          >
-            <RotateCcw size={18} />
-          </button>
-        ) : (
-          <div className="h-12 w-12" />
-        )}
-
-        {/* Center Primary Action: Big Microphone Button */}
-        <button
-          type="button"
-          onClick={handleMicClick}
-          disabled={isBusy && !isRecording}
-          aria-label={isRecording ? "Stop recording and reply" : "Start speaking"}
-          className={cn(
-            "relative grid h-18 w-18 sm:h-20 sm:w-20 place-items-center rounded-full text-white shadow-xl transition-all duration-200 cursor-pointer disabled:cursor-not-allowed",
-            isRecording
-              ? "bg-rose-600 hover:bg-rose-700 ring-4 ring-rose-400/40 scale-105"
-              : isBusy
-                ? "bg-slate-400 opacity-80"
-                : "bg-brand-600 hover:bg-brand-700 hover:scale-105 active:scale-95 ring-4 ring-brand-300/40 shadow-brand-600/30",
-          )}
-        >
-          {isRecording ? (
-            <Square size={26} className="fill-white" />
-          ) : isSending || isAiResponding ? (
-            <DolphinSpinner size={28} />
-          ) : (
-            <Mic size={30} />
-          )}
-        </button>
-
-        {/* Right Action: End & Review Call Button */}
-        {onCompleteSession ? (
-          <button
-            type="button"
-            onClick={onCompleteSession}
-            disabled={isBusy}
-            className={cn(
-              "grid h-12 w-12 place-items-center rounded-full border shadow-sm transition cursor-pointer disabled:opacity-40",
-              hasUserTurns
-                ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 hover:text-emerald-950"
-                : "border-line bg-white text-ink-muted hover:bg-surface-muted hover:text-ink",
-            )}
-            title="End call and review detailed report"
-          >
-            {isCompleting ? (
-              <DolphinSpinner size={18} className="text-emerald-700" />
-            ) : (
-              <PhoneOff size={18} />
-            )}
-          </button>
-        ) : (
-          <div className="h-12 w-12" />
-        )}
-      </div>
-
-      {/* Transcript Sliding Drawer for quick inspection during the call */}
-      {showTranscriptDrawer && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-brand-950/30 backdrop-blur-xs">
-          <div className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl">
-            {/* Drawer Header */}
-            <div className="flex items-center justify-between border-b border-line px-5 py-4">
-              <div className="flex items-center gap-2">
-                <History size={16} className="text-brand-600" />
-                <h3 className="text-sm font-bold text-ink">Dialogue Transcript</h3>
-                <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs font-bold text-ink-muted">
-                  {turns.length} turns
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowTranscriptDrawer(false)}
-                className="grid h-8 w-8 place-items-center rounded-lg text-ink-muted hover:bg-surface-muted cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {/* Drawer Body */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
-              {turns.map((turn, idx) => (
                 <div
-                  key={turn.id || idx}
                   className={cn(
-                    "flex flex-col gap-1 rounded-xl p-3 text-xs leading-relaxed",
-                    turn.role === "assistant"
-                      ? "border border-line bg-surface-muted/60 text-ink"
-                      : "border border-brand-200 bg-brand-50/70 text-brand-950 ml-4",
+                    "relative z-10 size-[clamp(6rem,24vh,12rem)] overflow-hidden rounded-full border-4 transition-all duration-150",
+                    isAiSpeaking
+                      ? "border-brand-500"
+                      : isUserTalking
+                        ? "border-brand-600"
+                        : "border-brand-300",
+                    status === "paused" && "opacity-70",
                   )}
+                  style={{ transform: `scale(${avatarScale})` }}
                 >
-                  <div className="flex items-center justify-between text-[11px] font-bold text-ink-muted">
-                    <span>{turn.role === "assistant" ? persona.name : "You"}</span>
-                    {turn.role === "assistant" && (
-                      <button
-                        type="button"
-                        onClick={() => onSpeak(turn.content)}
-                        className="text-brand-700 hover:text-brand-900 cursor-pointer"
-                        title="Listen"
-                      >
-                        <Volume2 size={12} />
-                      </button>
-                    )}
-                  </div>
-                  <p className="font-medium">{turn.content}</p>
+                  {!imgError ? (
+                    <img
+                      src={persona.avatarUrl}
+                      alt=""
+                      onError={() => setImgError(true)}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center bg-brand-100 text-5xl font-semibold text-brand-800">
+                      {persona.name.charAt(0)}
+                    </div>
+                  )}
                 </div>
-              ))}
+
+                {/* Countdown before a hands-free turn is sent */}
+                {status === "finishing" && mode === "handsFree" && (
+                  <svg
+                    aria-hidden
+                    viewBox="0 0 100 100"
+                    className="absolute z-20 h-[calc(100%+16px)] w-[calc(100%+16px)] -rotate-90"
+                  >
+                    <circle
+                      cx="50"
+                      cy="50"
+                      r={AVATAR_RING_RADIUS}
+                      fill="none"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      className="stroke-brand-600 transition-[stroke-dashoffset] duration-100"
+                      strokeDasharray={AVATAR_RING_CIRCUMFERENCE}
+                      strokeDashoffset={
+                        AVATAR_RING_CIRCUMFERENCE * (1 - silenceProgress)
+                      }
+                    />
+                  </svg>
+                )}
+
+                {isWaitingForAi && (
+                  <span
+                    aria-hidden
+                    className="absolute z-20 h-[calc(100%+16px)] w-[calc(100%+16px)] animate-spin rounded-full border-2 border-dashed border-brand-400 [animation-duration:3s]"
+                  />
+                )}
+              </button>
             </div>
 
-            {/* Drawer Footer */}
-            <div className="border-t border-line p-3">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowTranscriptDrawer(false)}
-                className="w-full font-bold"
+            <h2 className="text-xl font-semibold tracking-tight text-ink">
+              {persona.name}
+            </h2>
+            <p className="text-sm text-ink-muted">{persona.role}</p>
+          </div>
+
+          <div className="flex min-w-0 flex-col items-center [@media(max-height:500px)]:max-w-md [@media(max-height:500px)]:items-start [@media(max-height:500px)]:text-left">
+            {/* Subtitle: only the line being said (or the last one, for reference) */}
+            {showSubtitles && subtitle && (
+              <p
+                className={cn(
+                  "mt-4 max-w-2xl text-[clamp(1.25rem,3.2vh,1.875rem)] font-medium leading-snug transition-colors duration-300 [@media(max-height:500px)]:mt-0",
+                  isAiSpeaking ? "text-ink" : "text-ink/85",
+                )}
               >
-                Close Transcript
-              </Button>
-            </div>
+                {subtitle}
+              </p>
+            )}
+            {showSubtitles &&
+              showVietnamese &&
+              lastAiTurn?.contentVi &&
+              subtitle === lastAiTurn.content && (
+                <p
+                  lang="vi"
+                  className="mt-2 max-w-2xl text-base text-brand-800"
+                >
+                  {lastAiTurn.contentVi}
+                </p>
+              )}
+
+            {!showIntro && !isEnded && (
+              <div className="mt-4">
+                <StatusLine
+                  text={STATUS_TEXT[status](persona.name, mode)}
+                  helper={helper}
+                  showLevel={isUserTalking}
+                  showDot={status === "yourTurn"}
+                  micLevel={micLevel}
+                  onSpeak={onSpeak}
+                />
+              </div>
+            )}
           </div>
         </div>
-      )}
+      </div>
+
+      <div className="flex w-full shrink-0 flex-col items-center px-4 pb-4 sm:pb-8 [@media(max-height:500px)]:pb-2">
+        {showIntro ? (
+          <div className="w-full max-w-md rounded-2xl border border-line bg-white p-5 text-center">
+            <p className="text-base font-semibold text-ink">
+              Talk like a phone call
+            </p>
+            <p className="mt-1 text-sm text-ink-muted">
+              {mode === "handsFree"
+                ? `Just speak when it's your turn. ${persona.name} listens and replies when you finish.`
+                : "Tap the mic, talk, then tap again to send."}
+            </p>
+            {objectives.length > 0 && (
+              <div className="mt-4 rounded-xl bg-brand-50 px-4 py-3 text-left">
+                <p className="text-[13px] font-semibold text-ink-muted">
+                  In this call, try to
+                </p>
+                <ul className="mt-2 space-y-1.5">
+                  {objectives.map((goal) => (
+                    <li
+                      key={goal.text}
+                      className="flex items-start gap-2 text-sm text-ink"
+                    >
+                      <span
+                        aria-hidden
+                        className="mt-1.5 size-2 shrink-0 rounded-full bg-brand-500"
+                      />
+                      {goal.text}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={onStartCall}
+              className="mt-4 inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-full bg-brand-600 px-6 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
+            >
+              <Mic size={16} />
+              Start call
+            </button>
+          </div>
+        ) : isEnded ? (
+          <EndCard
+            personaName={persona.name}
+            callState={callState}
+            isExtending={isExtending}
+            onSeeFeedback={onEndCall}
+            onExtend={callState?.canExtend ? onExtend : undefined}
+          />
+        ) : (
+          <div className="flex items-center justify-center gap-3 rounded-full border border-line bg-brand-50 px-4 py-3 sm:gap-6 sm:px-7 [@media(max-height:500px)]:py-2">
+            <DockButton
+              icon={Lightbulb}
+              label="Hint"
+              onClick={onHint}
+              disabled={!onHint}
+            />
+            <DockButton
+              icon={Captions}
+              label="Subtitles"
+              pressed={showSubtitles}
+              onClick={onToggleSubtitles}
+              disabled={!onToggleSubtitles}
+            />
+            <PrimaryButton
+              status={status}
+              mode={mode}
+              isRecordingTap={isRecordingTap}
+              onClick={onPrimary}
+            />
+            <DockButton
+              icon={MessageSquare}
+              label="Transcript"
+              onClick={onOpenTranscript}
+              disabled={!onOpenTranscript}
+            />
+            {onEndCall && (
+              <DockButton
+                icon={status === "completing" ? Loader2 : PhoneOff}
+                spin={status === "completing"}
+                label="End call"
+                title="End call and see your feedback"
+                tone="danger"
+                onClick={onEndCall}
+                disabled={status === "completing"}
+              />
+            )}
+          </div>
+        )}
+      </div>
     </div>
+  );
+}
+
+/**
+ * Goals as a short row of dots under the title: filled = done, ringed = the one to work on now.
+ * The line below names it; goals that have not opened yet are shown as "Coming up".
+ */
+function GoalStepper({
+  objectives,
+  callState,
+}: {
+  objectives: AiCallState["objectives"];
+  callState?: AiCallState | null;
+}) {
+  const nextTurn = (callState?.userTurnCount ?? 0) + 1;
+  const done = objectives.filter((goal) => goal.completed).length;
+  const currentIndex = objectives.findIndex((goal) => !goal.completed);
+  const current = currentIndex >= 0 ? objectives[currentIndex] : null;
+  const upcoming = !!current && (current.unlockTurn ?? 1) > nextTurn;
+  const maxTurns = callState?.maxUserTurns ?? 0;
+  const turn = Math.min(callState?.userTurnCount ?? 0, maxTurns);
+
+  return (
+    <div className="flex shrink-0 flex-col items-center gap-2.5 px-4 pt-1">
+      <ol
+        aria-label={`Goals: ${done} of ${objectives.length} done`}
+        className="flex items-center"
+      >
+        {objectives.map((goal, index) => {
+          const isCurrent = index === currentIndex && !upcoming;
+          return (
+            <li key={goal.text} className="flex items-center">
+              {index > 0 && (
+                <span
+                  aria-hidden
+                  className={cn(
+                    "h-0.5 w-10 transition-colors duration-500 sm:w-14",
+                    objectives[index - 1].completed
+                      ? "bg-brand-600"
+                      : "bg-slate-200",
+                  )}
+                />
+              )}
+              <span
+                aria-hidden
+                className={cn(
+                  "size-3.5 rounded-full border-2 transition-all duration-500",
+                  goal.completed
+                    ? "border-brand-600 bg-brand-600"
+                    : isCurrent
+                      ? "border-brand-600 bg-white ring-4 ring-brand-100"
+                      : "border-slate-300 bg-white",
+                )}
+              />
+              <span className="sr-only">
+                {goal.text}
+                {goal.completed ? " (done)" : isCurrent ? " (now)" : ""}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="text-sm text-ink-muted">
+        {current ? (
+          <>
+            {upcoming
+              ? "Coming up"
+              : `Goal ${currentIndex + 1} of ${objectives.length}`}
+            {" · "}
+            <span className="font-semibold text-ink">{current.text}</span>
+          </>
+        ) : (
+          <span className="font-semibold text-ink">All goals done</span>
+        )}
+        {maxTurns > 0 && (
+          <span className="hidden sm:inline">
+            {" · "}Turn {turn} of {maxTurns}
+          </span>
+        )}
+      </p>
+    </div>
+  );
+}
+
+function EndCard({
+  personaName,
+  callState,
+  isExtending,
+  onSeeFeedback,
+  onExtend,
+}: {
+  personaName: string;
+  callState: AiCallState | null;
+  isExtending: boolean;
+  onSeeFeedback?: () => void;
+  onExtend?: () => void;
+}) {
+  const objectives = callState?.objectives ?? [];
+  const done = objectives.filter((goal) => goal.completed).length;
+  const allDone = objectives.length > 0 && done === objectives.length;
+
+  const title = allDone ? "Mission complete!" : "Nice talking!";
+  const detail =
+    objectives.length > 0
+      ? `You reached ${done} of ${objectives.length} goals with ${personaName}.`
+      : `You finished your call with ${personaName}.`;
+
+  return (
+    <div
+      role="status"
+      className="w-full max-w-md rounded-2xl border border-line bg-white p-5 text-center"
+    >
+      <p className="text-base font-semibold text-ink">{title}</p>
+      <p className="mt-1 text-sm text-ink-muted">{detail}</p>
+      <div className="mt-4 flex flex-col items-center gap-2">
+        {onSeeFeedback && (
+          <button
+            type="button"
+            onClick={onSeeFeedback}
+            className="inline-flex h-11 cursor-pointer items-center justify-center rounded-full bg-brand-600 px-6 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
+          >
+            See my feedback
+          </button>
+        )}
+        {onExtend && (
+          <button
+            type="button"
+            onClick={onExtend}
+            disabled={isExtending}
+            className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 disabled:opacity-60"
+          >
+            {isExtending && <DolphinSpinner size={14} />}
+            Keep talking
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function StatusLine({
+  text,
+  helper,
+  showLevel,
+  showDot,
+  micLevel,
+  onSpeak,
+}: {
+  text: string;
+  helper: CallHelper | null;
+  showLevel: boolean;
+  showDot: boolean;
+  micLevel: number;
+  onSpeak: (text: string) => void;
+}) {
+  if (helper) {
+    return (
+      <div
+        role="status"
+        className={cn(
+          "flex min-h-11 max-w-full items-center gap-2 rounded-full px-4 py-2 text-sm",
+          helper.tone === "warning"
+            ? "border border-amber-200 bg-amber-50 text-amber-950"
+            : "border border-line bg-white text-ink",
+        )}
+      >
+        {helper.tone !== "warning" && (
+          <Lightbulb size={15} className="shrink-0 text-accent-600" />
+        )}
+        <span className="flex min-w-0 flex-col text-left">
+          <span className="line-clamp-2">{helper.text}</span>
+          {helper.textVi && (
+            <span lang="vi" className="line-clamp-1 text-[13px] text-ink-muted">
+              {helper.textVi}
+            </span>
+          )}
+        </span>
+        {helper.actionLabel && helper.onAction && (
+          <button
+            type="button"
+            onClick={helper.onAction}
+            className="shrink-0 cursor-pointer rounded-full bg-brand-600 px-3.5 py-1.5 text-[13px] font-semibold text-white transition-colors hover:bg-brand-700"
+          >
+            {helper.actionLabel}
+          </button>
+        )}
+        {helper.speakText && (
+          <button
+            type="button"
+            onClick={() => onSpeak(helper.speakText!)}
+            aria-label="Hear this sentence"
+            className="shrink-0 cursor-pointer rounded-full p-1.5 text-brand-700 hover:bg-brand-50"
+          >
+            <Volume2 size={16} />
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      role="status"
+      className="flex min-h-11 items-center gap-2.5 text-[15px] font-medium text-brand-800"
+    >
+      {showLevel && <LevelBars level={micLevel} />}
+      {showDot && (
+        <span aria-hidden className="size-2 rounded-full bg-accent-600" />
+      )}
+      <span>{text}</span>
+    </div>
+  );
+}
+
+function LevelBars({ level }: { level: number }) {
+  const weights = [0.5, 0.8, 1, 0.8, 0.5];
+  return (
+    <span aria-hidden className="flex h-5 items-center gap-0.5">
+      {weights.map((w, i) => (
+        <span
+          key={i}
+          className="w-1 rounded-full bg-brand-600 transition-[height] duration-100"
+          style={{
+            height: `${Math.max(4, Math.min(20, 4 + level * w * 22))}px`,
+          }}
+        />
+      ))}
+    </span>
+  );
+}
+
+/** A small round button with its label underneath (the label hides on phones to keep the dock narrow). */
+function DockButton({
+  icon: Icon,
+  label,
+  title,
+  pressed,
+  tone = "neutral",
+  spin = false,
+  onClick,
+  disabled,
+}: {
+  icon: LucideIcon;
+  label: string;
+  title?: string;
+  pressed?: boolean;
+  tone?: "neutral" | "danger";
+  spin?: boolean;
+  onClick?: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={title ?? label}
+      aria-pressed={pressed}
+      title={title ?? label}
+      className="group flex cursor-pointer flex-col items-center gap-1.5 text-[13px] font-medium text-ink-muted outline-none disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      <span
+        className={cn(
+          "grid size-11 place-items-center rounded-full border transition-colors group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-offset-2 sm:size-12 [@media(max-height:500px)]:size-10",
+          tone === "danger"
+            ? "border-transparent bg-rose-600 text-white group-hover:bg-rose-700"
+            : pressed
+              ? "border-brand-600 bg-brand-100 text-brand-800"
+              : "border-line-dark bg-white text-ink-muted group-hover:bg-surface-muted group-hover:text-ink",
+        )}
+      >
+        <Icon size={20} className={spin ? "animate-spin" : undefined} />
+      </span>
+      <span className="hidden sm:block [@media(max-height:500px)]:hidden">
+        {label}
+      </span>
+    </button>
+  );
+}
+
+function PrimaryButton({
+  status,
+  mode,
+  isRecordingTap,
+  onClick,
+}: {
+  status: CallStatus;
+  mode: SpeakingMode;
+  isRecordingTap: boolean;
+  onClick: () => void;
+}) {
+  const isBusy = status === "thinking" || status === "completing";
+
+  // Hands-free: the mic is live while the call runs; tapping it pauses, and ▶ resumes.
+  let icon = <Mic size={28} />;
+  let label = "Pause call";
+  if (mode === "handsFree") {
+    if (status === "paused") {
+      icon = <Play size={26} className="translate-x-0.5 fill-current" />;
+      label = "Continue call";
+    }
+  } else if (isRecordingTap) {
+    icon = <Square size={22} className="fill-current" />;
+    label = "Send what you said";
+  } else if (isBusy) {
+    icon = <DolphinSpinner size={26} />;
+    label = "Waiting for reply";
+  } else {
+    label = "Start talking";
+  }
+
+  const disabled = status === "completing" || (mode === "tap" && isBusy);
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+      className={cn(
+        "grid size-[72px] [@media(max-height:500px)]:size-14 cursor-pointer place-items-center rounded-full bg-brand-600 text-white transition-all duration-150 hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-300 disabled:cursor-not-allowed disabled:opacity-60 active:scale-95",
+        isRecordingTap && "ring-4 ring-brand-300/60",
+      )}
+    >
+      {icon}
+    </button>
   );
 }

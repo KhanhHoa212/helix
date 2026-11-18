@@ -30,7 +30,7 @@ foreach (var line in File.ReadLines(args[envIndex + 1]))
     var split = line.IndexOf('=');
     if (split <= 0) continue;
     var key = line[..split].Trim();
-    if (!key.StartsWith("Gemini__", StringComparison.OrdinalIgnoreCase) && !key.StartsWith("R2__", StringComparison.OrdinalIgnoreCase)) continue;
+    if (!new[] { "Gemini__", "DeepSeek__", "Ai__", "R2__" }.Any(prefix => key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))) continue;
     values[key.Replace("__", ":")] = line[(split + 1)..].Trim().Trim('"', '\'');
 }
 var config = new ConfigurationBuilder().AddInMemoryCollection(values).AddEnvironmentVariables().Build();
@@ -101,16 +101,32 @@ if (args.Contains("--storage"))
 
 if (args.Contains("--ai"))
 {
-    var settings = config.GetSection("Gemini").Get<GeminiOptions>() ?? new();
-    if (string.IsNullOrWhiteSpace(settings.ApiKey))
+    // Catalog AI runs on the provider named by Ai__Provider: DeepSeek unless it says Gemini.
+    var providerName = config["Ai:Provider"]?.Trim();
+    var useGemini = string.Equals(providerName, "Gemini", StringComparison.OrdinalIgnoreCase);
+    if (!string.IsNullOrEmpty(providerName) && !useGemini && !string.Equals(providerName, "DeepSeek", StringComparison.OrdinalIgnoreCase))
+    {
+        Console.Error.WriteLine("Ai__Provider must be DeepSeek or Gemini.");
+        return 2;
+    }
+    var label = useGemini ? "Gemini" : "DeepSeek";
+    var gemini = config.GetSection("Gemini").Get<GeminiOptions>() ?? new();
+    var deepSeek = config.GetSection("DeepSeek").Get<DeepSeekOptions>() ?? new();
+    var apiKey = useGemini ? gemini.ApiKey : deepSeek.ApiKey;
+    var model = useGemini ? gemini.Model : deepSeek.Model;
+    // Generation can reason before it answers, so the larger of the two budgets applies, as in the API.
+    var timeoutSeconds = useGemini ? Math.Max(gemini.TimeoutSeconds, gemini.GenerationTimeoutSeconds) : Math.Max(deepSeek.TimeoutSeconds, deepSeek.GenerationTimeoutSeconds);
+    if (string.IsNullOrWhiteSpace(apiKey))
     {
         skipped = true;
-        results.Add(new { Check = "Gemini", Status = "Skipped", Reason = "GEMINI_API_KEY_MISSING", settings.Model });
+        results.Add(new { Check = label, Status = "Skipped", Reason = label.ToUpperInvariant() + "_API_KEY_MISSING", Model = model });
     }
     else
     {
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(Math.Clamp(settings.TimeoutSeconds, 10, 180)) };
-        var generator = new GeminiCatalogQuestionGenerator(http, Options.Create(settings));
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 10, 180)) };
+        ICatalogQuestionGenerator generator = useGemini
+            ? new GeminiCatalogQuestionGenerator(http, Options.Create(gemini))
+            : new DeepSeekCatalogQuestionGenerator(http, Options.Create(deepSeek));
         var lookups = new CatalogLookupDto([new(6, "Grammar", "Grammar", "Question")]);
         var sources = new[] { new CatalogGenerationSource(1, 1, "Synthetic test text", sourceText) };
         foreach (var mode in new[] { "ExtractQuestions", "GenerateQuestions" })
@@ -128,11 +144,13 @@ if (args.Contains("--ai"))
                 generated.PromptVersion, ProposalCount = generated.Proposals.Count, generated.ErrorCode, ExtractionMatches = extractionMatches });
         }
         using var reviewDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(190));
-        var reviewer = new GeminiCatalogReviewer(http, Options.Create(settings));
+        ICatalogAiReviewer reviewer = useGemini
+            ? new GeminiCatalogReviewer(http, Options.Create(gemini))
+            : new DeepSeekCatalogReviewer(http, Options.Create(deepSeek));
         var review = await reviewer.ReviewAsync([new(1, "Look! Sara ____ a book now.", "Grammar", "A2",
             [new("A", "is reading"), new("B", "reads")], ["A"], "Look and now indicate an action happening at the moment; the subject Sara takes is reading.", sourceText)], reviewDeadline.Token);
         failed |= review.ExecutionStatus != "Succeeded" || review.Findings.Any(f => f.Code is "AI_ANSWER_DISAGREEMENT" or "AI_EXPLANATION_UNSUPPORTED");
-        results.Add(new { Check = "GeminiReview", Status = review.ExecutionStatus, review.Model, review.ErrorCode,
+        results.Add(new { Check = label + "Review", Status = review.ExecutionStatus, review.Model, review.ErrorCode,
             Findings = review.Findings.Select(f => f.Code).ToArray() });
     }
 }

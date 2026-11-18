@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Button, Card } from "@/components/ui";
 import { cn } from "@/shared/utils/cn";
+import { statedLevel } from "../utils/studentLevel";
 import type {
   AiWorkoutQuestion,
   StudentAiContextSummary,
@@ -143,7 +144,7 @@ export function AiSkillWorkoutView({
               </span>
               <h3 className="text-lg font-extrabold text-brand-950">
                 Strengthening: {context?.weakestSkill?.name || "Targeted Grammar & Vocabulary"}
-                {context ? ` (${context.effectiveCefrLevel})` : ""}
+                {statedLevel(context) ? ` (${statedLevel(context)})` : ""}
               </h3>
               <p className="text-xs text-ink-muted">
                 Practice errors from your speaking sessions and conquer recurring patterns.

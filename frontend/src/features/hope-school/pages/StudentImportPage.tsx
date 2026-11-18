@@ -31,6 +31,7 @@ import { formatDate } from "@/shared/utils/date";
 import type { SubmitImportBatchInput } from "@/features/student-imports/types";
 import type { ImportValidationResult } from "@/features/student-imports/types";
 import { cn } from "@/shared/utils/cn";
+import { downloadBlob } from "@/shared/utils/downloadFile";
 
 export default function StudentImportPage() {
   useTranslation("hopeRep");
@@ -170,14 +171,7 @@ export default function StudentImportPage() {
     const blob = await studentImportsApi.template({
       params: { language: getLanguage() },
     });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "student_import_template.xlsx";
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
+    downloadBlob(blob, "student_import_template.xlsx");
     toast.success(<UiNotice message={{ key: "hopeRep:downloaded" }} />);
   }
 
@@ -637,7 +631,9 @@ export default function StudentImportPage() {
               {selectedClass.activeEnrollmentsCount >=
                 selectedClass.capacity && (
                 <span className="ml-1 font-semibold text-rose-600">
-                  {tr("hopeRep:classFull")}
+                  {tr("hopeRep:classFull", {
+                    capacity: selectedClass.capacity,
+                  })}
                 </span>
               )}
             </div>

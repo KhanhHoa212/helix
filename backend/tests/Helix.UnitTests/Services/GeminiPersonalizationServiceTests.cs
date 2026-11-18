@@ -82,6 +82,50 @@ public class GeminiPersonalizationServiceTests
     }
 
     [Fact]
+    public async Task EvaluateAndReplyTurnAsync_UsesTemperatureZero_AndAsksForAnUnclearPhrase()
+    {
+        var jsonResponse = """
+        {"candidates":[{"content":{"parts":[{"text":"{\"studentTranscript\":\"Hello\",\"feedback\":{\"score\":85,\"detectedLanguage\":\"en\"},\"aiReplyText\":\"Hi!\",\"suggestedReplies\":[\"Hi\",\"Hello\"]}"}]}}]}
+        """;
+        string? body = null;
+        var handler = new TestHttpMessageHandler(req =>
+        {
+            body = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(jsonResponse, Encoding.UTF8, "application/json") };
+        });
+        var options = Options.Create(new GeminiOptions { ApiKey = "test-key", Model = "gemini-2.5-flash" });
+        var service = new GeminiPersonalizationService(new HttpClient(handler), options, NullLogger<GeminiPersonalizationService>.Instance);
+
+        await service.EvaluateAndReplyTurnAsync(SampleContext, "Hello", null, null);
+
+        using var json = System.Text.Json.JsonDocument.Parse(body!);
+        // The same audio must give the same transcript, or grammar notes and GOP scores drift between tries.
+        Assert.Equal(0, json.RootElement.GetProperty("generationConfig").GetProperty("temperature").GetDouble());
+        var prompt = json.RootElement.GetProperty("system_instruction").GetProperty("parts")[0].GetProperty("text").GetString()!;
+        Assert.Contains("unclearPhrase", prompt);
+    }
+
+    [Fact]
+    public async Task EvaluateAndReplyTurnAsync_UnclearPhrase_DropsAnyGuessedCorrectedSentence()
+    {
+        var jsonResponse = """
+        {"candidates":[{"content":{"parts":[{"text":"{\"studentTranscript\":\"Please send a y place\",\"feedback\":{\"score\":70,\"detectedLanguage\":\"en\",\"unclearPhrase\":\"a y place\",\"correctedSentence\":\"Please send a pizza\",\"grammarNote\":\"Part sounded unclear\"},\"aiReplyText\":\"Sorry, a what?\",\"suggestedReplies\":[\"Plates\",\"Pizza\"]}"}]}}]}
+        """;
+        var handler = new TestHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(jsonResponse, Encoding.UTF8, "application/json")
+        });
+        var options = Options.Create(new GeminiOptions { ApiKey = "test-key", Model = "gemini-2.5-flash" });
+        var service = new GeminiPersonalizationService(new HttpClient(handler), options, NullLogger<GeminiPersonalizationService>.Instance);
+
+        var result = await service.EvaluateAndReplyTurnAsync(SampleContext, "x", null, null);
+
+        Assert.Equal("a y place", result.Feedback.UnclearPhrase);
+        Assert.Null(result.Feedback.CorrectedSentence); // a guessed sentence would become a Fix it target
+        Assert.Equal("Part sounded unclear", result.Feedback.GrammarNote);
+    }
+
+    [Fact]
     public async Task EvaluateAndReplyTurnAsync_Temporary503Spike_RetriesAndSucceeds()
     {
         var attempts = 0;
@@ -134,33 +178,152 @@ public class GeminiPersonalizationServiceTests
         Assert.Equal(2, attempts);
     }
 
+    private const string OkTurnResponse = """
+    {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {
+                            "text": "{\"studentTranscript\":\"Hi\",\"feedback\":{\"score\":90,\"grammarNote\":\"Good\",\"correctedSentence\":\"Hi!\"},\"aiReplyText\":\"Hello!\",\"suggestedReplies\":[\"A\",\"B\"]}"
+                        }
+                    ]
+                }
+            }
+        ]
+    }
+    """;
+
+    private static HttpResponseMessage Json(HttpStatusCode status, string body) =>
+        new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+
+    private static GeminiPersonalizationService CreateService(HttpMessageHandler handler, GeminiOptions? options = null) =>
+        new(
+            new HttpClient(handler),
+            Options.Create(options ?? new GeminiOptions { ApiKey = "test-key", Model = "gemini-3.1-flash-lite" }),
+            NullLogger<GeminiPersonalizationService>.Instance);
+
     [Fact]
-    public async Task EvaluateAndReplyTurnAsync_PersistentRateLimit_ThrowsConflictException()
+    public async Task EvaluateAndReplyTurnAsync_PerMinuteRateLimit_RetriesOnceThenReturnsRateLimitedError()
     {
         var attempts = 0;
-        var handler = new TestHttpMessageHandler(req =>
+        var service = CreateService(new TestHttpMessageHandler(_ =>
         {
             attempts++;
-            return new HttpResponseMessage(HttpStatusCode.TooManyRequests)
-            {
-                Content = new StringContent("{\"error\":{\"message\":\"Resource exhausted\"}}", Encoding.UTF8, "application/json")
-            };
-        });
+            return Json(HttpStatusCode.TooManyRequests, "{\"error\":{\"code\":429,\"status\":\"RESOURCE_EXHAUSTED\",\"message\":\"Resource exhausted\"}}");
+        }));
 
-        var options = Options.Create(new GeminiOptions
-        {
-            ApiKey = "test-key",
-            Model = "gemini-2.5-flash"
-        });
-
-        var client = new HttpClient(handler);
-        var service = new GeminiPersonalizationService(client, options, NullLogger<GeminiPersonalizationService>.Instance);
-
-        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+        var ex = await Assert.ThrowsAsync<AiQuotaExceededException>(() =>
             service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null));
 
-        Assert.Contains("quá tải", ex.Message);
-        Assert.Equal(2, attempts); // 2 attempts (initial + 1 retry)
+        Assert.Equal(AiQuotaExceededException.RateLimitCode, ex.Code);
+        Assert.Equal(2, attempts);
+    }
+
+    [Fact]
+    public async Task EvaluateAndReplyTurnAsync_DailyQuotaExhausted_DoesNotRetryAndReturnsDailyQuotaError()
+    {
+        const string body = """
+        {"error":{"code":429,"message":"You exceeded your current quota.","status":"RESOURCE_EXHAUSTED",
+          "details":[
+            {"@type":"type.googleapis.com/google.rpc.QuotaFailure","violations":[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier","quotaValue":"20"}]},
+            {"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"33s"}]}}
+        """;
+        var attempts = 0;
+        var service = CreateService(new TestHttpMessageHandler(_ =>
+        {
+            attempts++;
+            return Json(HttpStatusCode.TooManyRequests, body);
+        }));
+
+        var ex = await Assert.ThrowsAsync<AiQuotaExceededException>(() =>
+            service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null));
+
+        Assert.Equal(AiQuotaExceededException.DailyQuotaCode, ex.Code);
+        Assert.Contains("ngày mai", ex.Message);
+        Assert.Equal(1, attempts);
+    }
+
+    [Fact]
+    public async Task EvaluateAndReplyTurnAsync_RateLimitWithLongRetryDelay_DoesNotWaitOrRetry()
+    {
+        var attempts = 0;
+        var service = CreateService(new TestHttpMessageHandler(_ =>
+        {
+            attempts++;
+            return Json(HttpStatusCode.TooManyRequests,
+                "{\"error\":{\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"retryDelay\":\"40s\"}]}}");
+        }));
+
+        var ex = await Assert.ThrowsAsync<AiQuotaExceededException>(() =>
+            service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null));
+
+        Assert.Equal(AiQuotaExceededException.RateLimitCode, ex.Code);
+        Assert.Equal(1, attempts);
+    }
+
+    [Fact]
+    public async Task EvaluateAndReplyTurnAsync_HungAttempt_IsCutByTurnTimeoutAndRetried()
+    {
+        var attempts = 0;
+        var handler = new DelegatingTestHandler(async (_, ct) =>
+        {
+            attempts++;
+            if (attempts == 1)
+                await Task.Delay(TimeSpan.FromSeconds(30), ct); // hangs until the turn timeout cancels it
+            return Json(HttpStatusCode.OK, OkTurnResponse);
+        });
+        var service = CreateService(handler, new GeminiOptions
+        {
+            ApiKey = "test-key",
+            Model = "gemini-3.1-flash-lite",
+            TurnTimeoutSeconds = 1
+        });
+
+        var started = DateTime.UtcNow;
+        var result = await service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null);
+
+        Assert.Equal("Hello!", result.AiReplyText);
+        Assert.Equal(2, attempts);
+        Assert.InRange(DateTime.UtcNow - started, TimeSpan.FromMilliseconds(800), TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Calls_UseFastModelForTurnsAndAnalysisModelForReports()
+    {
+        var urls = new List<string>();
+        var service = CreateService(
+            new TestHttpMessageHandler(req =>
+            {
+                urls.Add(req.RequestUri!.ToString());
+                return req.RequestUri!.ToString().Contains("analysis-model")
+                    ? Json(HttpStatusCode.OK, """{"candidates":[{"content":{"parts":[{"text":"[]"}]}}]}""")
+                    : Json(HttpStatusCode.OK, OkTurnResponse);
+            }),
+            new GeminiOptions { ApiKey = "test-key", Model = "default-model", FastModel = "fast-model", AnalysisModel = "analysis-model" });
+
+        await service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null);
+        await service.GenerateSkillWorkoutAsync(
+            new StudentAiContextSummaryDto("B1", "Intermediate", ["Grammar"], ["Laptop"], null, null, ["Past Tense"], null),
+            "Grammar");
+
+        Assert.Contains("models/fast-model:generateContent", urls[0]);
+        Assert.Contains("models/analysis-model:generateContent", urls[1]);
+    }
+
+    [Fact]
+    public void Options_WithoutRoleModels_FallBackToDefaultModel()
+    {
+        var options = new GeminiOptions { Model = "gemini-3.1-flash-lite" };
+        Assert.Equal("gemini-3.1-flash-lite", options.FastModel);
+        Assert.Equal("gemini-3.1-flash-lite", options.AnalysisModel);
+    }
+
+    private sealed class DelegatingTestHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond)
+        : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            respond(request, cancellationToken);
     }
 
     [Fact]
@@ -216,6 +379,48 @@ public class GeminiPersonalizationServiceTests
         Assert.Single(result);
         Assert.Equal("q1", result[0].Id);
         Assert.Equal("Grammar", result[0].SkillAreaName);
+    }
+
+    [Theory]
+    [InlineData("A1", "Beginner", true)]
+    [InlineData("B1", "Intermediate", false)]
+    public async Task GenerateSkillWorkoutAsync_StatesALevelOnlyWhenItWasSet(string cefr, string course, bool unmeasured)
+    {
+        // The default "A1 / Beginner" was never measured; the prompt must not present it as the student's level.
+        var jsonResponse = """
+        {"candidates":[{"content":{"parts":[{"text":"[{\"id\":\"q1\",\"skillAreaName\":\"Grammar\",\"type\":\"multiple_choice\",\"prompt\":\"Choose\",\"options\":[{\"id\":\"A\",\"content\":\"goes\"},{\"id\":\"B\",\"content\":\"went\"}],\"acceptedAnswers\":[\"B\"],\"explanation\":\"went\"}]"}]}}]}
+        """;
+        string? body = null;
+        var handler = new TestHttpMessageHandler(req =>
+        {
+            body = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(jsonResponse, Encoding.UTF8, "application/json") };
+        });
+        var options = Options.Create(new GeminiOptions { ApiKey = "test-key", Model = "gemini-2.5-flash" });
+        var service = new GeminiPersonalizationService(new HttpClient(handler), options, NullLogger<GeminiPersonalizationService>.Instance);
+        var summary = new StudentAiContextSummaryDto(
+            EffectiveCefrLevel: cefr,
+            EffectiveCourseLevel: course,
+            LearningGoals: new[] { "Grammar" },
+            DeviceAvailability: new[] { "Laptop" },
+            StrongestSkill: null,
+            WeakestSkill: null,
+            ActiveWeaknesses: new[] { "Past Tense" },
+            LastMentorFeedback: null);
+
+        await service.GenerateSkillWorkoutAsync(summary, "Grammar");
+
+        using var json = JsonDocument.Parse(body!);
+        var prompt = json.RootElement.GetProperty("system_instruction").GetProperty("parts")[0].GetProperty("text").GetString()!;
+        if (unmeasured)
+        {
+            Assert.Contains("not measured yet", prompt);
+            Assert.DoesNotContain("A1", prompt);
+        }
+        else
+        {
+            Assert.Contains("B1 (Intermediate)", prompt);
+        }
     }
 
     [Fact]

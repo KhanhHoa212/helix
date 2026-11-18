@@ -7,6 +7,8 @@ let vite, model, seed, preview;
 before(async () => {
   vite = await createServer({
     root: fileURLToPath(new URL("..", import.meta.url)),
+    // A private cache: sharing node_modules/.vite breaks a running dev server ("Outdated Optimize Dep").
+    cacheDir: "artifacts/catalog-authoring-unit/.vite",
     server: { middlewareMode: true },
     appType: "custom",
   });

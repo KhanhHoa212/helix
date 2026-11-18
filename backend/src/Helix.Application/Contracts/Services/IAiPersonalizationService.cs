@@ -14,6 +14,26 @@ public interface IAiPersonalizationService
         string? audioMimeType,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Writes comprehension questions about a video from its numbered transcript sentences.
+    /// The result is unchecked: callers must validate it.
+    /// </summary>
+    Task<IReadOnlyList<GeneratedListeningQuestion>> GenerateListeningQuizAsync(
+        string videoTitle,
+        IReadOnlyList<TranscriptSentenceDto> sentences,
+        int questionCount,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// A strict second reading of checked questions: says which ones test something meaningful,
+    /// have exactly one right answer and need listening to answer.
+    /// </summary>
+    Task<IReadOnlyList<ListeningQuestionReview>> ReviewListeningQuizAsync(
+        string videoTitle,
+        IReadOnlyList<TranscriptSentenceDto> sentences,
+        IReadOnlyList<ListeningQuizQuestionDto> questions,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<AiWorkoutQuestionDto>> GenerateSkillWorkoutAsync(
         StudentAiContextSummaryDto context,
         string targetSkillName,

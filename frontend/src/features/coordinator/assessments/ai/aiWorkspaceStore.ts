@@ -1,5 +1,6 @@
 import {
   catalogDocumentApi,
+  MAX_SAVE_BATCH,
   type CatalogDocumentJob,
   type CatalogDocumentSource,
 } from "../api/catalogDocumentApi";
@@ -16,7 +17,13 @@ import {
   createEditorDraft,
   type CatalogEditorDraft,
 } from "../editor/catalogEditorModel";
-import type { CatalogBankType, CefrBand } from "../types/catalog";
+import {
+  ALL_CEFR_BANDS,
+  type CatalogBankType,
+  type CatalogEntryDto,
+  type CatalogSkillCode,
+  type CefrBand,
+} from "../types/catalog";
 import {
   canReconfigure,
   draftFromProposal,
@@ -26,6 +33,8 @@ import {
   proposalReviewIssues,
   proposalPayload,
   sampleSources,
+  mergeCompletionIntoDraft,
+  summarizeSourcesDetection,
   type AiProposal,
   type AiRun,
   type AiSettings,
@@ -38,6 +47,48 @@ const runs = new Map<string, AiRun>(),
   locked = new Set<string>();
 const aliases = new Map<string, string>();
 const generating = new Set<string>();
+const completingJobs = new Set<string>();
+const ALL_SKILLS: readonly CatalogSkillCode[] = [
+  "Grammar",
+  "Vocabulary",
+  "Reading",
+  "Listening",
+] as const;
+
+function applyLiveAutoSetup(run: AiRun): AiRun {
+  if (
+    !run.live ||
+    inputsLocked(run) ||
+    (run.jobId !== null && !canReconfigure(run))
+  )
+    return run;
+  const selected = run.sources.filter((s) => s.selected && !s.removed);
+  if (!selected.length) {
+    return {
+      ...run,
+      settings: {
+        ...run.settings,
+        mode: run.settings.modePinned ? (run.settings.mode ?? null) : null,
+        modePinned: selected.length === 0 ? false : run.settings.modePinned,
+        count: run.settings.countOverride ?? 40,
+      },
+    };
+  }
+  const summary = summarizeSourcesDetection(selected);
+  const nextMode = run.settings.modePinned
+    ? (run.settings.mode ?? summary.suggestedMode)
+    : summary.suggestedMode;
+  const defaultCount =
+    nextMode === "GenerateQuestions" ? summary.estimatedGenerateQuestions : 40;
+  return {
+    ...run,
+    settings: {
+      ...run.settings,
+      mode: nextMode,
+      count: run.settings.countOverride ?? defaultCount,
+    },
+  };
+}
 const generationControllers = new Map<string, AbortController>();
 const resolve = (id: string) => aliases.get(id) ?? id;
 let nextId = 0;
@@ -92,20 +143,38 @@ export const aiWorkspaceStore = {
           : sampleSources(bank),
       sourceSnapshot: [],
       settings: previous
-        ? structuredClone(previous.settings)
-        : {
-            // Skills and levels are honoured unless the Coordinator explicitly lets AI classify.
-            autoClassify: false,
-            skills: live
-              ? ["Grammar", "Vocabulary", "Reading"]
-              : ["Grammar", "Vocabulary", "Reading", "Listening"],
-            levels: live
-              ? ["PreA1", "A1", "A2", "B1", "B2", "C1", "C2"]
-              : ["A2", "B1", "B2"],
-            mode: "GenerateQuestions",
-            count: 10,
-            instruction: "",
-          },
+        ? live
+          ? {
+              autoClassify: true,
+              skills: [],
+              levels: [],
+              mode: null,
+              modePinned: false,
+              countOverride: null,
+              count: 40,
+              instruction: "",
+            }
+          : structuredClone(previous.settings)
+        : live
+          ? {
+              autoClassify: true,
+              skills: [],
+              levels: [],
+              mode: null,
+              modePinned: false,
+              countOverride: null,
+              count: 40,
+              instruction: "",
+            }
+          : {
+              // Skills and levels are honoured unless the Coordinator explicitly lets AI classify.
+              autoClassify: false,
+              skills: ["Grammar", "Vocabulary", "Reading", "Listening"],
+              levels: ["A2", "B1", "B2"],
+              mode: "GenerateQuestions",
+              count: 10,
+              instruction: "",
+            },
       status: "setup",
       error: null,
       proposals: [],
@@ -125,9 +194,10 @@ export const aiWorkspaceStore = {
         listScroll: 0,
       },
     };
-    runs.set(id, run);
+    const resolvedRun = live ? applyLiveAutoSetup(run) : run;
+    runs.set(id, resolvedRun);
     notify();
-    return run;
+    return resolvedRun;
   },
   setLookups(id: string, lookups: CatalogEditorLookups) {
     if (runs.has(resolve(id))) update(id, (r) => ({ ...r, lookups }));
@@ -139,7 +209,17 @@ export const aiWorkspaceStore = {
   ) {
     const number = Number(id.replace(/^job-/, ""));
     if (!Number.isSafeInteger(number) || number <= 0) return;
-    await hydrateLive(id, await catalogDocumentApi.get(bank, number), lookups);
+    const job = await catalogDocumentApi.get(bank, number);
+    await hydrateLive(id, job, lookups);
+    const canonical = resolve(id);
+    if (
+      job.status === "Review" &&
+      job.manifest.completionStatus === "Pending" &&
+      !completingJobs.has(canonical) &&
+      !completingJobs.has(`job-${job.id}`)
+    ) {
+      void this.complete(canonical);
+    }
   },
   view(id: string, patch: Partial<AiRun["view"]>) {
     return update(id, (r) => ({ ...r, view: { ...r.view, ...patch } }));
@@ -148,45 +228,114 @@ export const aiWorkspaceStore = {
     return update(id, (run) => ({ ...run, error }));
   },
   settings(id: string, patch: Partial<AiSettings>) {
-    return update(id, (r) =>
-      inputsLocked(r)
-        ? r
-        : {
-            ...r,
-            settings: { ...r.settings, ...patch },
-            dirty: true,
-            error: null,
-          },
-    );
+    return update(id, (r) => {
+      if (inputsLocked(r)) return r;
+      const nextSettings: AiSettings = {
+        ...r.settings,
+        ...patch,
+        modePinned:
+          patch.modePinned !== undefined
+            ? patch.modePinned
+            : patch.mode !== undefined
+              ? true
+              : r.settings.modePinned,
+      };
+      if (r.live) {
+        const nextSkills = nextSettings.skills;
+        const nextLevels = nextSettings.levels;
+        nextSettings.autoClassify =
+          nextSkills.length === 0 && nextLevels.length === 0;
+        if (patch.countOverride === undefined && patch.count !== undefined) {
+          nextSettings.countOverride = Number.isFinite(patch.count)
+            ? patch.count
+            : null;
+        }
+      }
+      const nextRun: AiRun = {
+        ...r,
+        settings: nextSettings,
+        dirty: true,
+        error: null,
+      };
+      return r.live ? applyLiveAutoSetup(nextRun) : nextRun;
+    });
   },
   selectSource(id: string, sourceId: string, selected: boolean) {
-    return update(id, (r) =>
-      r.busy || r.status === "processing"
-        ? r
-        : {
-            ...r,
-            sources: r.sources.map((s) =>
-              s.id === sourceId &&
-              (s.kind === "sample" || s.kind === "remote") &&
-              !s.removed
-                ? { ...s, selected }
-                : s,
-            ),
-            dirty: true,
-          },
-    );
+    return update(id, (r) => {
+      if (r.busy || r.status === "processing") return r;
+      const nextSources = r.sources.map((s) =>
+        s.id === sourceId &&
+        (s.kind === "sample" || s.kind === "remote") &&
+        !s.removed
+          ? { ...s, selected }
+          : s,
+      );
+      const anySelected = nextSources.some((s) => s.selected && !s.removed);
+      const nextRun: AiRun = {
+        ...r,
+        sources: nextSources,
+        settings: anySelected
+          ? r.settings
+          : { ...r.settings, modePinned: false },
+        dirty: true,
+      };
+      return r.live ? applyLiveAutoSetup(nextRun) : nextRun;
+    });
   },
   removeSource(id: string, sourceId: string) {
-    return update(id, (r) =>
-      r.busy || r.status === "processing"
-        ? r
-        : {
-            ...r,
-            sources: r.sources.map((s) =>
-              s.id === sourceId ? { ...s, selected: false, removed: true } : s,
-            ),
-            dirty: true,
-          },
+    return update(id, (r) => {
+      if (r.busy || r.status === "processing") return r;
+      const nextSources = r.sources.map((s) =>
+        s.id === sourceId ? { ...s, selected: false, removed: true } : s,
+      );
+      const anySelected = nextSources.some((s) => s.selected && !s.removed);
+      const nextRun: AiRun = {
+        ...r,
+        sources: nextSources,
+        settings: anySelected
+          ? r.settings
+          : { ...r.settings, modePinned: false },
+        dirty: true,
+      };
+      return r.live ? applyLiveAutoSetup(nextRun) : nextRun;
+    });
+  },
+  splitSourcesToNewRun(
+    id: string,
+    sourceIdsForNewRun: string[],
+    targetMode?: "ExtractQuestions" | "GenerateQuestions",
+  ) {
+    const current = runs.get(resolve(id));
+    if (!current || current.busy || current.status === "processing")
+      return null;
+    if (!inputsLocked(current)) {
+      update(id, (r) =>
+        applyLiveAutoSetup({
+          ...r,
+          sources: r.sources.map((s) =>
+            sourceIdsForNewRun.includes(s.id) ? { ...s, selected: false } : s,
+          ),
+          settings: { ...r.settings, modePinned: false },
+          dirty: true,
+        }),
+      );
+    }
+    const baseRun = runs.get(resolve(id)) ?? current;
+    const next = this.create(baseRun.bank, baseRun, Boolean(baseRun.live));
+    return update(next.id, (r) =>
+      applyLiveAutoSetup({
+        ...r,
+        sources: r.sources.map((s) => ({
+          ...s,
+          selected: sourceIdsForNewRun.includes(s.id) && !s.removed,
+        })),
+        settings: {
+          ...r.settings,
+          mode: targetMode ?? r.settings.mode,
+          modePinned: Boolean(targetMode),
+          countOverride: null,
+        },
+      }),
     );
   },
   async addFile(id: string, file: File) {
@@ -211,17 +360,19 @@ export const aiWorkspaceStore = {
       if (run.sources.some((s) => !s.removed && s.id === String(uploaded.id)))
         throw failure("fileDuplicate");
       const source = remoteSource(uploaded);
-      update(id, (r) => ({
-        ...r,
-        sources: [...r.sources, source],
-        dirty: true,
-        view: {
-          ...r.view,
-          sourceOpen: true,
-          sourceId: source.id,
-          segmentId: null,
-        },
-      }));
+      update(id, (r) =>
+        applyLiveAutoSetup({
+          ...r,
+          sources: [...r.sources, source],
+          dirty: true,
+          view: {
+            ...r.view,
+            sourceOpen: true,
+            sourceId: source.id,
+            segmentId: null,
+          },
+        }),
+      );
       return source;
     }
     if (
@@ -311,6 +462,9 @@ export const aiWorkspaceStore = {
         leaseUntil: null,
         status: "setup",
         partial: false,
+        limitedByCount: false,
+        completionStatus: undefined,
+        completing: false,
         sourceProgress: undefined,
         generation: undefined,
         error: null,
@@ -337,26 +491,50 @@ export const aiWorkspaceStore = {
       try {
         if (!run.lookups?.live) throw failure("CATALOG_LOOKUPS_REQUIRED");
         if (run.jobId === null) {
-          const sourceIds = run.sources
-            .filter((s) => s.selected && !s.removed && s.kind === "remote")
-            .map((s) => Number(s.id));
+          const selectedSources = run.sources.filter(
+            (s) => s.selected && !s.removed && s.kind === "remote",
+          );
+          const sourceIds = selectedSources.map((s) => Number(s.id));
+          const mode = run.settings.mode;
           if (
             !sourceIds.length ||
-            (!run.settings.autoClassify &&
-              (!run.settings.skills.length || !run.settings.levels.length)) ||
-            !Number.isInteger(run.settings.count) ||
-            run.settings.count < 1 ||
-            run.settings.count > 40
+            (mode !== "ExtractQuestions" && mode !== "GenerateQuestions")
           )
             throw failure("settingsInvalid");
+          const detection = summarizeSourcesDetection(selectedSources);
+          const effectiveCount =
+            run.settings.countOverride ??
+            (mode === "GenerateQuestions"
+              ? detection.estimatedGenerateQuestions
+              : 40);
+          if (
+            !Number.isInteger(effectiveCount) ||
+            effectiveCount < 1 ||
+            effectiveCount > 40
+          )
+            throw failure("settingsInvalid");
+          const hasSkillLimit = run.settings.skills.length > 0;
+          const hasLevelLimit = run.settings.levels.length > 0;
+          const autoClassify = !hasSkillLimit && !hasLevelLimit;
+          const apiSkills = autoClassify
+            ? []
+            : hasSkillLimit
+              ? run.settings.skills
+              : [...ALL_SKILLS];
+          const apiLevels = autoClassify
+            ? []
+            : hasLevelLimit
+              ? run.settings.levels
+              : [...ALL_CEFR_BANDS];
           const started = await catalogDocumentApi.start(run.bank, {
-            mode: run.settings.mode ?? "GenerateQuestions",
-            autoClassify: run.settings.autoClassify ?? false,
+            mode,
+            autoClassify,
             documentIds: sourceIds,
-            skills: run.settings.skills,
-            levels: run.settings.levels,
-            count: run.settings.count,
-            instruction: run.settings.instruction,
+            skills: apiSkills,
+            levels: apiLevels,
+            count: effectiveCount,
+            instruction:
+              mode === "GenerateQuestions" ? run.settings.instruction : "",
             acknowledgePartialSources:
               run.settings.acknowledgePartialSources ?? false,
             idempotencyKey: run.startKey ?? run.id,
@@ -376,6 +554,10 @@ export const aiWorkspaceStore = {
             sourceSnapshot: run.sources.filter((s) =>
               sourceIds.includes(Number(s.id)),
             ),
+            settings: {
+              ...run.settings,
+              count: effectiveCount,
+            },
             status: "processing",
             busy: false,
             dirty: false,
@@ -392,8 +574,16 @@ export const aiWorkspaceStore = {
             : undefined,
           controller.signal,
         );
-        if (epochs.get(current.id) === liveEpoch)
+        if (epochs.get(current.id) === liveEpoch) {
           await hydrateLive(current.id, result, current.lookups!);
+          if (
+            result.status === "Review" &&
+            result.manifest.completionStatus === "Pending" &&
+            !completingJobs.has(current.id)
+          ) {
+            void this.complete(current.id);
+          }
+        }
       } catch (error) {
         const current = runs.get(resolve(id))!;
         if (epochs.get(current.id) !== liveEpoch) return;
@@ -528,6 +718,61 @@ export const aiWorkspaceStore = {
         }));
     }
   },
+  async complete(id: string) {
+    const canonical = resolve(id);
+    const run = runs.get(canonical);
+    if (
+      !run ||
+      !run.live ||
+      run.jobId === null ||
+      completingJobs.has(canonical)
+    )
+      return runs.get(canonical) ?? null;
+    completingJobs.add(canonical);
+    const liveEpoch = epochs.get(canonical) ?? 0;
+    update(canonical, (r) => ({
+      ...r,
+      completing: true,
+      completionStatus: "Pending",
+    }));
+    try {
+      const completed = await catalogDocumentApi.complete(run.bank, run.jobId);
+      const current = runs.get(resolve(id));
+      if (current && (epochs.get(current.id) ?? 0) === liveEpoch) {
+        await hydrateLive(current.id, completed, current.lookups!);
+      }
+      return runs.get(resolve(id)) ?? null;
+    } catch {
+      const current = runs.get(resolve(id));
+      if (
+        current &&
+        (epochs.get(current.id) ?? 0) === liveEpoch &&
+        current.lookups
+      ) {
+        try {
+          const refreshed = await catalogDocumentApi.get(
+            current.bank,
+            current.jobId!,
+          );
+          await hydrateLive(current.id, refreshed, current.lookups);
+        } catch {
+          // Preserve extracted proposals even if refresh fails.
+        }
+        update(current.id, (r) => ({
+          ...r,
+          completing: false,
+          completionStatus: r.completionStatus === "Done" ? "Done" : "Failed",
+        }));
+      }
+      return runs.get(resolve(id)) ?? null;
+    } finally {
+      completingJobs.delete(canonical);
+      const latest = runs.get(resolve(id));
+      if (latest?.completing) {
+        update(latest.id, (r) => ({ ...r, completing: false }));
+      }
+    }
+  },
   edit(id: string, proposalId: string, draft: CatalogEditorDraft) {
     return update(id, (r) => {
       if (r.busy) return r;
@@ -553,6 +798,14 @@ export const aiWorkspaceStore = {
       });
       return { ...r, proposals, dirty: true };
     });
+  },
+  confirmAiAnswers(id: string, proposalId: string) {
+    return update(id, (r) => ({
+      ...r,
+      proposals: r.proposals.map((p) =>
+        p.id === proposalId ? { ...p, aiAnswersConfirmed: true } : p,
+      ),
+    }));
   },
   showIssues(id: string, ids: string[]) {
     return update(id, (r) => ({
@@ -739,6 +992,81 @@ export const aiWorkspaceStore = {
       update(id, (r) => ({ ...r, busy: true, error: null }));
       let saved = 0;
       const failures: string[] = [];
+      const awaitingApproval: {
+        p: (typeof targets)[number];
+        entry: CatalogEntryDto;
+      }[] = [];
+      const applySaved = (
+        p: (typeof targets)[number],
+        entry: CatalogEntryDto,
+      ) =>
+        update(id, (r) => ({
+          ...r,
+          proposals: r.proposals.map((current) =>
+            current.id === p.id
+              ? {
+                  ...current,
+                  savedRevision: p.revision,
+                  savedEntry: entry,
+                  selected:
+                    (entry.entryKind === "question" ? entry.item : entry.set)
+                      .reviewStatus === "Approved"
+                      ? false
+                      : current.selected,
+                  approvalFailure: undefined,
+                  savedChildren:
+                    entry.entryKind === "questionSet"
+                      ? Object.fromEntries(
+                          p.draft.questions.map((q, i) => [
+                            q.clientId,
+                            entry.set.questions[i].id,
+                          ]),
+                        )
+                      : undefined,
+                }
+              : current,
+          ),
+        }));
+      const markApprovalFailure = (proposalId: string, code: string) => {
+        failures.push(proposalId);
+        update(id, (r) => ({
+          ...r,
+          proposals: r.proposals.map((current) =>
+            current.id === proposalId
+              ? { ...current, approvalFailure: code }
+              : current,
+          ),
+        }));
+      };
+      // One request saves a whole group of drafts (one lock, one transaction, one read-back) instead of one request each.
+      // Each save costs dozens of database round trips, so this is most of the waiting when many proposals are approved.
+      // If the group request fails, the one-by-one path below still runs and reports exactly which proposal is the problem.
+      const savedTogether = new Map<string, CatalogEntryDto>();
+      if (initial.live) {
+        const pending = targets.filter(
+          (p) =>
+            !(isSaved(p) && p.savedEntry) &&
+            !(p.draft.audio?.local && p.draft.audio.file),
+        );
+        for (let i = 0; i < pending.length; i += MAX_SAVE_BATCH) {
+          const group = pending.slice(i, i + MAX_SAVE_BATCH);
+          if (group.length < 2) continue;
+          try {
+            const results = await catalogDocumentApi.saveBatch(
+              initial.bank,
+              initial.jobId!,
+              group.map((p) => ({
+                proposalId: p.id,
+                payload: proposalPayload(p, initial),
+              })),
+            );
+            for (const result of results)
+              savedTogether.set(result.proposalId, result.entry);
+          } catch {
+            // Falls back to saving this group one proposal at a time.
+          }
+        }
+      }
       for (const p of targets) {
         try {
           if (initial.live && p.draft.audio?.local && p.draft.audio.file) {
@@ -755,16 +1083,17 @@ export const aiWorkspaceStore = {
             };
           }
           const payload = proposalPayload(p, initial);
-          let entry =
+          const entry =
             initial.live && isSaved(p) && p.savedEntry
               ? p.savedEntry
               : initial.live
-                ? await catalogDocumentApi.save(
+                ? (savedTogether.get(p.id) ??
+                  (await catalogDocumentApi.save(
                     initial.bank,
                     initial.jobId!,
                     p.id,
                     payload,
-                  )
+                  )))
                 : payload.kind === "question"
                   ? await catalogPreviewStore.saveQuestionDraft(payload.value, {
                       fastApprove: mode === "approve",
@@ -779,54 +1108,34 @@ export const aiWorkspaceStore = {
                         reviewNotes: reviewComment,
                       },
                     );
-          if (initial.live && mode === "approve")
-            entry = await catalogApi.approve(
-              initial.bank,
-              entry,
-              qualityChecks![p.id],
-              reviewComment,
-            );
-          update(id, (r) => ({
-            ...r,
-            proposals: r.proposals.map((current) =>
-              current.id === p.id
-                ? {
-                    ...current,
-                    savedRevision: p.revision,
-                    savedEntry: entry,
-                    selected:
-                      (entry.entryKind === "question" ? entry.item : entry.set)
-                        .reviewStatus === "Approved"
-                        ? false
-                        : current.selected,
-                    approvalFailure: undefined,
-                    savedChildren:
-                      entry.entryKind === "questionSet"
-                        ? Object.fromEntries(
-                            p.draft.questions.map((q, i) => [
-                              q.clientId,
-                              entry.set.questions[i].id,
-                            ]),
-                          )
-                        : undefined,
-                  }
-                : current,
-            ),
-          }));
+          if (initial.live && mode === "approve") {
+            // Approved together once every draft is saved: one request instead of an approval and a reload each.
+            awaitingApproval.push({ p, entry });
+            continue;
+          }
+          applySaved(p, entry);
           saved++;
         } catch (error) {
           if (!(initial.live && mode === "approve")) throw error;
-          const code = normalizeApiError(error).code || "DEFAULT";
-          failures.push(p.id);
-          update(id, (r) => ({
-            ...r,
-            proposals: r.proposals.map((current) =>
-              current.id === p.id
-                ? { ...current, approvalFailure: code }
-                : current,
-            ),
-          }));
+          markApprovalFailure(p.id, normalizeApiError(error).code || "DEFAULT");
         }
+      }
+      if (awaitingApproval.length) {
+        const outcomes = await catalogApi.approveBatch(
+          initial.bank,
+          awaitingApproval.map(({ p, entry }) => ({
+            entry,
+            report: qualityChecks![p.id],
+            note: reviewComment,
+          })),
+        );
+        awaitingApproval.forEach(({ p }, index) => {
+          const outcome = outcomes[index];
+          if (outcome.entry) {
+            applySaved(p, outcome.entry);
+            saved++;
+          } else markApprovalFailure(p.id, outcome.errorCode);
+        });
       }
       update(id, (r) => ({
         ...r,
@@ -916,8 +1225,25 @@ async function hydrateLive(
           Object.assign(draft, savedDraft);
         }
         const previous = existing?.proposals.find((item) => item.id === p.id);
-        if (previous && !isSaved(previous) && previous.revision > 1)
-          return { ...previous, savedEntry: saved ?? previous.savedEntry };
+        if (previous && !isSaved(previous) && previous.revision > 1) {
+          // The Coordinator's edits win; only what the AI newly completed for a still-empty field is brought in.
+          const merged = mergeCompletionIntoDraft(
+            previous.draft,
+            draft,
+            previous.completion,
+            p.completion ?? undefined,
+          );
+          return {
+            ...previous,
+            draft: merged.draft,
+            revision: merged.changed
+              ? previous.revision + 1
+              : previous.revision,
+            savedEntry: saved ?? previous.savedEntry,
+            warnings: p.warnings,
+            completion: p.completion ?? previous.completion,
+          };
+        }
         return {
           id: p.id,
           jobId: job.id,
@@ -954,6 +1280,8 @@ async function hydrateLive(
                 )
               : undefined,
           warnings: p.warnings,
+          completion: p.completion ?? undefined,
+          aiAnswersConfirmed: previous?.aiAnswersConfirmed ?? false,
           originalSuggestion,
         } satisfies AiProposal;
       }),
@@ -971,7 +1299,12 @@ async function hydrateLive(
     view: existing
       ? existing.view
       : { ...run.view, sourceOpen: !proposals.length },
-    settings: { ...job.settings },
+    settings: {
+      ...job.settings,
+      autoClassify: job.settings.autoClassify ?? false,
+      modePinned: true,
+      countOverride: null,
+    },
     status:
       job.status === "Review" || job.status === "Completed"
         ? "ready"
@@ -988,6 +1321,10 @@ async function hydrateLive(
     ),
     busy: false,
     partial: job.manifest.partial,
+    limitedByCount: job.manifest.limitedByCount ?? false,
+    completionStatus: job.manifest.completionStatus ?? "NotNeeded",
+    completing:
+      completingJobs.has(id) && job.manifest.completionStatus === "Pending",
     discardedProposalCount: job.manifest.proposals.filter(
       (proposal) => proposal.discarded,
     ).length,

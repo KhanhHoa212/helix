@@ -419,7 +419,7 @@ export function GameModeCardCover({
           <g transform="translate(60, 70)">
             <rect x="0" y="0" width="90" height="75" rx="14" fill="#0f172a" stroke="#2dd4bf" strokeWidth="2.5" />
             <text x="45" y="36" fill="#2dd4bf" fontSize="22" fontWeight="900" textAnchor="middle">☕</text>
-            <text x="45" y="58" fill="#ffffff" fontSize="13" fontWeight="900" textAnchor="middle">Coffee</text>
+            <text x="45" y="58" fill="#ffffff" fontSize="13" fontWeight="900" textAnchor="middle">{"Coffee"}</text>
           </g>
 
           {/* Right Card: Vietnamese Meaning */}

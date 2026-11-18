@@ -1,3 +1,4 @@
+using Helix.UnitTests.TestSupport;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Notifications;
@@ -57,7 +58,7 @@ public class ReviewImportBatchTests
         // Outbox password setup job created
         var emailJob = Assert.Single(fixture.OutboxJobs);
         Assert.Equal(pendingUser.Email, emailJob.ToEmail);
-        Assert.Contains(pendingUser.ActivationToken, emailJob.Body);
+        OneTimeTokenAssert.EmailCarriesRawTokenFor(pendingUser.ActivationToken, emailJob.Body);
         fixture.OutboxProcessor.Verify(p => p.Trigger(), Times.Once);
 
         // Row review status
@@ -149,7 +150,7 @@ public class ReviewImportBatchTests
 
         var emailJob = Assert.Single(fixture.OutboxJobs);
         Assert.Equal(reusedPendingUser.Email, emailJob.ToEmail);
-        Assert.Contains(reusedPendingUser.ActivationToken, emailJob.Body);
+        OneTimeTokenAssert.EmailCarriesRawTokenFor(reusedPendingUser.ActivationToken, emailJob.Body);
         fixture.OutboxProcessor.Verify(p => p.Trigger(), Times.Once);
 
         var enrollment = Assert.Single(fixture.Enrollments);
@@ -403,7 +404,7 @@ public class ReviewImportBatchTests
 
         fixture.Publisher.Verify(p => p.Enqueue(
             batch.SubmittedById,
-            NotificationType.System,
+            NotificationType.Enrollment,
             It.IsAny<string>(),
             It.IsAny<string>(),
             "/hope-school-rep/import/history/43"), Times.Once);
@@ -433,7 +434,7 @@ public class ReviewImportBatchTests
         // Assert: Enqueued summary notification to HSR submitter
         fixture.Publisher.Verify(p => p.Enqueue(
             batch.SubmittedById,
-            NotificationType.System,
+            NotificationType.Enrollment,
             It.Is<string>(t => t.Contains("duyệt danh sách")),
             It.Is<string>(c => c.Contains("1 chấp thuận")),
             It.IsAny<string>()), Times.Once);

@@ -15,23 +15,65 @@ public sealed record StudentAiContextSummaryDto(
     IReadOnlyList<int>? WeeklyActiveDays = null,
     Helix.Application.Features.AdaptivePlacement.AdaptivePlacementResult? PlacementEvidence = null);
 
+public sealed record AiPhonePronunciationDto(
+    string Phone,
+    int Score,
+    string Status); // "good" | "warning" | "bad"
+
 public sealed record AiWordPronunciationDto(
     string Word,
     int Score,
     string Status, // "good" | "warning" | "bad"
     string? Issue = null,
     string? TargetIpa = null,
-    string? ActualIpa = null);
+    IReadOnlyList<AiPhonePronunciationDto>? Phones = null);
 
+/// <summary>Acoustic scores measured by pronunciation-service (GOP), not estimated by the LLM.</summary>
+public sealed record AiPronunciationScoresDto(
+    int OverallScore,
+    int FluencyScore,
+    int CompletenessScore,
+    double SpeechRateSps,
+    double DurationSeconds,
+    string ReferenceText,
+    string Source = "gop");
+
+/// <summary>
+/// Feedback on one learner turn: Gemini's score, grammar note and better sentence, plus the
+/// measured word / phone scores merged in later from pronunciation-service (GOP).
+/// <c>UnclearPhrase</c> is the part of the transcript that made no sense in context (probably a
+/// mispronounced word): no better sentence is offered for it, because the intended words are unknown.
+/// </summary>
 public sealed record AiTurnFeedbackDto(
     int Score,
     string? GrammarNote,
-    string? PronunciationNote,
     string? CorrectedSentence,
     IReadOnlyList<AiWordPronunciationDto>? Words = null,
-    string? VietnameseMistakeClinic = null,
-    string? RetryComparisonNote = null,
-    string? DetectedLanguage = "en");
+    string? DetectedLanguage = "en",
+    AiPronunciationScoresDto? PronunciationScores = null,
+    string? UnclearPhrase = null);
+
+// --- pronunciation-service (GOP) raw result ---
+
+public sealed record PronunciationPhoneResult(
+    string Phone,
+    double AccuracyScore,
+    string Status);
+
+public sealed record PronunciationWordResult(
+    string Word,
+    double Score,
+    string Status,
+    IReadOnlyList<PronunciationPhoneResult> Phones);
+
+public sealed record PronunciationAssessmentResult(
+    string TargetText,
+    double OverallScore,
+    double FluencyScore,
+    double CompletenessScore,
+    double SpeechRateSps,
+    double DurationSeconds,
+    IReadOnlyList<PronunciationWordResult> Words);
 
 public sealed record AiConversationTurnDto(
     string Id,
@@ -41,7 +83,51 @@ public sealed record AiConversationTurnDto(
     string? AudioUrl,
     AiTurnFeedbackDto? Feedback,
     IReadOnlyList<string>? SuggestedReplies,
-    long? RetryOfTurnId = null);
+    AiCallStateDto? CallState = null,
+    string? ContentVi = null,
+    IReadOnlyList<string>? SuggestedRepliesVi = null);
+
+/// <summary>One item of the "Fix it" drill. Kind: "sentence" (say it the better way) or "sound".</summary>
+public sealed record FixItItemDto(
+    string MistakeId,
+    string Kind,
+    string? Original,
+    string Target,
+    string? Phone,
+    string? TipVi,
+    IReadOnlyList<FixItPairDto> Pairs);
+
+/// <summary>A minimal pair: the word with the sound vs. the word it is often confused with.</summary>
+public sealed record FixItPairDto(string Target, string Contrast);
+
+/// <summary>Result of one spoken "Fix it" attempt, scored against the exact target text.</summary>
+public sealed record FixItAttemptResultDto(
+    string MistakeId,
+    string TargetText,
+    int AttemptNumber,
+    bool Passed,
+    bool IsFinal,
+    IReadOnlyList<AiWordPronunciationDto> Words,
+    AiPronunciationScoresDto Scores,
+    string MasteryStatus);
+
+/// <summary>
+/// A mission goal of the call and whether the learner has done it. <paramref name="UnlockTurn"/> is the
+/// learner turn from which the AI brings the goal up (goals are spread over the call).
+/// </summary>
+public sealed record AiObjectiveDto(string Text, bool Completed, int UnlockTurn = 1);
+
+/// <summary>
+/// Where the call stands: goals, turns used and whether it has reached its natural end.
+/// Sent with the session and with every AI reply so the call screen can update.
+/// </summary>
+public sealed record AiCallStateDto(
+    IReadOnlyList<AiObjectiveDto> Objectives,
+    int UserTurnCount,
+    int MaxUserTurns,
+    bool IsExtended,
+    bool CanExtend,
+    bool HasEnded);
 
 public sealed record AiPracticeSessionDto(
     long Id,
@@ -52,7 +138,8 @@ public sealed record AiPracticeSessionDto(
     IReadOnlyList<AiConversationTurnDto> Turns,
     string Status = "Active",
     int? OverallScore = null,
-    DateTimeOffset? CompletedAt = null);
+    DateTimeOffset? CompletedAt = null,
+    AiCallStateDto? CallState = null);
 
 public sealed record AiQuestionOptionDto(string Id, string Content);
 
@@ -76,16 +163,21 @@ public sealed record AiRoleplayPromptContext(
     IReadOnlyList<string> LearningGoals,
     IReadOnlyList<string> ActiveWeaknesses,
     IReadOnlyList<(string Role, string Content)> RecentTurns,
-    bool IsRetry = false,
-    string? TargetSentenceForRetry = null,
-    string? PreviousMistakeNote = null);
+    IReadOnlyList<AiObjectiveDto>? Objectives = null,
+    int? TurnsLeftAfterThis = null,
+    bool CloseWhenGoalsDone = true,
+    bool IsGuided = false,
+    int? CurrentTurn = null);
 
 public sealed record GeminiRoleplayEvaluationResult(
     string StudentTranscript,
     AiTurnFeedbackDto Feedback,
     string AiReplyText,
     IReadOnlyList<string> SuggestedReplies,
-    string? DetectedWeaknessToTrack);
+    string? DetectedWeaknessToTrack,
+    IReadOnlyList<int>? CompletedObjectives = null,
+    string? AiReplyVi = null,
+    IReadOnlyList<string>? SuggestedRepliesVi = null);
 
 public sealed class AiRecordedMistakeItem
 {
@@ -133,7 +225,23 @@ public sealed record AiSessionSummaryDto(
     int AccuracyScore,
     string EncouragingFeedback,
     IReadOnlyList<AiRecordedMistakeItem> NewMistakes,
-    IReadOnlyList<AiRecordedMistakeItem> AllUnmasteredMistakes);
+    IReadOnlyList<AiRecordedMistakeItem> AllUnmasteredMistakes,
+    AiSessionPronunciationDto? Pronunciation = null,
+    IReadOnlyList<AiObjectiveDto>? Objectives = null);
+
+/// <summary>A sound that was weak several times during one session (from GOP phone scores).</summary>
+public sealed record AiWeakSoundDto(
+    string Phone,
+    int AverageScore,
+    int WeakCount,
+    IReadOnlyList<string> ExampleWords);
+
+/// <summary>Acoustic (GOP) pronunciation summary of a whole session.</summary>
+public sealed record AiSessionPronunciationDto(
+    int AverageScore,
+    int AverageFluency,
+    int ScoredTurns,
+    IReadOnlyList<AiWeakSoundDto> WeakSounds);
 
 public sealed record WorkoutAnswerResultItem(string MistakeId, bool IsCorrect);
 
@@ -142,6 +250,82 @@ public sealed record WorkoutMasteryUpdateSummaryDto(
     int MasteredCount,
     int ReviewingCount,
     IReadOnlyList<string> NewlyMasteredTags);
+
+/// <summary>A question exactly as the AI wrote it, before the server checks it.</summary>
+public sealed record GeneratedListeningQuestion(
+    string Kind,
+    string Question,
+    List<string> Options,
+    int CorrectIndex,
+    List<string> EvidenceSentenceIds,
+    string Explanation);
+
+/// <summary>What the student chose for one question: a first try and, if it was wrong, a second.</summary>
+public sealed record ListeningQuizAnswerInput(string QuestionId, int FirstChoice, int? SecondChoice);
+
+public sealed record ListeningQuizAttemptResultDto(
+    int TotalQuestions,
+    int FirstTryCorrect,
+    int FinalCorrect,
+    int BestFirstTryCorrect,
+    int Attempts);
+
+/// <summary>
+/// A student's results for one video, for the badges in the listening lobby. <c>Title</c> and <c>ChannelTitle</c>
+/// come from the video's saved quiz, so a video the student pasted by link can be listed without being in the catalog.
+/// A video opened but not finished has <c>Attempts</c> 0, no <c>LastAttemptAt</c> and no score.
+/// <c>LastOpenedAt</c> is the latest time the student opened or finished the video.
+/// </summary>
+public sealed record ListeningQuizResultItemDto(
+    string VideoId,
+    int Attempts,
+    int BestFirstTryCorrect,
+    int TotalQuestions,
+    DateTimeOffset? LastAttemptAt,
+    DateTimeOffset LastOpenedAt,
+    string Title,
+    string ChannelTitle);
+
+public sealed record ReportListeningQuestionResultDto(bool Hidden);
+
+/// <summary>The reviewer's verdict on one question.</summary>
+public sealed record ListeningQuestionReview(string QuestionId, bool Keep, string? Reason);
+
+/// <summary>
+/// One checked comprehension question. <c>StartSeconds</c>/<c>EndSeconds</c> are where the answer is said
+/// (one to three consecutive sentences, <c>EvidenceSentenceCount</c> of them), so the student can replay
+/// just that part. A saved question with a count of 0 was written before evidence could span sentences.
+/// </summary>
+public sealed record ListeningQuizQuestionDto(
+    string Id,
+    string Kind,
+    string Question,
+    IReadOnlyList<string> Options,
+    int CorrectIndex,
+    string Explanation,
+    string EvidenceText,
+    double StartSeconds,
+    double EndSeconds,
+    int EvidenceSentenceCount = 0);
+
+public sealed record ListeningQuizDto(
+    string VideoId,
+    string Title,
+    string ChannelTitle,
+    double CoveredUntilSeconds,
+    bool CoversWholeVideo,
+    IReadOnlyList<ListeningQuizQuestionDto> Questions);
+
+/// <summary>One sentence of a video, with where it sits in the video.</summary>
+public sealed record TranscriptSentenceDto(string Id, string Text, double StartSeconds, double EndSeconds);
+
+/// <summary>A whole video cut into sentences, from its own English captions.</summary>
+public sealed record VideoTranscriptDto(
+    string VideoId,
+    string Title,
+    string ChannelTitle,
+    bool IsAutoGenerated,
+    IReadOnlyList<TranscriptSentenceDto> Sentences);
 
 public sealed record StudentAiPracticeSessionSummaryDto(
     long Id,
@@ -154,7 +338,10 @@ public sealed record StudentAiPracticeSessionSummaryDto(
     int? OverallScore,
     int TurnsCount,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? CompletedAt);
+    DateTimeOffset? CompletedAt,
+    int MaxUserTurns = 0,
+    int GoalsDone = 0,
+    int GoalsTotal = 0);
 
 public sealed record StudentAiPracticeSessionDetailDto(
     long Id,
@@ -183,7 +370,7 @@ public static class StudentAiMemoryHelper
     {
         if (mistakes.Count <= maxAllowed) return;
 
-        // 1. Evict oldest Mastered mistakes first
+        // Evict oldest Mastered mistakes first
         var mastered = mistakes
             .Where(m => string.Equals(m.MasteryStatus, "Mastered", StringComparison.OrdinalIgnoreCase))
             .OrderBy(m => m.CreatedAt)
@@ -196,7 +383,7 @@ public static class StudentAiMemoryHelper
             mistakes.Remove(toRemove);
         }
 
-        // 2. If still over limit, evict oldest mistakes overall
+        // If still over limit, evict oldest mistakes overall
         while (mistakes.Count > maxAllowed)
         {
             var oldest = mistakes.OrderBy(m => m.CreatedAt).First();

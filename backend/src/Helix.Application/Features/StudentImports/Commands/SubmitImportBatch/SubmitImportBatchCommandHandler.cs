@@ -20,24 +20,28 @@ public class SubmitImportBatchCommandHandler : IRequestHandler<SubmitImportBatch
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
     private readonly IAuditScope _auditScope;
+    private readonly IAppNotificationPublisher _publisher;
 
     public SubmitImportBatchCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IDateTimeService clock,
-        IAuditScope auditScope)
+        IAuditScope auditScope,
+        IAppNotificationPublisher publisher)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
         _auditScope = auditScope;
+        _publisher = publisher;
     }
 
     public SubmitImportBatchCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
-        IAuditScope auditScope)
-        : this(context, currentUser, new SystemDateTimeService(), auditScope)
+        IAuditScope auditScope,
+        IAppNotificationPublisher publisher)
+        : this(context, currentUser, new SystemDateTimeService(), auditScope, publisher)
     {
     }
 
@@ -231,7 +235,24 @@ public class SubmitImportBatchCommandHandler : IRequestHandler<SubmitImportBatch
         };
 
         _context.ImportBatches.Add(batch);
+
+        // Tell the Coordinators a list is waiting for review. Saved with the batch, so neither exists
+        // without the other; a replayed request returned above and never notifies twice. The batch id
+        // is not known before the save, so the message names the sender, size and class instead.
+        var coordinatorIds = await _context.Users.AsNoTracking()
+            .Where(user => user.Role == UserRole.Coordinator && user.Status == UserStatus.Active)
+            .Select(user => user.Id)
+            .ToListAsync(cancellationToken);
+        var senderName = string.IsNullOrWhiteSpace(actor.FullName) ? "Đại diện Hope School" : actor.FullName.Trim();
+        _publisher.EnqueueMany(
+            coordinatorIds,
+            NotificationType.Enrollment,
+            "Danh sách học viên mới chờ duyệt",
+            $"{senderName} đã gửi danh sách {batchRows.Count} học viên cho lớp {targetClass.Name}.",
+            "/coordinator/import-reviews");
+
         await _context.SaveChangesAsync(cancellationToken);
+        await _publisher.DispatchQueuedRealtimeAsync(cancellationToken);
 
         _auditScope.Enrich(batch.Id.ToString(), $"Submitted student import batch with {batchRows.Count} rows for class #{request.ClassId}.");
 

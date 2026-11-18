@@ -1,6 +1,4 @@
-import { StudentPlacementSection } from "../placement/components/StudentPlacementSection";
-import { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useState } from "react";
 import {
   Award,
   BookOpen,
@@ -79,23 +77,11 @@ const getSkillIcon = (skillName: string) => {
 };
 
 export default function LearningProfilePage() {
-  const location = useLocation();
   const [form, setForm] = useState<LearningProfileForm>(blank);
   const [initialized, setInitialized] = useState(false);
   const [editing, setEditing] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<FeedbackMessage | null>(null);
-  useEffect(() => {
-    if (location.hash === "#placement") {
-      const el =
-        document.getElementById("adaptive-placement-section") ??
-        document.getElementById("placement-test-section");
-      if (el) {
-        el.scrollIntoView({ behavior: "smooth" });
-      }
-    }
-  }, [location.hash]);
-
   const profile = useApiResource(
     (signal) =>
       learningProfilesApi.getMine({ signal }).catch((error: unknown) => {
@@ -244,8 +230,6 @@ export default function LearningProfilePage() {
           </p>
         </div>
       </section>
-
-      <StudentPlacementSection />
 
       {/* Main Settings Form */}
       <div className="rounded-2xl border border-line bg-white p-6 sm:p-8 shadow-xs space-y-8">

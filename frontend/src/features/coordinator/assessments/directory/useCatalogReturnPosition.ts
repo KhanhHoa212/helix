@@ -3,6 +3,7 @@ import {
   readCatalogSnapshot,
   type CatalogDirectorySnapshot,
 } from "./catalogDirectoryModel";
+import { toPagePx } from "@/shared/utils/zoom";
 
 export function useCatalogSnapshot(state: unknown, scopeKey: string) {
   return useMemo(() => readCatalogSnapshot(state, scopeKey), [state, scopeKey]);
@@ -37,8 +38,7 @@ export function restoreCatalogPosition(snapshot: CatalogDirectorySnapshot) {
   ].find((node) => node.dataset.catalogEntry === snapshot.anchorId);
   const top = anchor
     ? window.scrollY +
-      anchor.getBoundingClientRect().top -
-      snapshot.anchorOffset
+      toPagePx(anchor.getBoundingClientRect().top - snapshot.anchorOffset)
     : snapshot.scrollY;
   window.scrollTo({ top: Math.max(0, top), behavior: "instant" });
 }

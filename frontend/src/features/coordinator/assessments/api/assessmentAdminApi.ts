@@ -8,8 +8,6 @@ import type {
   BankDto,
   BankType,
   CourseLevel,
-  LatestResultDto,
-  PlacementHistoryItem,
   PlacementOverviewResponse,
   PlacementProgressStatus,
   QuestionType,
@@ -191,19 +189,7 @@ export const assessmentAdminApi = {
     return res.data;
   },
 
-  getStudentLatestResult: async (
-    studentId: number,
-    attemptId?: number | null,
-  ) => {
-    const res = await client.get<LatestResultDto | null>(
-      `/assessments/students/${studentId}/latest-result`,
-      { params: attemptId ? { attemptId } : undefined },
-    );
-    return res.data;
-  },
-
   getPlacementOverview: async (params?: {
-    level?: CourseLevel;
     search?: string;
     status?: PlacementProgressStatus;
     hasResult?: boolean;
@@ -214,14 +200,6 @@ export const assessmentAdminApi = {
     const res = await client.get<PlacementOverviewResponse>(
       "/assessments/placement-overview",
       { params },
-    );
-    return res.data;
-  },
-
-  getStudentPlacementHistory: async (studentId: number, programId?: number) => {
-    const res = await client.get<PlacementHistoryItem[]>(
-      `/assessments/students/${studentId}/placement-history`,
-      { params: { programId } },
     );
     return res.data;
   },

@@ -1,3 +1,4 @@
+using Helix.UnitTests.TestSupport;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.StudentImports.Commands.ApproveImportBatch;
@@ -42,7 +43,7 @@ public class ApproveImportBatchTests
         Assert.Equal(2, row.SourceRowNumber);
         var outboxJob = Assert.Single(fixture.OutboxJobs);
         Assert.Equal(student.Email, outboxJob.ToEmail);
-        Assert.Contains(student.ActivationToken, outboxJob.Body);
+        OneTimeTokenAssert.EmailCarriesRawTokenFor(student.ActivationToken, outboxJob.Body);
         fixture.OutboxProcessor.Verify(processor => processor.Trigger(), Times.Once);
         fixture.Context.VerifyGet(context => context.Enrollments, Times.Never);
     }

@@ -4,6 +4,8 @@ import { createServer } from "vite";
 
 // Resolve the application's @/ alias exactly as Vite does in the browser.
 const server = await createServer({
+  // A private cache: sharing node_modules/.vite breaks a running dev server ("Outdated Optimize Dep").
+  cacheDir: "artifacts/material-download-unit/.vite",
   server: { middlewareMode: true },
   appType: "custom",
 });

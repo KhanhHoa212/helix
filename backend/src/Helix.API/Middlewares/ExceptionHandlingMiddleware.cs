@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Features.Auth.Commands.GoogleLogin;
 
 namespace Helix.API.Middlewares;
 
@@ -31,8 +32,19 @@ public class ExceptionHandlingMiddleware
                 return;
             }
 
-            if (ex is ValidationException or NotFoundException or UnauthorizedAccessException
-                or ForbiddenAccessException or ConflictException)
+            if (ex is ConflictException conflict)
+            {
+                // Code identifies which specific conflict reason occurred (revision conflict, block
+                // changed, time expired, etc.) — without it every conflict logs identically and the
+                // reason has to be re-derived from context.
+                _logger.LogWarning(
+                    "Request rejected by {ExceptionType} ({Code}): {Message}",
+                    ex.GetType().Name,
+                    conflict.Code,
+                    ex.Message);
+            }
+            else if (ex is ValidationException or NotFoundException or UnauthorizedAccessException
+                or ForbiddenAccessException or AiQuotaExceededException)
             {
                 _logger.LogWarning(
                     "Request rejected by {ExceptionType}: {Message}",
@@ -70,8 +82,16 @@ public class ExceptionHandlingMiddleware
                 HttpStatusCode.Forbidden,
                 exception.Message,
                 (IDictionary<string, string[]>?)null),
+            AiQuotaExceededException => (
+                HttpStatusCode.TooManyRequests,
+                exception.Message,
+                (IDictionary<string, string[]>?)null),
             ConflictException => (
                 HttpStatusCode.Conflict,
+                exception.Message,
+                (IDictionary<string, string[]>?)null),
+            ServiceUnavailableException => (
+                HttpStatusCode.ServiceUnavailable,
                 exception.Message,
                 (IDictionary<string, string[]>?)null),
             _ => (
@@ -90,8 +110,10 @@ public class ExceptionHandlingMiddleware
             code = exception switch
             {
                 UnauthorizedAccessException when exception.Message == "Invalid email or password." => "AUTH_INVALID_CREDENTIALS",
-                UnauthorizedAccessException when exception.Message == "Your account is currently inactive." => "AUTH_ACCOUNT_INACTIVE",
+                UnauthorizedAccessException when exception.Message == GoogleLoginCommandHandler.SignInUnavailableMessage => "AUTH_GOOGLE_SIGN_IN_UNAVAILABLE",
                 ConflictException conflict => conflict.Code,
+                ServiceUnavailableException unavailable => unavailable.Code,
+                AiQuotaExceededException quota => quota.Code,
                 NotFoundException missing => missing.Code,
                 ForbiddenAccessException forbidden => forbidden.Code,
                 _ => null

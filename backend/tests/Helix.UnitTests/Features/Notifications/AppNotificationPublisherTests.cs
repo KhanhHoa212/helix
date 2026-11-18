@@ -260,5 +260,72 @@ public class AppNotificationPublisherTests
         var exception = await Record.ExceptionAsync(() => publisher.DispatchQueuedRealtimeAsync(cts.Token));
         Assert.Null(exception);
     }
+
+    [Fact]
+    public void Enqueue_WithTextOverColumnLimits_ShortensTitleAndContentWithEllipsis()
+    {
+        var publisher = new AppNotificationPublisher(
+            _contextMock.Object, _clockMock.Object, _loggerMock.Object, _realtimeMock.Object);
+        var longTitle = new string('T', AppNotificationPublisher.MaxTitleLength + 40);
+        var longContent = new string('C', AppNotificationPublisher.MaxContentLength + 95);
+
+        publisher.Enqueue(10, NotificationType.Enrollment, longTitle, longContent, "/hope-school-rep/students");
+
+        var notif = Assert.Single(_notifications);
+        Assert.Equal(AppNotificationPublisher.MaxTitleLength, notif.Title.Length);
+        Assert.EndsWith("…", notif.Title);
+        Assert.Equal(AppNotificationPublisher.MaxContentLength, notif.Content!.Length);
+        Assert.EndsWith("…", notif.Content);
+    }
+
+    [Fact]
+    public void EnqueueMany_WithContentOverLimit_ShortensContentForEveryRecipient()
+    {
+        var publisher = new AppNotificationPublisher(
+            _contextMock.Object, _clockMock.Object, _loggerMock.Object, _realtimeMock.Object);
+        var longContent = new string('C', AppNotificationPublisher.MaxContentLength * 2);
+
+        publisher.EnqueueMany([1, 2], NotificationType.Enrollment, "Title", longContent, null);
+
+        Assert.Equal(2, _notifications.Count);
+        Assert.All(_notifications, n =>
+        {
+            Assert.Equal("Title", n.Title);
+            Assert.True(n.Content!.Length <= AppNotificationPublisher.MaxContentLength);
+            Assert.EndsWith("…", n.Content);
+        });
+    }
+
+    [Fact]
+    public void Enqueue_WithTextWithinLimits_KeepsTitleAndContentUnchanged()
+    {
+        var publisher = new AppNotificationPublisher(
+            _contextMock.Object, _clockMock.Object, _loggerMock.Object, _realtimeMock.Object);
+        var exactTitle = new string('T', AppNotificationPublisher.MaxTitleLength);
+        var exactContent = new string('C', AppNotificationPublisher.MaxContentLength);
+
+        publisher.Enqueue(10, NotificationType.System, exactTitle, exactContent, null);
+        publisher.Enqueue(11, NotificationType.System, "Title", null, null);
+
+        Assert.Equal(exactTitle, _notifications[0].Title);
+        Assert.Equal(exactContent, _notifications[0].Content);
+        Assert.Null(_notifications[1].Content);
+    }
+
+    [Fact]
+    public void Enqueue_WhenCutFallsInsideSurrogatePair_DoesNotLeaveLoneSurrogate()
+    {
+        var publisher = new AppNotificationPublisher(
+            _contextMock.Object, _clockMock.Object, _loggerMock.Object, _realtimeMock.Object);
+        // The emoji (2 UTF-16 units) straddles the cut point at MaxContentLength - 1.
+        var content = new string('C', AppNotificationPublisher.MaxContentLength - 2) + "😀" + "tail";
+
+        publisher.Enqueue(10, NotificationType.System, "Title", content, null);
+
+        var notif = Assert.Single(_notifications);
+        Assert.True(notif.Content!.Length <= AppNotificationPublisher.MaxContentLength);
+        Assert.DoesNotContain(notif.Content, char.IsSurrogate);
+        Assert.EndsWith("…", notif.Content);
+    }
 }
 

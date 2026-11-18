@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+  ArrowLeft,
   BookOpenCheck,
   CloudRain,
   Coins,
@@ -44,6 +45,7 @@ export default function VocabHubPage() {
 
 function VocabHub() {
   const { t } = useTranslation("vocab");
+  const { t: pondText } = useTranslation("pond");
   const overview = useQuery({
     queryKey: VOCAB_KEY,
     queryFn: vocabApi.overview,
@@ -62,6 +64,13 @@ function VocabHub() {
   return (
     <div className="mx-auto w-full max-w-6xl space-y-8 pb-28 lg:pb-24">
       <style>{VOCAB_CSS}</style>
+      <Link
+        to="/student/games"
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:underline"
+      >
+        <ArrowLeft className="size-4" aria-hidden />
+        {pondText("games.title")}
+      </Link>
       <Hero data={data} />
       <section className="vocab-rise space-y-3" aria-labelledby="vocab-rules">
         <div>

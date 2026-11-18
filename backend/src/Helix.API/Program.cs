@@ -124,7 +124,10 @@ if (app.Environment.IsDevelopment() && app.Configuration.GetValue("Database:Init
     catch (Exception ex)
     {
         var logger = app.Services.GetRequiredService<ILogger<Program>>();
-        logger.LogError(ex, "⚠️ Không thể kết nối Database hoặc chạy Migration. Vui lòng kiểm tra lại Username/Password trong file 'backend/.env'.");
+        logger.LogError(ex, "⚠️ Không thể khởi tạo Database ({Reason}). API vẫn chạy nhưng migration và seed đã bị bỏ qua. " +
+            "Chỉ kiểm tra Username/Password trong 'backend/.env' khi lỗi bên dưới là xác thực; " +
+            "DATABASE_BASELINE_MISMATCH nghĩa là DB chung có migration của nhánh khác, EMAXCONNSESSION nghĩa là hết kết nối pooler.",
+            ex.Message.Split(':')[0]);
     }
 }
 
@@ -140,7 +143,18 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-app.UseSerilogRequestLogging();
+app.UseSerilogRequestLogging(options =>
+{
+    // A request the browser cancelled (closed tab, superseded search, pressed stop) is not a server failure: the exception
+    // that unwinds it is a cancellation of the caller's own token, and no response was wanted. Everything else keeps the
+    // default levels: an exception or a 5xx is an error.
+    options.GetLevel = (httpContext, _, exception) =>
+        httpContext.RequestAborted.IsCancellationRequested && (exception is null or OperationCanceledException)
+            ? Serilog.Events.LogEventLevel.Debug
+            : exception is not null || httpContext.Response.StatusCode > 499
+                ? Serilog.Events.LogEventLevel.Error
+                : Serilog.Events.LogEventLevel.Information;
+});
 
 if (!app.Environment.IsDevelopment()) app.UseHsts();
 app.UseHttpsRedirection();
@@ -154,7 +168,11 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapControllers();
-app.MapHub<Helix.API.Hubs.NotificationHub>("/hubs/notifications");
+// The JWT is validated only when the socket connects. Closing the connection when that token
+// expires bounds how long a deactivated, re-roled or signed-out account keeps receiving pushes;
+// the client reconnects with a refreshed token, which runs the account checks again.
+app.MapHub<Helix.API.Hubs.NotificationHub>("/hubs/notifications",
+    options => options.CloseOnAuthenticationExpiration = true);
 app.MapDeploymentHealthChecks();
 app.UseFrontendFallback();
 

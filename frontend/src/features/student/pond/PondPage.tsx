@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Check, Hammer, Lock, RefreshCw } from "lucide-react";
-import { Button, Modal } from "@/components/ui";
+import { Link, useNavigate } from "react-router-dom";
+import { Check, Gamepad2, Hammer, Lock, RefreshCw } from "lucide-react";
+import { Button, buttonClassName, Modal } from "@/components/ui";
 import { ErrorState } from "@/components/common/AsyncStates";
 import { DolphinLoader } from "@/components/common/DolphinMascot";
 import { useTranslation } from "@/shared/i18n";
@@ -22,7 +22,6 @@ import {
   stageProgress,
   nextUpgrade,
 } from "./pondCatalog";
-import { nutritionWeight } from "./pondFeeding";
 import type {
   PondDolphin as Dolphin,
   PondEquipment,
@@ -55,28 +54,6 @@ const POND_CSS = `
 @keyframes pond-coin{0%{transform:translate(0,0) scale(.6);opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(1);opacity:0}}
 `;
 
-/** Eases a number toward its new value so coin and weight changes are visible. */
-function useTween(target: number, duration = 700) {
-  const [value, setValue] = useState(target);
-  const from = useRef(target);
-  useEffect(() => {
-    const start = from.current;
-    if (start === target) return;
-    const begun = Date.now();
-    let timer = 0;
-    const tick = () => {
-      const p = Math.min((Date.now() - begun) / duration, 1);
-      const next = Math.round(start + (target - start) * (1 - (1 - p) ** 3));
-      setValue(next);
-      from.current = next;
-      if (p < 1) timer = window.setTimeout(tick, 16);
-    };
-    tick();
-    return () => window.clearTimeout(timer);
-  }, [target, duration]);
-  return value;
-}
-
 type Tab = "upgrade" | "shop" | "wardrobe" | "collection" | "earn";
 
 export default function PondPage() {
@@ -101,6 +78,17 @@ export default function PondPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/student/games"
+            className={buttonClassName({
+              variant: "outline",
+              size: "sm",
+              className: "bg-white hover:bg-slate-100",
+            })}
+          >
+            <Gamepad2 className="size-4 shrink-0" aria-hidden />
+            {t("games.title")}
+          </Link>
           <PondLeaderboardLink />
           {pond.mode === "live" && pond.state?.dolphin && (
             <Button
@@ -304,12 +292,33 @@ function PondHome({
     value: string;
     coins: boolean;
   } | null>(null);
-  const [food, setFood] = useState<FoodDrop | null>(null);
+  const [foods, setFoods] = useState<FoodDrop[]>([]);
+  const pendingMeals = useRef(new Map<number, FoodDrop>());
+  const [reservedMeals, setReservedMeals] = useState<
+    ReadonlyMap<number, FoodDrop>
+  >(new Map());
+  const consumeQueue = useRef(Promise.resolve());
+  const purchaseKeys = useRef(new Set<string>());
+  const [busyPurchases, setBusyPurchases] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
+  const current = useRef({ pond, dolphin });
+  useEffect(() => {
+    current.current = { pond, dolphin };
+  });
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    const pending = pendingMeals.current;
+    return () => {
+      mounted.current = false;
+      pending.clear();
+    };
+  }, []);
   const [celebrate, setCelebrate] = useState(0);
   const [happy, setHappy] = useState(false);
   const cheerTimer = useRef<number | null>(null);
   const foodSequence = useRef(0);
-  const pendingGrowth = useRef(new Map<number, number>());
   useEffect(
     () => () => {
       if (cheerTimer.current) window.clearTimeout(cheerTimer.current);
@@ -317,7 +326,6 @@ function PondHome({
     [],
   );
 
-  const coins = useTween(dolphin.coinBalance);
   const autoClaimed = useRef(false);
   // Repeated care actions update one short toast instead of filling the app queue.
   const feedback = {
@@ -414,11 +422,12 @@ function PondHome({
   }, [pond.mode]);
 
   const buy = async (item: PondItem, quantity = 1) => {
-    if (actionPending.current) return false;
-    actionPending.current = true;
-    setBusyKey(item.key);
+    if (purchaseKeys.current.has(item.key)) return false;
+    purchaseKeys.current.add(item.key);
+    setBusyPurchases(new Set(purchaseKeys.current));
     try {
       await pond.buy(item.key, quantity);
+      if (!mounted.current) return true;
       if (item.category === "food") {
         toast.success(
           t(quantity > 1 ? "locker.storedBulk" : "locker.stored", {
@@ -473,54 +482,85 @@ function PondHome({
       fail(e);
       return false;
     } finally {
-      actionPending.current = false;
-      setBusyKey(null);
+      purchaseKeys.current.delete(item.key);
+      if (mounted.current) setBusyPurchases(new Set(purchaseKeys.current));
     }
   };
 
-  const feed = async (item: PondItem) => {
-    if (actionPending.current) return;
-    actionPending.current = true;
-    setBusyKey(`feed:${item.key}`);
-    try {
-      const next = (await pond.feed(item.key)).dolphin;
-      if (!next) throw new PondActionError("generic");
-      const nutrition = Math.max(
-        0,
-        nutritionWeight(next) - nutritionWeight(dolphin),
-      );
-      const growth = Math.max(0, next.weightGrams - dolphin.weightGrams);
-      const id = ++foodSequence.current;
-      pendingGrowth.current.set(id, nutrition);
-      setFood({ id, itemKey: item.key });
-      cheer();
-      if (!remindGrowth(next))
-        toast.success(t("fed", { kg: formatKg(nutrition) }), {
-          ...feedback,
-          description:
-            growth > 0
-              ? t("notifications.weightGain", { kg: formatKg(growth) })
-              : t("notifications.nutritionStored"),
-        });
-    } catch (e) {
-      fail(e);
-    } finally {
-      actionPending.current = false;
-      setBusyKey(null);
+  // Reserve locally on drop; only the mouth collision consumes server inventory.
+  // Closing/reloading the pond returns uneaten portions, since they were never spent.
+  const feed = (item: PondItem) => {
+    const stock = current.current.pond.state?.items.find(
+      (i) => i.key === item.key,
+    );
+    const reserved = [...pendingMeals.current.values()].filter(
+      (f) => f.itemKey === item.key,
+    ).length;
+    if (!stock || (stock.quantity ?? 0) <= reserved || stock.growthGrams === 0)
+      return;
+    if (pendingMeals.current.size >= 24) {
+      toast.info(t("feeding.waitForFood"), { ...feedback, duration: 1200 });
+      return;
     }
+    const drop = { id: ++foodSequence.current, itemKey: item.key };
+    pendingMeals.current.set(drop.id, drop);
+    setReservedMeals(new Map(pendingMeals.current));
+    setFoods((previous) => [...previous, drop]);
+    cheer();
   };
 
   const eat = (id: number) => {
-    const grams = pendingGrowth.current.get(id) ?? 0;
-    pendingGrowth.current.delete(id);
-    setFood((current) => (current?.id === id ? null : current));
-    setFx({
-      id,
-      value: t("feeding.nutritionGain", { kg: formatKg(grams) }),
-      coins: false,
-    });
+    const meal = pendingMeals.current.get(id);
+    if (!meal) return;
+    setFoods((previous) => previous.filter((drop) => drop.id !== id));
     cheer();
+    // Collisions can happen in the same frame. Keep server meals in eating order,
+    // with reservations held until each confirmed inventory snapshot arrives.
+    consumeQueue.current = consumeQueue.current.then(async () => {
+      if (!mounted.current || !pendingMeals.current.has(id)) return;
+      try {
+        const next = await current.current.pond.feed(meal.itemKey);
+        if (!mounted.current) return;
+        if (next.dolphin) remindGrowth(next.dolphin);
+        if (
+          next.items
+            .filter((item) => item.category === "food")
+            .every((item) => item.growthGrams === 0)
+        )
+          pendingMeals.current.clear();
+      } catch (error) {
+        if (mounted.current) {
+          // Reconcile once and return all unspent portions instead of hammering a
+          // disconnected server or repeatedly consuming stock changed in another tab.
+          pendingMeals.current.clear();
+          current.current.pond.retry();
+          fail(error);
+        }
+      } finally {
+        pendingMeals.current.delete(id);
+        if (mounted.current) {
+          setReservedMeals(new Map(pendingMeals.current));
+          setFoods((previous) =>
+            previous.filter((drop) => pendingMeals.current.has(drop.id)),
+          );
+        }
+      }
+    });
   };
+
+  const lockerItems = state.items.map((item) =>
+    item.category === "food"
+      ? {
+          ...item,
+          quantity: Math.max(
+            0,
+            (item.quantity ?? 0) -
+              [...reservedMeals.values()].filter((f) => f.itemKey === item.key)
+                .length,
+          ),
+        }
+      : item,
+  );
 
   const equip = async (slot: WearSlot, key: string | null) => {
     if (actionPending.current) return;
@@ -548,7 +588,8 @@ function PondHome({
     tryOn && tryOn.category !== "food" && tryOn.category !== "material"
       ? { ...dolphin.equipment, [tryOn.category]: tryOn.key }
       : dolphin.equipment;
-  const mood = food || happy ? "excited" : dolphin.hungry ? "hungry" : "happy";
+  const mood =
+    foods.length > 0 || happy ? "excited" : dolphin.hungry ? "hungry" : "happy";
   const tabs: { id: Tab; label: string }[] = [
     { id: "upgrade", label: t("tabs.upgrade") },
     { id: "shop", label: t("tabs.shop") },
@@ -574,7 +615,7 @@ function PondHome({
             weightGrams={dolphin.weightGrams}
             mood={mood}
             name={dolphin.name}
-            food={food}
+            foods={foods}
             celebrate={celebrate}
             onEat={eat}
             onInteract={cheer}
@@ -583,15 +624,14 @@ function PondHome({
           <PondStatsHud dolphin={dolphin} onLevel={openUpgrade} />
           <PondWalletHud
             dolphin={dolphin}
-            coins={coins}
             rank={state.rank}
             total={state.totalDolphins}
             onRank={onRank}
           />
           <PondFoodLocker
             dolphin={dolphin}
-            items={state.items}
-            busyKey={busyKey}
+            items={lockerItems}
+            busyKey={null}
             onFeed={(item) => void feed(item)}
             onShop={() => setTab("shop")}
           />
@@ -705,7 +745,7 @@ function PondHome({
             <ShopPanel
               dolphin={dolphin}
               items={state.items}
-              busyKey={busyKey}
+              busyKeys={busyPurchases}
               onBuy={buy}
               onTryOn={setTryOn}
             />

@@ -19,6 +19,17 @@ export const studentImportsApi = {
         responseType: "blob",
       })
     ).data,
+  /** Import template pre-filled with the batch's rejected students. */
+  rejectedRows: async (
+    id: number,
+    config: ApiRequestConfig = {},
+  ): Promise<Blob> =>
+    (
+      await client.get<Blob>(`${root}/${id}/rejected-rows`, {
+        ...config,
+        responseType: "blob",
+      })
+    ).data,
   validate: async (
     file: File,
     classId?: number | null,

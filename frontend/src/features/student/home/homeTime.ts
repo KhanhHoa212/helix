@@ -86,8 +86,9 @@ export function isSubmitted(assignment: Assignment) {
 export function isOpenTask(assignment: Assignment) {
   return (
     !isSubmitted(assignment) &&
-    assignment.status === "Published" &&
-    (!assignment.isPastDue || assignment.allowLateSubmission)
+    (assignment.status === "Published" || assignment.status === "PastDue") &&
+    (!(assignment.isPastDue || assignment.status === "PastDue") ||
+      assignment.allowLateSubmission)
   );
 }
 

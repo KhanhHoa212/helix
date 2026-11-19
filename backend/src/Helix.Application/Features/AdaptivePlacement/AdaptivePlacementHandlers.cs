@@ -75,6 +75,7 @@ public sealed class GetAdaptivePlacementAvailabilityHandler(IApplicationDbContex
         }
         var resume=open.FirstOrDefault(x=>!lapsed.Contains(x.Id));
         var last=await AdaptivePlacementViews.LatestResultAsync(db,actor.Id,ct);
+        var current=last is null?CurrentLevel.None:await CurrentLevels.ForStudentAsync(db,actor.Id,ct);
         // The wait after a saved result. It does not hold back a test already running, and it says nothing about a test that
         // is not open at all (that reason comes first).
         var retakeAt=last is null?(DateTimeOffset?)null:RetakeAvailableAt(last.SavedAt);
@@ -86,7 +87,8 @@ public sealed class GetAdaptivePlacementAvailabilityHandler(IApplicationDbContex
         var resumePolicy=resume is null?null:FromSnapshot(resume.PolicySnapshotJson);
         return new(live && !cooling, !live ? "ADAPTIVE_NOT_AVAILABLE" : cooling ? "ADAPTIVE_RETAKE_COOLDOWN" : null, resume?.Id, last?.AttemptId,
             resumePolicy is not null?Summary(resumePolicy):policy is null?null:Summary(PlacementConfigurationReader.Policy(policy)),live,
-            resumePolicy is null?null:ExpiresAt(resume!.StartedAt,resumePolicy),cooling?retakeAt:null);
+            resumePolicy is null?null:ExpiresAt(resume!.StartedAt,resumePolicy),cooling?retakeAt:null,
+            current.Confirmed,current.Latest,current.Holding);
     }
 }
 public sealed class StartAdaptivePlacementHandler(IApplicationDbContext db,ICurrentUserService user,ILogger<StartAdaptivePlacementHandler>? logger=null)

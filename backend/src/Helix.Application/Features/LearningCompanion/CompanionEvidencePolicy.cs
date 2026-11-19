@@ -29,6 +29,9 @@ public sealed record CompanionEvidencePolicy
     {
         [(EvidenceSources.MentorGrade, EvidenceFinality.Final)] = 1.0m,
         [(EvidenceSources.Placement, EvidenceFinality.Final)] = 1.0m,
+        // A placement that answered enough but showed no level: it says where the student is weak, but sets no level.
+        [(EvidenceSources.Placement, EvidenceFinality.Provisional)] = 0.5m,
+        [(EvidenceSources.SelfStudy, EvidenceFinality.Provisional)] = 0.4m,
         [(EvidenceSources.SpeakingSession, EvidenceFinality.Provisional)] = 0.6m,
         [(EvidenceSources.SpeakingMistake, EvidenceFinality.Provisional)] = 0.5m,
         [(EvidenceSources.ListeningQuiz, EvidenceFinality.Provisional)] = 0.4m,

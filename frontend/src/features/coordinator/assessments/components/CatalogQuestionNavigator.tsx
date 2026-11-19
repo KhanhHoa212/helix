@@ -14,6 +14,7 @@ import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils";
 import { filterQuestionNavigation } from "../directory/catalogDirectoryModel";
 import type { CefrBand } from "../types/catalog";
+import { toPagePx } from "@/shared/utils/zoom";
 
 export interface NavigableCatalogQuestion {
   key: string;
@@ -71,9 +72,9 @@ export function CatalogQuestionNavigator({
     const row = node.getBoundingClientRect();
     const frame = list.current.getBoundingClientRect();
     if (row.left < frame.left)
-      list.current.scrollLeft -= frame.left - row.left + 8;
+      list.current.scrollLeft -= toPagePx(frame.left - row.left) + 8;
     else if (row.right > frame.right)
-      list.current.scrollLeft += row.right - frame.right + 8;
+      list.current.scrollLeft += toPagePx(row.right - frame.right) + 8;
   };
 
   useEffect(() => {

@@ -123,18 +123,19 @@ try {
     await page.goto(origin + "/mentor/classes/13/sessions/912?tab=unknown");
     await page.getByText("Slot 12 / 20", { exact: true }).waitFor();
     assert.equal(await tab("Overview").getAttribute("aria-current"), "page");
-    if (width < 1024)
+    if (width < 900)
       await page
         .getByRole("button", { name: "Show session slots", exact: true })
         .click();
     await page
-      .getByRole("combobox", { name: "Slot status", exact: true })
-      .selectOption("Done");
-    await page.getByText("Slot 09 / 20", { exact: true }).waitFor();
+      .locator("#session-slots")
+      .getByRole("button", { name: "Past", exact: true })
+      .click();
+    await page.getByText("Slot 12 / 20", { exact: true }).waitFor();
     await page
-      .locator('#session-slots button[title="Lesson 9"][aria-current="true"]')
+      .locator('#session-slots button[title="Lesson 12"][aria-current="true"]')
       .waitFor();
-    if (width < 1024)
+    if (width < 900)
       await page
         .getByRole("button", { name: "Collapse slots", exact: true })
         .click();
@@ -161,7 +162,7 @@ try {
       .locator("#workspace-class-switcher")
       .getByRole("button", { name: /Communication B2/ })
       .click();
-    await page.waitForURL("**/mentor/classes/13?view=session&tab=overview");
+    await page.waitForURL("**/mentor/classes/13/sessions/901?view=session&tab=overview");
     await tab("Overview").and(page.locator('[aria-current="page"]')).waitFor();
     await page
       .getByRole("button", { name: "Edit details", exact: true })
@@ -218,6 +219,7 @@ try {
     );
     release();
     await page
+      .getByRole("dialog")
       .getByText(
         "The session was changed by another request. Refresh and try again.",
         { exact: true },

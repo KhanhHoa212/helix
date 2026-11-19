@@ -82,8 +82,10 @@ public class PostSubmissionCommentCommandHandler(IApplicationDbContext context, 
         };
         context.GradeComments.Add(comment);
         var isStudent = actor.Role == UserRole.Student;
+        // Typed by audience so both land under the "assignments" filter rather than "system".
         publisher.Enqueue(isStudent ? mentorId : submission.StudentId,
-            NotificationType.System, isStudent ? "Học sinh đã bình luận về bài nộp" : "Giảng viên đã trả lời bình luận",
+            isStudent ? NotificationType.SubmissionReceived : NotificationType.GradeReturned,
+            isStudent ? "Học sinh đã bình luận về bài nộp" : "Giảng viên đã trả lời bình luận",
             submission.Assignment.Title,
             isStudent ? $"/mentor/grading?classId={submission.Assignment.ClassId}&assignmentId={submission.AssignmentId}"
                 : $"/student/assignments/{submission.AssignmentId}");

@@ -79,17 +79,41 @@ public static class PondStateReader
         var score = await rows.Where(row => row.Dolphin.Id == dolphin.Id).Select(row => row.Score).FirstAsync(cancellationToken);
         var coins = dolphin.CoinsEarnedTotal;
         var id = dolphin.Id;
-        return 1 + await rows.CountAsync(row => row.Dolphin.Id != id &&
-            (row.Score > score || (row.Score == score &&
-                (row.Dolphin.CoinsEarnedTotal > coins || (row.Dolphin.CoinsEarnedTotal == coins && row.Dolphin.Id < id)))), cancellationToken);
+        var grams = PondCatalog.SettledMass(dolphin, today).Weight;
+        var gain = grams - PondCatalog.StartWeightGrams;
+        if (gain <= 0)
+            return 1 + await rows.CountAsync(row => row.Dolphin.Id != id &&
+                (row.Score > score || (row.Score == score &&
+                    (row.Dolphin.CoinsEarnedTotal > coins || (row.Dolphin.CoinsEarnedTotal == coins && row.Dolphin.Id < id)))), cancellationToken);
+
+        // Scores closer than about one gram are ties on the displayed weight: compare those
+        // by rounded grams, then coins earned, then the oldest dolphin, exactly like the list.
+        var band = 1.0 / gain;
+        var above = await rows.CountAsync(row => row.Dolphin.Id != id && row.Score > score + band, cancellationToken);
+        var near = await rows.Where(row => row.Dolphin.Id != id && row.Score >= score - band && row.Score <= score + band)
+            .Select(row => new { row.Dolphin.Id, row.Dolphin.WeightGrams, row.Dolphin.StoredNutritionGrams,
+                row.Dolphin.WeightUpdatedOn, row.Dolphin.LastFedOn, row.Dolphin.CoinsEarnedTotal })
+            .ToListAsync(cancellationToken);
+        var nearAhead = near.Count(r =>
+        {
+            var theirs = PondCatalog.SettledMass(new StudentDolphin { WeightGrams = r.WeightGrams,
+                StoredNutritionGrams = r.StoredNutritionGrams, WeightUpdatedOn = r.WeightUpdatedOn, LastFedOn = r.LastFedOn }, today).Weight;
+            return theirs > grams || (theirs == grams &&
+                (r.CoinsEarnedTotal > coins || (r.CoinsEarnedTotal == coins && r.Id < id)));
+        });
+        return 1 + above + nearAhead;
     }
 
-    /// <summary>The top of the leaderboard with each dolphin's mass settled to today.</summary>
+    /// <summary>
+    /// The top of the leaderboard with each dolphin's mass settled to today. A few extra rows
+    /// are read so dolphins tied on rounded weight are ordered by coins and age, not by tiny
+    /// floating-point differences.
+    /// </summary>
     public static async Task<List<PondStanding>> TopStandingsAsync(
         IApplicationDbContext context, DateOnly today, int take, CancellationToken cancellationToken)
     {
         var rows = await Ranked(context.StudentDolphins.AsNoTracking(), today)
-            .Take(take)
+            .Take(take + 10)
             .Select(d => new { d.Id, d.StudentId, d.WeightGrams, d.StoredNutritionGrams, d.WeightUpdatedOn, d.LastFedOn, d.CoinsEarnedTotal })
             .ToListAsync(cancellationToken);
         return rows
@@ -99,6 +123,10 @@ public static class PondStateReader
                     StoredNutritionGrams = r.StoredNutritionGrams, WeightUpdatedOn = r.WeightUpdatedOn, LastFedOn = r.LastFedOn }, today);
                 return new PondStanding(r.Id, r.StudentId, mass.Weight, r.CoinsEarnedTotal, mass.Stored);
             })
+            .OrderByDescending(s => (long)s.WeightGrams + s.StoredNutritionGrams)
+            .ThenByDescending(s => s.CoinsEarnedTotal)
+            .ThenBy(s => s.DolphinId)
+            .Take(take)
             .ToList();
     }
 

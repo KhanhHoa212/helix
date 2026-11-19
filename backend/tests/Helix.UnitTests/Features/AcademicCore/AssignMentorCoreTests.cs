@@ -22,6 +22,7 @@ public class AssignMentorCoreTests
         Assert.Equal(mentor.Id, result.MentorId);
         var notification = Assert.Single(f.Notifications);
         Assert.Equal(mentor.Id, notification.UserId);
+        Assert.Equal(NotificationType.MentorAssigned, notification.Type);
         Assert.Equal("/mentor/classes/3", notification.LinkUrl);
         f.SavedOnce();
         f.Realtime.Verify(r => r.PushNotificationAsync(mentor.Id, It.Is<NotificationDto>(n => n.LinkUrl == notification.LinkUrl),

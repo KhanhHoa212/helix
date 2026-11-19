@@ -143,6 +143,59 @@ public class PlacementRetakeAndFeedbackTests
         AssertWithin(ExpectedRetake(f.Estimates.Single(e => e.AttemptId == newest.Id).CreatedAt), availability.RetakeAvailableAt);
     }
 
+    [Fact]
+    public async Task Availability_WithNoResult_HasNoLevel()
+    {
+        var availability = await new Fixture().Availability();
+
+        Assert.Null(availability.CurrentLevel);
+        Assert.Null(availability.LatestLevel);
+        Assert.False(availability.LevelHolding);
+    }
+
+    [Fact]
+    public async Task Availability_ALowerNewestResult_IsHeldAndTheConfirmedLevelStays()
+    {
+        var f = new Fixture();
+        f.Result(daysAgo: 40, level: "B2", 8, 8, 8);
+        f.Result(daysAgo: 1, level: "A2", 8, 8, 8);
+
+        var availability = await f.Availability();
+
+        Assert.Equal("B2", availability.CurrentLevel);
+        Assert.Equal("A2", availability.LatestLevel);
+        Assert.True(availability.LevelHolding);
+    }
+
+    [Fact]
+    public async Task Availability_ASecondLowerResult_BringsTheLevelDown()
+    {
+        var f = new Fixture();
+        f.Result(daysAgo: 60, level: "B2", 8, 8, 8);
+        f.Result(daysAgo: 30, level: "A2", 8, 8, 8);
+        f.Result(daysAgo: 1, level: "B1", 8, 8, 8);
+
+        var availability = await f.Availability();
+
+        Assert.Equal("B1", availability.CurrentLevel);
+        Assert.Equal("B1", availability.LatestLevel);
+        Assert.False(availability.LevelHolding);
+    }
+
+    [Fact]
+    public async Task Availability_ANewestResultWithNoLevel_DoesNotChangeTheLevel()
+    {
+        var f = new Fixture();
+        f.Result(daysAgo: 40, level: "B1", 8, 8, 8);
+        f.Result(daysAgo: 1, level: null, 8, 8, 8);
+
+        var availability = await f.Availability();
+
+        Assert.Equal("B1", availability.CurrentLevel);
+        Assert.Equal("B1", availability.LatestLevel);
+        Assert.False(availability.LevelHolding);
+    }
+
     [Theory]
     [InlineData(null, 23, 24, false)]  // too few answers and no level: nothing to write about
     [InlineData(null, 24, 24, true)]   // enough was answered even though no level held up

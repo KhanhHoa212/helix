@@ -70,6 +70,15 @@ internal static class AdaptivePlacementPool
             .ToDictionary(g=>g.Key,g=>g.Count(),StringComparer.Ordinal);
         return (perLevel,levelled.Length);
     }
+    /// <summary>How many groups the bank holds for a skill at each level: a set counts at the rounded average of its questions' levels.</summary>
+    private static async Task<Dictionary<string,int>> GroupsByLevelAsync(IQueryable<QuestionSetVersion> query,CancellationToken ct)
+    {
+        var averages=await query.Select(s=>s.Items.Average(i=>
+            i.QuestionVersion.TargetCefr=="PreA1"?0.0:i.QuestionVersion.TargetCefr=="A1"?1.0:i.QuestionVersion.TargetCefr=="A2"?2.0:
+            i.QuestionVersion.TargetCefr=="B1"?3.0:i.QuestionVersion.TargetCefr=="B2"?4.0:i.QuestionVersion.TargetCefr=="C1"?5.0:6.0)).ToListAsync(ct);
+        return averages.GroupBy(a=>AdaptivePlacementPolicy.Levels[Math.Clamp((int)Math.Round(a,MidpointRounding.AwayFromZero),0,AdaptivePlacementPolicy.Levels.Length-1)])
+            .ToDictionary(g=>g.Key,g=>g.Count(),StringComparer.Ordinal);
+    }
     /// <summary>The levels of one skill that hold at least one routing window of questions: the levels the router can
     /// both enter and leave. See <see cref="AdaptivePlacementPolicy.RoutingLevels"/>.</summary>
     internal static async Task<string[]> RoutableLevelsAsync(IApplicationDbContext db,long bank,PlacementPolicyInput p,string skill,int skillId,CancellationToken ct)
@@ -91,7 +100,7 @@ internal static class AdaptivePlacementPool
                 .OrderBy(AdaptivePlacementPolicy.Rank).ToArray();
             result.Add(new(skill,total,
                 await query.CountAsync(ct),await MinimumLoadAsync(query,p.MinimumItemsPerSkill,p.MaximumItems,ct),
-                perLevel.GetValueOrDefault(p.StartingLevel),p.RoutingWindowItems,thin));
+                perLevel.GetValueOrDefault(p.StartingLevel),p.RoutingWindowItems,thin,await GroupsByLevelAsync(query,ct)));
         }
         return result.ToArray();
     }

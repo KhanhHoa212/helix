@@ -11,5 +11,10 @@ public class GetNotificationsQueryValidator : AbstractValidator<GetNotifications
 
         RuleFor(x => x.PageSize)
             .InclusiveBetween(1, 100).WithMessage("Page size must be between 1 and 100.");
+
+        // An unknown category used to fall back to the full list silently.
+        RuleFor(x => x.Category)
+            .Must(category => string.IsNullOrWhiteSpace(category) || NotificationCategories.Known.Contains(category.Trim()))
+            .WithMessage("Category must be one of: all, classes, assignments, system.");
     }
 }

@@ -15,6 +15,8 @@ export interface PlacementPolicy {
   upThresholdPercent: number;
   downThresholdPercent: number;
   minimumItemsPerBand: number;
+  /** Settings of the v3 estimator. Null for v2 versions. The system sets them; coordinators do not edit them. */
+  estimator?: Record<string, number> | null;
 }
 export interface PlacementCapacity {
   skillCode: PlacementSkill;
@@ -26,6 +28,8 @@ export interface PlacementCapacity {
   startingLevelRequired?: number;
   /** Allowed CEFR levels holding too few questions for routing to leave them. */
   thinLevels?: string[];
+  /** Question groups the bank holds at each level (only levels with a group appear). Absent in older API versions. */
+  groupsByLevel?: Record<string, number>;
 }
 export interface PlacementConfiguration {
   publishedId: number | null;
@@ -35,7 +39,15 @@ export interface PlacementConfiguration {
   policy: PlacementPolicy | null;
   capacity: PlacementCapacity[];
   skills: PlacementSkill[];
+  /** Which measurement the published version uses: "adaptive-placement-rule-v2" or "...-v3". Null when nothing is published. */
+  algorithm?: string | null;
+  /** Whether the database already accepts v3, so it can be published. */
+  v3Available?: boolean;
 }
+
+/** True for results and versions made by the probability-based measurement (v3). */
+export const isEstimatorAlgorithm = (algorithm: string | null | undefined) =>
+  Boolean(algorithm && algorithm.endsWith("-v3"));
 
 /**
  * Measurement parameters the backend owns (AdaptivePlacementPolicy.Defaults). Coordinators do not
@@ -71,6 +83,12 @@ export interface AdaptiveAvailability {
   retakeAvailableAt?: string | null;
   latestResultAttemptId: number | null;
   policy: PlacementPolicySummary | null;
+  /** The level now, by the rule that looks at earlier tests too. Null when no finished test set a level. */
+  currentLevel?: string | null;
+  /** What the newest test alone said. */
+  latestLevel?: string | null;
+  /** True while a lower newest result waits for a second one before the level comes down. */
+  levelHolding?: boolean;
 }
 export interface PlacementAnswer {
   itemId: number;
@@ -126,6 +144,8 @@ export interface AdaptiveResult {
    * with no supported level. "Not yet at this level", as opposed to "not enough answers".
    */
   notReachedLevel?: string | null;
+  /** v3: how far apart the skills' levels are, in levels. From 2 on the overall level is only an average. */
+  skillSpread?: number | null;
   skills: Array<{
     skillAreaId: number;
     skillCode: PlacementSkill;
@@ -133,6 +153,9 @@ export interface AdaptiveResult {
     earned: number;
     maximum: number;
     supportedQuestionLevel: string | null;
+    /** v3: the estimated level as a number (PreA1 = 0 ... C2 = 6) and how uncertain it is, in levels. Absent for v1 and v2 results. */
+    posteriorMean?: number | null;
+    posteriorSd?: number | null;
     bands: Array<{
       level: string;
       count: number;
@@ -318,11 +341,14 @@ export const placementConfigurationApi = {
   publish: async (
     policy: PlacementPolicy,
     expectedPublishedId: number | null,
+    algorithm?: string,
   ) =>
     (
       await client.post<PlacementConfiguration>(`${coordinator}/publish`, {
         policy,
         expectedPublishedId,
+        // Left out, the server publishes v3 once the database accepts it.
+        ...(algorithm ? { algorithm } : {}),
       })
     ).data,
   activate: async (publishedId: number) =>

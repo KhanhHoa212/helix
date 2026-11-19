@@ -367,6 +367,15 @@ public class ListeningQuizTests
     }
 
     [Fact]
+    public void Level_TheConfirmedPlacementLevelBeatsTheLatestTestsOverallResult()
+    {
+        var placement = new AdaptivePlacementResult(1, 10, DateTimeOffset.UnixEpoch, "Completed", "Done", "Estimated", "A2",
+            null, null, "v3", []);
+
+        Assert.Equal("B2", ListeningLevel.For(StudentAt("A1") with { PlacementEvidence = placement, PlacementLevel = "B2" }));
+    }
+
+    [Fact]
     public void Level_AnUnmeasuredStudentStartsAtA2()
     {
         // A1 / Beginner is only the column default: nobody measured it.

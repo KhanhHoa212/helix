@@ -24,7 +24,7 @@ public class AttendanceController : BaseApiController
     }
 
     [HttpGet("classes/{classId:long}/history")]
-    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator + "," + Roles.Mentor)]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
     public async Task<IActionResult> History(long classId, [FromQuery] DateOnly? fromDate, [FromQuery] DateOnly? toDate,
         [FromQuery] long? studentId, [FromQuery] string? search, [FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 10,
         CancellationToken cancellationToken = default) =>

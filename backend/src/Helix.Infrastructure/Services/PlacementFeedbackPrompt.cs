@@ -22,10 +22,16 @@ internal static class PlacementFeedbackPrompt
     internal static object Facts(AdaptivePlacementResult result)
     {
         var levelSet = result.EstimatedCefr is not null && result.EstimationStatus != "InsufficientEvidence";
+        // v3 estimates every skill and averages them; v1 and v2 name the highest level a skill held up and take the lowest of them.
+        var estimated = result.MethodVersion == AdaptivePlacementPolicy.AlgorithmV3;
         return new
         {
             levelOutcome = levelSet
-                ? $"A provisional level of {result.EstimatedCefr} was estimated. It comes from one short test, so it is a starting point, not a verdict."
+                ? estimated
+                    ? $"A level of {result.EstimatedCefr} was estimated: the average of the levels estimated for each skill." +
+                      (result.SkillSpread >= 2 ? " The skills are far apart, so that average does not describe any one skill well." : "") +
+                      " It comes from one short test, so it is a starting point, not a verdict."
+                    : $"A provisional level of {result.EstimatedCefr} was estimated. It comes from one short test, so it is a starting point, not a verdict."
                 : "No level could be set from this attempt: for at least one skill there were not enough answers at one level to be sure.",
             estimatedLevel = levelSet ? result.EstimatedCefr : null,
             howItEnded = result.CompletionReason switch
@@ -36,14 +42,24 @@ internal static class PlacementFeedbackPrompt
                 _ => "the student finished the test"
             },
             totalPoints = Points(result.Earned, result.Maximum),
-            skills = result.Skills.Select(skill => new
-            {
-                skill = skill.SkillCode,
-                questionsAnswered = skill.Count,
-                points = Points(skill.Earned, skill.Maximum),
-                highestLevelWithEnoughCorrectAnswers = skill.SupportedQuestionLevel ?? "none yet",
-                pointsByQuestionLevel = skill.Bands.Select(band => new { level = band.Level, points = Points(band.Earned, band.Maximum) })
-            }),
+            skills = result.Skills.Select(skill => estimated
+                ? (object)new
+                {
+                    skill = skill.SkillCode,
+                    questionsAnswered = skill.Count,
+                    points = Points(skill.Earned, skill.Maximum),
+                    estimatedLevel = skill.SupportedQuestionLevel ?? "too few questions to say",
+                    howSure = skill.SupportedQuestionLevel is null ? "not enough questions" : skill.PosteriorSd <= 0.8 ? "fairly sure" : "not yet sure",
+                    pointsByQuestionLevel = skill.Bands.Select(band => new { level = band.Level, points = Points(band.Earned, band.Maximum) })
+                }
+                : new
+                {
+                    skill = skill.SkillCode,
+                    questionsAnswered = skill.Count,
+                    points = Points(skill.Earned, skill.Maximum),
+                    highestLevelWithEnoughCorrectAnswers = skill.SupportedQuestionLevel ?? "none yet",
+                    pointsByQuestionLevel = skill.Bands.Select(band => new { level = band.Level, points = Points(band.Earned, band.Maximum) })
+                }),
             questionsAskedMoreThanOnce = result.RepeatedItems
         };
     }

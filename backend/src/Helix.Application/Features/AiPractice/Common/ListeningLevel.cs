@@ -15,8 +15,9 @@ public static partial class ListeningLevel
     public const string Unmeasured = "A2";
 
     /// <summary>
-    /// The best evidence first: the listening part of the placement test, then its overall result, then the level
-    /// kept in the student's AI memory (ignored while it is still the untouched default).
+    /// The best evidence first: the listening part of the latest placement test, then the student's confirmed level
+    /// across placement tests, then the latest test's overall result, then the level kept in the student's AI memory
+    /// (ignored while it is still the untouched default).
     /// </summary>
     public static string For(StudentAiContextSummaryDto context)
     {
@@ -25,6 +26,7 @@ public static partial class ListeningLevel
             .FirstOrDefault(s => string.Equals(s.SkillCode, "Listening", StringComparison.OrdinalIgnoreCase))
             ?.SupportedQuestionLevel;
         return Normalize(listening)
+            ?? Normalize(context.PlacementLevel)
             ?? Normalize(placement?.EstimatedCefr)
             ?? (StudentLevelWording.IsUnmeasuredDefault(context.EffectiveCefrLevel, context.EffectiveCourseLevel)
                 ? null

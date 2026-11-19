@@ -31,6 +31,10 @@ export interface StudentAiContextSummary {
    * one as if it were the student's result.
    */
   placementEvidence?: PlacementEvidenceSummary | null;
+  /** The placement level across the student's tests (not only the newest), by the same rule as the Coordinator overview. */
+  placementLevel?: string | null;
+  /** True while a lower newest result waits for a second one before the level comes down. */
+  placementLevelHolding?: boolean;
 }
 
 export interface PlacementEvidenceSummary {

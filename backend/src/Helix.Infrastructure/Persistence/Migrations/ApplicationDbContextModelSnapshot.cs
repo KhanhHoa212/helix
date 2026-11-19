@@ -4029,9 +4029,14 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId", "IsRead")
                         .HasDatabaseName("idx_notifications_user_read");
 
+                    b.HasIndex("UserId", "CreatedAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("idx_notifications_user_created")
+                        .HasAnnotation("Npgsql:CreatedConcurrently", true);
+
                     b.ToTable("notifications", null, t =>
                         {
-                            t.HasCheckConstraint("ck_notifications_type", "type IN ('new_assignment', 'grade_returned', 'deadline_reminder', 'enrollment', 'system', 'session_changed', 'session_cancelled', 'submission_received', 'material_added')");
+                            t.HasCheckConstraint("ck_notifications_type", "type IN ('new_assignment', 'grade_returned', 'deadline_reminder', 'enrollment', 'system', 'session_changed', 'session_cancelled', 'submission_received', 'material_added', 'mentor_assigned', 'assignment_schedule_failed')");
                         });
                 });
 
@@ -6265,6 +6270,120 @@ namespace Helix.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_student_dolphins_upgrade_attempts", "upgrade_attempts >= 0");
 
                             t.HasCheckConstraint("ck_student_dolphins_weight", "weight_grams > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.StudentLearningEvidence", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("CefrBand")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("cefr_band");
+
+                    b.Property<string>("DetailJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("detail_json")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<string>("DetailTag")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("detail_tag");
+
+                    b.Property<string>("Finality")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("finality");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<bool>("NeedsRecheck")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("needs_recheck");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<decimal?>("ScoreRatio")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("numeric(5,4)")
+                        .HasColumnName("score_ratio");
+
+                    b.Property<string>("Skill")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("skill");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("SourceRef")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("source_ref");
+
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("student_id");
+
+                    b.Property<decimal>("Weight")
+                        .HasPrecision(4, 2)
+                        .HasColumnType("numeric(4,2)")
+                        .HasColumnName("weight");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("StudentId", "OccurredAt")
+                        .IsDescending(false, true);
+
+                    b.HasIndex("StudentId", "Skill", "Finality");
+
+                    b.ToTable("student_learning_evidence", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_student_learning_evidence_band", "cefr_band IS NULL OR (finality = 'Final' AND cefr_band IN ('PreA1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'))");
+
+                            t.HasCheckConstraint("ck_student_learning_evidence_detail_object", "jsonb_typeof(detail_json) = 'object'");
+
+                            t.HasCheckConstraint("ck_student_learning_evidence_finality", "finality IN ('Final', 'Provisional', 'Engagement')");
+
+                            t.HasCheckConstraint("ck_student_learning_evidence_score_range", "score_ratio IS NULL OR (score_ratio >= 0 AND score_ratio <= 1)");
+
+                            t.HasCheckConstraint("ck_student_learning_evidence_shape", "(finality = 'Engagement' AND score_ratio IS NULL AND weight = 0) OR (finality <> 'Engagement' AND score_ratio IS NOT NULL AND weight > 0)");
+
+                            t.HasCheckConstraint("ck_student_learning_evidence_skill", "skill IN ('Speaking', 'Pronunciation', 'Grammar', 'Vocabulary', 'Reading', 'Listening', 'Writing')");
+
+                            t.HasCheckConstraint("ck_student_learning_evidence_text_present", "source <> '' AND source_ref <> '' AND idempotency_key <> ''");
                         });
                 });
 
@@ -8526,6 +8645,15 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.StudentLearningEvidence", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.StudentLearningPlan", b =>

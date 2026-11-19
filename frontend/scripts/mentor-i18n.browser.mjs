@@ -81,6 +81,9 @@ try {
     const state = await installWorkspaceFixtures(context);
     state.sessions[0] = {
       ...state.sessions[0],
+      title: null,
+      meetingLink: null,
+      recordingLink: null,
       mentorName: "Mentor Authored Name",
       notes: "Keep this English teaching note.",
       classSessionNumber: 1,
@@ -149,8 +152,11 @@ try {
       if (route.request().method() === "PUT") {
         const body = route.request().postDataJSON();
         writes.push({ kind: "attendance", body });
-        Object.assign(attendance, body);
-        return route.fulfill({ json: attendance });
+        Object.assign(attendance, body.marks[0], {
+          recordedAt: stamp,
+          recordedBy: 2,
+        });
+        return route.fulfill({ json: { saved: body.marks.length } });
       }
       return route.fulfill({ json: paged([attendance]) });
     });
@@ -248,10 +254,7 @@ try {
     await page
       .getByLabel("Chủ đề / Tên buổi học", { exact: true })
       .fill("My authored English lesson");
-    await page
-      .getByLabel("Ghi chú và kế hoạch giảng dạy", { exact: true })
-      .fill("Do not translate or reset this draft.");
-    await switchLanguage(page, "en");
+    await switchLanguage(page, "en", true);
     assert.equal(
       await page
         .getByLabel("Session Topic / Title", { exact: true })
@@ -268,7 +271,7 @@ try {
       title: "My authored English lesson",
       meetingLink: null,
       recordingLink: null,
-      notes: "Do not translate or reset this draft.",
+      notes: "Keep this English teaching note.",
       expectedUpdatedAt: stamp,
     });
     await switchLanguage(page, "vi");
@@ -278,18 +281,22 @@ try {
 
     await nav.getByRole("button", { name: "Điểm danh", exact: true }).click();
     await page
-      .getByRole("button", {
-        name: "Điểm danh Learner Authored Name: Vắng",
-        exact: true,
-      })
+      .getByRole("group", { name: "Learner Authored Name", exact: true })
+      .getByRole("button", { name: "Vắng", exact: true })
       .click();
     assert.equal(
-      writes.find((row) => row.kind === "attendance").body.status,
-      "Absent",
+      writes.filter((row) => row.kind === "attendance").length,
+      0,
+      "Selecting a status does not save a student individually",
     );
     await page
-      .getByText("Đã lưu điểm danh cho Learner Authored Name.", { exact: true })
-      .waitFor();
+      .getByRole("button", { name: "Lưu điểm danh", exact: true })
+      .click();
+    await page.getByText("Đã điểm danh hôm nay", { exact: true }).waitFor();
+    assert.equal(
+      writes.find((row) => row.kind === "attendance").body.marks[0].status,
+      "Absent",
+    );
     await contained(page);
 
     await nav

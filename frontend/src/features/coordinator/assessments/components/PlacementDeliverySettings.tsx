@@ -4,9 +4,11 @@ import { Settings2 } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import { formatNumber } from "@/shared/i18n/formatting";
+import { PlacementEstimatorParameters } from "./PlacementEstimatorParameters";
 import {
   adaptiveErrorKey,
   placementConfigurationApi,
+  isEstimatorAlgorithm,
   placementConfigurationKey,
   PLACEMENT_SYSTEM_DEFAULTS,
   type PlacementCapacity,
@@ -119,7 +121,13 @@ function SettingsBody({
   const [checked, setChecked] = useState(() =>
     policySignature(configuration.policy),
   );
-  const changed = policySignature(configuration.policy) !== signature;
+  // A published v2 version can be moved to v3 with the same limits once the database accepts v3: publishing again is then the upgrade.
+  const upgradeToEstimator =
+    configuration.publishedId !== null &&
+    configuration.v3Available === true &&
+    !isEstimatorAlgorithm(configuration.algorithm);
+  const changed =
+    policySignature(configuration.policy) !== signature || upgradeToEstimator;
   const valid =
     policy.allowedLevels.includes(policy.startingLevel) &&
     policy.minimumItemsPerSkill >=
@@ -196,7 +204,22 @@ function SettingsBody({
             : t("assessments:adaptive.preparing")}
           {configuration.versionNumber !== null &&
             ` · ${t("assessments:adaptive.version", { number: configuration.versionNumber })}`}
+          {configuration.algorithm &&
+            ` · ${t(
+              isEstimatorAlgorithm(configuration.algorithm)
+                ? "assessments:adaptive.algorithmV3"
+                : "assessments:adaptive.algorithmV2",
+            )}`}
         </p>
+        {configuration.v3Available === false && (
+          <p
+            role="note"
+            data-v3-unavailable
+            className="text-xs leading-5 text-amber-800"
+          >
+            {t("assessments:adaptive.v3Unavailable")}
+          </p>
+        )}
         <p className="text-xs leading-5 text-slate-500">
           {configuration.legacyRetired
             ? t("assessments:adaptive.questionsLive")
@@ -287,8 +310,18 @@ function SettingsBody({
         </p>
       )}
       <p className="text-xs leading-5 text-slate-500">
-        {t("assessments:adaptive.routingHelp")}
+        {t(
+          isEstimatorAlgorithm(configuration.algorithm)
+            ? "assessments:adaptive.routingHelpEstimator"
+            : "assessments:adaptive.routingHelp",
+        )}
       </p>
+      {isEstimatorAlgorithm(configuration.algorithm) &&
+        configuration.policy?.estimator && (
+          <PlacementEstimatorParameters
+            estimator={configuration.policy.estimator}
+          />
+        )}
       <h3 className="text-sm font-bold text-slate-900">
         {t("assessments:adaptive.stepCoverage")}
       </h3>

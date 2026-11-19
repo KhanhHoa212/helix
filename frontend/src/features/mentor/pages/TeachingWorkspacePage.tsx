@@ -9,11 +9,12 @@ import {
   Calendar,
   Clock,
   Video,
-  ExternalLink,
   BookOpen,
   RotateCcw,
   Folder,
   ChevronLeft,
+  ChevronRight,
+  ClipboardCheck,
   ChevronDown,
   ChevronsUpDown,
   Check,
@@ -44,6 +45,7 @@ import {
 } from "@/components/common/AsyncStates";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { cn } from "@/shared/utils/cn";
+import { initialSession, sessionPhase } from "../utils/sessionWorkflow";
 
 type SessionTab = "overview" | "materials" | "exercises" | "students";
 
@@ -108,7 +110,7 @@ export default function TeachingWorkspacePage() {
   const [isSlotsOpen, setIsSlotsOpen] = useState(
     () =>
       typeof window !== "undefined" &&
-      window.matchMedia("(min-width: 1024px)").matches,
+      window.matchMedia("(min-width: 900px)").matches,
   );
 
   // Class Switcher Dropdown State
@@ -188,17 +190,14 @@ export default function TeachingWorkspacePage() {
 
   // Fallback query if classId in URL is not among the loaded classes list
   const directClassResource = useQuery({
-    queryKey: ["class-direct", paramClassId],
-    queryFn: () => classesApi.get(Number(paramClassId)),
-    enabled:
-      !!paramClassId &&
-      !loadingClasses &&
-      !classes.some((c) => c.id === Number(paramClassId)),
+    queryKey: ["class-direct", selectedClassId],
+    queryFn: () => classesApi.get(selectedClassId!),
+    enabled: !!selectedClassId,
   });
   const directClass = directClassResource.data;
 
   const currentClass = useMemo(
-    () => classes.find((c) => c.id === selectedClassId) || directClass || null,
+    () => directClass || classes.find((c) => c.id === selectedClassId) || null,
     [classes, selectedClassId, directClass],
   );
 
@@ -214,37 +213,87 @@ export default function TeachingWorkspacePage() {
 
   // 2. Fetch Sessions for selected class
   const {
-    data: sessionsData,
+    data: allSessions,
     isLoading: loadingSessions,
     isError: isSessionsError,
     error: sessionsError,
     refetch: refetchSessions,
   } = useQuery({
-    queryKey: [
-      "class-sessions",
-      selectedClassId,
-      sessionStatusFilter,
-      sessionPage,
-      "non-cancelled",
-    ],
-    queryFn: () =>
-      sessionsApi.list({
-        classId: selectedClassId!,
-        status: sessionStatusFilter,
-        pageNumber: sessionPage,
-        pageSize: 10,
-        excludeCancelled: true,
-      }),
+    queryKey: ["class-sessions", selectedClassId, "all", "non-cancelled"],
+    queryFn: ({ signal }) =>
+      sessionsApi.listAll(
+        { classId: selectedClassId!, excludeCancelled: true },
+        { signal },
+      ),
     enabled: !!selectedClassId,
   });
-
-  const sessions = useMemo(() => sessionsData?.items || [], [sessionsData]);
-  if (sessionsData && sessionPage > Math.max(1, sessionsData.totalPages)) {
-    setSessionPage(Math.max(1, sessionsData.totalPages));
-  }
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const availableSessions = useMemo(
+    () =>
+      (allSessions ?? []).filter((session) => session.status !== "Cancelled"),
+    [allSessions],
+  );
+  const completedCount = availableSessions.filter(
+    (session) => sessionPhase(session, clock) === "after",
+  ).length;
+  const filteredSessions = availableSessions.filter(
+    (session) =>
+      !sessionStatusFilter ||
+      (sessionStatusFilter === "Done"
+        ? sessionPhase(session, clock) === "after"
+        : sessionPhase(session, clock) !== "after"),
+  );
+  const totalSessionPages = Math.max(
+    1,
+    Math.ceil(filteredSessions.length / 10),
+  );
+  const sessionsData = allSessions
+    ? {
+        items: filteredSessions.slice((sessionPage - 1) * 10, sessionPage * 10),
+        totalCount: filteredSessions.length,
+        totalPages: totalSessionPages,
+        pageNumber: sessionPage,
+        pageSize: 10,
+      }
+    : undefined;
+  const sessions = sessionsData?.items ?? [];
+  if (sessionPage > totalSessionPages) setSessionPage(totalSessionPages);
   const selectedSessionId = paramSessionId
     ? Number(paramSessionId)
-    : (sessions[0]?.id ?? null);
+    : (initialSession(filteredSessions, clock)?.id ?? null);
+  const routeIndex = selectedSessionId
+    ? filteredSessions.findIndex((session) => session.id === selectedSessionId)
+    : -1;
+  const [alignedRoute, setAlignedRoute] = useState("");
+  const routeKey = `${selectedClassId}:${selectedSessionId}:${routeIndex}`;
+  if (routeIndex >= 0 && alignedRoute !== routeKey) {
+    setAlignedRoute(routeKey);
+    setSessionPage(Math.floor(routeIndex / 10) + 1);
+  }
+  // Pin the initial choice in the URL so refresh/tab changes do not select another lesson.
+  useEffect(() => {
+    if (paramSessionId || !selectedSessionId || activeView !== "session")
+      return;
+    const params = new URLSearchParams(searchParams);
+    params.set("view", "session");
+    params.set("tab", sessionActiveTab);
+    navigate(
+      `/mentor/classes/${selectedClassId}/sessions/${selectedSessionId}?${params}`,
+      { replace: true },
+    );
+  }, [
+    paramSessionId,
+    selectedSessionId,
+    selectedClassId,
+    activeView,
+    sessionActiveTab,
+    searchParams,
+    navigate,
+  ]);
 
   // 3. Fetch active session details when in session view
   const {
@@ -281,6 +330,42 @@ export default function TeachingWorkspacePage() {
     enabled: !!selectedClassId,
   });
 
+  const sessionMaterials = useQuery({
+    queryKey: ["session-materials", selectedSessionId],
+    queryFn: ({ signal }) =>
+      sessionsApi.materials(selectedSessionId!, { signal }),
+    enabled: !!selectedSessionId && activeView === "session",
+  });
+  const sessionAssignments = useQuery({
+    queryKey: [
+      "assignments",
+      "session-summary",
+      selectedClassId,
+      selectedSessionId,
+    ],
+    queryFn: ({ signal }) =>
+      assignmentsApi.list(
+        {
+          classId: selectedClassId!,
+          sessionId: selectedSessionId!,
+          pageNumber: 1,
+          pageSize: 1,
+        },
+        { signal },
+      ),
+    enabled:
+      !!selectedClassId && !!selectedSessionId && activeView === "session",
+  });
+  const openAdjacentSession = (direction: -1 | 1) => {
+    const index = availableSessions.findIndex(
+      (session) => session.id === selectedSessionId,
+    );
+    const next = availableSessions[index + direction];
+    if (!next) return;
+    setSessionStatusFilter("");
+    setSessionPage(Math.floor((index + direction) / 10) + 1);
+    handleSelectSession(next.id);
+  };
   // Refresh all workspace queries
   const handleRefreshAll = () => {
     for (const prefix of [
@@ -288,10 +373,12 @@ export default function TeachingWorkspacePage() {
       "class-materials",
       "assignments",
       "session-materials",
+      "attendance-summary",
     ]) {
       void queryClient.invalidateQueries({ queryKey: [prefix] });
     }
     void refetchClasses();
+    void directClassResource.refetch();
     void queryClient.invalidateQueries({
       queryKey: ["class-sessions", selectedClassId],
     });
@@ -310,14 +397,14 @@ export default function TeachingWorkspacePage() {
     setClassSwitcherOpen(false);
     setSessionStatusFilter("");
     setSessionPage(1);
-    setIsSlotsOpen(window.matchMedia("(min-width: 1024px)").matches);
+    setIsSlotsOpen(window.matchMedia("(min-width: 900px)").matches);
     navigate(`/mentor/classes/${newClassId}?view=session&tab=overview`);
   };
 
   const handleSelectView = (mode: WorkspaceViewMode) => {
     workspaceRef.current?.scrollTo({ top: 0 });
     if (mode === "session") {
-      setIsSlotsOpen(window.matchMedia("(min-width: 1024px)").matches);
+      setIsSlotsOpen(window.matchMedia("(min-width: 900px)").matches);
       const targetSessionId = selectedSessionId || sessions[0]?.id;
       if (targetSessionId) {
         navigate(
@@ -333,8 +420,7 @@ export default function TeachingWorkspacePage() {
 
   const handleSelectSession = (sessionId: number) => {
     workspaceRef.current?.scrollTo({ top: 0 });
-    if (!window.matchMedia("(min-width: 1024px)").matches)
-      setIsSlotsOpen(false);
+    if (!window.matchMedia("(min-width: 900px)").matches) setIsSlotsOpen(false);
     navigate(
       `/mentor/classes/${selectedClassId}/sessions/${sessionId}?view=session&tab=${sessionActiveTab}`,
     );
@@ -345,9 +431,10 @@ export default function TeachingWorkspacePage() {
     workspaceRef.current?.scrollTo({ top: 0 });
     // Paging starts with the first slot of the requested page, never an extra
     // selected row from the previous page. Direct session links remain valid.
-    if (paramSessionId) {
+    const firstOnPage = filteredSessions[(page - 1) * 10];
+    if (firstOnPage) {
       navigate(
-        `/mentor/classes/${selectedClassId}?view=session&tab=${sessionActiveTab}`,
+        `/mentor/classes/${selectedClassId}/sessions/${firstOnPage.id}?view=session&tab=${sessionActiveTab}`,
         { replace: true },
       );
     }
@@ -355,11 +442,22 @@ export default function TeachingWorkspacePage() {
 
   const handleSessionStatusChange = (status: SessionStatus | "") => {
     setSessionStatusFilter(status);
-    if (paramSessionId)
-      navigate(
-        `/mentor/classes/${selectedClassId}?view=session&tab=${sessionActiveTab}`,
-        { replace: true },
-      );
+    const target = initialSession(
+      availableSessions.filter(
+        (session) =>
+          !status ||
+          (status === "Done"
+            ? sessionPhase(session, clock) === "after"
+            : sessionPhase(session, clock) !== "after"),
+      ),
+      clock,
+    );
+    navigate(
+      target
+        ? `/mentor/classes/${selectedClassId}/sessions/${target.id}?view=session&tab=${sessionActiveTab}`
+        : `/mentor/classes/${selectedClassId}?view=session&tab=${sessionActiveTab}`,
+      { replace: true },
+    );
   };
 
   const handleSetSessionTab = (tab: SessionTab) => {
@@ -451,7 +549,7 @@ export default function TeachingWorkspacePage() {
       data-workspace-scroll
       className="flex h-full min-h-0 w-full flex-col overflow-y-auto bg-transparent"
     >
-      <header className="relative z-40 shrink-0 px-4 py-5 sm:px-6 lg:px-8">
+      <header className="relative z-40 shrink-0 px-4 py-2 sm:px-5 lg:px-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
             <div className="mb-1.5 flex min-w-0 items-center gap-2 text-xs text-ink-muted">
@@ -459,7 +557,7 @@ export default function TeachingWorkspacePage() {
                 type="button"
                 onClick={() => navigate("/mentor/classes")}
                 aria-label={mentorText("backToMyClasses")}
-                className="inline-flex min-h-8 shrink-0 items-center gap-1 hover:text-brand-700"
+                className="inline-flex min-h-6 shrink-0 items-center gap-1 hover:text-brand-700"
               >
                 <ChevronLeft className="size-4" />
                 {mentorText("classes")}{" "}
@@ -702,7 +800,7 @@ export default function TeachingWorkspacePage() {
       {/* ========================================================= */}
       {/* 2. FULL-BLEED SEAMLESS WORKSPACE CONTAINER                */}
       {/* ========================================================= */}
-      <main className="flex w-full min-w-0 flex-1 flex-col bg-transparent">
+      <div className="flex w-full min-w-0 flex-1 flex-col bg-transparent">
         {/* VIEW 1: Full-Width Class Materials */}
         {activeView === "materials" && currentClass && (
           <div className="min-w-0">
@@ -841,10 +939,13 @@ export default function TeachingWorkspacePage() {
               </div>
             ) : (
               /* Case 3B: Sessions Exist -> Integrated 2-Column Master-Detail Inside ONE Card */
-              <div className="mx-4 mb-6 flex min-w-0 flex-col items-start gap-6 sm:mx-6 lg:mx-8 lg:flex-row">
+              <div className="mx-4 mb-5 flex min-w-0 flex-col items-start gap-3 sm:mx-5 lg:mx-6 min-[900px]:flex-row">
                 {/* Left Column: Integrated Session Slots */}
                 <ClassMasterPanel
                   sessionsData={sessionsData}
+                  completedCount={completedCount}
+                  totalCount={availableSessions.length}
+                  now={clock}
                   loadingSessions={loadingSessions}
                   isSessionsError={isSessionsError}
                   onRetrySessions={() => void refetchSessions()}
@@ -859,7 +960,7 @@ export default function TeachingWorkspacePage() {
                 />
 
                 {/* Right Column: Integrated Session Detail Area */}
-                <div className="flex w-full min-w-0 flex-1 flex-col bg-transparent">
+                <div className="flex w-full min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line/70 bg-white">
                   {sessions.length === 0 && sessionStatusFilter ? (
                     <div className="p-6">
                       <EmptyState
@@ -908,12 +1009,12 @@ export default function TeachingWorkspacePage() {
                   ) : activeSession ? (
                     <div className="flex min-w-0 flex-1 flex-col">
                       {/* Session Top Bar */}
-                      <div className="shrink-0 rounded-t-2xl bg-white px-4 pt-5 sm:px-6 sm:pt-6">
+                      <div className="shrink-0 bg-white px-4 pt-4">
                         <div className="flex flex-wrap items-start justify-between gap-4">
-                          <div className="flex w-full min-w-0 items-start gap-4 sm:w-auto sm:flex-1">
+                          <div className="flex w-full min-w-0 items-start gap-3 sm:w-auto sm:flex-1">
                             <div
                               aria-hidden="true"
-                              className="flex h-14 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-50 text-brand-800 sm:h-16 sm:w-14"
+                              className="flex h-12 w-11 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-50 text-brand-800 sm:h-12 sm:w-11"
                             >
                               <strong className="text-2xl font-semibold leading-7">
                                 {Number(activeSession.sessionDate.slice(8, 10))}
@@ -947,17 +1048,22 @@ export default function TeachingWorkspacePage() {
                                 </span>
                                 <Badge
                                   tone={
-                                    activeSession.status === "Done"
+                                    sessionPhase(activeSession, clock) ===
+                                    "after"
                                       ? "success"
-                                      : sessionHasEnded(activeSession)
-                                        ? "neutral"
+                                      : sessionPhase(activeSession, clock) ===
+                                          "during"
+                                        ? "info"
                                         : "warning"
                                   }
                                   className="text-xs font-medium"
                                 >
-                                  {sessionHasEnded(activeSession)
-                                    ? mentorText("ended")
-                                    : mentorStatus(activeSession.status)}
+                                  {sessionPhase(activeSession, clock) ===
+                                  "during"
+                                    ? mentorText("workflowLive")
+                                    : sessionHasEnded(activeSession)
+                                      ? mentorText("ended")
+                                      : mentorStatus(activeSession.status)}
                                 </Badge>
                               </div>
                               <h2 className="break-words text-lg font-semibold text-ink">
@@ -971,10 +1077,7 @@ export default function TeachingWorkspacePage() {
                                     timeZone: "UTC",
                                   })}
                               </h2>
-                              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted">
-                                <span>
-                                  {formatSlotDate(activeSession.sessionDate)}
-                                </span>
+                              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
                                 <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                                   <Clock className="size-4" />
                                   {formatSlotTime(
@@ -982,41 +1085,63 @@ export default function TeachingWorkspacePage() {
                                     activeSession.endTime,
                                   )}
                                 </span>
+                                <span className="inline-flex min-w-0 items-center gap-1.5 text-xs">
+                                  <Users className="size-3.5 shrink-0" />
+                                  {activeSession.mentorName || "—"}
+                                </span>
+                                <span className="inline-flex items-center gap-1.5 text-xs">
+                                  <Video className="size-3.5 shrink-0" />
+                                  {mentorText(
+                                    activeSession.meetingLink
+                                      ? "workflowOnlineReady"
+                                      : "workflowOnlineMissing",
+                                  )}
+                                </span>
                               </div>
                             </div>
                           </div>
-                          {/* Room Links & Actions */}
-                          <div className="flex shrink-0 flex-wrap items-center gap-2">
-                            {activeSession.meetingLink && (
-                              <a
-                                href={activeSession.meetingLink}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand-700 px-3 text-xs font-semibold text-white shadow-2xs hover:bg-brand-800 transition-colors"
-                              >
-                                <Video className="h-3.5 w-3.5" />
-                                <span>{mentorText("joinClassroom")}</span>
-                                <ExternalLink className="h-3 w-3 ml-0.5 opacity-70" />
-                              </a>
-                            )}
-                            {activeSession.recordingLink && (
-                              <a
-                                href={activeSession.recordingLink}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-white px-2.5 text-xs font-semibold text-ink hover:bg-slate-50 transition-colors"
-                              >
-                                <span>{mentorText("recording")}</span>
-                                <ExternalLink className="h-3 w-3 ml-0.5 opacity-70" />
-                              </a>
-                            )}
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <button
+                              type="button"
+                              aria-label={mentorText("workflowPrevious")}
+                              disabled={
+                                availableSessions.findIndex(
+                                  (session) => session.id === activeSession.id,
+                                ) <= 0
+                              }
+                              onClick={() => openAdjacentSession(-1)}
+                              className="grid size-8 place-items-center rounded-lg border border-line text-ink-muted hover:bg-slate-50 disabled:opacity-35"
+                            >
+                              <ChevronLeft className="size-4" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={mentorText("workflowNext")}
+                              disabled={
+                                availableSessions.findIndex(
+                                  (session) => session.id === activeSession.id,
+                                ) >=
+                                availableSessions.length - 1
+                              }
+                              onClick={() => openAdjacentSession(1)}
+                              className="grid size-8 place-items-center rounded-lg border border-line text-ink-muted hover:bg-slate-50 disabled:opacity-35"
+                            >
+                              <ChevronRight className="size-4" />
+                            </button>
+                            <Button
+                              size="sm"
+                              icon={ClipboardCheck}
+                              onClick={() => handleSetSessionTab("students")}
+                            >
+                              {mentorText("attendance")}
+                            </Button>
                           </div>
                         </div>
 
                         {/* Session Sub-Tabs Bar */}
                         <nav
                           aria-label={mentorText("sessionWorkspace")}
-                          className="mt-5 flex min-w-0 items-center gap-2 sm:gap-7"
+                          className="mt-3 flex min-w-0 items-center gap-4 overflow-x-auto sm:gap-6"
                         >
                           {(
                             [
@@ -1046,7 +1171,7 @@ export default function TeachingWorkspacePage() {
                                 sessionActiveTab === tab ? "page" : undefined
                               }
                               className={cn(
-                                "min-h-11 shrink-0 whitespace-nowrap border-b-2 text-sm font-medium transition-colors",
+                                "min-h-9 shrink-0 whitespace-nowrap border-b-2 text-xs font-medium transition-colors",
                                 sessionActiveTab === tab
                                   ? "border-brand-600 text-brand-700"
                                   : "border-transparent text-ink-muted hover:text-ink",
@@ -1064,13 +1189,27 @@ export default function TeachingWorkspacePage() {
                               ) : (
                                 label
                               )}
+                              {tab !== "overview" && (
+                                <span
+                                  aria-hidden="true"
+                                  className="ml-1 rounded bg-brand-50 px-1 text-[10px] tabular-nums"
+                                >
+                                  {tab === "students"
+                                    ? (currentClass?.activeEnrollmentsCount ??
+                                      0)
+                                    : tab === "materials"
+                                      ? (sessionMaterials.data?.length ?? "—")
+                                      : (sessionAssignments.data?.totalCount ??
+                                        "—")}
+                                </span>
+                              )}
                             </button>
                           ))}
                         </nav>
                       </div>
 
                       {/* Sub-Tab Content Area */}
-                      <div className="min-w-0 pt-5 pb-2">
+                      <div className="min-w-0 p-4">
                         {sessionActiveTab === "overview" && (
                           <SessionOverviewTab
                             key={activeSession.id}
@@ -1154,7 +1293,7 @@ export default function TeachingWorkspacePage() {
             )}
           </>
         )}
-      </main>
+      </div>
     </div>
   );
 }

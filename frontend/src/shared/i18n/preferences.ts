@@ -68,3 +68,25 @@ export function savePondSoundEnabled(enabled: boolean): void {
     // The current session can still change sound without storage permission.
   }
 }
+
+const guideStorageKey = (key: string) => `helix.student.guide.${key}.v1`;
+
+/** UI preference only: whether Phin's walkthrough for a student page was already shown here. */
+export function readGuideSeen(key: string): boolean {
+  try {
+    if (typeof window === "undefined") return true;
+    return window.localStorage.getItem(guideStorageKey(key)) === "seen";
+  } catch {
+    return true;
+  }
+}
+
+export function saveGuideSeen(key: string): void {
+  try {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(guideStorageKey(key), "seen");
+    }
+  } catch {
+    // Without storage the walkthrough simply shows again next visit.
+  }
+}

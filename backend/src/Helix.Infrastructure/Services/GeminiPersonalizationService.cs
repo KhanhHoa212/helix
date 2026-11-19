@@ -1471,6 +1471,8 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         if(evidence?.Skills is null) return "No structured adaptive-placement evidence is available.";
         return JsonSerializer.Serialize(new { evidence.EstimationStatus, evidence.MethodVersion,
             meaning="Provisional question-level evidence; never reuse protected Placement content for practice.",
+            // The student's level across their tests: when the newest result is lower than this it is not yet confirmed, so do not assume lower.
+            currentLevel=context.PlacementLevel,newestResultNotYetConfirmed=context.PlacementLevelHolding,
             skills=evidence.Skills.Select(s=>new {s.SkillCode,s.Count,s.SupportedQuestionLevel,s.Bands}) });
     }
 

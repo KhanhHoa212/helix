@@ -14,7 +14,7 @@ public sealed class GetPlacementReviewHandler(IApplicationDbContext db, ICurrent
     public async Task<IReadOnlyList<PlacementReviewItem>> Handle(GetPlacementReviewQuery request, CancellationToken ct)
     {
         var result = await new GetAdaptivePlacementResultHandler(db, user).Handle(new(request.AttemptId), ct);
-        var perItem = result.MethodVersion == AdaptivePlacementPolicy.Algorithm;
+        var perItem = AdaptivePlacementPolicy.IsPerItem(result.MethodVersion);
         var rows = await (from block in db.DeliveryBlocks.AsNoTracking()
             join item in db.DeliveryItems.AsNoTracking() on block.Id equals item.BlockId
             where block.AssessmentAttemptId == request.AttemptId &&

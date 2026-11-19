@@ -52,10 +52,12 @@ public static class EmailTemplates
     public static (string Subject, string HtmlBody) AccountCreated(string fullName, string roleName)
     {
         var safeName = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(fullName) ? "bạn" : fullName.Trim());
-        var safeRole = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(roleName) ? "thành viên" : roleName.Trim());
+        var role = string.IsNullOrWhiteSpace(roleName) ? "thành viên" : roleName.Trim();
+        var safeRole = WebUtility.HtmlEncode(role);
 
         var subject = "Tài khoản HELIX của bạn đã được tạo";
-        var preheader = $"Tài khoản {safeRole} của bạn trên hệ thống HELIX đã sẵn sàng.";
+        // Plain text: Layout encodes the preheader once.
+        var preheader = $"Tài khoản {role} của bạn trên hệ thống HELIX đã sẵn sàng.";
 
         var content = $@"
 <p style=""margin: 0 0 16px 0; font-size: 15px; line-height: 1.6; color: #334155;"">
@@ -86,8 +88,9 @@ public static class EmailTemplates
     }
 
     /// <summary>
-    /// Activation email for bulk-imported student accounts. Contains a one-time
-    /// link to set a password and activate the account (72 h expiry).
+    /// Invitation for an account that is still <c>Pending</c> (admin invite, resend). The account
+    /// only becomes usable, Google sign-in included, after the one-time link (72 h) sets a password.
+    /// Imported students are already Active: they get <see cref="ImportedStudentAccountReady"/>.
     /// </summary>
     public static (string Subject, string HtmlBody) AccountActivation(
         string fullName, string email, string activationUrl, string? roleName = "Học viên")
@@ -95,10 +98,12 @@ public static class EmailTemplates
         var safeName = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(fullName) ? "bạn" : fullName.Trim());
         var safeEmail = WebUtility.HtmlEncode(email);
         var safeUrl = WebUtility.HtmlEncode(activationUrl);
-        var safeRole = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(roleName) ? "học viên" : roleName.Trim());
+        var role = string.IsNullOrWhiteSpace(roleName) ? "học viên" : roleName.Trim();
+        var safeRole = WebUtility.HtmlEncode(role);
 
         var subject = "Kích hoạt tài khoản HELIX của bạn";
-        var preheader = $"Thư mời kích hoạt tài khoản {safeRole} tại HELIX. Liên kết có hiệu lực trong 72 giờ.";
+        // Plain text: Layout encodes the preheader once.
+        var preheader = $"Thư mời kích hoạt tài khoản {role} tại HELIX. Liên kết có hiệu lực trong 72 giờ.";
 
         var content = $@"
 <p style=""margin: 0 0 16px 0; font-size: 15px; line-height: 1.6; color: #334155;"">
@@ -130,6 +135,85 @@ public static class EmailTemplates
 </div>";
 
         return (subject, Layout("Kích hoạt tài khoản", "Thư mời kích hoạt", content, preheader));
+    }
+
+    /// <summary>
+    /// Welcome for a student account created <c>Active</c> by an import (admin bulk import, or a
+    /// Hope School batch approved by a Coordinator) and, when a class is given, already enrolled
+    /// in it. Google sign-in works at once; the 72 h link only sets an optional password, and
+    /// "Quên mật khẩu" issues a new one after it expires (password reset does not depend on status).
+    /// </summary>
+    public static (string Subject, string HtmlBody) ImportedStudentAccountReady(
+        string fullName, string email, string setupPasswordUrl, string? className = null)
+    {
+        var safeName = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(fullName) ? "bạn" : fullName.Trim());
+        var safeEmail = WebUtility.HtmlEncode(email);
+        var safeUrl = WebUtility.HtmlEncode(setupPasswordUrl);
+        const string role = "Học viên";
+        var safeRole = WebUtility.HtmlEncode(role);
+        // Raw for the subject (a plain-text header) and the preheader (Layout encodes it);
+        // encoded only where it is written into the HTML body.
+        var classLabel = string.IsNullOrWhiteSpace(className) ? null : className.Trim();
+        var safeClass = classLabel is null ? null : WebUtility.HtmlEncode(classLabel);
+
+        var subject = classLabel != null
+            ? $"Tài khoản HELIX của bạn đã sẵn sàng — Lớp {classLabel}"
+            : "Tài khoản HELIX của bạn đã được kích hoạt";
+
+        var preheader = classLabel != null
+            ? $"Tài khoản {role} của bạn đã được kích hoạt và ghi danh vào lớp {classLabel}."
+            : $"Tài khoản {role} của bạn tại HELIX đã được kích hoạt thành công.";
+
+        var classAnnouncement = safeClass != null
+            ? $@"Chúc mừng bạn! Tài khoản <strong>{safeRole}</strong> của bạn trên hệ thống <strong>HELIX</strong> ({safeEmail}) đã được kích hoạt thành công và bạn đã được ghi danh vào lớp <strong>{safeClass}</strong>."
+            : $@"Tài khoản <strong>{safeRole}</strong> của bạn trên hệ thống <strong>HELIX</strong> ({safeEmail}) đã được kích hoạt thành công.";
+
+        var content = $@"
+<p style=""margin: 0 0 16px 0; font-size: 15px; line-height: 1.6; color: #334155;"">
+    Xin chào <strong>{safeName}</strong>,
+</p>
+<p style=""margin: 0 0 20px 0; font-size: 15px; line-height: 1.6; color: #334155;"">
+    {classAnnouncement}
+</p>
+<div style=""background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 20px 0;"">
+    <p style=""margin: 0 0 12px 0; font-size: 13px; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.5px;"">
+        Hướng dẫn đăng nhập vào hệ thống:
+    </p>
+    <div style=""margin-bottom: 12px; font-size: 14px; color: #334155; line-height: 1.6;"">
+        <strong style=""color: #0d79c7;"">Cách 1: Đăng nhập nhanh bằng Google (Khuyên dùng)</strong><br />
+        Nếu địa chỉ email này liên kết với tài khoản Google (Gmail), bạn chỉ cần mở trang đăng nhập HELIX và chọn <strong>""Đăng nhập bằng Google""</strong> để vào học ngay mà không cần tạo mật khẩu.
+    </div>
+    <div style=""font-size: 14px; color: #334155; line-height: 1.6;"">
+        <strong style=""color: #0d79c7;"">Cách 2: Thiết lập mật khẩu riêng (Tùy chọn)</strong><br />
+        Nếu bạn muốn đăng nhập bằng cách nhập địa chỉ email và mật khẩu thông thường, vui lòng nhấn nút bên dưới để thiết lập mật khẩu cá nhân:
+    </div>
+</div>
+<table cellpadding=""0"" cellspacing=""0"" border=""0"" style=""margin: 24px auto;"">
+    <tr>
+        <td align=""center"" style=""border-radius: 8px; background-color: #0d79c7;"">
+            <a href=""{safeUrl}"" target=""_blank"" rel=""noopener noreferrer""
+               style=""display: inline-block; padding: 13px 32px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 14px; font-weight: 600; color: #ffffff; text-decoration: none; border-radius: 8px;"">
+                Thiết lập mật khẩu
+            </a>
+        </td>
+    </tr>
+</table>
+<div style=""background-color: #eff8fe; border: 1px solid #bfdbfe; border-radius: 8px; padding: 12px 16px; margin: 24px 0 16px 0;"">
+    <p style=""margin: 0; font-size: 13px; color: #0c4a7a; line-height: 1.5;"">
+        <strong>Thời hạn liên kết:</strong> Liên kết thiết lập mật khẩu có hiệu lực trong vòng <strong>72 giờ</strong>. Bạn có thể bỏ qua liên kết này nếu sử dụng Đăng nhập bằng Google.
+    </p>
+    <p style=""margin: 8px 0 0 0; font-size: 13px; color: #0c4a7a; line-height: 1.5;"">
+        Nếu liên kết đã hết hạn, hãy chọn <strong>""Quên mật khẩu""</strong> trên trang đăng nhập HELIX và nhập địa chỉ email này để nhận liên kết mới.
+    </p>
+</div>
+<div style=""background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 14px; margin: 16px 0 0 0;"">
+    <p style=""margin: 0 0 4px 0; font-size: 11px; color: #64748b; font-weight: 500;"">Nếu nút bấm trên không hoạt động, bạn có thể sao chép liên kết sau vào trình duyệt:</p>
+    <p style=""margin: 0; font-size: 12px; color: #0d79c7; word-break: break-all; line-height: 1.4;"">
+        <a href=""{safeUrl}"" target=""_blank"" rel=""noopener noreferrer"" style=""color: #0d79c7; text-decoration: underline;"">{safeUrl}</a>
+    </p>
+</div>";
+
+        return (subject, Layout(safeClass != null ? "Thông báo kích hoạt tài khoản & Lớp học" : "Kích hoạt tài khoản", "Thông báo học tập", content, preheader));
     }
 
     /// <summary>

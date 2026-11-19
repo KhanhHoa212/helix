@@ -16,6 +16,22 @@ MODEL_ID = os.getenv("MODEL_ID", "facebook/wav2vec2-lv-60-espeak-cv-ft")
 GOP_SIGMOID_THETA = float(os.getenv("GOP_SIGMOID_THETA", "-0.35"))
 GOP_SIGMOID_K = float(os.getenv("GOP_SIGMOID_K", "0.80"))
 
+# Ngưỡng trạng thái điểm, cùng giá trị với backend (PronunciationFeedbackMerger: >=85 good, >=60 warning)
+# và frontend (PronunciationHeatmap). Đổi ở đây thì phải đổi cả hai nơi kia.
+GOOD_SCORE = float(os.getenv("GOOD_SCORE", "85"))
+FAIR_SCORE = float(os.getenv("FAIR_SCORE", "60"))
+# Completeness: một từ được tính là "đã nói" khi điểm từ >= ngưỡng này.
+WORD_PRESENT_SCORE = float(os.getenv("WORD_PRESENT_SCORE", "45"))
+
+# Số luồng CPU cho PyTorch (0 = mặc định của torch). Khi chạy song song N yêu cầu chấm điểm
+# (backend PronunciationService:MaxConcurrentScoring), đặt khoảng số_nhân / N để các yêu cầu không tranh nhau.
+TORCH_NUM_THREADS = int(os.getenv("TORCH_NUM_THREADS", "0"))
+
+# Hiệu chuẩn điểm theo người chấm (fit bằng services/speaking-eval/gop_fit.py trên speechocean762).
+# Không có file thì dùng công thức sigmoid chỉnh tay ở trên. GOP_CALIBRATION=off để tắt khi đo baseline.
+CALIBRATION_PATH = Path(os.getenv("GOP_CALIBRATION_PATH", str(SERVICE_DIR / "calibration.json")))
+GOP_CALIBRATION_ENABLED = os.getenv("GOP_CALIBRATION", "on").lower() != "off"
+
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 

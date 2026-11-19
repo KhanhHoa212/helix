@@ -8,7 +8,19 @@ import torch
 import numpy as np
 from transformers import Wav2Vec2Processor, Wav2Vec2ForCTC
 
-from app.config import MODEL_ID, DEVICE, GOP_SIGMOID_THETA, GOP_SIGMOID_K
+from app.config import (
+    MODEL_ID,
+    DEVICE,
+    GOP_SIGMOID_THETA,
+    GOP_SIGMOID_K,
+    GOOD_SCORE,
+    FAIR_SCORE,
+    WORD_PRESENT_SCORE,
+    TORCH_NUM_THREADS,
+    CALIBRATION_PATH,
+    GOP_CALIBRATION_ENABLED,
+)
+from app.services.calibration import FINAL_CODA_CONSONANTS, Calibration, formula_word_score
 
 logger = logging.getLogger("pronunciation_service.gop_engine")
 
@@ -78,9 +90,17 @@ MONOPHTHONGS: Set[str] = {
 DIPHTHONGS: Set[str] = {"aʊ", "aɪ", "eɪ", "oʊ", "ɔɪ"}
 VOWEL_PHONES: Set[str] = MONOPHTHONGS | DIPHTHONGS
 
-CRITICAL_CODA_CONSONANTS: Set[str] = {
-    "t", "d", "k", "p", "s", "z", "ʃ", "tʃ", "dʒ", "θ", "ð", "v", "f", "l"
-}
+# Phụ âm cuối quan trọng (người Việt hay nuốt): định nghĩa trong calibration.py để script fit dùng chung.
+CRITICAL_CODA_CONSONANTS: Set[str] = FINAL_CODA_CONSONANTS
+
+
+def _phone_class(phone: str) -> str:
+    return "diphthong" if phone in DIPHTHONGS else "vowel" if phone in MONOPHTHONGS else "consonant"
+
+
+def _status_for(score: float) -> str:
+    """Cùng ngưỡng với backend (PronunciationFeedbackMerger) và frontend (PronunciationHeatmap)."""
+    return "correct" if score >= GOOD_SCORE else ("fair" if score >= FAIR_SCORE else "poor")
 
 
 class PronunciationScorer:
@@ -99,6 +119,16 @@ class PronunciationScorer:
             use_safetensors=False,
         ).to(self.device)
         self.model.eval()
+        if TORCH_NUM_THREADS > 0:
+            torch.set_num_threads(TORCH_NUM_THREADS)
+
+        # Hiệu chuẩn theo điểm người chấm (speechocean762). Không có file thì giữ công thức cũ.
+        self.calibration = Calibration.load(CALIBRATION_PATH) if GOP_CALIBRATION_ENABLED else None
+        logger.info(
+            "GOP calibration: %s",
+            f"{CALIBRATION_PATH.name} ({self.calibration.data.get('source', {}).get('fittedOn', '?')})"
+            if self.calibration else "off (hand-tuned sigmoid)",
+        )
 
         self.tokenizer = self.processor.tokenizer
         self.vocab: Dict[str, int] = self.tokenizer.get_vocab()
@@ -245,25 +275,24 @@ class PronunciationScorer:
         if S > 1:
             trellis[0, 1] = state_emissions[0, 1]
 
+        # Bước nhảy qua blank (s-2) chỉ cho state âm vị, và chỉ khi âm vị trước khác âm vị hiện tại.
+        can_skip = np.zeros(S, dtype=bool)
+        for s in range(3, S, 2):
+            can_skip[s] = phone_labels[(s - 1) // 2] != phone_labels[(s - 3) // 2]
+
+        # Vector hoá theo state (vòng lặp Python chỉ còn theo frame): cùng kết quả với vòng lặp
+        # đôi cũ, kể cả cách phá hoà (ưu tiên giữ nguyên state, rồi s-1, rồi s-2), nhưng nhanh hơn
+        # ~10 lần với câu dài (60 s: 1.6 s -> 0.13 s).
+        state_idx = np.arange(S)
+        candidates = np.full((3, S), neg_inf, dtype=np.float64)
         for t in range(1, T):
-            for s in range(S):
-                best_prev_score = trellis[t - 1, s]
-                best_prev_s = s
-
-                if s >= 1 and trellis[t - 1, s - 1] > best_prev_score:
-                    best_prev_score = trellis[t - 1, s - 1]
-                    best_prev_s = s - 1
-
-                if s >= 2 and (s % 2 == 1):
-                    j_curr = (s - 1) // 2
-                    j_prev = (s - 3) // 2
-                    can_skip_blank = (phone_labels[j_curr] != phone_labels[j_prev])
-                    if can_skip_blank and trellis[t - 1, s - 2] > best_prev_score:
-                        best_prev_score = trellis[t - 1, s - 2]
-                        best_prev_s = s - 2
-
-                trellis[t, s] = best_prev_score + state_emissions[t, s]
-                backpointers[t, s] = best_prev_s
+            prev = trellis[t - 1]
+            candidates[0] = prev
+            candidates[1, 1:] = prev[:-1]
+            candidates[2, 2:] = np.where(can_skip[2:], prev[:-2], neg_inf)
+            choice = np.argmax(candidates, axis=0)
+            trellis[t] = candidates[choice, state_idx] + state_emissions[t]
+            backpointers[t] = state_idx - choice
 
         end_s = S - 1 if trellis[T - 1, S - 1] >= trellis[T - 1, S - 2] else S - 2
 
@@ -405,14 +434,18 @@ class PronunciationScorer:
 
             if not frames or not frame_gops:
                 raw_gop = -10.0
-                acc_score = 0.0
+                acc_score = self.calibration.phone_score(_phone_class(ph), raw_gop) if self.calibration else 0.0
                 status = "missing"
                 time_range = (0.0, 0.0)
                 detected_competitor = "silence"
             else:
                 raw_gop = float(np.mean(frame_gops))
-                acc_score = self._calibrate_gop(raw_gop, ph)
-                status = "correct" if acc_score >= 75 else ("fair" if acc_score >= 50 else "poor")
+                acc_score = (
+                    self.calibration.phone_score(_phone_class(ph), raw_gop)
+                    if self.calibration
+                    else self._calibrate_gop(raw_gop, ph)
+                )
+                status = _status_for(acc_score)
                 time_range = (
                     round(min(frames) * 0.02, 2),
                     round((max(frames) + 1) * 0.02, 2),
@@ -429,7 +462,7 @@ class PronunciationScorer:
                 "accuracy_score": acc_score,
                 "status": status,
                 "time_range": time_range,
-                "_detected_substitute": detected_competitor if acc_score < 60 else None,
+                "_detected_substitute": detected_competitor if acc_score < FAIR_SCORE else None,
             }
             evaluated_words[w_idx]["phones"].append(phone_item)
             total_phone_scores.append(acc_score)
@@ -439,25 +472,29 @@ class PronunciationScorer:
         for w in evaluated_words:
             phones = w["phones"]
             if phones:
-                weights = []
                 scores = []
                 valid_starts = []
                 valid_ends = []
-                for idx, p in enumerate(phones):
-                    is_final_coda = (idx == len(phones) - 1) and (p["phone"] in CRITICAL_CODA_CONSONANTS)
-                    weights.append(1.3 if is_final_coda else 1.0)
+                for p in phones:
                     scores.append(p["accuracy_score"])
                     t_start, t_end = p["time_range"]
                     if t_end > t_start:
                         valid_starts.append(t_start)
                         valid_ends.append(t_end)
 
-                w["score"] = round(float(np.average(scores, weights=weights)), 1)
-                w["status"] = "correct" if w["score"] >= 75 else ("fair" if w["score"] >= 50 else "poor")
+                w["score"] = (
+                    self.calibration.word_score(scores)
+                    if self.calibration and self.calibration.has_word
+                    else formula_word_score([p["phone"] for p in phones], scores)
+                )
+                w["status"] = _status_for(w["score"])
                 if valid_starts and valid_ends:
                     word_spans.append((min(valid_starts), max(valid_ends)))
 
-        overall_score = round(float(np.mean(total_phone_scores)), 1) if total_phone_scores else 0.0
+        if self.calibration and self.calibration.has_accuracy:
+            overall_score = self.calibration.accuracy([w["score"] for w in evaluated_words if w["phones"]])
+        else:
+            overall_score = round(float(np.mean(total_phone_scores)), 1) if total_phone_scores else 0.0
 
         # --- Tính toán Completeness & Fluency dựa trên nhịp độ và độ ngập ngừng (Pause Analysis) ---
         words_count = len(target_words)
@@ -504,8 +541,16 @@ class PronunciationScorer:
 
         raw_fluency = pace_score - pause_penalty - silence_penalty
         fluency = round(float(np.clip(raw_fluency, 15.0, 100.0)), 1)
+        if self.calibration and self.calibration.has_fluency:
+            # Điểm theo quy tắc ở trên là một đặc trưng đầu vào của mô hình đã hiệu chuẩn.
+            fluency = self.calibration.fluency(
+                fluency,
+                speech_rate,
+                [p["time_range"] for w in evaluated_words for p in w["phones"]],
+            )
 
-        valid_words = [w for w in evaluated_words if w["score"] >= 45.0]
+        # Completeness hỏi "từ có được nói ra không" (không phải "nói có tốt không"), nên ngưỡng thấp hơn FAIR.
+        valid_words = [w for w in evaluated_words if w["score"] >= WORD_PRESENT_SCORE]
         completeness = round(len(valid_words) / max(words_count, 1) * 100, 1)
 
         return {

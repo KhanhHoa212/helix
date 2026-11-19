@@ -13,7 +13,11 @@ public sealed record StudentAiContextSummaryDto(
     string? LastMentorFeedback,
     int StreakDays = 0,
     IReadOnlyList<int>? WeeklyActiveDays = null,
-    Helix.Application.Features.AdaptivePlacement.AdaptivePlacementResult? PlacementEvidence = null);
+    Helix.Application.Features.AdaptivePlacement.AdaptivePlacementResult? PlacementEvidence = null,
+    // The student's placement level by the shared rule (it looks at earlier tests too) and whether a lower newest result is still waiting
+    // for a second one. Null when no finished test set a level.
+    string? PlacementLevel = null,
+    bool PlacementLevelHolding = false);
 
 public sealed record AiPhonePronunciationDto(
     string Phone,

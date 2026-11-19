@@ -9,16 +9,20 @@ using Helix.Application.Features.AiPractice.Commands.SubmitWorkoutResults;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.AiPractice.Queries.GetFixItItems;
 using Helix.Application.Features.AiPractice.Queries.GetListeningQuiz;
+using Helix.Application.Features.AiPractice.Queries.GetListeningVideos;
 using Helix.Application.Features.AiPractice.Queries.GetListeningQuizResults;
 using Helix.Application.Features.AiPractice.Commands.ListeningQuizResults;
 using Helix.Application.Features.AiPractice.Queries.GetVideoTranscript;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiPracticeSessionDetail;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiPracticeSessions;
+using System.Text.Json;
+using Helix.Application.Common.Exceptions;
 using Helix.Shared.Constants;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace Helix.API.Controllers;
 
@@ -28,10 +32,12 @@ namespace Helix.API.Controllers;
 public sealed class StudentAiPracticeController : ControllerBase
 {
     private readonly ISender _sender;
+    private readonly ILogger<StudentAiPracticeController> _logger;
 
-    public StudentAiPracticeController(ISender sender)
+    public StudentAiPracticeController(ISender sender, ILogger<StudentAiPracticeController> logger)
     {
         _sender = sender;
+        _logger = logger;
     }
 
     [HttpGet("context")]
@@ -94,6 +100,84 @@ public sealed class StudentAiPracticeController : ControllerBase
         return Ok(result);
     }
 
+    /// <summary>
+    /// Same as <see cref="SendTurn"/>, answered as newline-delimited JSON events so the reply can be
+    /// spoken before the feedback is written and saved:
+    /// <c>{"type":"reply","transcript":...,"text":...}</c> as soon as Gemini has written the reply, then
+    /// <c>{"type":"turns","turns":[...]}</c> (the same body <see cref="SendTurn"/> returns). An error
+    /// before the first event is an ordinary error response; after it, an
+    /// <c>{"type":"error","status":...,"message":...,"code":...}</c> event.
+    /// </summary>
+    [HttpPost("sessions/{sessionId:long}/turns/stream")]
+    [RequestSizeLimit(12 * 1024 * 1024)]
+    public async Task SendTurnStream(
+        long sessionId,
+        [FromForm] SendAiTurnFormRequest request,
+        CancellationToken cancellationToken)
+    {
+        var jsonOptions = HttpContext.RequestServices
+            .GetRequiredService<IOptions<JsonOptions>>().Value.JsonSerializerOptions;
+        var writeLock = new SemaphoreSlim(1, 1);
+
+        async Task WriteEventAsync(object payload, CancellationToken token)
+        {
+            await writeLock.WaitAsync(token);
+            try
+            {
+                if (!Response.HasStarted)
+                {
+                    Response.StatusCode = StatusCodes.Status200OK;
+                    Response.ContentType = "application/x-ndjson; charset=utf-8";
+                    Response.Headers.CacheControl = "no-cache, no-transform";
+                    Response.Headers["X-Accel-Buffering"] = "no"; // nginx: pass each event through
+                }
+
+                await JsonSerializer.SerializeAsync(Response.Body, payload, payload.GetType(), jsonOptions, token);
+                await Response.Body.WriteAsync("\n"u8.ToArray(), token);
+                await Response.Body.FlushAsync(token);
+            }
+            finally
+            {
+                writeLock.Release();
+            }
+        }
+
+        await using var audioStream = request.Audio?.OpenReadStream();
+        var command = new SendAiPracticeTurnCommand(
+            SessionId: sessionId,
+            Text: request.Text,
+            AudioStream: audioStream,
+            AudioFileName: request.Audio?.FileName,
+            AudioContentType: request.Audio?.ContentType,
+            AudioFileSize: request.Audio?.Length,
+            OnReplyReady: (preview, token) => WriteEventAsync(
+                new { type = "reply", transcript = preview.StudentTranscript, text = preview.AiReplyText },
+                token));
+
+        try
+        {
+            var turns = await _sender.Send(command, cancellationToken);
+            await WriteEventAsync(new { type = "turns", turns }, cancellationToken);
+        }
+        catch (Exception ex) when (Response.HasStarted && !cancellationToken.IsCancellationRequested)
+        {
+            // The 200 status is already sent: report the failure as the last event instead.
+            var (status, message, code) = ex switch
+            {
+                AiQuotaExceededException quota => (StatusCodes.Status429TooManyRequests, ex.Message, quota.Code),
+                ConflictException conflict => (StatusCodes.Status409Conflict, ex.Message, conflict.Code),
+                NotFoundException => (StatusCodes.Status404NotFound, ex.Message, (string?)null),
+                _ => (StatusCodes.Status500InternalServerError, "An unexpected error occurred.", (string?)null)
+            };
+            if (status == StatusCodes.Status500InternalServerError)
+                _logger.LogError(ex, "Streamed AI turn failed after the reply was sent (session {SessionId}).", sessionId);
+            else
+                _logger.LogWarning("Streamed AI turn rejected after the reply was sent ({Code}): {Message}", code, ex.Message);
+
+            await WriteEventAsync(new { type = "error", status, message, code }, CancellationToken.None);
+        }
+    }
+
     [HttpGet("sessions/{sessionId:long}/fix-it")]
     public async Task<IActionResult> GetFixItItems(long sessionId, CancellationToken cancellationToken)
     {
@@ -117,6 +201,11 @@ public sealed class StudentAiPracticeController : ControllerBase
             AudioFileSize: request.Audio?.Length), cancellationToken);
         return Ok(result);
     }
+
+    /// <summary>The listening library: curated videos whose full transcripts are saved with the app.</summary>
+    [HttpGet("listening-videos")]
+    public async Task<IActionResult> GetListeningVideos(CancellationToken cancellationToken) =>
+        Ok(await _sender.Send(new GetListeningVideosQuery(), cancellationToken));
 
     [HttpGet("listening-quiz")]
     public async Task<IActionResult> GetListeningQuiz(

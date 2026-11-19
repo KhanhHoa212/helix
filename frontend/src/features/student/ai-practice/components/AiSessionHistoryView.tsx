@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Compass, Flame } from "lucide-react";
+import { Compass } from "lucide-react";
 import Pagination from "@/components/common/Pagination";
 import { Button } from "@/components/ui";
 import { cn } from "@/shared/utils/cn";
@@ -8,13 +8,11 @@ import { aiPracticeApi } from "../api/aiPracticeApi";
 import { DEFAULT_SCENARIOS } from "../data/scenarios";
 import { AiSessionDetailModal } from "./AiSessionDetailModal";
 import type {
-  StudentAiContextSummary,
   StudentAiPracticeSessionSummary,
 } from "../types";
 import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 interface AiSessionHistoryViewProps {
-  context?: StudentAiContextSummary | null;
   onPracticeMistakes: (sessionId: number) => void;
   /** Pick an unfinished call up again. */
   onContinue?: (scenarioId: string) => void;
@@ -29,8 +27,6 @@ const FILTERS: { value: string; label: string }[] = [
   { value: "Active", label: "In progress" },
   { value: "Abandoned", label: "Not finished" },
 ];
-
-const DAY_LABELS = ["M", "T", "W", "T", "F", "S", "S"];
 
 function dayKey(iso: string) {
   const d = new Date(iso);
@@ -225,7 +221,6 @@ function SessionRow({
 }
 
 export function AiSessionHistoryView({
-  context,
   onPracticeMistakes,
   onContinue,
   canContinue,
@@ -263,8 +258,6 @@ export function AiSessionHistoryView({
   }, [sessions]);
 
   const latestCompleted = sessions.find((s) => s.status === "Completed");
-  const weekDays = new Set(context?.weeklyActiveDays ?? []);
-  const today = (new Date().getDay() + 6) % 7;
 
   const handleStatusChange = (status: string) => {
     setStatusFilter(status);
@@ -368,40 +361,6 @@ export function AiSessionHistoryView({
       </section>
 
       <aside className="space-y-4">
-        <section className="space-y-3 rounded-2xl border border-line bg-white p-5">
-          <h2 className="flex items-center gap-2 text-[15px] font-semibold text-ink">
-            <Flame size={17} className="text-accent-600" aria-hidden />
-            This week
-          </h2>
-          <ol className="flex justify-between gap-1">
-            {DAY_LABELS.map((label, idx) => {
-              const done = weekDays.has(idx);
-              return (
-                <li key={idx} className="flex flex-col items-center gap-1.5">
-                  <span className="text-[13px] text-ink-muted" aria-hidden>
-                    {label}
-                  </span>
-                  <span
-                    className={cn(
-                      "grid size-8 place-items-center rounded-xl",
-                      done
-                        ? "bg-brand-600 text-white"
-                        : idx === today
-                          ? "bg-accent-100 ring-2 ring-accent-600"
-                          : "bg-slate-100",
-                    )}
-                  >
-                    {done && <Check size={14} strokeWidth={3} aria-hidden />}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
-          <p className="text-[13px] text-ink-muted">
-            {weekDays.size} {weekDays.size === 1 ? "day" : "days"} practised
-          </p>
-        </section>
-
         {latestCompleted && (
           <section className="space-y-3 rounded-2xl border border-line bg-white p-5">
             <h2 className="text-[15px] font-semibold text-ink">

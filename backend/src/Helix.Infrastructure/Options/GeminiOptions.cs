@@ -71,6 +71,21 @@ public sealed class GeminiOptions
     /// </summary>
     public int TurnTimeoutSeconds { get; set; } = 20;
 
+    /// <summary>
+    /// When a roleplay turn has produced no reply after this many seconds, a second identical request
+    /// is sent in parallel and whichever answers first is used (the other is cancelled). This cuts the
+    /// slow tail of Gemini latency for the price of an extra request on those few turns only.
+    /// 0 turns hedging off (a second attempt is then only a retry after a failure).
+    /// </summary>
+    public int TurnHedgeDelaySeconds { get; set; } = 7;
+
+    /// <summary>
+    /// Model for the second attempt of a roleplay turn (the retry after a failure, or the hedge).
+    /// Overload ("high demand" 503s, hung requests) and free-tier daily quotas are per model, so a
+    /// different model usually answers when the first one cannot. Empty = <see cref="FastModel"/>.
+    /// </summary>
+    public string? TurnFallbackModel { get; set; }
+
     /// <summary>Model for live roleplay turns (latency sensitive). Falls back to <see cref="Model"/>.</summary>
     public string FastModel
     {

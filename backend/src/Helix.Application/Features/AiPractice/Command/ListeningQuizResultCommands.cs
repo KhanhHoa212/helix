@@ -3,6 +3,7 @@ using FluentValidation;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.AiPractice.Queries.GetListeningQuiz;
 using Helix.Domain.Entities;
@@ -15,9 +16,11 @@ namespace Helix.Application.Features.AiPractice.Commands.ListeningQuizResults;
 /// Saves a finished listening quiz. The server grades the choices against the saved quiz, so the
 /// stored score does not depend on what the browser claims.
 /// </summary>
+/// <remarks><c>CefrLevel</c> is the level of the quiz the student answered (sent back from the quiz).</remarks>
 public sealed record SubmitListeningQuizAttemptCommand(
     string VideoId,
-    IReadOnlyList<ListeningQuizAnswerInput>? Answers) : IRequest<ListeningQuizAttemptResultDto>;
+    IReadOnlyList<ListeningQuizAnswerInput>? Answers,
+    string? CefrLevel = null) : IRequest<ListeningQuizAttemptResultDto>;
 
 public sealed class SubmitListeningQuizAttemptCommandValidator : AbstractValidator<SubmitListeningQuizAttemptCommand>
 {
@@ -25,6 +28,7 @@ public sealed class SubmitListeningQuizAttemptCommandValidator : AbstractValidat
     {
         RuleFor(x => x.VideoId).NotEmpty().Matches("^[A-Za-z0-9_-]{11}$");
         RuleFor(x => x.Answers).NotEmpty().Must(a => a!.Count <= 20).WithMessage("Too many answers.");
+        RuleFor(x => x.CefrLevel).MaximumLength(10);
         RuleForEach(x => x.Answers).ChildRules(answer =>
         {
             answer.RuleFor(a => a.QuestionId).NotEmpty().MaximumLength(10);
@@ -55,8 +59,7 @@ public sealed class SubmitListeningQuizAttemptCommandHandler
         SubmitListeningQuizAttemptCommand request, CancellationToken cancellationToken)
     {
         var studentId = ListeningStudent.Id(_currentUser);
-        var quiz = await _context.ListeningQuizzes.AsNoTracking()
-            .FirstOrDefaultAsync(q => q.VideoId == request.VideoId, cancellationToken)
+        var quiz = await ListeningQuizLookup.FindAsync(_context, request.VideoId, request.CefrLevel, tracked: false, cancellationToken)
             ?? throw new NotFoundException("This quiz is no longer available. Open the video again.");
 
         var questions = await ListeningQuizReading.VisibleQuestionsAsync(_context, quiz, cancellationToken);
@@ -155,7 +158,8 @@ public sealed class ForgetListeningVideoCommandHandler : IRequestHandler<ForgetL
 public sealed record ReportListeningQuestionCommand(
     string VideoId,
     string QuestionId,
-    string Reason) : IRequest<ReportListeningQuestionResultDto>;
+    string Reason,
+    string? CefrLevel = null) : IRequest<ReportListeningQuestionResultDto>;
 
 public sealed class ReportListeningQuestionCommandValidator : AbstractValidator<ReportListeningQuestionCommand>
 {
@@ -166,6 +170,7 @@ public sealed class ReportListeningQuestionCommandValidator : AbstractValidator<
         RuleFor(x => x.VideoId).NotEmpty().Matches("^[A-Za-z0-9_-]{11}$");
         RuleFor(x => x.QuestionId).NotEmpty().MaximumLength(10);
         RuleFor(x => x.Reason).Must(r => Reasons.Contains(r)).WithMessage("Choose what is wrong with the question.");
+        RuleFor(x => x.CefrLevel).MaximumLength(10);
     }
 }
 
@@ -188,8 +193,7 @@ public sealed class ReportListeningQuestionCommandHandler
         ReportListeningQuestionCommand request, CancellationToken cancellationToken)
     {
         var studentId = ListeningStudent.Id(_currentUser);
-        var quiz = await _context.ListeningQuizzes
-            .FirstOrDefaultAsync(q => q.VideoId == request.VideoId, cancellationToken)
+        var quiz = await ListeningQuizLookup.FindAsync(_context, request.VideoId, request.CefrLevel, tracked: true, cancellationToken)
             ?? throw new NotFoundException("This quiz is no longer available.");
         var questions = ListeningQuizReading.AllQuestions(quiz);
         if (!questions.Any(q => string.Equals(q.Id, request.QuestionId, StringComparison.OrdinalIgnoreCase)))
@@ -228,6 +232,24 @@ public sealed class ReportListeningQuestionCommandHandler
         }
 
         return new ReportListeningQuestionResultDto(isHidden);
+    }
+}
+
+/// <summary>
+/// The quiz a student answered: the one for the level the quiz was written for. Without a level (an older page), the
+/// newest quiz of the video.
+/// </summary>
+internal static class ListeningQuizLookup
+{
+    public static Task<ListeningQuiz?> FindAsync(
+        IApplicationDbContext context, string videoId, string? cefrLevel, bool tracked, CancellationToken cancellationToken)
+    {
+        IQueryable<ListeningQuiz> quizzes = tracked ? context.ListeningQuizzes : context.ListeningQuizzes.AsNoTracking();
+        quizzes = quizzes.Where(q => q.VideoId == videoId);
+        var level = ListeningLevel.Normalize(cefrLevel);
+        return level is null
+            ? quizzes.OrderByDescending(q => q.CreatedAt).FirstOrDefaultAsync(cancellationToken)
+            : quizzes.FirstOrDefaultAsync(q => q.CefrLevel == level, cancellationToken);
     }
 }
 

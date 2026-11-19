@@ -236,18 +236,18 @@ export function GameVictoryModal({
             <div>
               <div className="text-sm font-black text-amber-300 flex items-center gap-1.5">
                 <span>
-                  +{result.accuracyPct === 100 ? 40 : result.accuracyPct >= 80 ? 25 : Math.max(15, Math.round(result.scoreXp / 10))}{" "}
+                  +{result.accuracyPercent === 100 ? 40 : result.accuracyPercent >= 80 ? 25 : Math.max(15, Math.round(result.scoreXp / 10))}{" "}
                   {t("dictation.victory.dolphinCoins")}
                 </span>
               </div>
               <p className="text-xs text-slate-300 m-0">
                 {t("dictation.victory.dolphinCoinsHint")}
               </p>
-              {result.accuracyPct === 100 ? (
+              {result.accuracyPercent === 100 ? (
                 <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-amber-400/20 border border-amber-400/40 px-2 py-0.5 text-[11px] font-black text-amber-300">
                   {t("dictation.victory.bonusTreatSalmon")}
                 </div>
-              ) : result.accuracyPct >= 80 ? (
+              ) : result.accuracyPercent >= 80 ? (
                 <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-emerald-400/20 border border-emerald-400/40 px-2 py-0.5 text-[11px] font-black text-emerald-300">
                   {t("dictation.victory.bonusTreatShrimp")}
                 </div>

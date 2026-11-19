@@ -32,7 +32,10 @@ public sealed record AdaptivePlacementAvailability(bool Available,string? Reason
     DateTimeOffset? ResumeExpiresAt=null,
     // Set only while the retake cooldown runs: the earliest moment a new test can be started. Null when nothing is holding
     // the student back.
-    DateTimeOffset? RetakeAvailableAt=null);
+    DateTimeOffset? RetakeAvailableAt=null,
+    // The student's level now, by the shared rule (see CurrentLevelRule): the confirmed level, what the newest test said, and whether a lower
+    // newest result is waiting for a second one. Null when no finished test set a level.
+    string? CurrentLevel=null,string? LatestLevel=null,bool LevelHolding=false);
 public sealed record GetAdaptivePlacementAvailabilityQuery : IRequest<AdaptivePlacementAvailability>;
 public sealed record StartAdaptivePlacementCommand : IRequest<AdaptivePlacementState>;
 public sealed record GetAdaptivePlacementStateQuery(long AttemptId) : IRequest<AdaptivePlacementState>;

@@ -112,6 +112,10 @@ export interface PlacementOverviewRow {
   startedAt: string | null;
   estimatedCefr?: string | null;
   estimationStatus?: string | null;
+  /** The level now by the shared rule, which looks at earlier tests too. estimatedCefr stays what the latest test alone said. */
+  currentCefr?: string | null;
+  /** True while a lower latest result waits for a second one before the level comes down. */
+  levelHolding?: boolean;
 }
 
 export interface PlacementOverviewSummary {

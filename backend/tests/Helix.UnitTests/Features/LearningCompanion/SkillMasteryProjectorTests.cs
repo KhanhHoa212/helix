@@ -125,19 +125,64 @@ public class SkillMasteryProjectorTests
     }
 
     [Fact]
-    public void Project_TheLatestFinalLevelWinsAndKeepsItsSourceAndDate()
+    public void Project_TheLatestFinalLevelWinsWhenItIsNotLower_AndKeepsItsSourceAndDate()
     {
         var state = SkillMasteryProjector.Project([
-            Row(CompanionSkills.Reading, 0.8m, EvidenceFinality.Final, band: "B1", source: EvidenceSources.Placement, sourceRef: "40", daysAgo: 30),
-            Row(CompanionSkills.Reading, 0.6m, EvidenceFinality.Final, band: "A2", source: EvidenceSources.MentorGrade, sourceRef: "9", daysAgo: 3),
+            Row(CompanionSkills.Reading, 0.6m, EvidenceFinality.Final, band: "A2", source: EvidenceSources.Placement, sourceRef: "40", daysAgo: 30),
+            Row(CompanionSkills.Reading, 0.8m, EvidenceFinality.Final, band: "B1", source: EvidenceSources.MentorGrade, sourceRef: "9", daysAgo: 3),
         ], Now);
 
         var measured = state.Of(CompanionSkills.Reading).Measured!;
-        Assert.Equal("A2", measured.Band);
+        Assert.Equal("B1", measured.Band);
         Assert.Equal(EvidenceSources.MentorGrade, measured.Source);
         Assert.Equal(Now.AddDays(-3), measured.At);
-        Assert.Equal("A2", state.AiLevelOf(CompanionSkills.Reading));
+        Assert.Null(measured.HeldBand);
+        Assert.Equal("B1", state.AiLevelOf(CompanionSkills.Reading));
         Assert.Null(state.AiLevelOf(CompanionSkills.Writing)); // no level is shared between skills
+    }
+
+    [Fact]
+    public void Project_AFirstLowerLevelIsHeld_TheHigherOneStaysAndTheLowerOneIsReported()
+    {
+        var state = SkillMasteryProjector.Project([
+            Row(CompanionSkills.Reading, 0.8m, EvidenceFinality.Final, band: "B1", source: EvidenceSources.Placement, sourceRef: "40", daysAgo: 30),
+            Row(CompanionSkills.Reading, 0.6m, EvidenceFinality.Final, band: "A2", source: EvidenceSources.Placement, sourceRef: "52", daysAgo: 3),
+        ], Now);
+
+        var measured = state.Of(CompanionSkills.Reading).Measured!;
+        Assert.Equal("B1", measured.Band);
+        Assert.Equal(Now.AddDays(-30), measured.At);
+        Assert.Equal("A2", measured.HeldBand);
+        Assert.Equal("B1", state.AiLevelOf(CompanionSkills.Reading));
+    }
+
+    [Fact]
+    public void Project_ASecondLowerLevelBringsTheLevelDownToTheHigherOfTheTwo()
+    {
+        var state = SkillMasteryProjector.Project([
+            Row(CompanionSkills.Reading, 0.8m, EvidenceFinality.Final, band: "B2", source: EvidenceSources.Placement, sourceRef: "40", daysAgo: 60),
+            Row(CompanionSkills.Reading, 0.6m, EvidenceFinality.Final, band: "A2", source: EvidenceSources.Placement, sourceRef: "52", daysAgo: 30),
+            Row(CompanionSkills.Reading, 0.7m, EvidenceFinality.Final, band: "B1", source: EvidenceSources.Placement, sourceRef: "61", daysAgo: 3),
+        ], Now);
+
+        var measured = state.Of(CompanionSkills.Reading).Measured!;
+        Assert.Equal("B1", measured.Band);
+        Assert.Equal(Now.AddDays(-3), measured.At);
+        Assert.Null(measured.HeldBand);
+    }
+
+    [Fact]
+    public void Project_HoldingIsPerSkill_ALowerResultInOneSkillDoesNotHoldAnother()
+    {
+        var state = SkillMasteryProjector.Project([
+            Row(CompanionSkills.Grammar, 0.8m, EvidenceFinality.Final, band: "B2", source: EvidenceSources.Placement, sourceRef: "40", daysAgo: 30),
+            Row(CompanionSkills.Reading, 0.8m, EvidenceFinality.Final, band: "B2", source: EvidenceSources.Placement, sourceRef: "40", daysAgo: 30),
+            Row(CompanionSkills.Grammar, 0.5m, EvidenceFinality.Final, band: "A2", source: EvidenceSources.Placement, sourceRef: "52", daysAgo: 3),
+            Row(CompanionSkills.Reading, 0.9m, EvidenceFinality.Final, band: "C1", source: EvidenceSources.Placement, sourceRef: "52", daysAgo: 3),
+        ], Now);
+
+        Assert.Equal("A2", state.Of(CompanionSkills.Grammar).Measured!.HeldBand);
+        Assert.Equal("C1", state.AiLevelOf(CompanionSkills.Reading));
     }
 
     [Fact]

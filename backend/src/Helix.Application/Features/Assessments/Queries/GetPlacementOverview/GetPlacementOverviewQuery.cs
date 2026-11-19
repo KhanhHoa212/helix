@@ -19,7 +19,11 @@ public record PlacementOverviewRow(
     decimal? MaxScore = null,
     DateTimeOffset? StartedAt = null,
     string? EstimatedCefr = null,
-    string? EstimationStatus = null);
+    string? EstimationStatus = null,
+    // The student's level now by the shared rule (CurrentLevelRule), which looks at earlier results too, and whether a lower latest result is
+    // waiting for a second one. EstimatedCefr stays what the latest result alone said.
+    string? CurrentCefr = null,
+    bool LevelHolding = false);
 
 public enum PlacementProgressStatus
 {

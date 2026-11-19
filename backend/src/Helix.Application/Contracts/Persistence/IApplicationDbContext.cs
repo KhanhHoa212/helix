@@ -61,6 +61,12 @@ public interface IApplicationDbContext
     /// <summary>Whether the database accepts the 'cancelled' attempt status (migration AddCancelledAttemptStatus). Until it
     /// does, a Placement test cannot be cancelled and behaves as before.</summary>
     Task<bool> HasPlacementCancelSchemaAsync(CancellationToken cancellationToken = default);
+    /// <summary>Whether the database accepts attempts of the v3 placement algorithm (migration AllowPlacementAlgorithmV3). Until it does, v3
+    /// cannot be published, because a test could not show its first question.</summary>
+    Task<bool> HasPlacementV3SchemaAsync(CancellationToken cancellationToken = default);
+    /// <summary>Whether the learning evidence ledger table exists (migration AddStudentLearningEvidence). Until it does,
+    /// nothing is recorded and no skill state is built, and the features that would record evidence behave as before.</summary>
+    Task<bool> HasLearningLedgerSchemaAsync(CancellationToken cancellationToken = default);
     Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default);
     Task ExecuteCatalogAuthoringAsync(Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
@@ -88,6 +94,7 @@ public interface IApplicationDbContext
     DbSet<AssessmentResult> AssessmentResults { get; }
     DbSet<OutboxEmailJob> OutboxEmailJobs { get; }
     DbSet<StudentAiMemory> StudentAiMemories { get; }
+    DbSet<StudentLearningEvidence> LearningEvidenceLedger { get; }
     DbSet<AiPracticeSession> AiPracticeSessions { get; }
     DbSet<ListeningQuiz> ListeningQuizzes { get; }
     DbSet<ListeningQuizAttempt> ListeningQuizAttempts { get; }

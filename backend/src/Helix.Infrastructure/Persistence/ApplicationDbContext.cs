@@ -176,6 +176,32 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         return present;
     }
 
+    private static volatile bool placementV3SchemaConfirmed;
+
+    public async Task<bool> HasPlacementV3SchemaAsync(CancellationToken cancellationToken = default)
+    {
+        // The guard function only ever widens, so a positive answer holds until restart; a negative one is never cached.
+        if (placementV3SchemaConfirmed) return true;
+        var present = await Database.SqlQueryRaw<bool>(
+            "SELECT EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'guard_placement_item_presentation' AND prosrc LIKE '%adaptive-placement-rule-v3%') AS \"Value\"")
+            .SingleAsync(cancellationToken);
+        if (present) placementV3SchemaConfirmed = true;
+        return present;
+    }
+
+    private static volatile bool ledgerSchemaConfirmed;
+
+    public async Task<bool> HasLearningLedgerSchemaAsync(CancellationToken cancellationToken = default)
+    {
+        // The table is only ever added to, so a positive answer holds until restart; a negative one is never cached, so
+        // applying the migration is noticed without a restart.
+        if (ledgerSchemaConfirmed) return true;
+        var present = await Database.SqlQueryRaw<bool>(
+            "SELECT to_regclass('public.student_learning_evidence') IS NOT NULL AS \"Value\"").SingleAsync(cancellationToken);
+        if (present) ledgerSchemaConfirmed = true;
+        return present;
+    }
+
     private static volatile bool catalogSchemaConfirmed;
 
     public async Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default)
@@ -283,6 +309,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
 
     // Module 8: AI Practice & Personalization
     public DbSet<StudentAiMemory> StudentAiMemories => Set<StudentAiMemory>();
+    public DbSet<StudentLearningEvidence> LearningEvidenceLedger => Set<StudentLearningEvidence>();
     public DbSet<AiPracticeSession> AiPracticeSessions => Set<AiPracticeSession>();
     public DbSet<ListeningQuiz> ListeningQuizzes => Set<ListeningQuiz>();
     public DbSet<ListeningQuizAttempt> ListeningQuizAttempts => Set<ListeningQuizAttempt>();

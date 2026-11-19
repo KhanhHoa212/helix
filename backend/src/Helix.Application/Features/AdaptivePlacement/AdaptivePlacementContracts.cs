@@ -5,15 +5,25 @@ namespace Helix.Application.Features.AdaptivePlacement;
 
 public sealed record PlacementPolicyInput(string StartingLevel, string[] AllowedLevels, int MinimumItems,
     int MaximumItems, int MinimumItemsPerSkill, int Minutes, int AudioGrants, int RoutingWindowItems,
-    decimal UpThresholdPercent, decimal DownThresholdPercent, int MinimumItemsPerBand);
+    decimal UpThresholdPercent, decimal DownThresholdPercent, int MinimumItemsPerBand,
+    // Settings of the v3 estimator, kept in the snapshot of each attempt. Null for v1 and v2 attempts, which do not use them.
+    PlacementEstimatorSettings? Estimator = null);
 public sealed record PlacementPolicySummary(int MinimumItems,int MaximumItems,int MinimumItemsPerSkill,int Minutes,int AudioGrants,string[] Skills);
 public sealed record PlacementCapacity(string SkillCode,int QuestionCount,int GroupCount,int? MinimumGroupLoad,
-    int StartingLevelQuestionCount,int StartingLevelRequired,IReadOnlyList<string> ThinLevels);
+    int StartingLevelQuestionCount,int StartingLevelRequired,IReadOnlyList<string> ThinLevels,
+    // v3 retake depth: how many question groups (sets) the bank holds at each level, a set sitting at the rounded average of its questions'
+    // levels. Only levels that hold a group appear. A student who retakes meets the groups they have not seen first, so the fewer groups
+    // a level holds, the sooner a retake repeats questions.
+    IReadOnlyDictionary<string,int>? GroupsByLevel=null);
 public sealed record PlacementConfiguration(long? PublishedId,int? VersionNumber,DateTimeOffset? PublishedAt,
-    bool LegacyRetired,PlacementPolicyInput? Policy,IReadOnlyList<PlacementCapacity> Capacity,string[] Skills);
+    bool LegacyRetired,PlacementPolicyInput? Policy,IReadOnlyList<PlacementCapacity> Capacity,string[] Skills,
+    // Which measurement the published version uses, and whether the database already accepts v3 (so it can be published).
+    string? Algorithm=null,bool V3Available=false);
 public sealed record GetPlacementConfigurationQuery : IRequest<PlacementConfiguration>;
 public sealed record PreviewPlacementPolicyQuery(PlacementPolicyInput Policy) : IRequest<IReadOnlyList<PlacementCapacity>>;
-public sealed record PublishPlacementPolicyCommand(PlacementPolicyInput Policy,long? ExpectedPublishedId) : IRequest<PlacementConfiguration>;
+/// <param name="Algorithm">Which measurement the new version uses (v2 or v3). Null picks v3 once the database accepts it, v2 before that.
+/// Publishing v2 again is the way back should v3 ever need to be withdrawn.</param>
+public sealed record PublishPlacementPolicyCommand(PlacementPolicyInput Policy,long? ExpectedPublishedId,string? Algorithm=null) : IRequest<PlacementConfiguration>;
 public sealed record ActivatePlacementCommand(long PublishedId) : IRequest<PlacementConfiguration>;
 public sealed record AdaptivePlacementAvailability(bool Available,string? Reason,long? ResumeAttemptId,
     long? LatestResultAttemptId,PlacementPolicySummary? Policy,bool IsLive=false,
@@ -58,10 +68,15 @@ public sealed record AdaptivePlacementState(long AttemptId,string Status,long Re
 public sealed record PlacementAudioGrant(string Url,int GrantNumber,int AllowedGrants,DateTimeOffset ExpiresAt);
 public sealed record PlacementBandEvidence(string Level,int Count,decimal Earned,decimal Maximum);
 public sealed record PlacementSkillEvidence(int SkillAreaId,string SkillCode,int Count,decimal Earned,decimal Maximum,
-    string? SupportedQuestionLevel,IReadOnlyList<PlacementBandEvidence> Bands);
+    string? SupportedQuestionLevel,IReadOnlyList<PlacementBandEvidence> Bands,
+    // v3: what is known about the skill's level, as a mean (PreA1 = 0 ... C2 = 6) and how uncertain it is (standard deviation, in levels).
+    // SupportedQuestionLevel is then the skill's estimated level. Null for results made by v1 and v2.
+    double? PosteriorMean=null,double? PosteriorSd=null);
 public sealed record AdaptivePlacementResult(long AttemptId,long StudentId,DateTimeOffset CompletedAt,string Status,
     string CompletionReason,string EstimationStatus,string? EstimatedCefr,decimal? Earned,decimal? Maximum,
     string MethodVersion,IReadOnlyList<PlacementSkillEvidence> Skills,int RepeatedItems=0,
     // Set when enough was answered in every skill yet no level held up: the lowest level tested properly in a skill with
     // no supported level. "Not yet at this level", as opposed to "not enough answers". Null in every other outcome.
-    string? NotReachedLevel=null);
+    string? NotReachedLevel=null,
+    // v3: how far apart the three skills' levels are, in levels. From 2 on the overall level is only an average and the result says so.
+    int? SkillSpread=null);

@@ -55,7 +55,7 @@ try {
       maxScore: 10,
       deadline: "2030-10-18T12:00:00Z",
       status: "Published",
-      hasInteractiveExercise: false,
+      hasInteractiveExercise: true,
       updatedAt: "2026-10-18T01:00:00Z",
     };
     const detail = {
@@ -82,7 +82,8 @@ try {
     };
     let failSave = true,
       failFile = true,
-      failDetail = true;
+      failDetail = true,
+      failExercise = true;
     const paged = (items) => ({
       items,
       totalCount: items.length,
@@ -93,7 +94,7 @@ try {
     await page.route("**/*microsoft_signalr*.js*", (route) =>
       route.fulfill({
         contentType: "text/javascript",
-        body: "export const LogLevel={Warning:3}; export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {on(){},onreconnected(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
+        body: "export const HubConnectionState={Disconnected:0,Connected:1}; export const LogLevel={Warning:3}; export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {on(){},onreconnected(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
       }),
     );
     await page.route("**/api/**", async (route) => {
@@ -115,7 +116,31 @@ try {
         };
       else if (endpoint.endsWith("unread-count")) json = { count: 0 };
       else if (endpoint === "/api/assignments") json = paged([assignment]);
-      else if (endpoint === "/api/submissions")
+      else if (endpoint === "/api/assignments/11/exercise/review") {
+        if (failExercise)
+          return route.fulfill({
+            status: 503,
+            json: { message: "Synthetic answer-key outage" },
+          });
+        json = {
+          draft: {
+            questions: [
+              {
+                id: "q1",
+                kind: "MultipleChoice",
+                prompt: "Select the matching choices",
+                options: [
+                  { id: "A", text: "First correct option" },
+                  { id: "C", text: "Second correct option" },
+                ],
+                acceptedAnswers: ["A", "C"],
+                points: 10,
+                explanation: "Both choices match the passage.",
+              },
+            ],
+          },
+        };
+      } else if (endpoint === "/api/submissions")
         json = paged([
           { ...detail, textResponse: null, updatedAt: "2026-10-18T01:00:00Z" },
         ]);
@@ -194,6 +219,27 @@ try {
     failDetail = false;
     await dialog.getByRole("button", { name: /Try again|Retry/i }).click();
     await dialog.getByText(detail.textResponse, { exact: true }).waitFor();
+    await dialog
+      .getByText("Synthetic answer-key outage", { exact: true })
+      .waitFor();
+    failExercise = false;
+    await dialog.getByRole("button", { name: /Try again|Retry/i }).click();
+    await dialog
+      .locator("summary")
+      .filter({ hasText: "Answer keys & explanations" })
+      .click();
+    await dialog
+      .getByText(
+        "Answer key: A. First correct option; C. Second correct option",
+        { exact: true },
+      )
+      .waitFor();
+    await dialog
+      .getByText("Mentor Note / Explanation: Both choices match the passage.", {
+        exact: true,
+      })
+      .waitFor();
+
     await dialog
       .getByRole("button", { name: "View file", exact: true })
       .click();

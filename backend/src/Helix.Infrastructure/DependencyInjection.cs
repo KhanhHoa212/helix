@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text;
 using Amazon.Runtime;
 using Amazon.S3;
@@ -16,6 +17,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using Npgsql;
 
 namespace Helix.Infrastructure;
 
@@ -27,7 +29,7 @@ public static class DependencyInjection
         IHostEnvironment environment)
     {
         // Database
-        var connectionString = configuration.GetConnectionString("DefaultConnection");
+        var connectionString = ApplyPoolLimits(configuration.GetConnectionString("DefaultConnection"), configuration);
 
         services.AddDbContext<ApplicationDbContext>(options =>
             options.UseNpgsql(connectionString));
@@ -55,6 +57,8 @@ public static class DependencyInjection
             throw new InvalidOperationException(
                 "JWT Secret is not configured for this environment. Set a random secret of at least 32 bytes via Jwt__Secret.");
         }
+
+        JwtSettings.Validate(configuration, environment.IsDevelopment());
 
         services.AddAuthentication(options =>
         {
@@ -107,6 +111,41 @@ public static class DependencyInjection
         services.AddSingleton<IDateTimeService, DateTimeService>();
         services.AddSingleton<IAppUrlService, AppUrlService>();
         services.AddTransient<Microsoft.AspNetCore.Authentication.IClaimsTransformation, RoleClaimsTransformation>();
+        services.Configure<GeminiOptions>(configuration.GetSection(GeminiOptions.SectionName));
+        services.AddScoped<ICatalogDocumentReader, CatalogDocumentReader>();
+        // Catalog and placement run on one provider, chosen by Ai:Provider (DeepSeek by default). AI Practice stays on
+        // Gemini because it sends the student's recorded speech, which only that integration accepts.
+        AiTextProviderRegistration.Add(services, configuration);
+        services.AddHttpClient<IAiPersonalizationService, GeminiPersonalizationService>(
+            (sp, client) =>
+            {
+                var opts = sp.GetRequiredService<IOptions<GeminiOptions>>().Value;
+                client.Timeout = TimeSpan.FromSeconds(opts.TimeoutSeconds);
+            });
+
+        // Self-hosted pronunciation-service (Wav2Vec2 GOP). Best-effort: failures return null.
+        services.Configure<PronunciationServiceOptions>(configuration.GetSection(PronunciationServiceOptions.SectionName));
+        services.AddHttpClient<IPronunciationAssessmentService, PronunciationAssessmentService>(
+            (sp, client) =>
+            {
+                var opts = sp.GetRequiredService<IOptions<PronunciationServiceOptions>>().Value;
+                client.BaseAddress = new Uri(opts.BaseUrl.TrimEnd('/') + "/");
+                client.Timeout = TimeSpan.FromSeconds(opts.TimeoutSeconds);
+            })
+            .ConfigurePrimaryHttpMessageHandler(sp => new SocketsHttpHandler
+            {
+                // A stopped service is noticed within seconds, not after the whole request timeout.
+                ConnectTimeout = TimeSpan.FromSeconds(
+                    Math.Max(1, sp.GetRequiredService<IOptions<PronunciationServiceOptions>>().Value.ConnectTimeoutSeconds))
+            });
+        // Shared health state, so every scoring call backs off together while the service is down.
+        services.AddSingleton<PronunciationServiceCircuit>();
+
+        // YouTube captions for the listening quiz.
+        services.AddSingleton<IVideoTranscriptService, YoutubeVideoTranscriptService>();
+
+        // Per-session caches (e.g. the student's AI context during a speaking call).
+        services.AddMemoryCache();
 
         // Cloudflare R2 Storage (S3-compatible). Fail-fast on misconfiguration
         // instead of silently running with dummy credentials.
@@ -132,12 +171,14 @@ public static class DependencyInjection
 
         services.AddScoped<CloudflareR2StorageService>();
         services.AddScoped<IFileStorageService>(provider => provider.GetRequiredService<CloudflareR2StorageService>());
+        services.AddScoped<ICatalogDocumentStorage>(provider=>provider.GetRequiredService<CloudflareR2StorageService>());
         services.AddScoped<IExerciseSourceStorage>(provider => provider.GetRequiredService<CloudflareR2StorageService>());
         services.Configure<LocalOcrOptions>(configuration.GetSection("LocalOcr"));
         services.AddScoped<IExercisePdfService, LocalExercisePdfService>();
         services.AddScoped<IExerciseWordService, LocalExerciseWordService>();
         services.AddScoped<IAssetReconciliationService, AssetReconciliationService>();
         services.AddSingleton<IExerciseImportQueueNotifier, ExerciseImportQueueNotifier>();
+        services.AddSingleton<ISubmissionAiFeedbackNotifier, SubmissionAiFeedbackNotifier>();
         // Explicit opt-out for isolated smoke tests/staging; normal operation stays enabled.
         var backgroundJobsEnabled = configuration.GetValue("BackgroundJobs:Enabled", true);
         if (backgroundJobsEnabled)
@@ -146,12 +187,40 @@ public static class DependencyInjection
             services.AddHostedService<ExerciseTemplateImportWorker>();
             services.AddHostedService<AssignmentFileDeletionWorker>();
             services.AddHostedService<AttendanceFinalizationWorker>();
+            services.AddHostedService<RefreshTokenCleanupWorker>();
+            services.AddHostedService<ScheduledAssignmentWorker>();
+            services.AddHostedService<AttendanceExportWorker>();
+            services.AddHostedService<SubmissionAiFeedbackWorker>();
         }
 
-        // SMTP email. Bound but NOT validated on startup:
-        // email is best-effort and must never prevent the API from booting.
-        // SmtpEmailService throws a clear error at send-time when unconfigured.
+        // Pronunciation (GOP) scoring runs off the speaking-turn request path. With background
+        // jobs opted out there is no worker, so jobs are dropped instead of left waiting.
+        if (backgroundJobsEnabled)
+        {
+            services.AddSingleton<PronunciationScoringQueue>();
+            services.AddSingleton<IPronunciationScoringQueue>(provider => provider.GetRequiredService<PronunciationScoringQueue>());
+            services.AddHostedService<PronunciationScoringWorker>();
+        }
+        else
+        {
+            services.AddSingleton<IPronunciationScoringQueue, DisabledPronunciationScoringQueue>();
+        }
+
+        // SMTP email. Development and hosts without background jobs may boot without it
+        // (SmtpEmailService throws a clear error at send-time). A real host that runs the outbox
+        // worker must have it: activation and password-reset links only arrive by email, and the
+        // API answers those requests with a generic success, so a missing SMTP setup would fail
+        // silently for every user.
         services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.SectionName));
+        var smtp = configuration.GetSection(SmtpOptions.SectionName).Get<SmtpOptions>() ?? new SmtpOptions();
+        if (!environment.IsDevelopment()
+            && configuration.GetValue("BackgroundJobs:Enabled", true)
+            && !smtp.IsConfigured)
+        {
+            throw new InvalidOperationException(
+                "SMTP is not configured for this environment. Set Smtp__Host, Smtp__Username and Smtp__Password, "
+                + "or set BackgroundJobs__Enabled=false for a host that must not send email.");
+        }
         services.AddScoped<IEmailService, SmtpEmailService>();
 
         // Transactional Outbox processor for reliable, non-duplicated email delivery
@@ -168,4 +237,33 @@ public static class DependencyInjection
     private static bool IsPlaceholderSecret(string secret) =>
         secret.Contains("YourSuperSecretKeyHere", StringComparison.OrdinalIgnoreCase)
         || secret.Contains("YourDevelopmentSecretKeyHere", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Keeps one API host inside a small shared database pooler. The Supabase session pooler allows only 15 clients for
+    /// every developer and worker together, while Npgsql would otherwise open up to 100 per process (EMAXCONNSESSION).
+    /// Applies only the limits configured under <c>Database:</c>, and never overrides a value written in the
+    /// connection string itself, so deployments that set nothing keep their current behaviour.
+    /// </summary>
+    internal static string? ApplyPoolLimits(string? connectionString, IConfiguration configuration)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString)) return connectionString;
+        var maxPoolSize = configuration.GetValue<int?>("Database:MaxPoolSize");
+        var idleLifetime = configuration.GetValue<int?>("Database:ConnectionIdleLifetimeSeconds");
+        if (maxPoolSize is not > 0 && idleLifetime is not > 0) return connectionString;
+        try
+        {
+            var written = new DbConnectionStringBuilder { ConnectionString = connectionString };
+            var builder = new NpgsqlConnectionStringBuilder(connectionString);
+            if (maxPoolSize is > 0 && !written.ContainsKey("Maximum Pool Size") && !written.ContainsKey("MaxPoolSize"))
+                builder.MaxPoolSize = maxPoolSize.Value;
+            if (idleLifetime is > 0 && !written.ContainsKey("Connection Idle Lifetime") && !written.ContainsKey("ConnectionIdleLifetime"))
+                builder.ConnectionIdleLifetime = idleLifetime.Value;
+            return builder.ConnectionString;
+        }
+        catch (ArgumentException)
+        {
+            // Not a key/value connection string; leave it exactly as configured.
+            return connectionString;
+        }
+    }
 }

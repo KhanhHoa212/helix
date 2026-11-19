@@ -102,6 +102,58 @@ public class CreateMaterialTests
             It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Theory]
+    [InlineData("clip.mp3")]
+    [InlineData("clip.wav")]
+    [InlineData("clip.m4a")]
+    [InlineData("clip.ogg")]
+    public void Validate_AudioMaterial_AcceptsSupportedExtensions(string name)
+    {
+        using var stream = new MemoryStream(new byte[12]);
+        Assert.True(new CreateMaterialCommandValidator().Validate(new CreateMaterialCommand(
+            null, "Listening", null, FileType.Audio, 1, MaterialLevel.All, stream, name, "audio/wav", stream.Length, null)).IsValid);
+    }
+
+    [Fact]
+    public async Task Handle_RenamedAudio_RejectsBeforeStorageAndJournal()
+    {
+        var fixture = CreateFixture();
+        using var stream = new MemoryStream("This is not audio"u8.ToArray());
+        await Assert.ThrowsAsync<ValidationException>(() => fixture.CreateHandler().Handle(new CreateMaterialCommand(
+            10, "Listening", null, FileType.Audio, 1, MaterialLevel.All, stream, "renamed.wav", "audio/wav", stream.Length, null), default));
+        fixture.Storage.Verify(x => x.UploadFileAtKeyAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        fixture.Context.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_Audio_UsesCanonicalMimeAndKeepsFileInPrivateLibrary()
+    {
+        var fixture = CreateFixture();
+        using var content = new MemoryStream("RIFF1234WAVE"u8.ToArray());
+        var material = await fixture.CreateHandler().Handle(new CreateMaterialCommand(
+            null, "Clip", null, FileType.Audio, 1, MaterialLevel.All,
+            content, "clip.wav", "application/octet-stream", content.Length, null), default);
+        Assert.Equal(FileType.Audio, material.FileType);
+        Assert.Equal(2, Assert.Single(fixture.Materials).LibraryOwnerId);
+        Assert.False(material.IsShared);
+        fixture.Storage.Verify(x => x.UploadFileAtKeyAsync(It.IsAny<Stream>(), "clip.wav", "audio/wav", It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_AudioHashAlreadyStoredAsAnotherType_DoesNotReturnWrongMaterial()
+    {
+        var fixture = CreateFixture();
+        var bytes = "RIFF1234WAVE"u8.ToArray();
+        fixture.Materials.Add(new Material { Id = 30, LibraryOwnerId = 2, FileType = FileType.Video,
+            ContentHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant(),
+            Title = "Existing video", NormalizedName = "EXISTING VIDEO" });
+        using var content = new MemoryStream(bytes);
+        await Assert.ThrowsAsync<ConflictException>(() => fixture.CreateHandler().Handle(new CreateMaterialCommand(
+            null, "Clip", null, FileType.Audio, 1, MaterialLevel.All, content, "clip.wav", "audio/wav", bytes.Length, null), default));
+        fixture.Storage.Verify(x => x.UploadFileAtKeyAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.Single(fixture.Materials);
+    }
+
     private static Fixture CreateFixture(long classMentorId = 2)
     {
         var mentor = new User { Id = 2, Role = UserRole.Mentor, Status = UserStatus.Active };

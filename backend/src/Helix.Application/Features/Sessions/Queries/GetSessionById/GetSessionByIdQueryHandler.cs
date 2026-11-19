@@ -54,7 +54,12 @@ public class GetSessionByIdQueryHandler : IRequestHandler<GetSessionByIdQuery, S
                     item.UpdatedAt,
                     item.Title,
                     item.SessionMaterials.Count,
-                    item.Assignments.Count(a => actor.Role != UserRole.Student || a.Status != AssignmentStatus.Draft)),
+                    item.Assignments.Count(a => actor.Role != UserRole.Student || a.Status != AssignmentStatus.Draft),
+                    item.Status == SessionStatus.Cancelled ? null : _context.Sessions.Count(previous =>
+                        previous.ClassId == item.ClassId && previous.Status != SessionStatus.Cancelled
+                        && (previous.SessionDate < item.SessionDate
+                            || previous.SessionDate == item.SessionDate && previous.StartTime < item.StartTime
+                            || previous.SessionDate == item.SessionDate && previous.StartTime == item.StartTime && previous.Id <= item.Id))),
                 item.MentorId
             })
             .SingleOrDefaultAsync(cancellationToken);

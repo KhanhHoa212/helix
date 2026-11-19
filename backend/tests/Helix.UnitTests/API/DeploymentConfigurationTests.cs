@@ -82,6 +82,40 @@ public class DeploymentConfigurationTests
         using var provider = services.BuildServiceProvider();
         var workers = provider.GetServices<IHostedService>()
             .Where(service => service.GetType().Namespace == typeof(ExerciseImportWorker).Namespace).ToArray();
-        Assert.Equal(expected ? 5 : 0, workers.Length);
+        Type[] enabledWorkers = [typeof(ExerciseImportWorker), typeof(ExerciseTemplateImportWorker), typeof(AssignmentFileDeletionWorker),
+            typeof(AttendanceFinalizationWorker), typeof(ScheduledAssignmentWorker), typeof(AttendanceExportWorker), typeof(SubmissionAiFeedbackWorker), typeof(OutboxEmailProcessor),
+            typeof(PronunciationScoringWorker), typeof(RefreshTokenCleanupWorker)];
+        var expectedTypes = expected ? enabledWorkers : [];
+        Assert.Equal(expectedTypes.OrderBy(type => type.FullName), workers.Select(worker => worker.GetType()).OrderBy(type => type.FullName));
+    }
+    [Theory]
+    [InlineData("Production", null, false, true)]   // real host, worker on, no SMTP: refuse to start
+    [InlineData("Production", "false", false, false)] // isolated host without workers may boot
+    [InlineData("Production", null, true, false)]    // configured SMTP
+    [InlineData("Development", null, false, false)]  // local work stays convenient
+    public void Smtp_IsRequiredOnRealHostsThatSendEmail(string environment, string? backgroundJobs, bool smtpConfigured, bool throws)
+    {
+        var settings = new Dictionary<string, string?>
+        {
+            ["Jwt:Secret"] = "a-real-looking-secret-" + new string('k', 48),
+            ["Jwt:ExpiryInMinutes"] = "15",
+            ["BackgroundJobs:Enabled"] = backgroundJobs,
+        };
+        if (smtpConfigured)
+        {
+            settings["Smtp:Host"] = "smtp.example.test";
+            settings["Smtp:Username"] = "mailer";
+            settings["Smtp:Password"] = "not-a-real-password";
+        }
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+
+        var exception = Record.Exception(() => services.AddInfrastructureServices(configuration, Environment(environment)));
+
+        if (throws)
+            Assert.Contains("SMTP is not configured", Assert.IsType<InvalidOperationException>(exception).Message);
+        else
+            Assert.True(exception is null || !exception.Message.Contains("SMTP"), exception?.Message);
     }
 }

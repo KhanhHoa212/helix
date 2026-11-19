@@ -1,0 +1,7 @@
+venv/
+__pycache__/
+*.pyc
+cache/*.mp3
+cache/*.tmp
+!cache/.gitkeep
+.env

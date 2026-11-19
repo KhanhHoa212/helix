@@ -127,6 +127,15 @@ public class SessionsController : BaseApiController
         return NoContent();
     }
 
+    [HttpPatch("{sessionId:long}/materials/{materialId:long}/placement")]
+    [Authorize(Roles = Roles.Mentor)]
+    public async Task<IActionResult> SetMaterialPlacement(long sessionId, long materialId, [FromBody] SessionMaterialPlacementRequest request, CancellationToken cancellationToken)
+    {
+        await _mediator.Send(new Helix.Application.Features.Materials.Commands.ManageMaterial.SetSessionMaterialPlacementCommand(
+            sessionId, materialId, request.IsPostSession, request.ExpectedIsPostSession), cancellationToken);
+        return NoContent();
+    }
+
     [HttpGet("{sessionId:long}/materials")]
     [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
     public async Task<IActionResult> GetMaterials(long sessionId, CancellationToken cancellationToken) =>
@@ -150,3 +159,5 @@ public record UpdateSessionTeachingDetailsRequest(
 
 public record ChangeSessionStatusRequest(DateTimeOffset ExpectedUpdatedAt, string? Reason = null);
 public record AttachSessionMaterialRequest(short DisplayOrder = 0);
+public record SessionMaterialPlacementRequest([property: System.Text.Json.Serialization.JsonRequired] bool IsPostSession,
+    [property: System.Text.Json.Serialization.JsonRequired] bool ExpectedIsPostSession);

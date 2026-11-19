@@ -25,6 +25,35 @@ public class UpdateAssignmentTests
         Assert.False(result.IsValid);
     }
 
+    [Theory]
+    [InlineData((short)1)]
+    [InlineData((short)5)]
+    [InlineData((short)99)]
+    public void Validate_WhenResubmissionEnabledWithinRange_IsValid(short count)
+    {
+        var result = new UpdateAssignmentCommandValidator().Validate(ValidCommand() with
+        {
+            AllowResubmission = true,
+            MaxResubmissionCount = count
+        });
+
+        Assert.True(result.IsValid);
+    }
+
+    [Theory]
+    [InlineData((short)0)]
+    [InlineData((short)100)]
+    public void Validate_WhenResubmissionEnabledOutOfRange_IsInvalid(short count)
+    {
+        var result = new UpdateAssignmentCommandValidator().Validate(ValidCommand() with
+        {
+            AllowResubmission = true,
+            MaxResubmissionCount = count
+        });
+
+        Assert.False(result.IsValid);
+    }
+
     [Fact]
     public void Validate_WhenSubmissionFileLimitExceedsUiContract_IsInvalid()
     {
@@ -201,6 +230,34 @@ public class UpdateAssignmentTests
             fixture.Handler.Handle(ValidCommand() with { SessionId = 100 }, CancellationToken.None));
 
         Assert.IsType<NotFoundException>(exception);
+    }
+
+    [Fact]
+    public async Task Handle_Draft_UpdatesVisibilityFlags()
+    {
+        var fixture = CreateFixture(AssignmentStatus.Draft);
+
+        var result = await fixture.Handler.Handle(
+            ValidCommand() with { ShowScoreImmediately = false, ShowFeedbackImmediately = false },
+            CancellationToken.None);
+
+        Assert.False(result.ShowScoreImmediately);
+        Assert.False(result.ShowFeedbackImmediately);
+        Assert.False(fixture.Assignment.ShowScoreImmediately);
+        Assert.False(fixture.Assignment.ShowFeedbackImmediately);
+    }
+
+    [Fact]
+    public async Task Handle_PublishedVisibilityChange_ThrowsConflictWithoutSaving()
+    {
+        var fixture = CreateFixture(AssignmentStatus.Published);
+
+        var exception = await Record.ExceptionAsync(() => fixture.Handler.Handle(
+            PublishedCommand() with { ShowScoreImmediately = false },
+            CancellationToken.None));
+
+        Assert.IsType<ConflictException>(exception);
+        fixture.Context.Verify(item => item.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     private static UpdateAssignmentCommand ValidCommand() => new(

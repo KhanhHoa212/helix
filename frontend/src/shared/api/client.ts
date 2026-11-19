@@ -23,6 +23,49 @@ export class AuthSessionReplacedError extends Error {
   }
 }
 
+export function isTransientError(error: unknown): boolean {
+  if (!error) return false;
+  if (
+    axios.isCancel(error) ||
+    (error instanceof Error && error.name === "AbortError")
+  ) {
+    return true;
+  }
+  if (axios.isAxiosError(error)) {
+    // Network errors (offline, connection refused, DNS failure, timeout, no response from server)
+    if (!error.response) return true;
+    const status = error.response.status;
+    // 429 Rate limited, or 502/503/504 Bad Gateway / Service Unavailable
+    return status === 429 || status === 502 || status === 503 || status === 504;
+  }
+  return false;
+}
+
+export function getJwtExpirationMs(
+  token: string | null | undefined,
+): number | null {
+  if (!token) return null;
+  try {
+    const parts = token.split(".");
+    if (parts.length < 2) return null;
+    const base64Url = parts[1];
+    const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
+    const jsonPayload = decodeURIComponent(
+      atob(base64)
+        .split("")
+        .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
+        .join(""),
+    );
+    const parsed = JSON.parse(jsonPayload) as { exp?: number };
+    if (typeof parsed.exp === "number") {
+      return parsed.exp * 1000;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export type ApiRequestConfig = AxiosRequestConfig;
 
 let accessToken: string | null = null;
@@ -118,8 +161,16 @@ async function postRefresh(
 export async function refreshSession(
   config: AxiosRequestConfig = {},
 ): Promise<RefreshSession> {
-  const first = await postRefresh(config);
-  if (first.isAuthenticated && first.accessToken) {
+  let first: RefreshSession | null = null;
+  try {
+    first = await postRefresh(config);
+  } catch (error) {
+    if (isTransientError(error)) {
+      throw error;
+    }
+  }
+
+  if (first?.isAuthenticated && first.accessToken) {
     assertSessionIdentity(first);
     return first;
   }
@@ -149,9 +200,11 @@ function refreshAccessToken(): Promise<RefreshSession> {
       })
       .catch((error: unknown) => {
         if (version === getAuthSessionVersion()) {
-          setAccessToken(null);
-          if (!(error instanceof AuthSessionReplacedError)) {
-            authenticationFailureHandler();
+          if (!isTransientError(error)) {
+            setAccessToken(null);
+            if (!(error instanceof AuthSessionReplacedError)) {
+              authenticationFailureHandler();
+            }
           }
         }
         throw error;
@@ -168,6 +221,35 @@ function refreshAccessToken(): Promise<RefreshSession> {
     );
   }
   return refreshPromise;
+}
+
+// Margin so a token is not handed out seconds before it expires mid-handshake.
+const ACCESS_TOKEN_EXPIRY_MARGIN_MS = 30_000;
+
+/**
+ * Returns an access token that is still valid, refreshing through the shared
+ * single-flight refresh when the in-memory token is missing or about to expire.
+ * For callers outside Axios (the SignalR hub), which never pass through the
+ * 401 → refresh interceptor below.
+ *
+ * `forceRefresh` skips the local expiry check. The check uses this device's
+ * clock; when it runs behind the server, a token that looks valid here has
+ * already been rejected (401), and only a refresh recovers.
+ */
+export async function getFreshAccessToken(
+  options: { forceRefresh?: boolean } = {},
+): Promise<string> {
+  const expiresAt = getJwtExpirationMs(accessToken);
+  if (
+    !options.forceRefresh &&
+    accessToken &&
+    (expiresAt === null ||
+      expiresAt - Date.now() > ACCESS_TOKEN_EXPIRY_MARGIN_MS)
+  ) {
+    return accessToken;
+  }
+  const restored = await refreshAccessToken();
+  return restored.accessToken ?? "";
 }
 
 client.interceptors.request.use((config) => {

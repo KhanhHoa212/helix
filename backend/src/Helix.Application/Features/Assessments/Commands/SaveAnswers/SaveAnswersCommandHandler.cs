@@ -1,3 +1,4 @@
+using Helix.Application.Features.AdaptivePlacement;
 using System.Text.Json;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
@@ -38,6 +39,8 @@ public class SaveAnswersCommandHandler : IRequestHandler<SaveAnswersCommand, Uni
         {
             throw new ForbiddenAccessException("You may only save your own answers.");
         }
+
+        await VersionedAssessmentAccess.RequireLegacyAttemptAsync(_context,request.AttemptId,cancellationToken);
 
         if (attempt.Status != AttemptStatus.InProgress)
         {

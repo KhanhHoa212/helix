@@ -24,7 +24,7 @@ public class GetHopeSchoolProgramsQueryHandler(
             && actor.Role != UserRole.Coordinator
             && actor.Role != UserRole.Admin)
         {
-            throw new ForbiddenAccessException("Only Hope School Representatives, Coordinators, or Admins can view programs.");
+            throw new ForbiddenAccessException("Only Hope School Representatives, Coordinators, or Admins can view programs.", "HOPE_WORKSPACE_FORBIDDEN");
         }
 
         // All Hope School accounts share one dataset: enrollment counts cover students
@@ -64,7 +64,8 @@ public class GetHopeSchoolProgramsQueryHandler(
         {
             Program = p,
             CourseCount = p.Courses.Count,
-            ClassCount = p.Courses.SelectMany(c => c.Classes).Count(),
+            // Archived classes are retired: not counted and not listed.
+            ClassCount = p.Courses.SelectMany(c => c.Classes).Count(cl => cl.Status != ClassStatus.Archived),
             HopeSchoolStudentsEnrolled = p.Courses
                 .SelectMany(c => c.Classes)
                 .SelectMany(cl => cl.Enrollments)
@@ -79,13 +80,28 @@ public class GetHopeSchoolProgramsQueryHandler(
                     c.Id,
                     c.Name,
                     Level = c.Level.ToString(),
-                    ClassCount = c.Classes.Count,
+                    ClassCount = c.Classes.Count(cl => cl.Status != ClassStatus.Archived),
                     EnrolledStudents = c.Classes
                         .SelectMany(cl => cl.Enrollments)
                         .Where(e => e.Status == EnrollmentStatus.Active && studentIdQuery.Contains(e.StudentId))
                         .Select(e => e.StudentId)
                         .Distinct()
-                        .Count()
+                        .Count(),
+                    Classes = c.Classes
+                        .Where(cl => cl.Status != ClassStatus.Archived)
+                        .OrderBy(cl => cl.StartDate)
+                        .ThenBy(cl => cl.Name)
+                        .ThenBy(cl => cl.Id)
+                        .Select(cl => new HopeSchoolProgramClassDto(
+                            cl.Id,
+                            cl.Name,
+                            cl.Status.ToString(),
+                            cl.StartDate,
+                            cl.EndDate,
+                            cl.Capacity,
+                            cl.Enrollments.Count(e => e.Status == EnrollmentStatus.Active),
+                            cl.Enrollments.Count(e => e.Status == EnrollmentStatus.Active && studentIdQuery.Contains(e.StudentId))))
+                        .ToList()
                 })
         });
 
@@ -135,19 +151,15 @@ public class GetHopeSchoolProgramsQueryHandler(
                         c.Name,
                         c.Level,
                         c.ClassCount,
-                        c.EnrolledStudents))
-                    .ToList()));
+                        c.EnrolledStudents,
+                        c.Classes))
+                    .ToList(),
+                x.Program.HopeSchoolLink));
     }
 
     private static IQueryable<long> GetHopeSchoolStudentIdsQuery(
         IApplicationDbContext context)
-    {
-        return context.ImportBatchRows.AsNoTracking()
-            .Where(r => r.CreatedUserId != null
-                && r.ImportBatch.Status == ImportBatchStatus.Approved)
-            .Select(r => r.CreatedUserId!.Value)
-            .Distinct();
-    }
+        => HopeSchoolStudentScope.StudentIds(context);
 
     private static IQueryable<Helix.Domain.Entities.Program> BuildFilteredProgramsQuery(
         IApplicationDbContext context,
@@ -164,8 +176,9 @@ public class GetHopeSchoolProgramsQueryHandler(
         }
         else
         {
-            // Default: show active and draft programs
-            query = query.Where(p => p.Status == ProgramStatus.Active || p.Status == ProgramStatus.Draft);
+            // Default: published programs only. Hope School never sees Draft programs
+            // (they cannot be imported into), and the validator rejects draft/archived.
+            query = query.Where(p => p.Status == ProgramStatus.Active);
         }
 
         // Search term filter

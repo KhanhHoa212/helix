@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { Calendar, Mail, ShieldAlert, X } from 'lucide-react'
 import { Button } from '@/components/ui'
 import { formatDate } from '@/shared/utils/date'
+import { useTranslation } from '@/shared/i18n'
 import {
   USER_ROLES,
   USER_STATUSES,
@@ -17,22 +18,12 @@ import { phoneSchema } from '../utils/phoneValidation'
 import { RoleSelectDropdown } from './RoleSelectDropdown'
 import { StatusSelectDropdown } from './StatusSelectDropdown'
 
-const updateUserSchema = z.object({
-  fullName: z
-    .string()
-    .trim()
-    .min(1, 'Please enter full name.')
-    .max(150, 'Full name cannot exceed 150 characters.'),
-  phone: phoneSchema,
-  role: z.enum(USER_ROLES as [UserRole, ...UserRole[]], {
-    errorMap: () => ({ message: 'Invalid role selected.' }),
-  }),
-  status: z.enum(USER_STATUSES as [UserStatus, ...UserStatus[]], {
-    errorMap: () => ({ message: 'Invalid status selected.' }),
-  }),
-})
-
-export type UpdateUserFormData = z.infer<typeof updateUserSchema>
+export interface UpdateUserFormData {
+  fullName: string
+  phone?: string | null
+  role: UserRole
+  status: UserStatus
+}
 
 interface EditUserModalProps {
   isOpen: boolean
@@ -51,6 +42,27 @@ export function EditUserModal({
   onClose,
   onSubmit,
 }: EditUserModalProps) {
+  const { t } = useTranslation('admin')
+
+  const updateUserSchema = useMemo(
+    () =>
+      z.object({
+        fullName: z
+          .string()
+          .trim()
+          .min(1, t('userModal.validation.fullNameRequired'))
+          .max(150, t('userModal.validation.fullNameMax')),
+        phone: phoneSchema,
+        role: z.enum(USER_ROLES as [UserRole, ...UserRole[]], {
+          message: t('userModal.validation.roleInvalid'),
+        }),
+        status: z.enum(USER_STATUSES as [UserStatus, ...UserStatus[]], {
+          message: t('userModal.validation.statusInvalid'),
+        }),
+      }),
+    [t],
+  )
+
   const {
     register,
     handleSubmit,
@@ -95,17 +107,17 @@ export function EditUserModal({
         <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0 bg-white">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight leading-tight">
-              Edit User Account
+              {t('userModal.editTitle')}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Update account details, role permissions, and active status for #{user.id}.
+              {t('userModal.editDesc', { id: user.id })}
             </p>
           </div>
           <button
             type="button"
             onClick={handleClose}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
-            aria-label="Close"
+            aria-label={t('userModal.cancel')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -123,8 +135,7 @@ export function EditUserModal({
             <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
               <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               <p>
-                <strong>You are editing your own account.</strong> Security policies prevent self-demoting
-                your role or deactivating your own account.
+                <strong>{t('userModal.selfEditWarningTitle')}</strong> {t('userModal.selfEditWarningBody')}
               </p>
             </div>
           )}
@@ -132,7 +143,7 @@ export function EditUserModal({
           {/* Readonly Email Indicator */}
           <div className="space-y-1.5">
             <label className="block text-xs font-semibold text-slate-700">
-              Email Address
+              {t('userModal.email')}
             </label>
             <div className="flex items-center gap-2 px-3.5 h-11 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-600">
               <Mail className="w-4 h-4 text-slate-400 shrink-0" />
@@ -143,11 +154,11 @@ export function EditUserModal({
           {/* Full Name */}
           <div className="space-y-1.5">
             <label className="block text-xs font-semibold text-slate-700">
-              Full Name <span className="text-red-500">*</span>
+              {t('userModal.fullName')} <span className="text-red-500">*</span>
             </label>
             <input
               className="w-full px-3.5 h-11 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/15 transition shadow-2xs"
-              placeholder="e.g. John Doe"
+              placeholder={t('userModal.fullNamePlaceholder')}
               autoFocus
               {...register('fullName')}
             />
@@ -159,12 +170,12 @@ export function EditUserModal({
           {/* Phone Number */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-slate-700">Phone Number</label>
-              <span className="text-[11px] text-slate-400">Optional</span>
+              <label className="text-xs font-semibold text-slate-700">{t('userModal.phone')}</label>
+              <span className="text-[11px] text-slate-400">{t('userModal.optional')}</span>
             </div>
             <input
               className="w-full px-3.5 h-11 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/15 transition shadow-2xs"
-              placeholder="+84 90xxxxxxx (optional)"
+              placeholder={`+84 90xxxxxxx (${t('userModal.optional').toLowerCase()})`}
               autoComplete="off"
               {...register('phone')}
             />
@@ -176,7 +187,7 @@ export function EditUserModal({
           {/* Role Select */}
           <div className="space-y-1.5">
             <label className="block text-xs font-semibold text-slate-700">
-              Role <span className="text-red-500">*</span>
+              {t('userModal.role')} <span className="text-red-500">*</span>
             </label>
             <RoleSelectDropdown
               value={currentRole}
@@ -192,7 +203,7 @@ export function EditUserModal({
           {/* Status Select */}
           <div className="space-y-1.5">
             <label className="block text-xs font-semibold text-slate-700">
-              Status <span className="text-red-500">*</span>
+              {t('userModal.status')} <span className="text-red-500">*</span>
             </label>
             <StatusSelectDropdown
               value={currentStatus}
@@ -210,7 +221,7 @@ export function EditUserModal({
         <div className="px-5 sm:px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
             <Calendar className="w-3.5 h-3.5" />
-            <span>Joined: {formatDate(user.createdAt)}</span>
+            <span>{t('userModal.joinedDate', { date: formatDate(user.createdAt) })}</span>
           </div>
 
           <div className="flex items-center gap-2">
@@ -219,7 +230,7 @@ export function EditUserModal({
               onClick={handleClose}
               className="h-10 px-3.5 text-xs font-semibold rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition shadow-2xs"
             >
-              Cancel
+              {t('userModal.cancel')}
             </button>
             <Button
               type="submit"
@@ -228,7 +239,7 @@ export function EditUserModal({
               disabled={isSubmitting}
               className="h-10 min-h-10 rounded-xl px-4 text-xs font-bold shadow-sm"
             >
-              {isSubmitting ? 'Saving…' : 'Save Changes'}
+              {isSubmitting ? t('userModal.saving') : t('userModal.saveChanges')}
             </Button>
           </div>
         </div>

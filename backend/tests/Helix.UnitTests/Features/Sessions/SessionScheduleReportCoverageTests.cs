@@ -193,7 +193,7 @@ public class SessionScheduleReportCoverageTests
     private sealed class Fixture
     {
         public static readonly DateTimeOffset Version = new(2026, 10, 1, 0, 0, 0, TimeSpan.Zero);
-        public Mock<IApplicationDbContext> Db { get; } = new();
+        public Mock<IApplicationDbContext> Db { get; } = Helix.UnitTests.TestSupport.MockDbSetFactory.CreateContext();
         public User Actor { get; } = new() { Id = 1, Role = UserRole.Coordinator, Status = UserStatus.Active };
         public User Mentor { get; } = new() { Id = 2, Role = UserRole.Mentor, Status = UserStatus.Active, FullName = "Mentor" };
         public List<User> Users { get; } = [];
@@ -232,7 +232,7 @@ public class SessionScheduleReportCoverageTests
         {
             Helix.UnitTests.Features.Classes.AcademicTestData.Prepare(Db);
             var clock = now.HasValue ? Mock.Of<IDateTimeService>(c => c.UtcNow == now.Value) : Helix.UnitTests.Features.Classes.AcademicTestData.Clock;
-            return new UpdateSessionScheduleCommandHandler(Db.Object, _current.Object, clock).Handle(command, CancellationToken.None);
+            return new UpdateSessionScheduleCommandHandler(Db.Object, _current.Object, clock, Mock.Of<IAppNotificationPublisher>()).Handle(command, CancellationToken.None);
         }
         public void SavedOnce() => Db.Verify(d => d.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         public void AddOtherSession(long classId, long mentorId, SessionStatus status = SessionStatus.Upcoming, TimeOnly? start = null)

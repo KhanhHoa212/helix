@@ -220,7 +220,7 @@ public class GenerateSessionsCommandHandlerTests
     private sealed class Fixture
     {
         public static readonly DateTime Now = new(2026, 10, 17, 3, 0, 0, DateTimeKind.Utc);
-        public Mock<IApplicationDbContext> Db { get; } = new();
+        public Mock<IApplicationDbContext> Db { get; } = Helix.UnitTests.TestSupport.MockDbSetFactory.CreateContext();
         public List<Class> Classes { get; } = [];
         public List<Session> Sessions { get; } = [];
         public List<Session> Created { get; } = [];

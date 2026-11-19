@@ -10,4 +10,4 @@ public record GetHopeSchoolProgramsQuery(
     bool? HasEnrolledStudents = null,
     string? SortBy = null,
     int PageNumber = 1,
-    int PageSize = 20) : IRequest<PagedResponse<HopeSchoolProgramDto>>;
+    int PageSize = 10) : IRequest<PagedResponse<HopeSchoolProgramDto>>;

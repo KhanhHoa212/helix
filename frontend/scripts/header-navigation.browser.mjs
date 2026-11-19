@@ -51,9 +51,13 @@ try {
     ["Student", "/student/courses"],
   ]) {
     const page = await browser.newPage({
+      locale: "en-GB",
       viewport: { width: 1440, height: 900 },
     });
     const errors = [];
+    await page.addInitScript(() => {
+      window.localStorage.setItem("helix.ui.language.v1", "en");
+    });
     page.on("pageerror", (e) => errors.push(e.message));
     const bootstrap = `
       import React from '/node_modules/.vite/deps/react.js?v=${browserHash}';

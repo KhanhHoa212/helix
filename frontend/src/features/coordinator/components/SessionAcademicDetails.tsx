@@ -1,3 +1,5 @@
+import { formatNumber } from "@/shared/i18n/formatting";
+import { useTranslation } from "@/shared/i18n";
 import { useState } from "react";
 import {
   ClipboardList,
@@ -26,17 +28,19 @@ import {
   materialDownloadName,
 } from "@/features/materials/utils/downloadMaterial";
 import { useApiResource } from "@/shared/hooks/useApiResource";
-import { normalizeApiError } from "@/shared/api/apiError";
+import { ApiError, normalizeApiError } from "@/shared/api/apiError";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import type { Session } from "@/features/sessions/types";
 import type { Material, SessionMaterial } from "@/features/materials/types";
-import type { FeedbackMessage } from "@/shared/types/api";
+import type { AcademicFeedback as FeedbackMessage } from "@/features/coordinator/utils/academicMessage";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 export function formatFileSize(bytes?: number | null): string {
   if (!bytes || bytes <= 0) return "—";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024) return `${formatNumber(bytes)} B`;
+  if (bytes < 1024 * 1024)
+    return `${formatNumber(bytes / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} KB`;
+  return `${formatNumber(bytes / (1024 * 1024), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`;
 }
 
 async function accessMaterial(material: Material): Promise<void> {
@@ -51,13 +55,20 @@ async function accessMaterial(material: Material): Promise<void> {
 
   // Reserve the tab in the click event so async authorization is not blocked as a popup.
   const tab = window.open("about:blank", "_blank");
-  if (!tab) throw new Error("Allow pop-ups to open this material.");
+  if (!tab)
+    throw new ApiError({
+      code: "MATERIAL_POPUP_BLOCKED",
+      message: "Allow pop-ups to open this material.",
+    });
   tab.opener = null;
   try {
     const result = await materialsApi.access(material.id);
     const url = new URL(result.url);
     if (url.protocol !== "https:" && url.protocol !== "http:")
-      throw new Error("The material link is unavailable.");
+      throw new ApiError({
+        code: "MATERIAL_LINK_UNAVAILABLE",
+        message: "The material link is unavailable.",
+      });
     tab.location.href = url.href;
   } catch (error) {
     tab.close();
@@ -74,6 +85,7 @@ export function SessionMaterialsList({
   sessionId,
   onFeedback,
 }: SessionMaterialsListProps) {
+  const { t } = useTranslation();
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
 
   const materialsResource = useApiResource(
@@ -91,7 +103,7 @@ export function SessionMaterialsList({
     } catch (error) {
       onFeedback({
         tone: "danger",
-        text: normalizeApiError(error).message,
+        text: normalizeApiError(error),
       });
     } finally {
       setDownloadingId(null);
@@ -101,8 +113,8 @@ export function SessionMaterialsList({
   if (materialsResource.loading) {
     return (
       <div className="flex items-center justify-center py-6 text-xs text-ink-muted">
-        <Loader2 size={16} className="animate-spin mr-2" />
-        Loading materials…
+        <DolphinSpinner size={16} className="mr-2" />
+        {t("academic:classContent.loadingMaterials")}
       </div>
     );
   }
@@ -123,7 +135,7 @@ export function SessionMaterialsList({
       <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-surface-muted/30 py-6 text-center">
         <FileText size={20} className="text-ink-muted/50 mb-1.5" />
         <p className="text-[12px] font-medium text-ink-muted">
-          No materials attached to this session.
+          {t("academic:classContent.noSessionMaterials")}
         </p>
       </div>
     );
@@ -167,7 +179,11 @@ export function SessionMaterialsList({
                 }
                 onClick={() => handleDownload(mat)}
               >
-                {isDownloading ? "Downloading…" : isLink ? "Open" : "Download"}
+                {isDownloading
+                  ? t("academic:classContent.downloading")
+                  : isLink
+                    ? t("academic:classContent.open")
+                    : t("academic:classContent.download")}
               </Button>
             </div>
           </div>
@@ -198,11 +214,11 @@ export function SessionAcademicDetails({
   classId,
   onFeedback,
 }: SessionAcademicDetailsProps) {
+  const { t } = useTranslation();
   return (
     <div className="mt-3 rounded-2xl border border-line/80 bg-surface-muted/30 p-4 space-y-4">
       <p className="text-xs text-ink-muted">
-        Read-only teaching content · maintained by the mentor. Class-wide
-        resources are listed separately in the resource bank.
+        {t("academic:classContent.readOnlyHint")}
       </p>
       {/* Session Notes / Topic / Recording Bar */}
       {(session.notes || session.recordingLink) && (
@@ -210,7 +226,7 @@ export function SessionAcademicDetails({
           {session.notes && (
             <div className="text-ink-muted min-w-0">
               <strong className="font-semibold text-ink-dark">
-                Mentor notes:{" "}
+                {t("academic:classContent.mentorNotes")}{" "}
               </strong>
               <span>{session.notes}</span>
             </div>
@@ -222,7 +238,9 @@ export function SessionAcademicDetails({
               rel="noreferrer"
               className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-brand-700 hover:underline"
             >
-              <Video size={14} /> Class recording <ExternalLink size={12} />
+              <Video size={14} />
+              {t("academic:classContent.recording")}
+              <ExternalLink size={12} />
             </a>
           )}
         </div>
@@ -235,7 +253,7 @@ export function SessionAcademicDetails({
           <div className="flex items-center justify-between text-xs font-bold text-ink-dark">
             <span className="flex items-center gap-1.5">
               <Paperclip size={14} className="text-brand-600" />
-              Session Materials
+              {t("academic:classContent.sessionMaterials")}
             </span>
           </div>
           <SessionMaterialsList
@@ -249,7 +267,7 @@ export function SessionAcademicDetails({
           <div className="flex items-center justify-between text-xs font-bold text-ink-dark">
             <span className="flex items-center gap-1.5">
               <ClipboardList size={14} className="text-amber-600" />
-              Linked Assignments
+              {t("academic:classContent.linkedAssignments")}
             </span>
           </div>
           <SessionAssignmentsList
@@ -269,6 +287,7 @@ interface ClassResourceBankProps {
 }
 
 function ClassMaterials({ classId, onFeedback }: ClassResourceBankProps) {
+  const { t } = useTranslation();
   const [page, setPage] = useState(1);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const resource = useApiResource(
@@ -286,7 +305,7 @@ function ClassMaterials({ classId, onFeedback }: ClassResourceBankProps) {
     try {
       await accessMaterial(material);
     } catch (error) {
-      onFeedback({ tone: "danger", text: normalizeApiError(error).message });
+      onFeedback({ tone: "danger", text: normalizeApiError(error) });
     } finally {
       setDownloadingId(null);
     }
@@ -294,16 +313,21 @@ function ClassMaterials({ classId, onFeedback }: ClassResourceBankProps) {
   if (resource.loading)
     return (
       <p role="status" className="py-4 text-xs text-ink-muted">
-        Loading class materials…
+        {t("academic:classContent.loadingClassMaterials")}
       </p>
     );
   if (resource.error)
     return <ErrorState error={resource.error} onRetry={resource.reload} />;
   const data = resource.data;
   return (
-    <section aria-label="Class-wide materials" className="space-y-3">
+    <section
+      aria-label={t("academic:classContent.classMaterialsTitle")}
+      className="space-y-3"
+    >
       <p className="text-xs text-ink-muted">
-        {data?.totalCount ?? 0} materials not linked to a session.
+        {t("academic:classContent.materialsCount", {
+          count: data?.totalCount ?? 0,
+        })}
       </p>
       {data?.items.length ? (
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -343,15 +367,15 @@ function ClassMaterials({ classId, onFeedback }: ClassResourceBankProps) {
                 {downloadingId === material.id
                   ? "…"
                   : material.fileType === "Link"
-                    ? "Open"
-                    : "Download"}
+                    ? t("academic:classContent.open")
+                    : t("academic:classContent.download")}
               </Button>
             </div>
           ))}
         </div>
       ) : (
         <p className="py-5 text-center text-xs text-ink-muted">
-          No general class materials uploaded.
+          {t("academic:classContent.noClassMaterials")}
         </p>
       )}
       <Pagination
@@ -368,41 +392,50 @@ function ClassMaterials({ classId, onFeedback }: ClassResourceBankProps) {
 }
 
 function ResourceBank({ classId, onFeedback }: ClassResourceBankProps) {
+  const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"materials" | "assignments">(
     "materials",
   );
   return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-xs">
+    <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50/50 shadow-xs">
       <button
         type="button"
         aria-expanded={isOpen}
         onClick={() => setIsOpen(!isOpen)}
-        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-muted/40 sm:px-5"
+        className="flex w-full items-center justify-between gap-3 px-3.5 py-2 text-left transition-colors hover:bg-slate-100/60"
       >
-        <div className="flex min-w-0 items-center gap-3">
-          <FolderOpen size={18} className="shrink-0 text-brand-700" />
-          <div>
-            <div className="text-[13px] font-bold text-brand-950">
-              General Class Resource Bank
-            </div>
-            <p className="text-[11px] text-ink-muted">
-              Class-wide materials and assignments · not linked to a session
-            </p>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <FolderOpen size={15} className="shrink-0 text-brand-700" />
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-[12.5px] font-bold text-brand-950">
+              {t("academic:classContent.resourceBank")}
+            </span>
+            <span className="text-[11px] text-ink-muted">
+              {t("academic:classContent.resourceBankHint")}
+            </span>
           </div>
         </div>
-        <span className="flex shrink-0 items-center gap-2 text-xs font-semibold text-brand-700">
-          {isOpen ? "Collapse" : "Explore"}
-          {isOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+        <span className="flex shrink-0 items-center gap-1.5 text-xs font-semibold text-brand-700">
+          {isOpen
+            ? t("academic:classContent.collapse")
+            : t("academic:classContent.explore")}
+          {isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
         </span>
       </button>
       {isOpen && (
-        <div className="space-y-4 border-t border-line bg-surface-muted/20 p-4 sm:p-5">
+        <div className="max-h-[380px] overflow-y-auto space-y-4 border-t border-line bg-surface-muted/20 p-4 sm:p-5">
           <Tabs
-            label="Class-wide resources"
+            label={t("academic:classContent.resources")}
             items={[
-              { key: "materials", label: "Class materials" },
-              { key: "assignments", label: "Class-wide assignments" },
+              {
+                key: "materials",
+                label: t("academic:classContent.classMaterials"),
+              },
+              {
+                key: "assignments",
+                label: t("academic:classContent.classAssignments"),
+              },
             ]}
             active={activeTab}
             onChange={(value) =>

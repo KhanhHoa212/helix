@@ -109,6 +109,8 @@ export interface ClassScheduleSlot {
 }
 
 export interface ClassRecord {
+  /** Server-defined operational gaps; absent data is not a readiness guarantee. */
+  setupIssues?: Array<"Mentor" | "Period" | "Schedule"> | null;
   timeProgress?: AcademicTimeProgress;
   id: number;
   courseId: number;

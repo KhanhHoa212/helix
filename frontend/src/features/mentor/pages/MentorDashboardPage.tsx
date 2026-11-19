@@ -1,3 +1,7 @@
+import { getLocale, useTranslation } from "@/shared/i18n";
+
+import { mentorText } from "@/features/mentor/i18n";
+
 import {
   ArrowRight,
   BookOpenCheck,
@@ -18,22 +22,23 @@ import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { normalizeApiError } from "@/shared/api/apiError";
 
-const quickActions = [
-  {
-    icon: BookOpenCheck,
-    title: "Open assignments",
-    detail: "Create, reuse and publish class assignments.",
-    path: "/mentor/assignments",
-  },
-  {
-    icon: FolderOpen,
-    title: "Material library",
-    detail: "Manage teaching resources for your classes.",
-    path: "/mentor/materials",
-  },
-];
-
 export default function MentorDashboardPage() {
+  useTranslation("mentor");
+  const quickActions = [
+    {
+      icon: BookOpenCheck,
+      title: mentorText("openAssignments"),
+      detail: mentorText("createReuseAndPublishClassAssignments"),
+      path: "/mentor/assignments",
+    },
+    {
+      icon: FolderOpen,
+      title: mentorText("materialLibrary"),
+      detail: mentorText("manageTeachingResourcesForYourClasses"),
+      path: "/mentor/materials",
+    },
+  ];
+
   const navigate = useNavigate();
   const { user } = useAuth();
   const overview = useQuery({
@@ -73,25 +78,25 @@ export default function MentorDashboardPage() {
   const metrics = data
     ? [
         {
-          label: "Assigned classes",
+          label: mentorText("assignedClasses"),
           value: data.classes.totalCount,
           icon: Users,
           to: "/mentor/classes",
         },
         {
-          label: "Upcoming sessions",
+          label: mentorText("upcomingSessions"),
           value: data.sessions.totalCount,
           icon: CalendarDays,
           to: "/mentor/timetable",
         },
         {
-          label: "Draft assignments",
+          label: mentorText("draftAssignments"),
           value: data.drafts.totalCount,
           icon: Layers,
           to: "/mentor/assignments",
         },
         {
-          label: "Published assignments",
+          label: mentorText("publishedAssignments"),
           value: data.published.totalCount,
           icon: BookOpenCheck,
           to: "/mentor/assignments",
@@ -101,13 +106,14 @@ export default function MentorDashboardPage() {
   return (
     <div className="grid min-w-0 gap-6">
       <RoleDashboardHero
+        layout="community"
         role="mentor"
-        eyebrow="Teaching workspace"
-        title={<>Welcome back, </>}
-        accent={user?.fullName || "Mentor"}
-        description="Your classes, upcoming lessons and assignments, together in one place."
+        eyebrow={mentorText("teachingWorkspace")}
+        title={<>{mentorText("welcomeBack")} </>}
+        accent={user?.fullName || mentorText("mentor")}
+        description={mentorText("dashboardWelcomeDescription")}
         image="/assets/roles/mentor-dashboard.jpg"
-        imageAlt="An English mentor guiding learners during a lesson"
+        imageAlt={mentorText("anEnglishMentorGuidingLearnersDuringALesson")}
         actions={
           <>
             <Button
@@ -120,13 +126,17 @@ export default function MentorDashboardPage() {
                 )
               }
             >
-              {next ? "Prepare next lesson" : "View timetable"}
+              {next
+                ? mentorText("prepareLessonShort")
+                : mentorText("viewTimetable")}
             </Button>
             <Button
-              variant="secondary"
+              variant="ghost"
+              className="text-white hover:bg-white/10 hover:text-white"
               onClick={() => navigate("/mentor/classes")}
+              trailingIcon={<ArrowRight size={16} aria-hidden="true" />}
             >
-              My classes
+              {mentorText("myClasses")}{" "}
             </Button>
           </>
         }
@@ -155,7 +165,7 @@ export default function MentorDashboardPage() {
                     {label}
                   </span>
                   <strong className="text-2xl font-semibold tabular-nums text-ink">
-                    {value.toLocaleString(undefined, {
+                    {value.toLocaleString(getLocale(), {
                       notation: value >= 10000 ? "compact" : "standard",
                       maximumFractionDigits: 1,
                     })}
@@ -168,13 +178,13 @@ export default function MentorDashboardPage() {
             <section className="min-w-0 rounded-2xl border border-line bg-white p-5 sm:p-6">
               <header className="mb-4 flex items-center justify-between gap-3">
                 <h2 className="text-lg font-semibold text-ink">
-                  Upcoming lessons
+                  {mentorText("upcomingLessons")}{" "}
                 </h2>
                 <Link
                   to="/mentor/timetable"
                   className="inline-flex min-h-8 shrink-0 items-center text-sm font-medium text-brand-700 hover:underline"
                 >
-                  View timetable
+                  {mentorText("viewTimetable")}{" "}
                 </Link>
               </header>
               {data?.sessions.items.length ? (
@@ -199,7 +209,7 @@ export default function MentorDashboardPage() {
                           <span>
                             {new Date(
                               session.sessionDate + "T00:00:00",
-                            ).toLocaleDateString("en-US", {
+                            ).toLocaleDateString(getLocale(), {
                               month: "short",
                               day: "numeric",
                             })}
@@ -218,14 +228,14 @@ export default function MentorDashboardPage() {
               ) : (
                 <div className="py-8 text-sm leading-6 text-ink-muted">
                   <CalendarDays size={24} className="mb-3 text-brand-700" />
-                  <p>No upcoming lessons scheduled.</p>
-                  <p>Your assigned sessions will appear here.</p>
+                  <p>{mentorText("noUpcomingLessonsScheduled")}</p>
+                  <p>{mentorText("yourAssignedSessionsWillAppearHere")}</p>
                 </div>
               )}
             </section>
             <section className="min-w-0 rounded-2xl border border-line bg-white p-5 sm:p-6">
               <h2 className="mb-4 text-lg font-semibold text-ink">
-                Quick actions
+                {mentorText("quickActions")}{" "}
               </h2>
               <div className="grid gap-2">
                 {quickActions.map(({ icon: Icon, ...item }) => (

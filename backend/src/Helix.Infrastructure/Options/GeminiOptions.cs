@@ -1,0 +1,98 @@
+namespace Helix.Infrastructure.Options;
+
+public sealed class GeminiOptions
+{
+    public const string SectionName = "Gemini";
+
+    private string? _fastModel;
+    private string? _analysisModel;
+
+    public string ApiKey { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Default model, used for any role that has no model of its own (catalog generation and review,
+    /// assignment feedback, and AI practice when <see cref="FastModel"/>/<see cref="AnalysisModel"/> are unset).
+    /// </summary>
+    public string Model { get; set; } = "gemini-2.5-flash";
+
+    /// <summary>
+    /// Upper bound for every Gemini request (HttpClient timeout). Session reports and workouts
+    /// are generated in one larger call and may use most of it.
+    /// </summary>
+    public int TimeoutSeconds { get; set; } = 60;
+
+    /// <summary>
+    /// Time allowed for one AI question-generation request. Producing several questions with
+    /// explanations takes much longer than a single quality check, so it has its own budget.
+    /// The larger of this value and <see cref="TimeoutSeconds"/> applies, capped at 180 seconds.
+    /// </summary>
+    public int GenerationTimeoutSeconds { get; set; } = 120;
+
+    /// <summary>
+    /// Tokens the model may spend thinking before it answers when it extracts existing questions from a document.
+    /// 0 turns thinking off, a positive number caps it and -1 leaves it to the provider. Extraction mostly copies text,
+    /// and unbounded thinking was measured to dominate the request time.
+    /// </summary>
+    public int ExtractThinkingBudget { get; set; } = 0;
+
+    /// <summary>
+    /// Thinking budget when the model proposes new questions from a document. Same meaning as
+    /// <see cref="ExtractThinkingBudget"/>. Both settings only apply to gemini-2.5-flash models.
+    /// </summary>
+    public int GenerateThinkingBudget { get; set; } = -1;
+
+    /// <summary>
+    /// Thinking budget when the model completes missing answers, Vietnamese explanations,
+    /// and CEFR levels for extracted questions. Defaults to -1 (provider default thinking).
+    /// </summary>
+    public int CompleteThinkingBudget { get; set; } = -1;
+
+    /// <summary>
+    /// How many times a catalog completion request is repeated after a transient provider failure (HTTP 5xx, a
+    /// per-minute rate limit or a dropped connection). Daily quota exhaustion and client errors are never repeated.
+    /// The retries share the request's overall time budget. 0 disables them; the maximum is 3.
+    /// </summary>
+    public int TransientRetryCount { get; set; } = 2;
+
+    /// <summary>
+    /// Base wait before a repeated completion request, multiplied by the attempt number (2 s, then 4 s by default).
+    /// </summary>
+    public int TransientRetryDelayMilliseconds { get; set; } = 2000;
+
+    /// <summary>
+    /// How many batches of a large quality check (eight questions each) are reviewed at the same time. 1 keeps them one
+    /// after another, which is gentler on a rate-limited plan; the maximum is 8.
+    /// </summary>
+    public int ReviewConcurrency { get; set; } = 1;
+
+    /// <summary>
+    /// Timeout for one roleplay turn attempt. A turn that hangs is cut here and retried once,
+    /// so the learner is never left waiting for the full <see cref="TimeoutSeconds"/>.
+    /// </summary>
+    public int TurnTimeoutSeconds { get; set; } = 20;
+
+    /// <summary>Model for live roleplay turns (latency sensitive). Falls back to <see cref="Model"/>.</summary>
+    public string FastModel
+    {
+        get => string.IsNullOrWhiteSpace(_fastModel) ? Model : _fastModel;
+        set => _fastModel = value;
+    }
+
+    /// <summary>Model for session reports and workouts. Falls back to <see cref="Model"/>.</summary>
+    public string AnalysisModel
+    {
+        get => string.IsNullOrWhiteSpace(_analysisModel) ? Model : _analysisModel;
+        set => _analysisModel = value;
+    }
+
+    /// <summary>
+    /// Dedicated API key for assignment feedback generation if configured separately from main ApiKey.
+    /// </summary>
+    public string? FeedbackApiKey { get; set; }
+
+    /// <summary>
+    /// Dedicated model for assignment feedback generation (e.g. gemini-2.5-flash or gemini-2.5-pro).
+    /// Defaults to Model if null or empty.
+    /// </summary>
+    public string? FeedbackModel { get; set; }
+}

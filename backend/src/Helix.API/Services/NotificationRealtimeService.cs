@@ -29,7 +29,8 @@ public class NotificationRealtimeService : INotificationRealtimeService
                 .User(userId.ToString())
                 .SendAsync("ReceiveNotification", notification, cancellationToken);
             
-            _logger.LogInformation("Realtime notification pushed to user {UserId}: {Title}", userId, notification.Title);
+            // Debug: a bulk enrollment pushes once per student, which floods Information logs.
+            _logger.LogDebug("Realtime notification {NotificationId} pushed to user {UserId}", notification.Id, userId);
         }
         catch (Exception ex)
         {
@@ -51,7 +52,7 @@ public class NotificationRealtimeService : INotificationRealtimeService
                 .Users(userList)
                 .SendAsync("ReceiveNotification", notification, cancellationToken);
 
-            _logger.LogInformation("Realtime notification pushed to {Count} users: {Title}", userList.Count, notification.Title);
+            _logger.LogDebug("Realtime notification pushed to {Count} users", userList.Count);
         }
         catch (Exception ex)
         {

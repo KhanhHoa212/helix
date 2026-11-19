@@ -10,6 +10,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
+import { useTranslation } from '@/shared/i18n'
 import { USER_ROLES, type UserRole } from '../types'
 
 interface RoleDetail {
@@ -18,44 +19,45 @@ interface RoleDetail {
   icon: typeof GraduationCap
 }
 
-const ROLE_CONFIG: Record<UserRole, RoleDetail> = {
-  Student: {
-    label: 'Student',
-    subtitle: 'Enrolled students',
-    icon: GraduationCap,
-  },
-  Mentor: {
-    label: 'Mentor',
-    subtitle: 'Instructors & graders',
-    icon: UserCheck,
-  },
-  Coordinator: {
-    label: 'Coordinator',
-    subtitle: 'Program & class managers',
-    icon: Layers,
-  },
-  Admin: {
-    label: 'Administrator',
-    subtitle: 'System administrators',
-    icon: ShieldCheck,
-  },
-  HopeSchoolRepresentative: {
-    label: 'Hope School Rep',
-    subtitle: 'School representatives',
-    icon: School,
-  },
-}
-
 interface RoleFilterDropdownProps {
   value: UserRole | ''
   onChange: (role: UserRole | '') => void
 }
 
 export function RoleFilterDropdown({ value, onChange }: RoleFilterDropdownProps) {
+  const { t } = useTranslation('admin')
   const [isOpen, setIsOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
 
-  const selectedRole = value ? ROLE_CONFIG[value] : null
+  const roleConfig: Record<UserRole, RoleDetail> = {
+    Student: {
+      label: t('dropdowns.roleLabels.student'),
+      subtitle: t('dropdowns.roleDescriptions.student'),
+      icon: GraduationCap,
+    },
+    Mentor: {
+      label: t('dropdowns.roleLabels.mentor'),
+      subtitle: t('dropdowns.roleDescriptions.mentor'),
+      icon: UserCheck,
+    },
+    Coordinator: {
+      label: t('dropdowns.roleLabels.coordinator'),
+      subtitle: t('dropdowns.roleDescriptions.coordinator'),
+      icon: Layers,
+    },
+    Admin: {
+      label: t('dropdowns.roleLabels.admin'),
+      subtitle: t('dropdowns.roleDescriptions.admin'),
+      icon: ShieldCheck,
+    },
+    HopeSchoolRepresentative: {
+      label: t('dropdowns.roleLabels.hopeRep'),
+      subtitle: t('dropdowns.roleDescriptions.hopeRep'),
+      icon: School,
+    },
+  }
+
+  const selectedRole = value ? roleConfig[value] : null
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -103,7 +105,7 @@ export function RoleFilterDropdown({ value, onChange }: RoleFilterDropdownProps)
         onClick={() => setIsOpen((prev) => !prev)}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
-        aria-label="Filter by role"
+        aria-label={t('dropdowns.filterByRole')}
         className={`group flex items-center gap-2 h-[38px] pl-2.5 ${
           value ? 'pr-7' : 'pr-2.5'
         } rounded-md border text-xs transition-colors shadow-2xs ${
@@ -117,7 +119,7 @@ export function RoleFilterDropdown({ value, onChange }: RoleFilterDropdownProps)
         <div className="flex items-center gap-1.5 min-w-0">
           <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
           <span className="truncate max-w-[130px]">
-            {selectedRole ? selectedRole.label : 'All roles'}
+            {selectedRole ? selectedRole.label : t('dropdowns.allRoles')}
           </span>
         </div>
 
@@ -134,8 +136,8 @@ export function RoleFilterDropdown({ value, onChange }: RoleFilterDropdownProps)
         <button
           type="button"
           onClick={handleClear}
-          aria-label="Clear role filter"
-          title="Clear role filter"
+          aria-label={t('dropdowns.clearRoleFilter')}
+          title={t('dropdowns.clearRoleFilter')}
           className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-slate-200/80 text-slate-500 hover:text-slate-700 transition-colors"
         >
           <X className="w-3 h-3 stroke-[2.5]" />
@@ -146,7 +148,7 @@ export function RoleFilterDropdown({ value, onChange }: RoleFilterDropdownProps)
       {isOpen && (
         <div className="absolute left-0 top-[calc(100%+4px)] z-50 w-64 rounded-xl border border-slate-200 bg-white shadow-lg p-1 space-y-0.5 animate-in fade-in zoom-in-95 duration-100">
           <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            Filter by Role
+            {t('dropdowns.filterByRole')}
           </div>
 
           {/* Option: All Roles */}
@@ -161,7 +163,7 @@ export function RoleFilterDropdown({ value, onChange }: RoleFilterDropdownProps)
           >
             <div className="flex items-center gap-2 min-w-0">
               <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <div className="text-xs text-slate-900">All Roles</div>
+              <div className="text-xs text-slate-900">{t('dropdowns.allRoles')}</div>
             </div>
 
             {value === '' && <Check className="w-3.5 h-3.5 text-brand-600 shrink-0 ml-2" />}
@@ -169,7 +171,7 @@ export function RoleFilterDropdown({ value, onChange }: RoleFilterDropdownProps)
 
           {/* Role Options */}
           {USER_ROLES.map((roleKey) => {
-            const role = ROLE_CONFIG[roleKey]
+            const role = roleConfig[roleKey]
             const RoleIcon = role.icon
             const isSelected = roleKey === value
 
@@ -204,3 +206,5 @@ export function RoleFilterDropdown({ value, onChange }: RoleFilterDropdownProps)
     </div>
   )
 }
+
+export default RoleFilterDropdown

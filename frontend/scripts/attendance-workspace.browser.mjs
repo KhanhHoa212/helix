@@ -163,13 +163,15 @@ try {
         });
       }
       if (
-        url.pathname === "/api/attendance/sessions/901/students/3" &&
+        url.pathname === "/api/attendance/sessions/901/sheet" &&
         request.method() === "PUT"
       ) {
         attendance = {
           ...attendance,
-          ...request.postDataJSON(),
+          ...request.postDataJSON().marks[0],
           isRecorded: true,
+          recordedBy: 2,
+          recordedAt: "2026-10-13T10:01:00Z",
           id: 1,
           updatedAt: "2026-10-13T10:01:00Z",
         };
@@ -285,7 +287,7 @@ try {
     }
     await page.goto(url);
     const present = page.getByRole("button", {
-      name: "Mark Student 1 Present",
+      name: "Present",
       exact: true,
     });
     await present.waitFor();
@@ -301,8 +303,16 @@ try {
       false,
     );
     await present.click();
+    assert.equal(
+      attendance.isRecorded,
+      false,
+      "A choice must remain a draft until Save",
+    );
     await page
-      .getByText("Attendance saved for Student 1.", { exact: true })
+      .getByRole("button", { name: "Save attendance", exact: true })
+      .click();
+    await page
+      .getByText("Attendance completed today", { exact: true })
       .waitFor();
     assert.equal(attendance.status, "Present");
 
@@ -312,7 +322,7 @@ try {
     await page.getByText("At absence limit", { exact: true }).waitFor();
     assert.equal(
       await page
-        .getByRole("button", { name: "Edit absence limit", exact: true })
+        .getByRole("button", { name: /^(?:Edit|Set) threshold$/, exact: true })
         .count(),
       0,
     );
@@ -414,10 +424,10 @@ try {
       "Attendance policy must have one inspector/editor across breakpoints",
     );
     await page
-      .getByRole("button", { name: "Edit absence limit", exact: true })
+      .getByRole("button", { name: /^(?:Edit|Set) threshold$/, exact: true })
       .click();
     const input = page.getByRole("spinbutton", {
-      name: "Maximum absences",
+      name: "Absence warning threshold",
       exact: true,
     });
     await input.fill("0");
@@ -426,27 +436,36 @@ try {
       fullPage: false,
       animations: "disabled",
     });
-    await page.getByRole("button", { name: "Save limit", exact: true }).click();
     await page
-      .getByText("Attendance limit saved for all classes in this course.", {
-        exact: true,
-      })
+      .getByRole("button", { name: "Save threshold", exact: true })
+      .click();
+    await page
+      .getByText(
+        "Absence warning threshold saved for every class in this course.",
+        {
+          exact: true,
+        },
+      )
       .waitFor();
     assert.equal(policy.maxAbsences, 0);
     await page
-      .getByRole("button", { name: "Edit absence limit", exact: true })
+      .getByRole("button", { name: /^(?:Edit|Set) threshold$/, exact: true })
       .click();
     await input.fill("");
-    await page.getByRole("button", { name: "Save limit", exact: true }).click();
-    await page.getByText("No limit configured", { exact: true }).waitFor();
+    await page
+      .getByRole("button", { name: "Save threshold", exact: true })
+      .click();
+    await page
+      .getByText("No absence warning threshold is configured.", { exact: true })
+      .waitFor();
     assert.equal(policy.maxAbsences, null);
     await page
-      .getByRole("button", { name: "Edit absence limit", exact: true })
+      .getByRole("button", { name: /^(?:Edit|Set) threshold$/, exact: true })
       .click();
     await input.fill("-1");
     assert.equal(
       await page
-        .getByRole("button", { name: "Save limit", exact: true })
+        .getByRole("button", { name: "Save threshold", exact: true })
         .isDisabled(),
       true,
     );
@@ -454,7 +473,9 @@ try {
     const originalVersion = policy.updatedAt;
     policy = { ...policy, updatedAt: "2026-10-13T10:03:00Z" };
     conflict = true;
-    await page.getByRole("button", { name: "Save limit", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Save threshold", exact: true })
+      .click();
     await page
       .getByRole("alert")
       .filter({ hasText: "Your input is kept" })
@@ -467,7 +488,7 @@ try {
     );
     assert.equal(
       await page
-        .getByRole("button", { name: "Save limit", exact: true })
+        .getByRole("button", { name: "Save threshold", exact: true })
         .isDisabled(),
       true,
     );

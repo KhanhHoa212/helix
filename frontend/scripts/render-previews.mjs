@@ -2,16 +2,20 @@ import fs from "node:fs/promises";
 import React from "react";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { renderToReadableStream } from "react-dom/server";
-import { MemoryRouter } from "react-router-dom";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { createServer, loadEnv } from "vite";
 
 const environment = loadEnv("development", process.cwd(), "VITE_");
 
 const vite = await createServer({
-  server: { middlewareMode: true },
+  cacheDir: "artifacts/render-previews/.vite",
+  server: { middlewareMode: true, hmr: false },
   appType: "custom",
 });
 const { default: App } = await vite.ssrLoadModule("/src/app/App.tsx");
+const { i18n } = await vite.ssrLoadModule("/src/shared/i18n/config.ts");
+const auditLanguage = process.env.HELIX_UI_LANGUAGE === "vi" ? "vi" : "en";
+await i18n.changeLanguage(auditLanguage);
 const routeSource = await fs.readFile(
   new URL("../src/app/App.tsx", import.meta.url),
   "utf8",
@@ -43,7 +47,8 @@ const css = await fs.readFile(
 );
 const vietnameseText =
   /[ăâđêôơưĂÂĐÊÔƠƯáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/;
-const mojibakeText = /Ã|Â|á»|Ä|Æ/;
+const mojibakeText =
+  /Ã[\u0080-\u00bf]|Â[\u0080-\u00bf]|á»[\u0080-\u00bf]|â€|ï¿½|\uFFFD/;
 
 const routes = [
   "/welcome",
@@ -85,6 +90,12 @@ const routes = [
   "/coordinator/import-reviews/1",
   "/coordinator/sessions",
   "/coordinator/timetable",
+  "/coordinator/assessments",
+  "/coordinator/question-bank",
+  "/coordinator/question-bank/ai/preview-expired",
+  "/coordinator/question-bank/sets/new",
+  "/coordinator/question-bank/sets/set-1051",
+  "/coordinator/assessments/results",
   "/mentor",
   "/mentor/classes",
   "/mentor/classes/a2-01",
@@ -104,16 +115,16 @@ const routes = [
   "/student/assignments/as-108",
   "/student/grades",
   "/student/grades/as-102",
-  "/student/ai",
+  "/student/learning",
   "/student/assessments",
   "/hope-school-rep",
   "/hope-school-rep/students",
-  "/hope-school-rep/programs",
+  "/hope-school-rep/classes",
   "/hope-school-rep/import",
   "/hope-school-rep/import/history",
   "/hope-school-rep/import/history/1",
   "/student/wallet",
-  "/student/ai/session",
+  "/student/learning?category=roleplay",
 ];
 
 function roleForPath(path) {
@@ -138,11 +149,17 @@ async function render(path) {
         },
       }
     : null;
-  const application = React.createElement(
-    MemoryRouter,
+  // Match main.tsx: form navigation guards require a data router.
+  const router = createMemoryRouter(
+    [
+      {
+        path: "*",
+        element: React.createElement(App, { initialSession, restore: false }),
+      },
+    ],
     { initialEntries: [path] },
-    React.createElement(App, { initialSession, restore: false }),
   );
+  const application = React.createElement(RouterProvider, { router });
   const googleClientId = environment.VITE_GOOGLE_CLIENT_ID;
   const content = googleClientId
     ? React.createElement(
@@ -164,7 +181,7 @@ for (const route of routes) {
     const markup = await render(destination);
     if (!markup || markup.length < 100)
       throw new Error(`Empty SSR output for ${route}`);
-    if (vietnameseText.test(markup))
+    if (auditLanguage === "en" && vietnameseText.test(markup))
       throw new Error(`Vietnamese UI text found in ${route}`);
     if (mojibakeText.test(markup))
       throw new Error(`Mojibake found in ${route}`);

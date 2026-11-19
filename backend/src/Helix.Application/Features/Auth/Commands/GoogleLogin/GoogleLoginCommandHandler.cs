@@ -1,3 +1,4 @@
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
@@ -6,26 +7,38 @@ using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Helix.Application.Features.Auth.Commands.GoogleLogin;
 
 public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, AuthResult>
 {
+    /// <summary>
+    /// BR-04/BR-05: one public answer for every Google account that cannot sign in (not
+    /// provisioned, not Active, locked), so the response does not tell which state applies.
+    /// The specific reason is logged for support.
+    /// </summary>
+    public const string SignInUnavailableMessage =
+        "This Google account cannot sign in to HELIX. Please contact an administrator.";
+
     private readonly IApplicationDbContext _context;
     private readonly IGoogleAuthService _googleAuthService;
     private readonly ITokenService _tokenService;
     private readonly IDateTimeService _clock;
+    private readonly ILogger<GoogleLoginCommandHandler> _logger;
 
     public GoogleLoginCommandHandler(
         IApplicationDbContext context,
         IGoogleAuthService googleAuthService,
         ITokenService tokenService,
-        IDateTimeService clock)
+        IDateTimeService clock,
+        ILogger<GoogleLoginCommandHandler> logger)
     {
         _context = context;
         _googleAuthService = googleAuthService;
         _tokenService = tokenService;
         _clock = clock;
+        _logger = logger;
     }
 
     public async Task<AuthResult> Handle(GoogleLoginCommand request, CancellationToken cancellationToken)
@@ -41,21 +54,25 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
 
         if (user == null)
         {
-            throw new UnauthorizedAccessException("Tài khoản Google này chưa được cấp quyền truy cập hệ thống HELIX. Vui lòng liên hệ Quản trị viên.");
+            // Never log the email of an unprovisioned identity as if it were an account.
+            _logger.LogWarning("Google sign-in rejected: the Google identity is not provisioned.");
+            throw new UnauthorizedAccessException(SignInUnavailableMessage);
         }
 
         if (user.Status != UserStatus.Active)
         {
-            throw new UnauthorizedAccessException("Tài khoản của bạn đang ở trạng thái không hoạt động hoặc đang chờ duyệt. Vui lòng liên hệ Quản trị viên.");
+            _logger.LogWarning(
+                "Google sign-in rejected for user {UserId}: account status is {Status}.", user.Id, user.Status);
+            throw new UnauthorizedAccessException(SignInUnavailableMessage);
         }
 
         var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
 
         if (user.LockoutEnd.HasValue && user.LockoutEnd.Value > now)
         {
-            var remainingMinutes = Math.Max(1, (int)Math.Ceiling((user.LockoutEnd.Value - now).TotalMinutes));
-            throw new UnauthorizedAccessException(
-                $"Account is temporarily locked due to multiple failed login attempts. Please try again in {remainingMinutes} minute(s).");
+            _logger.LogWarning(
+                "Google sign-in rejected for user {UserId}: account locked until {LockoutEnd}.", user.Id, user.LockoutEnd);
+            throw new UnauthorizedAccessException(SignInUnavailableMessage);
         }
 
         // Sync profile details from Google if empty or changed
@@ -85,15 +102,17 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
         }
 
         var roleString = user.Role.ToString();
-        var accessToken = _tokenService.GenerateAccessToken(user.Id, user.Email, roleString);
+        var accessToken = _tokenService.GenerateAccessToken(user.Id, user.Email, roleString, user.SecurityVersion);
         var refreshTokenString = _tokenService.GenerateRefreshToken();
-        var expiresAt = now.AddDays(7);
+        var sessionExpiresAt = AuthSessionPolicy.SessionEnd(now);
+        var expiresAt = AuthSessionPolicy.TokenExpiry(now, sessionExpiresAt);
 
         var refreshToken = new RefreshToken
         {
             UserId = user.Id,
             Token = _tokenService.HashRefreshToken(refreshTokenString),
             ExpiresAt = expiresAt,
+            SessionExpiresAt = sessionExpiresAt,
             IsRevoked = false,
             IpAddress = request.IpAddress,
             UserAgent = request.UserAgent,

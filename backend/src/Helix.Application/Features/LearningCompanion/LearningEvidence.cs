@@ -1,0 +1,56 @@
+namespace Helix.Application.Features.LearningCompanion;
+
+/// <summary>How much an evidence row can be trusted as a measurement of the student.</summary>
+public enum EvidenceFinality
+{
+    /// <summary>A decision someone accountable made: a mentor's returned grade, a placement with enough answers.</summary>
+    Final,
+
+    /// <summary>An estimate: an AI summary, a practice result. It moves a skill's score but never sets a level.</summary>
+    Provisional,
+
+    /// <summary>It only shows the student did something. It has no score and counts toward the study day.</summary>
+    Engagement,
+}
+
+/// <summary>
+/// Where evidence comes from. Plain strings owned by code, not a database list, so a new source needs no migration.
+/// </summary>
+public static class EvidenceSources
+{
+    public const string Placement = "Placement";
+    public const string MentorGrade = "MentorGrade";
+    public const string SpeakingSession = "SpeakingSession";
+    public const string SpeakingMistake = "SpeakingMistake";
+    public const string FixIt = "FixIt";
+    public const string Workout = "Workout";
+    public const string SkillDrill = "SkillDrill";
+    /// <summary>A listening quiz about a video: the server grades the answers, so the score is real, but the questions are AI-written.</summary>
+    public const string ListeningQuiz = "ListeningQuiz";
+    public const string Vocabulary = "Vocabulary";
+    /// <summary>A free self-study session: the server grades each answer against the approved key, so the score is real, but a short
+    /// practice session is an estimate and never sets a level.</summary>
+    public const string SelfStudy = "SelfStudy";
+}
+
+/// <summary>
+/// One row of the evidence ledger, as the projector reads it. The weight is the one the policy gave the row when it was
+/// recorded, so changing the policy later does not rewrite what was already measured.
+/// </summary>
+/// <param name="Source">Where it came from (<see cref="EvidenceSources"/>).</param>
+/// <param name="SourceRef">Id of the original record, which makes the row traceable.</param>
+/// <param name="Skill">One of <see cref="CompanionSkills.All"/>. Rows for any other value are ignored.</param>
+/// <param name="DetailTag">The specific point (a grammar rule, a sound). Null when it is only engagement.</param>
+/// <param name="ScoreRatio">0 to 1. Null when nothing was scored.</param>
+/// <param name="Weight">How much the row counts, before it ages.</param>
+/// <param name="CefrBand">Set only by Final evidence that supports a level for this skill.</param>
+public sealed record LearningEvidence(
+    string Source,
+    string SourceRef,
+    string Skill,
+    string? DetailTag,
+    decimal? ScoreRatio,
+    EvidenceFinality Finality,
+    decimal Weight,
+    string? CefrBand,
+    DateTimeOffset OccurredAt);

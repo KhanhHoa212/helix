@@ -4,8 +4,21 @@ export interface ImportPreviewRowLike {
   email?: string | null;
   phone?: string | null;
   isValid: boolean;
-  errors: { field: string; message: string }[];
+  errors: {
+    field: string;
+    message: string;
+    code?: string | null;
+    parameters?: Record<string, unknown> | null;
+  }[];
+  /** Student import only: what submitting this row will do with the account. */
+  accountStatus?: ImportAccountStatus | null;
 }
+
+export type ImportAccountStatus =
+  | "New"
+  | "Existing"
+  | "AlreadyInClass"
+  | "Inactive";
 
 export interface ImportValidationSummary {
   totalRows: number;

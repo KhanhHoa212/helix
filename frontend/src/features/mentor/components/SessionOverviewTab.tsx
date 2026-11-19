@@ -1,306 +1,248 @@
-import React, { useState } from "react";
+import { useEffect, useState } from "react";
 import {
-  ExternalLink,
-  Video,
-  FileText,
-  Clock,
   Calendar,
-  User,
+  Clock,
   Edit3,
-  Save,
-  X,
+  ExternalLink,
+  FileVideo,
+  User,
+  Video,
 } from "lucide-react";
-import { Button, StatusBadge, Toast, buttonClassName } from "@/components/ui";
-import { sessionsApi } from "@/features/sessions/api/sessionsApi";
-import { normalizeApiError } from "@/shared/api/apiError";
+import { Button, Modal, fieldControlClassName } from "@/components/ui";
+import ConfirmDialog from "@/components/common/ConfirmDialog";
+import { MentorNotice, mentorMessage } from "@/features/mentor/i18n";
 import type { Session } from "@/features/sessions/types";
-import type { FeedbackMessage } from "@/shared/types/api";
+import { useTranslation } from "@/shared/i18n";
+import { useUnsavedChanges } from "@/shared/hooks/useUnsavedChanges";
+import { formatDate } from "@/shared/utils/date";
+import { toast } from "@/shared/utils/toast";
+import { useSessionTeachingEditor } from "../hooks/useSessionTeachingEditor";
 
-interface SessionOverviewTabProps {
+interface Props {
   session: Session;
   isSessionMentor: boolean;
   onSessionUpdated: () => void;
 }
-
-export const SessionOverviewTab: React.FC<SessionOverviewTabProps> = ({
+function safeLink(value: string | null | undefined) {
+  try {
+    return value && new URL(value).protocol === "https:" ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+export function SessionOverviewTab({
   session,
   isSessionMentor,
   onSessionUpdated,
-}) => {
+}: Props) {
+  const { t } = useTranslation("mentor");
+  const canEdit = isSessionMentor && session.status !== "Cancelled";
+  const editor = useSessionTeachingEditor(session, canEdit, false);
   const [editing, setEditing] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
-
-  const [title, setTitle] = useState(session.title || "");
-  const [meetingLink, setMeetingLink] = useState(session.meetingLink || "");
-  const [recordingLink, setRecordingLink] = useState(
-    session.recordingLink || "",
-  );
-  const [notes, setNotes] = useState(session.notes || "");
-
-  const handleStartEdit = () => {
-    setTitle(session.title || "");
-    setMeetingLink(session.meetingLink || "");
-    setRecordingLink(session.recordingLink || "");
-    setNotes(session.notes || "");
-    setEditing(true);
-    setFeedback(null);
+  const [draft, setDraft] = useState(editor.draft);
+  const [version, setVersion] = useState(session.updatedAt);
+  const dirty =
+    editing &&
+    (["title", "meetingLink", "recordingLink"] as const).some(
+      (field) => draft[field] !== editor.draft[field],
+    );
+  const blocker = useUnsavedChanges(dirty || editor.busy);
+  useEffect(() => {
+    if (blocker.state === "blocked" && !editing && !editor.busy)
+      blocker.proceed();
+  }, [blocker, editing, editor.busy]);
+  const close = () => {
+    setEditing(false);
+    editor.clearError();
   };
-
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setFeedback(null);
-    try {
-      await sessionsApi.updateTeachingDetails(session.id, {
-        title: title.trim() || null,
-        meetingLink: meetingLink.trim() || null,
-        recordingLink: recordingLink.trim() || null,
-        notes: notes.trim() || null,
-        expectedUpdatedAt: session.updatedAt,
-      });
-      setFeedback({
-        tone: "success",
-        text: "Teaching details updated successfully.",
-      });
-      setEditing(false);
-      onSessionUpdated();
-    } catch (err) {
-      setFeedback({ tone: "danger", text: normalizeApiError(err).message });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const canJoin = session.meetingLink && session.status !== "Cancelled";
-
+  const meeting = safeLink(session.meetingLink),
+    recording = safeLink(session.recordingLink);
   return (
-    <div className="space-y-6">
-      {feedback && (
-        <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>
-          {feedback.text}
-        </Toast>
-      )}
-
-      {/* Main Overview Card */}
-      <div className="bg-white rounded-lg border border-slate-200 p-5 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-          <div>
-            <span className="text-xs font-semibold text-brand-700 tracking-wider uppercase">
-              Topic / Session Title
-            </span>
-            <h3 className="text-lg font-bold text-slate-900 mt-0.5">
-              {session.title || `Session · ${session.sessionDate}`}
-            </h3>
-          </div>
-          <div className="flex items-center gap-2">
-            <StatusBadge status={session.status} />
-            {isSessionMentor && !editing && session.status !== "Cancelled" && (
-              <Button
-                variant="secondary"
-                onClick={handleStartEdit}
-                className="text-xs"
-              >
-                <Edit3 className="w-3.5 h-3.5 mr-1" />
-                Edit details
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {/* Edit Form */}
-        {editing ? (
-          <form onSubmit={handleSave} className="mt-5 space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Session Topic / Title
-              </label>
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                maxLength={255}
-                placeholder="e.g. Unit 3: Technology and Innovations"
-                className="w-full text-base md:text-sm placeholder:text-ink-muted px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Meeting Link (Google Meet / Zoom)
-                </label>
-                <input
-                  type="url"
-                  value={meetingLink}
-                  onChange={(e) => setMeetingLink(e.target.value)}
-                  placeholder="https://meet.google.com/..."
-                  className="w-full text-base md:text-sm placeholder:text-ink-muted px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Recording Link
-                </label>
-                <input
-                  type="url"
-                  value={recordingLink}
-                  onChange={(e) => setRecordingLink(e.target.value)}
-                  placeholder="https://..."
-                  className="w-full text-base md:text-sm placeholder:text-ink-muted px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Teaching Notes & Agenda
-              </label>
-              <textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                rows={4}
-                placeholder="Notes for students or teaching plan..."
-                className="w-full text-base md:text-sm placeholder:text-ink-muted px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => setEditing(false)}
-                disabled={busy}
-              >
-                <X className="w-4 h-4 mr-1" />
-                Cancel
-              </Button>
-              <Button type="submit" disabled={busy}>
-                <Save className="w-4 h-4 mr-1" />
-                {busy ? "Saving..." : "Save changes"}
-              </Button>
-            </div>
-          </form>
-        ) : (
-          /* View Details */
-          <div className="mt-5 space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg border border-slate-100">
-                <Calendar className="w-5 h-5 text-brand-600 flex-shrink-0" />
-                <div>
-                  <div className="text-[11px] font-medium text-slate-500">
-                    Date
-                  </div>
-                  <div className="text-sm font-semibold text-slate-800">
-                    {session.sessionDate}
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg border border-slate-100">
-                <Clock className="w-5 h-5 text-brand-600 flex-shrink-0" />
-                <div>
-                  <div className="text-[11px] font-medium text-slate-500">
-                    Time
-                  </div>
-                  <div className="text-sm font-semibold text-slate-800">
-                    {session.startTime} – {session.endTime}
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg border border-slate-100">
-                <User className="w-5 h-5 text-brand-600 flex-shrink-0" />
-                <div>
-                  <div className="text-[11px] font-medium text-slate-500">
-                    Mentor
-                  </div>
-                  <div className="text-sm font-semibold text-slate-800">
-                    {session.mentorName}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Links and Actions */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-              <div className="p-4 rounded-lg border border-slate-200 bg-white flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 mb-1">
-                    <Video className="w-4 h-4 text-brand-600" />
-                    Online Classroom
-                  </div>
-                  {session.meetingLink ? (
-                    <a
-                      href={session.meetingLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-block min-h-8 text-xs text-brand-700 hover:underline break-all"
-                    >
-                      {session.meetingLink}
-                    </a>
-                  ) : (
-                    <p className="text-xs text-ink-muted italic">
-                      No meeting link provided.
-                    </p>
-                  )}
-                </div>
-                {canJoin && (
-                  <div className="mt-3">
-                    <a
-                      href={session.meetingLink!}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={buttonClassName({ size: "sm" })}
-                    >
-                      <Video className="w-4 h-4" />
-                      Join Classroom
-                      <ExternalLink className="w-3.5 h-3.5 ml-1" />
-                    </a>
-                  </div>
-                )}
-              </div>
-
-              <div className="p-4 rounded-lg border border-slate-200 bg-white">
-                <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 mb-1">
-                  <FileText className="w-4 h-4 text-brand-600" />
-                  Recording Link
-                </div>
-                {session.recordingLink ? (
-                  <a
-                    href={session.recordingLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-block min-h-8 text-xs text-brand-700 hover:underline break-all"
-                  >
-                    {session.recordingLink}
-                  </a>
-                ) : (
-                  <p className="text-xs text-ink-muted italic">
-                    No recording available yet.
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Notes */}
-            <div className="p-4 rounded-lg border border-slate-200 bg-white">
-              <h4 className="text-xs font-semibold text-slate-700 mb-2">
-                Teaching Notes & Agenda
-              </h4>
-              {session.notes ? (
-                <p className="text-xs text-slate-700 whitespace-pre-wrap leading-relaxed">
-                  {session.notes}
-                </p>
-              ) : (
-                <p className="text-xs text-ink-muted italic">
-                  No notes added for this session.
-                </p>
-              )}
-            </div>
-          </div>
+    <section
+      className="min-w-0 space-y-5"
+      data-session-overview
+      data-session-id={session.id}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+        <h3 className="text-base font-semibold text-ink">
+          {t("workflowSessionInfo")}
+        </h3>
+        {canEdit && (
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={Edit3}
+            onClick={() => {
+              setDraft(editor.draft);
+              setVersion(session.updatedAt);
+              editor.clearError();
+              setEditing(true);
+            }}
+          >
+            {t("editDetails")}
+          </Button>
         )}
       </div>
-    </div>
+      <dl className="grid gap-3 sm:grid-cols-3">
+        {[
+          {
+            label: t("date"),
+            value: formatDate(session.sessionDate),
+            icon: Calendar,
+          },
+          {
+            label: t("time"),
+            value: `${session.startTime.slice(0, 5)}–${session.endTime.slice(0, 5)}`,
+            icon: Clock,
+          },
+          { label: t("mentor"), value: session.mentorName || "—", icon: User },
+        ].map(({ label, value, icon: Icon }) => (
+          <div
+            key={label}
+            className="flex min-w-0 items-center gap-3 rounded-xl border border-line bg-surface-muted p-3"
+          >
+            <Icon className="size-4 shrink-0 text-brand-700" aria-hidden />
+            <div className="min-w-0">
+              <dt className="text-xs text-ink-muted">{label}</dt>
+              <dd className="mt-1 break-words text-sm font-medium text-ink [overflow-wrap:anywhere]">
+                {value}
+              </dd>
+            </div>
+          </div>
+        ))}
+      </dl>
+      <div className="grid gap-3 md:grid-cols-2">
+        {[
+          {
+            label: t("onlineClassroom"),
+            url: meeting,
+            empty: t("noMeetingLinkProvided"),
+            action: t("joinClassroom"),
+            icon: Video,
+          },
+          {
+            label: t("recordingLink"),
+            url: recording,
+            empty: t("noRecordingAvailableYet"),
+            action: t("workflowWatchRecording"),
+            icon: FileVideo,
+          },
+        ].map(({ label, url, empty, action, icon: Icon }) => (
+          <div
+            key={label}
+            className="min-w-0 rounded-xl border border-line p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h4 className="flex items-center gap-2 text-sm font-medium text-ink">
+                <Icon className="size-4 shrink-0 text-brand-700" aria-hidden />
+                {label}
+              </h4>
+              {url && (
+                <a
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line-dark px-3 py-1.5 text-xs font-medium text-brand-700 hover:bg-brand-50"
+                >
+                  <ExternalLink className="size-3.5" aria-hidden />
+                  {action}
+                </a>
+              )}
+            </div>
+            <p className="mt-2 break-words text-sm leading-5 text-ink-muted [overflow-wrap:anywhere]">
+              {url || empty}
+            </p>
+          </div>
+        ))}
+      </div>
+      <Modal
+        open={editing}
+        title={t("editTeachingDetails")}
+        size="md"
+        onClose={editor.busy ? undefined : close}
+        closeOnBackdrop={false}
+      >
+        <form
+          className="space-y-4"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (
+              await editor.save(
+                ["title", "meetingLink", "recordingLink"],
+                draft,
+                version,
+              )
+            ) {
+              setEditing(false);
+              toast.success(
+                <MentorNotice
+                  message={mentorMessage("teachingDetailsUpdatedSuccessfully")}
+                />,
+                { id: `session-teaching:${session.id}`, duration: 2500 },
+              );
+              onSessionUpdated();
+            }
+          }}
+        >
+          <fieldset disabled={editor.busy} className="min-w-0 space-y-4">
+            {(
+              [
+                ["title", "sessionTopicTitle"],
+                ["meetingLink", "meetingLinkGoogleMeetZoom"],
+                ["recordingLink", "recordingLink"],
+              ] as const
+            ).map(([field, label]) => (
+              <label
+                key={field}
+                className="block space-y-1.5 text-xs font-medium text-ink"
+              >
+                <span>{t(label)}</span>
+                <input
+                  aria-label={t(label)}
+                  className={`${fieldControlClassName} rounded-xl text-base md:text-sm`}
+                  type={field === "title" ? "text" : "url"}
+                  pattern={field === "title" ? undefined : "https://.*"}
+                  maxLength={field === "title" ? 255 : 500}
+                  value={draft[field]}
+                  onChange={(event) =>
+                    setDraft({ ...draft, [field]: event.target.value })
+                  }
+                  placeholder={field === "title" ? undefined : "https://..."}
+                />
+              </label>
+            ))}
+          </fieldset>
+          {editor.error && (
+            <p role="alert" className="text-sm text-red-700">
+              {editor.error.status === 409 ? (
+                t("workflowConflict")
+              ) : (
+                <MentorNotice message={editor.error} />
+              )}
+            </p>
+          )}
+          <div className="flex justify-end gap-2 border-t border-line pt-4">
+            <Button variant="secondary" disabled={editor.busy} onClick={close}>
+              {t("cancel")}
+            </Button>
+            <Button type="submit" disabled={editor.busy}>
+              {editor.busy ? t("saving2") : t("saveChanges")}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+      <ConfirmDialog
+        open={blocker.state === "blocked"}
+        busy={editor.busy}
+        title={t("workflowUnsavedTitle")}
+        description={t("workflowUnsavedBody")}
+        confirmLabel={t("workflowLeave")}
+        onCancel={() => blocker.state === "blocked" && blocker.reset()}
+        onConfirm={() => {
+          editor.discard();
+          if (blocker.state === "blocked") blocker.proceed();
+        }}
+      />
+    </section>
   );
-};
+}

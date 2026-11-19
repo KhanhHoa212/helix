@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -99,54 +100,135 @@ public class RateLimitingExtensionsTests
     }
 
     [Fact]
-    public void CreateSessionPartition_PartitionsByHashedRefreshCookie_NeverStoresRawToken()
+    public void CreateSessionPartition_PartitionsByClientIp()
     {
-        // Arrange
-        var context = new DefaultHttpContext();
-        context.Connection.RemoteIpAddress = IPAddress.Parse("192.168.1.50");
-        context.Request.Headers.Cookie = "refreshToken=plaintext-secret-token";
-
-        // Act
-        var partition = RateLimitingExtensions.CreateSessionPartition(context, 30, 60, 3);
-
-        // Assert — a stolen cookie must not appear verbatim in limiter memory.
-        Assert.StartsWith("session:", partition.PartitionKey);
-        Assert.DoesNotContain("plaintext-secret-token", partition.PartitionKey);
-    }
-
-    [Fact]
-    public void CreateSessionPartition_SameCookieProducesSameKey_DifferentCookiesDiffer()
-    {
-        // Arrange
-        var contextA = new DefaultHttpContext();
-        contextA.Request.Headers.Cookie = "refreshToken=token-a";
-        var contextB = new DefaultHttpContext();
-        contextB.Request.Headers.Cookie = "refreshToken=token-a";
-        var contextC = new DefaultHttpContext();
-        contextC.Request.Headers.Cookie = "refreshToken=token-b";
-
-        // Act
-        var keyA = RateLimitingExtensions.CreateSessionPartition(contextA, 30, 60, 3).PartitionKey;
-        var keyB = RateLimitingExtensions.CreateSessionPartition(contextB, 30, 60, 3).PartitionKey;
-        var keyC = RateLimitingExtensions.CreateSessionPartition(contextC, 30, 60, 3).PartitionKey;
-
-        // Assert — stable per session; independent quotas across sessions (shared NAT safe).
-        Assert.Equal(keyA, keyB);
-        Assert.NotEqual(keyA, keyC);
-    }
-
-    [Fact]
-    public void CreateSessionPartition_WhenCookieMissing_FallsBackToClientIp()
-    {
-        // Arrange
         var context = new DefaultHttpContext();
         context.Connection.RemoteIpAddress = IPAddress.Parse("10.20.30.40");
 
+        var partition = RateLimitingExtensions.CreateSessionPartition(context, 300, 60, 3);
+
+        Assert.Equal("session_ip:10.20.30.40", partition.PartitionKey);
+    }
+
+    [Fact]
+    public void CreateSessionPartition_RandomCookiesFromOneClient_ShareOnePartition()
+    {
+        // The cookie is unauthenticated when the limiter runs: varying it must not create new
+        // limiters (unbounded partitions would let a client exhaust memory).
+        var keys = Enumerable.Range(0, 50).Select(i =>
+        {
+            var context = new DefaultHttpContext();
+            context.Connection.RemoteIpAddress = IPAddress.Parse("192.168.1.50");
+            context.Request.Headers.Cookie = $"refreshToken=random-{i}";
+            return RateLimitingExtensions.CreateSessionPartition(context, 300, 60, 3).PartitionKey;
+        }).Distinct().ToList();
+
+        Assert.Equal(["session_ip:192.168.1.50"], keys);
+    }
+
+    [Fact]
+    public void CreateAiGenerationPartition_WithAuthenticatedUser_PartitionsByUserId()
+    {
+        // Arrange
+        var context = new DefaultHttpContext();
+        var claims = new[]
+        {
+            new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, "42")
+        };
+        context.User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(claims, "TestAuth"));
+        context.Connection.RemoteIpAddress = IPAddress.Parse("192.168.1.100");
+
         // Act
-        var partition = RateLimitingExtensions.CreateSessionPartition(context, 30, 60, 3);
+        var partition = RateLimitingExtensions.CreateAiGenerationPartition(context, 15, 60, 3);
+
+        // Assert — User ID must be used so different mentors on the same NAT don't share quota
+        Assert.Equal("user:42", partition.PartitionKey);
+    }
+
+    [Fact]
+    public void CreateAiGenerationPartition_WhenUnauthenticated_FallsBackToClientIp()
+    {
+        // Arrange
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = IPAddress.Parse("192.168.1.100");
+
+        // Act
+        var partition = RateLimitingExtensions.CreateAiGenerationPartition(context, 15, 60, 3);
 
         // Assert
-        Assert.Equal("ip:10.20.30.40", partition.PartitionKey);
+        Assert.Equal("ip:192.168.1.100", partition.PartitionKey);
+    }
+
+    [Fact]
+    public void CreateSubmissionSubmitPartition_WithAuthenticatedUser_PartitionsByUserId()
+    {
+        // Arrange
+        var context = new DefaultHttpContext();
+        var claims = new[]
+        {
+            new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, "99")
+        };
+        context.User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(claims, "TestAuth"));
+        context.Connection.RemoteIpAddress = IPAddress.Parse("10.0.0.5");
+
+        // Act
+        var partition = RateLimitingExtensions.CreateSubmissionSubmitPartition(context, 10, 60, 3);
+
+        // Assert — Student submissions partitioned by user
+        Assert.Equal("submit_user:99", partition.PartitionKey);
+    }
+
+    [Fact]
+    public void CreateSubmissionSubmitPartition_WhenUnauthenticated_FallsBackToClientIp()
+    {
+        // Arrange
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = IPAddress.Parse("10.0.0.5");
+
+        // Act
+        var partition = RateLimitingExtensions.CreateSubmissionSubmitPartition(context, 10, 60, 3);
+
+        // Assert
+        Assert.Equal("submit_ip:10.0.0.5", partition.PartitionKey);
+    }
+
+    [Fact]
+    public async Task HandleOnRejected_LogsPathAndPolicy_WithoutQueryStringOrIp()
+    {
+        // 429s must be observable to tune quotas, without logging link tokens or client IPs.
+        var logs = new List<string>();
+        var services = new ServiceCollection()
+            .AddLogging(builder => builder.AddProvider(new ListLoggerProvider(logs)))
+            .BuildServiceProvider();
+        var context = new DefaultHttpContext { RequestServices = services };
+        context.Response.Body = new MemoryStream();
+        context.Request.Method = "POST";
+        context.Request.Path = "/api/auth/reset-password";
+        context.Request.QueryString = new QueryString("?token=secret-link-token");
+        context.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.9");
+
+        await RateLimitingExtensions.HandleOnRejected(
+            new OnRejectedContext { HttpContext = context, Lease = new MockRateLimitLease() }, CancellationToken.None);
+
+        var line = Assert.Single(logs);
+        Assert.Contains("/api/auth/reset-password", line);
+        Assert.Contains("429", line);
+        Assert.DoesNotContain("secret-link-token", line);
+        Assert.DoesNotContain("203.0.113.9", line);
+    }
+
+    private sealed class ListLoggerProvider(List<string> lines) : Microsoft.Extensions.Logging.ILoggerProvider
+    {
+        public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => new ListLogger(lines);
+        public void Dispose() { }
+
+        private sealed class ListLogger(List<string> lines) : Microsoft.Extensions.Logging.ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+            public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId,
+                TState state, Exception? exception, Func<TState, Exception?, string> formatter) => lines.Add(formatter(state, exception));
+        }
     }
 
     [Fact]

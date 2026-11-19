@@ -40,7 +40,38 @@ public class LocalExerciseWordService(IFileStorageService storage) : IExerciseWo
         }
         buffer.Position = 0;
         cancellationToken.ThrowIfCancellationRequested();
-        return ReadPages(buffer);
+        var pages = ReadPages(buffer).ToList();
+        if (pages[0].Method != "docx-manual") return pages;
+        var keys = new List<string>();
+        try
+        {
+            foreach (var image in EmbeddedWordImageReader.Read(buffer))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (pages.Count >= ExerciseRules.MaxPages) throw new InvalidDataException("Word contains too many images.");
+                using var content = new MemoryStream(image.Bytes, writable: false);
+                var key = await storage.UploadFileAsync(content, image.Name, image.Mime, cancellationToken);
+                keys.Add(key);
+                pages.Add(new(pages.Count + 1, "Embedded Word image. Compare with the original file before using it in a question.",
+                    "docx-image", ["Image extracted separately; original Word layout is not preserved. Add it to a question explicitly and check for answer markings."], key));
+            }
+            return pages;
+        }
+        catch
+        {
+            foreach (var key in keys)
+                try { await storage.DeleteFileAsync(key, CancellationToken.None); } catch { /* Preserve original extraction failure. */ }
+            throw;
+        }
+    }
+
+    // Reuse the existing safe DOCX package loader for catalog text extraction.
+    // This does not use the mentor worksheet parser or fabricate page layout.
+    internal static string ReadCatalogText(Stream source)
+    {
+        var package = LoadPackage(source);
+        var body = package.Document.Root?.Element(W + "body") ?? throw new InvalidDataException("Missing Word body.");
+        return string.Join("\n", body.Descendants(W + "p").Select(Text));
     }
 
     private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";

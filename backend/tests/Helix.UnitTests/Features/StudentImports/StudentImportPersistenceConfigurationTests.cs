@@ -40,8 +40,14 @@ public class StudentImportPersistenceConfigurationTests
         var batch = context.Model.FindEntityType(typeof(ImportBatch))!;
         var row = context.Model.FindEntityType(typeof(ImportBatchRow))!;
 
-        Assert.All(batch.GetForeignKeys().Concat(row.GetForeignKeys()), foreignKey =>
+        var nonEnrollmentKeys = batch.GetForeignKeys()
+            .Concat(row.GetForeignKeys().Where(k => !k.Properties.Any(p => p.Name == nameof(ImportBatchRow.EnrollmentId))));
+        Assert.All(nonEnrollmentKeys, foreignKey =>
             Assert.Equal(DeleteBehavior.Restrict, foreignKey.DeleteBehavior));
+
+        var enrollmentKey = Assert.Single(row.GetForeignKeys(), k => k.Properties.Any(p => p.Name == nameof(ImportBatchRow.EnrollmentId)));
+        Assert.Equal(DeleteBehavior.SetNull, enrollmentKey.DeleteBehavior);
+
         Assert.Contains(row.GetForeignKeys(), key =>
             key.Properties.Any(property => property.Name == nameof(ImportBatchRow.CreatedUserId)) &&
             key.PrincipalEntityType.ClrType == typeof(User));

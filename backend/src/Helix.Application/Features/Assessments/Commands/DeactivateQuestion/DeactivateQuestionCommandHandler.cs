@@ -42,7 +42,7 @@ public class DeactivateQuestionCommandHandler : IRequestHandler<DeactivateQuesti
 
         if (bank.Type == BankType.Placement)
         {
-            AssessmentAccess.RequireCoordinator(actor);
+            throw AssessmentAccess.LegacyPlacementRetired();
         }
         else if (bank.Type == BankType.Class)
         {
@@ -67,12 +67,12 @@ public class DeactivateQuestionCommandHandler : IRequestHandler<DeactivateQuesti
 
         if (isUsedByPublishedAssessment)
         {
-            throw new ConflictException("Questions used by a published assessment cannot be deactivated.");
+            throw new ConflictException("Questions used by a published assessment cannot be deactivated.", "QUESTION_PUBLISHED_DEACTIVATE");
         }
 
         if (question.UpdatedAt != request.ExpectedUpdatedAt)
         {
-            throw new ConflictException("The question was modified by another user. Please reload and retry.");
+            throw new ConflictException("The question was modified by another user. Please reload and retry.", "QUESTION_CHANGED");
         }
 
         question.IsActive = false;

@@ -16,9 +16,14 @@ public interface IApplicationDbContext
     DbSet<CourseAttendancePolicy> CourseAttendancePolicies { get; }
     DbSet<Class> Classes { get; }
     DbSet<Session> Sessions { get; }
+    DbSet<TimetableConfiguration> TimetableConfigurations { get; }
+    Task ExecuteTimetableConfigurationAsync(Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
     DbSet<SessionMaterial> SessionMaterials { get; }
     DbSet<Enrollment> Enrollments { get; }
     DbSet<AttendanceRecord> AttendanceRecords { get; }
+    DbSet<AttendanceExport> AttendanceExports { get; }
+    Task ExecuteAttendanceExportAsync(long ownerId, Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     DbSet<SkillArea> SkillAreas { get; }
     DbSet<Material> Materials { get; }
     DbSet<MaterialFolder> MaterialFolders { get; }
@@ -36,7 +41,49 @@ public interface IApplicationDbContext
     DbSet<SubmissionFile> SubmissionFiles { get; }
     DbSet<Grade> Grades { get; }
     DbSet<GradeComment> GradeComments { get; }
+    DbSet<ExerciseQuestionFeedback> ExerciseQuestionFeedbacks { get; }
+    DbSet<ExerciseQuestionFeedbackVersion> ExerciseQuestionFeedbackVersions { get; }
+    DbSet<SubmissionAiFeedback> SubmissionAiFeedbacks { get; }
     DbSet<Notification> Notifications { get; }
+    DbSet<LearningObjective> LearningObjectives { get; }
+    DbSet<ContentTopic> ContentTopics { get; }
+    DbSet<CatalogBank> CatalogBanks { get; }
+    DbSet<SourceDocumentVersion> SourceDocumentVersions { get; }
+    DbSet<SourceSegment> SourceSegments { get; }
+    DbSet<ContentStimulus> ContentStimuli { get; }
+    DbSet<ContentStimulusVersion> ContentStimulusVersions { get; }
+    DbSet<QuestionFamily> QuestionFamilies { get; }
+    DbSet<ContentJob> ContentJobs { get; }
+    DbSet<ContentQualityCheck> ContentQualityChecks { get; }
+    DbSet<ContentJobSource> ContentJobSources { get; }
+    DbSet<ContentSourceReference> ContentSourceReferences { get; }
+    Task<bool> HasPlacementCompletionSchemaAsync(CancellationToken cancellationToken = default);
+    /// <summary>Whether the database accepts the 'cancelled' attempt status (migration AddCancelledAttemptStatus). Until it
+    /// does, a Placement test cannot be cancelled and behaves as before.</summary>
+    Task<bool> HasPlacementCancelSchemaAsync(CancellationToken cancellationToken = default);
+    /// <summary>Whether the database accepts attempts of the v3 placement algorithm (migration AllowPlacementAlgorithmV3). Until it does, v3
+    /// cannot be published, because a test could not show its first question.</summary>
+    Task<bool> HasPlacementV3SchemaAsync(CancellationToken cancellationToken = default);
+    /// <summary>Whether the learning evidence ledger table exists (migration AddStudentLearningEvidence). Until it does,
+    /// nothing is recorded and no skill state is built, and the features that would record evidence behave as before.</summary>
+    Task<bool> HasLearningLedgerSchemaAsync(CancellationToken cancellationToken = default);
+    Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default);
+    Task ExecuteCatalogAuthoringAsync(Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
+    /// <summary>Refreshes the tracked sets and their questions after the database sealed them (sealed_at, content_hash),
+    /// whatever the number of sets: a constant number of queries, not one per set and per question.</summary>
+    Task ReloadCatalogSealedContentAsync(IReadOnlyCollection<long> setVersionIds, CancellationToken cancellationToken = default);
+    Task ExecutePlacementSessionAsync(long studentId,Func<CancellationToken,Task> operation,
+        CancellationToken cancellationToken=default);
+    DbSet<QuestionContentVersion> QuestionContentVersions { get; }
+    DbSet<QuestionDetailLabel> QuestionDetailLabels { get; }
+    DbSet<QuestionVersionOption> QuestionVersionOptions { get; }
+    DbSet<QuestionObjectiveLink> QuestionObjectiveLinks { get; }
+    DbSet<QuestionTopicLink> QuestionTopicLinks { get; }
+    DbSet<QuestionReviewDecision> QuestionReviewDecisions { get; }
+    DbSet<QuestionSetVersion> QuestionSetVersions { get; }
+    DbSet<QuestionSetItem> QuestionSetItems { get; }
+    DbSet<QuestionSetReviewDecision> QuestionSetReviewDecisions { get; }
     DbSet<QuestionBank> QuestionBanks { get; }
     DbSet<Question> Questions { get; }
     DbSet<QuestionOption> QuestionOptions { get; }
@@ -46,6 +93,49 @@ public interface IApplicationDbContext
     DbSet<AttemptAnswer> AttemptAnswers { get; }
     DbSet<AssessmentResult> AssessmentResults { get; }
     DbSet<OutboxEmailJob> OutboxEmailJobs { get; }
+    DbSet<StudentAiMemory> StudentAiMemories { get; }
+    DbSet<StudentLearningEvidence> LearningEvidenceLedger { get; }
+    DbSet<AiPracticeSession> AiPracticeSessions { get; }
+    DbSet<ListeningQuiz> ListeningQuizzes { get; }
+    DbSet<ListeningQuizAttempt> ListeningQuizAttempts { get; }
+    DbSet<StudentListeningVideo> StudentListeningVideos { get; }
+    DbSet<ListeningQuestionReport> ListeningQuestionReports { get; }
+    DbSet<AiPracticeTurn> AiPracticeTurns { get; }
+
+    // Dolphin pond: a pet each student raises with coins earned from study.
+    DbSet<StudentDolphin> StudentDolphins { get; }
+    DbSet<DolphinCoinEntry> DolphinCoinEntries { get; }
+    DbSet<DolphinInventoryItem> DolphinInventoryItems { get; }
+    DbSet<DolphinLoginDay> DolphinLoginDays { get; }
+
+    // TOEIC vocabulary game: study time, server-graded tests and word memory.
+    DbSet<VocabStudySession> VocabStudySessions { get; }
+    DbSet<VocabTestAttempt> VocabTestAttempts { get; }
+    DbSet<VocabWordProgress> VocabWordProgress { get; }
+
+    // Versioned learning delivery; legacy assessment records remain readable.
+    DbSet<PlacementBlueprintVersion> PlacementBlueprintVersions { get; }
+    DbSet<StudySession> StudySessions { get; }
+    DbSet<PlacementItemPresentation> PlacementItemPresentations { get; }
+    DbSet<PlacementResultFeedback> PlacementResultFeedback { get; }
+    DbSet<DeliveryBlock> DeliveryBlocks { get; }
+    DbSet<DeliveryItem> DeliveryItems { get; }
+    DbSet<DeliveryResponseDraft> DeliveryResponseDrafts { get; }
+    DbSet<DeliveryResponse> DeliveryResponses { get; }
+    DbSet<ResponseSelectedOption> ResponseSelectedOptions { get; }
+    DbSet<ResponseEvaluation> ResponseEvaluations { get; }
+    DbSet<ContentAudioAccess> ContentAudioAccesses { get; }
+    DbSet<StudentContentExposure> StudentContentExposures { get; }
+
+    DbSet<AssessmentDeliveryConfig> AssessmentDeliveryConfigs { get; }
+    DbSet<AttemptDeliverySnapshot> AttemptDeliverySnapshots { get; }
+    DbSet<ResultEstimate> ResultEstimates { get; }
+
+    DbSet<LearningActivityVersion> LearningActivityVersions { get; }
+    DbSet<LearningActivityStep> LearningActivitySteps { get; }
+    DbSet<LearningActivityReviewDecision> LearningActivityReviewDecisions { get; }
+    DbSet<StudentLearningPlan> StudentLearningPlans { get; }
+    DbSet<StudentPlanStep> StudentPlanSteps { get; }
 
     // Module 7: Audit
     DbSet<AuditLog> AuditLogs { get; }
@@ -54,40 +144,68 @@ public interface IApplicationDbContext
         Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Runs a pond change for one student under a lock, so coins are never paid or spent twice.</summary>
+    Task ExecuteDolphinPondAsync(long studentId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+    /// <summary>Detach uncommitted tracked state after a failed transaction, before persisting cleanup metadata.</summary>
+    void DiscardTrackedChanges();
+    /// <summary>Check source, page, image and question references using the database's JSON storage types.</summary>
+    Task<bool> IsExerciseAssetInUseAsync(string key, CancellationToken cancellationToken = default);
     Task ExecuteClassScheduleAsync(long classId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
     Task ExecuteProgramConfigurationAsync(long programId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
     Task ExecuteAttendanceAsync(long actorId, long sessionId, long studentId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
+    Task ExecuteAttendanceSheetAsync(long actorId, long sessionId, Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAttendanceFinalizationAsync(long sessionId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task<int> InsertMissingAttendanceAsync(long sessionId, long[] studentIds, DateTimeOffset recordedAt,
         CancellationToken cancellationToken = default);
     Task ExecuteClassEnrollmentAsync(long actorId, long sourceClassId, long targetClassId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Locks the specified user rows in stable ascending order (FOR UPDATE) within the current transaction
+    /// to serialize concurrent user state transitions (such as Pending -> Active activation across different classes).
+    /// </summary>
+    Task LockUsersAsync(long[] userIds, CancellationToken cancellationToken = default);
     Task ExecuteSubmissionAsync(long assignmentId, long studentId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAssignmentDeletionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAssignmentRevisionAsync(long assignmentId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Atomically consumes a password reset token (single-use, BR-02): the conditional UPDATE
-    /// matches the token only while it is unconsumed and unexpired, so two concurrent
-    /// submissions cannot both reset the password. Returns false when the token no longer
-    /// matches (expired, already consumed by a racing request, or unknown).
-    /// </summary>
-    Task<bool> ConsumePasswordResetTokenAsync(string token, string passwordHash, DateTimeOffset now,
+    Task ExecuteScheduledPublicationAsync(long assignmentId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Atomically consumes an activation token (single-use, BR-03), setting the password and
-    /// activating the account in one conditional UPDATE. Returns false when the token no
-    /// longer matches (expired, already consumed, or unknown).
+    /// Atomically consumes a password reset token (single-use, BR-02), matched by its stored
+    /// hash (<see cref="Helix.Application.Common.Security.OneTimeToken"/>). The same statement
+    /// sets the new password, revokes every refresh token of the user and bumps the security
+    /// version, so the password change and the end of all sessions commit or fail together.
+    /// Returns false when the token no longer matches (expired, already consumed, or unknown).
     /// </summary>
-    Task<bool> ConsumeActivationTokenAsync(string token, string passwordHash, DateTimeOffset now,
+    Task<bool> ConsumePasswordResetTokenAsync(string tokenHash, string passwordHash, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Issues a password reset link and queues its email in one statement, but only when the
+    /// user's current link (if any) expires no later than <paramref name="replaceOnlyIfExpiringBy"/>
+    /// (the per-account cooldown). The row lock makes concurrent requests safe: only one of them
+    /// can pass the cooldown, so no second email replaces the link the user just received.
+    /// Returns false when the cooldown is still running or the user no longer exists.
+    /// </summary>
+    Task<bool> IssuePasswordResetAsync(long userId, string tokenHash, DateTimeOffset expiresAt,
+        DateTimeOffset replaceOnlyIfExpiringBy, OutboxEmailJob email, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atomically consumes an activation token (single-use, BR-03), matched by its stored hash,
+    /// setting the password and activating the account in one conditional UPDATE. Returns false
+    /// when the token no longer matches (expired, already consumed, or unknown).
+    /// </summary>
+    Task<bool> ConsumeActivationTokenAsync(string tokenHash, string passwordHash, DateTimeOffset now,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -100,8 +218,8 @@ public interface IApplicationDbContext
         DateTimeOffset lockoutUntil, DateTimeOffset now, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Revokes every active refresh token of one user in a single set-based UPDATE.
-    /// Password reset must not load the rows and save them one by one: a refresh rotating
+    /// Revokes every active refresh token of one user and bumps the user's security version
+    /// (so issued access tokens stop working) in a single statement. Callers must not load the rows and save them one by one: a refresh rotating
     /// at the same time owns the revoked_at concurrency token and would turn the reset
     /// into a 500 even though the password was already changed. Returns the rows revoked.
     /// </summary>
@@ -112,9 +230,18 @@ public interface IApplicationDbContext
     /// Revokes the active token(s) in one rotation family in a single set-based UPDATE.
     /// Logout can race a refresh: the presented token may already be rotated and the
     /// successor may be the live cookie. Following replaced_by_token closes that race
-    /// without revoking the user's other devices. Returns the rows revoked.
+    /// without revoking the user's other devices' refresh tokens. The user's security version is
+    /// bumped, so the access token in hand stops working; other devices silently refresh.
+    /// Returns the rows revoked.
     /// </summary>
     Task<int> RevokeRefreshTokenChainAsync(string tokenHash, string reason, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes up to <paramref name="batchSize"/> refresh-token rows whose session ended before
+    /// <paramref name="endedBefore"/>. Returns the rows deleted (fewer than the batch = done).
+    /// </summary>
+    Task<int> PurgeEndedRefreshSessionsAsync(DateTimeOffset endedBefore, int batchSize,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -147,6 +274,32 @@ public interface IApplicationDbContext
     /// failed jobs are untouched.
     /// </summary>
     Task<int> ReleaseOutboxClaimsAsync(string claimantId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Extends the claim timestamp of a submission AI feedback job still held by <paramref name="claimantId"/>.
+    /// Called between essay question evaluations so long essay responses cannot let another instance
+    /// reclaim the job while it is actively being evaluated.
+    /// Returns the number of affected rows (1 if still held, 0 if lost).
+    /// </summary>
+    Task<int> HeartbeatSubmissionAiFeedbackClaimAsync(long feedbackId, string claimantId, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Releases a processing claim only if it is still owned by <paramref name="claimantId"/>.
+    /// Used during graceful shutdown to return the job to pending without overwriting a newer claim.
+    /// The reserved attempt is decremented only when the conditional release succeeds.
+    /// </summary>
+    Task<int> ReleaseSubmissionAiFeedbackClaimAsync(long feedbackId, string claimantId, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atomically claims up to <paramref name="batchSize"/> pending submission AI feedback generation jobs
+    /// for one worker instance. Expired leases are recovered first, then due rows are marked 'processing'
+    /// with FOR UPDATE SKIP LOCKED, so multiple replicas never process the same submission concurrently.
+    /// Returns the SubmissionIds claimed by <paramref name="claimantId"/>.
+    /// </summary>
+    Task<IReadOnlyList<long>> ClaimPendingSubmissionAiFeedbacksAsync(string claimantId, int batchSize,
+        TimeSpan lease, DateTimeOffset now, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Atomically claims up to <paramref name="batchSize"/> due file-deletion rows by pushing

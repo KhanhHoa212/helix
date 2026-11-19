@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Threading.RateLimiting;
 using Helix.Shared.Constants;
 using Microsoft.AspNetCore.Builder;
@@ -7,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Helix.API.Extensions;
 
@@ -21,27 +20,57 @@ public static class RateLimitingExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        var permitLimit = configuration.GetValue("RateLimiting:Auth:PermitLimit", 10);
+        var permitLimit = configuration.GetValue("RateLimiting:Auth:PermitLimit", 60);
         var windowSeconds = configuration.GetValue("RateLimiting:Auth:WindowSeconds", 60);
         var segmentsPerWindow = configuration.GetValue("RateLimiting:Auth:SegmentsPerWindow", 3);
 
-        var sessionPermitLimit = configuration.GetValue("RateLimiting:AuthSession:PermitLimit", 30);
+        var recoveryPermitLimit = configuration.GetValue("RateLimiting:AuthRecovery:PermitLimit", 10);
+        var recoveryWindowSeconds = configuration.GetValue("RateLimiting:AuthRecovery:WindowSeconds", 60);
+        var recoverySegmentsPerWindow = configuration.GetValue("RateLimiting:AuthRecovery:SegmentsPerWindow", 3);
+
+        var sessionPermitLimit = configuration.GetValue("RateLimiting:AuthSession:PermitLimit", 300);
         var sessionWindowSeconds = configuration.GetValue("RateLimiting:AuthSession:WindowSeconds", 60);
         var sessionSegmentsPerWindow = configuration.GetValue("RateLimiting:AuthSession:SegmentsPerWindow", 3);
+
+        var aiPermitLimit = configuration.GetValue("RateLimiting:AiGeneration:PermitLimit", 15);
+        var aiWindowSeconds = configuration.GetValue("RateLimiting:AiGeneration:WindowSeconds", 60);
+        var aiSegmentsPerWindow = configuration.GetValue("RateLimiting:AiGeneration:SegmentsPerWindow", 3);
+
+        var submitPermitLimit = configuration.GetValue("RateLimiting:SubmissionSubmit:PermitLimit", 10);
+        var submitWindowSeconds = configuration.GetValue("RateLimiting:SubmissionSubmit:WindowSeconds", 60);
+        var submitSegmentsPerWindow = configuration.GetValue("RateLimiting:SubmissionSubmit:SegmentsPerWindow", 3);
 
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.OnRejected = HandleOnRejected;
+            options.AddPolicy(RateLimitingPolicies.PondWrite, context =>
+                CreatePondPartition(context));
 
             options.AddPolicy(RateLimitingPolicies.Auth, httpContext =>
                 CreateAuthPartition(httpContext, permitLimit, windowSeconds, segmentsPerWindow));
 
+            options.AddPolicy(RateLimitingPolicies.AuthRecovery, httpContext =>
+                CreateAuthPartition(httpContext, recoveryPermitLimit, recoveryWindowSeconds, recoverySegmentsPerWindow));
+
             options.AddPolicy(RateLimitingPolicies.AuthSession, httpContext =>
                 CreateSessionPartition(httpContext, sessionPermitLimit, sessionWindowSeconds, sessionSegmentsPerWindow));
+
+            options.AddPolicy(RateLimitingPolicies.AiGeneration, httpContext =>
+                CreateAiGenerationPartition(httpContext, aiPermitLimit, aiWindowSeconds, aiSegmentsPerWindow));
+
+            options.AddPolicy(RateLimitingPolicies.SubmissionSubmit, httpContext =>
+                CreateSubmissionSubmitPartition(httpContext, submitPermitLimit, submitWindowSeconds, submitSegmentsPerWindow));
         });
 
         return services;
+    }
+
+    public static RateLimitPartition<string> CreatePondPartition(HttpContext context)
+    {
+        var studentId = context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        var key = studentId is not null ? "pond_user:" + studentId : "pond_ip:" + ResolveClientIp(context);
+        return CreateSlidingWindowPartition(key, 120, 60, 3);
     }
 
     public static RateLimitPartition<string> CreateAuthPartition(
@@ -61,13 +90,41 @@ public static class RateLimitingExtensions
         int windowSeconds,
         int segmentsPerWindow)
     {
-        // Partition by a hash of the refresh cookie (never the raw token, so no live
-        // credential is kept in limiter memory). Whole-school NAT IPs thus keep separate
-        // quotas; cookie-less probes fall back to the client IP.
-        var refreshCookie = httpContext.Request.Cookies["refreshToken"];
-        var partitionKey = !string.IsNullOrWhiteSpace(refreshCookie)
-            ? "session:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(refreshCookie)))[..32]
+        // Partition by client IP only. The refresh cookie is not authenticated when the limiter
+        // runs, so keying on it would let a client mint a new limiter per random cookie (unbounded
+        // partitions, memory DoS). The IP is bounded and resolved through trusted proxies.
+        // Refresh happens about every 10 minutes per tab, so the default quota (300/min) leaves
+        // room for a whole school behind one NAT address.
+        return CreateSlidingWindowPartition(
+            "session_ip:" + ResolveClientIp(httpContext), permitLimit, windowSeconds, segmentsPerWindow);
+    }
+
+    public static RateLimitPartition<string> CreateAiGenerationPartition(
+        HttpContext httpContext,
+        int permitLimit,
+        int windowSeconds,
+        int segmentsPerWindow)
+    {
+        var userId = httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? httpContext.User.FindFirst("sub")?.Value;
+        var partitionKey = !string.IsNullOrWhiteSpace(userId)
+            ? "user:" + userId
             : "ip:" + ResolveClientIp(httpContext);
+
+        return CreateSlidingWindowPartition(partitionKey, permitLimit, windowSeconds, segmentsPerWindow);
+    }
+
+    public static RateLimitPartition<string> CreateSubmissionSubmitPartition(
+        HttpContext httpContext,
+        int permitLimit,
+        int windowSeconds,
+        int segmentsPerWindow)
+    {
+        var userId = httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? httpContext.User.FindFirst("sub")?.Value;
+        var partitionKey = !string.IsNullOrWhiteSpace(userId)
+            ? "submit_user:" + userId
+            : "submit_ip:" + ResolveClientIp(httpContext);
 
         return CreateSlidingWindowPartition(partitionKey, permitLimit, windowSeconds, segmentsPerWindow);
     }
@@ -96,6 +153,16 @@ public static class RateLimitingExtensions
     public static async ValueTask HandleOnRejected(OnRejectedContext context, CancellationToken cancellationToken)
     {
         context.HttpContext.Response.ContentType = "application/json";
+
+        // Make 429s observable so quotas can be tuned after go-live (e.g. a school NAT hitting
+        // the sign-in limit). Path and policy only: no query string (it may carry a link token)
+        // and no client IP (personal data).
+        var policy = context.HttpContext.GetEndpoint()?.Metadata
+            .GetMetadata<EnableRateLimitingAttribute>()?.PolicyName ?? "global";
+        context.HttpContext.RequestServices?.GetService<ILoggerFactory>()?
+            .CreateLogger("Helix.RateLimiting")
+            .LogWarning("Rate limit {Policy} rejected {Method} {Path} with 429.",
+                policy, context.HttpContext.Request.Method, context.HttpContext.Request.Path.Value);
 
         if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
         {

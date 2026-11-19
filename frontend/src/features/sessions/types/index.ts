@@ -18,6 +18,7 @@ export interface Session {
   notes?: string | null;
   materialsCount?: number;
   assignmentsCount?: number;
+  classSessionNumber?: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -32,6 +33,7 @@ export interface SessionListParams extends PaginationParams {
   status?: SessionStatus | "";
   notStartedOnly?: boolean;
   notEndedOnly?: boolean;
+  excludeCancelled?: boolean;
 }
 
 export interface SessionInput {

@@ -6,16 +6,30 @@ export async function openMaterialPreview(
   type: FileType,
 ): Promise<void> {
   if (type === "Docx")
-    throw new Error("Word files are available to download only.");
+    throw Object.assign(
+      new Error("Word files are available to download only."),
+      {
+        code: "MATERIAL_DOWNLOAD_ONLY",
+      },
+    );
   const tab = window.open("about:blank", "_blank");
-  if (!tab) throw new Error("Allow pop-ups to preview this material.");
+  if (!tab)
+    throw Object.assign(new Error("Allow pop-ups to preview this material."), {
+      code: "MATERIAL_POPUP_BLOCKED",
+    });
   tab.opener = null;
   try {
     const url = await loadUrl();
-    const parsed = new URL(url);
+    if (!url || typeof url !== "string")
+      throw Object.assign(new Error("The material link is unavailable."), {
+        code: "MATERIAL_LINK_UNAVAILABLE",
+      });
+    const parsed = new URL(url, window.location.origin);
     if (!["http:", "https:"].includes(parsed.protocol))
-      throw new Error("The material link is unavailable.");
-    tab.location.replace(url);
+      throw Object.assign(new Error("The material link is unavailable."), {
+        code: "MATERIAL_LINK_UNAVAILABLE",
+      });
+    tab.location.replace(parsed.toString());
   } catch (error) {
     tab.close();
     throw error;

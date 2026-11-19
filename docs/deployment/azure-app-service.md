@@ -22,13 +22,20 @@ Requirements: .NET 10 SDK, Node compatible with `frontend/package.json`, npm, Gi
 The script:
 
 1. Copies frontend build inputs into a new OS-temporary workspace, excluding `.env*`, dependencies and old artifacts. A running Vite server does not need to be stopped.
-2. Runs `npm ci`, TypeScript, ESLint, the security regression suite, the runtime dependency audit (`npm audit --omit=dev`) and production build there. `HELIX_DEPLOY_BUILD=1` disables Vite's local dotenv loading. Only the explicit public Google Client ID is passed through; inherited `VITE_*` values are temporarily removed and restored afterwards.
+2. Runs `npm ci`, TypeScript, ESLint, the security regression suite, the runtime dependency audit (`npm audit --omit=dev`) and production build there. `HELIX_DEPLOY_BUILD=1` disables Vite's local dotenv loading. Only the explicit public Google Client ID and Vietnamese UI flag are passed through; inherited `VITE_*` values are temporarily removed and restored afterwards. The i18n regression suite also runs before the production build.
 3. Runs Release backend unit tests. Tests use mocks, not the Supabase database.
 4. Publishes `Helix.API` for `linux-x64`, framework-dependent, without a native apphost.
 5. Copies the fresh frontend build into published `wwwroot`; rejects known local/source/credential files; excludes Development settings from publish.
 6. Adds a nonpublic provenance manifest and creates the ZIP with `Helix.API.dll` at its root, printing its path/SHA256.
 
 No Google Client ID means Google sign-in is disabled in that build; adding an App Service environment variable afterwards cannot change compiled React. Rebuild to enable/change it. Backend `Google__ClientId` must match, and Google Console must allow the real HTTPS frontend origin. HELIX uses ID-token verification, not an invented `/signin-google` redirect.
+
+Vietnamese is an explicit build-time opt-in. For a local release package, use
+`-EnableVietnameseUi 'true'`; the default is `'false'`. The packaging manifest records
+`vietnameseUiEnabled`. An App Service runtime variable cannot change the compiled
+UI flag; rebuild the frontend package. The public environment regression test
+`./scripts/tests/public-frontend-environment.test.ps1` verifies on/off/default and
+rejects invalid values without admitting other inherited frontend variables.
 
 `-SkipChecks` explicitly skips TypeScript/lint/security/audit/unit gates, not install/build/publish. Use only after running the same gates independently; it is recorded in the manifest. `-RuntimeIdentifier win-x64` is available for isolated Windows smoke tests, **not** for the Linux deployment. CI uses `-OutputDirectory` with a new directory outside the repository; existing directories are rejected, never overwritten.
 
@@ -56,13 +63,15 @@ Configure through the portal, preferably Key Vault references for secrets. Do no
 | `ConnectionStrings__DefaultConnection` | Supabase **Npgsql key/value** string, not a PostgreSQL URI |
 | `Jwt__Secret` | A new, securely generated secret of at least 32 bytes; never a development/default password |
 | `Jwt__Issuer`, `Jwt__Audience` | `Helix.API`, `Helix.Client`, unless deliberately configured otherwise |
+| `Jwt__ExpiryInMinutes` | Required outside Development: whole number 1-60 (15 recommended). The app refuses to start with a missing or invalid value |
 | `FrontendBaseUrl` | `<app-origin>`, e.g. `https://<actual-hostname>`; no path/query/fragment |
 | `Cors__AllowedOrigins__0` | Same public HTTPS origin, **no trailing slash**; add further exact HTTPS origins only if needed |
 | `AllowedHosts` | Actual default/custom hostnames separated by semicolons, **without** scheme/path; include the default hostname for health probes |
 | `ForwardedHeaders__UseAzureAppServiceDefaults` | `true` only for direct App Service hosting, described below |
 | `Frontend__Enabled` | `true` (also the non-Development default) |
-| `BackgroundJobs__Enabled` | `true` for normal operation. `false` only for an intentional isolated/staging host; this logs a warning and stops queue processing |
-| `RateLimiting__Auth__PermitLimit` | Optional. Default `10` sign-in/Google/forgot/setup/reset requests per 60 seconds **per client IP**. Raise (for example to `100`) when many users share one school/NAT address; refresh/logout use a separate per-session quota (`AuthSession`, default 30). Requires correct forwarded-header trust below, otherwise all users share the proxy IP. |
+| `BackgroundJobs__Enabled` | `true` for normal operation. `false` only for an intentional isolated/staging host; this logs a warning and stops queue processing, including outbox email delivery (activation/reset links) and `RefreshTokenCleanupWorker` (refresh-token rows then accumulate) |
+| `Smtp__Host`, `Smtp__Username`, `Smtp__Password` | Required whenever background jobs run outside Development: the app refuses to start without them, because activation and password-reset links only arrive by email. Send one real activation/reset email before go-live. The outbox worker logs a warning for emails undelivered after 15 minutes and an error for emails given up; alert on both. Sign-in quotas log `Rate limit … rejected … with 429` (path and policy only) — watch it after go-live to tune `RateLimiting__*` |
+| `RateLimiting__Auth__PermitLimit` | Optional. Default `60` password/Google sign-in requests per 60 seconds **per client IP**, sized for a class signing in together behind one school/NAT address (per-account lockout still stops guessing one account). Raise it if a larger group signs in at once; watch 429 responses after go-live. `RateLimiting__AuthRecovery__PermitLimit` (default `10`) covers forgot/reset/setup-password; refresh/logout use a separate per-IP quota (`RateLimiting__AuthSession__PermitLimit`, default 300 per 60 seconds, sized for a school NAT where every tab refreshes about every 10 minutes; never keyed on the unauthenticated cookie). Requires correct forwarded-header trust below, otherwise all users share the proxy IP. |
 | `LocalOcr__Enabled` | `false` |
 | `R2__AccessKeyId`, `R2__SecretAccessKey` | Scoped private-bucket credentials |
 | `R2__Endpoint`, `R2__BucketName` | The intended environment's endpoint and bucket; leave `R2__PublicUrl` unset unless deliberately used |
@@ -117,6 +126,7 @@ In GitHub repository **Settings -> Secrets and variables -> Actions -> Variables
 | Variable | Value |
 | --- | --- |
 | `VITE_GOOGLE_CLIENT_ID` | Public Google web OAuth Client ID (`...apps.googleusercontent.com`), not a Client Secret |
+| `VITE_ENABLE_VI_UI` | Optional: `true` enables English–Vietnamese selection in the compiled UI. Missing/`false` keeps English and hides the selector. Rebuild after changing it. |
 | `AZURE_WEBAPP_URL` | Exact HTTPS origin copied from App Service Default domain, no extra path/query |
 | `AZURE_DEPLOY_ENABLED` | Leave unset/`false` until the checklist below is complete; set `true` once to enable automatic main deployment |
 

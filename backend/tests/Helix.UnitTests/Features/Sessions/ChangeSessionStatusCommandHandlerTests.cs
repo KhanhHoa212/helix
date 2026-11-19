@@ -203,7 +203,34 @@ public class ChangeSessionStatusCommandHandlerTests
         Mock<IDateTimeService> Clock,
         Session Session)
     {
-        public ChangeSessionStatusCommandHandler CreateHandler() =>
-            new(Context.Object, CurrentUser.Object, Clock.Object);
+        public ChangeSessionStatusCommandHandler CreateHandler(IAppNotificationPublisher? publisher = null) =>
+            new(Context.Object, CurrentUser.Object, Clock.Object, publisher ?? Mock.Of<IAppNotificationPublisher>());
+    }
+
+    [Fact]
+    public async Task Handle_CoordinatorCancelsSession_EnqueuesSessionCancelledNotifications()
+    {
+        var fixture = CreateFixture(UserRole.Coordinator, 1, new DateTime(2026, 9, 15, 0, 0, 0, DateTimeKind.Utc));
+        var publisher = new Mock<IAppNotificationPublisher>();
+        var handler = fixture.CreateHandler(publisher.Object);
+
+        var result = await handler.Handle(
+            new ChangeSessionStatusCommand(1, SessionStatus.Cancelled, fixture.Session.UpdatedAt),
+            CancellationToken.None);
+
+        Assert.Equal(SessionStatus.Cancelled, result.Status);
+        publisher.Verify(p => p.EnqueueMany(
+            It.IsAny<IEnumerable<long>>(),
+            NotificationType.SessionCancelled,
+            "Hủy buổi học - Class A",
+            It.Is<string>(c => c.Contains("19:00 - 20:00")),
+            "/student/timetable"), Times.Once);
+        publisher.Verify(p => p.Enqueue(
+            2,
+            NotificationType.SessionCancelled,
+            "Hủy buổi học - Class A",
+            It.Is<string>(c => c.Contains("19:00 - 20:00")),
+            "/mentor/timetable"), Times.Once);
+        publisher.Verify(p => p.DispatchQueuedRealtimeAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 }

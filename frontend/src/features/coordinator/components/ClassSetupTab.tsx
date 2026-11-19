@@ -1,3 +1,12 @@
+import {
+  classClosureMessage,
+  classSettingsStatus,
+} from "@/features/coordinator/utils/classMessages";
+import {
+  formatAcademicMessage,
+  type AcademicError,
+} from "@/features/coordinator/utils/academicMessage";
+import { useTranslation } from "@/shared/i18n";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -29,7 +38,7 @@ import type {
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDate } from "@/shared/utils/date";
-import type { FeedbackMessage } from "@/shared/types/api";
+import type { AcademicFeedback as FeedbackMessage } from "@/features/coordinator/utils/academicMessage";
 import { cn } from "@/shared/utils/cn";
 import {
   getClassWorkspaceState,
@@ -65,10 +74,31 @@ function SettingsSection({
   children: ReactNode;
 }) {
   const panelId = useId();
+
+  const getStatusBadgeTone = (s: string) => {
+    switch (s) {
+      case "Set":
+      case "Assigned":
+      case "Saved":
+      case "Created":
+        return "bg-emerald-50 text-emerald-700 border-emerald-200";
+      case "Not set":
+      case "Not assigned":
+      case "Needs review":
+      case "Unavailable":
+      case "Not scheduled":
+        return "bg-amber-50 text-amber-700 border-amber-200";
+      case "Locked":
+        return "bg-slate-100 text-slate-700 border-slate-200";
+      default:
+        return "bg-surface-muted text-ink-muted border-line";
+    }
+  };
+
   return (
     <section
       data-setup-section={section}
-      className="scroll-mt-4 overflow-hidden rounded-xl border border-line bg-white"
+      className="scroll-mt-4 overflow-hidden rounded-xl border border-line bg-white shadow-2xs"
     >
       <h3>
         <button
@@ -86,11 +116,21 @@ function SettingsSection({
               {summary}
             </span>
           </span>
-          <span className="flex shrink-0 items-center gap-2 text-xs font-medium text-ink-muted">
-            <span>{status}</span>
+          <span className="flex shrink-0 items-center gap-2">
+            <span
+              className={cn(
+                "inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold tracking-wide",
+                getStatusBadgeTone(status),
+              )}
+            >
+              {classSettingsStatus(status)}
+            </span>
             <ChevronDown
               size={15}
-              className={cn("transition-transform", open && "rotate-180")}
+              className={cn(
+                "text-ink-muted transition-transform",
+                open && "rotate-180",
+              )}
             />
           </span>
         </button>
@@ -114,6 +154,7 @@ export default function ClassSetupTab({
   onOpenSessions,
   initialSection = "",
 }: ClassSetupTabProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const workspace = getClassWorkspaceState(classDetail);
   const requestedSection =
@@ -121,7 +162,11 @@ export default function ClassSetupTab({
   const [expanded, setExpanded] = useState<Set<string>>(
     () =>
       new Set([
-        ...(workspace.context === "preparation"
+        ...(!workspace.closed &&
+        (workspace.context === "preparation" ||
+          !workspace.hasPeriod ||
+          !workspace.hasMentor ||
+          !workspace.hasSessions)
           ? [
               ...(!workspace.hasPeriod ? ["period"] : []),
               ...(!workspace.hasMentor ? ["mentor"] : []),
@@ -166,7 +211,7 @@ export default function ClassSetupTab({
     classDetail.mentor ? String(classDetail.mentor.id) : "",
   );
   const [busy, setBusy] = useState(false);
-  const [mentorError, setMentorError] = useState<string | null>(null);
+  const [mentorError, setMentorError] = useState<AcademicError>(null);
   const sectionRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const section = initialSection === "generate" ? "sessions" : initialSection;
@@ -201,9 +246,9 @@ export default function ClassSetupTab({
   const canRemoveMentor = workspace.canAssignMentor && !hasSessions;
 
   const disableRemoveReason = workspace.started
-    ? "Class delivery has started. Change the mentor of an individual upcoming session instead."
+    ? t("academic:classSettings.removeStarted")
     : !canRemoveMentor
-      ? "Cannot remove mentor because sessions have already been generated."
+      ? t("academic:classSettings.removeGenerated")
       : undefined;
 
   const saveMentor = async () => {
@@ -222,10 +267,13 @@ export default function ClassSetupTab({
     try {
       await classesApi.assignMentor(classDetail.id, Number(mentorId));
       setMentorDialogOpen(false);
-      onFeedback({ tone: "success", text: "Mentor assignment updated." });
+      onFeedback({
+        tone: "success",
+        text: { key: "classSettings.mentorSaved" },
+      });
       await invalidateAcademicOperations(queryClient);
     } catch (error) {
-      setMentorError(normalizeApiError(error).message);
+      setMentorError(normalizeApiError(error));
     } finally {
       setBusy(false);
     }
@@ -234,9 +282,7 @@ export default function ClassSetupTab({
   const removeMentor = async () => {
     if (!classDetail.mentor || busy) return;
     if (!canRemoveMentor) {
-      setMentorError(
-        "Class configuration changed. Review mentor assignment before removing it.",
-      );
+      setMentorError({ key: "classSettings.removeChanged" });
       return;
     }
     setBusy(true);
@@ -244,10 +290,13 @@ export default function ClassSetupTab({
     try {
       await classesApi.removeMentor(classDetail.id);
       setRemovingMentor(false);
-      onFeedback({ tone: "success", text: "Mentor removed from the class." });
+      onFeedback({
+        tone: "success",
+        text: { key: "classSettings.mentorRemoved" },
+      });
       await invalidateAcademicOperations(queryClient);
     } catch (error) {
-      setMentorError(normalizeApiError(error).message);
+      setMentorError(normalizeApiError(error));
     } finally {
       setBusy(false);
     }
@@ -257,7 +306,7 @@ export default function ClassSetupTab({
     setScheduleDialogMode(null);
     onFeedback({
       tone: "success",
-      text: `${count} session${count === 1 ? "" : "s"} generated.`,
+      text: { key: "classSettings.generated", values: { count } },
     });
     await invalidateAcademicOperations(queryClient);
     onSessionsGenerated(count);
@@ -282,7 +331,7 @@ export default function ClassSetupTab({
     setScheduleDialogMode(null);
     onFeedback({
       tone: "success",
-      text: "Weekly schedule saved. Existing dated sessions are unchanged; manage or rebuild them in Sessions.",
+      text: { key: "classSettings.weeklySaved" },
     });
     await invalidateAcademicOperations(queryClient);
   };
@@ -292,34 +341,50 @@ export default function ClassSetupTab({
     onFeedback({
       tone: "success",
       text: result.deletedSessionsCount
-        ? `${result.deletedSessionsCount} unused sessions replaced with ${result.createdSessionsCount} new sessions. Cancelled history was kept.`
-        : "Timetable configuration updated without recreating sessions.",
+        ? {
+            key: "classSessions.rebuilt",
+            values: {
+              deleted: result.deletedSessionsCount,
+              created: result.createdSessionsCount,
+            },
+          }
+        : { key: "classSettings.configUpdated" },
     });
     await invalidateAcademicOperations(queryClient);
   };
 
   return (
-    <div ref={sectionRef} className="min-w-0 p-4 pb-20 sm:p-6 sm:pb-20">
+    <div ref={sectionRef} className="min-w-0 p-4 pb-16 sm:p-5 sm:pb-16">
       <div className="mb-5">
-        <h2 className="text-lg font-bold text-brand-950">Class settings</h2>
+        <h2 className="text-lg font-bold text-brand-950">
+          {t("academic:classSettings.title")}
+        </h2>
         <p className="mt-1 text-sm text-ink-muted">
           {workspace.closed
-            ? `${workspace.closedReason} Configuration is retained for reference.`
+            ? t("academic:classSettings.closedIntro", {
+                reason: classClosureMessage(workspace.closedReasonCode),
+              })
             : workspace.started
-              ? "Manage individual sessions for delivery changes. The class mentor and bulk generation are locked."
+              ? t("academic:classSettings.startedIntro")
               : workspace.draftProgram
-                ? "Prepare the class while its program is in draft. Missing configuration is preparation work."
-                : "Set the delivery period, assign a mentor, then prepare the timetable."}
+                ? t("academic:classSettings.draftIntro")
+                : t("academic:classSettings.intro")}
         </p>
       </div>
       <div className="space-y-3">
         <SettingsSection
           section="period"
-          title="Class information & delivery period"
+          title={t("academic:classSettings.periodTitle")}
           summary={
             hasBasicInfo
-              ? `${formatDate(classDetail.startDate, "DD MMM YYYY")} – ${formatDate(classDetail.endDate, "DD MMM YYYY")} · ${classDetail.capacity} seats`
-              : `Delivery period not set · ${classDetail.capacity} seats`
+              ? t("academic:classSettings.periodCapacity", {
+                  start: formatDate(classDetail.startDate, "DD MMM YYYY"),
+                  end: formatDate(classDetail.endDate, "DD MMM YYYY"),
+                  capacity: classDetail.capacity,
+                })
+              : t("academic:classSettings.noPeriodCapacity", {
+                  capacity: classDetail.capacity,
+                })
           }
           status={
             workspace.closed
@@ -335,39 +400,49 @@ export default function ClassSetupTab({
         >
           <dl className="grid gap-4 text-sm sm:grid-cols-2">
             <div>
-              <dt className="text-xs text-ink-muted">Delivery period</dt>
+              <dt className="text-xs text-ink-muted">
+                {t("academic:classNav.period")}
+              </dt>
               <dd className="mt-1 font-medium text-ink">
                 {hasBasicInfo
                   ? `${formatDate(classDetail.startDate, "DD MMM YYYY")} – ${formatDate(classDetail.endDate, "DD MMM YYYY")}`
-                  : "Start and end dates are not set."}
+                  : t("academic:classSettings.noDates")}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-ink-muted">Capacity</dt>
+              <dt className="text-xs text-ink-muted">
+                {t("academic:fields.capacity")}
+              </dt>
               <dd className="mt-1 font-medium text-ink">
-                {classDetail.capacity} seats ·{" "}
-                {classDetail.activeEnrollmentsCount} active enrollments
+                {t("academic:classSettings.capacitySummary", {
+                  capacity: classDetail.capacity,
+                  enrolled: classDetail.activeEnrollmentsCount,
+                })}
               </dd>
             </div>
           </dl>
           <p className="text-xs text-ink-muted">
             {workspace.started
-              ? "The start date is locked. Extend the end date if needed, then add or adjust future sessions individually."
+              ? t("academic:classSettings.lockedDates")
               : hasSessions
-                ? "Use Review and replace timetable below to change the period and weekly pattern together."
-                : "Set the delivery period before preparing the timetable."}
+                ? t("academic:classSettings.replaceDatesHint")
+                : t("academic:classSettings.periodFirst")}
           </p>
           {operational && (
             <Button size="sm" variant="secondary" onClick={onEditClass}>
-              {hasBasicInfo ? "Edit class information" : "Set delivery period"}
+              {hasBasicInfo
+                ? t("academic:classSettings.editInfo")
+                : t("academic:classOverview.setPeriod")}
             </Button>
           )}
         </SettingsSection>
 
         <SettingsSection
           section="mentor"
-          title="Class mentor"
-          summary={classDetail.mentor?.fullName || "No mentor assigned"}
+          title={t("academic:classOverview.classMentor")}
+          summary={
+            classDetail.mentor?.fullName || t("academic:classes.noMentor")
+          }
           status={
             workspace.closed
               ? "Reference"
@@ -383,10 +458,13 @@ export default function ClassSetupTab({
           onToggle={() => toggleSection("mentor")}
         >
           {classDetail.mentor && classDetail.mentorAvailable === false && (
-            <InlineNotice tone="warning" title="Assigned mentor unavailable">
+            <InlineNotice
+              tone="warning"
+              title={t("academic:classSettings.mentorUnavailable")}
+            >
               {workspace.started
-                ? "Teaching has started. Review the instructors of individual future sessions; the class mentor is locked."
-                : "This account is not an active mentor. Select an available mentor before generating sessions."}
+                ? t("academic:classSettings.startedMentorHint")
+                : t("academic:classSettings.inactiveMentorHint")}
             </InlineNotice>
           )}
           {classDetail.mentor ? (
@@ -416,8 +494,7 @@ export default function ClassSetupTab({
             </div>
           ) : (
             <p className="text-sm text-ink-muted">
-              A class mentor is required for bulk session generation. Each dated
-              session has its own instructor.
+              {t("academic:classSettings.mentorHint")}
             </p>
           )}
           {workspace.canAssignMentor ? (
@@ -434,7 +511,9 @@ export default function ClassSetupTab({
                     setMentorDialogOpen(true);
                   }}
                 >
-                  {classDetail.mentor ? "Reassign" : "Assign mentor"}
+                  {classDetail.mentor
+                    ? t("academic:classSettings.reassignMentor")
+                    : t("academic:classOverview.assignMentor")}
                 </Button>
                 {hasMentor && (
                   <Button
@@ -448,14 +527,13 @@ export default function ClassSetupTab({
                       setRemovingMentor(true);
                     }}
                   >
-                    Remove mentor
+                    {t("academic:classSettings.removeMentor")}
                   </Button>
                 )}
               </div>
               {hasMentor && !canRemoveMentor && (
                 <p className="text-xs text-ink-muted">
-                  The mentor cannot be removed while non-cancelled sessions
-                  exist. Reassignment is checked against the timetable.
+                  {t("academic:classSettings.removeBlocked")}
                 </p>
               )}
             </div>
@@ -464,10 +542,10 @@ export default function ClassSetupTab({
               <p className="flex items-center gap-1.5">
                 <Lock size={13} className="shrink-0" />
                 {workspace.closed
-                  ? "Class-level assignment is retained for reference."
+                  ? t("academic:classSettings.referenceMentor")
                   : workspace.started
-                    ? "Class-level reassignment is locked after teaching starts."
-                    : "Class-level assignment is unavailable in the current state."}
+                    ? t("academic:classSettings.lockedMentor")
+                    : t("academic:classSettings.mentorUnavailableState")}
               </p>
               {operational && workspace.started && (
                 <button
@@ -475,7 +553,7 @@ export default function ClassSetupTab({
                   onClick={onOpenSessions}
                   className="mt-2 min-h-8 font-semibold text-brand-700 hover:underline"
                 >
-                  Change an individual session instructor →
+                  {t("academic:classSettings.changeSessionMentor")}
                 </button>
               )}
             </div>
@@ -484,13 +562,15 @@ export default function ClassSetupTab({
 
         <SettingsSection
           section="schedule"
-          title="Weekly schedule template"
+          title={t("academic:classSettings.weeklyTitle")}
           summary={
             hasSchedule
-              ? `${classDetail.scheduleSlots!.length} weekly slot${classDetail.scheduleSlots!.length === 1 ? "" : "s"} configured`
+              ? t("academic:classSettings.weeklyCount", {
+                  count: classDetail.scheduleSlots!.length,
+                })
               : classDetail.schedulePattern?.trim()
-                ? "Legacy text schedule · structured slots not saved"
-                : "No weekly template · individual sessions remain independent"
+                ? t("academic:classSettings.legacySummary")
+                : t("academic:classSettings.noTemplateSummary")
           }
           status={
             workspace.closed ? "Reference" : hasSchedule ? "Saved" : "Not set"
@@ -500,8 +580,8 @@ export default function ClassSetupTab({
         >
           <p className="text-xs leading-relaxed text-ink-muted">
             {hasSessions && !workspace.started && !workspace.closed
-              ? "Review changes to the period and weekly pattern before replacing unused sessions. Configuration and the timetable will be updated together."
-              : "This is a recurring template, not the actual calendar. Initial configuration does not create dated sessions."}
+              ? t("academic:classSettings.replaceWeeklyHint")
+              : t("academic:classSettings.weeklyExplainer")}
           </p>
           {hasSchedule || classDetail.schedulePattern?.trim() ? (
             <div className="rounded-lg bg-surface-muted p-3">
@@ -512,19 +592,17 @@ export default function ClassSetupTab({
             </div>
           ) : (
             <p className="text-sm text-ink-muted">
-              No weekly schedule configured.
+              {t("academic:classSettings.noWeekly")}
             </p>
           )}
           {!hasSchedule && classDetail.schedulePattern?.trim() && (
             <p className="text-xs text-ink-muted">
-              Review and save structured weekly slots before using bulk
-              generation. A text schedule alone cannot generate sessions.
+              {t("academic:classSettings.structuredHint")}
             </p>
           )}
           {workspace.started && !workspace.closed && (
             <p className="text-xs text-ink-muted">
-              Teaching has started. The weekly template is locked; add or
-              reschedule future sessions individually.
+              {t("academic:classSettings.lockedWeekly")}
             </p>
           )}
           {workspace.canEditTemplate ? (
@@ -537,16 +615,16 @@ export default function ClassSetupTab({
               }
             >
               {hasSessions
-                ? "Review and replace timetable"
+                ? t("academic:classSettings.replace")
                 : hasSchedule
-                  ? "Edit schedule"
-                  : "Configure schedule"}
+                  ? t("academic:classSettings.editSchedule")
+                  : t("academic:classSettings.configureSchedule")}
             </Button>
           ) : (
             !workspace.closed &&
             !workspace.started && (
               <p className="text-xs text-ink-muted">
-                Set the delivery period first to configure a weekly template.
+                {t("academic:classSettings.periodBeforeWeekly")}
               </p>
             )
           )}
@@ -554,8 +632,12 @@ export default function ClassSetupTab({
 
         <SettingsSection
           section="sessions"
-          title="Dated sessions timetable"
-          summary={`${classDetail.nonCancelledSessionsCount} non-cancelled sessions · ${classDetail.completedSessionsCount} completed · ${classDetail.cancelledSessionsCount} cancelled`}
+          title={t("academic:classSettings.datedTitle")}
+          summary={t("academic:classSettings.sessionsSummary", {
+            remaining: classDetail.nonCancelledSessionsCount,
+            done: classDetail.completedSessionsCount,
+            cancelled: classDetail.cancelledSessionsCount,
+          })}
           status={
             workspace.closed
               ? "History"
@@ -571,40 +653,45 @@ export default function ClassSetupTab({
           {hasSessions ? (
             <>
               <p className="text-sm text-ink">
-                {classDetail.nonCancelledSessionsCount} non-cancelled sessions
-                are in the timetable.
+                {t("academic:classSettings.timetableCount", {
+                  count: classDetail.nonCancelledSessionsCount,
+                })}
               </p>
               <p className="text-xs text-ink-muted">
-                Review session instructors, content and dates in Sessions.
+                {t("academic:classSettings.reviewSessions")}
                 {workspace.started
-                  ? " Adjust future sessions individually."
-                  : " Use Review and replace timetable to apply a different weekly plan."}
+                  ? t("academic:classSettings.adjustFuture")
+                  : t("academic:classSettings.replacePlan")}
               </p>
               {classDetail.canRebuildSessions &&
                 !workspace.closed &&
                 !workspace.started && (
                   <p className="text-xs text-ink-muted">
-                    Rebuild is available in Sessions before teaching starts,
-                    subject to the linked-content impact check.
+                    {t("academic:classSettings.rebuildHint")}
                   </p>
                 )}
             </>
           ) : (
             <p className="text-sm text-ink-muted">
-              No non-cancelled sessions yet. Existing cancelled sessions remain
-              in history.
+              {t("academic:classSettings.noSessions")}
             </p>
           )}
           {!hasSessions && !workspace.closed && !workspace.started && (
             <>
               <ul
                 className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-ink-muted"
-                aria-label="Generation prerequisites"
+                aria-label={t("academic:classSettings.prerequisites")}
               >
                 {[
-                  { label: "Delivery period", done: hasBasicInfo },
-                  { label: "Mentor assigned", done: hasMentor },
-                  { label: "Structured weekly slots", done: hasSchedule },
+                  { label: t("academic:classNav.period"), done: hasBasicInfo },
+                  {
+                    label: t("academic:classSettings.mentorAssigned"),
+                    done: hasMentor,
+                  },
+                  {
+                    label: t("academic:classSettings.structuredSlots"),
+                    done: hasSchedule,
+                  },
                 ].map((item) => (
                   <li key={item.label} className="flex items-center gap-1.5">
                     {item.done ? (
@@ -619,8 +706,8 @@ export default function ClassSetupTab({
               {!allReadyForGeneration && (
                 <p className="text-xs text-ink-muted">
                   {!hasBasicInfo || !hasMentor || !hasSchedule
-                    ? "Complete the missing configuration above before generating sessions."
-                    : "Bulk generation is unavailable. Review the class status, active mentor and delivery configuration."}
+                    ? t("academic:classSettings.incomplete")
+                    : t("academic:classSettings.unavailable")}
                 </p>
               )}
             </>
@@ -628,8 +715,7 @@ export default function ClassSetupTab({
           {workspace.started && !workspace.closed && (
             <p className="flex items-start gap-2 rounded-lg bg-surface-muted p-3 text-xs text-ink-muted">
               <Lock size={13} className="mt-0.5 shrink-0" />
-              Bulk generation and rebuild are locked after teaching starts. Add
-              or adjust individual sessions instead.
+              {t("academic:classSettings.bulkLocked")}
             </p>
           )}
           <div className="flex flex-wrap gap-2">
@@ -640,13 +726,13 @@ export default function ClassSetupTab({
                 disabled={!allReadyForGeneration}
                 onClick={() => setScheduleDialogMode("generate")}
               >
-                Generate sessions
+                {t("academic:classSessions.generate")}
               </Button>
             )}
             <Button size="sm" variant="secondary" onClick={onOpenSessions}>
               {workspace.closed
-                ? "View session history"
-                : "Open session timetable"}
+                ? t("academic:classOverview.viewHistory")
+                : t("academic:classSettings.openTimetable")}
             </Button>
           </div>
         </SettingsSection>
@@ -656,8 +742,14 @@ export default function ClassSetupTab({
       {/* Mentor assign modal */}
       <Modal
         open={mentorDialogOpen}
-        title={hasMentor ? "Reassign mentor" : "Assign mentor"}
-        description={`Choose the mentor responsible for ${classDetail.name}.`}
+        title={
+          hasMentor
+            ? t("academic:classSettings.reassignMentor")
+            : t("academic:classOverview.assignMentor")
+        }
+        description={t("academic:classSettings.chooseMentor", {
+          name: classDetail.name,
+        })}
         onClose={busy ? undefined : () => setMentorDialogOpen(false)}
         footer={
           <>
@@ -666,7 +758,7 @@ export default function ClassSetupTab({
               disabled={busy}
               onClick={() => setMentorDialogOpen(false)}
             >
-              Cancel
+              {t("academic:actions.cancel")}
             </Button>
             <Button
               disabled={
@@ -679,7 +771,9 @@ export default function ClassSetupTab({
               }
               onClick={saveMentor}
             >
-              {busy ? "Saving…" : "Save assignment"}
+              {busy
+                ? t("academic:actions.saving")
+                : t("academic:classSettings.saveAssignment")}
             </Button>
           </>
         }
@@ -689,12 +783,12 @@ export default function ClassSetupTab({
             role="alert"
             className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
           >
-            {mentorError}
+            {formatAcademicMessage(mentorError)}
           </p>
         )}
         {mentors.loading && (
           <p role="status" className="mb-3 text-sm text-ink-muted">
-            Checking mentor availability…
+            {t("academic:classSettings.checkingMentors")}
           </p>
         )}
         {mentors.error && (
@@ -702,26 +796,28 @@ export default function ClassSetupTab({
         )}
         {!mentors.loading && !mentors.error && mentors.data?.length === 0 && (
           <p className="mb-3 text-sm text-ink-muted">
-            No active mentors found.
+            {t("academic:classSettings.noMentors")}
           </p>
         )}
-        <Field label="Mentor" required>
+        <Field label={t("academic:fields.mentor")} required>
           <select
             value={mentorId}
             disabled={mentors.loading || Boolean(mentors.error) || busy}
             onChange={(e) => setMentorId(e.target.value)}
           >
-            <option value="">Select a mentor</option>
+            <option value="">{t("academic:classSettings.selectMentor")}</option>
             {(mentors.data || []).map((mentor) => (
               <option
                 key={mentor.id}
                 value={mentor.id}
                 disabled={!mentor.isAvailable}
               >
-                {mentor.fullName || mentor.name} ({mentor.assignedClassesCount}{" "}
-                active)
+                {t("academic:classes.mentorOption", {
+                  name: mentor.fullName || mentor.name,
+                  count: mentor.assignedClassesCount ?? 0,
+                })}
                 {!mentor.isAvailable
-                  ? ` — ${mentor.unavailableReason || "Schedule conflict"}`
+                  ? ` — ${mentor.unavailableReason || t("academic:classSettings.conflict")}`
                   : ""}
               </option>
             ))}
@@ -732,10 +828,10 @@ export default function ClassSetupTab({
       {/* Remove mentor confirm */}
       <ConfirmDialog
         open={removingMentor}
-        title="Remove mentor from class?"
-        description="The mentor will be unassigned. You can assign another mentor in Settings before generating sessions."
-        error={mentorError}
-        confirmLabel="Remove mentor"
+        title={t("academic:classSettings.removeTitle")}
+        description={t("academic:classSettings.removeHint")}
+        error={formatAcademicMessage(mentorError)}
+        confirmLabel={t("academic:classSettings.removeMentor")}
         busy={busy}
         onCancel={() => setRemovingMentor(false)}
         onConfirm={removeMentor}

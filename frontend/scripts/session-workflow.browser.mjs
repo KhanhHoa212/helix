@@ -19,9 +19,11 @@ export async function installFixtures(context, role = "Student") {
     quizSubmitted: false,
     fileSubmitted: false,
     hideSelectedSession: false,
+    cancelledSessionId: null,
   };
   const sessions = [3, 4].map((id, i) => ({
     id,
+    classSessionNumber: i + 1,
     classId: 1,
     className: "Foundation B2",
     mentorId: 7,
@@ -102,7 +104,7 @@ export async function installFixtures(context, role = "Student") {
   await context.route("**/*microsoft_signalr*.js*", (route) =>
     route.fulfill({
       contentType: "text/javascript",
-      body: "export const LogLevel={Warning:3}; export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {on(){},onreconnected(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
+      body: 'export const LogLevel={Warning:3}; export const HubConnectionState={Disconnected:"Disconnected",Connecting:"Connecting",Connected:"Connected",Disconnecting:"Disconnecting",Reconnecting:"Reconnecting"}; export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {state:"Disconnected",on(){},onclose(){},onreconnecting(){},onreconnected(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}',
     }),
   );
   await context.route("**/api/**", async (route) => {
@@ -126,6 +128,11 @@ export async function installFixtures(context, role = "Student") {
         },
       };
     else if (path.endsWith("unread-count")) json = { count: 0 };
+    else if (path === "/api/timetable/configuration")
+      json = {
+        version: "00000000-0000-0000-0000-000000000001",
+        slots: [{ number: 1, startTime: "07:00:00", endTime: "09:00:00" }],
+      };
     else if (path === "/api/learningprofiles/me") json = { isCompleted: true };
     else if (path === "/api/assessments/active") json = [];
     else if (path === "/api/classes")
@@ -164,7 +171,18 @@ export async function installFixtures(context, role = "Student") {
     else if (path === "/api/sessions")
       json = paged(
         Number(params.get("classId") || 1) === 1
-          ? sessions.filter((s) => !state.hideSelectedSession || s.id !== 3)
+          ? sessions
+              .filter((s) => !state.hideSelectedSession || s.id !== 3)
+              .filter(
+                (s) =>
+                  params.get("excludeCancelled") !== "true" ||
+                  s.id !== state.cancelledSessionId,
+              )
+              .map((s) =>
+                s.id === state.cancelledSessionId
+                  ? { ...s, status: "Cancelled" }
+                  : s,
+              )
           : [],
         params,
       );
@@ -337,7 +355,7 @@ async function run() {
       page.on("pageerror", (e) => errors.push(e.message));
       await page.goto(origin + "/student/timetable?week=2026-10-19");
       await page
-        .getByRole("button", { name: /Foundation B2, Slot 1, 2026-10-23,/ })
+        .getByRole("button", { name: /Foundation B2, Session 1, 2026-10-23,/ })
         .filter({ visible: true })
         .click();
       await page.waitForURL(origin + "/student/classes/1/sessions/3");
@@ -373,7 +391,7 @@ async function run() {
         .getByRole("button", { name: "Confirm submission", exact: true })
         .click();
       await page
-        .getByText("Submission Received · Review & Explanations Active", {
+        .getByText("Review each question below.", {
           exact: true,
         })
         .waitFor();
@@ -410,12 +428,20 @@ async function run() {
       await page
         .getByRole("button", { name: "Table View", exact: true })
         .click();
-      await page
-        .getByRole("row")
-        .filter({ hasText: "Foundation B2" })
-        .first()
-        .getByRole("button", { name: "Details", exact: true })
-        .click();
+      if (width >= 768)
+        await page
+          .getByRole("row")
+          .filter({ hasText: "Foundation B2" })
+          .first()
+          .getByRole("button", { name: "Open", exact: true })
+          .click();
+      else
+        await page
+          .getByRole("button", {
+            name: /Foundation B2, Session 1, 2026-10-23,/,
+          })
+          .filter({ visible: true })
+          .click();
       await page.waitForURL(origin + "/student/classes/1/sessions/3");
       assert.deepEqual(errors, []);
       await context.close();
@@ -431,15 +457,23 @@ async function run() {
     page.setDefaultTimeout(12000);
     await page.goto(origin + "/mentor/timetable?week=2026-10-19");
     await page
-      .getByRole("button", { name: /Foundation B2, Slot 1, 2026-10-23,/ })
+      .getByRole("button", { name: /Foundation B2, Session 1, 2026-10-23,/ })
       .filter({ visible: true })
       .click();
     await page.waitForURL(
-      origin + "/mentor/classes/1/sessions/3?view=session&tab=exercises",
+      origin + "/mentor/classes/1/sessions/3?view=session&tab=overview",
     );
     state.hideSelectedSession = true;
     await page.reload();
-    await page.getByRole("button", { name: /Selected session/ }).waitFor();
+    // Deep links keep the authoritative session in the detail area, but paging
+    // must not inject an extra selected row outside the server's slot page.
+    await page
+      .locator('#session-slots button[title="Writing lesson"]')
+      .waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: /Selected session/ }).count(),
+      0,
+    );
     assert.equal(
       await page
         .getByRole("heading", { name: "Reading lesson", exact: true })
@@ -447,6 +481,10 @@ async function run() {
       true,
     );
     state.hideSelectedSession = false;
+    await page
+      .getByRole("navigation", { name: "Session workspace", exact: true })
+      .getByRole("button", { name: "Quizzes & Exercises", exact: true })
+      .click();
     await page
       .getByRole("button", { name: "Create assignment", exact: true })
       .click();

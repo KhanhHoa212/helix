@@ -1,12 +1,11 @@
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import { AcademicNotice } from "@/features/coordinator/utils/academicMessage";
+import type { ApiError } from "@/shared/api/apiError";
+import { useTranslation } from "@/shared/i18n";
 import { useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  Button,
-  Field,
-  Section,
-  Toast,
-  fieldControlClassName,
-} from "@/components/ui";
+import { ShieldCheck, Pencil } from "lucide-react";
+import { Button, Field, Toast, fieldControlClassName } from "@/components/ui";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { attendanceApi } from "@/features/attendance/api/attendanceApi";
 import type { CourseAttendancePolicy } from "@/features/attendance/types";
@@ -21,6 +20,7 @@ export default function CourseAttendancePolicySection({
   courseId: number;
   archived: boolean;
 }) {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const [editingPolicy, setEditingPolicy] =
     useState<CourseAttendancePolicy | null>(null);
@@ -32,59 +32,90 @@ export default function CourseAttendancePolicySection({
   );
   const canManage =
     !archived && (user?.role === "Coordinator" || user?.role === "Admin");
+
   return (
-    <Section
-      title="Course attendance limit"
-      description="One shared limit for every class in this course. Mentor attendance summaries use this limit to highlight students who need a reminder."
-    >
-      {editingPolicy && canManage ? (
-        <PolicyEditor
-          policy={editingPolicy}
-          onCancel={() => {
-            setEditingPolicy(null);
-            resource.reload();
-          }}
-          onSaved={(policy) => {
-            resource.setData(policy);
-            setEditingPolicy(null);
-            setSaved(true);
-          }}
-        />
-      ) : resource.loading ? (
-        <SkeletonState />
-      ) : resource.error ? (
-        <ErrorState error={resource.error} onRetry={resource.reload} />
-      ) : resource.data ? (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-ink">
-            {resource.data.maxAbsences === null
-              ? "No limit configured"
-              : `${resource.data.maxAbsences} absences allowed per student in each class`}
+    <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 transition-all">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+            <ShieldCheck size={14} className="text-slate-500 shrink-0" />
+            <span>{t("academic:attendance.title")}</span>
+          </div>
+          <p className="mt-0.5 text-xs text-slate-500">
+            {t("academic:attendance.intro")}
           </p>
-          {canManage && (
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setSaved(false);
-                setEditingPolicy(resource.data);
-              }}
-            >
-              Edit absence limit
-            </Button>
-          )}
         </div>
-      ) : null}
-      {archived && (
-        <p className="mt-2 text-sm text-ink-muted">
-          Restore this course to change its limit.
-        </p>
-      )}
-      {saved && (
-        <Toast tone="success" onClose={() => setSaved(false)}>
-          Attendance limit saved for all classes in this course.
-        </Toast>
-      )}
-    </Section>
+        {canManage && !editingPolicy && resource.data && (
+          <Button
+            size="sm"
+            variant="secondary"
+            className="shrink-0 text-xs min-h-7 h-auto whitespace-normal px-2.5"
+            onClick={() => {
+              setSaved(false);
+              setEditingPolicy(resource.data);
+            }}
+          >
+            <Pencil size={12} className="mr-1" />
+            {resource.data.maxAbsences === null
+              ? t("academic:attendance.set")
+              : t("academic:attendance.edit")}
+          </Button>
+        )}
+      </div>
+
+      <div className="mt-3">
+        {editingPolicy && canManage ? (
+          <PolicyEditor
+            policy={editingPolicy}
+            onCancel={() => {
+              setEditingPolicy(null);
+              resource.reload();
+            }}
+            onSaved={(policy) => {
+              resource.setData(policy);
+              setEditingPolicy(null);
+              setSaved(true);
+            }}
+          />
+        ) : resource.loading ? (
+          <SkeletonState />
+        ) : resource.error ? (
+          <ErrorState error={resource.error} onRetry={resource.reload} />
+        ) : resource.data ? (
+          <div>
+            {resource.data.maxAbsences === null ? (
+              <p className="text-xs italic text-slate-400">
+                {t("academic:attendance.unlimited")}
+              </p>
+            ) : resource.data.maxAbsences === 0 ? (
+              <p className="text-xs font-semibold text-amber-800">
+                {t("academic:attendance.zero")}
+              </p>
+            ) : (
+              <p className="text-xs font-medium text-slate-700">
+                {t("academic:attendance.allowed", {
+                  count: resource.data.maxAbsences,
+                })}
+              </p>
+            )}
+          </div>
+        ) : null}
+
+        {archived && (
+          <p className="mt-2 text-xs text-slate-400">
+            {t("academic:attendance.restoreHint")}
+          </p>
+        )}
+
+        {saved && (
+          <div className="mt-2">
+            <Toast tone="success" onClose={() => setSaved(false)}>
+              <AcademicNotice message={{ key: "attendance.saved" }} />
+            </Toast>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -97,6 +128,7 @@ function PolicyEditor({
   onCancel: () => void;
   onSaved: (policy: CourseAttendancePolicy) => void;
 }) {
+  const { t } = useTranslation();
   const hintId = useId();
   const queryClient = useQueryClient();
   const [value, setValue] = useState(
@@ -104,19 +136,20 @@ function PolicyEditor({
   );
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<ApiError | null>(null);
   const [conflict, setConflict] = useState(false);
   const valid =
     value === "" || (/^\d+$/.test(value) && Number(value) <= 2_147_483_647);
+
   return (
     <form
-      className="space-y-4"
+      className="space-y-3 pt-1 border-t border-slate-200/60"
       onSubmit={async (event) => {
         event.preventDefault();
         if (!valid || saving.current || conflict) return;
         saving.current = true;
         setBusy(true);
-        setError("");
+        setError(null);
         try {
           const updated = await attendanceApi.setCoursePolicy(policy.courseId, {
             maxAbsences: value === "" ? null : Number(value),
@@ -129,17 +162,17 @@ function PolicyEditor({
         } catch (cause) {
           const apiError = normalizeApiError(cause);
           setConflict(apiError.status === 409);
-          setError(apiError.message);
+          setError(apiError);
         } finally {
           saving.current = false;
           setBusy(false);
         }
       }}
     >
-      <div className="max-w-sm">
+      <div className="max-w-xs">
         <Field
-          label="Maximum absences"
-          error={!valid ? "Enter a whole number between 0 and 2147483647." : ""}
+          label={t("academic:attendance.maximum")}
+          error={!valid ? t("academic:attendance.invalid") : ""}
         >
           <input
             type="number"
@@ -151,35 +184,39 @@ function PolicyEditor({
             value={value}
             disabled={busy}
             onChange={(event) => setValue(event.target.value)}
+            placeholder={t("academic:attendance.noLimit")}
           />
         </Field>
-        <p id={hintId} className="mt-2 text-xs text-ink-muted text-pretty">
-          Blank means no limit. Zero allows no absences.
+        <p id={hintId} className="mt-1 text-[11px] text-slate-500">
+          {t("academic:attendance.inputHint")}
         </p>
       </div>
-      <p className="text-sm text-ink-muted">
-        Saving changes the warning threshold for all classes, including
-        historical attendance. It does not mark students absent or remove them
-        from a class.
+      <p className="text-[11px] text-slate-500">
+        {t("academic:attendance.effect")}
       </p>
       {error && (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-          {conflict &&
-            " Your input is kept. Cancel to reload the latest policy before editing again."}
+        <p role="alert" className="text-xs text-red-700">
+          {getErrorMessage(error)}
+          {conflict && t("academic:attendance.conflict")}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 pt-1">
         <Button
           type="submit"
-          variant="secondary"
-          className="bg-brand-700 text-white hover:bg-brand-800"
+          size="sm"
+          className="bg-brand-700 text-white hover:bg-brand-800 text-xs"
           disabled={busy || !valid || conflict}
         >
-          {busy ? "Saving…" : "Save limit"}
+          {busy ? t("academic:actions.saving") : t("academic:attendance.save")}
         </Button>
-        <Button variant="secondary" disabled={busy} onClick={onCancel}>
-          Cancel
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={busy}
+          onClick={onCancel}
+          className="text-xs"
+        >
+          {t("academic:actions.cancel")}
         </Button>
       </div>
     </form>

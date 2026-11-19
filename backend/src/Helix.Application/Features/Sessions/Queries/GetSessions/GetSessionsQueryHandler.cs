@@ -78,6 +78,11 @@ public class GetSessionsQueryHandler : IRequestHandler<GetSessionsQuery, PagedRe
             query = query.Where(session => session.Status == request.Status.Value);
         }
 
+        if (request.ExcludeCancelled)
+        {
+            query = query.Where(session => session.Status != SessionStatus.Cancelled);
+        }
+
         if (request.NotStartedOnly)
         {
             var localNow = SessionJoinWindow.LocalNow(_clock.UtcNow);
@@ -120,7 +125,12 @@ public class GetSessionsQueryHandler : IRequestHandler<GetSessionsQuery, PagedRe
                 session.UpdatedAt,
                 session.Title,
                 session.SessionMaterials.Count,
-                session.Assignments.Count(a => actor.Role != UserRole.Student || a.Status != AssignmentStatus.Draft)))
+                session.Assignments.Count(a => actor.Role != UserRole.Student || a.Status != AssignmentStatus.Draft),
+                session.Status == SessionStatus.Cancelled ? null : _context.Sessions.Count(previous =>
+                    previous.ClassId == session.ClassId && previous.Status != SessionStatus.Cancelled
+                    && (previous.SessionDate < session.SessionDate
+                        || previous.SessionDate == session.SessionDate && previous.StartTime < session.StartTime
+                        || previous.SessionDate == session.SessionDate && previous.StartTime == session.StartTime && previous.Id <= session.Id))))
             .ToListAsync(cancellationToken);
 
         if (actor.Role == UserRole.Student)

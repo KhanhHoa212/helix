@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import {
   Button,
   DataTable,
+  PageHeader,
   StatusBadge,
   filterControlClassName,
   type DataTableColumn,
@@ -101,38 +102,21 @@ export default function StudentGradesPage() {
   ];
   return (
     <main className="space-y-6">
-      {/* Modern Hero Header */}
-      <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_16px_rgb(6,43,74,0.05)]">
-        {/* Decorative left accent stripe */}
-        <div className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-purple-500 via-brand-500 to-brand-700 rounded-l-2xl" />
-
-        {/* Subtle radial texture background */}
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgb(243_232_255_/_0.6)_0%,_transparent_65%)] pointer-events-none" />
-
-        <div className="relative flex flex-col gap-4 px-6 py-5 sm:px-7 sm:py-6 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <p className="mb-1 text-[11px] font-semibold uppercase tracking-widest text-purple-700">
-              STUDENT · ACADEMIC PERFORMANCE
-            </p>
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[1.75rem]">
-              Grades & Performance Record
-            </h1>
-            <p className="mt-1 text-xs sm:text-sm text-slate-600 max-w-2xl">
-              Review your official grades, returned scores, and personalized mentor evaluations. Official scores appear after submissions are reviewed and returned.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button
-              variant="light"
-              size="sm"
-              onClick={() => navigate("/student/assignments")}
-            >
-              View all assignments
-            </Button>
-          </div>
-        </div>
-      </div>
+      {/* Standardized Page Header */}
+      <PageHeader
+        eyebrow="STUDENT · ACADEMIC PERFORMANCE"
+        title="Grades & performance record"
+        description="Review your official grades, returned scores, and personalized mentor evaluations. Official scores appear after submissions are reviewed and returned."
+        actions={
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => navigate("/student/assignments")}
+          >
+            View all assignments
+          </Button>
+        }
+      />
 
       {/* 4 Bento Filter Cards */}
       <div
@@ -187,10 +171,10 @@ export default function StudentGradesPage() {
                 setState(key as typeof state);
                 setPageNumber(1);
               }}
-              className={`group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border p-5 shadow-[0_2px_12px_rgb(6,43,74,0.04)] text-left transition-all duration-200 hover:-translate-y-0.5 cursor-pointer ${
+              className={`group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border p-5 shadow-xs text-left transition-colors cursor-pointer ${
                 isActive
-                  ? "border-brand-500 bg-brand-50/40 ring-2 ring-brand-500/20 shadow-md"
-                  : "border-slate-200/80 bg-white hover:border-brand-300 hover:shadow-md"
+                  ? "border-brand-500 bg-brand-50/40 ring-2 ring-brand-500/20"
+                  : "border-line bg-white hover:border-brand-300"
               }`}
             >
               <div className="flex items-center justify-between gap-2.5">

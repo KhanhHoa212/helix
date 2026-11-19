@@ -1,7 +1,18 @@
+import { formatDateTime } from "@/shared/utils/date";
+import {
+  studentText,
+  studentSkillName,
+  studentMessage,
+  StudentNotice,
+  type StudentFeedback,
+} from "@/features/student/i18n";
+import { useTranslation } from "@/shared/i18n";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
+  Award,
   Calendar,
   CheckCircle2,
   Clock,
@@ -74,15 +85,15 @@ import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { submissionsApi } from "@/features/submissions/api/submissionsApi";
+import { SubmissionComments } from "@/features/grades/components/SubmissionComments";
 import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 import { ApiError, normalizeApiError } from "@/shared/api/apiError";
 import type { AssignmentAttachment } from "@/features/assignments/types";
 import type { SubmissionFile } from "@/features/submissions/types";
-import type { FeedbackMessage } from "@/shared/types/api";
 import { studentSlotPath } from "@/features/student/assignmentNavigation";
 import { fileSubmissionState } from "@/features/student/fileSubmissionState";
 import { useUnsavedChanges } from "@/shared/hooks/useUnsavedChanges";
-import { downloadFile } from "@/shared/utils/downloadFile";
+import { downloadBlob, downloadFile } from "@/shared/utils/downloadFile";
 import { canPreviewFile } from "@/shared/utils/filePreview";
 
 function generateDemoSubmission(
@@ -274,6 +285,7 @@ export default function AssignmentDetailPage() {
 }
 
 function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
+  useTranslation("studentAssignments");
   const navigate = useNavigate();
   const assignmentIdNumber = Number(assignmentId);
   const validId =
@@ -282,12 +294,14 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
     assignmentIdNumber > 0;
 
   const [textResponse, setTextResponse] = useState("");
+  const [commentDirty, setCommentDirty] = useState(false);
+  const [commentPosting, setCommentPosting] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [progress, setProgress] = useState(0);
   const [withdrawing, setWithdrawing] = useState(false);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<FeedbackMessage | null>(null);
+  const [notice, setNotice] = useState<StudentFeedback | null>(null);
   const mutationLock = useRef(false);
   const fileLock = useRef(false);
   const [openingFile, setOpeningFile] = useState(false);
@@ -295,7 +309,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
     null,
   );
   const navigation = useUnsavedChanges(
-    busy || Boolean(textResponse.trim() || files.length),
+    busy || commentDirty || Boolean(textResponse.trim() || files.length),
   );
 
   const resource = useApiResource(
@@ -309,7 +323,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
       );
       if (!assignment) {
         throw new ApiError({
-          message: "Assignment not found.",
+          message: studentText("assignmentNotFound"),
           status: 404,
         });
       }
@@ -337,20 +351,27 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
     for (let i = 0; i < newFiles.length; i++) {
       const file = newFiles[i];
       if (file.size === 0) {
-        setNotice({ tone: "danger", text: `File "${file.name}" is empty.` });
+        setNotice({
+          tone: "danger",
+          text: studentMessage("fileIsEmpty", { fileName: file.name }),
+        });
         continue;
       }
       if (file.size > 10 * 1024 * 1024) {
         setNotice({
           tone: "danger",
-          text: `File "${file.name}" exceeds the 10 MB limit.`,
+          text: studentMessage("fileExceedsThe10MbLimit", {
+            fileName: file.name,
+          }),
         });
         continue;
       }
       if (files.length + accepted.length >= maxFiles) {
         setNotice({
           tone: "danger",
-          text: `You can upload a maximum of ${maxFiles} files.`,
+          text: studentMessage("youCanUploadAMaximumOfFiles", {
+            count: maxFiles,
+          }),
         });
         break;
       }
@@ -371,7 +392,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
     if (!textResponse.trim() && files.length === 0) {
       setNotice({
         tone: "danger",
-        text: "Please provide either a text response or at least one file before submitting.",
+        text: studentMessage("pleaseProvideEitherATextResponseOrAt"),
       });
       return;
     }
@@ -384,7 +405,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
       setConfirmSubmitOpen(false);
       setNotice({
         tone: "danger",
-        text: "This assignment is no longer accepting a submission. Refresh its status.",
+        text: studentMessage("thisAssignmentIsNoLongerAcceptingASubmission"),
       });
       return;
     }
@@ -419,14 +440,16 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
       request.current = null;
       setNotice({
         tone: "success",
-        text: "Your assignment has been submitted successfully.",
+        text: studentMessage("yourAssignmentHasBeenSubmittedSuccessfully"),
       });
       resource.reload();
     } catch (error) {
       // Preserve inputs in state if network fails
       setNotice({
         tone: "danger",
-        text: `Submission failed: ${normalizeApiError(error).message}. Your draft is preserved.`,
+        text: studentMessage("submissionFailedYourDraftIsPreserved", {
+          error: getErrorMessage(normalizeApiError(error)),
+        }),
       });
     } finally {
       mutationLock.current = false;
@@ -444,13 +467,13 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
       setWithdrawing(false);
       setNotice({
         tone: "success",
-        text: "Submission has been withdrawn. You may submit again before the deadline.",
+        text: studentMessage("submissionHasBeenWithdrawnYouMaySubmitAgain"),
       });
       resource.reload();
     } catch (error) {
       setNotice({
         tone: "danger",
-        text: normalizeApiError(error).message,
+        text: normalizeApiError(error),
       });
     } finally {
       mutationLock.current = false;
@@ -468,7 +491,9 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
     setFiles([demo.sampleFile]);
     setNotice({
       tone: "success",
-      text: `Đã điền khung bài làm mẫu & đính kèm file ${demo.sampleFile.name}! Bấm "Submit assignment" để demo nộp bài.`,
+      text: studentMessage("loadedSampleResponseAndAttachedFileClickSubmit", {
+        fileName: demo.sampleFile.name,
+      }),
     });
   };
 
@@ -478,17 +503,12 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
       assignment?.className,
       format,
     );
-    const url = URL.createObjectURL(demo.sampleFile);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = demo.sampleFile.name;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    downloadBlob(demo.sampleFile, demo.sampleFile.name);
     setNotice({
       tone: "info",
-      text: `Đã tải file mẫu "${demo.sampleFile.name}" về máy. Bạn có thể kéo thả file này vào ô nộp bài.`,
+      text: studentMessage("downloadedSampleFileYouCanDragAndDrop", {
+        fileName: demo.sampleFile.name,
+      }),
     });
   };
 
@@ -497,7 +517,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
     setFiles([]);
     setNotice({
       tone: "info",
-      text: "Đã xóa trắng nháp bài làm.",
+      text: studentMessage("draftResponseCleared"),
     });
   };
 
@@ -515,13 +535,15 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
       setFiles([demo.sampleFile]);
       setNotice({
         tone: "success",
-        text: "Reset demo thành công! Form nộp bài đã được mở lại và điền sẵn mẫu demo.",
+        text: studentMessage(
+          "demoResetSuccessfullySubmissionFormIsReopenedWith",
+        ),
       });
       resource.reload();
     } catch (error) {
       setNotice({
         tone: "danger",
-        text: normalizeApiError(error).message,
+        text: normalizeApiError(error),
       });
     } finally {
       setBusy(false);
@@ -541,12 +563,13 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
     try {
       if (download) await downloadFile(await loadUrl(), filename);
       else {
-        if (!preview) throw new Error("Allow pop-ups to preview this file.");
+        if (!preview)
+          throw new Error(studentText("allowPopUpsToPreviewThisFile"));
         preview.location.replace(await loadUrl());
       }
     } catch (error) {
       preview?.close();
-      setNotice({ tone: "danger", text: normalizeApiError(error).message });
+      setNotice({ tone: "danger", text: normalizeApiError(error) });
     } finally {
       fileLock.current = false;
       setOpeningFile(false);
@@ -608,27 +631,55 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
           }
           className="mb-3 text-ink-muted hover:text-ink"
         >
-          {assignment.sessionId ? "Back to slot" : "Back to assignments"}
+          {assignment.sessionId
+            ? studentText("backToSlot")
+            : studentText("backToAssignments")}
         </Button>
         <PageHeader
           eyebrow={
             <span className="text-brand-800">
-              STUDENT · {assignment.className?.toUpperCase()}
+              {studentText("student")} {assignment.className?.toUpperCase()}
             </span>
           }
           title={assignment.title}
-          description={`Skill area: ${assignment.skillAreaName} · Maximum Score: ${assignment.maxScore} pts`}
+          description={studentText("skillAreaMaximumScorePts", {
+            skill: studentSkillName(assignment.skillAreaName),
+            score: assignment.maxScore,
+          })}
           meta={
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge status={assignment.status || "Unknown"} />
+              {assignment.sessionId && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(
+                      studentSlotPath(
+                        assignment.classId,
+                        assignment.sessionId!,
+                      ),
+                    )
+                  }
+                  className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2.5 py-1 text-xs font-bold text-purple-800 hover:bg-purple-100 cursor-pointer transition"
+                  title={studentText("openSlotResources")}
+                >
+                  <Calendar size={13} />
+                  <span>
+                    {assignment.sessionTitle ||
+                      studentText("slotNumber", {
+                        number: assignment.sessionId,
+                      })}
+                  </span>
+                </button>
+              )}
               {isPastDue ? (
                 <span className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-bold text-red-700">
-                  <Clock size={13} /> Past Due
+                  <Clock size={13} /> {studentText("pastDue2")}
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-md border border-line bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-muted">
-                  <Calendar size={13} /> Due{" "}
-                  {new Date(assignment.deadline).toLocaleString()}
+                  <Calendar size={13} /> {studentText("due")}{" "}
+                  {formatDateTime(assignment.deadline)}
                 </span>
               )}
             </div>
@@ -643,23 +694,24 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
           <section className="rounded-xl border border-line bg-white p-6 shadow-xs space-y-4">
             <div className="border-b border-line pb-3">
               <h2 className="text-base font-extrabold text-ink">
-                Assignment Instructions
+                {studentText("assignmentInstructions")}
               </h2>
             </div>
             <div className="prose prose-sm max-w-none text-ink-muted leading-relaxed whitespace-pre-line">
               {assignment.instructions ||
-                "No detailed instructions provided by mentor."}
+                studentText("noDetailedInstructionsProvidedByMentor")}
             </div>
 
             {/* Reference Materials / Attachments from Mentor */}
             <div className="pt-4 border-t border-line space-y-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-ink-subtle flex items-center gap-2">
                 <Paperclip size={14} />
-                Mentor Reference Materials ({(attachments.data || []).length})
+                {studentText("mentorReferenceMaterials")}
+                {(attachments.data || []).length})
               </h3>
               {attachments.loading ? (
                 <p role="status" className="text-sm text-ink-muted">
-                  Loading reference files…
+                  {studentText("loadingReferenceFiles")}
                 </p>
               ) : attachments.error ? (
                 <ErrorState
@@ -696,10 +748,10 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                               icon={Eye}
                               disabled={openingFile}
                               onClick={() => openAttachment(item)}
-                              title="View file in a new tab"
+                              title={studentText("viewFileInANewTab")}
                               className="h-8 px-2 text-xs text-brand-700"
                             >
-                              View file
+                              {studentText("viewFile")}
                             </Button>
                           )}
                           <Button
@@ -707,12 +759,14 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                             variant="ghost"
                             icon={Download}
                             disabled={openingFile}
-                            aria-label={`Download ${item.fileName}`}
+                            aria-label={studentText("download", {
+                              fileName: item.fileName,
+                            })}
                             onClick={() => openAttachment(item, true)}
-                            title="Download file"
+                            title={studentText("downloadFile")}
                             className="h-8 px-2 text-xs text-slate-600 hover:text-brand-700"
                           >
-                            Download
+                            {studentText("download2")}
                           </Button>
                         </div>
                       </div>
@@ -721,7 +775,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                 </div>
               ) : (
                 <p className="text-xs text-ink-subtle italic">
-                  No reference files attached to this assignment.
+                  {studentText("noReferenceFilesAttachedToThisAssignment")}
                 </p>
               )}
             </div>
@@ -731,28 +785,34 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
           <section className="rounded-xl border border-line bg-[#fbfcfd] p-5 text-xs text-ink-muted space-y-2">
             <h4 className="font-bold text-ink flex items-center gap-2">
               <AlertCircle size={15} className="text-brand-700" />
-              Submission Guidelines
+              {studentText("submissionGuidelines")}
             </h4>
             <ul className="list-disc pl-5 space-y-1">
               <li>
-                Maximum file limit:{" "}
-                <strong>{assignment.maxSubmissionFiles || 3} file(s)</strong>{" "}
-                (up to 10 MB per file).
+                {studentText("maximumFileLimit")}{" "}
+                <strong>
+                  {assignment.maxSubmissionFiles || 3} {studentText("fileS")}
+                </strong>{" "}
+                {studentText("upTo10MbPerFile")}
               </li>
               <li>
-                Resubmission policy:{" "}
+                {studentText("resubmissionPolicy")}{" "}
                 <strong>
                   {assignment.allowResubmission
-                    ? `Allowed before deadline (max ${maxAttempts} total attempts)`
-                    : "Single submission only (resubmission not permitted)"}
+                    ? studentText("allowedBeforeDeadlineMaxTotalAttempts", {
+                        count: maxAttempts,
+                      })
+                    : studentText(
+                        "singleSubmissionOnlyResubmissionNotPermitted",
+                      )}
                 </strong>
                 .
               </li>
               {assignment.latePenaltyPercent > 0 && (
                 <li>
-                  Late penalty:{" "}
-                  <strong>{assignment.latePenaltyPercent}%</strong> penalty when
-                  submitted after deadline.
+                  {studentText("latePenalty")}{" "}
+                  <strong>{assignment.latePenaltyPercent}%</strong>{" "}
+                  {studentText("penaltyWhenSubmittedAfterDeadline")}
                 </li>
               )}
             </ul>
@@ -762,10 +822,20 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
         {/* Right Column: Submission Status / Submission Action Card (1 Col) */}
         <div className="space-y-6">
           <section className="rounded-xl border border-line bg-white p-6 shadow-xs space-y-5">
-            <div className="border-b border-line pb-3 flex items-center justify-between">
-              <h2 className="text-base font-extrabold text-ink">
-                Your Submission
-              </h2>
+            <div className="border-b border-line pb-3 flex items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <h2 className="text-base font-extrabold text-ink">
+                  {studentText("yourSubmission")}
+                </h2>
+                {current && (
+                  <span className="inline-block text-[11px] font-bold text-brand-800 bg-brand-50 border border-brand-200/70 px-2 py-0.5 rounded-md">
+                    {studentText("attemptOf", {
+                      number: current.attemptNumber || 1,
+                      total: maxAttempts,
+                    })}
+                  </span>
+                )}
+              </div>
               {current && <StatusBadge status={current.status || "Unknown"} />}
             </div>
 
@@ -774,21 +844,21 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
               <div className="space-y-4">
                 <div className="rounded-lg bg-surface-muted p-4 space-y-3 border border-line">
                   <div className="flex items-center justify-between text-xs text-ink-muted">
-                    <span>Status:</span>
+                    <span>{studentText("status")}</span>
                     <strong className="text-ink">{current.status}</strong>
                   </div>
                   {current.submittedAt && (
                     <div className="flex items-center justify-between text-xs text-ink-muted">
-                      <span>Submitted at:</span>
+                      <span>{studentText("submittedAt")}</span>
                       <strong className="text-ink">
-                        {new Date(current.submittedAt).toLocaleString()}
+                        {formatDateTime(current.submittedAt)}
                       </strong>
                     </div>
                   )}
                   {current.textResponse && (
                     <div className="pt-2 border-t border-line space-y-1">
                       <span className="text-[11px] font-bold text-ink-subtle uppercase">
-                        Your text response:
+                        {studentText("yourTextResponse")}
                       </span>
                       <p className="text-xs text-ink bg-white p-2.5 rounded border border-line whitespace-pre-wrap">
                         {current.textResponse}
@@ -801,7 +871,8 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                 {current.files.length > 0 && (
                   <div className="space-y-2">
                     <span className="text-xs font-bold text-ink-subtle uppercase tracking-wider block">
-                      Uploaded Files ({current.files.length})
+                      {studentText("uploadedFiles")}
+                      {current.files.length})
                     </span>
                     <div className="grid gap-2">
                       {current.files.map((file) => {
@@ -832,10 +903,10 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                                   icon={Eye}
                                   disabled={openingFile}
                                   onClick={() => openSubmissionFile(file)}
-                                  title="View file in a new tab"
+                                  title={studentText("viewFileInANewTab")}
                                   className="h-7 px-2 text-[11px] text-brand-700"
                                 >
-                                  View file
+                                  {studentText("viewFile")}
                                 </Button>
                               )}
                               <Button
@@ -844,10 +915,10 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                                 icon={Download}
                                 disabled={openingFile}
                                 onClick={() => openSubmissionFile(file, true)}
-                                title="Download file"
+                                title={studentText("downloadFile")}
                                 className="h-7 px-2 text-[11px] text-slate-600 hover:text-brand-700"
                               >
-                                Download
+                                {studentText("download2")}
                               </Button>
                             </div>
                           </div>
@@ -862,15 +933,16 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                   <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-emerald-900 uppercase">
-                        Evaluation Result
+                        {studentText("evaluationResult")}
                       </span>
                       <strong className="text-base font-extrabold text-emerald-800">
-                        {current.currentGrade.score} / {assignment.maxScore} pts
+                        {current.currentGrade.score} / {assignment.maxScore}{" "}
+                        {studentText("pts")}
                       </strong>
                     </div>
                     <div className="pt-2 border-t border-emerald-200/60">
                       <span className="text-[11px] font-bold text-emerald-900">
-                        Mentor Feedback:
+                        {studentText("mentorFeedback")}
                       </span>
                       <p className="text-xs text-emerald-950 mt-1 italic leading-relaxed">
                         "{current.currentGrade.feedback}"
@@ -878,27 +950,39 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                     </div>
                     {current.currentGrade.changeReason && (
                       <p className="text-[11px] text-emerald-800 pt-1 border-t border-emerald-200/40">
-                        Adjustment note: {current.currentGrade.changeReason}
+                        {studentText("adjustmentNote")}{" "}
+                        {current.currentGrade.changeReason}
                       </p>
                     )}
+                    <div className="pt-2 border-t border-emerald-200/60 flex justify-end">
+                      <Button
+                        size="sm"
+                        variant="light"
+                        icon={Award}
+                        onClick={() =>
+                          navigate(`/student/grades/${assignment.id}`)
+                        }
+                        className="text-xs text-emerald-800 hover:text-emerald-950"
+                      >
+                        {studentText("detailedEvaluation")}
+                      </Button>
+                    </div>
                   </div>
                 )}
 
                 {/* Demo Re-run Helper Card when already submitted */}
-                <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5 space-y-2.5 text-xs">
+                <div className="rounded-xl border border-brand-200 bg-brand-50/60 p-3.5 space-y-2.5 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-indigo-950 flex items-center gap-1.5">
-                      <Sparkles size={14} className="text-indigo-600" />
-                      Demo controls: Đã nộp bài thành công
+                    <span className="font-bold text-brand-950 flex items-center gap-1.5">
+                      <Sparkles size={14} className="text-brand-600" />
+                      {studentText("demoControlsSubmissionActive")}
                     </span>
                     <span className="text-[10px] uppercase font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                      Live on Server
+                      {studentText("liveOnServer")}
                     </span>
                   </div>
-                  <p className="text-indigo-900/80 leading-relaxed text-[11px]">
-                    Bài làm đã được lưu trên máy chủ và sẵn sàng cho Mentor chấm
-                    bài tại cổng Giảng viên. Nếu muốn demo lại thao tác nộp bài
-                    từ đầu cho giảng viên xem, bấm nút bên dưới:
+                  <p className="text-brand-900/80 leading-relaxed text-[11px]">
+                    {studentText("yourWorkIsRecordedOnTheServerAnd")}
                   </p>
                   <Button
                     size="sm"
@@ -906,11 +990,11 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                     icon={RotateCcw}
                     disabled={busy}
                     onClick={handleResetDemoSubmission}
-                    className="w-full text-indigo-700 border-indigo-200 hover:bg-indigo-100"
+                    className="w-full text-brand-700 border-brand-200 hover:bg-brand-100"
                   >
                     {busy
-                      ? "Đang đặt lại..."
-                      : "🔄 Rút bài & Nạp lại mẫu để demo tiếp"}
+                      ? studentText("resetting")
+                      : studentText("withdrawReloadSampleForDemo")}
                   </Button>
                 </div>
 
@@ -923,11 +1007,10 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                       onClick={() => setWithdrawing(true)}
                       className="w-full text-red-600 hover:text-red-700 hover:border-red-300"
                     >
-                      Withdraw submission
+                      {studentText("withdrawSubmission")}
                     </Button>
                     <p className="text-[11px] text-ink-subtle text-center mt-2">
-                      You may withdraw your work and resubmit before the
-                      deadline.
+                      {studentText("youMayWithdrawYourWorkAndResubmitBefore")}
                     </p>
                   </div>
                 )}
@@ -935,21 +1018,20 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
             ) : canSubmit ? (
               /* State 2: Form to Upload & Submit */
               <div className="space-y-4">
-                {/* Demo Presentation Bar / Khung bài làm mẫu */}
+                {/* Demo Presentation Bar */}
                 <div className="rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50/90 via-sky-50/50 to-white p-4 shadow-2xs space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-1.5">
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-indigo-600 text-white shadow-2xs">
-                          <Sparkles size={11} /> DEMO PRESET
+                          <Sparkles size={11} /> {studentText("demoPreset")}
                         </span>
                         <span className="text-xs font-bold text-slate-800">
-                          Khung bài nộp sẵn cho Giảng viên xem
+                          {studentText("sampleSubmissionForMentorReview")}
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-600">
-                        Bấm 1-click để tự động điền bài luận chuẩn & đính kèm
-                        file nộp bài demo.
+                        {studentText("fillASampleEssayAndAttachADemo")}
                       </p>
                     </div>
                   </div>
@@ -961,10 +1043,10 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                       disabled={busy}
                       onClick={() => handleFillDemo("pdf")}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs cursor-pointer transition active:scale-95 disabled:opacity-50"
-                      title="Điền bài luận và tự động gắn file PDF mẫu"
+                      title={studentText("fillASampleEssayAndAttachAPdf")}
                     >
                       <Sparkles size={13} />
-                      <span>Điền mẫu & Gắn file PDF</span>
+                      <span>{studentText("fillSampleAttachPdf")}</span>
                     </button>
 
                     <button
@@ -972,10 +1054,10 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                       disabled={busy}
                       onClick={() => handleFillDemo("docx")}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-indigo-700 border border-indigo-200 hover:bg-indigo-50 shadow-2xs cursor-pointer transition active:scale-95 disabled:opacity-50"
-                      title="Điền bài luận và tự động gắn file Word (.docx) mẫu"
+                      title={studentText("fillASampleEssayAndAttachAWord")}
                     >
                       <FileText size={13} className="text-indigo-600" />
-                      <span>Gắn file Word (.docx)</span>
+                      <span>{studentText("attachWordDocx")}</span>
                     </button>
 
                     <button
@@ -983,10 +1065,10 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                       disabled={busy}
                       onClick={() => handleDownloadSampleFile("pdf")}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 cursor-pointer transition"
-                      title="Tải file mẫu về máy để demo kéo thả thủ công"
+                      title={studentText("downloadASampleFileToTryDragAnd")}
                     >
                       <Download size={13} />
-                      <span>Tải file về máy</span>
+                      <span>{studentText("downloadSampleFile")}</span>
                     </button>
 
                     {(textResponse.trim() || files.length > 0) && (
@@ -995,10 +1077,10 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                         disabled={busy}
                         onClick={handleClearDraft}
                         className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-rose-600 cursor-pointer ml-auto transition"
-                        title="Xóa trắng nháp để làm lại từ đầu"
+                        title={studentText("clearTheDraftToStartAgain")}
                       >
                         <RotateCcw size={12} />
-                        <span>Xóa nháp</span>
+                        <span>{studentText("clearDraft")}</span>
                       </button>
                     )}
                   </div>
@@ -1011,9 +1093,11 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                         className="text-emerald-600 shrink-0"
                       />
                       <span>
-                        Đã nạp sẵn <strong>1 file demo</strong> ({files[0].name}
-                        ). Bạn có thể bấm <strong>Submit assignment</strong> bên
-                        dưới để thực hiện nộp bài thật.
+                        {studentText("loadedDemoFile")}{" "}
+                        <strong>{files[0].name}</strong>
+                        {studentText("click")}{" "}
+                        <strong>{studentText("submitAssignment")}</strong>{" "}
+                        {studentText("belowToTestRealSubmission")}
                       </span>
                     </div>
                   )}
@@ -1025,7 +1109,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                     htmlFor="student-text-response"
                     className="block text-xs font-bold text-ink mb-1.5"
                   >
-                    Written Response (optional)
+                    {studentText("writtenResponseOptional")}
                   </label>
                   <textarea
                     id="student-text-response"
@@ -1033,7 +1117,9 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                     disabled={busy}
                     value={textResponse}
                     onChange={(e) => setTextResponse(e.target.value)}
-                    placeholder="Type your answer or add comments for your mentor..."
+                    placeholder={studentText(
+                      "typeYourAnswerOrAddCommentsForYour",
+                    )}
                     className="w-full rounded-lg border border-line p-3 text-base md:text-sm text-ink placeholder:text-ink-muted focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
                   />
                 </div>
@@ -1041,8 +1127,8 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                 {/* Drag and Drop File Upload Area */}
                 <div>
                   <label className="block text-xs font-bold text-ink mb-1.5">
-                    Attach Files ({files.length}/
-                    {assignment.maxSubmissionFiles || 3})
+                    {studentText("attachFiles")}
+                    {files.length}/{assignment.maxSubmissionFiles || 3})
                   </label>
                   <label
                     onDragOver={(event) => event.preventDefault()}
@@ -1054,10 +1140,10 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                   >
                     <Upload size={22} className="text-brand-600 mb-2" />
                     <span className="text-xs font-bold text-brand-900">
-                      Click to browse or drop files here
+                      {studentText("clickToBrowseOrDropFilesHere")}
                     </span>
                     <span className="text-[11px] text-ink-subtle mt-1">
-                      PDF, DOCX, TXT, images up to 10 MB each
+                      {studentText("pdfDocxTxtImagesUpTo10Mb")}
                     </span>
                     <input
                       type="file"
@@ -1076,7 +1162,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                 {files.length > 0 && (
                   <div className="space-y-2">
                     <span className="text-[11px] font-bold text-ink-subtle uppercase block">
-                      Ready to upload:
+                      {studentText("readyToUpload")}
                     </span>
                     <div className="space-y-1.5">
                       {files.map((file, idx) => (
@@ -1093,7 +1179,8 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                               {file.name}
                             </span>
                             <span className="text-[10px] text-ink-subtle shrink-0">
-                              ({Math.round(file.size / 1024)} KB)
+                              ({Math.round(file.size / 1024)}{" "}
+                              {studentText("kb")}
                             </span>
                           </div>
                           <button
@@ -1101,7 +1188,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                             disabled={busy}
                             onClick={() => removeFile(idx)}
                             className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-red-700 hover:text-red-800 cursor-pointer"
-                            title="Remove file"
+                            title={studentText("removeFile")}
                           >
                             <Trash2 size={14} />
                           </button>
@@ -1115,7 +1202,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                 {busy && (
                   <div className="space-y-1.5 pt-2">
                     <div className="flex justify-between text-xs text-brand-900 font-bold">
-                      <span>Uploading submission...</span>
+                      <span>{studentText("uploadingSubmission")}</span>
                       <span>{progress}%</span>
                     </div>
                     <div className="h-2 w-full rounded-full bg-line overflow-hidden">
@@ -1136,7 +1223,9 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                   onClick={handleOpenConfirm}
                   className="w-full"
                 >
-                  {busy ? `Submitting (${progress}%)` : "Submit assignment"}
+                  {busy
+                    ? studentText("submitting", { progress: progress })
+                    : studentText("submitAssignment")}
                 </Button>
               </div>
             ) : (
@@ -1145,15 +1234,17 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                 tone="info"
                 title={
                   state!.remainingAttempts === 0
-                    ? "No submission attempts remain"
-                    : "Submissions are closed"
+                    ? studentText("noSubmissionAttemptsRemain")
+                    : studentText("submissionsAreClosed")
                 }
               >
                 {state!.remainingAttempts === 0
-                  ? "The permitted attempts for this assignment have been used. Contact your mentor."
+                  ? studentText("thePermittedAttemptsForThisAssignmentHaveBeen")
                   : isPastDue
-                    ? "The deadline for this assignment has expired and late submissions are not accepted."
-                    : "This assignment is currently not accepting submissions."}
+                    ? studentText("theDeadlineForThisAssignmentHasExpiredAnd")
+                    : studentText(
+                        "thisAssignmentIsCurrentlyNotAcceptingSubmissions",
+                      )}
               </InlineNotice>
             )}
           </section>
@@ -1162,11 +1253,11 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
 
       <ConfirmDialog
         open={navigation.state === "blocked"}
-        title="Leave the assignment?"
-        description="Unsent text and selected files will be lost. Wait for confirmation if a submission is in progress."
-        confirmLabel="Leave page"
-        cancelLabel="Stay"
-        busy={busy}
+        title={studentText("leaveTheAssignment")}
+        description={studentText("unsentTextCommentsAndSelectedFilesWillBe")}
+        confirmLabel={studentText("leavePage")}
+        cancelLabel={studentText("stay")}
+        busy={busy || commentPosting}
         onCancel={() => navigation.state === "blocked" && navigation.reset()}
         onConfirm={() => navigation.state === "blocked" && navigation.proceed()}
       />
@@ -1174,15 +1265,15 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
       {/* Pre-Submission Review Dialog (Summary modal before upload) */}
       <ConfirmDialog
         open={confirmSubmitOpen}
-        title="Ready to submit your assignment?"
+        title={studentText("readyToSubmitYourAssignment")}
         description={
-          `You are about to submit ${files.length} file(s)` +
-          (textResponse.trim() ? " and a written text response." : ".") +
+          studentText("youAreAboutToSubmitFileS", { count: files.length }) +
+          (textResponse.trim() ? studentText("andAWrittenTextResponse") : ".") +
           (!assignment.allowResubmission
-            ? " Notice: This assignment does not permit resubmission once sent."
-            : " You may modify or resubmit your work before the deadline.")
+            ? studentText("noticeThisAssignmentDoesNotPermitResubmissionOnce")
+            : studentText("youMayModifyOrResubmitYourWorkBefore"))
         }
-        confirmLabel="Confirm & Submit"
+        confirmLabel={studentText("confirmSubmit")}
         tone="primary"
         busy={busy}
         onCancel={() => setConfirmSubmitOpen(false)}
@@ -1192,9 +1283,9 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
       {/* Withdraw Confirmation Modal */}
       <ConfirmDialog
         open={withdrawing}
-        title="Withdraw current submission?"
-        description="Your submitted files will be removed from the server. You can upload a new submission before the deadline expires."
-        confirmLabel="Withdraw"
+        title={studentText("withdrawCurrentSubmission")}
+        description={studentText("yourSubmittedFilesWillBeRemovedFromThe")}
+        confirmLabel={studentText("withdraw")}
         tone="danger"
         busy={busy}
         onCancel={() => setWithdrawing(false)}
@@ -1204,8 +1295,16 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
       {/* Toast Feedback */}
       {notice && (
         <Toast tone={notice.tone} onClose={() => setNotice(null)}>
-          {notice.text}
+          <StudentNotice message={notice.text} />
         </Toast>
+      )}
+      {current?.status === "Returned" && (
+        <SubmissionComments
+          key={current.id}
+          submissionId={current.id}
+          onDirtyChange={setCommentDirty}
+          onBusyChange={setCommentPosting}
+        />
       )}
     </main>
   );

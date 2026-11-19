@@ -1,3 +1,5 @@
+import { useTranslation } from "@/shared/i18n";
+import { formatNumber } from "@/shared/i18n/formatting";
 import { useSearchParams } from "react-router-dom";
 import {
   ArrowRight,
@@ -29,7 +31,6 @@ import {
   ProgressBar,
   palette,
 } from "@/features/coordinator/components/monitoring/MonitoringUi";
-
 export function LiveOperations({
   resource,
   demo = false,
@@ -37,6 +38,8 @@ export function LiveOperations({
   resource: LiveResource<CoordinatorOperations>;
   demo?: boolean;
 }) {
+  const { t } = useTranslation();
+
   const [params, setParams] = useSearchParams();
   const value = resource.data;
   if (resource.loading || resource.error || !value)
@@ -59,67 +62,79 @@ export function LiveOperations({
   const mentorRate = percentage(value.mentorAssigned, total);
   const scheduleRate = percentage(value.scheduleConfigured, total);
   const gaps = [
-    { count: total - value.mentorAssigned, label: "without a mentor" },
-    { count: value.missingPeriod, label: "without a period" },
+    {
+      count: total - value.mentorAssigned,
+      key: "monitoring:withoutMentor" as const,
+    },
+    { count: value.missingPeriod, key: "monitoring:withoutPeriod" as const },
     {
       count: value.withoutSessions,
-      label: "without non-cancelled sessions",
+      key: "monitoring:withoutSessions" as const,
     },
   ].filter((gap) => gap.count > 0);
   const sessionTotal =
     value.upcomingSessions + value.completedSessions + value.cancelledSessions;
   const maxLoad = Math.max(...value.mentorLoad.map((m) => m.classes), 1);
   return (
-    <div className="space-y-5" aria-label="Operations monitoring">
-      <div className="grid grid-cols-4 gap-4">
+    <div className="space-y-5" aria-label={t("monitoring:operationsAria")}>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiTile
           icon={Layers}
-          label="Operational classes"
-          value={total}
-          caption={`${value.inProgressClasses} in progress · ${value.preparationClasses} Draft preparation (excluded)`}
+          label={t("monitoring:operationalClasses")}
+          value={formatNumber(total)}
+          caption={t("monitoring:operationsCount", {
+            running: formatNumber(value.inProgressClasses),
+            draft: formatNumber(value.preparationClasses),
+          })}
         />
         <KpiTile
           icon={Users}
-          label="Enrollment seats"
+          label={t("monitoring:enrollmentSeats")}
           value={
             <>
-              {value.enrollmentSeats}
+              {formatNumber(value.enrollmentSeats)}
               <span className="text-lg font-semibold text-ink-subtle">
-                /{value.capacity}
+                /{formatNumber(value.capacity)}
               </span>
             </>
           }
-          caption={`${value.uniqueStudents} unique students · ${seatRate ?? 0}% seats filled`}
+          caption={t("monitoring:seatFillSummary", {
+            students: formatNumber(value.uniqueStudents),
+            percent: formatNumber(seatRate ?? 0),
+          })}
           progress={seatRate}
           tone="brand"
         />
         <KpiTile
           icon={UserCheck}
-          label="Mentor coverage"
+          label={t("monitoring:mentorCoverage")}
           value={
             <>
-              {value.mentorAssigned}
+              {formatNumber(value.mentorAssigned)}
               <span className="text-lg font-semibold text-ink-subtle">
-                /{total}
+                /{formatNumber(total)}
               </span>
             </>
           }
-          caption="Current assignment, not availability"
+          caption={t("monitoring:mentorCoverageHelp")}
           progress={mentorRate}
           tone={value.mentorAssigned === total ? "success" : "warning"}
         />
         <KpiTile
           icon={CalendarCheck2}
-          label="Schedule configured"
+          label={t("monitoring:scheduleConfigured")}
           value={
             <>
-              {value.scheduleConfigured}
+              {formatNumber(value.scheduleConfigured)}
               <span className="text-lg font-semibold text-ink-subtle">
-                /{total}
+                /{formatNumber(total)}
               </span>
             </>
           }
-          caption={`${value.missingPeriod} missing period · ${value.withoutSessions} without sessions`}
+          caption={t("monitoring:missingSetupSummary", {
+            period: formatNumber(value.missingPeriod),
+            sessions: formatNumber(value.withoutSessions),
+          })}
           progress={scheduleRate}
           tone={value.scheduleConfigured === total ? "success" : "warning"}
         />
@@ -131,12 +146,12 @@ export function LiveOperations({
           className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-2xl border border-[#f6dcc0] bg-gradient-to-r from-[#fff8ef] to-white px-5 py-3.5 text-xs text-[#8a4a0b]"
         >
           <span className="flex items-center gap-2 font-semibold">
-            <TriangleAlert size={15} aria-hidden="true" /> Setup gaps to review
+            <TriangleAlert size={15} aria-hidden="true" />
+            {t("monitoring:setupReview")}
           </span>
           {gaps.map((gap) => (
-            <span key={gap.label} className="flex items-center gap-1.5">
-              <strong className="text-sm tabular-nums">{gap.count}</strong>
-              {gap.count === 1 ? "class" : "classes"} {gap.label}
+            <span key={gap.key} className="flex items-center gap-1.5">
+              {t(gap.key, { count: gap.count })}
             </span>
           ))}
         </div>
@@ -145,20 +160,20 @@ export function LiveOperations({
           role="note"
           className="flex items-center gap-2 rounded-2xl border border-[#cfe8d8] bg-[#f3fbf6] px-5 py-3.5 text-xs font-semibold text-[#237a47]"
         >
-          <CircleCheck size={15} aria-hidden="true" /> Every operational class
-          has a mentor, period and sessions.
+          <CircleCheck size={15} aria-hidden="true" />
+          {t("monitoring:allConfigured")}
         </div>
       )}
 
-      <div className="grid grid-cols-[minmax(0,8fr)_minmax(0,4fr)] items-start gap-5">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,8fr)_minmax(0,4fr)] items-start gap-5">
         <Panel
           icon={GraduationCap}
           demo={demo}
-          title="Class capacity & setup"
-          description="Upcoming / In progress classes under Active courses and Active programs. Rates use enrollment seats, not people."
+          title={t("monitoring:capacitySetup")}
+          description={t("monitoring:capacitySetupHelp")}
         >
           {!page.items.length ? (
-            <WidgetState empty="No operational classes in this scope." />
+            <WidgetState empty={t("monitoring:noOperational")} />
           ) : (
             <ul className="-mx-2 divide-y divide-line/60">
               {page.items.map((item) => {
@@ -174,7 +189,7 @@ export function LiveOperations({
                 return (
                   <li
                     key={item.classId}
-                    className="grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_minmax(0,1.5fr)] items-center gap-5 rounded-xl px-2 py-4 text-xs transition-colors hover:bg-brand-50/40"
+                    className="grid grid-cols-1 md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_minmax(0,1.5fr)] items-center gap-5 rounded-xl px-2 py-4 text-xs transition-colors hover:bg-brand-50/40"
                   >
                     <div className="min-w-0">
                       <AcademicEntityLink
@@ -203,17 +218,18 @@ export function LiveOperations({
                         className={`mt-1.5 flex items-center gap-1.5 ${item.mentorName ? "text-ink-muted" : "font-semibold text-[#c2481c]"}`}
                       >
                         <UserCheck size={12} aria-hidden="true" />
-                        {item.mentorName ?? "No mentor assigned"}
+                        {item.mentorName ?? t("monitoring:noMentor")}
                       </p>
                     </div>
                     <div>
                       <div className="flex items-baseline justify-between">
                         <span>
                           <strong className="text-sm tabular-nums text-brand-950">
-                            {item.enrollmentSeats}
+                            {formatNumber(item.enrollmentSeats)}
                           </strong>
                           <span className="text-ink-subtle">
-                            /{item.capacity} enrolled
+                            /{formatNumber(item.capacity)}{" "}
+                            {t("monitoring:enrolled")}
                           </span>
                         </span>
                         <span className="font-semibold tabular-nums text-ink-muted">
@@ -223,31 +239,44 @@ export function LiveOperations({
                       <ProgressBar
                         value={rate}
                         tone={full ? "success" : "brand"}
-                        label={`${item.name} seat fill`}
+                        label={t("monitoring:seatFillLabel", {
+                          name: item.name,
+                        })}
                         className="mt-2"
                       />
                     </div>
                     <div className="space-y-2">
                       <p className="flex items-center gap-1.5 text-ink-muted">
                         <CalendarClock size={12} aria-hidden="true" />
-                        {item.upcomingSessions} upcoming · {item.sessions} total
+                        {t("monitoring:sessionCounts", {
+                          upcoming: item.upcomingSessions,
+                          total: item.sessions,
+                        })}
                       </p>
                       <div className="flex flex-wrap gap-1.5">
-                        {!hasGap && <Pill tone="success">Ready</Pill>}
+                        {!hasGap && (
+                          <Pill tone="success">{t("monitoring:ready")}</Pill>
+                        )}
                         {item.missingMentor && (
                           <AcademicEntityLink to={setup("mentor")}>
-                            <Pill tone="danger">Assign mentor →</Pill>
+                            <Pill tone="danger">
+                              {t("monitoring:assignMentor")}
+                            </Pill>
                           </AcademicEntityLink>
                         )}
                         {item.missingPeriod && (
                           <AcademicEntityLink to={setup("period")}>
-                            <Pill tone="warning">Set period →</Pill>
+                            <Pill tone="warning">
+                              {t("monitoring:setPeriod")}
+                            </Pill>
                           </AcademicEntityLink>
                         )}
                         {(item.missingSchedule ||
                           (item.sessions === 0 && !item.missingPeriod)) && (
                           <AcademicEntityLink to={setup("schedule")}>
-                            <Pill tone="warning">Configure schedule →</Pill>
+                            <Pill tone="warning">
+                              {t("monitoring:configureSchedule")}
+                            </Pill>
                           </AcademicEntityLink>
                         )}
                       </div>
@@ -271,26 +300,26 @@ export function LiveOperations({
           <Panel
             icon={CalendarClock}
             demo={demo}
-            title="Session status"
-            description="Stored status of all sessions in this cohort. Upcoming is a status, not necessarily a future date."
+            title={t("monitoring:sessionStatus")}
+            description={t("monitoring:sessionStatusHelp")}
           >
-            <div className="flex items-center gap-5">
+            <div className="flex flex-wrap items-center gap-5">
               <Donut
                 centerValue={sessionTotal}
-                centerLabel="sessions"
+                centerLabel={t("monitoring:sessions")}
                 segments={[
                   {
-                    label: "Upcoming",
+                    label: t("common:status.upcoming"),
                     value: value.upcomingSessions,
                     color: palette.brand,
                   },
                   {
-                    label: "Completed",
+                    label: t("common:status.completed"),
                     value: value.completedSessions,
                     color: palette.success,
                   },
                   {
-                    label: "Cancelled",
+                    label: t("common:status.cancelled"),
                     value: value.cancelledSessions,
                     color: palette.neutral,
                   },
@@ -298,9 +327,21 @@ export function LiveOperations({
               />
               <dl className="min-w-0 flex-1 space-y-3 text-xs">
                 {[
-                  ["Upcoming", value.upcomingSessions, palette.brand],
-                  ["Completed", value.completedSessions, palette.success],
-                  ["Cancelled", value.cancelledSessions, palette.neutral],
+                  [
+                    t("common:status.upcoming"),
+                    value.upcomingSessions,
+                    palette.brand,
+                  ],
+                  [
+                    t("common:status.completed"),
+                    value.completedSessions,
+                    palette.success,
+                  ],
+                  [
+                    t("common:status.cancelled"),
+                    value.cancelledSessions,
+                    palette.neutral,
+                  ],
                 ].map(([label, count, color]) => (
                   <div
                     key={String(label)}
@@ -325,11 +366,11 @@ export function LiveOperations({
           <Panel
             icon={UserCheck}
             demo={demo}
-            title="Mentor teaching load"
-            description="Top 5 by assigned operational classes. Not an availability or overload assessment."
+            title={t("monitoring:mentorLoad")}
+            description={t("monitoring:mentorLoadHelp")}
           >
             {!value.mentorLoad.length ? (
-              <WidgetState empty="No assigned mentors in this scope." />
+              <WidgetState empty={t("monitoring:noAssigned")} />
             ) : (
               <ul className="space-y-4">
                 {value.mentorLoad.map((mentor) => (
@@ -341,15 +382,17 @@ export function LiveOperations({
                           {mentor.name}
                         </strong>
                         <span className="shrink-0 text-ink-muted">
-                          {mentor.classes}{" "}
-                          {mentor.classes === 1 ? "class" : "classes"} ·{" "}
-                          {mentor.enrollmentSeats}{" "}
-                          {mentor.enrollmentSeats === 1 ? "seat" : "seats"}
+                          {t("monitoring:loadCounts", {
+                            classes: mentor.classes,
+                            seats: mentor.enrollmentSeats,
+                          })}
                         </span>
                       </div>
                       <ProgressBar
                         value={(mentor.classes / maxLoad) * 100}
-                        label={`${mentor.name} class share`}
+                        label={t("monitoring:classShare", {
+                          name: mentor.name,
+                        })}
                         className="mt-2"
                       />
                     </div>

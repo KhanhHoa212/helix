@@ -110,10 +110,14 @@ async function open(mode) {
       canGenerateSessions: false,
     };
   const page = await browser.newPage({
+    locale: "en-GB",
     viewport: { width: 1440, height: 1000 },
     reducedMotion: "reduce",
   });
   page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    window.localStorage.setItem("helix.ui.language.v1", "en");
+  });
   await page.route("**/*microsoft_signalr*.js*", (route) =>
     route.fulfill({
       contentType: "text/javascript",
@@ -124,6 +128,16 @@ async function open(mode) {
     const url = new URL(route.request().url()),
       path = url.pathname;
     if (!path.startsWith("/api/")) return route.continue();
+    if (path === "/api/timetable/configuration")
+      return route.fulfill({
+        json: {
+          version: "00000000-0000-0000-0000-000000000001",
+          slots: [
+            { number: 1, startTime: "18:00:00", endTime: "19:30:00" },
+            { number: 2, startTime: "19:30:00", endTime: "21:00:00" },
+          ],
+        },
+      });
     if (path === "/api/auth/refresh")
       return route.fulfill({
         json: {
@@ -246,6 +260,10 @@ async function open(mode) {
         mode === "replace-success" ? "2027-01-10" : base.endDate,
       );
       assert.equal(body.schedule.slots.length, 2);
+      if (mode === "replace-success") {
+        assert.equal(body.schedule.slots[0].startTime, "19:30");
+        assert.equal(body.schedule.slots[0].endTime, "21:00");
+      }
       await new Promise((resolve) => setTimeout(resolve, 100));
       if (mode === "race") {
         state.blocked = true;
@@ -443,11 +461,17 @@ try {
   {
     const { page, state } = await open("started");
     await page
-      .getByText(
-        "Delivery has started. Rebuild and bulk generation are locked.",
-        { exact: false },
-      )
+      .getByRole("heading", { name: "Sessions", exact: true })
       .waitFor();
+    assert.equal(
+      await page
+        .getByText(
+          "Delivery has started. Rebuild and bulk generation are locked.",
+          { exact: false },
+        )
+        .count(),
+      0,
+    );
     assert.equal(
       await page
         .getByRole("button", { name: "Rebuild sessions", exact: true })
@@ -455,12 +479,19 @@ try {
       0,
     );
     assert.equal(state.previewReads, 0);
-    checks.push("Started delivery does not expose bulk rebuild");
+    checks.push(
+      "Started delivery hides the info banner without exposing bulk rebuild",
+    );
     await page.close();
   }
   {
     const { page, state } = await open("replace-success");
     const dialog = await rebuildDialog(page);
+    assert.equal(await dialog.locator('input[type="time"]').count(), 0);
+    await dialog
+      .getByRole("combobox", { name: "School time slot", exact: true })
+      .first()
+      .selectOption("2");
     await dialog.getByLabel("Start date", { exact: false }).fill("2027-01-04");
     await dialog.getByLabel("End date", { exact: false }).fill("2027-01-10");
     await dialog

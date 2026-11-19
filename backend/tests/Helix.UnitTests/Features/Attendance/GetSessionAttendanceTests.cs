@@ -81,6 +81,18 @@ public class GetSessionAttendanceTests
         await Assert.ThrowsAsync<ForbiddenAccessException>(fixture.Get);
     }
 
+    [Fact]
+    public async Task Get_PersistedLockDuringOpenWindow_ReturnsEffectiveLock()
+    {
+        var fixture = new Fixture();
+        fixture.Records.Add(new AttendanceRecord { SessionId = 1, StudentId = 3, IsLocked = true });
+
+        var result = await fixture.Get();
+
+        Assert.True(Assert.Single(result.Items, row => row.StudentId == 3).IsLocked);
+        Assert.False(Assert.Single(result.Items, row => row.StudentId == 4).IsLocked);
+    }
+
     private sealed class Fixture
     {
         public Mock<IDateTimeService> Clock { get; } = new();

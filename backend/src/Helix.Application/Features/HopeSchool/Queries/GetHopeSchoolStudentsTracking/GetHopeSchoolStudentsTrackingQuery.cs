@@ -10,4 +10,4 @@ public record GetHopeSchoolStudentsTrackingQuery(
     long? ProgramId = null,
     long? CourseId = null,
     int PageNumber = 1,
-    int PageSize = 20) : IRequest<PagedResponse<HopeSchoolStudentTrackingDto>>;
+    int PageSize = 10) : IRequest<PagedResponse<HopeSchoolStudentTrackingDto>>;

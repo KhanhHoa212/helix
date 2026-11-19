@@ -79,7 +79,8 @@ public static class AdaptivePlacementPolicy
         catch(Exception e) when(e is JsonException or KeyNotFoundException or InvalidOperationException or ArgumentException)
         {throw Error("ADAPTIVE_POLICY_INVALID");}
     }
-    public sealed record Observation(string Skill,string Level,decimal Earned,decimal Maximum,long Sequence);
+    /// <summary>One answer of the attempt. <paramref name="Repeated"/> is set when the question had been seen in an earlier attempt.</summary>
+    public sealed record Observation(string Skill,string Level,decimal Earned,decimal Maximum,long Sequence,bool Repeated=false);
     public sealed record Route(string Level,bool Stable);
     /// <summary>The levels the router moves between for one skill. Routing only counts answers given at the level it is on, so
     /// a level the bank holds less than one window of questions for can be entered but never left: the skill would stay

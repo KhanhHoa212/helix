@@ -137,6 +137,7 @@ const histories = {
 let contextMode = "empty"; // hold | error | empty | mistake | measured
 let availabilityMode = "ok"; // ok | error | resume | cooldown
 let historyMode = "empty"; // empty | mixed | skipped | belowRange
+let levelHoldMode = false; // the newest result is lower than the confirmed level and waits for a second one
 const held = [];
 const release = () => {
   while (held.length) held.shift()();
@@ -187,7 +188,14 @@ try {
           contextMode === "mistake"
             ? contexts.mistake
             : contextMode === "measured"
-              ? measuredContext
+              ? levelHoldMode
+                ? // The server resolves the level across tests: B2 stays while the newest test (A1) waits for a second one.
+                  {
+                    ...measuredContext,
+                    placementLevel: "B2",
+                    placementLevelHolding: true,
+                  }
+                : measuredContext
               : contexts.empty,
         );
       }
@@ -218,6 +226,9 @@ try {
                   ? 11
                   : null,
               policy: null,
+              ...(levelHoldMode
+                ? { currentLevel: "B2", latestLevel: "A1", levelHolding: true }
+                : {}),
             });
       if (url.pathname.endsWith("/history")) {
         const items = histories[historyMode];
@@ -551,6 +562,34 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 });
   note(
     "a measured level is a provisional question level, and each past test says what came of it",
+  );
+
+  // 6b. A lower newest result is held until a second one confirms it: the card shows the confirmed level and says what the newest test showed.
+  levelHoldMode = true;
+  await load("measured");
+  await waitState("ready");
+  await page.locator("[data-level-holding]").waitFor();
+  assert.equal(
+    await count(await tr("assessments:adaptive.levelLabel", { level: "B2" })),
+    2,
+    "the confirmed level shows in the header pill and on the card",
+  );
+  assert.equal(
+    await count(await tr("assessments:adaptive.levelLabel", { level: "A1" })),
+    0,
+    "the lower newest level is not shown as the level",
+  );
+  assert.ok(
+    (await page.locator("[data-level-holding]").innerText()).includes(
+      await tr("assessments:adaptive.levelHolding", {
+        level: "B2",
+        latest: "A1",
+      }),
+    ),
+  );
+  levelHoldMode = false;
+  note(
+    "a lower newest result is held: the card shows the confirmed level and says what the newest test showed",
   );
 
   // 7. When the newest test ran its course and still set no level, the page explains why the level is an older one.

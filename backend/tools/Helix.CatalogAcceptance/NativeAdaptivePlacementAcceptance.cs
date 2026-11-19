@@ -12,8 +12,12 @@ using Npgsql;
 using System.Text.Json;
 using Helix.Application.Features.Assessments.Queries.GetPlacementOverview;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
+using Helix.Application.Features.LearningCompanion.Commands;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using System.Data.Common;
+using Microsoft.Extensions.Logging.Abstractions;
 
-internal static class NativeAdaptivePlacementAcceptance
+internal static partial class NativeAdaptivePlacementAcceptance
 {
     private sealed class Actor(long id):ICurrentUserService
     {
@@ -59,6 +63,24 @@ internal static class NativeAdaptivePlacementAcceptance
         }
     }
     private static void Require(bool condition,string text){if(!condition)throw new InvalidOperationException(text);}
+    /// <summary>Counts what one request asks of the database: every statement, plus a BEGIN and a COMMIT for each transaction. Against the
+    /// remote database each is a round trip of roughly 80 ms, so this number, not the work in each statement, is what a student waits for.</summary>
+    private sealed class RoundTrips
+    {
+        public int Statements,Transactions;
+        public int Total=>Statements+2*Transactions;
+        public void Reset(){Statements=0;Transactions=0;}
+    }
+    private sealed class StatementCounter(RoundTrips counter):DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand c,CommandEventData e,InterceptionResult<DbDataReader> r,CancellationToken ct=default){counter.Statements++;return base.ReaderExecutingAsync(c,e,r,ct);}
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand c,CommandEventData e,InterceptionResult<int> r,CancellationToken ct=default){counter.Statements++;return base.NonQueryExecutingAsync(c,e,r,ct);}
+        public override ValueTask<InterceptionResult<object>> ScalarExecutingAsync(DbCommand c,CommandEventData e,InterceptionResult<object> r,CancellationToken ct=default){counter.Statements++;return base.ScalarExecutingAsync(c,e,r,ct);}
+    }
+    private sealed class TransactionCounter(RoundTrips counter):DbTransactionInterceptor
+    {
+        public override ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(DbConnection c,TransactionStartingEventData e,InterceptionResult<DbTransaction> r,CancellationToken ct=default){counter.Transactions++;return base.TransactionStartingAsync(c,e,r,ct);}
+    }
     internal static async Task RunAsync(NpgsqlConnection admin)
     {
         var directory=Convert.ToString(await new NpgsqlCommand("SHOW data_directory",admin).ExecuteScalarAsync())!.Replace('\\','/');
@@ -132,16 +154,16 @@ internal static class NativeAdaptivePlacementAcceptance
             var policy=new PlacementPolicyInput("A1",["PreA1","A1","A2"],12,24,4,30,2,4,75,50,3);
             await using(var db=Open())
             {
-                try{await new PublishPlacementPolicyHandler(db,actor).Handle(new(policy with{MinimumItems=32,MaximumItems=32},null),default);
+                try{await new PublishPlacementPolicyHandler(db,actor).Handle(new(policy with{MinimumItems=32,MaximumItems=32},null,AdaptivePlacementPolicy.Algorithm),default);
                     throw new InvalidOperationException("A pool smaller than the minimum total was published.");}
                 catch(ConflictException e)when(e.Code=="ADAPTIVE_POOL_INCOMPLETE"){}
             }
             PlacementConfiguration configuration;
-            await using(var db=Open())configuration=await new PublishPlacementPolicyHandler(db,actor).Handle(new(policy,null),default);
+            await using(var db=Open())configuration=await new PublishPlacementPolicyHandler(db,actor).Handle(new(policy,null,AdaptivePlacementPolicy.Algorithm),default);
             Require(!configuration.LegacyRetired && configuration.Capacity.All(c=>c.QuestionCount==(c.SkillCode=="Grammar"?9:8)),"Publishing silently cut over legacy or lost pool coverage.");
             await using(var db=Open())
             {
-                var repeated=await new PublishPlacementPolicyHandler(db,actor).Handle(new(policy with{AllowedLevels=["A2","A1","PreA1"]},configuration.PublishedId),default);
+                var repeated=await new PublishPlacementPolicyHandler(db,actor).Handle(new(policy with{AllowedLevels=["A2","A1","PreA1"]},configuration.PublishedId,AdaptivePlacementPolicy.Algorithm),default);
                 Require(repeated.PublishedId==configuration.PublishedId && await db.AssessmentDeliveryConfigs.CountAsync()==1,
                     "Publishing an unchanged policy created a new test or reset the attempt allowance.");
             }
@@ -236,6 +258,22 @@ internal static class NativeAdaptivePlacementAcceptance
                 Require(result.Maximum==24 && result.Earned==24 && result.Skills.All(s=>s.Count==8) && result.EstimationStatus=="Provisional" && result.EstimatedCefr=="A2" && result.NotReachedLevel is null,"Result did not match immutable response evidence.");
                 Require(await db.ResultEstimates.CountAsync(e=>e.AttemptId==attemptId)==1,"Result retries created multiple current results.");
                 Require(!await db.AssessmentResults.AnyAsync(e=>e.AttemptId==attemptId),"An adaptive result fabricated a legacy default CEFR.");
+                // The saved result is also written to the learning ledger, one row per skill, and the skill state is built from it.
+                var ledger=await db.LearningEvidenceLedger.AsNoTracking().Where(e=>e.StudentId==learner).OrderBy(e=>e.Skill).ToArrayAsync();
+                Require(ledger.Select(e=>e.Skill).SequenceEqual(new[]{"Grammar","Reading","Vocabulary"}) &&
+                    ledger.All(e=>e.Source=="Placement" && e.Finality=="Final" && e.Weight==1.0m && e.SourceRef==attemptId.ToString() && e.IdempotencyKey==$"placement:{attemptId}:{e.Skill}"),
+                    "A placement result was not written to the ledger as one Final row per skill.");
+                Require(ledger.All(e=>e.CefrBand is not null && e.CefrBand==result.Skills.Single(s=>s.SkillCode==e.Skill).SupportedQuestionLevel && e.ScoreRatio==1m && !e.NeedsRecheck),
+                    "A ledger row did not carry the level that held up and the score at that level.");
+                var builtState=(await db.StudentAiMemories.AsNoTracking().SingleAsync(m=>m.StudentId==learner)).SkillMasteryJson;
+                using(var builtJson=System.Text.Json.JsonDocument.Parse(builtState))
+                {
+                    var skillStates=builtJson.RootElement.GetProperty("skills").EnumerateArray().ToDictionary(s=>s.GetProperty("skill").GetString()!);
+                    Require(builtJson.RootElement.GetProperty("ledgerRows").GetInt32()==3 &&
+                        ledger.All(e=>skillStates[e.Skill].GetProperty("measured").GetProperty("band").GetString()==e.CefrBand) &&
+                        skillStates["Speaking"].GetProperty("status").GetString()=="NoData",
+                        "The skill state was not built from the placement evidence.");
+                }
                 var bankId=await db.CatalogBanks.Where(b=>b.Bank.Type==BankType.Placement).Select(b=>b.BankId).SingleAsync();
                 var legacy=new Assessment{Title="Historical legacy fixture",Purpose=AssessmentPurpose.Placement,BankId=bankId,CreatedBy=coordinator};
                 db.Assessments.Add(legacy);await db.SaveChangesAsync();
@@ -332,6 +370,8 @@ internal static class NativeAdaptivePlacementAcceptance
                 var row = await db.AssessmentAttempts.AsNoTracking().SingleAsync(a => a.Id == cancelledId);
                 Require(row.Status == AttemptStatus.Cancelled && row.SubmittedAt is not null && !await db.ResultEstimates.AnyAsync(e => e.AttemptId == cancelledId),
                     "A cancelled test left a result behind or no end time.");
+                Require(!await db.LearningEvidenceLedger.AnyAsync(e => e.SourceRef == cancelledId.ToString()),
+                    "A cancelled test wrote evidence to the ledger.");
                 Require(await db.DeliveryBlocks.Where(b => b.AssessmentAttemptId == cancelledId).AllAsync(b => b.Status != "Delivered"),
                     "A cancelled test kept a question on screen.");
                 Require((await new CancelAdaptivePlacementHandler(db, student).Handle(new(cancelledId), default)).Status == "Cancelled",
@@ -357,13 +397,17 @@ internal static class NativeAdaptivePlacementAcceptance
                 // 24 from the first test, plus the single PreA1 Grammar question the first retake had not seen yet. Every later question
                 // is a repeat the student has already seen, so no family is delivered as new twice.
                 Require(distinct==25,"A question family was delivered twice.");
-                db.StudentAiMemories.Add(new(){StudentId=learner,EffectiveCefrLevel="B1",EffectiveCourseLevel=CourseLevel.Elementary,
-                    LearningMemoryJson="{\"activeWeaknesses\":[\"pronunciation\"],\"speakingMarker\":\"retained\"}",CreatedAt=DateTimeOffset.UtcNow,UpdatedAt=DateTimeOffset.UtcNow});
+                // The placement result already created this student's memory row (the skill state); Speaking then adds its own data to it.
+                var speaking=await db.StudentAiMemories.SingleAsync(m=>m.StudentId==learner);
+                speaking.EffectiveCefrLevel="B1";speaking.EffectiveCourseLevel=CourseLevel.Elementary;
+                speaking.LearningMemoryJson="{\"activeWeaknesses\":[\"pronunciation\"],\"speakingMarker\":\"retained\"}";speaking.UpdatedAt=DateTimeOffset.UtcNow;
                 await db.SaveChangesAsync();
                 var aiContext=await new GetStudentAiContextQueryHandler(db,student,new Clock()).Handle(new(),default);
                 Require(aiContext.PlacementEvidence?.AttemptId==attemptId && aiContext.EffectiveCefrLevel=="B1" && aiContext.ActiveWeaknesses.Contains("pronunciation"),
                     "The shared AI context lost evidence or overwrote an existing Speaking/global learning setting.");
                 Require((await db.StudentAiMemories.SingleAsync(m=>m.StudentId==learner)).LearningMemoryJson.Contains("speakingMarker",StringComparison.Ordinal),"Placement erased Speaking memory.");
+                Require((await db.StudentAiMemories.AsNoTracking().SingleAsync(m=>m.StudentId==learner)).SkillMasteryJson.Contains("ledgerRows",StringComparison.Ordinal),
+                    "Speaking's update erased the skill state.");
             }
             long expiredId,expiredStudent,expiredBlock;
             await using(var db=Open())
@@ -395,6 +439,7 @@ internal static class NativeAdaptivePlacementAcceptance
                 var saved=await db.DeliveryResponses.AsNoTracking().SingleAsync(r=>r.DeliveryItemId==item.Id);
                 Require(saved.ResponsePayloadJson.Contains("\"A\"") && !saved.ResponsePayloadJson.Contains("\"B\""),
                     "Timeout accepted a late answer.");
+                Require(!await db.LearningEvidenceLedger.AnyAsync(e=>e.SourceRef==expiredId.ToString()),"A cancelled timeout wrote evidence to the ledger.");
             }
             // A test whose time ran out is never offered for resuming. Reading the availability settles it: nothing was
             // answered here, so it is cancelled rather than reported as a result.
@@ -444,16 +489,27 @@ internal static class NativeAdaptivePlacementAcceptance
             {
                 var weakUser=new User{FullName="Weak learner",Email="adaptive-weak@example.test",Role=UserRole.Student,Status=UserStatus.Active};
                 db.Users.Add(weakUser);await db.SaveChangesAsync();weakId=weakUser.Id;
+                // Speaking already knows this learner: what it stored must survive the placement writing the skill state.
+                db.StudentAiMemories.Add(new(){StudentId=weakId,EffectiveCefrLevel="B1",LearningMemoryJson="{\"speakingMarker\":\"weak-retained\"}",
+                    CreatedAt=DateTimeOffset.UtcNow,UpdatedAt=DateTimeOffset.UtcNow});
+                await db.SaveChangesAsync();
             }
             var weak=new Actor(weakId);AdaptivePlacementState weakState;
             await using(var db=Open())weakState=await new StartAdaptivePlacementHandler(db,weak).Handle(new(),default);
             var weakAttempt=weakState.AttemptId;
+            var rounds=new RoundTrips();var submitCosts=new List<int>();
+            ApplicationDbContext OpenCounted()=>new(new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(cs)
+                .AddInterceptors(new StatementCounter(rounds),new TransactionCounter(rounds)).Options);
             while(weakState.Status=="Running")
             {
                 var wrong=weakState.Block!.Questions.Select(q=>new PlacementAnswer(q.ItemId,["B"])).ToArray();
                 var blockId=weakState.Block.Id;var revision=weakState.Revision;
-                await using(var db=Open())weakState=await new SubmitAdaptivePlacementBlockHandler(db,weak).Handle(new(weakAttempt,blockId,revision,wrong),default);
+                rounds.Reset();
+                await using(var db=OpenCounted())weakState=await new SubmitAdaptivePlacementBlockHandler(db,weak).Handle(new(weakAttempt,blockId,revision,wrong),default);
+                submitCosts.Add(rounds.Total);
             }
+            // What answering one question costs the database, measured on every answer of this attempt (the last one also saves the result).
+            Console.WriteLine($"MEASURE: placement, one answer submitted: round trips per answer min {submitCosts.Min()}, average {submitCosts.Average():F1}, max {submitCosts.Max()} over {submitCosts.Count} answers");
             await using(var db=Open())
             {
                 var result=await new GetAdaptivePlacementResultHandler(db,weak).Handle(new(weakAttempt),default);
@@ -471,6 +527,57 @@ internal static class NativeAdaptivePlacementAcceptance
                 var weakProvider=new FeedbackProvider();
                 var weakSummary=await new GeneratePlacementFeedbackHandler(db,weak,weakProvider).Handle(new(weakAttempt,"en"),default);
                 Require(weakSummary.Status=="Completed" && weakProvider.Calls==1,"A result with enough answers but no level got no summary.");
+                // Nothing is lost: every skill was answered enough, so each is an estimate with its score, no level, flagged for another measurement.
+                var weakRows=await db.LearningEvidenceLedger.AsNoTracking().Where(e=>e.StudentId==weakId).ToArrayAsync();
+                Require(weakRows.Length==3 && weakRows.All(e=>e.Finality=="Provisional" && e.CefrBand is null && e.NeedsRecheck && e.ScoreRatio==0m && e.Weight==0.5m),
+                    "A result with no level was not recorded as an estimate with a score, flagged for another measurement.");
+                var weakMemory=await db.StudentAiMemories.AsNoTracking().SingleAsync(m=>m.StudentId==weakId);
+                Require(weakMemory.EffectiveCefrLevel=="B1" && weakMemory.LearningMemoryJson.Contains("weak-retained",StringComparison.Ordinal),"Placement overwrote data Speaking had stored.");
+                using(var weakJson=System.Text.Json.JsonDocument.Parse(weakMemory.SkillMasteryJson))
+                {
+                    var weakSkills=weakJson.RootElement.GetProperty("skills").EnumerateArray().ToDictionary(s=>s.GetProperty("skill").GetString()!);
+                    Require(new[]{"Grammar","Vocabulary","Reading"}.All(s=>weakSkills[s].GetProperty("measured").ValueKind==System.Text.Json.JsonValueKind.Null &&
+                        weakSkills[s].GetProperty("status").GetString()=="Emerging"),"An estimate with no level was turned into a measured level.");
+                }
+            }
+            // The ledger must never be able to break placement, and whatever it misses must be repairable. With the ledger table out of
+            // reach, a test still finishes; once it is back, the backfill writes what was missed, and only once.
+            long repairId;
+            await using(var db=Open())
+            {
+                var repairUser=new User{FullName="Repair learner",Email="adaptive-repair@example.test",Role=UserRole.Student,Status=UserStatus.Active};
+                db.Users.Add(repairUser);await db.SaveChangesAsync();repairId=repairUser.Id;
+            }
+            var repair=new Actor(repairId);AdaptivePlacementState repairState;
+            await using(var db=Open())repairState=await new StartAdaptivePlacementHandler(db,repair).Handle(new(),default);
+            var repairAttempt=repairState.AttemptId;
+            await using(var db=Open())await db.Database.ExecuteSqlRawAsync("ALTER TABLE student_learning_evidence RENAME TO student_learning_evidence_paused");
+            try
+            {
+                while(repairState.Status=="Running")
+                {
+                    var wrong=repairState.Block!.Questions.Select(q=>new PlacementAnswer(q.ItemId,["B"])).ToArray();
+                    var blockId=repairState.Block.Id;var revision=repairState.Revision;
+                    await using var db=Open();repairState=await new SubmitAdaptivePlacementBlockHandler(db,repair).Handle(new(repairAttempt,blockId,revision,wrong),default);
+                }
+            }
+            finally{await using var db=Open();await db.Database.ExecuteSqlRawAsync("ALTER TABLE student_learning_evidence_paused RENAME TO student_learning_evidence");}
+            await using(var db=Open())
+            {
+                Require(repairState.Status!="Running" && await db.ResultEstimates.AnyAsync(e=>e.AttemptId==repairAttempt),
+                    "A ledger that could not be reached stopped a placement from finishing.");
+                Require(!await db.LearningEvidenceLedger.AnyAsync(e=>e.StudentId==repairId),"Evidence appeared while the ledger was out of reach.");
+                var backfill=new BackfillPlacementEvidenceCommandHandler(db,new Clock(),NullLogger<BackfillPlacementEvidenceCommandHandler>.Instance);
+                var repaired=await backfill.Handle(new(repairAttempt),default);
+                Require(repaired.Recorded==1 && repaired.Failed==0 && await db.LearningEvidenceLedger.CountAsync(e=>e.StudentId==repairId)==3,
+                    "The backfill did not write the evidence the live recording missed.");
+                var repairedState=await db.StudentAiMemories.AsNoTracking().Where(m=>m.StudentId==repairId).Select(m=>m.SkillMasteryJson).FirstOrDefaultAsync();
+                Require(repairedState is not null && repairedState.Contains("ledgerRows",StringComparison.Ordinal),
+                    "The backfill did not build the skill state of the student it repaired.");
+                // Every saved result is recorded now: a full pass finds nothing left to do, so live recording and backfill agree.
+                var everything=await backfill.Handle(new(null),default);
+                Require(everything.Recorded==0 && everything.Failed==0 && everything.Attempts>=3,"The backfill disagreed with what live recording wrote: "+everything);
+                Require(await db.LearningEvidenceLedger.CountAsync(e=>e.StudentId==repairId)==3,"Running the backfill again duplicated evidence.");
             }
             Console.WriteLine("PASS: per-item adaptive Placement; retained Reading/Listening groups; draft/resume/idempotency; routing bounded to levels the bank can fill (a learner held at the floor settles and reports the level not reached); finishing below the minimum refused; quit and timeout cancel with no result, and cancelled tests stay out of history, overview and resuming; a saved result closes the retake for five days (availability date, refused start, reopened after the wait); a result with enough answers but no level still gets a summary; completion-only answer review; AI failure/retry/cache per language; retakes; null-score history; Speaking memory preserved. AI/storage are engineering fixtures.");
         }

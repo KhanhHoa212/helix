@@ -160,7 +160,8 @@ export function AiPracticeHubView({
       : "loading";
   const ready = contextState === "ready";
   // Only a measured level is shown here: effectiveCefrLevel is the level the AI works at and may never have been measured.
-  const measuredLevel = context.placementEvidence?.estimatedCefr ?? null;
+  const measuredLevel =
+    context.placementLevel ?? context.placementEvidence?.estimatedCefr ?? null;
   const streak = context.streakDays ?? 0;
   const activeDays = new Set(context.weeklyActiveDays ?? []);
   const today = (new Date().getDay() + 6) % 7; // 0 = Mon … 6 = Sun

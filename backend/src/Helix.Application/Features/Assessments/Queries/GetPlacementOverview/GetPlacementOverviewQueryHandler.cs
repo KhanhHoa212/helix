@@ -45,8 +45,10 @@ public class GetPlacementOverviewQueryHandler : IRequestHandler<GetPlacementOver
         var skills=resultIds.Length==0 ? new Dictionary<long,string>() : await _context.ResultEstimates.AsNoTracking()
             .Where(r=>resultIds.Contains(r.AttemptId) && r.IsCurrent && AdaptivePlacementPolicy.SupportedAlgorithms.Contains(r.MethodVersion))
             .ToDictionaryAsync(r=>r.AttemptId,r=>r.EvidenceSummaryJson,cancellationToken);
+        var levels=await CurrentLevels.ForStudentsAsync(_context,items.Where(row=>row.HasResult).Select(row=>row.StudentId).ToArray(),cancellationToken);
         var normalized=items.Select(row=>row with { SkillScores=row.AttemptId is not long id ? null
-            : skills.TryGetValue(id,out var evidence)?AdaptiveSkills(evidence):null }).ToArray();
+            : skills.TryGetValue(id,out var evidence)?AdaptiveSkills(evidence):null,
+            CurrentCefr=levels.GetValueOrDefault(row.StudentId)?.Confirmed,LevelHolding=levels.GetValueOrDefault(row.StudentId)?.Holding??false }).ToArray();
         return new(normalized, summary, page, size, count, (int)Math.Ceiling(count / (double)size));
     }
 

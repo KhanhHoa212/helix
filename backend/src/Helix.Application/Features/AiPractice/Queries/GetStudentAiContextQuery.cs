@@ -101,8 +101,10 @@ public sealed class GetStudentAiContextQueryHandler
             .FirstOrDefaultAsync(cancellationToken);
 
         AdaptivePlacementResult? placementEvidence=null;
+        var placementLevel=CurrentLevel.None;
         if(await _context.HasCatalogAuthoringSchemaAsync(cancellationToken))
         {
+            placementLevel=await CurrentLevels.ForStudentAsync(_context,studentId,cancellationToken);
             var json=await (from e in _context.ResultEstimates.AsNoTracking()
                 join attempt in _context.AssessmentAttempts.AsNoTracking() on e.AttemptId equals attempt.Id
                 where attempt.StudentId==studentId && e.IsCurrent && AdaptivePlacementPolicy.SupportedAlgorithms.Contains(e.MethodVersion)
@@ -122,7 +124,9 @@ public sealed class GetStudentAiContextQueryHandler
             LastMentorFeedback: latestFeedback,
             StreakDays: streak,
             WeeklyActiveDays: weeklyActiveDays,
-            PlacementEvidence: placementEvidence);
+            PlacementEvidence: placementEvidence,
+            PlacementLevel: placementLevel.Confirmed,
+            PlacementLevelHolding: placementLevel.Holding);
     }
 
     private static T? DeserializeSafe<T>(string json) where T : class

@@ -192,6 +192,14 @@ public class AppNotificationPublisherTests
     [InlineData("\\\\attacker.com\\exploit")]
     [InlineData("https://safe.com\u0000/injected")]
     [InlineData("http://insecure-site.com/exploit")]
+    // Notifications point only to HELIX pages: any absolute URL is dropped (open redirect, and links such
+    // as an online room URL would bypass the page's own rules, e.g. BR-18).
+    [InlineData("https://meet.google.com/abc-defg-hij")]
+    [InlineData("https://attacker.example/phish")]
+    [InlineData("http://localhost:5173/auth/callback")]
+    [InlineData("http://127.0.0.1:5173/auth/callback")]
+    [InlineData("student/assignments/42")]
+    [InlineData("/student/ttacker")]
     public void Enqueue_WithDangerousOrMalformedUrl_SanitizesLinkUrlToNull(string unsafeUrl)
     {
         var publisher = new AppNotificationPublisher(
@@ -206,9 +214,7 @@ public class AppNotificationPublisherTests
     [Theory]
     [InlineData("/student/assignments/42", "/student/assignments/42")]
     [InlineData("/coordinator/classes?id=5#sessions", "/coordinator/classes?id=5#sessions")]
-    [InlineData("https://meet.google.com/abc-defg-hij", "https://meet.google.com/abc-defg-hij")]
-    [InlineData("http://localhost:5173/auth/callback", "http://localhost:5173/auth/callback")]
-    [InlineData("http://127.0.0.1:5173/auth/callback", "http://127.0.0.1:5173/auth/callback")]
+    [InlineData("  /student/grades  ", "/student/grades")]
     public void Enqueue_WithSafeUrl_PreservesLinkUrl(string inputUrl, string expectedUrl)
     {
         var publisher = new AppNotificationPublisher(

@@ -335,7 +335,7 @@ public class ExerciseFeedbackHandlerTests
         _context.SetupGet(c => c.ExerciseQuestionFeedbacks)
             .Returns(MockDbSetFactory.Create(new List<ExerciseQuestionFeedback> { feedback }).Object);
 
-        var aiService = new Mock<IAiPersonalizationService>();
+        var aiService = new Mock<IAiFeedbackService>();
         var logger = new Mock<ILogger<RegenerateQuestionFeedbackCommandHandler>>();
 
         var handler = new RegenerateQuestionFeedbackCommandHandler(_context.Object, _currentUser.Object, aiService.Object, logger.Object);
@@ -363,7 +363,7 @@ public class ExerciseFeedbackHandlerTests
         _context.SetupGet(c => c.ExerciseQuestionFeedbacks)
             .Returns(MockDbSetFactory.Create(new List<ExerciseQuestionFeedback> { feedback }).Object);
 
-        var aiService = new Mock<IAiPersonalizationService>();
+        var aiService = new Mock<IAiFeedbackService>();
         aiService.Setup(s => s.GenerateQuestionExplanationAsync(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
                 It.IsAny<IReadOnlyList<ExerciseOptionDto>>(), It.IsAny<IReadOnlyList<string>>(),
@@ -396,7 +396,7 @@ public class ExerciseFeedbackHandlerTests
         _context.SetupGet(c => c.ExerciseQuestionFeedbackVersions)
             .Returns(MockDbSetFactory.Create(new List<ExerciseQuestionFeedbackVersion>()).Object);
 
-        var aiService = new Mock<IAiPersonalizationService>();
+        var aiService = new Mock<IAiFeedbackService>();
         aiService.Setup(s => s.GenerateQuestionExplanationAsync(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
                 It.IsAny<IReadOnlyList<ExerciseOptionDto>>(), It.IsAny<IReadOnlyList<string>>(),
@@ -440,7 +440,7 @@ public class ExerciseFeedbackHandlerTests
         _context.SetupGet(c => c.ExerciseQuestionFeedbackVersions)
             .Returns(MockDbSetFactory.Create(new List<ExerciseQuestionFeedbackVersion>()).Object);
 
-        var aiService = new Mock<IAiPersonalizationService>();
+        var aiService = new Mock<IAiFeedbackService>();
         var logger = new Mock<ILogger<GenerateExerciseFeedbackCommandHandler>>();
         var handler = new GenerateExerciseFeedbackCommandHandler(_context.Object, _currentUser.Object, aiService.Object, logger.Object);
 
@@ -524,7 +524,7 @@ public class ExerciseFeedbackHandlerTests
         _context.SetupGet(c => c.ExerciseQuestionFeedbackVersions)
             .Returns(MockDbSetFactory.Create(new List<ExerciseQuestionFeedbackVersion>()).Object);
 
-        var aiService = new Mock<IAiPersonalizationService>();
+        var aiService = new Mock<IAiFeedbackService>();
         aiService.Setup(s => s.GenerateQuestionExplanationAsync(
             It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
             It.IsAny<IReadOnlyList<ExerciseOptionDto>>(), It.IsAny<IReadOnlyList<string>>(),
@@ -598,7 +598,7 @@ public class ExerciseFeedbackHandlerTests
         _context.SetupGet(c => c.ExerciseQuestionFeedbackVersions)
             .Returns(MockDbSetFactory.Create(new List<ExerciseQuestionFeedbackVersion>()).Object);
 
-        var aiService = new Mock<IAiPersonalizationService>();
+        var aiService = new Mock<IAiFeedbackService>();
         aiService.Setup(s => s.GenerateQuestionExplanationAsync(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
                 It.IsAny<IReadOnlyList<ExerciseOptionDto>>(), It.IsAny<IReadOnlyList<string>>(),
@@ -626,7 +626,7 @@ public class ExerciseFeedbackHandlerTests
         _assignment.Status = AssignmentStatus.Draft;
         _assignment.Exercise!.Status = status;
 
-        var aiService = new Mock<IAiPersonalizationService>();
+        var aiService = new Mock<IAiFeedbackService>();
         var logger = new Mock<ILogger<GenerateExerciseFeedbackCommandHandler>>();
         var handler = new GenerateExerciseFeedbackCommandHandler(_context.Object, _currentUser.Object, aiService.Object, logger.Object);
 
@@ -655,7 +655,7 @@ public class ExerciseFeedbackHandlerTests
         _context.SetupGet(c => c.ExerciseQuestionFeedbacks)
             .Returns(MockDbSetFactory.Create(new List<ExerciseQuestionFeedback> { feedback }).Object);
 
-        var aiService = new Mock<IAiPersonalizationService>();
+        var aiService = new Mock<IAiFeedbackService>();
         aiService.Setup(s => s.GenerateQuestionExplanationAsync(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
                 It.IsAny<IReadOnlyList<ExerciseOptionDto>>(), It.IsAny<IReadOnlyList<string>>(),

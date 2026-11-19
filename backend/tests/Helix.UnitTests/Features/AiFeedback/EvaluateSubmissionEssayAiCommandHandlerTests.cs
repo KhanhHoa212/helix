@@ -17,7 +17,7 @@ namespace Helix.UnitTests.Features.AiFeedback;
 public class EvaluateSubmissionEssayAiCommandHandlerTests
 {
     private readonly Mock<IApplicationDbContext> _context = new();
-    private readonly Mock<IAiPersonalizationService> _aiService = new();
+    private readonly Mock<IAiFeedbackService> _aiService = new();
     private readonly Mock<ILogger<EvaluateSubmissionEssayAiCommandHandler>> _logger = new();
 
     private readonly Assignment _assignment;
@@ -322,26 +322,23 @@ public class EvaluateSubmissionEssayAiCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_ClaimLostDuringExecution_AbortsAndReturnsFalseWithoutPersisting()
+    public async Task Handle_ClaimReclaimedDuringLastAiCall_DatabaseFencingDiscardsResult()
     {
-        // Arrange: worker starts with valid claim
+        // Arrange: the lease expires during the last Gemini call and another worker reclaims the
+        // row. The reclaim is a SQL UPDATE that moves updated_at (the concurrency token); the
+        // tracked copy here is unchanged, so only SaveChanges can detect it.
         _aiFeedback.GenerationStatus = AiFeedbackGenerationStatus.Processing;
         _aiFeedback.ClaimedBy = "ai-worker-my-instance";
-        _aiFeedback.ClaimedAt = DateTimeOffset.UtcNow.AddMinutes(-4); // near expiration
+        _aiFeedback.ClaimedAt = DateTimeOffset.UtcNow.AddMinutes(-4);
 
-        // While Gemini is processing, another worker re-claims the job due to lease expiration
         _aiService.Setup(s => s.AnalyzeEssaySubmissionAsync(
             It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<decimal>(),
             It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<IReadOnlyList<string>?>(), It.IsAny<CancellationToken>()))
-            .Callback(() =>
-            {
-                // Simulate another worker re-claiming the submission during long Gemini call
-                _aiFeedback.ClaimedBy = "ai-worker-new-claimant";
-                _aiFeedback.ClaimedAt = DateTimeOffset.UtcNow;
-            })
             .ReturnsAsync(new EssaySubmissionFeedbackDto(
                 7m, "Late evaluation",
                 new List<string>(), new List<string>(), new List<string>(), new List<string>(), "Summary"));
+        _context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException("row changed"));
 
         var handler = new EvaluateSubmissionEssayAiCommandHandler(_context.Object, _aiService.Object, _logger.Object);
 
@@ -350,10 +347,9 @@ public class EvaluateSubmissionEssayAiCommandHandlerTests
             new EvaluateSubmissionEssayAiCommand(700, WorkerId: "ai-worker-my-instance"),
             CancellationToken.None);
 
-        // Assert: fencing check detects claim was lost, discards result and returns false
+        // Assert: the stale worker reports failure instead of throwing; the new owner's row wins.
         Assert.False(success);
-        Assert.NotEqual(AiFeedbackGenerationStatus.Generated, _aiFeedback.GenerationStatus);
-        Assert.Equal("ai-worker-new-claimant", _aiFeedback.ClaimedBy);
+        _context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

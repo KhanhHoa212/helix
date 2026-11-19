@@ -251,10 +251,24 @@ public class SubmitImportBatchCommandHandler : IRequestHandler<SubmitImportBatch
             $"{senderName} đã gửi danh sách {batchRows.Count} học viên cho lớp {targetClass.Name}.",
             "/coordinator/import-reviews");
 
-        await _context.SaveChangesAsync(cancellationToken);
-        await _publisher.DispatchQueuedRealtimeAsync(cancellationToken);
+        // The audit row (added by AuditBehavior before this handler) is written by these saves, so it
+        // must be enriched before them: enriching after the last save changes nothing in the database.
+        // Counts only, never the students' names or emails (PII stays in the batch, not in the trail).
+        var newAccountCount = usersToCreate.Count;
+        _auditScope.Enrich(
+            entityId: null,
+            details: $"Rows: {batchRows.Count}; new accounts: {newAccountCount}; existing accounts: {batchRows.Count - newAccountCount}; " +
+                     $"class #{request.ClassId}; status: Pending review.");
 
-        _auditScope.Enrich(batch.Id.ToString(), $"Submitted student import batch with {batchRows.Count} rows for class #{request.ClassId}.");
+        // The batch id exists only after the insert. Both saves share one transaction, so the batch
+        // and an audit row that names it commit together or not at all.
+        await _context.ExecuteInTransactionAsync(async transactionToken =>
+        {
+            await _context.SaveChangesAsync(transactionToken);
+            _auditScope.Enrich(batch.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), details: null);
+            await _context.SaveChangesAsync(transactionToken);
+        }, cancellationToken);
+        await _publisher.DispatchQueuedRealtimeAsync(cancellationToken);
 
         return await _context.ImportBatches.AsNoTracking().Where(item => item.Id == batch.Id)
             .Select(ImportBatchProjection.Summary).SingleAsync(cancellationToken);

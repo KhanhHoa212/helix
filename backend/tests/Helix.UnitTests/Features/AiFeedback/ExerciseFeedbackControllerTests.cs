@@ -66,7 +66,7 @@ public class ExerciseFeedbackControllerTests
         _mediator.Setup(m => m.Send(It.Is<GetFeedbackVersionHistoryQuery>(q => q.AssignmentId == 10 && q.QuestionId == "q1"), It.IsAny<CancellationToken>()))
             .ReturnsAsync(versions);
 
-        var result = await _controller.GetHistory(10, "q1", CancellationToken.None);
+        var result = await _controller.GetHistory(10, "q1", null, null, CancellationToken.None);
 
         var okResult = Assert.IsType<OkObjectResult>(result);
         Assert.Equal(versions, okResult.Value);

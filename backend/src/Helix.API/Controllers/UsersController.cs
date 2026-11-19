@@ -3,6 +3,7 @@ using Helix.Application.Features.Users.Commands.ChangeUserRole;
 using Helix.Application.Features.Users.Commands.CreateUser;
 using Helix.Application.Features.Users.Commands.ResendActivationEmail;
 using Helix.Application.Features.Users.Commands.SetUserStatus;
+using Helix.Application.Features.Users.Commands.UnlinkGoogleAccount;
 using Helix.Application.Features.Users.Commands.UpdateUser;
 using Helix.Application.Features.Users.Queries.GenerateImportTemplate;
 using Helix.Application.Features.Users.Queries.GetUserById;
@@ -14,6 +15,7 @@ using Helix.Shared.Constants;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Helix.API.Controllers;
 
@@ -135,6 +137,7 @@ public class UsersController : BaseApiController
     /// Downloads the .xlsx template file for bulk student import.
     /// </summary>
     [HttpGet("import/template")]
+    [EnableRateLimiting(RateLimitingPolicies.ImportFile)]
     public async Task<IActionResult> DownloadImportTemplate(CancellationToken cancellationToken, [FromQuery] string? language = null)
     {
         var result = await _mediator.Send(new GenerateImportTemplateQuery(RequiresApproval: false, Language: language), cancellationToken);
@@ -147,6 +150,7 @@ public class UsersController : BaseApiController
     /// with error details. No accounts are created at this stage.
     /// </summary>
     [HttpPost("import/validate")]
+    [EnableRateLimiting(RateLimitingPolicies.ImportFile)]
     [RequestSizeLimit(5 * 1024 * 1024)] // 5 MB
     public async Task<IActionResult> ValidateImportFile(
         IFormFile file,
@@ -174,6 +178,7 @@ public class UsersController : BaseApiController
     /// Each student receives an activation email to set their password.
     /// </summary>
     [HttpPost("import/confirm")]
+    [EnableRateLimiting(RateLimitingPolicies.ImportWrite)]
     public async Task<IActionResult> ConfirmImport(
         [FromBody] BulkImportUsersCommand command,
         CancellationToken cancellationToken)
@@ -194,5 +199,17 @@ public class UsersController : BaseApiController
         var result = await _mediator.Send(new ResendActivationEmailCommand(id), cancellationToken);
 
         return Ok(result);
+    }
+
+    /// <summary>
+    /// Removes the Google identity bound to the account; the next Google sign-in binds afresh.
+    /// </summary>
+    [HttpDelete("{id:long}/google-link")]
+    public async Task<IActionResult> UnlinkGoogleAccount(
+        long id,
+        CancellationToken cancellationToken)
+    {
+        await _mediator.Send(new UnlinkGoogleAccountCommand(id), cancellationToken);
+        return NoContent();
     }
 }

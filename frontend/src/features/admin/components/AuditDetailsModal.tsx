@@ -39,6 +39,13 @@ export function AuditDetailsModal({
   // instead of single user accounts.
   const isReportRow = log.entityType === "AuditExport" || log.action === "Audit.Exported";
   const isBulkImportRow = log.action === "User.BulkImported";
+  // New rows store the import request id; rows written before that store the file name.
+  const bulkImportTarget = (entityId?: string | null) =>
+    !entityId
+      ? t("audit.targetBulkImport")
+      : /^\d+$/.test(entityId)
+        ? t("audit.targetImportRequest", { id: entityId })
+        : `File: ${entityId}`;
 
   const handleCopyIp = () => {
     if (!log.ipAddress) return;
@@ -123,7 +130,7 @@ export function AuditDetailsModal({
                 {isReportRow
                   ? (log.entityId || t("audit.targetExportFile"))
                   : isBulkImportRow
-                    ? (log.entityId ? `File: ${log.entityId}` : t("audit.targetBulkImport"))
+                    ? bulkImportTarget(log.entityId)
                     : (log.entityEmail || "—")}
               </div>
               <div className="pt-1 flex items-center gap-1.5 text-[11px]">

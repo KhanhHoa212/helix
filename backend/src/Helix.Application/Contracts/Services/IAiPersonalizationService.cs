@@ -49,32 +49,10 @@ public interface IAiPersonalizationService
         IReadOnlyList<AiRecordedMistakeItem> targetMistakes,
         CancellationToken cancellationToken = default);
 
-    Task<QuestionExplanationDto> GenerateQuestionExplanationAsync(
-        string questionKind,
-        string prompt,
-        string context,
-        IReadOnlyList<ExerciseOptionDto> options,
-        IReadOnlyList<string> acceptedAnswers,
-        string skillAreaName,
-        string? assignmentInstructions,
-        CancellationToken cancellationToken = default);
-
-    Task<EssaySubmissionFeedbackDto> AnalyzeEssaySubmissionAsync(
-        string questionPrompt,
-        string questionContext,
-        string studentAnswer,
-        decimal maxPoints,
-        string skillAreaName,
-        string? scoringGuide,
-        IReadOnlyList<string>? keyExpectedPoints,
-        CancellationToken cancellationToken = default);
-
     Task<string> GenerateMisconceptionNoteAsync(
         string questionPrompt,
         string studentOptionText,
         string correctOptionText,
         string? approvedExplanation,
         CancellationToken cancellationToken = default);
-
-    string EffectiveFeedbackModel { get; }
 }

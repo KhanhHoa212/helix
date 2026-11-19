@@ -17,10 +17,7 @@ import { getFreshAccessToken } from "@/shared/api/client";
 import { translate } from "@/shared/i18n/config";
 import type { NotificationItem } from "@/features/notifications/types";
 import { notificationKeys } from "../api/notificationKeys";
-import {
-  isSafeInternalRoute,
-  isSafeExternalUrl,
-} from "../utils/notificationHelpers";
+import { isSafeInternalRoute } from "../utils/notificationHelpers";
 
 // Retries after the first start() fails or automatic reconnect gives up. They
 // never stop while the page is visible and online: after the ramp the delay
@@ -98,18 +95,14 @@ export function useNotificationHub() {
           queryKey: notificationKeys.forUser(userId),
         });
       }
+      // Only HELIX pages are offered as a destination (the server keeps only internal routes too).
+      const linkUrl = notification.linkUrl;
       toast.info(notification.title, {
         description: notification.content || undefined,
-        action: notification.linkUrl
+        action: isSafeInternalRoute(linkUrl)
           ? {
               label: translate("notifications:view"),
-              onClick: () => {
-                if (isSafeInternalRoute(notification.linkUrl)) {
-                  navigate(notification.linkUrl);
-                } else if (isSafeExternalUrl(notification.linkUrl)) {
-                  window.open(notification.linkUrl, "_blank", "noopener,noreferrer");
-                }
-              },
+              onClick: () => navigate(linkUrl),
             }
           : undefined,
         duration: 6000,

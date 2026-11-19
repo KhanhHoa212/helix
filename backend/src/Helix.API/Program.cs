@@ -168,7 +168,11 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapControllers();
-app.MapHub<Helix.API.Hubs.NotificationHub>("/hubs/notifications");
+// The JWT is validated only when the socket connects. Closing the connection when that token
+// expires bounds how long a deactivated, re-roled or signed-out account keeps receiving pushes;
+// the client reconnects with a refreshed token, which runs the account checks again.
+app.MapHub<Helix.API.Hubs.NotificationHub>("/hubs/notifications",
+    options => options.CloseOnAuthenticationExpiration = true);
 app.MapDeploymentHealthChecks();
 app.UseFrontendFallback();
 

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext";
 import { notificationsApi } from "../api/notificationsApi";
+import { notificationKeys } from "../api/notificationKeys";
 import type { NotificationItem } from "../types";
 import {
   getNotificationIcon,
@@ -95,7 +96,7 @@ export function NotificationPopover({
 
   // Fetch short list (top 6 notifications) only when popover is open
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ["notifications", "popover"],
+    queryKey: notificationKeys.popover(user?.id ?? 0),
     queryFn: () =>
       notificationsApi.getNotifications({
         pageNumber: 1,

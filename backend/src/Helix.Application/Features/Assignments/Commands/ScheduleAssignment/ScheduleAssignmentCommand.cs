@@ -96,7 +96,7 @@ public class ProcessScheduledAssignmentCommandHandler(IApplicationDbContext cont
                 publisher.EnqueueMany(ids, NotificationType.NewAssignment, "Bài tập mới", a.Title, $"/student/assignments/{a.Id}");
             }
             else if (owner.HasValue)
-                publisher.Enqueue(owner.Value, NotificationType.System, "Lịch phát hành bài tập đã dừng", a.Title, $"/mentor/assignments?classId={a.ClassId}");
+                publisher.Enqueue(owner.Value, NotificationType.AssignmentScheduleFailed, "Lịch phát hành bài tập đã dừng", a.Title, $"/mentor/assignments?classId={a.ClassId}");
             await context.SaveChangesAsync(locked);
             processed = true;
         }, token);

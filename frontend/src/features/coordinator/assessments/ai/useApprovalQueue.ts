@@ -5,6 +5,7 @@ import {
   useState,
   type RefObject,
 } from "react";
+import { toPagePx } from "@/shared/utils/zoom";
 
 /** Keep the visible reading position while confirmed approvals leave the queue. */
 export function useApprovalQueue(
@@ -44,14 +45,16 @@ export function useApprovalQueue(
     );
     if (anchor)
       main.current.scrollBy({
-        top: anchor.getBoundingClientRect().top - saved.top,
+        top: toPagePx(anchor.getBoundingClientRect().top - saved.top),
         behavior: "instant",
       });
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       for (const row of rows) {
         const before = saved.positions.get(row.dataset.aiProposal!);
         const distance =
-          before === undefined ? 0 : before - row.getBoundingClientRect().top;
+          before === undefined
+            ? 0
+            : toPagePx(before - row.getBoundingClientRect().top);
         if (Math.abs(distance) > 2)
           row.animate(
             [

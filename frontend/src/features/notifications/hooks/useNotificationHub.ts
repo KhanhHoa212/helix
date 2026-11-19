@@ -1,22 +1,44 @@
 import { useEffect, useEffectEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  DefaultHttpClient,
+  HttpError,
   HubConnectionBuilder,
   HubConnectionState,
   LogLevel,
+  type HttpRequest,
+  type HttpResponse,
   type ILogger,
 } from "@microsoft/signalr";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/shared/utils/toast";
 import { useAuth } from "@/features/auth/AuthContext";
-import { getAccessToken } from "@/shared/api/client";
+import { getFreshAccessToken } from "@/shared/api/client";
+import { translate } from "@/shared/i18n/config";
 import type { NotificationItem } from "@/features/notifications/types";
+import { notificationKeys } from "../api/notificationKeys";
 import {
   isSafeInternalRoute,
   isSafeExternalUrl,
 } from "../utils/notificationHelpers";
 
-const INITIAL_RETRY_DELAYS_MS = [2000, 5000, 10000];
+// Retries after the first start() fails or automatic reconnect gives up. They
+// never stop while the page is visible and online: after the ramp the delay
+// stays at the cap. Jitter keeps every open tab from retrying in lockstep when
+// the server comes back.
+const RETRY_DELAYS_MS = [2000, 5000, 10000, 30000];
+const MAX_RETRY_DELAY_MS = 60_000;
+const RETRY_JITTER_RATIO = 0.2;
+
+function retryDelayMs(attempt: number): number {
+  const base = RETRY_DELAYS_MS[attempt] ?? MAX_RETRY_DELAY_MS;
+  return Math.round(base * (1 + Math.random() * RETRY_JITTER_RATIO));
+}
+
+/** Retries pause while hidden or offline; visibilitychange/online resume them. */
+function canRetryNow(): boolean {
+  return document.visibilityState === "visible" && navigator.onLine !== false;
+}
 
 // Custom logger to filter out benign lifecycle abort errors during React StrictMode or navigation
 const notificationHubLogger: ILogger = {
@@ -37,6 +59,31 @@ const notificationHubLogger: ILogger = {
   },
 };
 
+/**
+ * Reports a 401 from the hub's HTTP calls (negotiate). SignalR wraps negotiate
+ * failures into a message-only error and never surfaces failed reconnect
+ * attempts, so the status code is only observable at this layer.
+ */
+class UnauthorizedAwareHttpClient extends DefaultHttpClient {
+  private readonly onUnauthorized: () => void;
+
+  constructor(logger: ILogger, onUnauthorized: () => void) {
+    super(logger);
+    this.onUnauthorized = onUnauthorized;
+  }
+
+  override async send(request: HttpRequest): Promise<HttpResponse> {
+    try {
+      return await super.send(request);
+    } catch (error) {
+      if (error instanceof HttpError && error.statusCode === 401) {
+        this.onUnauthorized();
+      }
+      throw error;
+    }
+  }
+}
+
 export function useNotificationHub() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -46,12 +93,16 @@ export function useNotificationHub() {
   // Read the latest router callback without restarting the socket on navigation.
   const receiveNotification = useEffectEvent(
     (notification: NotificationItem) => {
-      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      if (userId !== undefined) {
+        void queryClient.invalidateQueries({
+          queryKey: notificationKeys.forUser(userId),
+        });
+      }
       toast.info(notification.title, {
         description: notification.content || undefined,
         action: notification.linkUrl
           ? {
-              label: "View",
+              label: translate("notifications:view"),
               onClick: () => {
                 if (isSafeInternalRoute(notification.linkUrl)) {
                   navigate(notification.linkUrl);
@@ -69,13 +120,30 @@ export function useNotificationHub() {
   useEffect(() => {
     if (userId === undefined) return;
     let disposed = false;
+    let starting = false;
     let retryAttempt = 0;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let startTimer: ReturnType<typeof setTimeout> | null = null;
+    // Set when the server rejected the last token, so the next attempt
+    // refreshes even if this device's clock still considers the token valid.
+    let forceTokenRefresh = false;
 
     const connection = new HubConnectionBuilder()
       .withUrl("/hubs/notifications", {
-        accessTokenFactory: () => getAccessToken() || "",
+        httpClient: new UnauthorizedAwareHttpClient(
+          notificationHubLogger,
+          () => {
+            forceTokenRefresh = true;
+          },
+        ),
+        // Reconnects can happen long after the 15-minute access token expired
+        // (idle tab, network drop, server restart, or the server closing the
+        // socket when the token expires). Refresh instead of replaying it.
+        accessTokenFactory: () => {
+          const forceRefresh = forceTokenRefresh;
+          forceTokenRefresh = false;
+          return getFreshAccessToken({ forceRefresh });
+        },
       })
       .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
       .configureLogging(notificationHubLogger)
@@ -85,16 +153,46 @@ export function useNotificationHub() {
       if (!disposed) receiveNotification(notification);
     });
 
+    const refetchNotifications = () => {
+      void queryClient.invalidateQueries({
+        queryKey: notificationKeys.forUser(userId),
+      });
+    };
+
     // Messages sent while the socket was down are never replayed by SignalR;
     // refetch the list after reconnecting so the badge cannot stay stale.
     connection.onreconnected(() => {
-      if (!disposed) {
-        void queryClient.invalidateQueries({ queryKey: ["notifications"] });
-      }
+      if (!disposed) refetchNotifications();
     });
 
+    const clearRetryTimer = () => {
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = null;
+    };
+
+    // At most one pending retry. While hidden or offline nothing is scheduled;
+    // handleVisibilityOrOnline starts again when the page can connect.
+    const scheduleRetry = () => {
+      if (disposed) return;
+      clearRetryTimer();
+      if (!canRetryNow()) return;
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        void tryStart();
+      }, retryDelayMs(retryAttempt++));
+    };
+
     const tryStart = async () => {
-      if (disposed || connection.state !== HubConnectionState.Disconnected) return;
+      // `starting` stops a timer, visibilitychange and online from racing two
+      // start() calls on the same connection.
+      if (
+        disposed ||
+        starting ||
+        connection.state !== HubConnectionState.Disconnected
+      ) {
+        return;
+      }
+      starting = true;
       try {
         await connection.start();
         retryAttempt = 0;
@@ -107,14 +205,21 @@ export function useNotificationHub() {
         if (isAbort) return;
 
         console.warn("SignalR NotificationHub connection failed:", err);
-        if (retryAttempt < INITIAL_RETRY_DELAYS_MS.length) {
-          const delay = INITIAL_RETRY_DELAYS_MS[retryAttempt++];
-          retryTimer = setTimeout(() => {
-            void tryStart();
-          }, delay);
-        }
+        scheduleRetry();
+      } finally {
+        starting = false;
       }
     };
+
+    // Fires once automatic reconnect gives up, or when the server closes the
+    // socket (e.g. its access token expired). A failed start() never reaches
+    // onclose, so this cannot re-enter itself.
+    connection.onclose(() => {
+      if (disposed) return;
+      retryAttempt = 0;
+      scheduleRetry();
+      refetchNotifications();
+    });
 
     // Defer start by a tick to allow React StrictMode double-mount to settle
     // without triggering an aborted in-flight negotiation.
@@ -124,17 +229,21 @@ export function useNotificationHub() {
       }
     }, 0);
 
-    // Re-sync unread count when user switches back to the tab, and retry connection if disconnected
+    // Re-sync the unread count when the tab becomes visible, and resume
+    // connecting right away (the retry loop pauses while hidden or offline).
     const handleVisibilityOrOnline = () => {
       if (disposed) return;
-      if (document.visibilityState === "visible") {
-        void queryClient.invalidateQueries({
-          queryKey: ["notifications", "unread-count"],
-        });
-        if (connection.state === HubConnectionState.Disconnected) {
-          retryAttempt = 0;
-          void tryStart();
-        }
+      if (document.visibilityState !== "visible") {
+        clearRetryTimer();
+        return;
+      }
+      void queryClient.invalidateQueries({
+        queryKey: notificationKeys.unreadCount(userId),
+      });
+      if (connection.state === HubConnectionState.Disconnected) {
+        clearRetryTimer();
+        retryAttempt = 0;
+        void tryStart();
       }
     };
 
@@ -144,7 +253,7 @@ export function useNotificationHub() {
     return () => {
       disposed = true;
       if (startTimer) clearTimeout(startTimer);
-      if (retryTimer) clearTimeout(retryTimer);
+      clearRetryTimer();
       document.removeEventListener("visibilitychange", handleVisibilityOrOnline);
       window.removeEventListener("online", handleVisibilityOrOnline);
       // stop() also cancels Connecting/Reconnecting. StrictMode can clean up

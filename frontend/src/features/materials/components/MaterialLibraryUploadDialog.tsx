@@ -9,6 +9,7 @@ import { materialsApi } from "@/features/materials/api/materialsApi";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { toast } from "@/shared/utils/toast";
+import { SelectControl } from "@/components/common/SelectControl";
 import {
   materialFileType,
   MATERIAL_FILE_ACCEPT,
@@ -99,7 +100,7 @@ export function MaterialLibraryUploadDialog({
             accept={MATERIAL_FILE_ACCEPT}
             onChange={(next) => {
               setFile(next);
-              if (next && !title) setTitle(next.name);
+              if (next && (!title || title === file?.name)) setTitle(next.name);
             }}
           />
           <Field label={t("materials:fileName")} required>
@@ -115,24 +116,24 @@ export function MaterialLibraryUploadDialog({
             <ErrorState error={skills.error} onRetry={skills.reload} />
           ) : (
             <Field label={t("materials:skill")} required>
-              <select
-                required
+              <SelectControl
+                label={t("materials:skill")}
                 value={skillId}
                 disabled={skills.loading}
-                onChange={(event) => setSkillId(event.target.value)}
-                className="h-11 w-full rounded-xl border border-line-dark bg-surface px-3 text-base md:h-10 md:text-sm"
-              >
-                <option value="">
-                  {skills.loading
-                    ? t("materials:loadingSkills")
-                    : t("materials:selectSkill")}
-                </option>
-                {skills.data?.map((skill) => (
-                  <option key={skill.id} value={skill.id}>
-                    {skill.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setSkillId}
+                options={[
+                  {
+                    value: "",
+                    label: skills.loading
+                      ? t("materials:loadingSkills")
+                      : t("materials:selectSkill"),
+                  },
+                  ...(skills.data ?? []).map((skill) => ({
+                    value: String(skill.id),
+                    label: skill.name,
+                  })),
+                ]}
+              />
             </Field>
           )}
         </fieldset>

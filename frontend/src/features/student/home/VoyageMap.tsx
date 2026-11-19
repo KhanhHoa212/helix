@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+} from "react";
 import {
   CalendarDays,
   Check,
@@ -6,11 +12,14 @@ import {
   ChevronRight,
   Flag,
 } from "lucide-react";
+import { DolphinMascot } from "@/components/common/DolphinMascot";
 import type { Session } from "@/features/sessions/types";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
+import { voyageProgress } from "./voyageProgress";
 import {
   sessionInstant,
+  vnDateKey,
   shortDayMonth,
   weekdayLabel,
 } from "@/features/student/home/homeTime";
@@ -77,7 +86,14 @@ export function VoyageMap({
   const doneCount = sessions.filter(
     (s) => sessionInstant(s, "end") <= now,
   ).length;
-  const current = doneCount < total ? doneCount : -1;
+  // A rescheduled lesson can move ahead of or behind its neighbours, so the next lesson
+  // is the earliest one that has not ended yet, wherever it sits in the numbered route.
+  const currentSession = sessions
+    .filter((s) => sessionInstant(s, "end") > now)
+    .reduce<
+      (typeof sessions)[number] | null
+    >((best, s) => (!best || sessionInstant(s, "start") < sessionInstant(best, "start") ? s : best), null);
+  const current = currentSession ? sessions.indexOf(currentSession) : -1;
   const focus = current === -1 ? total - 1 : current;
   const fitted = total > 1 ? (boxWidth - PAD * 2) / (total - 1) : MAX_STEP;
   const step = Math.min(MAX_STEP, Math.max(MIN_STEP, fitted || MIN_STEP));
@@ -85,7 +101,56 @@ export function VoyageMap({
   const points = sessions.map(
     (_, index) => [PAD + index * step, routeY(index)] as [number, number],
   );
-  const walked = curveThrough(points.slice(0, Math.max(focus, 0) + 1));
+  const progress = voyageProgress(
+    sessions.map((session) => session.sessionDate),
+    vnDateKey(now),
+  );
+  const reachedPaths = progress.runs.map(([start, end]) =>
+    curveThrough(points.slice(start, end + 1)),
+  );
+  const walked = reachedPaths.join(" ");
+  // Glide only along the reached run ending at today's (or the latest past) stop.
+  const rideIndex = progress.runs.findIndex(
+    ([, end]) => end === progress.lastIndex,
+  );
+  const ridePath = reachedPaths[rideIndex] ?? "";
+  const anchorX = points[progress.lastIndex]?.[0];
+  const anchorY = points[progress.lastIndex]?.[1];
+  const walkedPath = useRef<SVGPathElement>(null);
+  const phin = useRef<HTMLDivElement>(null);
+
+  // Phin glides along the walked route. The route is sampled into transform keyframes so
+  // the browser can run the glide off the main thread: it stays smooth even while the
+  // page is still busy loading. Phin keeps level; only its height follows the curve.
+  useLayoutEffect(() => {
+    const path = walkedPath.current;
+    const rider = phin.current;
+    if (!rider || anchorX === undefined || anchorY === undefined) return;
+    const end = path && ridePath ? path.getTotalLength() : 0;
+    const w = rider.offsetWidth;
+    const h = rider.offsetHeight;
+    const at = (distance: number) => {
+      const point =
+        path && ridePath
+          ? path.getPointAtLength(distance)
+          : { x: anchorX, y: anchorY };
+      return `translate(${point.x - w / 2}px, ${point.y - h * 1.78}px)`;
+    };
+    rider.style.transform = at(end);
+    if (!end || window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+      return;
+    const samples = 90;
+    const keyframes = Array.from({ length: samples + 1 }, (_, i) => ({
+      transform: at((end * i) / samples),
+    }));
+    const ride = rider.animate(keyframes, {
+      duration: 5500,
+      delay: 800,
+      easing: "cubic-bezier(.45,0,.25,1)",
+      fill: "backwards",
+    });
+    return () => ride.cancel();
+  }, [ridePath, classId, step, anchorX, anchorY]);
 
   useEffect(() => {
     const el = scroller.current;
@@ -150,8 +215,17 @@ export function VoyageMap({
         .voyage-scroll::-webkit-scrollbar{display:none}
         @media (prefers-reduced-motion:no-preference){
           .voyage-glow{animation:voyage-glow 2.4s ease-out infinite}
-          .voyage-walked{stroke-dasharray:1;stroke-dashoffset:1;animation:voyage-draw 2.6s cubic-bezier(.3,.1,.2,1) .4s forwards}
+          .voyage-walked{stroke-dasharray:1;stroke-dashoffset:1;animation:voyage-draw 5.5s cubic-bezier(.45,0,.25,1) .8s forwards}
+          .voyage-phin{will-change:transform}
+          .voyage-phin-bob{animation:voyage-bob 2.2s ease-in-out infinite;will-change:transform}
+          .voyage-drop{animation:voyage-drop .7s ease-out infinite}
+          .voyage-drop:nth-child(2){animation-delay:.23s}
+          .voyage-drop:nth-child(3){animation-delay:.46s}
+          .voyage-spray{animation:voyage-spray-off .6s ease-out 6.1s forwards}
         }
+                @keyframes voyage-bob{0%,100%{transform:translateY(0) rotate(2deg)}50%{transform:translateY(-4px) rotate(-5deg)}}
+        @keyframes voyage-drop{0%{transform:translate(0,0) scale(1);opacity:.9}100%{transform:translate(-14px,-9px) scale(.3);opacity:0}}
+        @keyframes voyage-spray-off{to{opacity:0}}
         @keyframes voyage-glow{0%{transform:scale(.85);opacity:.7}100%{transform:scale(1.6);opacity:0}}
         @keyframes voyage-draw{to{stroke-dashoffset:0}}
       `}</style>
@@ -279,7 +353,7 @@ export function VoyageMap({
               height={HEIGHT}
             >
               <path
-                d={curveThrough(points.slice(Math.max(focus, 0)))}
+                d={curveThrough(points)}
                 fill="none"
                 stroke="var(--blue-100)"
                 strokeWidth="5"
@@ -288,6 +362,7 @@ export function VoyageMap({
               />
               <path
                 key={`${classId}-${step}`}
+                data-voyage-progress
                 className="voyage-walked"
                 pathLength={1}
                 d={walked}
@@ -296,12 +371,30 @@ export function VoyageMap({
                 strokeWidth="5"
                 strokeLinecap="round"
               />
+              <path ref={walkedPath} d={ridePath} fill="none" stroke="none" />
             </svg>
+            {anchorX !== undefined && (
+              <div
+                key={`phin-${classId}-${step}`}
+                aria-hidden="true"
+                className="voyage-phin pointer-events-none absolute left-0 top-0 z-[4] drop-shadow-[0_3px_4px_rgba(8,46,79,0.22)]"
+                ref={phin}
+              >
+                <div className="voyage-phin-bob relative">
+                  <span className="voyage-spray absolute -left-1 top-[72%] block h-0 w-0">
+                    <span className="voyage-drop absolute h-1.5 w-1.5 rounded-full bg-[var(--blue-300)]" />
+                    <span className="voyage-drop absolute h-1 w-1 rounded-full bg-[var(--blue-200)]" />
+                    <span className="voyage-drop absolute h-1 w-1 rounded-full bg-white ring-1 ring-[var(--blue-200)]" />
+                  </span>
+                  <DolphinMascot size={50} mood="happy" swim />
+                </div>
+              </div>
+            )}
             {sessions.map((session, index) => {
               const [x, y] = points[index];
               const isLast = index === total - 1;
               const state =
-                index < doneCount
+                sessionInstant(session, "end") <= now
                   ? "done"
                   : index === current
                     ? "current"
@@ -316,6 +409,7 @@ export function VoyageMap({
               return (
                 <li
                   key={session.id}
+                  data-voyage-stop={state}
                   className="absolute flex flex-col items-center"
                   style={{
                     left: x,

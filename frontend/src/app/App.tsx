@@ -924,7 +924,6 @@ function AppRoutes() {
         }
       />
       <Route
-      <Route
         path="/student/ai/dictation"
         element={
           <Guarded allow={roles.student} view="student-dictation-practice">

@@ -10,7 +10,7 @@ namespace Helix.UnitTests.Features.AdaptivePlacement;
 /// agreeing with itself. The bank is unlimited here; the seeds are fixed, so a run either always passes or always fails.
 /// The response curve is an assumption until real data confirms it (see the plan's work package WP7).
 /// </summary>
-public class PlacementCalibrationTests
+public partial class PlacementCalibrationTests
 {
     private static readonly PlacementPolicyInput Policy = new("A2", ["PreA1", "A1", "A2", "B1", "B2", "C1", "C2"], 24, 40, 8, 30, 1, 4, 75, 50, 3);
     private static readonly PlacementEstimatorSettings Settings = PlacementEstimatorSettings.Default;
@@ -42,7 +42,8 @@ public class PlacementCalibrationTests
 
         public double PassageShift() => Gaussian(PassageNoise);
 
-        public bool Answer(int skillIndex, int level, double passageShift)
+        /// <param name="recall">How much of the missing probability a question already seen once adds back: a student remembers it.</param>
+        public bool Answer(int skillIndex, int level, double passageShift, double recall = 0.0)
         {
             switch (Mode)
             {
@@ -52,6 +53,7 @@ public class PlacementCalibrationTests
             }
             var shift = Gaussian(ItemNoise) + passageShift;
             var p = (Guess + (1 - Guess) / (1 + Math.Exp(-Slope * (Levels[skillIndex] - level + Offset - shift)))) * (1 - Slip);
+            p += recall * (1 - p);
             return _rng.NextDouble() < p;
         }
     }

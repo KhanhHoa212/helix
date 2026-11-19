@@ -61,7 +61,7 @@
 ## 3. Mục tiêu và tiêu chí nghiệm thu
 
 Các ngưỡng dưới đây lấy từ kết quả mô phỏng, trừ một biên độ cho phép. Chúng được kiểm bằng bài kiểm tra hiệu chỉnh viết bằng
-C# trên chính hàm ước lượng thật (WP1 và WP8), dùng hạt giống cố định và chạy dưới 10 giây. Bản C# không cần cho ra đúng từng số
+C# trên chính hàm ước lượng thật (WP1 và WP8), dùng hạt giống cố định và chạy khoảng 26 giây (bản đầu nhắm dưới 10 giây, nay thêm các bài giữa các lần làm). Bản C# không cần cho ra đúng từng số
 của bản Python, chỉ cần nằm trong ngưỡng.
 
 | # | Tiêu chí | Hiện tại (mô phỏng) | Mô phỏng v3 | Ngưỡng nghiệm thu |
@@ -77,10 +77,10 @@ của bản Python, chỉ cần nằm trong ngưỡng.
 | T9 | Làm sai hết | không có mức, 40 câu | PreA1, 25 câu | **PreA1, ≤ 30 câu** |
 | T10 | Đoán mò 25% | không có mức, 39 câu | PreA1 89%, A1 11%; 76% dừng sớm | **PreA1 hoặc A1 ≥ 95%**, dừng sớm ≥ 60% (bản C# đo ở WP1: 68%, thấp hơn 76% của mô phỏng Python; chưa tìm ra nguyên nhân, chênh lệch chấp nhận được vì vẫn dừng sớm phần lớn) |
 | T11 | Câu hỏi nằm trong ±1 bậc quanh mức thật (A2 đến B2) | học sinh B1: 14/40 câu ở dưới B1 | 92 đến 98% | **≥ 90%** |
-| T12 | Giữa các lần (6 lần): B1/B2 không đổi | 91% / 88% | 96% / 95% | **≥ 92%** |
-| T13 | Giữa các lần: một lần làm bừa hoặc bấm đại | 74 đến 75% | 94% | **≥ 90%** |
-| T14 | Giữa các lần: tụt thật | đúng 92% | đúng 79%, cao hơn thật 21%, trễ 1,0 lần | **trễ ≤ 1 lần, cao hơn thật ≤ 25%** |
-| T15 | Làm lại 8 lần với ngân hàng hiện tại | A1 ở lần 5, A2 ở lần 6 | 75 đến 95% ở A2 đến B2, câu lặp tăng dần | **lần 1 đến 6 không giảm quá 8 điểm so với lần 1** |
+| T12 | Giữa các lần (6 lần): B1/B2 không đổi | 91% / 88% | 96% / 95% | **≥ 92%** (bản C# đo 94% / 96%) |
+| T13 | Giữa các lần: một lần làm bừa hoặc bấm đại | 74 đến 75% | 94% | **≥ 90%** (bản C# đo 92,6% cho lần làm cẩu thả và 92,5% cho lần bấm đại) |
+| T14 | Giữa các lần: tụt thật | đúng 92% | đúng 79%, cao hơn thật 21%, trễ 1,0 lần | **trễ ≤ 1 lần, cao hơn thật ≤ 25%** (bản C# đo trễ 0,99 đến 1,00 và cao hơn thật 22% trên 12.000 học sinh; bài test dùng 400 học sinh nên cho biên 1,05) |
+| T15 | Làm lại 8 lần với ngân hàng hiện tại | A1 ở lần 5, A2 ở lần 6 | 75 đến 95% ở A2 đến B2, câu lặp tăng dần | **lần 1 đến 6 không giảm quá 8 điểm so với lần 1** (bản C# đo mức giảm lớn nhất: B1 6 điểm, A2 5 điểm, B2 3 điểm; câu lặp ở lần 6 từ 15 đến 19 câu) |
 | T16 | Nhạy với giả định độ khó (lệch ±0,3 bậc) | | sai số TB từ -0,28 đến +0,15 bậc | **trong ±0,3 bậc** |
 | T17 | Hiệu năng: số lượt gọi DB cho mỗi lần nộp câu | đo ở WP0 | | **không tăng so với hiện tại** |
 
@@ -319,7 +319,7 @@ Thứ tự và phụ thuộc: WP0 → WP1 → WP2 và WP3 (có thể song song s
    nhóm câu (điểm thông tin, phạt câu đã thấy, nhóm Reading vừa ngân sách), điều kiện dừng, mức tổng, `CurrentLevelRule` theo bảng
    từng tình huống ở 4.7 kể cả kết quả v2, mapper sổ bằng chứng.
 2. **Hiệu chỉnh mô phỏng bằng C#:** chạy chính hàm thật trên bộ học sinh mô phỏng, kiểm T1 đến T16 với biên độ ±3 điểm. Chạy trong
-   bộ test thường, dưới 10 giây, hạt giống cố định.
+   bộ test thường, khoảng 26 giây, hạt giống cố định.
 3. **Native PostgreSQL 17:** mở rộng `NativeAdaptivePlacementAcceptance`: học sinh mạnh (kỳ vọng mức cao và dừng sớm), yếu, đoán mò,
    lệch kỹ năng, huỷ (không hao câu), hết giờ, làm lại nhiều lần, một bài v2 đang làm dở hoàn tất dưới v2, công bố policy v3 sau khi
    chạy migration; kiểm tra trigger mới chấp nhận v2 và v3 và vẫn từ chối chuỗi lạ.
@@ -400,7 +400,7 @@ chạy trong bộ test thường là `PlacementCalibrationTests.cs` dùng chính
 
 ## 11. Tình trạng triển khai (cập nhật 2026-11-18)
 
-Đã commit và đẩy lên nhánh `feature/de180869/adaptive-placement-test` (2026-11-19). Chưa mở PR, chưa áp migration nào lên DB dùng chung.
+Đã commit và đẩy lên nhánh `feature/de180869/adaptive-placement-test` (2026-11-19). Chưa mở PR. Các migration đã áp lên DB dùng chung ngày 2026-11-19 (mục 11.6).
 
 ### 11.1 Đã làm
 
@@ -410,21 +410,22 @@ chạy trong bộ test thường là `PlacementCalibrationTests.cs` dùng chính
 | WP1 | `PlacementEstimator`, `PlacementEstimatorSettings`, `SkillPosterior`; test đơn vị và `PlacementCalibrationTests` (T1 đến T16) |
 | WP2 | `PlacementPlanner` (thuần, dùng chung cho mã thật và bài hiệu chỉnh), `PlacementV3.AllocateAsync`; ghi `StudentContentExposures` lúc **nộp câu** cho v3; `Observation.Repeated` |
 | WP3 | `PlacementV3.Evaluate`, `PlacementSkillEvidence.PosteriorMean/PosteriorSd`, `AdaptivePlacementResult.SkillSpread`, mapper sổ bằng chứng cho v3 |
-| WP4 | `AlgorithmKind`, snapshot policy v3 (`routing.estimator`), công bố chọn thuật toán, `HasPlacementV3SchemaAsync`, migration `AllowPlacementAlgorithmV3` (chưa áp vào DB dùng chung) |
+| WP4 | `AlgorithmKind`, snapshot policy v3 (`routing.estimator`), công bố chọn thuật toán, `HasPlacementV3SchemaAsync`, migration `AllowPlacementAlgorithmV3` (đã áp vào DB dùng chung ngày 2026-11-19) |
 | WP5 | `CurrentLevelRule` + `CurrentLevels`; nối vào availability (`currentLevel`, `latestLevel`, `levelHolding`), tổng quan Coordinator (`currentCefr`, `levelHolding`), ngữ cảnh AI (`placementLevel`, `placementLevelHolding`), bộ tính trạng thái sổ (`MeasuredLevel.HeldBand`, theo từng kỹ năng) |
-| WP6 | Trang kết quả (mức tổng là trung bình, kỹ năng chưa chắc, kỹ năng lệch nhau), thẻ học sinh và ô mức trên trang chủ (mức đã xác nhận + ghi chú đang giữ mức), tổng quan Coordinator, cài đặt (tên thuật toán, giải thích, cảnh báo v3 chưa dùng được), **độ sâu làm lại** (cảnh báo dưới 12 nhóm, không chặn công bố), i18n en/vi, ba kịch bản trình duyệt cập nhật. Dữ liệu gửi AI viết phản hồi (`PlacementFeedbackPrompt`) mô tả đúng kết quả v3 |
-| WP8 (một phần) | Kịch bản native v3 (mục 11.2). Tài liệu bàn giao cho Đại: `placement-v3-handover.md`. Chưa làm: chạy lại bài test thật bằng trình duyệt với API thật |
+| WP6 | Trang kết quả (mức tổng là trung bình, kỹ năng chưa chắc, kỹ năng lệch nhau), thẻ học sinh và ô mức trên trang chủ (mức đã xác nhận + ghi chú đang giữ mức), tổng quan Coordinator, cài đặt (tên thuật toán, giải thích, cảnh báo v3 chưa dùng được, **tham số ước lượng chỉ đọc**), **độ sâu làm lại** (cảnh báo dưới 12 nhóm, không chặn công bố), i18n en/vi, ba kịch bản trình duyệt cập nhật. Dữ liệu gửi AI viết phản hồi (`PlacementFeedbackPrompt`) mô tả đúng kết quả v3 |
+| WP8 (một phần) | Kịch bản native v3 (mục 11.2), gồm hết giờ và bài v2 đang làm dở khi công bố v3. Các tiêu chí T12 đến T15 có test tự động. Tài liệu bàn giao cho Đại: `placement-v3-handover.md`. Chưa làm: chạy lại bài test thật bằng trình duyệt với API thật |
 
 ### 11.2 Kết quả kiểm tra
 
-- **Backend:** 3.812 test đơn vị qua, 0 lỗi. `dotnet ef migrations has-pending-model-changes`: không có thay đổi chưa có migration.
+- **Backend:** 3.846 test đơn vị qua, 0 lỗi (gồm các bài giữa các lần làm T12 đến T15 và phần mới từ `develop`). `dotnet ef migrations has-pending-model-changes`: không có thay đổi chưa có migration.
 - **PostgreSQL 17 thật (runner native, `EXIT=0`, mọi kịch bản PASS, gồm cả các kịch bản v2 cũ chạy với v2 công bố tường minh):**
   - Trước migration: `HasPlacementV3SchemaAsync` = false, công bố v3 bị từ chối `ADAPTIVE_V3_SCHEMA_REQUIRED`; sau migration hàm kiểm tra thấy cả `v2` và `v3`.
   - Học sinh đúng hết: **C2 sau 30 câu**, cả ba kỹ năng `Final` có mức, 30 họ câu hỏi được ghi phơi bày đúng 30 câu trả lời. Trước đây cùng bài này ra B1 sau 40 câu.
   - Sai hết: PreA1 sau 24 câu. Đúng hai kỹ năng và sai kỹ năng thứ ba: B2, chênh lệch 6 bậc, **29 câu** (sau khi sửa, trước đó 40 câu). Đoán mò 50%: A1, 37 câu.
   - Thoát giữa chừng chỉ hao đúng số câu đã trả lời (3), không hao câu chỉ mới hiện ra.
   - Làm lại: câu đầu chưa từng thấy; ngân hàng thử chỉ có 4 câu mỗi mức nên lần làm lại chạy hết 40 câu với 24 câu lặp, vẫn ra C2. Đây là lý do có cảnh báo độ sâu làm lại.
-  - Bài đang làm dở khi đổi thuật toán hoàn tất dưới thuật toán lúc bắt đầu; công bố lại v2 là đường quay lui, công bố lại v3 hoạt động; trigger vẫn từ chối chuỗi thuật toán lạ.
+  - Bài đang làm dở khi đổi thuật toán hoàn tất dưới thuật toán lúc bắt đầu, **cả hai chiều**: bài v3 đang làm dở khi công bố v2, và bài v2 đang làm dở khi công bố v3 (hoàn tất dưới v2, còn bài bắt đầu sau đó chạy v3). Công bố lại v2 là đường quay lui; trigger vẫn từ chối chuỗi thuật toán lạ.
+  - **Hết giờ:** bài v3 trả lời 26 câu rồi hết giờ, với một đáp án nộp sau giờ: kết quả được lưu từ 27 câu đã có (bản nháp được chấm, đáp án nộp muộn bị bỏ), trạng thái hết giờ, ghi đủ ba dòng vào sổ, không còn được mời làm tiếp. Kết quả đó không có mức tổng vì Grammar mới 5 câu và Reading 6 câu, dưới mức tối thiểu 8 của mỗi kỹ năng. Bài chỉ trả lời 3 câu rồi hết giờ bị huỷ, không có kết quả, không ghi sổ, chỉ hao đúng 3 câu.
   - **Hiệu năng (T17): trung bình 51,3 lượt gọi DB mỗi câu cho v3 (40 đến 55), mốc v2 là 54,3.** Không tăng.
 - **Frontend:** `typecheck`, `eslint`, 46 test i18n, `test:quality`, `build` đều qua; kịch bản trình duyệt `adaptive-placement`, `placement-results`, `learning-hub` qua.
 
@@ -453,9 +454,24 @@ Vì vậy các ngưỡng nghiệm thu được ghi lại theo số đo C# trên 
 
 ### 11.5 Chưa làm / cần người quyết
 
-1. **Áp migration `AllowPlacementAlgorithmV3` vào DB dùng chung** (và các migration đang chờ): theo mục 8, cần sao lưu, diễn tập trên bản khôi phục, một giao dịch có kiểm tra và bạn duyệt. Đến lúc đó công bố mặc định vẫn ra v2 và v3 bị từ chối rõ ràng.
+1. ~~Áp migration vào DB dùng chung~~ **Đã làm xong ngày 2026-11-19** (mục 11.6). Việc còn lại: Coordinator công bố lại policy để bài mới chạy v3. Cho đến lúc đó bài mới vẫn chạy phiên bản v2 đang công bố.
 2. **WP7:** hiệu chỉnh bằng dữ liệu thật. Mới có 2 bài v2 hoàn tất; chờ có bài v3 thật đầu tiên.
 3. Chạy lại bài test thật trong trình duyệt với API thật (cần bước 1).
 4. Đại xem `placement-v3-handover.md` (Speaking đọc mức theo kỹ năng từ sổ bằng chứng; không có thay đổi hành vi Speaking).
 5. Đặt lại `RetakeCooldownDays` từ 0 về 5 trước khi cho học sinh thật dùng; nội dung ngân hàng câu hỏi do bạn sửa.
 6. Mở PR vào `develop` (chưa làm; máy chưa có `gh`).
+7. Hai kịch bản trình duyệt `placement-results` và `learning-hub` **đang lỗi trên chính `develop`** (kiểm tra ngày 2026-11-19 trên commit `cb4b68df`, trước khi gộp nhánh này): trang dựng trong kịch bản không có `GoogleOAuthProvider` và quá hạn 12 giây khi chờ nội dung. Không do phần của kế hoạch này (cả hai qua ở commit `ba64ad14`). Cần người sở hữu phần giao diện đăng nhập xem lại; `adaptive-placement` vẫn qua.
+8. Một học sinh làm chậm hoặc trả lời thất thường mà bị hết giờ ở khoảng 27 câu có thể chưa đủ 8 câu ở mọi kỹ năng, nên không có mức tổng (xem mục 11.2). Bộ chọn hỏi kỹ năng kém chắc nhất trước, nên một kỹ năng trả lời thất thường chiếm nhiều câu. Chưa sửa vì cần học sinh làm chậm thật mới có (đo thật là 6,5 giây mỗi câu, tức khoảng 276 câu trong 30 phút); nếu muốn chắc, có thể ưu tiên đủ 8 câu mỗi kỹ năng trước khi chọn theo độ bất định, đổi lại độ đúng của mô phỏng sẽ phải đo lại.
+
+### 11.6 Áp migration lên DB dùng chung (2026-11-19)
+
+Làm đúng quy trình ở mục 8: sao lưu, diễn tập trên bản khôi phục, một transaction có kiểm tra, rồi mới áp.
+
+- **Trạng thái trước khi áp (đọc chỉ đọc):** DB dùng chung là PostgreSQL 17.6 trên Supabase, 37 MB, 82 migration đã ghi. Còn chờ đúng bốn migration: `AddStudentLearningEvidence`, `AddNotificationUserCreatedIndex`, `AddMentorAndScheduleNotificationTypes`, `AllowPlacementAlgorithmV3`. **`AddCancelledAttemptStatus` đã được áp từ trước** (ràng buộc `cancelled` có sẵn), nên bộ nhớ ghi "chưa áp" là cũ.
+- **Sao lưu:** `pg_dump` định dạng custom ra thư mục ngoài OneDrive (`C:\Users\ASUS\helix-db-backups\helix-shared-20261119-before-ledger-v3.dump`, 2,3 MB, 148 bảng dữ liệu, đọc được bằng `pg_restore --list`). Có dữ liệu học sinh thật nên không đặt trong thư mục dự án.
+- **Diễn tập:** khôi phục schema `public` vào cụm PostgreSQL tạm (bản Supabase có extension riêng như `supabase_vault` mà cụm cục bộ không có; cần cài `pg_trgm` trước cho các chỉ mục tìm tên). Số dòng của cả 108 bảng khớp DB thật. Chạy đúng script sẽ áp lên bản khôi phục: qua mọi câu kiểm tra, EF báo 0 migration chờ, ledger chặn sửa, xoá, `TRUNCATE`, khoá trùng và mức sai, hai loại thông báo mới được nhận còn loại lạ bị từ chối, probe v3 của ứng dụng trả đúng. Bản diễn tập đã bị xoá sau đó.
+- **Script:** sinh bằng `dotnet ef migrations script` từ `AddCancelledAttemptStatus` đến `AllowPlacementAlgorithmV3`, một chỗ khác với EF: chỉ mục `idx_notifications_user_created` dùng `CREATE INDEX` thường thay vì `CONCURRENTLY` (bảng chỉ 32 dòng), vì `CONCURRENTLY` không chạy được trong transaction và khi đó bốn migration không còn nằm trong một transaction. Schema kết quả giống hệt. Script có kiểm tra trước (không chạy hai lần) và sau (không dòng nào của bảng cũ đổi, ledger rỗng với 2 trigger, chỉ mục hợp lệ, ràng buộc thông báo đã mở rộng, guard nhận cả v2 và v3, đúng 4 dòng lịch sử mới); sai một câu là hoàn tác toàn bộ.
+- **Kết quả:** áp thành công. Kiểm tra lại bằng một phiên chỉ đọc mới: 86 dòng lịch sử, `student_learning_evidence` có mặt và rỗng, chỉ mục hợp lệ, không chỉ mục nào hỏng, và số dòng mọi bảng khác không đổi so với bản sao lưu.
+- **Chưa đổi gì với học sinh:** bản policy đang công bố vẫn là v2 cho đến khi Coordinator công bố lại; sau đó bài mới chạy v3, bài đang làm dở vẫn hoàn tất dưới v2.
+- **Cần biết:** lịch sử của DB có ba migration mà mã nguồn nhánh này không có (`AddAiPracticeEntities`, `AddAiObservability`, `AddLearningTwinCore`, tháng 10), nghĩa là có người đã áp chúng từ một nhánh khác chưa vào `develop`. Không liên quan đến việc này và không bị đụng tới.
+- **Quay lui:** không có `Down` (cố ý). Nếu cần quay lại, khôi phục bản sao lưu hoặc viết migration sửa tiến. Ledger đang rỗng nên bỏ bảng này an toàn cho đến khi có kết quả placement mới.

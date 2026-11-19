@@ -7,7 +7,7 @@
 
 ## 0. Tiến độ (cập nhật 2026-11-19)
 
-Mọi phần dưới đây đã commit và đẩy lên nhánh `feature/de180869/adaptive-placement-test`. **Chưa mở PR** và **chưa áp migration nào lên DB dùng chung**.
+Mọi phần dưới đây đã commit và đẩy lên nhánh `feature/de180869/adaptive-placement-test`. **Chưa mở PR.** Các migration đã áp lên DB dùng chung ngày 2026-11-19.
 
 | Phần | Tình trạng |
 |---|---|
@@ -19,7 +19,7 @@ Mọi phần dưới đây đã commit và đẩy lên nhánh `feature/de180869/
 | Bước 4 (WP4): bộ gợi ý hôm nay nên học gì | Chưa bắt đầu |
 | Bước 5 (WP5): phiên tự học | Chưa bắt đầu (nguồn `SelfStudy` và trọng số 0,4 đã có sẵn trong bộ trọng số) |
 | WP6, WP7 | Chưa bắt đầu. WP7 cần thêm một đoạn về luật "mức hiện tại" (xem bước 2) |
-| **Cổng B**: duyệt áp migration | Chờ bạn. Một lần duyệt cho bốn migration: `AddCancelledAttemptStatus`, `AddStudentLearningEvidence`, `AllowPlacementAlgorithmV3` và các migration của `develop` còn chờ |
+| **Cổng B**: áp migration | **Xong ngày 2026-11-19.** Một transaction có kiểm tra gồm `AddStudentLearningEvidence`, `AddNotificationUserCreatedIndex`, `AddMentorAndScheduleNotificationTypes`, `AllowPlacementAlgorithmV3` (`AddCancelledAttemptStatus` đã có từ trước). Từ giờ placement ghi sổ bằng chứng khi có bài hoàn tất |
 
 ## 1. Ai làm phần nào
 
@@ -184,7 +184,7 @@ Bước 1 (sổ) ──┬─► Bước 2 (placement ghi sổ) ──► Bướ
 Mục tiêu: một nơi chỉ-thêm để mọi hoạt động ghi một dòng, và một bộ tính biến các dòng đó thành trạng thái từng kỹ năng, ghi vào
 `student_ai_memories.SkillMasteryJson`. Phần tính toán thuần đã xong và đã commit (lát 1.0).
 
-**Trạng thái (2026-11-19): lát 1.1 đến 1.5 đã viết xong và đã commit, migration chưa áp lên DB dùng chung.** Lúc viết xong (2026-11-18) đã kiểm tra: 3662 test backend (52 test mới),
+**Trạng thái (2026-11-19): lát 1.1 đến 1.5 đã viết xong và đã commit, migration đã áp lên DB dùng chung (cùng ngày).** Lúc viết xong (2026-11-18) đã kiểm tra: 3662 test backend (52 test mới),
 kịch bản native mới `NativeLearningLedgerAcceptance` trên PostgreSQL 17 (cùng 10 kịch bản cũ), EF báo không còn thay đổi mô hình chưa có migration.
 Khác với bản nháp ở trên: tên `DbSet` là `LearningEvidenceLedger` (tránh trùng tên record `LearningEvidence`); trigger chặn cả `TRUNCATE`; JSON trạng thái có thêm `ledgerRows`
 để một bộ ghi thấy ít bằng chứng hơn không ghi đè bộ ghi thấy nhiều hơn; lệnh dựng lại được ghi vào nhật ký kiểm toán (`LearningState.Rebuilt`) và trả 409
@@ -440,7 +440,7 @@ Việc còn mở khác:
    Bạn muốn ghi thế nào, và mình cần thêm gì từ bạn cho speaking?"
 2. **Hub v2:** ai sở hữu các file hub và màn hình "Bộ nhớ của tôi" (WP6).
 3. **Trọng số khởi điểm** (Placement Provisional 0.5, tự học và bài nghe 0.4), các ngưỡng của bộ gợi ý và quy tắc đổi mức là con số tôi chọn, chưa hiệu chuẩn. Cần chỉnh khi có dữ liệu thật.
-4. **Việc của riêng bạn:** mở PR placement; duyệt áp migration (bốn migration, một lần); chạy script xoá dữ liệu student 2 (lưu ý: sổ bằng chứng không xoá được bằng SQL thường, xem bước 1);
+4. **Việc của riêng bạn:** mở PR placement; chạy script xoá dữ liệu student 2 (lưu ý: sổ bằng chứng không xoá được bằng SQL thường, xem bước 1);
    đặt lại cooldown placement thành 5 ngày trước khi phát hành; sau khi áp, Coordinator công bố lại policy để bài mới chạy v3, rồi chạy lại bài test thật bằng trình duyệt.
 5. **Hiệu chỉnh phép đo v3 bằng dữ liệu thật** khi đã có vài bài thật (WP7 của `placement-measurement-plan.md`), và bổ sung câu hỏi ở những mức còn mỏng mà màn hình "độ sâu làm lại" của Coordinator chỉ ra.
 5. **Tự học v1** (kế hoạch và hoạt động đã duyệt): chỉ làm khi có luồng soạn và duyệt hoạt động cho Coordinator; quyết định sau khi v0 chạy và có dữ liệu thật.

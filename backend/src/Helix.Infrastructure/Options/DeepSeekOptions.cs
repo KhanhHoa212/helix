@@ -2,7 +2,8 @@ namespace Helix.Infrastructure.Options;
 
 /// <summary>
 /// Settings for the DeepSeek chat API, used by the question catalog (extraction, generation, completion, quality
-/// review) and the placement feedback summary when <c>Ai:Provider</c> is DeepSeek (the default).
+/// review), the placement feedback summary and the assignment AI feedback for Mentors (question explanations, essay
+/// evaluation) when <c>Ai:Provider</c> is DeepSeek (the default).
 /// </summary>
 public sealed class DeepSeekOptions
 {

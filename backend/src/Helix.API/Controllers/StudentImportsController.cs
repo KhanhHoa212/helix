@@ -12,6 +12,7 @@ using Helix.Shared.Constants;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Helix.API.Controllers;
 
@@ -27,6 +28,7 @@ public class StudentImportsController : BaseApiController
     }
 
     [HttpGet("template")]
+    [EnableRateLimiting(RateLimitingPolicies.ImportFile)]
     [Authorize(Roles = Roles.HopeSchoolRepresentative)]
     public async Task<IActionResult> DownloadTemplate(CancellationToken cancellationToken, [FromQuery] string? language = null)
     {
@@ -35,6 +37,7 @@ public class StudentImportsController : BaseApiController
     }
 
     [HttpPost("validate")]
+    [EnableRateLimiting(RateLimitingPolicies.ImportFile)]
     [Authorize(Roles = Roles.HopeSchoolRepresentative)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(6 * 1024 * 1024)]
@@ -53,6 +56,7 @@ public class StudentImportsController : BaseApiController
     }
 
     [HttpPost("submit")]
+    [EnableRateLimiting(RateLimitingPolicies.ImportWrite)]
     [Authorize(Roles = Roles.HopeSchoolRepresentative)]
     public async Task<IActionResult> Submit([FromBody] SubmitImportBatchCommand command, CancellationToken cancellationToken)
         => Ok(await _sender.Send(command, cancellationToken));
@@ -71,6 +75,7 @@ public class StudentImportsController : BaseApiController
         => Ok(await _sender.Send(new GetImportBatchDetailQuery(id), cancellationToken));
 
     [HttpGet("{id:long}/rejected-rows")]
+    [EnableRateLimiting(RateLimitingPolicies.ImportFile)]
     public async Task<IActionResult> DownloadRejectedRows(long id, CancellationToken cancellationToken, [FromQuery] string? language = null)
     {
         var result = await _sender.Send(new GetRejectedRowsWorkbookQuery(id, language), cancellationToken);
@@ -78,11 +83,13 @@ public class StudentImportsController : BaseApiController
     }
 
     [HttpPost("{id:long}/review")]
+    [EnableRateLimiting(RateLimitingPolicies.ImportWrite)]
     [Authorize(Policy = Policies.CoordinatorOrAbove)]
     public async Task<IActionResult> Review(long id, [FromBody] ReviewStudentImportRequest request, CancellationToken cancellationToken)
         => Ok(await _sender.Send(new ReviewImportBatchCommand(id, request.ExpectedUpdatedAt, request.RowDecisions, request.DefaultRejectionReason), cancellationToken));
 
     [HttpPost("{id:long}/cancel")]
+    [EnableRateLimiting(RateLimitingPolicies.ImportWrite)]
     [Authorize(Roles = Roles.HopeSchoolRepresentative)]
     public async Task<IActionResult> Cancel(long id, [FromBody] CancelStudentImportRequest request, CancellationToken cancellationToken)
         => Ok(await _sender.Send(new CancelImportBatchCommand(id, request.ExpectedUpdatedAt), cancellationToken));

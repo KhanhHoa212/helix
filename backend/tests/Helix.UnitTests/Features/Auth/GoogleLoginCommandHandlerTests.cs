@@ -121,4 +121,82 @@ public class GoogleLoginCommandHandlerTests
         Assert.Equal(GoogleLoginCommandHandler.SignInUnavailableMessage, ex.Message);
         tokenService.Verify(service => service.GenerateRefreshToken(), Times.Never);
     }
+
+    private static (GoogleLoginCommandHandler Handler, List<RefreshToken> Tokens) CreateBindingHandler(
+        List<User> users, string googleSubject, string email)
+    {
+        var refreshTokens = new List<RefreshToken>();
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(users).Object);
+        context.SetupGet(item => item.RefreshTokens).Returns(MockDbSetFactory.Create(refreshTokens).Object);
+        context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var googleAuth = new Mock<IGoogleAuthService>();
+        googleAuth.Setup(service => service.ValidateIdTokenAsync("credential", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new GoogleUserInfo(googleSubject, email, "Name", null));
+
+        var tokenService = new Mock<ITokenService>();
+        tokenService.Setup(service => service.GenerateAccessToken(
+                It.IsAny<long>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
+            .Returns("access-token");
+        tokenService.Setup(service => service.GenerateRefreshToken()).Returns("refresh-token");
+        tokenService.Setup(service => service.HashRefreshToken(It.IsAny<string>())).Returns("hashed");
+
+        var handler = new GoogleLoginCommandHandler(context.Object, googleAuth.Object, tokenService.Object,
+            CreateClock().Object, Mock.Of<ILogger<GoogleLoginCommandHandler>>());
+        return (handler, refreshTokens);
+    }
+
+    [Fact]
+    public async Task GoogleLogin_FirstSignIn_BindsGoogleSubject()
+    {
+        var user = new User { Id = 20, Email = "student@example.com", FullName = "S", Role = UserRole.Student, Status = UserStatus.Active };
+        var (handler, tokens) = CreateBindingHandler(new List<User> { user }, "sub-1", user.Email);
+
+        await handler.Handle(new GoogleLoginCommand("credential"), CancellationToken.None);
+
+        Assert.Equal("sub-1", user.GoogleId);
+        Assert.Single(tokens);
+    }
+
+    [Fact]
+    public async Task GoogleLogin_SameSubjectAsLinked_SignsIn()
+    {
+        var user = new User { Id = 21, Email = "student@example.com", FullName = "S", Role = UserRole.Student, Status = UserStatus.Active, GoogleId = "sub-1" };
+        var (handler, tokens) = CreateBindingHandler(new List<User> { user }, "sub-1", user.Email);
+
+        var result = await handler.Handle(new GoogleLoginCommand("credential"), CancellationToken.None);
+
+        Assert.Equal("access-token", result.AccessToken);
+        Assert.Single(tokens);
+    }
+
+    [Fact]
+    public async Task GoogleLogin_DifferentSubjectThanLinked_RejectsWithoutRelinking()
+    {
+        // A re-assigned Workspace address yields the same email but a different Google subject.
+        var user = new User { Id = 22, Email = "student@example.com", FullName = "S", Role = UserRole.Student, Status = UserStatus.Active, GoogleId = "sub-original" };
+        var (handler, tokens) = CreateBindingHandler(new List<User> { user }, "sub-new-person", user.Email);
+
+        var error = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => handler.Handle(new GoogleLoginCommand("credential"), CancellationToken.None));
+
+        Assert.Equal(GoogleLoginCommandHandler.SignInUnavailableMessage, error.Message);
+        Assert.Equal("sub-original", user.GoogleId);
+        Assert.Empty(tokens);
+    }
+
+    [Fact]
+    public async Task GoogleLogin_SubjectAlreadyLinkedToAnotherAccount_RejectsInsteadOfUniqueViolation()
+    {
+        var other = new User { Id = 23, Email = "old-address@example.com", FullName = "O", Role = UserRole.Student, Status = UserStatus.Active, GoogleId = "sub-1" };
+        var user = new User { Id = 24, Email = "student@example.com", FullName = "S", Role = UserRole.Student, Status = UserStatus.Active };
+        var (handler, tokens) = CreateBindingHandler(new List<User> { other, user }, "sub-1", user.Email);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => handler.Handle(new GoogleLoginCommand("credential"), CancellationToken.None));
+
+        Assert.Null(user.GoogleId);
+        Assert.Empty(tokens);
+    }
 }

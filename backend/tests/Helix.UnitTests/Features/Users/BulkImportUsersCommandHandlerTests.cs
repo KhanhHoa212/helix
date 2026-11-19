@@ -126,7 +126,7 @@ public class BulkImportUsersCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WithFileName_EnrichesAuditScopeWithFileNameAndAccountsCount()
+    public async Task Handle_WithFileName_AuditsCountsAndRequestId_WithoutStudentEmails()
     {
         // Arrange
         var auditLog = new AuditLog();
@@ -141,7 +141,10 @@ public class BulkImportUsersCommandHandlerTests
             Mock.Of<ILogger<BulkImportUsersCommandHandler>>());
 
         _contextMock.Setup(c => c.Users).Returns(UsersWithAdmin().BuildMockDbSet().Object);
-        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        // The database assigns the request id on the first save; the audit row is written with the second.
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => _importRequests.ForEach(r => r.Id = r.Id == 0 ? 77 : r.Id))
+            .ReturnsAsync(1);
 
         var rows = new List<BulkImportUserRow>
         {
@@ -155,11 +158,15 @@ public class BulkImportUsersCommandHandlerTests
 
         // Assert
         Assert.Equal(2, result.CreatedCount);
-        Assert.Equal("students_k18.xlsx", auditLog.EntityId);
+        Assert.Equal("77", auditLog.EntityId);
+        Assert.Equal("BulkImportRequest", command.AuditEntityType);
         Assert.NotNull(auditLog.Details);
         Assert.Contains("Accounts: 2 student accounts added", auditLog.Details);
         Assert.Contains("File: students_k18.xlsx", auditLog.Details);
         Assert.Contains("Status: Active", auditLog.Details);
+        // REV-02: the trail is readable and exportable from the Admin area; no student PII in it.
+        Assert.DoesNotContain("@helix.local", auditLog.Details);
+        Assert.DoesNotContain("Nguyen Van A", auditLog.Details);
         _outboxProcessorMock.Verify(p => p.Trigger(), Times.Once);
     }
 

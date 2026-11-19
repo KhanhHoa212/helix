@@ -14,4 +14,6 @@ public record UserDto(
     UserStatus Status,
     string? AvatarUrl,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    // Whether a Google identity is bound to the account (the GoogleId itself is never exposed).
+    bool GoogleLinked = false);

@@ -3690,14 +3690,6 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
-                    b.Property<string>("CefrLevel")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(2)
-                        .HasColumnType("character varying(2)")
-                        .HasDefaultValue("B1")
-                        .HasColumnName("cefr_level");
-
                     b.Property<string>("ChannelTitle")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -3735,7 +3727,7 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("VideoId", "CefrLevel")
+                    b.HasIndex("VideoId")
                         .IsUnique();
 
                     b.ToTable("listening_quizzes", (string)null);
@@ -6777,6 +6769,30 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("per_question_json");
 
+                    b.Property<string>("ReleasedOverallFeedback")
+                        .HasColumnType("text")
+                        .HasColumnName("released_overall_feedback");
+
+                    b.Property<string>("ReleasedPerQuestionJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("released_per_question_json");
+
+                    b.Property<string>("ReviewStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("pending")
+                        .HasColumnName("review_status");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at");
+
+                    b.Property<long?>("ReviewedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("reviewed_by");
+
                     b.Property<long>("SubmissionId")
                         .HasColumnType("bigint")
                         .HasColumnName("submission_id");
@@ -6795,6 +6811,9 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ReviewedBy")
+                        .HasDatabaseName("idx_submission_ai_feedbacks_reviewed_by");
+
                     b.HasIndex("SubmissionId")
                         .IsUnique()
                         .HasDatabaseName("uq_submission_ai_feedbacks_submission");
@@ -6810,6 +6829,10 @@ namespace Helix.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_submission_ai_feedbacks_attempt_count", "attempt_count >= 0");
 
                             t.HasCheckConstraint("ck_submission_ai_feedbacks_generation_status", "generation_status IN ('pending', 'processing', 'generated', 'failed')");
+
+                            t.HasCheckConstraint("ck_submission_ai_feedbacks_review_audit", "review_status <> 'approved' OR (reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_submission_ai_feedbacks_review_status", "review_status IN ('pending', 'approved')");
                         });
                 });
 
@@ -8737,11 +8760,18 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Helix.Domain.Entities.SubmissionAiFeedback", b =>
                 {
+                    b.HasOne("Helix.Domain.Entities.User", "Reviewer")
+                        .WithMany()
+                        .HasForeignKey("ReviewedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Helix.Domain.Entities.Submission", "Submission")
                         .WithOne("AiFeedback")
                         .HasForeignKey("Helix.Domain.Entities.SubmissionAiFeedback", "SubmissionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Reviewer");
 
                     b.Navigation("Submission");
                 });

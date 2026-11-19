@@ -223,6 +223,35 @@ function refreshAccessToken(): Promise<RefreshSession> {
   return refreshPromise;
 }
 
+// Margin so a token is not handed out seconds before it expires mid-handshake.
+const ACCESS_TOKEN_EXPIRY_MARGIN_MS = 30_000;
+
+/**
+ * Returns an access token that is still valid, refreshing through the shared
+ * single-flight refresh when the in-memory token is missing or about to expire.
+ * For callers outside Axios (the SignalR hub), which never pass through the
+ * 401 → refresh interceptor below.
+ *
+ * `forceRefresh` skips the local expiry check. The check uses this device's
+ * clock; when it runs behind the server, a token that looks valid here has
+ * already been rejected (401), and only a refresh recovers.
+ */
+export async function getFreshAccessToken(
+  options: { forceRefresh?: boolean } = {},
+): Promise<string> {
+  const expiresAt = getJwtExpirationMs(accessToken);
+  if (
+    !options.forceRefresh &&
+    accessToken &&
+    (expiresAt === null ||
+      expiresAt - Date.now() > ACCESS_TOKEN_EXPIRY_MARGIN_MS)
+  ) {
+    return accessToken;
+  }
+  const restored = await refreshAccessToken();
+  return restored.accessToken ?? "";
+}
+
 client.interceptors.request.use((config) => {
   if (accessToken && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${accessToken}`;

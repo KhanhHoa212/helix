@@ -61,7 +61,10 @@ const rows = Array.from({ length: 16 }, (_, i) => ({
   percent: i === 0 ? 0 : i < 12 ? 80 : null,
   totalScore: i === 0 ? 0 : i < 12 ? 8 : null,
   maxScore: i < 12 ? 10 : null,
-  estimatedCefr: i < 12 ? "B1" : null,
+  // Student 103: the latest test said A2, but a lower newest result is held until a second one confirms it, so the level stays B2.
+  estimatedCefr: i === 2 ? "A2" : i < 12 ? "B1" : null,
+  currentCefr: i === 2 ? "B2" : i < 12 ? "B1" : null,
+  levelHolding: i === 2,
   estimationStatus: i < 12 ? "Provisional" : null,
   skillScores: i < 12 ? JSON.stringify(skills) : null,
   testedAt: i < 12 ? "2026-11-04T18:30:00Z" : null,
@@ -320,6 +323,30 @@ try {
   );
   note(
     "default lists scored students, shows raw scores and parses PascalCase skills; true zero is retained",
+  );
+  const held = page.locator('[data-placement-student="103"]');
+  const heldText = await held.innerText();
+  assert.ok(
+    heldText.includes(
+      await tr("assessments:adaptive.provisionalBand", { level: "B2" }),
+    ),
+    "A held level did not show the confirmed level",
+  );
+  assert.ok(
+    heldText.includes(
+      await tr("assessments:adaptive.overviewHolding", { latest: "A2" }),
+    ),
+    "A held level did not say what the latest test showed",
+  );
+  assert.equal(await held.locator("[data-level-holding]").count(), 1);
+  assert.equal(
+    await page
+      .locator('[data-placement-student="101"] [data-level-holding]')
+      .count(),
+    0,
+  );
+  note(
+    "a lower latest result is held: the overview shows the confirmed level and says what the latest test showed",
   );
   await (await button("common:pagination.nextPage")).click();
   await page.locator('[data-placement-student="111"]').waitFor();

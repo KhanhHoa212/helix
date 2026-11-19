@@ -11,7 +11,7 @@ public class NotificationConfiguration : IEntityTypeConfiguration<Notification>
     {
         builder.ToTable("notifications", table =>
         {
-            table.HasCheckConstraint("ck_notifications_type", "type IN ('new_assignment', 'grade_returned', 'deadline_reminder', 'enrollment', 'system', 'session_changed', 'session_cancelled', 'submission_received', 'material_added')");
+            table.HasCheckConstraint("ck_notifications_type", "type IN ('new_assignment', 'grade_returned', 'deadline_reminder', 'enrollment', 'system', 'session_changed', 'session_cancelled', 'submission_received', 'material_added', 'mentor_assigned', 'assignment_schedule_failed')");
         });
 
         builder.HasKey(n => n.Id);
@@ -36,6 +36,13 @@ public class NotificationConfiguration : IEntityTypeConfiguration<Notification>
 
         builder.HasIndex(n => new { n.UserId, n.IsRead }).HasDatabaseName("idx_notifications_user_read");
         builder.HasIndex(n => n.CreatedAt).HasDatabaseName("idx_notifications_created");
+        // Serves the paged list: WHERE user_id = ? ORDER BY created_at DESC, notification_id DESC.
+        // Built CONCURRENTLY: a plain CREATE INDEX blocks every INSERT into notifications, and most
+        // business commands insert notifications in their own transaction.
+        builder.HasIndex(n => new { n.UserId, n.CreatedAt, n.Id })
+            .IsDescending(false, true, true)
+            .IsCreatedConcurrently()
+            .HasDatabaseName("idx_notifications_user_created");
 
         builder.HasOne(n => n.User)
             .WithMany(u => u.Notifications)

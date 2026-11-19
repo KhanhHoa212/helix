@@ -72,6 +72,40 @@ public class PlacementResultsOverviewTests
     }
 
     [Fact]
+    public async Task Overview_ALowerLatestResult_IsHeld_TheCurrentLevelStaysAndTheLatestIsStillShown()
+    {
+        var f = new Fixture(); f.Student(1); f.Student(2);
+        f.Result(f.Attempt(10, 1, AttemptStatus.Graded), 9, cefr: "B2");
+        f.Result(f.Attempt(20, 1, AttemptStatus.Graded), 6, cefr: "A2");
+        f.Result(f.Attempt(30, 2, AttemptStatus.Graded), 9, cefr: "A2");
+        f.Result(f.Attempt(40, 2, AttemptStatus.Graded), 9, cefr: "B1");
+
+        var response = await f.Overview(new(HasResult: true));
+
+        var held = response.Items.Single(i => i.StudentId == 1);
+        Assert.Equal("A2", held.EstimatedCefr); // what the latest test alone said
+        Assert.Equal("B2", held.CurrentCefr);   // what the shared rule keeps
+        Assert.True(held.LevelHolding);
+        var rising = response.Items.Single(i => i.StudentId == 2);
+        Assert.Equal("B1", rising.CurrentCefr);
+        Assert.False(rising.LevelHolding);
+    }
+
+    [Fact]
+    public async Task Overview_TheCurrentLevelLooksAtEveryResultOfTheStudent_NotOnlyTheOnesInTheSelectedProgram()
+    {
+        var f = new Fixture(); f.Student(1);
+        f.Result(f.Attempt(10, 1, AttemptStatus.Graded, program: 1), 9, cefr: "B2");
+        f.Result(f.Attempt(20, 1, AttemptStatus.Graded, program: 2), 6, cefr: "A2");
+
+        var response = await f.Overview(new(HasResult: true));
+
+        var row = Assert.Single(response.Items);
+        Assert.Equal("B2", row.CurrentCefr);
+        Assert.True(row.LevelHolding);
+    }
+
+    [Fact]
     public async Task Overview_WhenFilteringStatus_KeepsScopeSummaryAndUsesFilteredPaginationCount()
     {
         var f = new Fixture(); f.Student(1); f.Student(2); f.Student(3);

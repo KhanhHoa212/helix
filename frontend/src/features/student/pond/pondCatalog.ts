@@ -24,8 +24,6 @@ export const POND_RULES = {
   unfedDayPercent: 1,
   absentDayPercent: 2,
   halfEfficiencyGrams: 40_000,
-  dealCount: 3,
-  dealPercentOff: 30,
 } as const;
 
 export const SPECIES = [
@@ -363,39 +361,24 @@ export function dayNumber(date: Date) {
   );
 }
 
-/** Same picks as the server's DailyDeals, for the preview. */
-export function dailyDeals(day: number) {
-  const eligible = PREVIEW_ITEMS.filter(
-    (i) =>
-      i.originalPrice > 0 &&
-      i.category !== "food" &&
-      i.category !== "material" &&
-      !i.requiredSpecies,
-  );
-  const picked = new Set<string>();
-  for (let k = 0; picked.size < POND_RULES.dealCount; k++)
-    picked.add(eligible[(day * 7_919 + k * 104_729) % eligible.length].key);
-  return picked;
+/** Legacy preview API: the shop now uses fixed catalogue prices. */
+export function dailyDeals(_day: number) {
+  return new Set<string>();
 }
 
-/** Applies today's deals, stage locks and food growth for one dolphin. */
+/** Applies fixed prices and stage/species locks for one dolphin. */
 export function priceItems(
   items: PondItem[],
   weightGrams: number,
-  deals: Set<string>,
+  _deals: Set<string>,
   stage: PondStage = stageFor(weightGrams),
   species?: string,
 ): PondItem[] {
   return items.map((i) => {
-    const deal = deals.has(i.key);
     return {
       ...i,
-      deal,
-      price: deal
-        ? Math.floor(
-            (i.originalPrice * (100 - POND_RULES.dealPercentOff)) / 100,
-          )
-        : i.originalPrice,
+      deal: false,
+      price: i.originalPrice,
       locked: Boolean(
         (i.requiredStage &&
           STAGE_ORDER.indexOf(stage) < STAGE_ORDER.indexOf(i.requiredStage)) ||

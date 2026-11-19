@@ -12,16 +12,16 @@ namespace Helix.UnitTests.Features.Grades;
 public class SubmissionCommentsTests
 {
     [Theory]
-    [InlineData(UserRole.Student, 3, 2)]
-    [InlineData(UserRole.Mentor, 2, 3)]
-    public async Task Post_OwnerOrAssignedMentor_AppendsTrimmedCommentAndNotifiesCounterpart(UserRole role, long actor, long recipient)
+    [InlineData(UserRole.Student, 3, 2, NotificationType.SubmissionReceived)]
+    [InlineData(UserRole.Mentor, 2, 3, NotificationType.GradeReturned)]
+    public async Task Post_OwnerOrAssignedMentor_AppendsTrimmedCommentAndNotifiesCounterpart(UserRole role, long actor, long recipient, NotificationType expectedType)
     {
         var f = new Fixture(role, actor);
         var result = await f.Post().Handle(new(10, "  Please explain this result.  "), default);
         Assert.Equal("Please explain this result.", result.Text);
         Assert.Equal(actor, Assert.Single(f.Comments).UserId);
         Assert.Equal(SubmissionStatus.Returned, f.Submission.Status);
-        f.Publisher.Verify(p => p.Enqueue(recipient, NotificationType.System, It.IsAny<string>(), "Lesson", It.IsAny<string>()), Times.Once);
+        f.Publisher.Verify(p => p.Enqueue(recipient, expectedType, It.IsAny<string>(), "Lesson", It.IsAny<string>()), Times.Once);
         f.Publisher.Verify(p => p.DispatchQueuedRealtimeAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 

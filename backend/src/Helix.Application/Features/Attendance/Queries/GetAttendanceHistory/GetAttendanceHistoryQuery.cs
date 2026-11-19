@@ -65,8 +65,13 @@ public class GetAttendanceHistoryQueryHandler(IApplicationDbContext context, ICu
     public async Task<PagedResponse<AttendanceHistoryRowDto>> Handle(GetAttendanceHistoryQuery request, CancellationToken token)
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(context, user, token);
-        await AttendanceHistoryAccess.RequireAsync(context, actor, request.ClassId, token);
-        var query = AttendanceHistoryAccess.Rows(context, request.ClassId, request.FromDate, request.ToDate, request.StudentId, request.Search);
+        // Students read only their own records, so one call replaces a request per session.
+        var ownOnly = actor.Role == UserRole.Student;
+        if (ownOnly && actor.Status != UserStatus.Active)
+            throw new ForbiddenAccessException("Attendance history is outside your assigned scope.");
+        if (!ownOnly) await AttendanceHistoryAccess.RequireAsync(context, actor, request.ClassId, token);
+        var query = AttendanceHistoryAccess.Rows(context, request.ClassId, request.FromDate, request.ToDate,
+            ownOnly ? actor.Id : request.StudentId, ownOnly ? null : request.Search);
         var count = await query.CountAsync(token);
         var items = await query.Skip((request.PageNumber - 1) * request.PageSize).Take(request.PageSize).ToListAsync(token);
         return new() { Items = items, TotalCount = count, PageNumber = request.PageNumber, PageSize = request.PageSize };

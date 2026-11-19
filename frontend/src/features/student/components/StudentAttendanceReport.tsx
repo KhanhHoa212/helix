@@ -19,9 +19,10 @@ import {
 } from "@/components/common/AsyncStates";
 import { attendanceApi } from "@/features/attendance/api/attendanceApi";
 import { useAuth } from "@/features/auth/AuthContext";
-import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
+import { useApiResource } from "@/shared/hooks/useApiResource";
 import type { Session } from "@/features/sessions/types";
-import type { Attendance } from "@/features/attendance/types";
+import type { AttendanceHistoryRow } from "@/features/attendance/types";
+import { collectPagedItems } from "@/shared/api/collectPagedItems";
 
 interface ClassOption {
   classId: number;
@@ -85,32 +86,28 @@ export default function StudentAttendanceReport({
 
   const attendanceMapResource = useApiResource(
     async (signal) => {
-      if (!sortedSessions.length) return new Map<number, Attendance>();
-      const entries = await Promise.all(
-        sortedSessions.map(async (session) => {
-          const paged = await attendanceApi.list(
-            session.id,
-            { pageSize: 100 },
-            { signal },
-          );
-          const record =
-            pageItems<Attendance>(paged).find(
-              (a) => a.studentId === user?.id && a.isRecorded,
-            ) ?? null;
-          return [session.id, record] as const;
-        }),
+      if (!sortedSessions.length || !activeClass)
+        return new Map<number, AttendanceHistoryRow>();
+      // One call for the whole class: the API limits a student to their own records.
+      const rows = await collectPagedItems((pageNumber) =>
+        attendanceApi.history(
+          activeClass.classId,
+          { pageNumber, pageSize: 100 },
+          { signal },
+        ),
       );
-      const map = new Map<number, Attendance>();
-      for (const [id, record] of entries) {
-        if (record) map.set(id, record);
+      const map = new Map<number, AttendanceHistoryRow>();
+      for (const row of rows) {
+        if (row.studentId === user?.id) map.set(row.sessionId, row);
       }
       return map;
     },
-    [sessionIdsKey, user?.id],
+    [activeClass?.classId, sessionIdsKey, user?.id],
   );
 
   const attendanceMap = useMemo(
-    () => attendanceMapResource.data || new Map<number, Attendance>(),
+    () =>
+      attendanceMapResource.data || new Map<number, AttendanceHistoryRow>(),
     [attendanceMapResource.data],
   );
 

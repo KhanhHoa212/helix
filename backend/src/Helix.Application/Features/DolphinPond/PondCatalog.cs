@@ -74,8 +74,8 @@ public static partial class PondCatalog
     /// <summary>Weight at which food gives half of its listed growth.</summary>
     public const int HalfEfficiencyGrams = 40_000;
 
-    public const int DealCount = 3;
-    public const int DealPercentOff = 30;
+    public const int DealCount = 0;
+    public const int DealPercentOff = 0;
 
     public static readonly string[] Species =
         ["bottlenose", "irrawaddy", "pink", "spinner", "hector", "orca"];
@@ -294,18 +294,10 @@ public static partial class PondCatalog
     public static bool IsHungry(DateOnly? lastFedOn, DateOnly today) =>
         lastFedOn is null || lastFedOn.Value.DayNumber < today.DayNumber - 1;
 
-    /// <summary>Items on sale today, the same for every student. The client never decides prices.</summary>
-    public static IReadOnlySet<string> DailyDeals(DateOnly today)
-    {
-        var eligible = Items.Where(i => i.Price > 0 && i.Category is not (PondItemCategory.Food or PondItemCategory.Material) && i.RequiredSpecies is null).ToList();
-        var picked = new HashSet<string>(StringComparer.Ordinal);
-        for (var k = 0L; picked.Count < Math.Min(DealCount, eligible.Count); k++)
-            picked.Add(eligible[(int)(((long)today.DayNumber * 7_919 + k * 104_729) % eligible.Count)].Key);
-        return picked;
-    }
+    /// <summary>Compatibility contract: discounts are disabled; all students pay catalogue prices.</summary>
+    public static IReadOnlySet<string> DailyDeals(DateOnly today) => new HashSet<string>(StringComparer.Ordinal);
 
-    public static int PriceOn(PondItem item, IReadOnlySet<string> deals) =>
-        deals.Contains(item.Key) ? item.Price * (100 - DealPercentOff) / 100 : item.Price;
+    public static int PriceOn(PondItem item, IReadOnlySet<string> deals) => item.Price;
 
     /// <summary>
     /// Coins for today's first visit, by the day of the 7-day streak week.

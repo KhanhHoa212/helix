@@ -6,7 +6,6 @@ import {
   Check,
   CheckCheck,
   ExternalLink,
-  Eye,
   Loader2,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -15,6 +14,7 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { Button, PageHeader } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
 import { notificationsApi } from "@/features/notifications/api/notificationsApi";
+import { notificationKeys } from "@/features/notifications/api/notificationKeys";
 import type {
   NotificationCategory,
   NotificationItem,
@@ -46,7 +46,6 @@ export default function NotificationCenterPage() {
     isDetailOpen,
     markingId,
     isMarkingAll,
-    openDetail,
     closeDetail,
     markAsRead,
     markAllAsRead,
@@ -96,7 +95,12 @@ export default function NotificationCenterPage() {
   const roleCta = getRoleCta();
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ["notifications", activeCategory, unreadOnly, pageNumber],
+    queryKey: notificationKeys.list(
+      user?.id ?? 0,
+      activeCategory,
+      unreadOnly,
+      pageNumber,
+    ),
     queryFn: () =>
       notificationsApi.getNotifications({
         category: activeCategory,
@@ -104,6 +108,7 @@ export default function NotificationCenterPage() {
         pageNumber,
         pageSize: DEFAULT_PAGE_SIZE,
       }),
+    enabled: Boolean(user),
   });
 
   const handleItemClick = (item: NotificationItem) => {
@@ -113,6 +118,14 @@ export default function NotificationCenterPage() {
   const notifications = data?.items || [];
   const totalCount = data?.totalCount || 0;
   const totalPages = data?.totalPages || 1;
+
+  // Marking items read (unread-only view) or a refetch can shrink the result so
+  // the current page no longer exists; step back to the last valid page.
+  // Render-phase adjustment avoids an extra effect-driven render.
+  const lastValidPage = Math.max(1, data?.totalPages ?? 1);
+  if (data && pageNumber > lastValidPage) {
+    setPageNumber(lastValidPage);
+  }
 
   return (
     <main className="mx-auto max-w-5xl grid gap-6 p-4 sm:p-6 [&>header]:flex-col [&>header]:gap-3 sm:[&>header]:flex-row sm:[&>header]:gap-8">
@@ -327,18 +340,6 @@ export default function NotificationCenterPage() {
 
                 {/* Right Action buttons */}
                 <div className="flex items-center gap-1.5 shrink-0 self-center">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openDetail(item);
-                    }}
-                    title={t("notifications:details")}
-                    aria-label={t("notifications:details")}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-ink-muted hover:border-slate-200 hover:bg-white hover:text-brand-700 transition-colors cursor-pointer"
-                  >
-                    <Eye size={14} />
-                  </button>
                   {!item.isRead && (
                     <button
                       type="button"

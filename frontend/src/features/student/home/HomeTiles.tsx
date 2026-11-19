@@ -35,14 +35,18 @@ export interface HeroAction {
   onClick: () => void;
 }
 
-/** Greeting tile: a quiet sunset over the sea, today's summary and the next step. */
+/** Greeting tile: today's date, a friendly hello, the next step and today's short route. */
 export function HeroTile({
   greeting,
+  name,
+  eyebrow,
   summary,
   primary,
   onNavigate,
 }: {
   greeting: string;
+  name?: string;
+  eyebrow?: string;
   summary: string;
   primary: HeroAction | null;
   onNavigate: (to: string) => void;
@@ -57,98 +61,122 @@ export function HeroTile({
       icon: Target,
     },
   ];
+  // Highlight the learner's name inside the translated greeting.
+  const at = name ? greeting.lastIndexOf(name) : -1;
+  const route = [
+    {
+      label: t("route.vocab"),
+      hint: t("route.vocabTime"),
+      to: "/student/vocab",
+      color: "var(--blue-600)",
+    },
+    {
+      label: t("route.ai"),
+      hint: t("route.aiTime"),
+      to: "/student/ai",
+      color: "var(--orange-500)",
+    },
+    {
+      label: t("route.pond"),
+      hint: t("route.pondTime"),
+      to: "/student/pond",
+      color: "#16a34a",
+    },
+  ];
   return (
-    <section className="hero relative isolate flex min-h-[236px] flex-col justify-between overflow-hidden rounded-[22px] p-5 text-white sm:p-7">
-      <style>{`
-        .hero{background:linear-gradient(105deg,var(--blue-900) 0%,var(--blue-800) 46%,#3a78ad 66%,#e9a487 88%,#ffd2b3 100%)}
-        @media (prefers-reduced-motion:no-preference){
-          .hero .sea-a{animation:hero-drift 12s linear infinite}
-          .hero .sea-b{animation:hero-drift 8s linear infinite reverse}
-          .hero .glint{animation:hero-glint 3s ease-in-out infinite}
-          .hero .glint:nth-child(2){animation-delay:-1s}
-          .hero .glint:nth-child(3){animation-delay:-2s}
-          .hero .gull{animation:hero-gull 9s ease-in-out infinite}
-        }
-        @keyframes hero-drift{from{transform:translateX(0)}to{transform:translateX(-50%)}}
-        @keyframes hero-glint{0%,100%{opacity:.3}50%{opacity:.9}}
-        @keyframes hero-gull{0%,100%{transform:translate(0,0)}50%{transform:translate(-26px,-8px)}}
-      `}</style>
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-10"
-      >
-        <span className="absolute bottom-[22%] right-[12%] h-32 w-32 rounded-full bg-[radial-gradient(circle,#fff3e6,#ffc49f_55%,transparent_72%)] opacity-90" />
-        <svg
-          className="gull absolute right-[26%] top-[20%] h-4 w-10 max-sm:hidden"
-          viewBox="0 0 40 16"
-        >
-          <path
-            d="M2 12q7-9 13-2 5-7 11 0M24 6q5-5 9-1 3-4 6 0"
-            fill="none"
-            stroke="#fff"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            opacity=".75"
-          />
-        </svg>
-        <div className="absolute inset-x-0 bottom-0 h-[26%] overflow-hidden [mask-image:linear-gradient(90deg,transparent_30%,black_70%)]">
-          <svg
-            className="sea-a absolute bottom-0 h-full w-[200%]"
-            viewBox="0 0 800 60"
-            preserveAspectRatio="none"
-          >
-            <path
-              d="M0 14c50-10 100-10 150 0s100 10 150 0 100-10 150 0 100 10 150 0 100-10 150 0 50 5 50 5V60H0z"
-              fill="var(--blue-500)"
-              opacity=".75"
-            />
-          </svg>
-          <svg
-            className="sea-b absolute bottom-0 h-[70%] w-[200%]"
-            viewBox="0 0 800 40"
-            preserveAspectRatio="none"
-          >
-            <path
-              d="M0 10c40-8 80-8 120 0s80 8 120 0 80-8 120 0 80 8 120 0 80-8 120 0 80 8 120 0 40-4 40-4V40H0z"
-              fill="var(--blue-600)"
-            />
-          </svg>
-          <div className="absolute bottom-[38%] right-[10%] grid justify-items-center gap-1.5">
-            <span className="glint block h-1 w-20 rounded-full bg-[#ffd9c2]" />
-            <span className="glint block h-1 w-12 rounded-full bg-[#ffd9c2]" />
-            <span className="glint block h-1 w-6 rounded-full bg-[#ffd9c2]" />
-          </div>
+    <section
+      className={cn(tile, "flex min-h-[236px] flex-col overflow-hidden")}
+    >
+      <div className="flex flex-1 flex-col p-5 sm:p-6">
+        {eyebrow && (
+          <p className="m-0 text-xs font-medium text-ink-muted">{eyebrow}</p>
+        )}
+        <h1 className="m-0 mt-1 text-[clamp(1.6rem,2.3vw,2.2rem)] font-extrabold leading-[1.12] tracking-tight text-[var(--blue-950)]">
+          {at >= 0 ? (
+            <>
+              {greeting.slice(0, at)}
+              <span className="text-brand-600">{name}</span>
+              {greeting.slice(at + (name?.length ?? 0))}
+            </>
+          ) : (
+            greeting
+          )}
+        </h1>
+        <p className="m-0 mt-1.5 max-w-[34rem] text-sm leading-relaxed text-ink-muted">
+          {summary}
+        </p>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {primary && (
+            <button
+              type="button"
+              className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+              onClick={primary.onClick}
+            >
+              {primary.icon}
+              <span className="max-w-[16rem] truncate">{primary.label}</span>
+            </button>
+          )}
+          {links.map(({ label, to, icon: Icon }) => (
+            <button
+              key={to}
+              type="button"
+              onClick={() => onNavigate(to)}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-[13px] font-medium text-ink transition-colors hover:border-brand-200 hover:bg-brand-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+            >
+              <Icon size={14} aria-hidden="true" className="text-ink-subtle" />
+              {label}
+            </button>
+          ))}
         </div>
       </div>
-      <div className="max-w-[28rem]">
-        <h1 className="m-0 text-[clamp(1.6rem,2.3vw,2.25rem)] font-extrabold leading-[1.1] tracking-tight">
-          {greeting}
-        </h1>
-        <p className="m-0 mt-1.5 text-sm text-[var(--blue-100)]">{summary}</p>
-      </div>
-      <div className="mt-6 flex max-w-[34rem] flex-wrap items-center gap-2">
-        {primary && (
-          <button
-            type="button"
-            className={orangeButton}
-            onClick={primary.onClick}
-          >
-            {primary.icon}
-            <span className="max-w-[16rem] truncate">{primary.label}</span>
-          </button>
-        )}
-        {links.map(({ label, to, icon: Icon }) => (
-          <button
-            key={to}
-            type="button"
-            onClick={() => onNavigate(to)}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-white/10 px-3 text-[13px] font-medium text-white backdrop-blur transition-colors hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
-          >
-            <Icon size={14} aria-hidden="true" />
-            {label}
-          </button>
-        ))}
-      </div>
+      <nav
+        aria-label={t("route.title")}
+        className="border-t border-line bg-slate-50/70 px-5 py-3 sm:px-6"
+      >
+        <p className="m-0 mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-subtle">
+          {t("route.title")}
+        </p>
+        <ol className="m-0 grid list-none grid-cols-4 items-start p-0">
+          {route.map((stop, index) => (
+            <li key={stop.to} className="relative flex justify-center">
+              <span
+                aria-hidden="true"
+                className="absolute left-1/2 top-[9px] h-[3px] w-full"
+                style={{ background: route[index + 1]?.color ?? stop.color }}
+              />
+              <button
+                type="button"
+                onClick={() => onNavigate(stop.to)}
+                className="relative flex flex-col items-center gap-1 rounded-md px-1 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600"
+              >
+                <span
+                  className="h-[21px] w-[21px] rounded-full border-[3px] bg-white transition-transform hover:scale-110"
+                  style={{ borderColor: stop.color }}
+                />
+                <span className="text-xs font-semibold text-ink">
+                  {stop.label}
+                </span>
+                <span className="text-[11px] text-ink-subtle">{stop.hint}</span>
+              </button>
+            </li>
+          ))}
+          <li className="relative flex justify-center">
+            <span
+              aria-hidden="true"
+              className="absolute right-1/2 top-[9px] w-full border-t-[3px] border-dashed border-[#16a34a]"
+            />
+            <span className="relative flex flex-col items-center gap-1 px-1 text-center">
+              <span className="h-[21px] w-[21px] rounded-full border-[3px] border-dashed border-[#16a34a] bg-white" />
+              <span className="text-xs font-semibold text-ink">
+                {t("route.streak")}
+              </span>
+              <span className="text-[11px] text-ink-subtle">
+                {t("route.streakHint")}
+              </span>
+            </span>
+          </li>
+        </ol>
+      </nav>
     </section>
   );
 }
@@ -182,9 +210,11 @@ export function CountdownTile({
   const live = now >= start && now < end;
   const canJoin = Boolean(session.meetingLink) && now >= start - JOIN_LEAD_MS;
   const until = start - now;
-  const days = Math.floor(until / DAY_MS);
-  const hours = Math.floor((until % DAY_MS) / 3_600_000);
-  const minutes = Math.max(Math.ceil((until % 3_600_000) / 60_000), 0);
+  // Round once to whole minutes, then split, so 18:59:30 shows 19:00 and never 18:60.
+  const totalMinutes = Math.max(Math.ceil(until / 60_000), 0);
+  const days = Math.floor(totalMinutes / 1_440);
+  const hours = Math.floor((totalMinutes % 1_440) / 60);
+  const minutes = totalMinutes % 60;
   const lessonTitle = session.classSessionNumber
     ? t("lessonNumber", {
         number: session.classSessionNumber,

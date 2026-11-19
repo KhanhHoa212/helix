@@ -125,6 +125,31 @@ public class NotificationHandlerTests
         Assert.Equal(2, assignResult.Items[0].Id);
     }
 
+    [Theory]
+    [InlineData(NotificationType.MentorAssigned, "classes")]
+    [InlineData(NotificationType.AssignmentScheduleFailed, "assignments")]
+    public async Task GetNotifications_NewBusinessTypes_AppearInTheirCategoryNotSystem(NotificationType type, string category)
+    {
+        // Arrange
+        _notifications.Add(new Notification
+        {
+            Id = 1,
+            UserId = _student.Id,
+            Type = type,
+            Title = "Business notice",
+            CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-1)
+        });
+        var handler = new GetNotificationsQueryHandler(_context.Object, _currentUser.Object);
+
+        // Act
+        var inCategory = await handler.Handle(new GetNotificationsQuery(Category: category), CancellationToken.None);
+        var inSystem = await handler.Handle(new GetNotificationsQuery(Category: "system"), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(1, Assert.Single(inCategory.Items).Id);
+        Assert.Empty(inSystem.Items);
+    }
+
     [Fact]
     public async Task GetUnreadNotificationCount_ReturnsAccurateCount()
     {
@@ -205,5 +230,35 @@ public class NotificationHandlerTests
         Assert.False(invalidZeroPage.IsValid);
         Assert.False(invalidPageSize.IsValid);
         Assert.True(valid.IsValid);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("all")]
+    [InlineData("classes")]
+    [InlineData("Assignments")]
+    [InlineData(" system ")]
+    public void Validator_KnownOrMissingCategory_IsValid(string? category)
+    {
+        var validator = new GetNotificationsQueryValidator();
+
+        var result = validator.Validate(new GetNotificationsQuery(Category: category));
+
+        Assert.True(result.IsValid);
+    }
+
+    [Theory]
+    [InlineData("grades")]
+    [InlineData("class")]
+    [InlineData("<script>")]
+    public void Validator_UnknownCategory_IsRejected(string category)
+    {
+        var validator = new GetNotificationsQueryValidator();
+
+        var result = validator.Validate(new GetNotificationsQuery(Category: category));
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.PropertyName == nameof(GetNotificationsQuery.Category));
     }
 }

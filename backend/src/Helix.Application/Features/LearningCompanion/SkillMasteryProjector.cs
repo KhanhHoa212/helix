@@ -16,12 +16,15 @@ public enum MasteryStatus
 }
 
 /// <summary>A level that was measured, with the source and the day, so it is never shown without them.</summary>
-public sealed record MeasuredLevel(string Band, string Source, DateTimeOffset At);
+/// <param name="HeldBand">Set while the newest measurement is lower than <paramref name="Band"/> and waits for a second one before the level
+/// comes down (see <c>CurrentLevelRule</c>). Null in every other case.</param>
+public sealed record MeasuredLevel(string Band, string Source, DateTimeOffset At, string? HeldBand = null);
 
 /// <param name="Score">Weighted average of the scored evidence after ageing, 0 to 1. Null when nothing was scored.</param>
 /// <param name="Confidence">0 to 1: grows with the total (aged) weight behind the score.</param>
 /// <param name="EvidenceCount">Every row for the skill, including engagement rows that carry no score.</param>
-/// <param name="Measured">The latest level a Final row supported for this skill. Never inferred from Provisional rows.</param>
+/// <param name="Measured">The level the Final rows support for this skill: the newest, except that a lower newest one is held until a second
+/// confirms it. Never inferred from Provisional rows.</param>
 public sealed record SkillMastery(
     string Skill,
     MasteryStatus Status,
@@ -81,13 +84,22 @@ public static class SkillMasteryProjector
             : score >= rules.SolidScore && confidence >= rules.SolidConfidence ? MasteryStatus.Solid
             : MasteryStatus.Developing;
 
-        var measured = rows
+        // The same rule as the student's overall level: rise at once, fall only on a second lower measurement. The ledger does not say
+        // which algorithm made a row, so every row counts alike.
+        var levelRows = rows
             .Where(r => r.Finality == EvidenceFinality.Final && !string.IsNullOrWhiteSpace(r.CefrBand))
-            .OrderByDescending(r => r.OccurredAt)
-            .ThenByDescending(r => r.SourceRef, StringComparer.Ordinal)
-            .ThenBy(r => r.Source, StringComparer.Ordinal)
-            .Select(r => new MeasuredLevel(r.CefrBand!.Trim(), r.Source, r.OccurredAt))
-            .FirstOrDefault();
+            .OrderBy(r => r.OccurredAt)
+            .ThenBy(r => r.SourceRef, StringComparer.Ordinal)
+            .ThenByDescending(r => r.Source, StringComparer.Ordinal)
+            .ToList();
+        var level = Features.AdaptivePlacement.CurrentLevelRule.Resolve(
+            levelRows.Select((r, index) => new Features.AdaptivePlacement.LevelResult(index, r.OccurredAt, r.CefrBand!.Trim(), true)));
+        MeasuredLevel? measured = null;
+        if (level.ConfirmedAttemptId is { } confirmedIndex)
+        {
+            var confirmed = levelRows[(int)confirmedIndex];
+            measured = new MeasuredLevel(confirmed.CefrBand!.Trim(), confirmed.Source, confirmed.OccurredAt, level.Holding ? level.HeldLevel : null);
+        }
 
         return new SkillMastery(skill, status, score, confidence, rows.Count,
             rows.Count == 0 ? null : rows.Max(r => r.OccurredAt), measured);

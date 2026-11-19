@@ -7,6 +7,7 @@ using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using static Helix.Application.Features.AdaptivePlacement.AdaptivePlacementPolicy;
 using Helix.Application.Common.Responses;
 using Helix.Application.Features.Assessments.Queries.GetPlacementOverview;
@@ -39,7 +40,7 @@ public sealed class GetPlacementHistoryHandler(IApplicationDbContext db,ICurrent
     }
 }
 
-public sealed class GetAdaptivePlacementAvailabilityHandler(IApplicationDbContext db,ICurrentUserService user)
+public sealed class GetAdaptivePlacementAvailabilityHandler(IApplicationDbContext db,ICurrentUserService user,ILogger<GetAdaptivePlacementAvailabilityHandler>? logger=null)
     : IRequestHandler<GetAdaptivePlacementAvailabilityQuery,AdaptivePlacementAvailability>
 {
     public async Task<AdaptivePlacementAvailability> Handle(GetAdaptivePlacementAvailabilityQuery r,CancellationToken ct)
@@ -56,21 +57,25 @@ public sealed class GetAdaptivePlacementAvailabilityHandler(IApplicationDbContex
         var now=DateTimeOffset.UtcNow;
         var lapsed=open.Where(x=>now>=ExpiresAt(x.StartedAt,FromSnapshot(x.PolicySnapshotJson))).Select(x=>x.Id).ToArray();
         if(lapsed.Length>0)
+        {
+            var engine=new AdaptivePlacementSession(db,logger);
             try
             {
                 await db.ExecutePlacementSessionAsync(actor.Id,async token=>
                 {
-                    var engine=new AdaptivePlacementSession(db);
                     foreach(var id in lapsed)
                     {
                         var context=await engine.OwnedAsync(id,actor.Id,token);
                         if(AdaptivePlacementSession.Expired(context)) await engine.FinishAsync(context,"TimeExpired",token);
                     }
                 },ct);
+                await engine.RecordLearningAsync(ct);
             }
             catch(ConflictException){/* the test or bank changed under it; the next read settles it */}
+        }
         var resume=open.FirstOrDefault(x=>!lapsed.Contains(x.Id));
         var last=await AdaptivePlacementViews.LatestResultAsync(db,actor.Id,ct);
+        var current=last is null?CurrentLevel.None:await CurrentLevels.ForStudentAsync(db,actor.Id,ct);
         // The wait after a saved result. It does not hold back a test already running, and it says nothing about a test that
         // is not open at all (that reason comes first).
         var retakeAt=last is null?(DateTimeOffset?)null:RetakeAvailableAt(last.SavedAt);
@@ -82,18 +87,19 @@ public sealed class GetAdaptivePlacementAvailabilityHandler(IApplicationDbContex
         var resumePolicy=resume is null?null:FromSnapshot(resume.PolicySnapshotJson);
         return new(live && !cooling, !live ? "ADAPTIVE_NOT_AVAILABLE" : cooling ? "ADAPTIVE_RETAKE_COOLDOWN" : null, resume?.Id, last?.AttemptId,
             resumePolicy is not null?Summary(resumePolicy):policy is null?null:Summary(PlacementConfigurationReader.Policy(policy)),live,
-            resumePolicy is null?null:ExpiresAt(resume!.StartedAt,resumePolicy),cooling?retakeAt:null);
+            resumePolicy is null?null:ExpiresAt(resume!.StartedAt,resumePolicy),cooling?retakeAt:null,
+            current.Confirmed,current.Latest,current.Holding);
     }
 }
-public sealed class StartAdaptivePlacementHandler(IApplicationDbContext db,ICurrentUserService user)
+public sealed class StartAdaptivePlacementHandler(IApplicationDbContext db,ICurrentUserService user,ILogger<StartAdaptivePlacementHandler>? logger=null)
     : IRequestHandler<StartAdaptivePlacementCommand,AdaptivePlacementState>
 {
     public async Task<AdaptivePlacementState> Handle(StartAdaptivePlacementCommand r,CancellationToken ct)
     {
         var student=await AdaptivePlacementViews.StudentAsync(db,user,ct);long id=0;
+        var engine=new AdaptivePlacementSession(db,logger);
         await db.ExecutePlacementSessionAsync(student,async token=>
         {
-            var engine=new AdaptivePlacementSession(db);
             var existing=await (from s in db.AttemptDeliverySnapshots.AsNoTracking() join a in db.AssessmentAttempts.AsNoTracking() on s.AttemptId equals a.Id
                 where a.StudentId==student && a.Status==AttemptStatus.InProgress && SupportedAlgorithms.Contains(s.AlgorithmVersion)
                 orderby a.StartedAt descending,a.Id descending select (long?)a.Id).FirstOrDefaultAsync(token);
@@ -129,6 +135,7 @@ public sealed class StartAdaptivePlacementHandler(IApplicationDbContext db,ICurr
             db.AttemptDeliverySnapshots.Add(snapshot);await db.SaveChangesAsync(token);
             if(!await engine.AllocateAsync(new(attempt,snapshot,input),token)) throw Error("ADAPTIVE_POOL_EXHAUSTED");
         },ct);
+        await engine.RecordLearningAsync(ct);
         return await AdaptivePlacementViews.StateAsync(db,id,student,ct);
     }
 }
@@ -158,16 +165,17 @@ public sealed class SaveAdaptivePlacementAnswersHandler(IApplicationDbContext db
         return await AdaptivePlacementViews.StateAsync(db,r.AttemptId,student,ct,known);
     }
 }
-public sealed class SubmitAdaptivePlacementBlockHandler(IApplicationDbContext db,ICurrentUserService user)
+public sealed class SubmitAdaptivePlacementBlockHandler(IApplicationDbContext db,ICurrentUserService user,ILogger<SubmitAdaptivePlacementBlockHandler>? logger=null)
     : IRequestHandler<SubmitAdaptivePlacementBlockCommand,AdaptivePlacementState>
 {
     public async Task<AdaptivePlacementState> Handle(SubmitAdaptivePlacementBlockCommand r,CancellationToken ct)
     {
         PlacementAnswerValidation.Require(r.ExpectedRevision,r.Answers);var student=await AdaptivePlacementViews.StudentAsync(db,user,ct);
         AdaptivePlacementSession.Context? known=null;
+        var engine=new AdaptivePlacementSession(db,logger);
         await db.ExecutePlacementSessionAsync(student,async token=>
         {
-            var engine=new AdaptivePlacementSession(db);var context=await engine.OwnedAsync(r.AttemptId,student,token);known=context;
+            var context=await engine.OwnedAsync(r.AttemptId,student,token);known=context;
             if(context.Attempt.Status!=AttemptStatus.InProgress) return;
             if(AdaptivePlacementSession.Expired(context)){await engine.FinishAsync(context,"TimeExpired",token);return;}
             // Tracked on purpose: when this is the Delivered block it is also the block we grade below, so the separate
@@ -192,15 +200,16 @@ public sealed class SubmitAdaptivePlacementBlockHandler(IApplicationDbContext db
                 }
             }
             else await engine.GradeAsync(block,true,token);
-            var history=await engine.HistoryAsync(r.AttemptId,token);
+            var history=await engine.HistoryAsync(context,token);
             if(history.Count>=context.Policy.MaximumItems) await engine.FinishAsync(context,"MaximumItems",token);
-            else if(CanStop(context.Policy,history,await engine.RoutableAsync(context,token))) await engine.FinishAsync(context,"StableEvidence",token);
+            else if(await engine.CanStopAsync(context,history,token)) await engine.FinishAsync(context,"StableEvidence",token);
             else if(!await engine.AllocateAsync(context,token)) await engine.FinishAsync(context,"PoolExhausted",token);
         },ct);
+        await engine.RecordLearningAsync(ct);
         return await AdaptivePlacementViews.StateAsync(db,r.AttemptId,student,ct,known);
     }
 }
-public sealed class CancelAdaptivePlacementHandler(IApplicationDbContext db,ICurrentUserService user)
+public sealed class CancelAdaptivePlacementHandler(IApplicationDbContext db,ICurrentUserService user,ILogger<CancelAdaptivePlacementHandler>? logger=null)
     : IRequestHandler<CancelAdaptivePlacementCommand,AdaptivePlacementState>
 {
     public async Task<AdaptivePlacementState> Handle(CancelAdaptivePlacementCommand r,CancellationToken ct)
@@ -208,26 +217,29 @@ public sealed class CancelAdaptivePlacementHandler(IApplicationDbContext db,ICur
         var student=await AdaptivePlacementViews.StudentAsync(db,user,ct);
         // Until the migration is applied the database cannot record a cancelled test; say so instead of failing on a constraint.
         if(!await db.HasPlacementCancelSchemaAsync(ct)) throw Error("ADAPTIVE_CANCEL_SCHEMA_REQUIRED");
+        var engine=new AdaptivePlacementSession(db,logger);
         await db.ExecutePlacementSessionAsync(student,async token=>
         {
-            var engine=new AdaptivePlacementSession(db);var context=await engine.OwnedAsync(r.AttemptId,student,token);
+            var context=await engine.OwnedAsync(r.AttemptId,student,token);
             if(context.Attempt.Status!=AttemptStatus.InProgress) return; // already ended: report how
             // Time already ran out: settle it by the normal rule (a result if enough was answered) rather than discard it.
             if(AdaptivePlacementSession.Expired(context)) await engine.FinishAsync(context,"TimeExpired",token);
             else await engine.CancelAsync(context,token);
         },ct);
+        await engine.RecordLearningAsync(ct); // nothing to record for a quit; a test settled by the clock may have a result
         return await AdaptivePlacementViews.StateAsync(db,r.AttemptId,student,ct);
     }
 }
-public sealed class FinishAdaptivePlacementHandler(IApplicationDbContext db,ICurrentUserService user)
+public sealed class FinishAdaptivePlacementHandler(IApplicationDbContext db,ICurrentUserService user,ILogger<FinishAdaptivePlacementHandler>? logger=null)
     : IRequestHandler<FinishAdaptivePlacementCommand,AdaptivePlacementState>
 {
     public async Task<AdaptivePlacementState> Handle(FinishAdaptivePlacementCommand r,CancellationToken ct)
     {
         PlacementAnswerValidation.Require(r.ExpectedRevision,r.Answers);var student=await AdaptivePlacementViews.StudentAsync(db,user,ct);
+        var engine=new AdaptivePlacementSession(db,logger);
         await db.ExecutePlacementSessionAsync(student,async token=>
         {
-            var engine=new AdaptivePlacementSession(db);var context=await engine.OwnedAsync(r.AttemptId,student,token);
+            var context=await engine.OwnedAsync(r.AttemptId,student,token);
             if(context.Attempt.Status!=AttemptStatus.InProgress) return;
             var expired=AdaptivePlacementSession.Expired(context);
             if(!expired)
@@ -238,6 +250,7 @@ public sealed class FinishAdaptivePlacementHandler(IApplicationDbContext db,ICur
             }
             await engine.FinishAsync(context,expired?"TimeExpired":"StudentFinished",token);
         },ct);
+        await engine.RecordLearningAsync(ct);
         return await AdaptivePlacementViews.StateAsync(db,r.AttemptId,student,ct);
     }
 }

@@ -60,7 +60,8 @@ import {
   vnTime,
   weekdayLabel,
 } from "@/features/student/home/homeTime";
-import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
+import { useApiResource } from "@/shared/hooks/useApiResource";
+import { collectPagedItems } from "@/shared/api/collectPagedItems";
 import { useTranslation } from "@/shared/i18n";
 import { statedLevel } from "@/features/student/ai-practice/utils/studentLevel";
 
@@ -97,13 +98,15 @@ export default function StudentDashboardPage() {
   const resource = useApiResource(async (signal) => {
     const [sessions, assignmentsPage, aiContext] = await Promise.all([
       sessionsApi.listAll({ excludeCancelled: true }, { signal }),
-      assignmentsApi.list({ pageSize: 100 }, { signal }),
+      collectPagedItems((pageNumber) =>
+        assignmentsApi.list({ pageNumber, pageSize: 100 }, { signal }),
+      ),
       // The AI coach summary only adds detail, so the page still loads without it.
       aiPracticeApi.getContextSummary({ signal }).catch(() => null),
     ]);
     return {
       sessions,
-      assignments: pageItems<Assignment>(assignmentsPage),
+      assignments: assignmentsPage,
       aiContext,
     };
   }, []);
@@ -117,9 +120,15 @@ export default function StudentDashboardPage() {
 
   const {
     sessions = [],
-    assignments = [],
+    assignments: loadedAssignments = [],
     aiContext = null,
   } = resource.data ?? {};
+  // The server's isPastDue is a snapshot from load time; the clock keeps moving.
+  const assignments = loadedAssignments.map((a) =>
+    !a.isPastDue && Date.parse(a.deadline) <= now
+      ? { ...a, isPastDue: true }
+      : a,
+  );
 
   const today = vnDateKey(now);
   const upcoming = sessions
@@ -221,9 +230,9 @@ export default function StudentDashboardPage() {
   const inWeek = (dateKey: string) =>
     dateKey >= weekStart && dateKey <= weekEnd;
   const weekLessons = sessions.filter((s) => inWeek(s.sessionDate));
-  const weekTasks = published.filter(
-    (a) =>
-      a.status === "Published" && inWeek(vnDateKey(Date.parse(a.deadline))),
+  // Past-due and closed assignments still belong to this week's goal once handed in.
+  const weekTasks = published.filter((a) =>
+    inWeek(vnDateKey(Date.parse(a.deadline))),
   );
   const quests: Quest[] = [
     {
@@ -337,6 +346,8 @@ export default function StudentDashboardPage() {
           "col-span-2 md:col-span-6 xl:col-span-6",
           <HeroTile
             greeting={greeting}
+            name={name}
+            eyebrow={`${weekdayLabel(today, "long")}, ${shortDayMonth(today)}`}
             summary={summary}
             primary={isNewStudent ? null : primary}
             onNavigate={navigate}
@@ -354,6 +365,7 @@ export default function StudentDashboardPage() {
             <StreakTile days={aiContext?.streakDays ?? 0} />
             <LevelTile
               level={
+                aiContext?.placementLevel ??
                 aiContext?.placementEvidence?.estimatedCefr ??
                 statedLevel(aiContext)
               }

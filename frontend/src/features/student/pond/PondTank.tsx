@@ -26,6 +26,14 @@ export interface FoodDrop {
   itemKey: string;
 }
 
+interface FallingFood {
+  id: number;
+  x: number;
+  y: number;
+  waitY: number;
+  t: number;
+}
+
 interface Sim {
   x: number;
   y: number;
@@ -44,7 +52,8 @@ interface Sim {
   cam: number;
   lastTrail: number;
   lastBubble: number;
-  food: { id: number; x: number; y: number; waitY: number; t: number } | null;
+  food: FallingFood | null;
+  foods: FallingFood[];
 }
 
 const TRAIL_POOL = 22;
@@ -360,7 +369,7 @@ export function PondTank({
   weightGrams,
   mood,
   name,
-  food,
+  foods,
   celebrate,
   onEat,
   onInteract,
@@ -372,7 +381,7 @@ export function PondTank({
   weightGrams: number;
   mood: PondMood;
   name: string;
-  food: FoodDrop | null;
+  foods: readonly FoodDrop[];
   /** Changing this number makes the dolphin jump for joy. */
   celebrate: number;
   onEat: (id: number) => void;
@@ -382,7 +391,7 @@ export function PondTank({
   const box = useRef<HTMLDivElement>(null);
   const fish = useRef<HTMLButtonElement>(null);
   const shadow = useRef<HTMLSpanElement>(null);
-  const foodEl = useRef<HTMLDivElement>(null);
+  const foodEls = useRef(new Map<number, HTMLDivElement>());
   const trail = useRef<HTMLDivElement>(null);
   const bubbles = useRef<HTMLDivElement>(null);
   const drops = useRef<HTMLDivElement>(null);
@@ -549,32 +558,35 @@ export function PondTank({
   }, [celebrate]);
 
   useEffect(() => {
-    if (!food || !sim.current) return;
-    // A new accepted meal replaces only the visual drop. Finish the previous
-    // callback so rapid feeds do not leave stale growth effects behind.
-    const previous = sim.current.food;
-    if (previous && previous.id !== food.id) {
-      sim.current.food = null;
-      live.current.onEat(previous.id);
-    }
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      live.current.onEat(food.id);
-      return;
-    }
-    const { w, dw } = dims();
+    if (!sim.current) return;
     const s = sim.current;
-    s.food = {
-      id: food.id,
-      x: clamp(s.x + s.face * (dw * 0.55 + rand(12, 30)), 20, w - 20),
-      y: -30,
-      waitY: s.y,
-      t: 0,
-    };
-    s.jumping = false;
-    s.nextJump = performance.now() + 16000;
-    s.tz = 1;
+    const { w, dw } = dims();
+    const ids = new Set(foods.map((food) => food.id));
+    s.foods = s.foods.filter((food) => ids.has(food.id));
+    for (const food of foods) {
+      if (s.foods.some((drop) => drop.id === food.id)) continue;
+      s.foods.push({
+        id: food.id,
+        x: clamp(
+          s.x + s.face * (dw * 0.65 + 36 + (food.id % 5) * 24),
+          24,
+          w - 24,
+        ),
+        y: -30 - (food.id % 3) * 12,
+        waitY: s.y,
+        t: 0,
+      });
+    }
+    s.food =
+      s.foods.find((food) => food.id === s.food?.id) ?? s.foods[0] ?? null;
+    if (s.food) {
+      s.jumping = false;
+      s.air = false;
+      s.nextJump = performance.now() + 16000;
+      s.tz = 1;
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [food?.id]);
+  }, [foods]);
 
   useEffect(() => {
     const reduced = window.matchMedia(
@@ -600,6 +612,7 @@ export function PondTank({
       lastTrail: 0,
       lastBubble: 0,
       food: null,
+      foods: [],
     };
     sim.current = s;
 
@@ -636,18 +649,17 @@ export function PondTank({
         shadow.current.style.width = `${dw * 0.7}px`;
       }
       if (box.current) box.current.style.setProperty("--cam", s.cam.toFixed(3));
-      if (foodEl.current) {
-        foodEl.current.style.opacity = s.food ? "1" : "0";
-        if (s.food)
-          foodEl.current.style.transform = `translate(${s.food.x - 18}px,${s.food.y - 18}px) rotate(${Math.sin(s.food.t * 3) * 16}deg)`;
+      for (const drop of s.foods) {
+        const el = foodEls.current.get(drop.id);
+        if (el) {
+          el.style.opacity = "1";
+          el.style.transform = `translate(${drop.x - 18}px,${drop.y - 18}px) rotate(${reduced ? 0 : Math.sin(drop.t * 3) * 16}deg)`;
+        }
       }
     };
     layoutFish.current = place;
 
-    if (reduced) {
-      place();
-      return;
-    }
+    place();
 
     let last = performance.now();
     let frame = 0;
@@ -657,27 +669,35 @@ export function PondTank({
     const step = (now: number) => {
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
-      if (dt <= 0) return;
+      if (dt <= 0 || (reduced && s.foods.length === 0)) return;
       const { w, dw, surfaceY } = dims();
       const b = bounds();
       const depthScale = waterDepth(s.z).scale;
 
+      for (const drop of s.foods) {
+        drop.t += dt;
+        drop.y = Math.min(drop.y + 70 * dt, b.bottom);
+        drop.x = clamp(drop.x + Math.sin(drop.t * 2.2) * 8 * dt, 24, w - 24);
+      }
       if (s.food) {
-        s.food.t += dt;
-        // Keep food inside the area the dolphin can reach, including at the floor.
-        s.food.y = Math.min(s.food.y + 70 * dt, b.bottom);
-        s.food.x += Math.sin(s.food.t * 2.2) * 12 * dt;
-        // Food behind the dolphin is reached by swimming on around the pond.
         s.tx = s.food.x - s.face * dw * 0.42 * depthScale;
         s.ty = clamp(Math.max(s.food.y, s.food.waitY), b.top, b.bottom);
         const mouthX = s.x + s.face * dw * 0.42 * depthScale;
-        if (Math.hypot(mouthX - s.food.x, s.y - s.food.y) < dw * 0.14 + 18) {
-          const eaten = s.food.id;
-          splash(s.food.x, s.food.y, 0.35);
-          s.food = null;
+        const eaten = s.foods.filter(
+          (drop) => Math.hypot(mouthX - drop.x, s.y - drop.y) < dw * 0.14 + 18,
+        );
+        if (eaten.length) {
+          const ids = new Set(eaten.map((drop) => drop.id));
+          s.foods = s.foods.filter((drop) => !ids.has(drop.id));
+          s.food = s.foods[0] ?? null;
           s.nextJump = now + rand(12000, 22000);
-          pickTarget(s);
-          live.current.onEat(eaten);
+          for (const drop of eaten) {
+            const el = foodEls.current.get(drop.id);
+            if (el) el.style.opacity = "0";
+            if (!reduced) splash(drop.x, drop.y, 0.35);
+            live.current.onEat(drop.id);
+          }
+          if (!s.food) pickTarget(s);
         }
       }
 
@@ -696,7 +716,14 @@ export function PondTank({
           s.ty = rand((b.top + b.bottom) / 2, b.bottom);
         }
       } else {
-        if (!s.jumping && !s.food && now > s.nextJump && surfaceY > 0) jump(s);
+        if (
+          !reduced &&
+          !s.jumping &&
+          !s.food &&
+          now > s.nextJump &&
+          surfaceY > 0
+        )
+          jump(s);
         // Targets are always ahead, so the dolphin never needs to turn.
         const dx = s.face * ahead(s, s.tx);
         const dy = s.ty - s.y;
@@ -748,6 +775,7 @@ export function PondTank({
 
       const effect = live.current.effect;
       if (
+        !reduced &&
         effect &&
         !s.air &&
         now - s.lastTrail >
@@ -775,7 +803,7 @@ export function PondTank({
         );
       }
 
-      if (!s.air && now - s.lastBubble > 1700) {
+      if (!reduced && !s.air && now - s.lastBubble > 1700) {
         s.lastBubble = now + rand(0, 1400);
         const el = bubbles.current?.children[bubbleIndex++ % BUBBLE_POOL] as
           | HTMLElement
@@ -1055,14 +1083,20 @@ export function PondTank({
         aria-hidden
         className="pointer-events-none absolute left-0 top-0 h-5 rounded-[50%] bg-slate-950 opacity-0 blur-md"
       />
-      <div
-        ref={foodEl}
-        data-pond-food
-        aria-hidden
-        className="pointer-events-none absolute left-0 top-0 opacity-0"
-      >
-        {food && <FoodIcon itemKey={food.itemKey} size={36} />}
-      </div>
+      {foods.map((food) => (
+        <div
+          key={food.id}
+          ref={(el) => {
+            if (el) foodEls.current.set(food.id, el);
+            else foodEls.current.delete(food.id);
+          }}
+          data-pond-food={food.id}
+          aria-hidden
+          className="pointer-events-none absolute left-0 top-0 opacity-0"
+        >
+          <FoodIcon itemKey={food.itemKey} size={36} />
+        </div>
+      ))}
       <button
         type="button"
         ref={fish}

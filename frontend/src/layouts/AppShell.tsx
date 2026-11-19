@@ -30,13 +30,13 @@ import {
   type LucideIcon,
   ClipboardList,
   Sparkles,
-  Languages,
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
 import FullscreenToggle from "@/components/common/FullscreenToggle";
 import LanguageSelector from "@/components/common/LanguageSelector";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { notificationsApi } from "@/features/notifications/api/notificationsApi";
+import { notificationKeys } from "@/features/notifications/api/notificationKeys";
 import { useNotificationHub } from "@/features/notifications/hooks/useNotificationHub";
 import { NotificationPopover } from "@/features/notifications/components/NotificationPopover";
 import { NotificationErrorBoundary } from "@/features/notifications/components/NotificationErrorBoundary";
@@ -275,7 +275,6 @@ function buildNavigation(
       { to: "/student", label: t("overview"), icon: LayoutDashboard },
       { to: "/student/learning", label: t("learningHub"), icon: Sparkles },
       { to: "/student/pond", label: t("dolphinPond"), icon: Fish },
-      { to: "/student/vocab", label: t("vocabGame"), icon: Languages },
       {
         to: "/student/courses",
         label: t("classroom"),
@@ -461,7 +460,7 @@ function DesktopNavigation({ nav }: { nav: NavItem[] }) {
   }, []);
   return (
     <nav
-      className="max-[1280px]:hidden flex h-full items-stretch gap-6 xl:gap-8"
+      className="max-[1280px]:hidden flex h-full min-w-0 items-stretch gap-5 whitespace-nowrap min-[1400px]:gap-8"
       ref={navRef}
       onMouseLeave={handleDropdownLeave}
       onBlur={(event) => {
@@ -567,7 +566,7 @@ function DesktopNavigation({ nav }: { nav: NavItem[] }) {
                 onMouseEnter={() => handleDropdownEnter(item.to)}
               >
                 {/* Visible Card Container - clean, restrained, professional */}
-                <div className="relative w-[300px] rounded-xl border border-slate-200/80 bg-white/95 backdrop-blur-md p-1.5 shadow-xl ring-1 ring-slate-900/5">
+                <div className="relative w-[300px] whitespace-normal rounded-xl border border-slate-200/80 bg-white/95 backdrop-blur-md p-1.5 shadow-xl ring-1 ring-slate-900/5">
                   <div className="space-y-0.5">
                     {item.children?.map((child) => {
                       const isChildActive = isChildItemActive(
@@ -751,7 +750,7 @@ export default function AppShell({
   useNotificationHub();
 
   const { data: unreadNotificationsCount = 0 } = useQuery({
-    queryKey: ["notifications", "unread-count"],
+    queryKey: notificationKeys.unreadCount(user?.id ?? 0),
     queryFn: () => notificationsApi.getUnreadCount(),
     enabled: Boolean(user),
     refetchOnWindowFocus: true,
@@ -851,7 +850,7 @@ export default function AppShell({
             </button>
 
             <div
-              className="hidden sm:flex items-center pl-2.5 border-l border-line/70"
+              className="hidden md:flex items-center pl-2.5 border-l border-line/70"
               aria-label={t("workspace", { role: meta.role })}
             >
               <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 border border-slate-200/60">
@@ -887,7 +886,7 @@ export default function AppShell({
                       : "hidden",
                     searchFocused
                       ? "w-56 sm:w-64 lg:w-72 bg-white border-brand-500 ring-2 ring-brand-500/10 shadow-xs"
-                      : "w-32 sm:w-44 lg:w-48 border-slate-200/90 hover:border-slate-300 hover:bg-white",
+                      : "w-32 sm:w-36 md:w-44 lg:w-48 border-slate-200/90 hover:border-slate-300 hover:bg-white",
                   )}
                 >
                   <Search

@@ -17,9 +17,9 @@ const vi = JSON.parse(
 ).assessments.adaptive;
 const shell = `import React from'react';import{createRoot}from'react-dom/client';import{createMemoryRouter,RouterProvider}from'react-router-dom';
 import{QueryClient,QueryClientProvider}from'@tanstack/react-query';import AdaptivePlacementPage from'/src/features/student/placement/pages/AdaptivePlacementPage.tsx';
-import{PlacementDeliverySettings}from'/src/features/coordinator/assessments/components/PlacementDeliverySettings.tsx';import{changeLanguage}from'/src/shared/i18n/config.ts';import'/src/index.css';
+import{PlacementDeliverySettings}from'/src/features/coordinator/assessments/components/PlacementDeliverySettings.tsx';import{PlacementPoolHealth}from'/src/features/coordinator/assessments/components/PlacementPoolHealth.tsx';import{changeLanguage}from'/src/shared/i18n/config.ts';import'/src/index.css';
 const cache=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}});
-const router=createMemoryRouter([{path:'/adaptive/:attemptId',element:React.createElement(AdaptivePlacementPage)},{path:'/configuration',element:React.createElement('div',{className:'p-4'},React.createElement(PlacementDeliverySettings))},{path:'/student/learning',element:React.createElement('p',null,'Learning hub destination')}],{initialEntries:[new URLSearchParams(location.search).has('configuration')?'/configuration':'/adaptive/901']});
+const router=createMemoryRouter([{path:'/adaptive/:attemptId',element:React.createElement(AdaptivePlacementPage)},{path:'/configuration',element:React.createElement('div',{className:'p-4'},React.createElement(PlacementPoolHealth),React.createElement(PlacementDeliverySettings))},{path:'/student/learning',element:React.createElement('p',null,'Learning hub destination')}],{initialEntries:[new URLSearchParams(location.search).has('configuration')?'/configuration':'/adaptive/901']});
 window.adaptiveTest={router,changeLanguage,cache};createRoot(document.getElementById('root')).render(React.createElement(QueryClientProvider,{client:cache},React.createElement(RouterProvider,{router})));`;
 const html =
   '<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/@adaptive-test.js"></script></body></html>';
@@ -51,6 +51,18 @@ const skills = ["Grammar", "Vocabulary", "Reading", "Listening"];
 // Listening is deferred, so placement configuration and capacity cover the three active skills.
 // The delivery mocks keep a Listening block: that UI path stays in the product for old attempts.
 const activeSkills = ["Grammar", "Vocabulary", "Reading"];
+// What the server sends back for a published v3 version (PlacementEstimatorSettings); v2 versions carry none.
+const estimator = {
+  guess: 0.25,
+  slope: 2,
+  offset: 0.5,
+  slip: 0.03,
+  priorSd: 1.6,
+  stopSd: 0.55,
+  seenSetWeight: 0.6,
+  repeatAnswerWeight: 0.5,
+  finalSd: 0.8,
+};
 const policy = {
   startingLevel: "A1",
   allowedLevels: ["PreA1", "A1", "A2", "B1", "B2", "C1", "C2"],
@@ -130,6 +142,8 @@ let configuration = {
   policy: null,
   capacity: [],
   skills: activeSkills,
+  algorithm: null,
+  v3Available: true,
 };
 let ready = false,
   failNext = true,
@@ -353,6 +367,8 @@ try {
         startingLevelQuestionCount: ready ? 4 : 0,
         startingLevelRequired: 4,
         thinLevels: [],
+        // Groups per level: A1 and A2 are shallow (fewer than 12), B1 is deep enough for retakes.
+        groupsByLevel: ready ? { A1: 3, A2: 5, B1: 14 } : {},
       }));
     if (p.endsWith("/delivery/preview")) return reply(route, capacity());
     if (p.endsWith("/delivery/publish")) {
@@ -361,8 +377,18 @@ try {
         publishedId: 77,
         versionNumber: 1,
         publishedAt: new Date().toISOString(),
-        policy: body.policy,
+        // Left out, the server publishes the probability measurement (v3) once the database accepts it.
+        algorithm: body.algorithm ?? "adaptive-placement-rule-v3",
+        policy: {
+          ...body.policy,
+          estimator:
+            (body.algorithm ?? "adaptive-placement-rule-v3") ===
+            "adaptive-placement-rule-v3"
+              ? estimator
+              : null,
+        },
         capacity: capacity(),
+        v3Available: true,
       };
       return reply(route, configuration);
     }
@@ -592,6 +618,82 @@ try {
   note(
     "A test that answered enough but reached no level says which level it did not reach.",
   );
+  // A v3 result: every skill has a level and an uncertainty, the overall level is the average of the three, and skills far apart say so.
+  const earlierResult = structuredClone(result);
+  const v3Skill = (i, code, count, earned, level, mean, sd) => ({
+    skillAreaId: 100 + i,
+    skillCode: code,
+    count,
+    earned,
+    maximum: count,
+    supportedQuestionLevel: level,
+    posteriorMean: mean,
+    posteriorSd: sd,
+    bands: [{ level: level ?? "B1", count, earned, maximum: count }],
+  });
+  Object.assign(result, {
+    methodVersion: "adaptive-placement-rule-v3",
+    estimationStatus: "Provisional",
+    estimatedCefr: "B2",
+    completionReason: "StableEvidence",
+    skillSpread: 3,
+    skills: [
+      v3Skill(0, "Grammar", 10, 10, "C1", 5.1, 0.5),
+      v3Skill(1, "Vocabulary", 9, 5, "A2", 2.2, 1.1),
+      v3Skill(2, "Reading", 5, 3, null, 3.0, 1.4),
+    ],
+  });
+  await page.reload();
+  await page.locator('[data-adaptive-result="901"]').waitFor();
+  await page
+    .getByText(en.estimatedOverall.replace("{{level}}", "B2"), { exact: true })
+    .waitFor();
+  assert.equal(
+    await page.getByText(en.overallIsAverage, { exact: true }).count(),
+    1,
+  );
+  assert.equal(
+    await page.getByText(en.overallIsCautious, { exact: true }).count(),
+    0,
+    "A v3 result still called its overall level the lowest skill",
+  );
+  assert.equal(
+    await page.getByText(en.skillsAhead.split("{{")[0]).count(),
+    0,
+    "A v3 result still listed skills ahead of the overall level",
+  );
+  assert.equal(await page.locator("[data-skills-far-apart]").count(), 1);
+  assert.equal(
+    await page.locator('[data-skill-uncertain="Vocabulary"]').count(),
+    1,
+  );
+  assert.equal(
+    await page.locator('[data-skill-uncertain="Reading"]').count(),
+    1,
+  );
+  assert.equal(
+    await page.locator('[data-skill-uncertain="Grammar"]').count(),
+    0,
+  );
+  assert.equal(
+    await page.getByText(en.skillUncertain, { exact: true }).count(),
+    1,
+  );
+  assert.equal(
+    await page.getByText(en.skillTooFew, { exact: true }).count(),
+    1,
+  );
+  await page.screenshot({
+    path: path.join(output, "v3-result.png"),
+    fullPage: true,
+  });
+  for (const key of Object.keys(result)) delete result[key];
+  Object.assign(result, earlierResult);
+  await page.reload();
+  await page.locator('[data-adaptive-result="901"]').waitFor();
+  note(
+    "A v3 result shows the overall level as an average, calls out uncertain skills and skills far apart, and drops the v2 'lowest skill' wording.",
+  );
   perItemMode = true;
   state = {
     ...state,
@@ -704,6 +806,78 @@ try {
   note(
     "Invalid limits/missing pool block publication; publishing alone does not activate or create repeat policies.",
   );
+  // The published version says which measurement it uses, and explains the one that has no step thresholds.
+  assert.equal(
+    (await page.getByText(en.algorithmV3, { exact: false }).count()) >= 1,
+    true,
+    "The settings did not name the probability measurement",
+  );
+  assert.equal(
+    await page.getByText(en.routingHelpEstimator, { exact: true }).count(),
+    1,
+  );
+  assert.equal(await page.locator("[data-v3-unavailable]").count(), 0);
+  note(
+    "Settings name the published measurement (v3) and explain it instead of the step thresholds.",
+  );
+  // The parameters it runs with are listed for reference, collapsed, and nothing there can be edited.
+  const parameters = page.locator("[data-estimator-parameters]");
+  assert.equal(
+    await parameters.count(),
+    1,
+    "v3 settings did not list the parameters",
+  );
+  assert.equal(await parameters.evaluate((node) => node.open), false);
+  await parameters.locator("summary").click();
+  assert.equal(await parameters.evaluate((node) => node.open), true);
+  assert.equal(
+    await parameters.locator("[data-estimator-parameter]").count(),
+    9,
+  );
+  assert.equal(
+    await parameters.locator("input, select, textarea, button").count(),
+    0,
+  );
+  const stopSd = await parameters
+    .locator('[data-estimator-parameter="stopSd"]')
+    .innerText();
+  assert.ok(stopSd.includes(en.estimatorFields.stopSd.label));
+  assert.ok(stopSd.includes("0.55"), stopSd);
+  // Opened on a phone, the list fits the width and reads in a single column.
+  await page.setViewportSize({ width: 390, height: 900 });
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth + 1,
+    ),
+    true,
+  );
+  await parameters.screenshot({
+    path: path.join(output, "coordinator-estimator-parameters-390.png"),
+  });
+  await page.setViewportSize({ width: 1366, height: 900 });
+  assert.match(
+    await parameters.locator('[data-estimator-parameter="guess"]').innerText(),
+    /0\.25/,
+  );
+  // A version that runs the ladder (v2) has no such parameters, so the block is not shown for it.
+  const v3Configuration = configuration;
+  configuration = {
+    ...configuration,
+    algorithm: "adaptive-placement-rule-v2",
+    policy: { ...configuration.policy, estimator: null },
+  };
+  await page.evaluate(() => window.adaptiveTest.cache.invalidateQueries());
+  await page.waitForFunction(
+    () => document.querySelectorAll("[data-estimator-parameters]").length === 0,
+  );
+  configuration = v3Configuration;
+  await page.evaluate(() => window.adaptiveTest.cache.invalidateQueries());
+  await page.waitForFunction(
+    () => document.querySelectorAll("[data-estimator-parameters]").length === 1,
+  );
+  note(
+    "Settings list the probability measurement's parameters read-only for a v3 version and hide them for v2.",
+  );
   await settings
     .getByRole("button", { name: en.activate, exact: true })
     .click();
@@ -714,6 +888,15 @@ try {
     .click();
   await page.getByText(en.live, { exact: false }).waitFor();
   assert.equal(configuration.legacyRetired, true);
+  // Retake depth is advice only: shallow levels are listed, a deep one is not, and nothing blocks publishing.
+  const depth = page.locator("[data-retake-depth]");
+  await depth.waitFor();
+  assert.match(await depth.innerText(), /Grammar A1 \(3\)/);
+  assert.match(await depth.innerText(), /Reading A2 \(5\)/);
+  assert.doesNotMatch(await depth.innerText(), /B1 \(14\)/);
+  note(
+    "Retake depth lists levels with fewer than 12 question groups as a warning only.",
+  );
   for (const language of ["en", "vi"]) {
     await page.evaluate((l) => window.adaptiveTest.changeLanguage(l), language);
     await page.setViewportSize({ width: 390, height: 900 });

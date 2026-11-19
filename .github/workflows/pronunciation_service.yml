@@ -1,0 +1,158 @@
+name: Check and deploy HELIX Pronunciation Service
+
+on:
+  push:
+    branches: [main, deployment]
+    paths:
+      - 'services/pronunciation-service/**'
+      - '.github/workflows/pronunciation_service.yml'
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - 'services/pronunciation-service/**'
+      - '.github/workflows/pronunciation_service.yml'
+  workflow_dispatch:
+    inputs:
+      deploy_to_azure:
+        description: 'Build image, push to ACR, and deploy to Azure App Service'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: pronunciation-test-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install system audio and phonemizer dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends espeak-ng ffmpeg libsndfile1
+
+      - name: Install lightweight test dependencies and verify syntax + G2P
+        working-directory: services/pronunciation-service
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install phonemizer inflect pydantic fastapi python-dotenv
+          python -m compileall -q app tests
+          python tests/test_g2p.py
+
+  deploy:
+    needs: test
+    if: >-
+      github.event_name != 'pull_request' &&
+      vars.AZURE_PRONUNCIATION_DEPLOY_ENABLED == 'true' &&
+      (github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.deploy_to_azure == true))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: pronunciation-production
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate deployment variables
+        env:
+          ACR_NAME: ${{ vars.AZURE_ACR_NAME }}
+          WEBAPP_NAME: ${{ vars.AZURE_PRONUNCIATION_WEBAPP_NAME }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:ACR_NAME)) {
+            throw 'Missing GitHub repository variable AZURE_ACR_NAME (the Azure Container Registry name without .azurecr.io).'
+          }
+          if ($env:ACR_NAME -match '\.') {
+            throw 'AZURE_ACR_NAME should be only the registry name (e.g. myhelixacr), not the full login server.'
+          }
+          if ([string]::IsNullOrWhiteSpace($env:WEBAPP_NAME)) {
+            throw 'Missing GitHub repository variable AZURE_PRONUNCIATION_WEBAPP_NAME (the Azure App Service name).'
+          }
+
+      - name: Login to Azure with OIDC identity
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_PRONUNCIATION_CLIENT_ID || secrets.AZUREAPPSERVICE_CLIENTID_0AC33E4909B74D54960EB63E628D11C6 }}
+          tenant-id: ${{ secrets.AZURE_PRONUNCIATION_TENANT_ID || secrets.AZUREAPPSERVICE_TENANTID_DEDEBFD15192493EA9F46ADBC977CD2B }}
+          subscription-id: ${{ secrets.AZURE_PRONUNCIATION_SUBSCRIPTION_ID || secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_471DF9B1FF3F4B399E450830698196CF }}
+
+      - name: Login to Azure Container Registry
+        env:
+          ACR_NAME: ${{ vars.AZURE_ACR_NAME }}
+        run: |
+          az acr login --name $env:ACR_NAME
+          if ($LASTEXITCODE -ne 0) { throw "Failed to login to ACR '$env:ACR_NAME'. Ensure the GitHub OIDC identity has AcrPush role." }
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push container image to ACR
+        uses: docker/build-push-action@v6
+        with:
+          context: services/pronunciation-service
+          file: services/pronunciation-service/Dockerfile
+          push: true
+          tags: |
+            ${{ vars.AZURE_ACR_NAME }}.azurecr.io/helix-pronunciation-service:${{ github.sha }}
+            ${{ vars.AZURE_ACR_NAME }}.azurecr.io/helix-pronunciation-service:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Deploy container image to Azure App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_PRONUNCIATION_WEBAPP_NAME }}
+          slot-name: Production
+          images: '${{ vars.AZURE_ACR_NAME }}.azurecr.io/helix-pronunciation-service:${{ github.sha }}'
+
+      - name: Verify pronunciation service health check
+        env:
+          WEBAPP_NAME: ${{ vars.AZURE_PRONUNCIATION_WEBAPP_NAME }}
+          CUSTOM_APP_URL: ${{ vars.AZURE_PRONUNCIATION_APP_URL }}
+        run: |
+          $baseUrl = $env:CUSTOM_APP_URL
+          if ([string]::IsNullOrWhiteSpace($baseUrl)) {
+            $hostName = (az webapp list --query "[?name=='$($env:WEBAPP_NAME)'].defaultHostName | [0]" -o tsv).Trim()
+            if ([string]::IsNullOrWhiteSpace($hostName)) {
+              throw "Cannot resolve defaultHostName for Web App '$($env:WEBAPP_NAME)'. Set AZURE_PRONUNCIATION_APP_URL."
+            }
+            $baseUrl = "https://$hostName"
+          }
+          $healthUrl = $baseUrl.TrimEnd('/') + '/health'
+          Write-Host "Polling $healthUrl ..."
+
+          $healthy = $false
+          for ($attempt = 0; $attempt -lt 36; $attempt++) {
+            try {
+              $response = Invoke-WebRequest -Uri $healthUrl -TimeoutSec 15 -MaximumRedirection 0
+              if ($response.StatusCode -eq 200) {
+                $payload = $response.Content | ConvertFrom-Json
+                if ($payload.status -eq 'ok') {
+                  Write-Host "Healthy: $($response.Content)"
+                  $healthy = $true
+                  break
+                }
+              }
+            } catch {
+              Write-Host "Waiting for pronunciation service warmup (attempt $($attempt + 1)/36)..."
+            }
+            Start-Sleep -Seconds 10
+          }
+          if (-not $healthy) {
+            throw "Pronunciation service did not become healthy at $healthUrl within 6 minutes. Check Azure Log Stream."
+          }

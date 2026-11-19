@@ -31,6 +31,11 @@ internal static class PlacementEvidenceMapper
         // Answered, but too little in this skill to say anything: it only shows the student took part.
         if (skill.Count < policy.MinimumItemsPerSkill) return Draft(EvidenceFinality.Engagement, null);
 
+        // v3 estimates every skill. A skill known closely enough is a measurement (Final, with its level); a looser one is only an estimate,
+        // flagged for another measurement, and sets no level.
+        if (result.MethodVersion == AdaptivePlacementPolicy.AlgorithmV3)
+            return ForEstimate(result, policy, skill, Draft);
+
         // A level held up: the one measurement a placement can make. The score is how well the student did at that level.
         if (skill.SupportedQuestionLevel is { } level &&
             skill.Bands.FirstOrDefault(b => b.Level == level) is { } supported && Ratio(supported.Earned, supported.Maximum) is { } atLevel)
@@ -48,9 +53,30 @@ internal static class PlacementEvidenceMapper
             : Draft(EvidenceFinality.Provisional, score, recheck: true);
     }
 
+    private static LearningEvidenceDraft ForEstimate(
+        AdaptivePlacementResult result, PlacementPolicyInput policy, PlacementSkillEvidence skill,
+        Func<EvidenceFinality, decimal?, string?, bool, LearningEvidenceDraft> draft)
+    {
+        var settings = policy.Estimator ?? PlacementEstimatorSettings.Default;
+        var level = skill.SupportedQuestionLevel;
+        if (level is null || skill.PosteriorSd is not { } sd) return draft(EvidenceFinality.Engagement, null, null, false);
+
+        // How the student did near their level: the questions at the level and one either side. Fewer than three of those and the whole
+        // skill is used, so the score is never a figure from a couple of questions.
+        var rank = AdaptivePlacementPolicy.Rank(level);
+        var near = skill.Bands.Where(b => Math.Abs(AdaptivePlacementPolicy.Rank(b.Level) - rank) <= 1).ToArray();
+        var scored = near.Sum(b => b.Count) >= 3 ? Ratio(near.Sum(b => b.Earned), near.Sum(b => b.Maximum)) : Ratio(skill.Earned, skill.Maximum);
+        if (scored is null) return draft(EvidenceFinality.Engagement, null, null, false);
+
+        return sd <= settings.FinalSd
+            ? draft(EvidenceFinality.Final, scored, level, false)
+            : draft(EvidenceFinality.Provisional, scored, null, true);
+    }
+
     private static decimal? Ratio(decimal earned, decimal maximum) => maximum > 0 ? Math.Clamp(earned / maximum, 0m, 1m) : null;
 
-    /// <summary>Counts only: what was answered and the levels it was tested at. Never a question, an answer or a prompt.</summary>
+    /// <summary>Counts only: what was answered and the levels it was tested at. Never a question, an answer or a prompt. A v3 skill adds the
+    /// level it was estimated at and how sure the estimate was.</summary>
     private static string Detail(AdaptivePlacementResult result, PlacementSkillEvidence skill)
     {
         var detail = new Dictionary<string, object?>
@@ -61,6 +87,12 @@ internal static class PlacementEvidenceMapper
             ["completionReason"] = result.CompletionReason,
             ["bands"] = skill.Bands.Select(b => new { level = b.Level, count = b.Count, earned = b.Earned, maximum = b.Maximum }).ToArray(),
         };
+        if (skill.PosteriorSd is not null)
+        {
+            detail["level"] = skill.SupportedQuestionLevel;
+            detail["mean"] = skill.PosteriorMean;
+            detail["sd"] = skill.PosteriorSd;
+        }
         return JsonSerializer.Serialize(detail);
     }
 }

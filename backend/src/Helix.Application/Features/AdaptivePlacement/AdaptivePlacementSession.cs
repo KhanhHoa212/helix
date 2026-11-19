@@ -3,6 +3,7 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Helix.Application.Features.LearningCompanion;
@@ -16,7 +17,12 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db,ILogger?
     private readonly List<long> finished=[];
     internal sealed record Context(AssessmentAttempt Attempt,AttemptDeliverySnapshot Snapshot,PlacementPolicyInput Policy)
     {
-        internal bool PerItem => Snapshot.AlgorithmVersion == Algorithm;
+        internal AlgorithmKind Kind => KindOf(Snapshot.AlgorithmVersion);
+        internal bool PerItem => Kind != AlgorithmKind.V1;
+        internal bool IsV3 => Kind == AlgorithmKind.V3;
+        // v3 only: the settings the attempt started under, and where its estimate starts before the first answer.
+        internal PlacementEstimatorSettings Estimator => Policy.Estimator ?? PlacementEstimatorSettings.Default;
+        internal double PriorMean => Estimator.PriorMeanFor(Policy.StartingLevel);
         // Filled on first use and kept for the rest of the request: the bank does not change while one answer is handled.
         internal IReadOnlyDictionary<string,string[]>? RoutableLevels { get; set; }
     }
@@ -57,6 +63,38 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db,ILogger?
         orderby b.SequenceNo,i.SequenceNo
         select new Observation(s.Name,q.TargetCefr!,e.EarnedPoints!.Value,e.MaxPoints,(long)b.SequenceNo*1000+i.SequenceNo)).ToArrayAsync(ct);
 
+    /// <summary>The answers of an attempt. For v3 each also says whether the question had been seen in an earlier attempt (such an answer
+    /// counts for less).</summary>
+    internal Task<IReadOnlyList<Observation>> HistoryAsync(Context c,CancellationToken ct)=>
+        c.IsV3?HistoryWithRepeatsAsync(c.Attempt.Id,ct):HistoryAsync(c.Attempt.Id,ct);
+    private async Task<IReadOnlyList<Observation>> HistoryWithRepeatsAsync(long attemptId,CancellationToken ct)
+    {
+        var rows=await (
+            from b in db.DeliveryBlocks.AsNoTracking()
+            join i in db.DeliveryItems.AsNoTracking() on b.Id equals i.BlockId
+            join q in db.QuestionContentVersions.AsNoTracking() on i.QuestionVersionId equals q.Id
+            join s in db.SkillAreas.AsNoTracking() on q.SkillAreaId equals s.Id
+            join r in db.DeliveryResponses.AsNoTracking() on i.Id equals r.DeliveryItemId
+            join e in db.ResponseEvaluations.AsNoTracking() on r.Id equals e.ResponseId
+            join p in db.PlacementItemPresentations.AsNoTracking() on i.Id equals p.DeliveryItemId into presentations
+            from p in presentations.DefaultIfEmpty()
+            where b.AssessmentAttemptId==attemptId && e.IsCurrent && e.State=="Published" && e.EarnedPoints!=null
+            orderby b.SequenceNo,i.SequenceNo
+            select new{Skill=s.Name,Level=q.TargetCefr!,Earned=e.EarnedPoints!.Value,Maximum=e.MaxPoints,
+                Sequence=(long)b.SequenceNo*1000+i.SequenceNo,Snapshot=p==null?null:p.AbilitySnapshotJson}).ToArrayAsync(ct);
+        return rows.Select(r=>new Observation(r.Skill,r.Level,r.Earned,r.Maximum,r.Sequence,WasSeenBefore(r.Snapshot))).ToArray();
+    }
+    private static bool WasSeenBefore(string? snapshot)
+    {
+        if(string.IsNullOrWhiteSpace(snapshot)) return false;
+        try{using var document=JsonDocument.Parse(snapshot);return document.RootElement.TryGetProperty("repeated",out var flag) && flag.ValueKind==JsonValueKind.True;}
+        catch(JsonException){return false;}
+    }
+    /// <summary>Whether the test may end now because every skill is known well enough (v3), or every skill has settled (v2).</summary>
+    internal async Task<bool> CanStopAsync(Context c,IReadOnlyList<Observation> history,CancellationToken ct)=>
+        c.IsV3 ? PlacementPlanner.ShouldStop(c.Policy,c.Estimator,history,PlacementEstimator.Build(history,c.Estimator,c.PriorMean))
+               : CanStop(c.Policy,history,await RoutableAsync(c,ct));
+
     internal Task<long> BankAsync(Context c,CancellationToken ct)=>
         db.PlacementBlueprintVersions.AsNoTracking().Where(p=>p.Id==c.Snapshot.BlueprintVersionId).Select(p=>p.BankId).SingleAsync(ct);
     /// <summary>Per skill, the levels the router can both enter and leave. See <see cref="AdaptivePlacementPolicy.RoutingLevels"/>.</summary>
@@ -72,6 +110,7 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db,ILogger?
 
     internal async Task<bool> AllocateAsync(Context c,CancellationToken ct)
     {
+        if(c.IsV3) return await PlacementV3.AllocateAsync(this,db,c,ct);
         var policy=c.Policy;var skills=await AdaptivePlacementPool.SkillsAsync(db,ct);
         var bank=await BankAsync(c,ct);
         if(!await db.CatalogBanks.AsNoTracking().AnyAsync(b=>b.BankId==bank && b.Status=="Active",ct)) return false;
@@ -151,17 +190,30 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db,ILogger?
     {
         var item = await PendingItemAsync(block.Id, ct);
         if (item is null || await db.PlacementItemPresentations.AnyAsync(p => p.DeliveryItemId == item.Id, ct)) return;
-        var history = loadedHistory ?? await HistoryAsync(context.Attempt.Id, ct);
-        var routable = await RoutableAsync(context, ct);
+        var history = loadedHistory ?? await HistoryAsync(context, ct);
+        var routable = context.IsV3 ? null : await RoutableAsync(context, ct);
         var question = await db.QuestionContentVersions.AsNoTracking().SingleAsync(q => q.Id == item.QuestionVersionId, ct);
         var repeated = await db.StudentContentExposures.AnyAsync(e => e.StudentId == context.Attempt.StudentId &&
             e.QuestionFamilyId == question.FamilyId && e.BlockId != block.Id, ct);
         db.PlacementItemPresentations.Add(new()
         {
             DeliveryItemId = item.Id,
-            AbilitySnapshotJson = Write(new { method = context.Snapshot.AlgorithmVersion, submittedItems = history.Count, repeated,
-                skills = Skills.ToDictionary(skill => skill, skill => RouteFor(context.Policy, skill, history, routable[skill])) })
+            AbilitySnapshotJson = context.IsV3
+                ? Write(new { method = context.Snapshot.AlgorithmVersion, submittedItems = history.Count, repeated,
+                    skills = PlacementEstimator.Summarize(PlacementEstimator.Build(history, context.Estimator, context.PriorMean))
+                        .ToDictionary(s => s.Skill, s => new { mean = Math.Round(s.Mean, 3), sd = Math.Round(s.Sd, 3) }) })
+                : Write(new { method = context.Snapshot.AlgorithmVersion, submittedItems = history.Count, repeated,
+                    skills = Skills.ToDictionary(skill => skill, skill => RouteFor(context.Policy, skill, history, routable![skill])) })
         });
+        // v2 counts a question as seen from the moment it is shown. v3 counts it once it is answered (SubmitItemAsync), so a test that is
+        // quit does not use up the questions the student never got to answer.
+        if (!context.IsV3) await RecordExposureAsync(context, block, question, ct);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Marks the question, and the passage it belongs to, as seen by the student (once per block).</summary>
+    private async Task RecordExposureAsync(Context context, DeliveryBlock block, QuestionContentVersion question, CancellationToken ct)
+    {
         if (!await db.StudentContentExposures.AnyAsync(e => e.BlockId == block.Id && e.QuestionFamilyId == question.FamilyId, ct))
             db.StudentContentExposures.Add(new() { StudentId = context.Attempt.StudentId, BlockId = block.Id, QuestionFamilyId = question.FamilyId });
         var stimulus = await (from set in db.QuestionSetVersions.AsNoTracking()
@@ -169,7 +221,6 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db,ILogger?
             where set.Id == block.QuestionSetVersionId select (long?)version.StimulusId).SingleOrDefaultAsync(ct);
         if (stimulus is long stimulusId && !await db.StudentContentExposures.AnyAsync(e => e.BlockId == block.Id && e.StimulusId == stimulusId, ct))
             db.StudentContentExposures.Add(new() { StudentId = context.Attempt.StudentId, BlockId = block.Id, StimulusId = stimulusId });
-        await db.SaveChangesAsync(ct);
     }
 
     internal async Task SubmitItemAsync(Context context, DeliveryBlock block, CancellationToken ct)
@@ -192,6 +243,7 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db,ILogger?
         db.ResponseEvaluations.Add(new() { ResponseId = response.Id, State = "Published", EvaluatorKind = "System",
             GradingPolicyVersion = question.GradingPolicyVersion, EarnedPoints = earned, MaxPoints = item.MaxPointsSnapshot });
         await db.SaveChangesAsync(ct);
+        if (context.IsV3) await RecordExposureAsync(context, block, question, ct);
         context.Snapshot.ProgressRevision++;
         if (await PendingItemAsync(block.Id, ct) is null)
         {
@@ -205,8 +257,8 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db,ILogger?
     internal async Task SaveDraftsAsync(DeliveryBlock block,PlacementAnswer[] answers,CancellationToken ct,bool? perItem=null)
     {
         var items=await db.DeliveryItems.AsNoTracking().Where(i=>i.BlockId==block.Id).ToDictionaryAsync(i=>i.Id,ct);
-        var isPerItem = perItem ?? (await db.AttemptDeliverySnapshots.AsNoTracking().Where(snapshot => snapshot.AttemptId == block.AssessmentAttemptId)
-            .Select(snapshot => snapshot.AlgorithmVersion).SingleAsync(ct)) == Algorithm;
+        var isPerItem = perItem ?? IsPerItem(await db.AttemptDeliverySnapshots.AsNoTracking().Where(snapshot => snapshot.AttemptId == block.AssessmentAttemptId)
+            .Select(snapshot => snapshot.AlgorithmVersion).SingleAsync(ct));
         if (isPerItem)
         {
             var current = await PendingItemAsync(block.Id, ct);
@@ -269,7 +321,7 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db,ILogger?
             }
         }
         else if (current is not null) await GradeAsync(current, false, ct);
-        var history=await HistoryAsync(c.Attempt.Id,ct);
+        var history=await HistoryAsync(c,ct);
         // A result is saved only once enough is answered. Below that, the student asking to finish is refused (this
         // rolls back the answer submitted just above) and time running out cancels the test.
         switch(Settle(reason,history.Count,c.Policy,reason=="TimeExpired" && await db.HasPlacementCancelSchemaAsync(ct)))
@@ -279,7 +331,7 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db,ILogger?
         }
         var skillIds=await AdaptivePlacementPool.SkillsAsync(db,ct);
         var evidence=new List<PlacementSkillEvidence>();
-        foreach(var skill in Skills)
+        foreach(var skill in c.IsV3?Array.Empty<string>():Skills) // v3 builds its evidence below
         {
             var rows=history.Where(x=>x.Skill==skill).ToArray();
             var bands=rows.GroupBy(x=>x.Level).OrderBy(g=>Rank(g.Key))
@@ -288,7 +340,10 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db,ILogger?
                 b.Maximum>0 && 100m*b.Earned/b.Maximum>=c.Policy.UpThresholdPercent).OrderByDescending(b=>Rank(b.Level)).FirstOrDefault()?.Level : null;
             evidence.Add(new(skillIds[skill],skill,rows.Length,rows.Sum(x=>x.Earned),rows.Sum(x=>x.Maximum),supported,bands));
         }
-        var outcome=Decide(c.Policy,history.Count,evidence);var enough=outcome.Enough;var level=outcome.Level;
+        Outcome outcome;int? spread=null;
+        if(c.IsV3) (evidence,outcome,spread)=PlacementV3.Evaluate(c,history,skillIds);
+        else outcome=Decide(c.Policy,history.Count,evidence);
+        var enough=outcome.Enough;var level=outcome.Level;
         var now=DateTimeOffset.UtcNow;var maximum=history.Sum(x=>x.Maximum);var earned=history.Sum(x=>x.Earned);
         c.Attempt.Status=reason=="TimeExpired"?AttemptStatus.Expired:AttemptStatus.Graded;c.Attempt.SubmittedAt=now;
         c.Attempt.TotalScore=earned;c.Attempt.MaxScore=maximum;c.Attempt.Percent=maximum>0?Math.Round(100m*earned/maximum,2):0;
@@ -301,7 +356,7 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db,ILogger?
             repeatedItems = presentations.Count(json => Read<System.Text.Json.JsonElement>(json).TryGetProperty("repeated", out var flag) && flag.GetBoolean());
         }
         var result=new AdaptivePlacementResult(c.Attempt.Id,c.Attempt.StudentId,now,c.Attempt.Status==AttemptStatus.Expired?"Expired":"Completed",
-            reason,enough?"Provisional":"InsufficientEvidence",level,maximum>0?earned:null,maximum>0?maximum:null,c.Snapshot.AlgorithmVersion,evidence,repeatedItems,outcome.NotReachedLevel);
+            reason,enough?"Provisional":"InsufficientEvidence",level,maximum>0?earned:null,maximum>0?maximum:null,c.Snapshot.AlgorithmVersion,evidence,repeatedItems,outcome.NotReachedLevel,spread);
         db.ResultEstimates.Add(new(){AttemptId=c.Attempt.Id,MethodVersion=c.Snapshot.AlgorithmVersion,EstimationStatus=result.EstimationStatus,EstimatedCefr=level,
             EarnedPoints=result.Earned,MaxPoints=result.Maximum,EstimatedScopeJson=Write(new{skills=Skills,provisional=true,meaning="supported_question_difficulty_not_certification"}),
             EvidenceSummaryJson=Write(result)});

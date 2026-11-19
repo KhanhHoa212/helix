@@ -176,6 +176,19 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         return present;
     }
 
+    private static volatile bool placementV3SchemaConfirmed;
+
+    public async Task<bool> HasPlacementV3SchemaAsync(CancellationToken cancellationToken = default)
+    {
+        // The guard function only ever widens, so a positive answer holds until restart; a negative one is never cached.
+        if (placementV3SchemaConfirmed) return true;
+        var present = await Database.SqlQueryRaw<bool>(
+            "SELECT EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'guard_placement_item_presentation' AND prosrc LIKE '%adaptive-placement-rule-v3%') AS \"Value\"")
+            .SingleAsync(cancellationToken);
+        if (present) placementV3SchemaConfirmed = true;
+        return present;
+    }
+
     private static volatile bool ledgerSchemaConfirmed;
 
     public async Task<bool> HasLearningLedgerSchemaAsync(CancellationToken cancellationToken = default)

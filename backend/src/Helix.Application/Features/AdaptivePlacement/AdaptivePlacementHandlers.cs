@@ -198,9 +198,9 @@ public sealed class SubmitAdaptivePlacementBlockHandler(IApplicationDbContext db
                 }
             }
             else await engine.GradeAsync(block,true,token);
-            var history=await engine.HistoryAsync(r.AttemptId,token);
+            var history=await engine.HistoryAsync(context,token);
             if(history.Count>=context.Policy.MaximumItems) await engine.FinishAsync(context,"MaximumItems",token);
-            else if(CanStop(context.Policy,history,await engine.RoutableAsync(context,token))) await engine.FinishAsync(context,"StableEvidence",token);
+            else if(await engine.CanStopAsync(context,history,token)) await engine.FinishAsync(context,"StableEvidence",token);
             else if(!await engine.AllocateAsync(context,token)) await engine.FinishAsync(context,"PoolExhausted",token);
         },ct);
         await engine.RecordLearningAsync(ct);

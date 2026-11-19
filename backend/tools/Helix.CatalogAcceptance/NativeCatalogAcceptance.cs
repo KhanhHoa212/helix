@@ -151,6 +151,8 @@ internal static class NativeCatalogAcceptance
             await NativeAiMemoryAcceptance.RunAsync(() => new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(connection).Options));
             // Before any scenario that reaches the ledger through the application: the schema probe caches a positive answer.
             await NativeLearningLedgerAcceptance.RunAsync(admin);
+            // v3 first: it proves the "before the migration" behavior, which the schema probe's positive cache would hide once any publish ran.
+            await NativeAdaptivePlacementAcceptance.RunV3Async(admin);
             await NativeAdaptivePlacementAcceptance.RunAsync(admin);
             await NativeCatalogReviewBudget.RunAsync(admin);
             Console.WriteLine("PASS: complete source migration chain on PostgreSQL 17; legacy rows preserved; editable drafts; grouped Reading/Listening; seal/review authorization; bank isolation; pilot/regular eligibility; suspended-member exclusion; concurrent seal/membership serialization; taxonomy cycles; unknown-baseline rollback.");

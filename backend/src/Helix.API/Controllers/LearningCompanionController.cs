@@ -32,4 +32,17 @@ public class LearningCompanionController : BaseApiController
         [FromQuery] int take = LearningStateRebuilder.MaxPageSize,
         CancellationToken cancellationToken = default) =>
         Ok(await _mediator.Send(new RebuildLearningStateCommand(studentId, afterStudentId, take), cancellationToken));
+
+    /// <summary>
+    /// Writes the evidence of placement results saved before the ledger existed, or missed by a failed recording. It is safe to
+    /// repeat, since every row has a fixed key. For a page, call again with the returned <c>nextAfterAttemptId</c> until it is null.
+    /// Run the rebuild afterwards only if a state needs repairing: this action already refreshes the students it changed.
+    /// </summary>
+    [HttpPost("backfill-placement")]
+    public async Task<ActionResult<BackfillPlacementEvidenceResult>> BackfillPlacement(
+        [FromQuery] long? attemptId,
+        [FromQuery] long afterAttemptId = 0,
+        [FromQuery] int take = LearningStateRebuilder.MaxPageSize,
+        CancellationToken cancellationToken = default) =>
+        Ok(await _mediator.Send(new BackfillPlacementEvidenceCommand(attemptId, afterAttemptId, take), cancellationToken));
 }

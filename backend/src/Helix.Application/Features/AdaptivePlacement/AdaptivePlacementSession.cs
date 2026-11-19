@@ -4,12 +4,16 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Helix.Application.Features.LearningCompanion;
 using static Helix.Application.Features.AdaptivePlacement.AdaptivePlacementPolicy;
 
 namespace Helix.Application.Features.AdaptivePlacement;
 
-internal sealed class AdaptivePlacementSession(IApplicationDbContext db)
+internal sealed class AdaptivePlacementSession(IApplicationDbContext db,ILogger? logger=null)
 {
+    // Attempts that got a saved result during this session's operations; their evidence is written once that has committed.
+    private readonly List<long> finished=[];
     internal sealed record Context(AssessmentAttempt Attempt,AttemptDeliverySnapshot Snapshot,PlacementPolicyInput Policy)
     {
         internal bool PerItem => Snapshot.AlgorithmVersion == Algorithm;
@@ -302,6 +306,28 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db)
             EarnedPoints=result.Earned,MaxPoints=result.Maximum,EstimatedScopeJson=Write(new{skills=Skills,provisional=true,meaning="supported_question_difficulty_not_certification"}),
             EvidenceSummaryJson=Write(result)});
         c.Snapshot.ProgressRevision++;await db.SaveChangesAsync(ct);
+        finished.Add(c.Attempt.Id);
+    }
+    /// <summary>
+    /// Call after the transaction that finished attempts has committed: writes their evidence to the learning ledger and refreshes
+    /// the skill state. Best effort on purpose. The saved placement result is the record and the ledger is derived from it, so a
+    /// failure here is logged and never reaches the student; the backfill command fills in whatever was missed.
+    /// </summary>
+    internal async Task RecordLearningAsync(CancellationToken ct)
+    {
+        if(finished.Count==0) return;
+        var attempts=finished.Distinct().ToArray();finished.Clear();
+        try
+        {
+            var now=DateTimeOffset.UtcNow;var students=new HashSet<long>();
+            foreach(var attempt in attempts)
+                if(await PlacementLedger.RecordAttemptAsync(db,attempt,now,ct) is {Added:>0} entry) students.Add(entry.StudentId);
+            if(students.Count==0) return;
+            await db.SaveChangesAsync(ct);
+            foreach(var student in students) await LearningStateWriter.RefreshAsync(db,student,now,ct,logger);
+        }
+        catch(OperationCanceledException){throw;}
+        catch(Exception ex){logger?.LogWarning(ex,"The evidence of finished placement attempts {Attempts} could not be recorded; the saved results are intact and the backfill repairs it.",string.Join(",",attempts));}
     }
     internal sealed record SavedAnswer(string[] SelectedKeys);
 }

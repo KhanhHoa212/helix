@@ -1,0 +1,16 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+.env
+.env.*
+cache/
+tools/
+.git/
+.gitignore
+.dockerignore
+run.bat

@@ -50,12 +50,6 @@ public class ExerciseFeedbackController(IMediator mediator) : BaseApiController
         return Ok(result);
     }
 
-    public Task<IActionResult> GetHistory(
-        long assignmentId,
-        string questionId,
-        CancellationToken cancellationToken)
-        => GetHistory(assignmentId, questionId, null, null, cancellationToken);
-
     [HttpPut("{questionId}")]
     public async Task<IActionResult> Update(
         long assignmentId,

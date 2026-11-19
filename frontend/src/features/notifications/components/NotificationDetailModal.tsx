@@ -1,7 +1,6 @@
 import { useTranslation } from "@/shared/i18n";
 import { useNavigate } from "react-router-dom";
 import {
-  ExternalLink,
   ArrowRight,
   Clock,
   CheckCircle2,
@@ -14,7 +13,6 @@ import {
   getNotificationBadgeStyle,
   getNotificationTypeLabel,
   isSafeInternalRoute,
-  isSafeExternalUrl,
 } from "../utils/notificationHelpers";
 import { formatDateTime, fromNow } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
@@ -37,8 +35,8 @@ export function NotificationDetailModal({
 
   if (!notification) return null;
 
+  // Notifications only link to HELIX pages; anything else is shown as unsupported.
   const hasSafeInternal = isSafeInternalRoute(notification.linkUrl);
-  const hasSafeExternal = isSafeExternalUrl(notification.linkUrl);
 
   const handleNavigate = () => {
     if (!notification.linkUrl) return;
@@ -48,8 +46,6 @@ export function NotificationDetailModal({
     onClose();
     if (hasSafeInternal) {
       navigate(notification.linkUrl);
-    } else if (hasSafeExternal) {
-      window.open(notification.linkUrl, "_blank", "noopener,noreferrer");
     }
   };
 
@@ -101,18 +97,10 @@ export function NotificationDetailModal({
             <Button size="sm" variant="secondary" onClick={onClose}>
               {t("notifications:close")}
             </Button>
-            {(hasSafeInternal || hasSafeExternal) && (
+            {hasSafeInternal && (
               <Button size="sm" variant="primary" onClick={handleNavigate}>
-                <span>
-                  {hasSafeInternal
-                    ? t("notifications:goToPage")
-                    : t("notifications:openLink")}
-                </span>
-                {hasSafeInternal ? (
-                  <ArrowRight size={14} />
-                ) : (
-                  <ExternalLink size={14} />
-                )}
+                <span>{t("notifications:goToPage")}</span>
+                <ArrowRight size={14} />
               </Button>
             )}
           </div>
@@ -174,16 +162,6 @@ export function NotificationDetailModal({
               >
                 <span>{t("notifications:goToPage")}</span>
                 <ArrowRight size={13} />
-              </Button>
-            ) : hasSafeExternal ? (
-              <Button
-                size="sm"
-                variant="primary"
-                onClick={handleNavigate}
-                className="shrink-0 text-xs"
-              >
-                <span>{t("notifications:openLink")}</span>
-                <ExternalLink size={13} />
               </Button>
             ) : (
               <div className="flex items-center gap-1 text-xs text-amber-700 font-semibold shrink-0">

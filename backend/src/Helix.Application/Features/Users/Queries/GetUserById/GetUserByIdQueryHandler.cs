@@ -30,7 +30,8 @@ public class GetUserByIdQueryHandler : IRequestHandler<GetUserByIdQuery, UserDto
                 u.Status,
                 u.AvatarUrl,
                 u.CreatedAt,
-                u.UpdatedAt
+                u.UpdatedAt,
+                u.GoogleId != null
             ))
             .FirstOrDefaultAsync(cancellationToken);
 

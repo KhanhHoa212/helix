@@ -16,7 +16,7 @@ using Microsoft.Extensions.Options;
 
 namespace Helix.Infrastructure.Services;
 
-public sealed class GeminiPersonalizationService : IAiPersonalizationService
+public sealed class GeminiPersonalizationService : IAiPersonalizationService, IAiFeedbackService
 {
     private readonly HttpClient _httpClient;
     private readonly GeminiOptions _options;
@@ -1141,47 +1141,9 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         string? assignmentInstructions,
         CancellationToken cancellationToken = default)
     {
-        var isMcq = string.Equals(questionKind, "SingleChoice", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(questionKind, "MultipleChoice", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(questionKind, "TrueFalse", StringComparison.OrdinalIgnoreCase);
-
-        if (isMcq)
+        if (AiFeedbackPrompts.IsChoiceQuestion(questionKind))
         {
-            var systemInstruction = $"""
-                You are an expert English language teacher creating educational feedback for Hope School students (HELIX platform).
-                Skill Area: {skillAreaName}.
-                Assignment Instructions: {(!string.IsNullOrWhiteSpace(assignmentInstructions) ? assignmentInstructions : "Not specified")}.
-
-                Generate a structured explanation for this {questionKind} question.
-                Output valid JSON only.
-
-                RULES:
-                1. Keep everything brief, simple, and direct for A1-B2 English learners. Do NOT repeat the full question text.
-                2. explanation: Why the correct answer is right in 1-2 short sentences (max 25 words). State the rule directly.
-                3. incorrectOptionExplanations: 1 very short sentence per wrong option (max 12 words). Key: option ID string. Only include wrong options.
-                4. NEVER change or suggest a different correct answer than provided.
-                5. Do NOT include student names or personal information.
-                """;
-
-            var userParts = new List<object>
-            {
-                new { text = $"Question Type: {questionKind}" },
-                new { text = $"Question: {prompt}" },
-                new { text = $"Context: {(!string.IsNullOrWhiteSpace(context) ? context : "None")}" },
-                new { text = $"Options: {JsonSerializer.Serialize(options, JsonOptions)}" },
-                new { text = $"Correct Answer(s): {JsonSerializer.Serialize(acceptedAnswers, JsonOptions)}" }
-            };
-
-            var acceptedSet = (acceptedAnswers ?? Array.Empty<string>())
-                .Where(a => !string.IsNullOrWhiteSpace(a))
-                .Select(a => a.Trim())
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-            var wrongOptionIds = (options ?? Array.Empty<ExerciseOptionDto>())
-                .Where(o => !string.IsNullOrWhiteSpace(o.Id) && !acceptedSet.Contains(o.Id.Trim()))
-                .Select(o => o.Id.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            var wrongOptionIds = AiFeedbackPrompts.WrongOptionIds(options, acceptedAnswers);
 
             var schemaProperties = new Dictionary<string, object>
             {
@@ -1214,67 +1176,38 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
 
             return await SendGeminiStructuredRequestAsync<QuestionExplanationDto>(
                 GeminiCallKind.Analysis,
-                systemInstruction,
-                userParts,
+                AiFeedbackPrompts.ChoiceExplanationSystem(questionKind, skillAreaName, assignmentInstructions),
+                TextParts(AiFeedbackPrompts.ChoiceExplanationUser(questionKind, prompt, context, options, acceptedAnswers)),
                 mcqSchema,
                 cancellationToken,
                 apiKeyOverride: _options.FeedbackApiKey,
                 modelOverride: EffectiveFeedbackModel,
                 temperature: 0.2);
         }
-        else
+
+        var essayGuideSchema = new
         {
-            var systemInstruction = $"""
-                You are an expert English writing coach for Hope School (HELIX platform).
-                Skill Area: {skillAreaName}.
-                Assignment Instructions: {(!string.IsNullOrWhiteSpace(assignmentInstructions) ? assignmentInstructions : "Not specified")}.
-
-                Analyze this open-ended question and generate a grading guide for Mentors.
-                This guide will help Mentor evaluate student essays consistently.
-                Output valid JSON only.
-
-                RULES:
-                1. Keep guidance concise and easy to scan.
-                2. scoringGuide: How to distribute points across criteria (1-2 short sentences).
-                3. keyExpectedPoints: 2-4 short bullet phrases (max 10 words each).
-                4. commonStudentErrors: 2-3 short phrases of common mistakes (max 10 words each).
-                5. feedbackGuidance: Short template guidance (1-2 sentences).
-                6. explanation: Brief summary of the target concept (1-2 short sentences, max 25 words).
-                7. Do NOT generate a sample answer that students could copy verbatim.
-                """;
-
-            var userParts = new List<object>
+            type = "OBJECT",
+            properties = new
             {
-                new { text = $"Question Type: {questionKind}" },
-                new { text = $"Question: {prompt}" },
-                new { text = $"Context: {(!string.IsNullOrWhiteSpace(context) ? context : "None")}" },
-                new { text = $"Accepted Sample/Key Answers: {JsonSerializer.Serialize(acceptedAnswers, JsonOptions)}" }
-            };
+                explanation = new { type = "STRING" },
+                scoringGuide = new { type = "STRING" },
+                keyExpectedPoints = new { type = "ARRAY", items = new { type = "STRING" } },
+                commonStudentErrors = new { type = "ARRAY", items = new { type = "STRING" } },
+                feedbackGuidance = new { type = "STRING" }
+            },
+            required = new[] { "explanation", "scoringGuide", "keyExpectedPoints", "commonStudentErrors", "feedbackGuidance" }
+        };
 
-            var essayGuideSchema = new
-            {
-                type = "OBJECT",
-                properties = new
-                {
-                    explanation = new { type = "STRING" },
-                    scoringGuide = new { type = "STRING" },
-                    keyExpectedPoints = new { type = "ARRAY", items = new { type = "STRING" } },
-                    commonStudentErrors = new { type = "ARRAY", items = new { type = "STRING" } },
-                    feedbackGuidance = new { type = "STRING" }
-                },
-                required = new[] { "explanation", "scoringGuide", "keyExpectedPoints", "commonStudentErrors", "feedbackGuidance" }
-            };
-
-            return await SendGeminiStructuredRequestAsync<QuestionExplanationDto>(
-                GeminiCallKind.Analysis,
-                systemInstruction,
-                userParts,
-                essayGuideSchema,
-                cancellationToken,
-                apiKeyOverride: _options.FeedbackApiKey,
-                modelOverride: EffectiveFeedbackModel,
-                temperature: 0.2);
-        }
+        return await SendGeminiStructuredRequestAsync<QuestionExplanationDto>(
+            GeminiCallKind.Analysis,
+            AiFeedbackPrompts.OpenExplanationSystem(skillAreaName, assignmentInstructions),
+            TextParts(AiFeedbackPrompts.OpenExplanationUser(questionKind, prompt, context, acceptedAnswers)),
+            essayGuideSchema,
+            cancellationToken,
+            apiKeyOverride: _options.FeedbackApiKey,
+            modelOverride: EffectiveFeedbackModel,
+            temperature: 0.2);
     }
 
     public async Task<EssaySubmissionFeedbackDto> AnalyzeEssaySubmissionAsync(
@@ -1287,31 +1220,6 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         IReadOnlyList<string>? keyExpectedPoints,
         CancellationToken cancellationToken = default)
     {
-        var systemInstruction = $"""
-            You are an expert English writing evaluator for Hope School (HELIX platform).
-            Evaluate the student's essay objectively based on the rubric provided.
-            You MUST NOT modify the official grade — only suggest a score.
-            Skill Area: {skillAreaName}.
-            Output valid JSON only.
-
-            EVALUATION CRITERIA:
-            - Content & Task Achievement: Does the student address the question adequately?
-            - Grammar & Accuracy: Correct use of English grammar structures
-            - Vocabulary Range: Appropriate and varied word choice
-            - Coherence & Organization: Logical structure and cohesive flow
-            - Keep evaluationSummary qualitative. Do not include numerical scores, points, or grades in it; suggestedPoints is the only score field.
-            """;
-
-        var userParts = new List<object>
-        {
-            new { text = $"Question: {questionPrompt}" },
-            new { text = $"Context: {(!string.IsNullOrWhiteSpace(questionContext) ? questionContext : "None")}" },
-            new { text = $"Max Points: {maxPoints}" },
-            new { text = $"Grading Guide: {(!string.IsNullOrWhiteSpace(scoringGuide) ? scoringGuide : "Evaluate holistically based on the criteria above")}" },
-            new { text = $"Expected Key Points: {(keyExpectedPoints is { Count: > 0 } ? string.Join("; ", keyExpectedPoints) : "Not specified")}" },
-            new { text = $"Student Answer:\n{studentAnswer}" }
-        };
-
         var essaySubmissionSchema = new
         {
             type = "OBJECT",
@@ -1330,17 +1238,20 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
 
         var rawResult = await SendGeminiStructuredRequestAsync<EssaySubmissionFeedbackDto>(
             GeminiCallKind.Analysis,
-            systemInstruction,
-            userParts,
+            AiFeedbackPrompts.EssaySystem(skillAreaName),
+            TextParts(AiFeedbackPrompts.EssayUser(
+                questionPrompt, questionContext, studentAnswer, maxPoints, scoringGuide, keyExpectedPoints)),
             essaySubmissionSchema,
             cancellationToken,
             apiKeyOverride: _options.FeedbackApiKey,
             modelOverride: EffectiveFeedbackModel,
             temperature: 0.3);
 
-        var clampedScore = Math.Clamp(rawResult.SuggestedPoints, 0m, maxPoints);
-        return rawResult with { SuggestedPoints = Math.Round(clampedScore, 2) };
+        return AiFeedbackPrompts.ClampScore(rawResult, maxPoints);
     }
+
+    private static List<object> TextParts(IEnumerable<string> lines) =>
+        lines.Select(line => (object)new { text = line }).ToList();
 
     public async Task<string> GenerateMisconceptionNoteAsync(
         string questionPrompt,

@@ -3,6 +3,7 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiFeedback;
 using Helix.Application.Features.AiFeedback.DTOs;
+using Helix.Application.Features.AiFeedback.Helpers;
 using Helix.Application.Features.Exercises;
 using Helix.Application.Features.Exercises.DTOs;
 using Helix.Domain.Enums;
@@ -21,12 +22,12 @@ public class EvaluateSubmissionEssayAiCommandHandler
     };
 
     private readonly IApplicationDbContext _context;
-    private readonly IAiPersonalizationService _aiService;
+    private readonly IAiFeedbackService _aiService;
     private readonly ILogger<EvaluateSubmissionEssayAiCommandHandler> _logger;
 
     public EvaluateSubmissionEssayAiCommandHandler(
         IApplicationDbContext context,
-        IAiPersonalizationService aiService,
+        IAiFeedbackService aiService,
         ILogger<EvaluateSubmissionEssayAiCommandHandler> logger)
     {
         _context = context;
@@ -137,8 +138,7 @@ public class EvaluateSubmissionEssayAiCommandHandler
         {
             try
             {
-                essayResults = JsonSerializer.Deserialize<List<EssayQuestionResultDto>>(
-                    submission.AiFeedback.PerQuestionJson, JsonOptions) ?? [];
+                essayResults = EssayFeedbackJson.Read(submission.AiFeedback.PerQuestionJson);
             }
             catch (JsonException ex)
             {
@@ -241,16 +241,9 @@ public class EvaluateSubmissionEssayAiCommandHandler
             }
         }
 
-        // Final fencing check: verify worker still owns claim before persisting generated AI feedback
-        if (!string.IsNullOrEmpty(request.WorkerId) &&
-            submission.AiFeedback.ClaimedBy != null &&
-            !string.Equals(submission.AiFeedback.ClaimedBy, request.WorkerId, StringComparison.Ordinal))
-        {
-            _logger.LogWarning(
-                "Discarding AI evaluation result for submission {SubmissionId}: active claim was acquired by {CurrentClaimant}.",
-                request.SubmissionId, submission.AiFeedback.ClaimedBy);
-            return false;
-        }
+        // Final fencing is enforced by the database, not by the copy loaded at the start: a lease
+        // reclaim moves updated_at (the concurrency token), so a worker that lost its claim during
+        // the last AI call fails in PersistResultAsync instead of overwriting the new owner.
 
         var autoEvaluation = ExerciseRules.Evaluate(draft.Questions, answers);
         var totalEssayScore = essayResults.Sum(result => result.SuggestedPoints ?? 0m);
@@ -264,7 +257,7 @@ public class EvaluateSubmissionEssayAiCommandHandler
 
         submission.AiFeedback.SuggestedScore = totalSuggestedScore;
         submission.AiFeedback.OverallFeedback = string.Join("\n\n", essayResults.Select(r => $"Question {r.QuestionId}: {r.EvaluationSummary}"));
-        submission.AiFeedback.PerQuestionJson = JsonSerializer.Serialize(essayResults);
+        submission.AiFeedback.PerQuestionJson = EssayFeedbackJson.Write(essayResults);
         submission.AiFeedback.AiModel = _aiService.EffectiveFeedbackModel;
         submission.AiFeedback.FailureReason = hasUnresolvedQuestions
             ? $"{unresolvedQuestionIds.Count} of {essayQuestions.Count} essay question(s) could not be evaluated by AI: {string.Join(", ", unresolvedQuestionIds)}."
@@ -279,7 +272,7 @@ public class EvaluateSubmissionEssayAiCommandHandler
             submission.AiFeedback.GenerationStatus = AiFeedbackGenerationStatus.Pending;
             submission.AiFeedback.NextAttemptAt = DateTimeOffset.UtcNow.Add(
                 SubmissionEssayEvaluationPolicy.GetRetryDelay(submission.AiFeedback.AttemptCount));
-            await _context.SaveChangesAsync(CancellationToken.None);
+            await PersistResultAsync(request.SubmissionId);
             return false;
         }
 
@@ -292,8 +285,32 @@ public class EvaluateSubmissionEssayAiCommandHandler
             submission.AiFeedback.GeneratedAt = DateTimeOffset.UtcNow;
         }
 
-        await _context.SaveChangesAsync(CancellationToken.None);
+        if (!await PersistResultAsync(request.SubmissionId))
+        {
+            return false;
+        }
+
         return submission.AiFeedback.GenerationStatus != AiFeedbackGenerationStatus.Failed;
+    }
+
+    /// <summary>
+    /// Saves the evaluation unless the row changed underneath it (lease reclaimed by another
+    /// worker, or the student withdrew the submission). The other writer owns the final state.
+    /// </summary>
+    private async Task<bool> PersistResultAsync(long submissionId)
+    {
+        try
+        {
+            await _context.SaveChangesAsync(CancellationToken.None);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            _logger.LogWarning(
+                "Discarding AI evaluation result for submission {SubmissionId}: the claim or submission changed concurrently.",
+                submissionId);
+            return false;
+        }
     }
 }
 

@@ -17,6 +17,13 @@ public class SubmissionAiFeedbackConfiguration : IEntityTypeConfiguration<Submis
             table.HasCheckConstraint(
                 "ck_submission_ai_feedbacks_attempt_count",
                 "attempt_count >= 0");
+            table.HasCheckConstraint(
+                "ck_submission_ai_feedbacks_review_status",
+                "review_status IN ('pending', 'approved')");
+            // An approval always records who approved it and when.
+            table.HasCheckConstraint(
+                "ck_submission_ai_feedbacks_review_audit",
+                "review_status <> 'approved' OR (reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL)");
         });
 
         builder.HasKey(f => f.Id);
@@ -72,6 +79,37 @@ public class SubmissionAiFeedbackConfiguration : IEntityTypeConfiguration<Submis
 
         builder.Property(f => f.GeneratedAt)
             .HasColumnName("generated_at");
+
+        builder.Property(f => f.ReviewStatus)
+            .HasColumnName("review_status")
+            .IsRequired()
+            .HasMaxLength(20)
+            .HasDefaultValue(AiFeedbackReviewStatus.Pending)
+            .HasSentinel(AiFeedbackReviewStatus.Pending)
+            .HasConversion(
+                v => ConvertToSnakeCase(v.ToString()),
+                v => Enum.Parse<AiFeedbackReviewStatus>(ConvertToPascalCase(v), true));
+
+        builder.Property(f => f.ReviewedBy)
+            .HasColumnName("reviewed_by");
+
+        builder.Property(f => f.ReviewedAt)
+            .HasColumnName("reviewed_at");
+
+        builder.Property(f => f.ReleasedOverallFeedback)
+            .HasColumnName("released_overall_feedback");
+
+        builder.Property(f => f.ReleasedPerQuestionJson)
+            .HasColumnName("released_per_question_json")
+            .HasColumnType("jsonb");
+
+        builder.HasOne(f => f.Reviewer)
+            .WithMany()
+            .HasForeignKey(f => f.ReviewedBy)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(f => f.ReviewedBy)
+            .HasDatabaseName("idx_submission_ai_feedbacks_reviewed_by");
 
         builder.Property(f => f.CreatedAt)
             .HasColumnName("created_at")

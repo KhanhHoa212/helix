@@ -89,10 +89,11 @@ public class GetSubmissionExerciseReviewQueryHandler
         var answerMap = studentAnswers.ToDictionary(a => a.QuestionId, a => a.Value, StringComparer.Ordinal);
         var evalMap = detailed.QuestionEvaluations.ToDictionary(e => e.QuestionId, StringComparer.Ordinal);
 
-        var isReturned = submission.Status == SubmissionStatus.Returned;
         var isPrivileged = isAssignedMentor || isAdmin;
-        var scoreVisible = isPrivileged || submission.ShowScoreImmediately || isReturned;
-        var feedbackVisible = isPrivileged || (scoreVisible && (submission.ShowFeedbackImmediately || isReturned));
+        var visibility = SubmissionFeedbackVisibility.For(
+            isPrivileged, submission.Status, submission.ShowScoreImmediately, submission.ShowFeedbackImmediately);
+        var scoreVisible = visibility.ScoreVisible;
+        var feedbackVisible = visibility.FeedbackVisible;
 
         var feedbackMap = new Dictionary<string, Helix.Domain.Entities.ExerciseQuestionFeedback>(StringComparer.Ordinal);
         if (feedbackVisible)

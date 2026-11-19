@@ -50,13 +50,18 @@ internal static class DeepSeekChat
         return uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback) ? uri : null;
     }
 
-    internal static Dictionary<string, object?> Body(DeepSeekOptions config, DeepSeekTask task, string prompt)
+    // An optional system message keeps the instructions apart from untrusted data in the user message (a student's
+    // essay, for example), so text inside the data is less likely to be read as an instruction.
+    internal static Dictionary<string, object?> Body(DeepSeekOptions config, DeepSeekTask task, string prompt, string? system = null)
     {
         var thinking = Thinking(config, task);
+        var messages = string.IsNullOrWhiteSpace(system)
+            ? new[] { new { role = "user", content = prompt } }
+            : new[] { new { role = "system", content = system }, new { role = "user", content = prompt } };
         var body = new Dictionary<string, object?>
         {
             ["model"] = config.Model,
-            ["messages"] = new[] { new { role = "user", content = prompt } },
+            ["messages"] = messages,
             ["response_format"] = new { type = "json_object" },
             ["max_tokens"] = MaxTokens(config, task),
             ["thinking"] = new { type = thinking ? "enabled" : "disabled" },
@@ -78,7 +83,7 @@ internal static class DeepSeekChat
     // growing wait. The waits and repeated calls stay inside the caller's token, so they never extend its time budget.
     // A timeout or cancellation propagates as OperationCanceledException for the caller to name.
     internal static async Task<DeepSeekReply> SendJsonAsync(
-        HttpClient client, DeepSeekOptions config, DeepSeekTask task, string prompt, CancellationToken ct)
+        HttpClient client, DeepSeekOptions config, DeepSeekTask task, string prompt, CancellationToken ct, string? system = null)
     {
         var endpoint = Endpoint(config);
         if (string.IsNullOrWhiteSpace(config.ApiKey) || endpoint is null || string.IsNullOrWhiteSpace(config.Model))
@@ -92,7 +97,7 @@ internal static class DeepSeekChat
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiKey);
-                request.Content = JsonContent.Create(Body(config, task, prompt));
+                request.Content = JsonContent.Create(Body(config, task, prompt, system));
                 using var response = await client.SendAsync(request, ct);
                 if (response.IsSuccessStatusCode) return await ReadAsync(response, ct);
                 code = await DeepSeekProviderErrors.CodeAsync(response, ct);

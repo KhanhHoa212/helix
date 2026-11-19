@@ -13,6 +13,8 @@ export interface User {
   avatarUrl?: string | null;
   createdAt: string;
   updatedAt: string;
+  /** A Google identity is bound to the account (the identity itself is never exposed). */
+  googleLinked?: boolean;
 }
 
 export interface UserListParams extends PaginationParams {

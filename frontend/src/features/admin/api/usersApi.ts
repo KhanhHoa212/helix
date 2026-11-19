@@ -203,4 +203,10 @@ export const usersApi = {
         config,
       )
     ).data,
+  unlinkGoogleAccount: async (
+    id: number,
+    config: ApiRequestConfig = {},
+  ): Promise<void> => {
+    await client.delete(`/users/${id}/google-link`, config);
+  },
 };

@@ -311,6 +311,9 @@ public class ReviewImportBatchCommandHandler : IRequestHandler<ReviewImportBatch
                     _context.OutboxEmailJobs.AddRange(outboxJobs);
                 }
 
+                // Enrich before this save so the audit row commits with the review it describes,
+                // instead of depending on the later, best-effort notification save.
+                _auditScope.Enrich(batch.Id.ToString(), $"Review completed: {acceptedCount} accepted, {rejectedCount} rejected; batch status: {batch.Status}.");
                 await _context.SaveChangesAsync(transactionToken);
             }, cancellationToken);
         }
@@ -318,8 +321,6 @@ public class ReviewImportBatchCommandHandler : IRequestHandler<ReviewImportBatch
         {
             throw new ConflictException("The batch or class was modified by another request. Refresh and try again.", exception, "IMPORT_CHANGED");
         }
-
-        _auditScope.Enrich(batch.Id.ToString(), $"Review completed: {acceptedCount} accepted, {rejectedCount} rejected; batch status: {batch.Status}.");
 
         // Dispatch outbox email jobs
         if (outboxJobs.Count > 0)

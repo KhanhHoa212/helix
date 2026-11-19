@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using ClosedXML.Excel;
 using Helix.Application.Features.Users.DTOs;
 
@@ -11,6 +12,16 @@ namespace Helix.Application.Features.Users.Queries.ValidateBulkImport;
 internal static class StudentImportXlsxParser
 {
     public const int MaxRows = 500;
+
+    /// <summary>
+    /// Ceiling on the decompressed size of the whole .xlsx package. The template with 500 rows expands to
+    /// well under 2 MB; a 5 MB upload can expand to gigabytes (a "zip bomb"), and ClosedXML loads the
+    /// whole decompressed workbook into memory, so the package is measured before it is opened.
+    /// </summary>
+    internal const long MaxDecompressedBytes = 50L * 1024 * 1024;
+
+    /// <summary>The template has about a dozen parts; thousands of entries are not a student list.</summary>
+    internal const int MaxPackageEntries = 1000;
 
     private static readonly string[] ExpectedHeaders = ["Full Name *", "Email *", "Phone"];
 
@@ -27,6 +38,13 @@ internal static class StudentImportXlsxParser
     {
         code = null;
         headerColumn = null;
+
+        if (!IsWithinPackageLimits(fileStream))
+        {
+            code = "IMPORT_FILE_INVALID";
+            return (null, "The uploaded file is not a valid Excel (.xlsx) file.");
+        }
+
         XLWorkbook workbook;
         try
         {
@@ -111,6 +129,59 @@ internal static class StudentImportXlsxParser
             }
 
             return (rows, null);
+        }
+    }
+
+    /// <summary>
+    /// Decompresses every entry and counts the bytes actually produced, stopping at
+    /// <see cref="MaxDecompressedBytes"/>. The sizes declared in the zip directory are written by the
+    /// uploader and can lie, so they are not trusted. Work is bounded by the ceiling, not by the input.
+    /// Leaves the stream at its original position for the real parse. A stream that is not a zip
+    /// passes here and is reported as invalid by ClosedXML.
+    /// </summary>
+    internal static bool IsWithinPackageLimits(Stream fileStream)
+    {
+        if (!fileStream.CanSeek)
+        {
+            // Every caller passes a buffered upload stream; refuse rather than read it twice.
+            return false;
+        }
+
+        var start = fileStream.Position;
+        try
+        {
+            using var package = new ZipArchive(fileStream, ZipArchiveMode.Read, leaveOpen: true);
+            if (package.Entries.Count > MaxPackageEntries)
+            {
+                return false;
+            }
+
+            var buffer = new byte[81920];
+            long total = 0;
+            foreach (var entry in package.Entries)
+            {
+                using var content = entry.Open();
+                int read;
+                while ((read = content.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    total += read;
+                    if (total > MaxDecompressedBytes)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+        catch (InvalidDataException)
+        {
+            // Not a zip, or a corrupt one: let the workbook parser report the invalid file.
+            return true;
+        }
+        finally
+        {
+            fileStream.Position = start;
         }
     }
 }

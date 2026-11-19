@@ -40,6 +40,14 @@ public static class RateLimitingExtensions
         var submitWindowSeconds = configuration.GetValue("RateLimiting:SubmissionSubmit:WindowSeconds", 60);
         var submitSegmentsPerWindow = configuration.GetValue("RateLimiting:SubmissionSubmit:SegmentsPerWindow", 3);
 
+        var importFilePermitLimit = configuration.GetValue("RateLimiting:ImportFile:PermitLimit", 20);
+        var importFileWindowSeconds = configuration.GetValue("RateLimiting:ImportFile:WindowSeconds", 60);
+        var importFileSegmentsPerWindow = configuration.GetValue("RateLimiting:ImportFile:SegmentsPerWindow", 3);
+
+        var importWritePermitLimit = configuration.GetValue("RateLimiting:ImportWrite:PermitLimit", 10);
+        var importWriteWindowSeconds = configuration.GetValue("RateLimiting:ImportWrite:WindowSeconds", 60);
+        var importWriteSegmentsPerWindow = configuration.GetValue("RateLimiting:ImportWrite:SegmentsPerWindow", 3);
+
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -61,6 +69,12 @@ public static class RateLimitingExtensions
 
             options.AddPolicy(RateLimitingPolicies.SubmissionSubmit, httpContext =>
                 CreateSubmissionSubmitPartition(httpContext, submitPermitLimit, submitWindowSeconds, submitSegmentsPerWindow));
+
+            options.AddPolicy(RateLimitingPolicies.ImportFile, httpContext =>
+                CreateUserPartition(httpContext, "import_file", importFilePermitLimit, importFileWindowSeconds, importFileSegmentsPerWindow));
+
+            options.AddPolicy(RateLimitingPolicies.ImportWrite, httpContext =>
+                CreateUserPartition(httpContext, "import_write", importWritePermitLimit, importWriteWindowSeconds, importWriteSegmentsPerWindow));
         });
 
         return services;
@@ -125,6 +139,27 @@ public static class RateLimitingExtensions
         var partitionKey = !string.IsNullOrWhiteSpace(userId)
             ? "submit_user:" + userId
             : "submit_ip:" + ResolveClientIp(httpContext);
+
+        return CreateSlidingWindowPartition(partitionKey, permitLimit, windowSeconds, segmentsPerWindow);
+    }
+
+    /// <summary>
+    /// Per-user budget for authenticated endpoints. Runs after authentication, so the user id is the
+    /// validated JWT subject; the IP fallback only applies to a request that reaches the limiter
+    /// unauthenticated (it is then rejected by authorization anyway).
+    /// </summary>
+    public static RateLimitPartition<string> CreateUserPartition(
+        HttpContext httpContext,
+        string prefix,
+        int permitLimit,
+        int windowSeconds,
+        int segmentsPerWindow)
+    {
+        var userId = httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? httpContext.User.FindFirst("sub")?.Value;
+        var partitionKey = !string.IsNullOrWhiteSpace(userId)
+            ? $"{prefix}_user:{userId}"
+            : $"{prefix}_ip:{ResolveClientIp(httpContext)}";
 
         return CreateSlidingWindowPartition(partitionKey, permitLimit, windowSeconds, segmentsPerWindow);
     }

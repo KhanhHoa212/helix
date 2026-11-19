@@ -9,7 +9,6 @@ import { notificationKeys } from "../api/notificationKeys";
 import type { NotificationItem } from "../types";
 import {
   isSafeInternalRoute,
-  isSafeExternalUrl,
 } from "../utils/notificationHelpers";
 import { toast } from "@/shared/utils/toast";
 
@@ -222,15 +221,6 @@ export function useNotificationActions() {
         navigate(item.linkUrl);
         return;
       }
-      if (isSafeExternalUrl(item.linkUrl)) {
-        if (!item.isRead) {
-          void markAsRead(item);
-        }
-        onBeforeNavigate?.();
-        window.open(item.linkUrl, "_blank", "noopener,noreferrer");
-        return;
-      }
-
       // Unsafe link (e.g. javascript:, data:, or malformed) -> fallback to modal
       toast.warning(
         createElement(UiNotice, {

@@ -83,10 +83,33 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
             user.LockoutEnd = null;
             isModified = true;
         }
-        if (string.IsNullOrEmpty(user.GoogleId) || user.GoogleId != googleUser.GoogleId)
+        // BR-05: the Google subject is immutable for a Google account, while the email of a
+        // Workspace address can be re-assigned to another person. Bind on first sign-in, then
+        // require the same subject; a different one is never silently re-linked (account
+        // takeover). An administrator can unlink after verifying the person (User.GoogleUnlinked).
+        if (string.IsNullOrEmpty(user.GoogleId))
         {
+            // One Google identity per account (uq_users_google_id): an identity already bound to
+            // another account (its Google email changed since) must not be re-bound here.
+            var boundElsewhere = await _context.Users.AsNoTracking()
+                .AnyAsync(u => u.GoogleId == googleUser.GoogleId && u.Id != user.Id, cancellationToken);
+            if (boundElsewhere)
+            {
+                _logger.LogWarning(
+                    "Google sign-in rejected for user {UserId}: the Google identity is linked to another account.",
+                    user.Id);
+                throw new UnauthorizedAccessException(SignInUnavailableMessage);
+            }
+
             user.GoogleId = googleUser.GoogleId;
             isModified = true;
+        }
+        else if (!string.Equals(user.GoogleId, googleUser.GoogleId, StringComparison.Ordinal))
+        {
+            _logger.LogWarning(
+                "Google sign-in rejected for user {UserId}: the Google identity differs from the one linked to the account.",
+                user.Id);
+            throw new UnauthorizedAccessException(SignInUnavailableMessage);
         }
 
         if (!string.IsNullOrEmpty(googleUser.AvatarUrl) && user.AvatarUrl != googleUser.AvatarUrl)

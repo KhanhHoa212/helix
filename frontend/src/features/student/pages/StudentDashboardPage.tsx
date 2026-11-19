@@ -354,6 +354,7 @@ export default function StudentDashboardPage() {
             <StreakTile days={aiContext?.streakDays ?? 0} />
             <LevelTile
               level={
+                aiContext?.placementLevel ??
                 aiContext?.placementEvidence?.estimatedCefr ??
                 statedLevel(aiContext)
               }

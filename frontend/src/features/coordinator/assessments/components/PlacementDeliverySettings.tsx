@@ -7,6 +7,7 @@ import { formatNumber } from "@/shared/i18n/formatting";
 import {
   adaptiveErrorKey,
   placementConfigurationApi,
+  isEstimatorAlgorithm,
   placementConfigurationKey,
   PLACEMENT_SYSTEM_DEFAULTS,
   type PlacementCapacity,
@@ -196,7 +197,22 @@ function SettingsBody({
             : t("assessments:adaptive.preparing")}
           {configuration.versionNumber !== null &&
             ` · ${t("assessments:adaptive.version", { number: configuration.versionNumber })}`}
+          {configuration.algorithm &&
+            ` · ${t(
+              isEstimatorAlgorithm(configuration.algorithm)
+                ? "assessments:adaptive.algorithmV3"
+                : "assessments:adaptive.algorithmV2",
+            )}`}
         </p>
+        {configuration.v3Available === false && (
+          <p
+            role="note"
+            data-v3-unavailable
+            className="text-xs leading-5 text-amber-800"
+          >
+            {t("assessments:adaptive.v3Unavailable")}
+          </p>
+        )}
         <p className="text-xs leading-5 text-slate-500">
           {configuration.legacyRetired
             ? t("assessments:adaptive.questionsLive")
@@ -287,7 +303,11 @@ function SettingsBody({
         </p>
       )}
       <p className="text-xs leading-5 text-slate-500">
-        {t("assessments:adaptive.routingHelp")}
+        {t(
+          isEstimatorAlgorithm(configuration.algorithm)
+            ? "assessments:adaptive.routingHelpEstimator"
+            : "assessments:adaptive.routingHelp",
+        )}
       </p>
       <h3 className="text-sm font-bold text-slate-900">
         {t("assessments:adaptive.stepCoverage")}

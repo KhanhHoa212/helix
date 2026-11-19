@@ -171,7 +171,13 @@ export function StudentProficiencyCard({
     availability?.latestResultAttemptId ?? evidence?.attemptId;
   // Only a measured level is shown. effectiveCefrLevel is the level the AI works at; it starts as an untouched
   // default ("A1" / "Beginner") that nobody measured, so it is never shown as the student's level.
-  const measuredLevel = evidence?.estimatedCefr ?? null;
+  // The level across all tests, not just the newest: a lower newest result is held until a second one confirms it.
+  const newestLevel = evidence?.estimatedCefr ?? null;
+  const holding =
+    availability?.levelHolding ?? context.placementLevelHolding ?? false;
+  const measuredLevel =
+    availability?.currentLevel ?? context.placementLevel ?? newestLevel;
+  const levelIsNewest = !measuredLevel || measuredLevel === newestLevel;
   const courseLevel = statedLevel(context)
     ? context.effectiveCourseLevel
     : null;
@@ -246,7 +252,7 @@ export function StudentProficiencyCard({
                 </span>
               ) : null}
             </div>
-            {measuredLevel && evidence && (
+            {measuredLevel && evidence && levelIsNewest && (
               <p className="text-[11px] text-ink-muted">
                 {t("assessments:adaptive.measuredOn", {
                   date: formatDateTime(evidence.completedAt),
@@ -269,6 +275,18 @@ export function StudentProficiencyCard({
           className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900"
         >
           {t("assessments:adaptive.latestNotUsed", latestNotUsed)}
+        </p>
+      )}
+      {holding && measuredLevel && (
+        <p
+          role="note"
+          data-level-holding
+          className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900"
+        >
+          {t("assessments:adaptive.levelHolding", {
+            level: measuredLevel,
+            latest: availability?.latestLevel ?? newestLevel ?? "",
+          })}
         </p>
       )}
 

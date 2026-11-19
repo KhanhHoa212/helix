@@ -1,3 +1,4 @@
+using Helix.Application.Common.Security;
 using FluentValidation;
 using Helix.Domain.Enums;
 
@@ -20,7 +21,8 @@ public class CreateUserCommandValidator : AbstractValidator<CreateUserCommand>
         {
             RuleFor(x => x.Password!)
                 .MinimumLength(8).WithMessage("Password must be at least 8 characters.")
-                .MaximumLength(100).WithMessage("Password must not exceed 100 characters.");
+                .MaximumLength(100).WithMessage("Password must not exceed 100 characters.")
+                .WithinBcryptLimit();
         });
 
         RuleFor(x => x.Role)

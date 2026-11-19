@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Helix.Application.Common.Exceptions;
@@ -21,10 +20,9 @@ public class GenerateExerciseFeedbackCommandHandler : IRequestHandler<GenerateEx
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
-    private readonly IAiPersonalizationService _aiService;
+    private readonly IAiFeedbackService _aiService;
     private readonly ILogger<GenerateExerciseFeedbackCommandHandler> _logger;
 
-    private static readonly ConcurrentDictionary<long, SemaphoreSlim> AssignmentLocks = new();
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -35,7 +33,7 @@ public class GenerateExerciseFeedbackCommandHandler : IRequestHandler<GenerateEx
     public GenerateExerciseFeedbackCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
-        IAiPersonalizationService aiService,
+        IAiFeedbackService aiService,
         ILogger<GenerateExerciseFeedbackCommandHandler> logger)
     {
         _context = context;
@@ -48,24 +46,8 @@ public class GenerateExerciseFeedbackCommandHandler : IRequestHandler<GenerateEx
         GenerateExerciseFeedbackCommand request,
         CancellationToken cancellationToken)
     {
-        var semaphore = AssignmentLocks.GetOrAdd(request.AssignmentId, _ => new SemaphoreSlim(1, 1));
-        if (!await semaphore.WaitAsync(0, cancellationToken))
-        {
-            throw new ConflictException("Quá trình sinh AI feedback cho bài tập này đang được xử lý. Vui lòng chờ trong giây lát.");
-        }
-
-        try
-        {
-            return await HandleCoreAsync(request, cancellationToken);
-        }
-        finally
-        {
-            semaphore.Release();
-            if (semaphore.CurrentCount > 0)
-            {
-                AssignmentLocks.TryRemove(request.AssignmentId, out _);
-            }
-        }
+        using var gate = ExerciseFeedbackGenerationGate.Enter(request.AssignmentId);
+        return await HandleCoreAsync(request, cancellationToken);
     }
 
     private async Task<GenerateFeedbackResultDto> HandleCoreAsync(

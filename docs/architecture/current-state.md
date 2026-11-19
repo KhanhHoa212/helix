@@ -228,6 +228,38 @@ one class only and shows a score or feedback only when the student may already s
 the pre/post-processor pipeline steps automatically, so `DependencyInjection.cs` registers
 `RequestPreProcessorBehavior` and `RequestPostProcessorBehavior` explicitly.
 
+Assignment AI feedback for Mentors (question explanations/grading guides and essay evaluation,
+contract `IAiFeedbackService`) runs on the provider named by `Ai:Provider`, like the catalog and
+placement summary: `DeepSeekAiFeedbackService` by default (`DeepSeek:*` settings, any
+OpenAI-compatible gateway via `DeepSeek:BaseUrl`), `GeminiPersonalizationService` when set to
+Gemini. Both share the prompts in `AiFeedbackPrompts`; the DeepSeek replies are validated and
+bounded before they are stored. AI Practice stays on Gemini (recorded speech).
+
+AI essay feedback (`submission_ai_feedbacks`) is mentor-gated (BR-29). The worker writes the raw
+AI output; a student sees nothing from it until the assigned mentor approves it, optionally edited
+(`POST /api/submissions/{id}/ai-feedback/approve`, optimistic concurrency on `updated_at`, audited
+as `SubmissionAiFeedback.Approved`). The first approval notifies the student (`GradeReturned`)
+when the feedback is already visible to them; otherwise the later grade return does. Approval stores a separate released copy
+(`released_overall_feedback`, `released_per_question_json`) without AI points; AI scores are never
+returned to students, the mentor's grade is the only score. Score/feedback visibility for a
+submission is one rule, `SubmissionFeedbackVisibility`, shared by the exercise review and the AI
+feedback endpoint (feedback is never shown while the score is hidden). Per-question essay JSON is
+camelCase (`EssayFeedbackJson`); rows written earlier in PascalCase are normalized on read.
+Lease reclaim of an essay job moves `updated_at`, so a worker that lost its claim cannot overwrite
+the new owner's result.
+
+Notification links are internal routes only (`NotificationUrlSanitizer` on the server,
+`isSafeInternalRoute` in the client): absolute URLs are dropped, so a notification can never
+redirect off-site or hand out a link that bypasses a page's own rules (e.g. BR-18 room links).
+
+Google sign-in binds the Google subject (`users.google_id`) on first use and then requires the
+same subject: a different Google identity for the same email is rejected with the generic
+sign-in answer instead of being re-linked. An admin can remove the binding after verifying the
+person (`DELETE /api/users/{id}/google-link`, audited as `User.GoogleUnlinked`); unlinking ends
+every session of the account (refresh tokens revoked, security version bumped). New passwords
+are limited to 72 UTF-8 bytes (BCrypt's input limit); refresh-token metadata (User-Agent, IP) is
+truncated to its column size.
+
 The UI intentionally renders unavailable states for capabilities without server support,
 including profile editing, system configuration, student enrolled-course view,
 payments, and meeting workspace. These states must not be replaced with mock success

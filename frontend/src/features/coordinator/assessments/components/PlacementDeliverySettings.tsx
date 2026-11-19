@@ -4,6 +4,7 @@ import { Settings2 } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import { formatNumber } from "@/shared/i18n/formatting";
+import { PlacementEstimatorParameters } from "./PlacementEstimatorParameters";
 import {
   adaptiveErrorKey,
   placementConfigurationApi,
@@ -120,7 +121,13 @@ function SettingsBody({
   const [checked, setChecked] = useState(() =>
     policySignature(configuration.policy),
   );
-  const changed = policySignature(configuration.policy) !== signature;
+  // A published v2 version can be moved to v3 with the same limits once the database accepts v3: publishing again is then the upgrade.
+  const upgradeToEstimator =
+    configuration.publishedId !== null &&
+    configuration.v3Available === true &&
+    !isEstimatorAlgorithm(configuration.algorithm);
+  const changed =
+    policySignature(configuration.policy) !== signature || upgradeToEstimator;
   const valid =
     policy.allowedLevels.includes(policy.startingLevel) &&
     policy.minimumItemsPerSkill >=
@@ -309,6 +316,12 @@ function SettingsBody({
             : "assessments:adaptive.routingHelp",
         )}
       </p>
+      {isEstimatorAlgorithm(configuration.algorithm) &&
+        configuration.policy?.estimator && (
+          <PlacementEstimatorParameters
+            estimator={configuration.policy.estimator}
+          />
+        )}
       <h3 className="text-sm font-bold text-slate-900">
         {t("assessments:adaptive.stepCoverage")}
       </h3>

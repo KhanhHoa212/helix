@@ -20,18 +20,18 @@ một phân bố về mức, câu tiếp theo là câu cho nhiều thông tin nh
 | Mức hiện tại | `CurrentLevelRule`: lên ngay, xuống chỉ sau hai kết quả thấp liên tiếp (xuống mức cao hơn trong hai). Dùng chung cho `availability`, tổng quan Coordinator, ngữ cảnh AI và từng kỹ năng trong sổ bằng chứng |
 | Sổ bằng chứng | Kỹ năng có độ lệch chuẩn ≤ 0,8 ghi `Final` kèm mức; kỹ năng kém chắc ghi `Provisional`, không đặt mức, cờ cần đo lại |
 | Cơ sở dữ liệu | Migration `20261118153748_AllowPlacementAlgorithmV3` thay hàm `guard_placement_item_presentation` để nhận v2 **và** v3. Không đổi bảng |
-| Giao diện | Trang kết quả (mức ước lượng, độ chắc chắn từng kỹ năng, kỹ năng lệch nhau), thẻ học sinh và tổng quan Coordinator (đang giữ mức), cài đặt Coordinator (tên thuật toán); i18n en/vi |
+| Giao diện | Trang kết quả (mức ước lượng, độ chắc chắn từng kỹ năng, kỹ năng lệch nhau), thẻ học sinh và tổng quan Coordinator (đang giữ mức), cài đặt Coordinator (tên thuật toán và các tham số ước lượng ở dạng chỉ đọc); i18n en/vi |
 
 Bài v1 và v2 cũ vẫn đọc và hiển thị như trước (`AdaptivePlacementPolicy.KindOf`).
 
-## 3. Áp dụng (cần chủ DB duyệt, tôi không tự áp)
+## 3. Áp dụng (migration đã áp lên DB dùng chung ngày 2026-11-19; còn lại các bước 3 và 4)
 
-1. Theo quy trình chung: sao lưu, diễn tập trên bản khôi phục, một giao dịch có kiểm tra. Migration này nhỏ (một `CREATE OR REPLACE FUNCTION`) nhưng đi cùng các migration đang chờ áp (`AddCancelledAttemptStatus`, sổ bằng chứng, các migration của `develop`).
-2. Sau khi áp: bài đang làm dở tiếp tục dưới v2. **Chưa có gì đổi** cho đến khi Coordinator công bố lại policy.
+1. **Đã làm:** sao lưu, diễn tập trên bản khôi phục, rồi áp một transaction có kiểm tra gồm `AddStudentLearningEvidence`, `AddNotificationUserCreatedIndex`, `AddMentorAndScheduleNotificationTypes` và `AllowPlacementAlgorithmV3` (`AddCancelledAttemptStatus` đã có từ trước). Chi tiết ở mục 11.6 của `placement-measurement-plan.md`.
+2. Bài đang làm dở tiếp tục dưới v2. **Chưa có gì đổi với học sinh** cho đến khi Coordinator công bố lại policy.
 3. Coordinator công bố lại policy (cùng tham số, không cần chọn thuật toán): hệ thống tự chọn v3 khi DB đã nhận được, tạo phiên bản mới và bài đánh giá mới. Từ đó bài **mới** chạy v3.
 4. Đặt lại `AdaptivePlacementPolicy.RetakeCooldownDays` từ 0 về 5 trước khi cho học sinh thật dùng.
 
-Trước migration, công bố v3 bị từ chối bằng lỗi `ADAPTIVE_V3_SCHEMA_REQUIRED`; bình thường (không chỉ định thuật toán) hệ thống chọn v2.
+Nay DB đã nhận v3 nên công bố không chỉ định thuật toán sẽ ra v3 (trước migration thì bị từ chối bằng `ADAPTIVE_V3_SCHEMA_REQUIRED`).
 
 ## 4. Quay lui
 

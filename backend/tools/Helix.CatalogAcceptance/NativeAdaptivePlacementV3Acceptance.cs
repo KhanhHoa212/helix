@@ -83,6 +83,15 @@ internal static partial class NativeAdaptivePlacementAcceptance
                 await db.SaveChangesAsync();
                 (strongId, weakId, mixedId, guessId, quitId, flightId, laterId) = (s[0].Id, s[1].Id, s[2].Id, s[3].Id, s[4].Id, s[5].Id, s[6].Id);
             }
+            long timeoutId, briefId, flight2Id, fresh3Id;
+            await using (var db = Open())
+            {
+                User Student(string who) => new() { FullName = who, Email = $"v3-{who.ToLowerInvariant()}@example.test", Role = UserRole.Student, Status = UserStatus.Active };
+                var s = new[] { Student("Timeout"), Student("Brief"), Student("Flighttwo"), Student("Freshthree") };
+                db.Users.AddRange(s);
+                await db.SaveChangesAsync();
+                (timeoutId, briefId, flight2Id, fresh3Id) = (s[0].Id, s[1].Id, s[2].Id, s[3].Id);
+            }
             CatalogLookupDto lookups;
             await using (var db = Open()) lookups = await new GetCatalogLookupsHandler(db, actor).Handle(new(), default);
             async Task ApproveAsync(CatalogMutationResult saved)
@@ -174,6 +183,15 @@ internal static partial class NativeAdaptivePlacementAcceptance
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE result_estimates DISABLE TRIGGER USER");
                 await db.Database.ExecuteSqlRawAsync($"UPDATE result_estimates SET created_at = created_at - interval '{(int)Math.Ceiling(wait.TotalDays) + 1} days'");
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE result_estimates ENABLE TRIGGER USER");
+            }
+            // Lets the time of a test run out. The identity guard on attempts refuses a changed start time, so on this disposable database
+            // that one trigger is switched off for the update and back on.
+            async Task AgeAsync(long attemptId)
+            {
+                await using var db = Open();
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE assessment_attempts DISABLE TRIGGER adaptive_attempt_identity_guard");
+                await db.Database.ExecuteSqlAsync($"UPDATE assessment_attempts SET started_at = started_at - interval '2 hours' WHERE attempt_id = {attemptId}");
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE assessment_attempts ENABLE TRIGGER adaptive_attempt_identity_guard");
             }
             string Describe(AdaptivePlacementResult r) =>
                 $"{r.EstimatedCefr ?? "none"} ({r.EstimationStatus}, {r.CompletionReason}, spread {r.SkillSpread}) in {r.Skills.Sum(x => x.Count)} answers: " +
@@ -270,6 +288,47 @@ internal static partial class NativeAdaptivePlacementAcceptance
                     $"The retake did not start near the starting level with a question the student had not seen (asked at {asked}).");
             }
 
+            // ---- 10b. Time runs out. With enough answered the test is saved as a result from what was answered, and an answer handed in
+            // after the time is not accepted; with too little answered it is cancelled, with no result and no evidence.
+            var timedOut = new Actor(timeoutId);
+            var timedOutDice = new Random(20261118); // the same answers as the guessing learner, who needed 37 to be sure: at 26 the test is still running
+            var timedOutState = await DriveAsync(timedOut, await StartAsync(timedOut), _ => timedOutDice.Next(2) == 0 ? "A" : "B", stopAfter: 26);
+            Require(timedOutState.Status == "Running" && timedOutState.Block is not null, "The test of the learner who runs out of time ended before the time did.");
+            var onScreen = timedOutState.Block!.Questions[0].ItemId;
+            await using (var db = Open())
+                timedOutState = await new SaveAdaptivePlacementAnswersHandler(db, timedOut).Handle(new(timedOutState.AttemptId, timedOutState.Block!.Id, timedOutState.Revision, [new(onScreen, ["A"])]), default);
+            await AgeAsync(timedOutState.AttemptId);
+            await using (var db = Open())
+                await new FinishAdaptivePlacementHandler(db, timedOut).Handle(new(timedOutState.AttemptId, timedOutState.Revision, timedOutState.Block!.Id, [new(onScreen, ["B"])]), default);
+            var timedOutResult = await ResultAsync(timedOut, timedOutState.AttemptId);
+            Console.WriteLine("V3 timed out with 27 answers: " + Describe(timedOutResult));
+            Require(timedOutResult.MethodVersion == AdaptivePlacementPolicy.AlgorithmV3 && timedOutResult.Status == "Expired" && timedOutResult.CompletionReason == "TimeExpired" &&
+                timedOutResult.Skills.Sum(x => x.Count) == 27 && timedOutResult.Skills.All(x => x.PosteriorSd is not null),
+                "A test that ran out of time with enough answered was not saved as a v3 result from those answers: " + Describe(timedOutResult));
+            await using (var db = Open())
+            {
+                var saved = await (from r in db.DeliveryResponses.AsNoTracking() where r.DeliveryItemId == onScreen select r.ResponsePayloadJson).SingleAsync();
+                Require(saved.Contains("\"A\"") && !saved.Contains("\"B\""), "An answer handed in after the time ran out was accepted.");
+                Require((await db.AssessmentAttempts.AsNoTracking().SingleAsync(a => a.Id == timedOutState.AttemptId)).Status == AttemptStatus.Expired, "The attempt was not marked as expired.");
+                Require(await db.LearningEvidenceLedger.CountAsync(e => e.StudentId == timeoutId) == 3, "The result of a test that ran out of time was not written to the ledger.");
+                var availability = await new GetAdaptivePlacementAvailabilityHandler(db, timedOut).Handle(new(), default);
+                Require(availability.ResumeAttemptId is null && availability.LatestResultAttemptId == timedOutState.AttemptId, "A test that ran out of time was offered for resuming, or its result was hidden.");
+            }
+            var brief = new Actor(briefId);
+            var briefState = await DriveAsync(brief, await StartAsync(brief), _ => "A", stopAfter: 3);
+            Require(briefState.Status == "Running", "The test of the learner who answers too little ended early.");
+            await AgeAsync(briefState.AttemptId);
+            await using (var db = Open())
+            {
+                var availability = await new GetAdaptivePlacementAvailabilityHandler(db, brief).Handle(new(), default);
+                Require(availability.ResumeAttemptId is null && availability.ResumeExpiresAt is null, "A test whose time ran out was offered for resuming.");
+                Require((await db.AssessmentAttempts.AsNoTracking().SingleAsync(a => a.Id == briefState.AttemptId)).Status == AttemptStatus.Cancelled &&
+                    !await db.ResultEstimates.AnyAsync(e => e.AttemptId == briefState.AttemptId) && !await db.LearningEvidenceLedger.AnyAsync(e => e.StudentId == briefId),
+                    "A test that ran out of time with too little answered left a result or evidence instead of being cancelled.");
+                var exposed = await db.StudentContentExposures.Where(e => e.StudentId == briefId && e.QuestionFamilyId != null).Select(e => e.QuestionFamilyId).Distinct().CountAsync();
+                Require(exposed == 3, $"A cancelled test used up questions the student never answered: {exposed} exposed for 3 answers.");
+            }
+
             // ---- 11. A test in progress when the algorithm is changed finishes under the one it started with; the way back to v2 works.
             var flight = new Actor(flightId);
             var flightState = await DriveAsync(flight, await StartAsync(flight), _ => "A", stopAfter: 2);
@@ -289,10 +348,28 @@ internal static partial class NativeAdaptivePlacementAcceptance
             Require(laterResult.MethodVersion == AdaptivePlacementPolicy.Algorithm && laterResult.Skills.All(x => x.PosteriorSd is null),
                 "A test started after publishing v2 did not run under v2.");
 
-            // ---- 12. v3 again, and the guard still turns away an algorithm it does not know.
+            // ---- 11b. The other direction: a test running under v2 when v3 is published finishes under v2, and a test started after that runs v3.
+            var flight2 = new Actor(flight2Id);
+            var flight2State = await DriveAsync(flight2, await StartAsync(flight2), _ => "A", stopAfter: 2);
+            await using (var db = Open())
+                Require((await db.AttemptDeliverySnapshots.AsNoTracking().SingleAsync(s => s.AttemptId == flight2State.AttemptId)).AlgorithmVersion == AdaptivePlacementPolicy.Algorithm,
+                    "The test that was meant to be running under v2 does not run under v2.");
             PlacementConfiguration again;
             await using (var db = Open()) again = await new PublishPlacementPolicyHandler(db, actor).Handle(new(policy, v2Configuration.PublishedId), default);
             Require(again.Algorithm == AdaptivePlacementPolicy.AlgorithmV3, "Publishing without an algorithm after v2 did not return to v3.");
+            await using (var db = Open()) await new ActivatePlacementHandler(db, actor).Handle(new(again.PublishedId!.Value), default);
+            var flight2Done = await DriveAsync(flight2, flight2State, _ => "A");
+            var flight2Result = await ResultAsync(flight2, flight2Done.AttemptId);
+            Console.WriteLine("V2 test finished after v3 was published: " + Describe(flight2Result));
+            Require(flight2Result.MethodVersion == AdaptivePlacementPolicy.Algorithm && flight2Result.Skills.All(x => x.PosteriorSd is null) && flight2Result.SkillSpread is null,
+                "A v2 test in progress when v3 was published did not finish under v2.");
+            var fresh3 = new Actor(fresh3Id);
+            var fresh3State = await StartAsync(fresh3);
+            await using (var db = Open())
+                Require((await db.AttemptDeliverySnapshots.AsNoTracking().SingleAsync(s => s.AttemptId == fresh3State.AttemptId)).AlgorithmVersion == AdaptivePlacementPolicy.AlgorithmV3,
+                    "A test started after v3 was published does not run under v3.");
+
+            // ---- 12. The guard still turns away an algorithm it does not know.
             // The snapshot of an attempt copies its algorithm from the published policy, so an unknown one can only be planted. On this disposable
             // database the snapshot trigger is switched off for the plant, then back on; the guard on presentations must still turn it away.
             await using (var db = Open())
@@ -327,7 +404,7 @@ internal static partial class NativeAdaptivePlacementAcceptance
                 }
                 catch (DbUpdateException e) when (e.ToString().Contains("DELIVERY_PRESENTATION_SCOPE", StringComparison.Ordinal)) { }
             }
-            Console.WriteLine("PASS: adaptive Placement v3 on PostgreSQL: v3 refused before its migration and the guard then accepts v2 and v3 only; v3 is the default publication with v2 as the way back; strong learners reach their level and stop early, weak learners sit at the bottom, far-apart skills show as far apart, guessing stays within the maximum; quitting burns no unanswered question; retakes start at the starting level with unseen questions; a test in progress keeps its own algorithm. Cost per answer is printed above.");
+            Console.WriteLine("PASS: adaptive Placement v3 on PostgreSQL: v3 refused before its migration and the guard then accepts v2 and v3 only; v3 is the default publication with v2 as the way back; strong learners reach their level and stop early, weak learners sit at the bottom, far-apart skills show as far apart, guessing stays within the maximum; quitting burns no unanswered question; retakes start at the starting level with unseen questions; a test that runs out of time is saved from what was answered (a late answer is refused) or cancelled when too little was answered; a test in progress keeps its own algorithm in both directions (v3 then v2, v2 then v3). Cost per answer is printed above.");
         }
         finally { await new NpgsqlCommand($"DROP DATABASE \"{name}\" WITH (FORCE)", admin).ExecuteNonQueryAsync(); }
     }

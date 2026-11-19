@@ -51,6 +51,18 @@ const skills = ["Grammar", "Vocabulary", "Reading", "Listening"];
 // Listening is deferred, so placement configuration and capacity cover the three active skills.
 // The delivery mocks keep a Listening block: that UI path stays in the product for old attempts.
 const activeSkills = ["Grammar", "Vocabulary", "Reading"];
+// What the server sends back for a published v3 version (PlacementEstimatorSettings); v2 versions carry none.
+const estimator = {
+  guess: 0.25,
+  slope: 2,
+  offset: 0.5,
+  slip: 0.03,
+  priorSd: 1.6,
+  stopSd: 0.55,
+  seenSetWeight: 0.6,
+  repeatAnswerWeight: 0.5,
+  finalSd: 0.8,
+};
 const policy = {
   startingLevel: "A1",
   allowedLevels: ["PreA1", "A1", "A2", "B1", "B2", "C1", "C2"],
@@ -365,10 +377,17 @@ try {
         publishedId: 77,
         versionNumber: 1,
         publishedAt: new Date().toISOString(),
-        policy: body.policy,
-        capacity: capacity(),
         // Left out, the server publishes the probability measurement (v3) once the database accepts it.
         algorithm: body.algorithm ?? "adaptive-placement-rule-v3",
+        policy: {
+          ...body.policy,
+          estimator:
+            (body.algorithm ?? "adaptive-placement-rule-v3") ===
+            "adaptive-placement-rule-v3"
+              ? estimator
+              : null,
+        },
+        capacity: capacity(),
         v3Available: true,
       };
       return reply(route, configuration);
@@ -800,6 +819,64 @@ try {
   assert.equal(await page.locator("[data-v3-unavailable]").count(), 0);
   note(
     "Settings name the published measurement (v3) and explain it instead of the step thresholds.",
+  );
+  // The parameters it runs with are listed for reference, collapsed, and nothing there can be edited.
+  const parameters = page.locator("[data-estimator-parameters]");
+  assert.equal(
+    await parameters.count(),
+    1,
+    "v3 settings did not list the parameters",
+  );
+  assert.equal(await parameters.evaluate((node) => node.open), false);
+  await parameters.locator("summary").click();
+  assert.equal(await parameters.evaluate((node) => node.open), true);
+  assert.equal(
+    await parameters.locator("[data-estimator-parameter]").count(),
+    9,
+  );
+  assert.equal(
+    await parameters.locator("input, select, textarea, button").count(),
+    0,
+  );
+  const stopSd = await parameters
+    .locator('[data-estimator-parameter="stopSd"]')
+    .innerText();
+  assert.ok(stopSd.includes(en.estimatorFields.stopSd.label));
+  assert.ok(stopSd.includes("0.55"), stopSd);
+  // Opened on a phone, the list fits the width and reads in a single column.
+  await page.setViewportSize({ width: 390, height: 900 });
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth + 1,
+    ),
+    true,
+  );
+  await parameters.screenshot({
+    path: path.join(output, "coordinator-estimator-parameters-390.png"),
+  });
+  await page.setViewportSize({ width: 1366, height: 900 });
+  assert.match(
+    await parameters.locator('[data-estimator-parameter="guess"]').innerText(),
+    /0\.25/,
+  );
+  // A version that runs the ladder (v2) has no such parameters, so the block is not shown for it.
+  const v3Configuration = configuration;
+  configuration = {
+    ...configuration,
+    algorithm: "adaptive-placement-rule-v2",
+    policy: { ...configuration.policy, estimator: null },
+  };
+  await page.evaluate(() => window.adaptiveTest.cache.invalidateQueries());
+  await page.waitForFunction(
+    () => document.querySelectorAll("[data-estimator-parameters]").length === 0,
+  );
+  configuration = v3Configuration;
+  await page.evaluate(() => window.adaptiveTest.cache.invalidateQueries());
+  await page.waitForFunction(
+    () => document.querySelectorAll("[data-estimator-parameters]").length === 1,
+  );
+  note(
+    "Settings list the probability measurement's parameters read-only for a v3 version and hide them for v2.",
   );
   await settings
     .getByRole("button", { name: en.activate, exact: true })

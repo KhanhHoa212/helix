@@ -76,6 +76,8 @@ export function useAiRoleplaySession() {
         setSelectedScenario(scenario);
         setTurns(session.turns || []);
         setCallState(session.callState ?? null);
+        // A started call counts as a study day, so the Hub's streak / week must refetch.
+        queryClient.invalidateQueries({ queryKey: ["ai-practice", "context"] });
 
         const isResumed =
           !options?.forceNew && (session.turns || []).length > 1;
@@ -126,8 +128,41 @@ export function useAiRoleplaySession() {
         setTurns((prev) => [...prev, pendingTurn]);
       }
 
+      // The reply arrives (and is spoken) before the feedback is written and saved: show it as a
+      // provisional AI turn, then swap in the saved turns, marked as already spoken.
+      const provisionalTurnId = `stream-${pendingTurnId}`;
+      let streamedReply = false;
+
       try {
-        const newTurns = await aiPracticeApi.sendTurn(currentSession.id, payload);
+        const savedTurns = await aiPracticeApi.sendTurnStream(
+          currentSession.id,
+          payload,
+          (preview) => {
+            streamedReply = true;
+            const transcript = preview.transcript.trim();
+            setTurns((prev) => [
+              ...prev.map((turn) =>
+                turn.id === pendingTurnId && transcript
+                  ? { ...turn, content: transcript }
+                  : turn,
+              ),
+              {
+                id: provisionalTurnId,
+                role: "assistant",
+                content: preview.text,
+                createdAt: new Date().toISOString(),
+                isProvisional: true,
+              },
+            ]);
+          },
+        );
+        const newTurns = streamedReply
+          ? savedTurns.map((turn) =>
+              turn.role === "assistant"
+                ? { ...turn, streamedFrom: provisionalTurnId }
+                : turn,
+            )
+          : savedTurns;
         const userTurnIndex = newTurns.findIndex((turn) => turn.role === "user");
         const latestCallState = newTurns.find((turn) => turn.callState)?.callState;
         if (latestCallState) setCallState(latestCallState);
@@ -146,11 +181,17 @@ export function useAiRoleplaySession() {
             : newTurns;
 
         setTurns((prev) => [
-          ...prev.filter((turn) => turn.id !== pendingTurnId),
+          ...prev.filter(
+            (turn) => turn.id !== pendingTurnId && turn.id !== provisionalTurnId,
+          ),
           ...turnsWithLocalAudio,
         ]);
       } catch (err) {
-        setTurns((prev) => prev.filter((turn) => turn.id !== pendingTurnId));
+        setTurns((prev) =>
+          prev.filter(
+            (turn) => turn.id !== pendingTurnId && turn.id !== provisionalTurnId,
+          ),
+        );
         releaseLocalAudioUrl(localAudioUrl);
 
         const message = getApiErrorMessage(

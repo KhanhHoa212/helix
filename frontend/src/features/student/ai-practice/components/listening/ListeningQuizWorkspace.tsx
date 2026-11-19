@@ -106,15 +106,22 @@ function Phin({
 /** "Report a problem" under a question: pick a reason, sent once. */
 function ReportQuestion({
   videoId,
+  cefrLevel,
   questionId,
 }: {
   videoId: string;
+  cefrLevel: string;
   questionId: string;
 }) {
   const [open, setOpen] = useState(false);
   const report = useMutation({
     mutationFn: (reason: ListeningReportReason) =>
-      aiPracticeApi.reportListeningQuestion({ videoId, questionId, reason }),
+      aiPracticeApi.reportListeningQuestion({
+        videoId,
+        cefrLevel,
+        questionId,
+        reason,
+      }),
   });
 
   if (report.isSuccess) {
@@ -333,10 +340,15 @@ export function ListeningQuizWorkspace({
 
   const save = useMutation({
     mutationFn: aiPracticeApi.submitListeningQuizAttempt,
-    onSuccess: () =>
-      queryClient.invalidateQueries({
+    onSuccess: () => {
+      // A finished quiz counts as a study day on the Hub's streak / week.
+      void queryClient.invalidateQueries({
+        queryKey: ["ai-practice", "context"],
+      });
+      return queryClient.invalidateQueries({
         queryKey: ["ai-practice", "listening-quiz-results"],
-      }),
+      });
+    },
   });
 
   // The transcript is only needed at the end (it is cached on the server).
@@ -428,6 +440,7 @@ export function ListeningQuizWorkspace({
       setPhase("finished");
       save.mutate({
         videoId: quiz.videoId,
+        cefrLevel: quiz.cefrLevel,
         answers: questions
           .map((q) => ({
             questionId: q.id,
@@ -1189,6 +1202,7 @@ export function ListeningQuizWorkspace({
                         <ReportQuestion
                           key={question.id}
                           videoId={quiz.videoId}
+                          cefrLevel={quiz.cefrLevel}
                           questionId={question.id}
                         />
                       )}

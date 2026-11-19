@@ -1,7 +1,7 @@
 import asyncio
 from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.services.tts_service import tts_service
@@ -38,18 +38,28 @@ async def synthesize_speech(
     Returns audio/mpeg stream directly playable in browser.
     """
     try:
-        file_path = await tts_service.synthesize(
+        file_path, chunks = await tts_service.synthesize_stream(
             text=text,
             voice=voice,
             rate=rate,
             pitch=pitch,
         )
-        return FileResponse(
-            path=str(file_path),
+        if file_path is not None:
+            return FileResponse(
+                path=str(file_path),
+                media_type="audio/mpeg",
+                headers={
+                    "Cache-Control": "public, max-age=86400, immutable",
+                    "Accept-Ranges": "bytes",
+                },
+            )
+        # Cache miss: send the audio while it is synthesized (the browser starts playing at once).
+        return StreamingResponse(
+            chunks,
             media_type="audio/mpeg",
             headers={
                 "Cache-Control": "public, max-age=86400, immutable",
-                "Accept-Ranges": "bytes",
+                "X-Accel-Buffering": "no",
             },
         )
     except ValueError as ve:

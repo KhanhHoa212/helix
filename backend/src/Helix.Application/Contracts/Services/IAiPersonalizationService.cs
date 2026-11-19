@@ -6,31 +6,17 @@ namespace Helix.Application.Contracts.Services;
 
 public interface IAiPersonalizationService
 {
+    /// <summary>
+    /// Transcribes and answers one learner turn. When <paramref name="onReplyReady"/> is given the
+    /// answer is streamed and the callback runs once, as soon as the transcript and reply text are
+    /// complete (before the feedback is written), so the reply can be spoken early.
+    /// </summary>
     Task<GeminiRoleplayEvaluationResult> EvaluateAndReplyTurnAsync(
         AiRoleplayPromptContext context,
         string? studentText,
         byte[]? audioBytes,
         string? audioMimeType,
-        CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Writes comprehension questions about a video from its numbered transcript sentences.
-    /// The result is unchecked: callers must validate it.
-    /// </summary>
-    Task<IReadOnlyList<GeneratedListeningQuestion>> GenerateListeningQuizAsync(
-        string videoTitle,
-        IReadOnlyList<TranscriptSentenceDto> sentences,
-        int questionCount,
-        CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// A strict second reading of checked questions: says which ones test something meaningful,
-    /// have exactly one right answer and need listening to answer.
-    /// </summary>
-    Task<IReadOnlyList<ListeningQuestionReview>> ReviewListeningQuizAsync(
-        string videoTitle,
-        IReadOnlyList<TranscriptSentenceDto> sentences,
-        IReadOnlyList<ListeningQuizQuestionDto> questions,
+        Func<AiTurnPreviewDto, CancellationToken, Task>? onReplyReady = null,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<AiWorkoutQuestionDto>> GenerateSkillWorkoutAsync(

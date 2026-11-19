@@ -2,7 +2,10 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Application.Features.AdaptivePlacement;
+using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.Queries.GetListeningQuiz;
+using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 using Helix.Application.Features.AiPractice.Queries.GetVideoTranscript;
 using Helix.Domain.Entities;
 using MediatR;
@@ -238,9 +241,12 @@ public class ListeningQuizTests
     private sealed record Setup(
         GetListeningQuizQueryHandler Handler,
         List<ListeningQuiz> Saved,
-        Mock<IAiPersonalizationService> Ai,
+        Mock<IListeningQuizWriter> Ai,
         Mock<ISender> Sender,
         List<StudentListeningVideo> Opened);
+
+    private static StudentAiContextSummaryDto StudentAt(string cefr, string courseLevel = "Intermediate") =>
+        new(cefr, courseLevel, [], [], null, null, [], null);
 
     private static Setup Create(
         IReadOnlyList<GeneratedListeningQuestion> generated,
@@ -248,7 +254,9 @@ public class ListeningQuizTests
         Func<IReadOnlyList<ListeningQuizQuestionDto>, IReadOnlyList<ListeningQuestionReview>>? review = null,
         List<StudentListeningVideo>? opened = null,
         bool signedIn = true,
-        bool failToRemember = false)
+        bool failToRemember = false,
+        string studentLevel = "B1",
+        bool inLibrary = true)
     {
         // By default the reviewer approves every question it is shown.
         review ??= qs => qs.Select(q => new ListeningQuestionReview(q.Id, true, "ok")).ToList();
@@ -273,22 +281,96 @@ public class ListeningQuizTests
         var sender = new Mock<ISender>();
         sender.Setup(s => s.Send(It.IsAny<GetVideoTranscriptQuery>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new VideoTranscriptDto(VideoId, "Why do we dream?", "TED-Ed", false, Sentences));
+        sender.Setup(s => s.Send(It.IsAny<GetStudentAiContextQuery>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(StudentAt(studentLevel));
 
-        var ai = new Mock<IAiPersonalizationService>();
-        ai.Setup(a => a.GenerateListeningQuizAsync(
-                It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+        var ai = new Mock<IListeningQuizWriter>();
+        ai.Setup(a => a.GenerateAsync(
+                It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(), It.IsAny<int>(), It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
             .ReturnsAsync(generated);
-        ai.Setup(a => a.ReviewListeningQuizAsync(
+        ai.Setup(a => a.ReviewAsync(
                 It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(),
-                It.IsAny<IReadOnlyList<ListeningQuizQuestionDto>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((string _, IReadOnlyList<TranscriptSentenceDto> _, IReadOnlyList<ListeningQuizQuestionDto> qs, CancellationToken _) => review(qs));
+                It.IsAny<IReadOnlyList<ListeningQuizQuestionDto>>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, IReadOnlyList<TranscriptSentenceDto> _, IReadOnlyList<ListeningQuizQuestionDto> qs, string _, CancellationToken _) => review(qs));
+
+        var library = new Mock<IListeningVideoLibrary>();
+        library.Setup(l => l.Find(VideoId)).Returns(inLibrary
+            ? new ListeningLibraryVideo(VideoId, "Why do we dream?", "TED-Ed", "B2", "Science", "Dreams.", 338)
+            : null);
 
         var clock = new Mock<IDateTimeService>();
         clock.SetupGet(c => c.UtcNow).Returns(new DateTime(2026, 11, 16, 9, 0, 0, DateTimeKind.Utc));
 
         return new Setup(
-            new GetListeningQuizQueryHandler(context.Object, sender.Object, ai.Object, clock.Object, user.Object),
+            new GetListeningQuizQueryHandler(context.Object, sender.Object, ai.Object, library.Object, clock.Object, user.Object),
             saved, ai, sender, opened);
+    }
+
+    [Fact]
+    public async Task Handle_WritesTheQuizForTheStudentsLevelAndSavesItUnderThatLevel()
+    {
+        var setup = Create(GoodQuestions, studentLevel: "A2");
+
+        var quiz = await setup.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None);
+
+        Assert.Equal("A2", quiz.CefrLevel);
+        Assert.Equal("A2", Assert.Single(setup.Saved).CefrLevel);
+        setup.Ai.Verify(a => a.GenerateAsync(
+            It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(), It.IsAny<int>(), "A2", It.IsAny<CancellationToken>()));
+        setup.Ai.Verify(a => a.ReviewAsync(
+            It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(),
+            It.IsAny<IReadOnlyList<ListeningQuizQuestionDto>>(), "A2", It.IsAny<CancellationToken>()));
+    }
+
+    [Fact]
+    public async Task Handle_AQuizSavedForAnotherLevel_IsNotReused()
+    {
+        var first = Create(GoodQuestions, studentLevel: "B1");
+        await first.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None);
+
+        var advanced = Create(GoodQuestions, first.Saved, studentLevel: "C1");
+        var quiz = await advanced.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None);
+
+        Assert.Equal("C1", quiz.CefrLevel);
+        Assert.Equal(["B1", "C1"], advanced.Saved.Select(q => q.CefrLevel));
+    }
+
+    [Fact]
+    public async Task Handle_AVideoOutsideTheLibrary_IsNotFound()
+    {
+        var setup = Create(GoodQuestions, inLibrary: false);
+
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            setup.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None));
+        setup.Ai.VerifyNoOtherCalls();
+        Assert.Empty(setup.Saved);
+    }
+
+    [Fact]
+    public void Level_PrefersThePlacementListeningResult()
+    {
+        var placement = new AdaptivePlacementResult(1, 10, DateTimeOffset.UnixEpoch, "Completed", "Done", "Estimated", "B1",
+            null, null, "v1", [new PlacementSkillEvidence(2, "Listening", 8, 6, 8, "B2", [])]);
+
+        Assert.Equal("B2", ListeningLevel.For(StudentAt("A2") with { PlacementEvidence = placement }));
+    }
+
+    [Fact]
+    public void Level_UsesThePlacementResultThenTheStudentsLevel()
+    {
+        var placement = new AdaptivePlacementResult(1, 10, DateTimeOffset.UnixEpoch, "Completed", "Done", "Estimated", "b1+",
+            null, null, "v1", []);
+
+        Assert.Equal("B1", ListeningLevel.For(StudentAt("C1") with { PlacementEvidence = placement }));
+        Assert.Equal("C1", ListeningLevel.For(StudentAt("C1 (Advanced)")));
+    }
+
+    [Fact]
+    public void Level_AnUnmeasuredStudentStartsAtA2()
+    {
+        // A1 / Beginner is only the column default: nobody measured it.
+        Assert.Equal("A2", ListeningLevel.For(StudentAt("A1", "Beginner")));
     }
 
     private static readonly IReadOnlyList<GeneratedListeningQuestion> GoodQuestions =
@@ -385,7 +467,7 @@ public class ListeningQuizTests
         Assert.Equal(3, quiz.Questions.Count);
         Assert.Equal("A dream book", quiz.Questions[0].Options[quiz.Questions[0].CorrectIndex]);
         again.Ai.VerifyNoOtherCalls();
-        again.Sender.VerifyNoOtherCalls();
+        again.Sender.Verify(x => x.Send(It.IsAny<GetVideoTranscriptQuery>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -431,8 +513,8 @@ public class ListeningQuizTests
         await setup.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None);
 
         // 49 s of video -> 3 questions needed, 6 asked for.
-        setup.Ai.Verify(a => a.GenerateListeningQuizAsync(
-            It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(), 6, It.IsAny<CancellationToken>()));
+        setup.Ai.Verify(a => a.GenerateAsync(
+            It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(), 6, It.IsAny<string>(), It.IsAny<CancellationToken>()));
     }
 
     [Fact]

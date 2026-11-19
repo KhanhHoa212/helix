@@ -37,10 +37,24 @@ export interface ListeningQuizQuestion {
   evidenceSentenceCount?: number;
 }
 
+/** A video of the listening library (the lobby). Its transcript is saved with the app. */
+export interface ListeningVideo {
+  videoId: string;
+  title: string;
+  channelTitle: string;
+  /** An editorial estimate of how hard the video is, not a measured score. */
+  cefrLevel: string;
+  topic: string;
+  description: string;
+  durationSeconds: number;
+}
+
 export interface ListeningQuiz {
   videoId: string;
   title: string;
   channelTitle: string;
+  /** The student's level the questions were written for (A1-C2). */
+  cefrLevel: string;
   /** Long videos are only quizzed up to this point. */
   coveredUntilSeconds: number;
   coversWholeVideo: boolean;
@@ -74,7 +88,7 @@ export interface ListeningQuizResultItem {
   lastAttemptAt: string | null;
   /** The latest time the student opened or finished the video. */
   lastOpenedAt: string;
-  /** From the video's saved quiz; empty if that quiz was removed. Lets a pasted video be listed. */
+  /** From the video's saved quiz; empty if that quiz was removed. */
   title: string;
   channelTitle: string;
 }

@@ -1,5 +1,8 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
+using System.Runtime.ExceptionServices;
+using System.Text;
 using System.Text.Json;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Services;
@@ -39,73 +42,105 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         : !string.IsNullOrWhiteSpace(_options.Model) ? _options.Model
         : "gemini-2.5-flash";
 
+    /// <summary>
+    /// The turn instructions. Nothing about the student or the scenario is in here, so the text is
+    /// identical for every call of every student and Gemini's implicit prefix cache can serve it
+    /// (cached input tokens are billed at a fraction of the normal price). Per-session facts go
+    /// into the first user part instead.
+    /// </summary>
+    internal const string TurnSystemPrompt = """
+        You are a warm, natural, and encouraging English conversational partner at Hope School (HELIX platform).
+        You play the roleplay character described in the SESSION part of the message, in its scenario,
+        adapted to the student's level, learning goals and weak skill given there.
+
+        YOUR OBJECTIVES:
+        1. Keep the conversation immersive, fluent, and natural.
+        2. Transcribe the student's speech accurately in 'studentTranscript':
+           - If the audio contains ONLY SILENCE, static, breathing, or background noise without human speech:
+             * Set 'studentTranscript' to "".
+             * Set 'feedback.detectedLanguage' to "en".
+             * Set 'feedback.correctedSentence' to null.
+             * Set 'feedback.grammarNote' to null.
+             * In 'aiReplyText', stay in character and politely let the student know you couldn't hear them (e.g. "I'm sorry, I couldn't hear you clearly. Could you please say that again?").
+             * In 'suggestedReplies', provide 2 simple starters.
+           - If the student speaks in Vietnamese (or mixes Vietnamese and English, e.g. "Cho tôi một ly cà phê", "I want to buy một cái áo"):
+             * Transcribe the exact Vietnamese/mixed speech in 'studentTranscript'.
+             * Set 'feedback.detectedLanguage' to "vi" or "mixed".
+             * Set 'feedback.correctedSentence' to the natural English equivalent of their intended meaning (e.g. "Could I have an iced milk coffee, please?").
+             * In 'aiReplyText', reply warmly IN CHARACTER, acknowledging their meaning and naturally guiding them to express it in English.
+             * In 'suggestedReplies', provide 2 natural English replies.
+           - If the student speaks English:
+             * Transcribe their words accurately in 'studentTranscript' without autocorrecting grammar or pronunciation slips.
+               Write exactly the words you hear, mistakes included: never add or drop articles (a/an/the), 'to', '-s'/'-ed' endings or auxiliaries. Grammar feedback and pronunciation scoring rely on this verbatim transcript.
+               Learners often mispronounce words, so you may hear a different real word or nonsense (for example "a y place" for "eight white plates").
+               Still write exactly what you hear. If a part of the transcript makes no sense in the context, you cannot know what was meant:
+               set 'feedback.unclearPhrase' to that part exactly as transcribed (otherwise null). When 'unclearPhrase' is set:
+               'feedback.correctedSentence' MUST be null (never guess the intended sentence), and 'feedback.grammarNote' is one short sentence,
+               in the same language as any other grammar note, saying that part sounded unclear and asking them to say it again slowly,
+               with no grammar advice about it. In 'aiReplyText' you may ask a short, friendly clarification question about that part.
+               Give 'correctedSentence' only when the intended words are certain (a missing -s/-ed, article or tense).
+             * Set 'feedback.detectedLanguage' to "en".
+             * Set 'feedback.correctedSentence' to a polished native equivalent if there are grammar errors, or null if already natural.
+             * In 'feedback.grammarNote', give 1 short constructive tip in Vietnamese (if A1-A2) or English (if B1-B2) if there is an error, or null if good.
+             * Do NOT score the student: pronunciation is measured separately by an acoustic engine and the scores are computed from it.
+             * In 'aiReplyText', respond naturally and engagingly IN CHARACTER in 1-2 English sentences, ending with an easy, natural follow-up question suited to the student's level.
+             * Correct mistakes the way a friendly native speaker does in real conversation (a "recast"):
+               if the student made a grammar or word-choice error, naturally say the correct form inside your reply,
+               then keep the conversation going. Example: student "I want go restaurant" -> "Oh, you want to go to a restaurant? Sounds fun! Which one?"
+               Never mention a mistake, never explain grammar, never quote the wrong version, and never break character.
+               Recast at most one error per reply (the most important one). If the sentence was fine, just reply normally.
+               Detailed explanations belong only in 'feedback' (shown to the student after the call).
+             * In 'suggestedReplies', provide 2 concise, natural replies the student can use.
+
+        SPOKEN STYLE ('aiReplyText' is read aloud by a text-to-speech voice): write it the way a real person talks, with feeling.
+        Start with a short reaction to what the student just said ("Oh, nice!", "Oh no, I'm sorry!", "Really?", "Sure!"),
+        and vary it: never open with the same words as your previous reply in the history, and never with a thinking sound
+        (hmm, let me see, let me think). Do not repeat or echo the student's whole sentence back.
+        Use contractions (I'm, you're, that's), commas for natural pauses and "!" for real excitement.
+        Keep sentences short. No emojis, no markdown, no lists, no text in brackets.
+
+        CRITICAL: Keep your response concise (1-2 conversational sentences) so the conversation moves quickly and smoothly.
+        """;
+
+    /// <summary>
+    /// Turn output order. The reply comes right after the transcript and goals (so a reply that
+    /// completes the last goal can already be the goodbye), and before the feedback, which is only
+    /// shown after the call: a streamed turn can start text-to-speech as soon as the reply is written.
+    /// </summary>
+    internal static readonly string[] TurnPropertyOrdering =
+    [
+        "studentTranscript", "completedObjectives", "aiReplyText", "suggestedReplies", "feedback",
+        "detectedWeaknessToTrack", "aiReplyVi", "suggestedRepliesVi"
+    ];
+
     public async Task<GeminiRoleplayEvaluationResult> EvaluateAndReplyTurnAsync(
         AiRoleplayPromptContext context,
         string? studentText,
         byte[]? audioBytes,
         string? audioMimeType,
+        Func<AiTurnPreviewDto, CancellationToken, Task>? onReplyReady = null,
         CancellationToken cancellationToken = default)
     {
-        var systemPrompt = $"""
-            You are a warm, natural, and encouraging English conversational partner at Hope School (HELIX platform).
-            Roleplay character: {context.AiRole} in scenario "{context.ScenarioTitle}".
-            Student level: {StudentLevelWording.Describe(context.CefrLevel)}.
-            Student Learning Goals: {string.Join(", ", context.LearningGoals)}.
-            Priority Weak Skill: {context.WeakSkillName}.
+        // Stable for the whole session, so it comes first: the cached prefix then also covers it
+        // on the session's later turns.
+        var userParts = new List<object>
+        {
+            new
+            {
+                text = $"""
+                    SESSION:
+                    Roleplay character (you): {context.AiRole}
+                    Scenario: "{context.ScenarioTitle}"
+                    Student level: {StudentLevelWording.Describe(context.CefrLevel)}
+                    Student learning goals: {string.Join(", ", context.LearningGoals)}
+                    Priority weak skill: {context.WeakSkillName}
+                    """
+            }
+        };
 
-            YOUR OBJECTIVES:
-            1. Keep the conversation immersive, fluent, and natural.
-            2. Transcribe the student's speech accurately in 'studentTranscript':
-               - If the audio contains ONLY SILENCE, static, breathing, or background noise without human speech:
-                 * Set 'studentTranscript' to "".
-                 * Set 'feedback.detectedLanguage' to "en".
-                 * Set 'feedback.score' to 0.
-                 * Set 'feedback.correctedSentence' to null.
-                 * Set 'feedback.grammarNote' to null.
-                 * In 'aiReplyText', stay in character and politely let the student know you couldn't hear them (e.g. "I'm sorry, I couldn't hear you clearly. Could you please say that again?").
-                 * In 'suggestedReplies', provide 2 simple starters.
-               - If the student speaks in Vietnamese (or mixes Vietnamese and English, e.g. "Cho tôi một ly cà phê", "I want to buy một cái áo"):
-                 * Transcribe the exact Vietnamese/mixed speech in 'studentTranscript'.
-                 * Set 'feedback.detectedLanguage' to "vi" or "mixed".
-                 * Set 'feedback.score' to a number between 30 and 60.
-                 * Set 'feedback.correctedSentence' to the natural English equivalent of their intended meaning (e.g. "Could I have an iced milk coffee, please?").
-                 * In 'aiReplyText', reply warmly IN CHARACTER as {context.AiRole}, acknowledging their meaning and naturally guiding them to express it in English.
-                 * In 'suggestedReplies', provide 2 natural English replies.
-               - If the student speaks English:
-                 * Transcribe their words accurately in 'studentTranscript' without autocorrecting grammar or pronunciation slips.
-                   Write exactly the words you hear, mistakes included: never add or drop articles (a/an/the), 'to', '-s'/'-ed' endings or auxiliaries. Grammar feedback and pronunciation scoring rely on this verbatim transcript.
-                   Learners often mispronounce words, so you may hear a different real word or nonsense (for example "a y place" for "eight white plates").
-                   Still write exactly what you hear. If a part of the transcript makes no sense in the context, you cannot know what was meant:
-                   set 'feedback.unclearPhrase' to that part exactly as transcribed (otherwise null). When 'unclearPhrase' is set:
-                   'feedback.correctedSentence' MUST be null (never guess the intended sentence), and 'feedback.grammarNote' is one short sentence,
-                   in the same language as any other grammar note, saying that part sounded unclear and asking them to say it again slowly,
-                   with no grammar advice about it. In 'aiReplyText' you may ask a short, friendly clarification question about that part.
-                   Give 'correctedSentence' only when the intended words are certain (a missing -s/-ed, article or tense).
-                 * Set 'feedback.detectedLanguage' to "en".
-                 * Set 'feedback.score' to a realistic rating (60-100) based on accuracy, clarity, and CEFR level appropriateness.
-                 * Set 'feedback.correctedSentence' to a polished native equivalent if there are grammar errors, or null if already natural.
-                 * In 'feedback.grammarNote', give 1 short constructive tip in Vietnamese (if A1-A2) or English (if B1-B2) if there is an error, or null if good.
-                 * Do NOT score individual words or phonemes: pronunciation is measured separately by an acoustic engine.
-                 * In 'aiReplyText', respond naturally and engagingly IN CHARACTER ({context.AiRole}) in 1-2 English sentences, ending with an easy, natural follow-up question suited to the student's level.
-                 * Correct mistakes the way a friendly native speaker does in real conversation (a "recast"):
-                   if the student made a grammar or word-choice error, naturally say the correct form inside your reply,
-                   then keep the conversation going. Example: student "I want go restaurant" -> "Oh, you want to go to a restaurant? Sounds fun! Which one?"
-                   Never mention a mistake, never explain grammar, never quote the wrong version, and never break character.
-                   Recast at most one error per reply (the most important one). If the sentence was fine, just reply normally.
-                   Detailed explanations belong only in 'feedback' (shown to the student after the call).
-                 * In 'suggestedReplies', provide 2 concise, natural replies the student can use.
-
-            SPOKEN STYLE ('aiReplyText' is read aloud by a text-to-speech voice): write it the way a real person talks, with feeling.
-            Start with a short reaction to what the student just said ("Oh, nice!", "Oh no, I'm sorry!", "Really?", "Sure!"),
-            and vary it: never open with the same words as your previous reply in the history, and never with a thinking sound
-            (hmm, let me see, let me think). Do not repeat or echo the student's whole sentence back.
-            Use contractions (I'm, you're, that's), commas for natural pauses and "!" for real excitement.
-            Keep sentences short. No emojis, no markdown, no lists, no text in brackets.
-
-            CRITICAL: Keep your response concise (1-2 conversational sentences) so the conversation moves quickly and smoothly.
-            """;
-
-        var userParts = new List<object>();
+        var historyText = string.Join("\n", context.RecentTurns.Select(t => $"{t.Role}: {t.Content}"));
+        if (!string.IsNullOrWhiteSpace(historyText))
+            userParts.Add(new { text = $"Recent conversation history:\n{historyText}\n---" });
 
         if (audioBytes is { Length: > 0 })
         {
@@ -125,8 +160,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
             userParts.Add(new { text = $"Student response: \"{studentText}\"" });
         }
 
-        // Per-turn call plan goes last: the system prompt stays identical across turns of a
-        // session so Gemini's implicit prefix cache can reuse it.
+        // Per-turn call plan goes last: everything before it repeats from one turn to the next.
         var callPlan = BuildCallPlanInstructions(context);
         if (callPlan is not null)
             userParts.Add(new { text = callPlan });
@@ -141,12 +175,6 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
             });
         }
 
-        var historyText = string.Join("\n", context.RecentTurns.Select(t => $"{t.Role}: {t.Content}"));
-        if (!string.IsNullOrWhiteSpace(historyText))
-        {
-            userParts.Insert(0, new { text = $"Recent conversation history:\n{historyText}\n---" });
-        }
-
         var responseSchema = new
         {
             type = "OBJECT",
@@ -158,7 +186,8 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
                     type = "OBJECT",
                     properties = new
                     {
-                        score = new { type = "INTEGER" },
+                        // No LLM 'score': it was an unanchored guess (fixed bands per language). The turn
+                        // score is the measured GOP score, merged in by pronunciation scoring.
                         detectedLanguage = new { type = "STRING", @enum = new[] { "en", "vi", "mixed" } },
                         unclearPhrase = new { type = "STRING", nullable = true },
                         correctedSentence = new { type = "STRING", nullable = true },
@@ -167,9 +196,9 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
                         // pronunciation-service scores it acoustically in the background, and fewer
                         // output tokens make every reply faster.
                     },
-                    required = new[] { "score", "detectedLanguage" },
+                    required = new[] { "detectedLanguage" },
                     // Decide whether part of the speech was unclear BEFORE offering a better sentence.
-                    propertyOrdering = new[] { "score", "detectedLanguage", "unclearPhrase", "correctedSentence", "grammarNote" }
+                    propertyOrdering = new[] { "detectedLanguage", "unclearPhrase", "correctedSentence", "grammarNote" }
                 },
                 aiReplyText = new { type = "STRING" },
                 suggestedReplies = new { type = "ARRAY", items = new { type = "STRING" } },
@@ -179,20 +208,14 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
                 suggestedRepliesVi = new { type = "ARRAY", items = new { type = "STRING" } }
             },
             required = new[] { "studentTranscript", "feedback", "aiReplyText", "suggestedReplies" },
-            // Decide which goals were reached BEFORE writing the reply, so a reply that
-            // completes the last goal can already be the goodbye.
-            propertyOrdering = new[]
-            {
-                "studentTranscript", "feedback", "completedObjectives", "aiReplyText", "suggestedReplies",
-                "detectedWeaknessToTrack", "aiReplyVi", "suggestedRepliesVi"
-            }
+            propertyOrdering = TurnPropertyOrdering
         };
 
-        var result = await SendGeminiStructuredRequestAsync<GeminiRoleplayEvaluationResult>(
-            GeminiCallKind.Turn,
-            systemPrompt,
+        var result = await SendTurnRequestAsync<GeminiRoleplayEvaluationResult>(
+            TurnSystemPrompt,
             userParts,
             responseSchema,
+            onReplyReady,
             cancellationToken);
 
         // The prompt asks for this; enforce it, since a guessed sentence becomes a "Fix it" target.
@@ -200,170 +223,6 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
             ? result with { Feedback = feedback with { CorrectedSentence = null } }
             : result;
     }
-    public async Task<IReadOnlyList<GeneratedListeningQuestion>> GenerateListeningQuizAsync(
-        string videoTitle,
-        IReadOnlyList<TranscriptSentenceDto> sentences,
-        int questionCount,
-        CancellationToken cancellationToken = default)
-    {
-        // Fixed instruction first (prefix caching); the transcript is the only part that changes.
-        const string systemPrompt = """
-            You write listening comprehension questions for Vietnamese learners of English (A2 to B2)
-            about a YouTube video. You get only its transcript, split into numbered sentences with the
-            time they are said, like [s12 1:05]. The video pauses after the sentence that answers each
-            question, so the student answers while watching.
-
-            First find the key points of the video: its main message, the important facts, reasons,
-            results, examples and the speaker's opinions. Then write one question per key point.
-
-            A good question:
-            - checks that the student understood something that matters for the video's message,
-              such as the main idea, a key fact, a cause or result, an example and what it shows,
-              or what the speaker thinks;
-            - can only be answered by listening: common sense or general knowledge is not enough;
-            - is answered clearly by one sentence, or by two or three CONSECUTIVE sentences, of the
-              transcript. Put their ids (for example ["s12", "s13"]) in evidenceSentenceIds, in video
-              order. Use as few sentences as possible, never more than 3, never skipping one in the
-              middle;
-            - has exactly one correct answer, so a careful listener cannot argue for another option;
-            - has its answer written IN the evidence sentences: the name, reason, number or idea
-              behind the correct option (or the fact a true/false statement is about) must be said
-              there. If the sentence the question points at does not say it, because the speaker
-              names it a sentence or two earlier or later, include that sentence too. The video
-              pauses after the LAST evidence sentence, so do not add sentences that come after the
-              answer has been given.
-
-            Never write:
-            - trivia: a single word, an exact number or date that does not matter, a name said once
-              in passing, or how something was worded;
-            - trick questions, double negatives, or "Which is NOT ..." questions;
-            - questions whose answer is in the question itself, or that give away a later answer;
-            - questions about the title, the speaker's appearance, music or anything not said.
-
-            Format:
-            - Mix the kinds: about one third "true_false", the rest "multiple_choice". Include one or two
-              questions about the main idea.
-            - multiple_choice: exactly 4 short options, exactly one correct. Wrong options should use
-              ideas from the video or close misunderstandings of it, but be clearly wrong.
-            - true_false: options are exactly ["True", "False"]. A false statement must change something
-              important (not one small word).
-            - correctIndex is the 0-based position of the correct option.
-            - Spread the questions evenly over the whole video, from the beginning to the end.
-              Each question uses a different evidence sentence. Keep them in video order.
-            - Use simple, plain English for A2 to B2 learners.
-            - explanation: one or two short sentences in Vietnamese saying why the answer is right,
-              based on what the speaker said.
-
-            Output only a JSON array, with no other text. Each item has exactly these fields:
-            {"kind": "multiple_choice" or "true_false", "question": string, "options": [string, ...],
-             "correctIndex": number, "evidenceSentenceIds": [string, ...], "explanation": string}
-            """;
-
-        var transcript = string.Join("\n", sentences.Select(s =>
-            $"[{s.Id} {(int)s.StartSeconds / 60}:{(int)s.StartSeconds % 60:00}] {s.Text}"));
-        var userParts = new List<object>
-        {
-            new { text = $"Video title: {videoTitle}\nWrite exactly {questionCount} questions.\n\nTranscript:\n{transcript}" }
-        };
-
-        var responseSchema = new
-        {
-            type = "ARRAY",
-            items = new
-            {
-                type = "OBJECT",
-                properties = new
-                {
-                    kind = new { type = "STRING", @enum = new[] { "multiple_choice", "true_false" } },
-                    question = new { type = "STRING" },
-                    options = new { type = "ARRAY", items = new { type = "STRING" } },
-                    correctIndex = new { type = "INTEGER" },
-                    evidenceSentenceIds = new { type = "ARRAY", items = new { type = "STRING" } },
-                    explanation = new { type = "STRING" }
-                },
-                required = new[] { "kind", "question", "options", "correctIndex", "evidenceSentenceIds", "explanation" }
-            }
-        };
-
-        return await SendGeminiStructuredRequestAsync<List<GeneratedListeningQuestion>>(
-            GeminiCallKind.Analysis,
-            systemPrompt,
-            userParts,
-            responseSchema,
-            cancellationToken,
-            temperature: 0.4);
-    }
-
-    public async Task<IReadOnlyList<ListeningQuestionReview>> ReviewListeningQuizAsync(
-        string videoTitle,
-        IReadOnlyList<TranscriptSentenceDto> sentences,
-        IReadOnlyList<ListeningQuizQuestionDto> questions,
-        CancellationToken cancellationToken = default)
-    {
-        // A second, strict reader: the writer is asked for more questions than needed and this
-        // pass removes the weak ones, so only meaningful questions reach students.
-        const string systemPrompt = """
-            You are a strict reviewer of listening comprehension questions for Vietnamese learners of
-            English (A2 to B2). You get a video transcript and questions written about it, each with
-            its marked answer and the sentence that is supposed to answer it.
-
-            Keep a question only if ALL of these are true:
-            1. The marked answer is correct according to the transcript, and the evidence text
-               (one to three sentences) really states it: the name, reason, number or idea of the
-               correct option, or the fact of a true/false statement, is written in the evidence
-               itself. If the answer only appears in a sentence outside the evidence, reject it.
-            2. Exactly one option is correct; no other option could also be defended.
-            3. It checks something that matters for understanding the video: the main idea, a key
-               fact, a cause or result, an example and what it shows, or the speaker's view.
-               Reject trivia: a single word, an unimportant number or date, a name said in passing,
-               or exact wording.
-            4. It cannot be answered by common sense or general knowledge without listening.
-            5. It is clear and simple, not a trick, and does not contain its own answer.
-
-            Return one item per question, in the same order:
-            {"questionId": string, "keep": true or false, "reason": short English reason}
-            Output only a JSON array, with no other text.
-            """;
-
-        var transcript = string.Join("\n", sentences.Select(s => $"[{s.Id}] {s.Text}"));
-        var items = questions.Select(q => new
-        {
-            questionId = q.Id,
-            question = q.Question,
-            options = q.Options,
-            markedAnswer = q.Options[q.CorrectIndex],
-            evidence = q.EvidenceText
-        });
-        var userParts = new List<object>
-        {
-            new { text = $"Video title: {videoTitle}\n\nTranscript:\n{transcript}\n\nQuestions:\n{JsonSerializer.Serialize(items, JsonOptions)}" }
-        };
-
-        var responseSchema = new
-        {
-            type = "ARRAY",
-            items = new
-            {
-                type = "OBJECT",
-                properties = new
-                {
-                    questionId = new { type = "STRING" },
-                    keep = new { type = "BOOLEAN" },
-                    reason = new { type = "STRING" }
-                },
-                required = new[] { "questionId", "keep", "reason" }
-            }
-        };
-
-        return await SendGeminiStructuredRequestAsync<List<ListeningQuestionReview>>(
-            GeminiCallKind.Analysis,
-            systemPrompt,
-            userParts,
-            responseSchema,
-            cancellationToken,
-            temperature: 0.0);
-    }
-
     public async Task<IReadOnlyList<AiWorkoutQuestionDto>> GenerateSkillWorkoutAsync(
         StudentAiContextSummaryDto context,
         string targetSkillName,
@@ -439,8 +298,12 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         var transcriptLines = allTurns.Select(t =>
         {
             var prefix = t.Role == "user" ? "Student" : "AI Partner";
+            // Only measured scores: the pronunciation (GOP) score when the turn was scored acoustically.
+            var measured = t.Feedback?.PronunciationScores is { } gop
+                ? $"Pronunciation: {gop.OverallScore}/100, Fluency: {gop.FluencyScore}/100, "
+                : "";
             var feedbackNote = t.Feedback is not null
-                ? $" [Score: {t.Feedback.Score}, Note: {t.Feedback.GrammarNote ?? ""}" +
+                ? $" [{measured}Note: {t.Feedback.GrammarNote ?? ""}" +
                   (string.IsNullOrWhiteSpace(t.Feedback.UnclearPhrase) ? "" : $", Unclear: \"{t.Feedback.UnclearPhrase}\"") + "]"
                 : "";
             return $"{prefix}: {t.Content}{feedbackNote}";
@@ -730,13 +593,232 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         try
         {
             return await ExecuteWithRetryAsync(
-                () => SendGeminiAttemptAsync<TResult>(model, attemptTimeout, effectiveTemperature, systemInstruction, userParts, responseSchema, apiKey, cancellationToken),
+                () => SendGeminiAttemptAsync<TResult>(model, attemptTimeout, effectiveTemperature, systemInstruction, userParts, responseSchema, apiKey, kind.ToString(), cancellationToken),
                 cancellationToken);
         }
         catch (GeminiTransientException ex)
         {
             HandleGeminiFailure(ex);
             throw;
+        }
+    }
+
+    /// <summary>
+    /// A live roleplay turn. At most two attempts: the second is a retry when the first fails, or a
+    /// hedge when the first has produced no reply after <see cref="GeminiOptions.TurnHedgeDelaySeconds"/>
+    /// (the slow tail of Gemini latency, which a parallel request usually beats). With
+    /// <paramref name="onReplyReady"/> the attempts stream, and the reply is handed over as soon as
+    /// its text is complete; the first attempt to do so owns the turn and the other one is cancelled.
+    /// </summary>
+    private async Task<TResult> SendTurnRequestAsync<TResult>(
+        string systemInstruction,
+        List<object> userParts,
+        object responseSchema,
+        Func<AiTurnPreviewDto, CancellationToken, Task>? onReplyReady,
+        CancellationToken cancellationToken)
+    {
+        var apiKey = _options.ApiKey;
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            throw new ConflictException("Dịch vụ AI chưa được cấu hình API Key. Vui lòng liên hệ quản trị viên.");
+        }
+
+        var model = _options.FastModel;
+        // Provider overload (503 "high demand", hung requests) is usually specific to one model, so the
+        // second attempt (retry or hedge) goes to another model when one is configured.
+        var fallbackModel = string.IsNullOrWhiteSpace(_options.TurnFallbackModel) ? model : _options.TurnFallbackModel.Trim();
+        TimeSpan? attemptTimeout = _options.TurnTimeoutSeconds > 0 ? TimeSpan.FromSeconds(_options.TurnTimeoutSeconds) : null;
+        TimeSpan? hedgeDelay = _options.TurnHedgeDelaySeconds > 0 ? TimeSpan.FromSeconds(_options.TurnHedgeDelaySeconds) : null;
+        var race = new TurnAttemptRace();
+        var watch = Stopwatch.StartNew();
+
+        Task<TResult> Attempt(int attempt, CancellationToken attemptToken)
+        {
+            var attemptModel = attempt == 1 ? model : fallbackModel;
+            Func<string, Task>? onText = null;
+            if (onReplyReady is not null)
+            {
+                var handedOver = false;
+                onText = async textSoFar =>
+                {
+                    if (handedOver || !StreamingJsonFields.TryReadTurnPreview(textSoFar, out var preview))
+                        return;
+                    handedOver = true;
+                    if (!race.TryClaim(attempt))
+                        return; // the other attempt already gave its reply
+
+                    _logger.LogInformation(
+                        "Gemini turn reply ready after {ElapsedMs}ms (attempt {Attempt}, {Model}).",
+                        watch.ElapsedMilliseconds,
+                        attempt,
+                        attemptModel);
+                    await onReplyReady(preview, cancellationToken);
+                };
+            }
+
+            // Temperature 0: the same audio must give the same transcript (grammar feedback and the
+            // GOP reference text depend on it).
+            return SendGeminiAttemptAsync<TResult>(
+                attemptModel, attemptTimeout, 0.0, systemInstruction, userParts, responseSchema, apiKey, "Turn", attemptToken, onText);
+        }
+
+        try
+        {
+            return await race.RunAsync(
+                Attempt,
+                hedgeDelay,
+                !string.Equals(fallbackModel, model, StringComparison.OrdinalIgnoreCase),
+                _logger,
+                cancellationToken);
+        }
+        catch (GeminiTransientException ex)
+        {
+            HandleGeminiFailure(ex);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Runs up to two attempts of one turn. The first attempt to claim the turn (by streaming its
+    /// reply, or by finishing) wins; the other is cancelled, and its result is never used, so the
+    /// reply the learner heard always matches the stored turn.
+    /// </summary>
+    private sealed class TurnAttemptRace
+    {
+        private const int MaxAttempts = 2;
+
+        private readonly object _gate = new();
+        private readonly Dictionary<int, CancellationTokenSource> _attempts = new();
+        private int _winner;
+
+        private int Winner
+        {
+            get { lock (_gate) return _winner; }
+        }
+
+        public bool TryClaim(int attempt)
+        {
+            List<CancellationTokenSource> losers;
+            lock (_gate)
+            {
+                if (_winner != 0)
+                    return _winner == attempt;
+                _winner = attempt;
+                losers = _attempts.Where(a => a.Key != attempt).Select(a => a.Value).ToList();
+            }
+
+            foreach (var loser in losers)
+                loser.Cancel();
+            return true;
+        }
+
+        public async Task<T> RunAsync<T>(
+            Func<int, CancellationToken, Task<T>> attempt,
+            TimeSpan? hedgeDelay,
+            bool hasFallbackModel,
+            ILogger logger,
+            CancellationToken cancellationToken)
+        {
+            var running = new Dictionary<Task<T>, int>();
+            var launched = 0;
+
+            void Launch()
+            {
+                var id = ++launched;
+                var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                lock (_gate)
+                    _attempts[id] = cts;
+                running[attempt(id, cts.Token)] = id;
+            }
+
+            using var hedgeCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            try
+            {
+                Launch();
+                Task? hedge = hedgeDelay is { } delay ? Task.Delay(delay, hedgeCts.Token) : null;
+
+                while (running.Count > 0)
+                {
+                    var waitOn = new List<Task>(running.Keys);
+                    if (hedge is not null)
+                        waitOn.Add(hedge);
+
+                    var finished = await Task.WhenAny(waitOn);
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    if (finished == hedge)
+                    {
+                        hedge = null;
+                        if (Winner == 0 && launched < MaxAttempts)
+                        {
+                            logger.LogWarning(
+                                "Gemini turn has no reply after {DelayMs}ms; sending a hedged second attempt.",
+                                (int)hedgeDelay!.Value.TotalMilliseconds);
+                            Launch();
+                        }
+                        continue;
+                    }
+
+                    var task = (Task<T>)finished;
+                    var id = running[task];
+                    running.Remove(task);
+
+                    if (task.IsCompletedSuccessfully)
+                    {
+                        if (TryClaim(id))
+                            return task.Result;
+                        continue; // the other attempt already streamed its reply: only its result fits
+                    }
+
+                    var winner = Winner;
+                    if (winner != 0 && winner != id)
+                        continue; // a cancelled loser
+
+                    var error = task.Exception?.GetBaseException() ?? new OperationCanceledException(cancellationToken);
+                    // Once the reply was handed over, a new attempt would contradict what the learner heard.
+                    if (winner == id)
+                        ExceptionDispatchInfo.Throw(error);
+                    if (running.Count > 0)
+                        continue; // the other attempt may still succeed
+
+                    // With a fallback model the retry goes elsewhere: no need to wait, and even a used-up
+                    // quota (daily or long per-minute wait) is worth trying, since quotas are per model.
+                    if (launched < MaxAttempts &&
+                        error is GeminiTransientException transient &&
+                        (transient.IsRetryable(MaxRateLimitRetryDelay) ||
+                         hasFallbackModel && transient.StatusCode == HttpStatusCode.TooManyRequests))
+                    {
+                        var retryDelay = hasFallbackModel
+                            ? TimeSpan.Zero
+                            : transient.RetryDelay
+                              ?? TimeSpan.FromMilliseconds(transient.StatusCode == HttpStatusCode.RequestTimeout ? 0 : 1000);
+                        logger.LogWarning(
+                            "Gemini attempt {Attempt}/{MaxAttempts} failed with {StatusCode}. Retrying in {Delay}ms.",
+                            id,
+                            MaxAttempts,
+                            (int)transient.StatusCode,
+                            (int)retryDelay.TotalMilliseconds);
+                        if (retryDelay > TimeSpan.Zero)
+                            await Task.Delay(retryDelay, cancellationToken);
+                        hedge = null;
+                        Launch();
+                        continue;
+                    }
+
+                    ExceptionDispatchInfo.Throw(error);
+                }
+
+                throw new InvalidOperationException("No Gemini turn attempt ran.");
+            }
+            finally
+            {
+                hedgeCts.Cancel();
+                List<CancellationTokenSource> all;
+                lock (_gate)
+                    all = _attempts.Values.ToList();
+                foreach (var cts in all)
+                    cts.Cancel(); // stop an attempt that lost (or is no longer needed)
+            }
         }
     }
 
@@ -801,6 +883,11 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         throw new ConflictException("Dịch vụ AI hiện không khả dụng. Vui lòng thử lại sau.");
     }
 
+    /// <summary>
+    /// One request to Gemini. With <paramref name="onText"/> it streams (<c>streamGenerateContent</c>, SSE)
+    /// and reports the JSON text received so far after every chunk; otherwise it waits for the whole answer.
+    /// Token usage is logged either way, so cost and implicit-cache hits can be measured.
+    /// </summary>
     private async Task<TResult> SendGeminiAttemptAsync<TResult>(
         string model,
         TimeSpan? attemptTimeout,
@@ -809,9 +896,14 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         List<object> userParts,
         object responseSchema,
         string apiKey,
-        CancellationToken cancellationToken)
+        string callLabel,
+        CancellationToken cancellationToken,
+        Func<string, Task>? onText = null)
     {
-        var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent";
+        var streaming = onText is not null;
+        var endpoint = streaming
+            ? $"https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse"
+            : $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent";
 
         // The fixed system instruction goes first so Gemini's implicit prefix caching can reuse it.
         var payload = new
@@ -832,7 +924,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         if (attemptTimeout is { } timeout)
             attemptCts.CancelAfter(timeout);
 
-        HttpResponseMessage response;
+        var watch = Stopwatch.StartNew();
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
@@ -841,23 +933,14 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
             };
             request.Headers.Add("x-goog-api-key", apiKey);
 
-            response = await _httpClient.SendAsync(request, attemptCts.Token);
-        }
-        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            var seconds = attemptTimeout?.TotalSeconds ?? _options.TimeoutSeconds;
-            _logger.LogWarning("Gemini request to {Model} timed out after {Seconds}s.", model, seconds);
-            throw new GeminiTransientException(
-                HttpStatusCode.RequestTimeout,
-                $"Request to Gemini model {model} timed out after {seconds} seconds.",
-                inner: ex);
-        }
+            using var response = await _httpClient.SendAsync(
+                request,
+                streaming ? HttpCompletionOption.ResponseHeadersRead : HttpCompletionOption.ResponseContentRead,
+                attemptCts.Token);
 
-        using (response)
-        {
             if (!response.IsSuccessStatusCode)
             {
-                var errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
+                var errorBody = await response.Content.ReadAsStringAsync(attemptCts.Token);
                 _logger.LogWarning(
                     "Gemini API returned error {StatusCode} for model {Model}. Response: {ResponseBody}",
                     response.StatusCode,
@@ -874,28 +957,12 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
                 throw new ConflictException($"Không thể kết nối với dịch vụ AI ({response.StatusCode}). Vui lòng thử lại sau.");
             }
 
-            using var doc = await JsonDocument.ParseAsync(
-                await response.Content.ReadAsStreamAsync(cancellationToken),
-                cancellationToken: cancellationToken);
+            var (rawJson, usage) = streaming
+                ? await ReadStreamedTextAsync(response, onText!, model, attemptCts.Token)
+                : await ReadWholeTextAsync(response, model, attemptCts.Token);
 
-            var root = doc.RootElement;
-            if (!root.TryGetProperty("candidates", out var candidates) || candidates.GetArrayLength() == 0)
-            {
-                _logger.LogError("Gemini response missing 'candidates' for model {Model}.", model);
-                throw new ConflictException("Dịch vụ AI không trả về kết quả hợp lệ. Vui lòng thử lại.");
-            }
+            LogUsage(callLabel, model, usage, watch.ElapsedMilliseconds);
 
-            var candidate = candidates[0];
-            if (!candidate.TryGetProperty("content", out var content) ||
-                !content.TryGetProperty("parts", out var parts) ||
-                parts.GetArrayLength() == 0 ||
-                !parts[0].TryGetProperty("text", out var textProp))
-            {
-                _logger.LogError("Gemini candidate missing text parts for model {Model}.", model);
-                throw new ConflictException("Dịch vụ AI không trả về nội dung hợp lệ. Vui lòng thử lại.");
-            }
-
-            var rawJson = textProp.GetString();
             if (string.IsNullOrWhiteSpace(rawJson))
             {
                 throw new ConflictException("Dịch vụ AI trả về phản hồi rỗng. Vui lòng thử lại.");
@@ -904,6 +971,164 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
             return JsonSerializer.Deserialize<TResult>(rawJson, JsonOptions)
                 ?? throw new ConflictException("Không thể phân tích dữ liệu phản hồi từ AI.");
         }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            var seconds = attemptTimeout?.TotalSeconds ?? _options.TimeoutSeconds;
+            _logger.LogWarning("Gemini request to {Model} timed out after {Seconds}s.", model, seconds);
+            throw new GeminiTransientException(
+                HttpStatusCode.RequestTimeout,
+                $"Request to Gemini model {model} timed out after {seconds} seconds.",
+                inner: ex);
+        }
+    }
+
+    private async Task<(string? Text, JsonElement? Usage)> ReadWholeTextAsync(
+        HttpResponseMessage response,
+        string model,
+        CancellationToken cancellationToken)
+    {
+        using var doc = await JsonDocument.ParseAsync(
+            await response.Content.ReadAsStreamAsync(cancellationToken),
+            cancellationToken: cancellationToken);
+
+        var root = doc.RootElement;
+        JsonElement? usage = root.TryGetProperty("usageMetadata", out var usageProp) ? usageProp.Clone() : null;
+        return (ExtractCandidateText(root, model), usage);
+    }
+
+    /// <summary>
+    /// Reads a <c>streamGenerateContent?alt=sse</c> response: each <c>data:</c> line is one chunk
+    /// whose text continues the JSON answer. A body that is not SSE is read as a plain response.
+    /// </summary>
+    private async Task<(string? Text, JsonElement? Usage)> ReadStreamedTextAsync(
+        HttpResponseMessage response,
+        Func<string, Task> onText,
+        string model,
+        CancellationToken cancellationToken)
+    {
+        await using var body = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var reader = new StreamReader(body, Encoding.UTF8);
+
+        var text = new StringBuilder();
+        var plainBody = new StringBuilder();
+        JsonElement? usage = null;
+        var sawEvent = false;
+
+        while (await reader.ReadLineAsync(cancellationToken) is { } line)
+        {
+            if (!line.StartsWith("data:", StringComparison.Ordinal))
+            {
+                if (!sawEvent)
+                    plainBody.AppendLine(line);
+                continue;
+            }
+
+            sawEvent = true;
+            var data = line[5..].Trim();
+            if (data.Length == 0)
+                continue;
+
+            using var chunk = JsonDocument.Parse(data);
+            var root = chunk.RootElement;
+            if (root.TryGetProperty("usageMetadata", out var usageProp))
+                usage = usageProp.Clone();
+
+            if (root.TryGetProperty("candidates", out var candidates) &&
+                candidates.ValueKind == JsonValueKind.Array &&
+                candidates.GetArrayLength() > 0 &&
+                candidates[0].TryGetProperty("content", out var content) &&
+                content.TryGetProperty("parts", out var parts))
+            {
+                var before = text.Length;
+                foreach (var part in parts.EnumerateArray())
+                {
+                    var isThought = part.TryGetProperty("thought", out var thought) && thought.ValueKind == JsonValueKind.True;
+                    if (!isThought && part.TryGetProperty("text", out var partText))
+                        text.Append(partText.GetString());
+                }
+
+                if (text.Length > before)
+                    await onText(text.ToString());
+            }
+        }
+
+        if (!sawEvent)
+        {
+            using var doc = JsonDocument.Parse(plainBody.ToString());
+            var root = doc.RootElement;
+            usage = root.TryGetProperty("usageMetadata", out var usageProp) ? usageProp.Clone() : null;
+            var whole = ExtractCandidateText(root, model);
+            if (!string.IsNullOrWhiteSpace(whole))
+                await onText(whole);
+            return (whole, usage);
+        }
+
+        if (text.Length == 0)
+        {
+            _logger.LogError("Gemini stream returned no text for model {Model}.", model);
+            throw new ConflictException("Dịch vụ AI không trả về nội dung hợp lệ. Vui lòng thử lại.");
+        }
+
+        return (text.ToString(), usage);
+    }
+
+    private string? ExtractCandidateText(JsonElement root, string model)
+    {
+        if (!root.TryGetProperty("candidates", out var candidates) || candidates.GetArrayLength() == 0)
+        {
+            _logger.LogError("Gemini response missing 'candidates' for model {Model}.", model);
+            throw new ConflictException("Dịch vụ AI không trả về kết quả hợp lệ. Vui lòng thử lại.");
+        }
+
+        var candidate = candidates[0];
+        if (!candidate.TryGetProperty("content", out var content) ||
+            !content.TryGetProperty("parts", out var parts) ||
+            parts.GetArrayLength() == 0 ||
+            !parts[0].TryGetProperty("text", out var textProp))
+        {
+            _logger.LogError("Gemini candidate missing text parts for model {Model}.", model);
+            throw new ConflictException("Dịch vụ AI không trả về nội dung hợp lệ. Vui lòng thử lại.");
+        }
+
+        return textProp.GetString();
+    }
+
+    /// <summary>
+    /// One line per Gemini call with the billed token counts. <c>cached</c> is the part of the prompt
+    /// served from the implicit prefix cache (cheaper); <c>audio</c> is the part that was audio.
+    /// </summary>
+    private void LogUsage(string callLabel, string model, JsonElement? usage, long elapsedMs)
+    {
+        int Read(string name) =>
+            usage is { } u && u.TryGetProperty(name, out var value) && value.TryGetInt32(out var count) ? count : 0;
+
+        var audioTokens = 0;
+        if (usage is { } meta &&
+            meta.TryGetProperty("promptTokensDetails", out var details) &&
+            details.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var detail in details.EnumerateArray())
+            {
+                if (detail.TryGetProperty("modality", out var modality) &&
+                    modality.GetString() == "AUDIO" &&
+                    detail.TryGetProperty("tokenCount", out var tokenCount) &&
+                    tokenCount.TryGetInt32(out var n))
+                {
+                    audioTokens += n;
+                }
+            }
+        }
+
+        _logger.LogInformation(
+            "Gemini usage ({Call}, {Model}): prompt={PromptTokens} cached={CachedTokens} audio={AudioTokens} output={OutputTokens} thoughts={ThoughtTokens} elapsed={ElapsedMs}ms",
+            callLabel,
+            model,
+            Read("promptTokenCount"),
+            Read("cachedContentTokenCount"),
+            audioTokens,
+            Read("candidatesTokenCount"),
+            Read("thoughtsTokenCount"),
+            elapsedMs);
     }
 
     public async Task<QuestionExplanationDto> GenerateQuestionExplanationAsync(

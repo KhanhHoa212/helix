@@ -3690,6 +3690,14 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<string>("CefrLevel")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasDefaultValue("B1")
+                        .HasColumnName("cefr_level");
+
                     b.Property<string>("ChannelTitle")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -3727,7 +3735,7 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("VideoId")
+                    b.HasIndex("VideoId", "CefrLevel")
                         .IsUnique();
 
                     b.ToTable("listening_quizzes", (string)null);

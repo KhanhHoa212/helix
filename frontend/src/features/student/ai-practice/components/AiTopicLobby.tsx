@@ -488,7 +488,6 @@ export function AiTopicLobby({
 
         {activeTab === "history" && (
           <AiSessionHistoryView
-            context={context}
             onPracticeMistakes={(sessionId) => onNavigateToWorkout?.(sessionId)}
             onContinue={(scenarioId) => {
               const scenario = scenarios.find((x) => x.id === scenarioId);

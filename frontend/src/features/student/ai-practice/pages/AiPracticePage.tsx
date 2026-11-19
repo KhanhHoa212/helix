@@ -78,7 +78,11 @@ export default function AiPracticePage() {
   const contextQuery = useQuery({
     queryKey: ["ai-practice", "context"],
     queryFn: () => aiPracticeApi.getContextSummary(),
-    staleTime: 5 * 60 * 1000,
+    // Streak / week days change every time a call is started elsewhere in the app, so never serve a cached copy
+    // when the student comes back to the Hub.
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
 
   const skillAreasQuery = useQuery({

@@ -73,6 +73,18 @@ public sealed class GetStudentAiContextQueryHandler
                 .ToListAsync(cancellationToken);
         }
 
+        // A finished listening quiz is a study day too (a speaking call counts from the moment it starts).
+        if (_context.ListeningQuizAttempts is not null)
+        {
+            var windowStart = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero).AddDays(-31);
+            var listeningDates = await _context.ListeningQuizAttempts
+                .AsNoTracking()
+                .Where(a => a.StudentId == studentId && a.CreatedAt >= windowStart)
+                .Select(a => a.CreatedAt)
+                .ToListAsync(cancellationToken);
+            recentSessionDates.AddRange(listeningDates);
+        }
+
         // The same calculator the rest of the app uses for study days, so the Hub and the Overview cannot disagree.
         var activeDays = ActivityDayCalculator.ActiveDays(recentSessionDates);
         var weeklyActiveDays = ActivityDayCalculator.ActiveWeekdays(activeDays, today); // 0 = Monday ... 6 = Sunday

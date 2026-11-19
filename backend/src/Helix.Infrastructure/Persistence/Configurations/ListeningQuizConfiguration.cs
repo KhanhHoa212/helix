@@ -13,6 +13,8 @@ public sealed class ListeningQuizConfiguration : IEntityTypeConfiguration<Listen
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.VideoId).HasColumnName("video_id").HasMaxLength(11).IsRequired();
+        // Quizzes written before levels existed were pitched at A2-B2 learners, so they count as B1.
+        builder.Property(x => x.CefrLevel).HasColumnName("cefr_level").HasMaxLength(2).IsRequired().HasDefaultValue("B1");
         builder.Property(x => x.Title).HasColumnName("title").HasMaxLength(300).IsRequired();
         builder.Property(x => x.ChannelTitle).HasColumnName("channel_title").HasMaxLength(200).IsRequired();
         builder.Property(x => x.CoveredUntilSeconds).HasColumnName("covered_until_seconds");
@@ -20,6 +22,6 @@ public sealed class ListeningQuizConfiguration : IEntityTypeConfiguration<Listen
         builder.Property(x => x.QuestionsJson).HasColumnName("questions_json").HasColumnType("jsonb").IsRequired();
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
 
-        builder.HasIndex(x => x.VideoId).IsUnique();
+        builder.HasIndex(x => new { x.VideoId, x.CefrLevel }).IsUnique();
     }
 }

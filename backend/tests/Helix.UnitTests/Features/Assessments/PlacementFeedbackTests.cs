@@ -84,6 +84,44 @@ public class PlacementFeedbackTests
         Assert.Contains("time ran out", PlacementFeedbackPrompt.Build(ResultWithScores("TimeExpired"), [Question(1, 1)], "en"));
     }
 
+    private static AdaptivePlacementResult V3Result(int? spread) => new(1, 1, DateTimeOffset.UtcNow, "Completed", "StableEvidence",
+        "Provisional", "B2", 20, 30, AdaptivePlacementPolicy.AlgorithmV3,
+        [new(1, "Grammar", 10, 10, 10, "C1", [new("C1", 10, 10, 10)], 5.1, 0.5),
+         new(2, "Vocabulary", 9, 4, 9, "A2", [new("A2", 9, 4, 9)], 2.2, 1.1),
+         new(3, "Reading", 5, 3, 5, null, [new("B1", 5, 3, 5)], 3.0, 1.4)], 0, null, spread);
+
+    [Fact]
+    public void Prompt_ForAV3Result_CallsTheOverallLevelAnAverage_AndSaysHowSureEachSkillIs()
+    {
+        var prompt = PlacementFeedbackPrompt.Build(V3Result(spread: 3), [Question(1, 1)], "en");
+
+        Assert.Contains("the average of the levels estimated for each skill", prompt);
+        Assert.Contains("The skills are far apart", prompt);
+        Assert.Contains("\"estimatedLevel\":\"C1\"", prompt);
+        Assert.Contains("\"howSure\":\"fairly sure\"", prompt);
+        Assert.Contains("\"howSure\":\"not yet sure\"", prompt);
+        Assert.Contains("\"estimatedLevel\":\"too few questions to say\"", prompt);
+        Assert.DoesNotContain("highestLevelWithEnoughCorrectAnswers", prompt);
+    }
+
+    [Fact]
+    public void Prompt_ForAV3Result_SaysNothingAboutFarApartSkillsWhenTheyAreClose()
+    {
+        var prompt = PlacementFeedbackPrompt.Build(V3Result(spread: 1), [Question(1, 1)], "en");
+
+        Assert.Contains("the average of the levels estimated for each skill", prompt);
+        Assert.DoesNotContain("The skills are far apart", prompt);
+    }
+
+    [Fact]
+    public void Prompt_ForAV2Result_KeepsTheWordingItAlwaysHad()
+    {
+        var prompt = PlacementFeedbackPrompt.Build(ResultWithScores(), [Question(1, 1)], "en");
+
+        Assert.Contains("highestLevelWithEnoughCorrectAnswers", prompt);
+        Assert.DoesNotContain("howSure", prompt);
+    }
+
     [Theory]
     [InlineData("Your result is InsufficientEvidence so no level was set.")]
     [InlineData("The estimatedCefr is null.")]

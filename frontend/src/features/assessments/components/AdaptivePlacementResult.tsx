@@ -8,12 +8,20 @@ import {
 import { useTranslation } from "@/shared/i18n";
 import { formatNumber, formatPercent } from "@/shared/i18n/formatting";
 import { formatDateTime } from "@/shared/utils/date";
-import type { AdaptiveResult } from "../api/adaptivePlacementApi";
+import {
+  isEstimatorAlgorithm,
+  type AdaptiveResult,
+} from "../api/adaptivePlacementApi";
 
 // Mirrors AdaptivePlacementPolicy.Levels on the backend. Only used to compare ranks for the
 // "some skills are ahead of the overall band" note below.
 const CEFR_ORDER = ["PreA1", "A1", "A2", "B1", "B2", "C1", "C2"];
 const rank = (level: string) => CEFR_ORDER.indexOf(level);
+// A v3 skill is "uncertain" above this standard deviation, in levels. Mirrors PlacementEstimatorSettings.FinalSd on the backend,
+// the same line the learning ledger uses to tell a measurement from an estimate.
+const UNCERTAIN_SD = 0.8;
+// From this many levels apart the overall level is only an average of unlike skills (the backend's SkillSpread note).
+const FAR_APART = 2;
 
 const SKILL_ICONS: Record<string, LucideIcon> = {
   Grammar: SpellCheck,
@@ -28,19 +36,26 @@ export function AdaptivePlacementResult({
   result: AdaptiveResult;
 }) {
   const { t } = useTranslation();
-  // The overall band is the lowest of the three skills' supported levels (a deliberately cautious
+  // v3 measures every skill as a level with a known uncertainty and averages them; v1 and v2 took the lowest supported level.
+  const estimator = isEstimatorAlgorithm(result.methodVersion);
+  // The v2 overall band is the lowest of the three skills' supported levels (a deliberately cautious
   // read, not an average) — see AdaptivePlacementSession.FinishAsync. Skills that cleared a higher
   // band than that get called out here so "A1 overall" doesn't read as "every skill is A1": CEFR
   // itself treats an uneven profile across skills as the normal case, not an exception to flag.
-  const ahead = result.estimatedCefr
-    ? result.skills.filter(
-        (skill) =>
-          skill.supportedQuestionLevel &&
-          rank(skill.supportedQuestionLevel) > rank(result.estimatedCefr!),
-      )
-    : [];
+  const ahead =
+    result.estimatedCefr && !estimator
+      ? result.skills.filter(
+          (skill) =>
+            skill.supportedQuestionLevel &&
+            rank(skill.supportedQuestionLevel) > rank(result.estimatedCefr!),
+        )
+      : [];
   // The reason text for a test that reached its question limit says how many were answered.
   const answered = result.skills.reduce((sum, skill) => sum + skill.count, 0);
+  const farApart =
+    estimator && (result.skillSpread ?? 0) >= FAR_APART
+      ? result.skills.filter((skill) => skill.supportedQuestionLevel)
+      : [];
   return (
     <div className="space-y-5" data-adaptive-result={result.attemptId}>
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -96,11 +111,29 @@ export function AdaptivePlacementResult({
               </p>
               {skill.supportedQuestionLevel && (
                 <div className="rounded-lg bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-900 border border-sky-100">
-                  {t("assessments:adaptive.supportedBand", {
-                    level: skill.supportedQuestionLevel,
-                  })}
+                  {t(
+                    estimator
+                      ? "assessments:adaptive.estimatedSkillLevel"
+                      : "assessments:adaptive.supportedBand",
+                    { level: skill.supportedQuestionLevel },
+                  )}
                 </div>
               )}
+              {estimator &&
+                (!skill.supportedQuestionLevel ||
+                  (skill.posteriorSd ?? 0) > UNCERTAIN_SD) && (
+                  <p
+                    role="note"
+                    data-skill-uncertain={skill.skillCode}
+                    className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs text-amber-900"
+                  >
+                    {t(
+                      skill.supportedQuestionLevel
+                        ? "assessments:adaptive.skillUncertain"
+                        : "assessments:adaptive.skillTooFew",
+                    )}
+                  </p>
+                )}
               {skill.bands.length > 0 && (
                 <div className="space-y-2 pt-1 border-t border-slate-100">
                   {skill.bands.map((band) => {
@@ -139,9 +172,12 @@ export function AdaptivePlacementResult({
       <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-4 text-sm leading-6 text-sky-950 space-y-2">
         <p className="font-semibold text-base">
           {result.estimatedCefr
-            ? t("assessments:adaptive.provisionalBand", {
-                level: result.estimatedCefr,
-              })
+            ? t(
+                estimator
+                  ? "assessments:adaptive.estimatedOverall"
+                  : "assessments:adaptive.provisionalBand",
+                { level: result.estimatedCefr },
+              )
             : result.notReachedLevel
               ? t("assessments:adaptive.notReachedTitle", {
                   level: result.notReachedLevel,
@@ -150,7 +186,29 @@ export function AdaptivePlacementResult({
         </p>
         {result.estimatedCefr && (
           <p className="text-sky-800 text-xs">
-            {t("assessments:adaptive.overallIsCautious")}
+            {t(
+              estimator
+                ? "assessments:adaptive.overallIsAverage"
+                : "assessments:adaptive.overallIsCautious",
+            )}
+          </p>
+        )}
+        {farApart.length > 0 && (
+          <p
+            role="note"
+            data-skills-far-apart
+            className="text-sky-800 text-xs font-medium"
+          >
+            {t("assessments:adaptive.skillsFarApart", {
+              skills: farApart
+                .map((skill) =>
+                  t("assessments:adaptive.skillAheadItem", {
+                    name: t(`assessments:adaptive.skills.${skill.skillCode}`),
+                    level: skill.supportedQuestionLevel,
+                  }),
+                )
+                .join(", "),
+            })}
           </p>
         )}
         {!result.estimatedCefr && result.notReachedLevel && (

@@ -6,9 +6,26 @@ namespace Helix.Application.Features.AdaptivePlacement;
 
 public static class AdaptivePlacementPolicy
 {
+    /// <summary>v2: a ladder. Four answers at a level decide whether to move one level up or down; a skill's level is the highest one with
+    /// three answers at 75 percent or more; the overall level is the lowest of the skills.</summary>
     public const string Algorithm = "adaptive-placement-rule-v2";
     public const string PreviousAlgorithm = "adaptive-placement-rule-v1";
-    public static readonly string[] SupportedAlgorithms = [PreviousAlgorithm, Algorithm];
+    /// <summary>v3: a probability estimate per skill, updated after every answer; the next question is the one that teaches most; the test
+    /// stops when every skill is estimated closely enough; the overall level is the rounded average of the skills.</summary>
+    public const string AlgorithmV3 = "adaptive-placement-rule-v3";
+    public static readonly string[] SupportedAlgorithms = [PreviousAlgorithm, Algorithm, AlgorithmV3];
+    public enum AlgorithmKind { V1, V2, V3 }
+    public static AlgorithmKind KindOf(string? algorithm)=>algorithm switch
+    {
+        PreviousAlgorithm=>AlgorithmKind.V1,
+        Algorithm=>AlgorithmKind.V2,
+        AlgorithmV3=>AlgorithmKind.V3,
+        _=>throw Error("ADAPTIVE_POLICY_UNSUPPORTED")
+    };
+    /// <summary>One question at a time: v2 and v3. v1 delivers whole blocks.</summary>
+    public static bool IsPerItem(string? algorithm)=>KindOf(algorithm)!=AlgorithmKind.V1;
+    /// <summary>The algorithms a Coordinator may publish. v1 is only read.</summary>
+    public static readonly string[] PublishableAlgorithms = [Algorithm, AlgorithmV3];
     // Listening is deferred: catalog authoring can produce a transcript but never a real recording,
     // so no audio pipeline feeds the placement pool. Re-enable by adding "Listening" back to Skills -
     // delivery, audio grants and review paths already branch on it and stay dormant meanwhile.
@@ -34,6 +51,9 @@ public static class AdaptivePlacementPolicy
         RoutingWindowItems=Defaults.RoutingWindowItems,UpThresholdPercent=Defaults.UpThresholdPercent,
         DownThresholdPercent=Defaults.DownThresholdPercent,MinimumItemsPerBand=Defaults.MinimumItemsPerBand,
         AudioGrants=Defaults.AudioGrants};
+    /// <summary>The policy to publish for <paramref name="algorithm"/>: v3 carries the estimator settings in its snapshot, v2 carries none.</summary>
+    public static PlacementPolicyInput ForAlgorithm(PlacementPolicyInput p,string algorithm)=>
+        KindOf(algorithm)==AlgorithmKind.V3 ? p with{Estimator=p.Estimator ?? PlacementEstimatorSettings.Default} : p with{Estimator=null};
     public static int Rank(string level)=>Array.IndexOf(Levels,level);
     public static string Write<T>(T value)=>JsonSerializer.Serialize(value,Json);
     public static T Read<T>(string value)=>JsonSerializer.Deserialize<T>(value,Json) ?? throw Error("ADAPTIVE_POLICY_INVALID");
@@ -46,7 +66,8 @@ public static class AdaptivePlacementPolicy
             p.MinimumItems<p.MinimumItemsPerSkill*Skills.Length || p.MaximumItems<p.MinimumItems || p.MaximumItems>64 ||
             p.Minutes is <5 or >120 || p.AudioGrants is <1 or >5 || p.RoutingWindowItems is <2 or >8 ||
             p.MinimumItemsPerBand is <2 or >12 || p.MinimumItemsPerBand>p.MinimumItemsPerSkill ||
-            p.DownThresholdPercent<0 || p.UpThresholdPercent>100 || p.DownThresholdPercent>=p.UpThresholdPercent)
+            p.DownThresholdPercent<0 || p.UpThresholdPercent>100 || p.DownThresholdPercent>=p.UpThresholdPercent ||
+            p.Estimator is {IsValid:false})
             throw Error("ADAPTIVE_POLICY_INVALID");
     }
     public static PlacementPolicySummary Summary(PlacementPolicyInput p)=>new(p.MinimumItems,p.MaximumItems,p.MinimumItemsPerSkill,p.Minutes,p.AudioGrants,Skills);
@@ -55,10 +76,15 @@ public static class AdaptivePlacementPolicy
         Write(b with{AllowedLevels=b.AllowedLevels.OrderBy(Rank).ToArray()});
     public static string Snapshot(PlacementPolicyInput p,IReadOnlyDictionary<string,int> skills)=>Write(new
     {
-        schemaVersion=2,
+        schemaVersion=p.Estimator is null?2:3,
         coverage=new{skillAreaIds=Skills.Select(s=>skills[s]).ToArray(),skillCodes=Skills},
-        routing=new{startingLevel=p.StartingLevel,allowedLevels=p.AllowedLevels,windowItems=p.RoutingWindowItems,
-            upThresholdPercent=p.UpThresholdPercent,downThresholdPercent=p.DownThresholdPercent,minimumItemsPerBand=p.MinimumItemsPerBand},
+        // A v2 snapshot stays exactly what it always was; only v3 adds the estimator settings.
+        routing=p.Estimator is null
+            ? (object)new{startingLevel=p.StartingLevel,allowedLevels=p.AllowedLevels,windowItems=p.RoutingWindowItems,
+                upThresholdPercent=p.UpThresholdPercent,downThresholdPercent=p.DownThresholdPercent,minimumItemsPerBand=p.MinimumItemsPerBand}
+            : new{startingLevel=p.StartingLevel,allowedLevels=p.AllowedLevels,windowItems=p.RoutingWindowItems,
+                upThresholdPercent=p.UpThresholdPercent,downThresholdPercent=p.DownThresholdPercent,minimumItemsPerBand=p.MinimumItemsPerBand,
+                estimator=p.Estimator},
         stopping=new{minItems=p.MinimumItems,maxItems=p.MaximumItems,minItemsPerSkill=p.MinimumItemsPerSkill},
         time=new{minutes=p.Minutes,audio=new{allowedPlays=p.AudioGrants}},
         delivery=new{mode="SingleItem",retakesAllowed=true},
@@ -73,13 +99,15 @@ public static class AdaptivePlacementPolicy
             var p=new PlacementPolicyInput(r.GetProperty("startingLevel").GetString()!,r.GetProperty("allowedLevels").Deserialize<string[]>()!,
                 s.GetProperty("minItems").GetInt32(),s.GetProperty("maxItems").GetInt32(),s.GetProperty("minItemsPerSkill").GetInt32(),
                 t.GetProperty("minutes").GetInt32(),t.GetProperty("audio").GetProperty("allowedPlays").GetInt32(),
-                r.GetProperty("windowItems").GetInt32(),r.GetProperty("upThresholdPercent").GetDecimal(),r.GetProperty("downThresholdPercent").GetDecimal(),r.GetProperty("minimumItemsPerBand").GetInt32());
+                r.GetProperty("windowItems").GetInt32(),r.GetProperty("upThresholdPercent").GetDecimal(),r.GetProperty("downThresholdPercent").GetDecimal(),r.GetProperty("minimumItemsPerBand").GetInt32(),
+                r.TryGetProperty("estimator",out var estimator) && estimator.ValueKind==JsonValueKind.Object ? estimator.Deserialize<PlacementEstimatorSettings>(Json) : null);
             Require(p);return p;
         }
         catch(Exception e) when(e is JsonException or KeyNotFoundException or InvalidOperationException or ArgumentException)
         {throw Error("ADAPTIVE_POLICY_INVALID");}
     }
-    public sealed record Observation(string Skill,string Level,decimal Earned,decimal Maximum,long Sequence);
+    /// <summary>One answer of the attempt. <paramref name="Repeated"/> is set when the question had been seen in an earlier attempt.</summary>
+    public sealed record Observation(string Skill,string Level,decimal Earned,decimal Maximum,long Sequence,bool Repeated=false);
     public sealed record Route(string Level,bool Stable);
     /// <summary>The levels the router moves between for one skill. Routing only counts answers given at the level it is on, so
     /// a level the bank holds less than one window of questions for can be entered but never left: the skill would stay

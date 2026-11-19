@@ -24,7 +24,8 @@ internal static class PlacementConfigurationReader
     {
         var published=await CurrentAsync(db,bank.BankId,ct);var policy=published is null?null:Policy(published);
         return new(published?.Id,published?.VersionNumber,published?.PublishedAt,bank.LegacyPlacementRetiredAt!=null,policy,
-            policy is null ? [] : await AdaptivePlacementPool.CapacityAsync(db,bank.BankId,policy,ct),AdaptivePlacementPolicy.Skills);
+            policy is null ? [] : await AdaptivePlacementPool.CapacityAsync(db,bank.BankId,policy,ct),AdaptivePlacementPolicy.Skills,
+            published?.AlgorithmVersion,await db.HasPlacementV3SchemaAsync(ct));
     }
 }
 public sealed class GetPlacementConfigurationHandler(IApplicationDbContext db,ICurrentUserService user)
@@ -54,7 +55,13 @@ public sealed class PublishPlacementPolicyHandler(IApplicationDbContext db,ICurr
     public async Task<PlacementConfiguration> Handle(PublishPlacementPolicyCommand r,CancellationToken ct)
     {
         var actor=await CatalogAuthoringAccess.RequireAsync(db,user,ct);
-        var policy=AdaptivePlacementPolicy.Normalize(r.Policy)!;AdaptivePlacementPolicy.Require(policy);
+        // v3 once the database accepts it (otherwise the first question of a test could not be shown), v2 before that. Asking for v3
+        // explicitly before the migration is applied is refused with a clear reason; asking for v2 is always the way back.
+        var v3Ready=await db.HasPlacementV3SchemaAsync(ct);
+        var algorithm=r.Algorithm ?? (v3Ready?AdaptivePlacementPolicy.AlgorithmV3:AdaptivePlacementPolicy.Algorithm);
+        if(!AdaptivePlacementPolicy.PublishableAlgorithms.Contains(algorithm)) throw AdaptivePlacementPolicy.Error("ADAPTIVE_POLICY_UNSUPPORTED");
+        if(algorithm==AdaptivePlacementPolicy.AlgorithmV3 && !v3Ready) throw AdaptivePlacementPolicy.Error("ADAPTIVE_V3_SCHEMA_REQUIRED");
+        var policy=AdaptivePlacementPolicy.ForAlgorithm(AdaptivePlacementPolicy.Normalize(r.Policy)!,algorithm);AdaptivePlacementPolicy.Require(policy);
         CatalogBank bank=null!;
         await db.ExecuteCatalogAuthoringAsync(async token=>
         {
@@ -63,7 +70,7 @@ public sealed class PublishPlacementPolicyHandler(IApplicationDbContext db,ICurr
             if(old is null && await db.PlacementBlueprintVersions.AnyAsync(p=>p.BankId==bank.BankId && p.ScopeKey=="global" && p.Status=="Published",token))
                 throw AdaptivePlacementPolicy.Error("ADAPTIVE_POLICY_UNSUPPORTED");
             if(old?.Id!=r.ExpectedPublishedId) throw AdaptivePlacementPolicy.Error("ADAPTIVE_POLICY_CHANGED");
-            if(old?.AlgorithmVersion==AdaptivePlacementPolicy.Algorithm && AdaptivePlacementPolicy.Equivalent(PlacementConfigurationReader.Policy(old),policy)) return;
+            if(old?.AlgorithmVersion==algorithm && AdaptivePlacementPolicy.Equivalent(PlacementConfigurationReader.Policy(old),policy)) return;
             await AdaptivePlacementPool.RequireReadyAsync(db,bank.BankId,policy,token);
             if(old is not null)
             {
@@ -76,7 +83,7 @@ public sealed class PublishPlacementPolicyHandler(IApplicationDbContext db,ICurr
             using var snapshot=JsonDocument.Parse(AdaptivePlacementPolicy.Snapshot(policy,skills));
             string Part(string name)=>snapshot.RootElement.GetProperty(name).GetRawText();
             var version=new PlacementBlueprintVersion { Code=PlacementConfigurationReader.Code,BankId=bank.BankId,
-                VersionNumber=number,CreatedBy=actor.Id,AlgorithmVersion=AdaptivePlacementPolicy.Algorithm,
+                VersionNumber=number,CreatedBy=actor.Id,AlgorithmVersion=algorithm,
                 CoverageJson=Part("coverage"),RoutingJson=Part("routing"),StoppingPolicyJson=Part("stopping"),
                 TimePolicyJson=Part("time"),ReleasePolicyJson=Part("release") };
             db.PlacementBlueprintVersions.Add(version);await db.SaveChangesAsync(token);

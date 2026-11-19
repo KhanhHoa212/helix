@@ -2,11 +2,16 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import { useTranslation } from "@/shared/i18n";
 import {
+  isEstimatorAlgorithm,
   placementConfigurationApi,
   placementConfigurationKey,
   PLACEMENT_SYSTEM_DEFAULTS,
   type PlacementCapacity,
 } from "@/features/assessments/api/adaptivePlacementApi";
+
+// A level holding fewer groups than this makes a student's retakes repeat questions early: about 12 groups last four retakes.
+const RETAKE_DEPTH_GROUPS = 12;
+const RETAKE_DEPTH_LISTED = 6;
 
 const required = (capacity: PlacementCapacity) =>
   capacity.startingLevelRequired ??
@@ -37,7 +42,24 @@ export function PlacementPoolHealth() {
   const thin = configuration.capacity.filter(
     (capacity) => !broken.includes(capacity) && !!capacity.thinLevels?.length,
   );
-  if (!broken.length && !thin.length) return null;
+  // Retake depth is advice only and only matters for the probability measurement, which serves unseen groups first.
+  const shallow = isEstimatorAlgorithm(configuration.algorithm)
+    ? configuration.capacity.flatMap((capacity) =>
+        configuration
+          .policy!.allowedLevels.filter((level) => {
+            const groups = capacity.groupsByLevel?.[level] ?? 0;
+            return groups > 0 && groups < RETAKE_DEPTH_GROUPS;
+          })
+          .map((level) =>
+            t("assessments:adaptive.retakeDepthItem", {
+              skill: t(`assessments:adaptive.skills.${capacity.skillCode}`),
+              level,
+              count: capacity.groupsByLevel![level],
+            }),
+          ),
+      )
+    : [];
+  if (!broken.length && !thin.length && !shallow.length) return null;
 
   const names = (rows: PlacementCapacity[]) =>
     rows
@@ -45,22 +67,55 @@ export function PlacementPoolHealth() {
       .join(", ");
 
   return (
-    <p
-      role="alert"
-      className={
-        broken.length
-          ? "flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 p-3 text-sm leading-6 text-red-800"
-          : "flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-800"
-      }
-    >
-      <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-      <span>
-        {broken.length
-          ? t("assessments:adaptive.poolHealthBroken", {
-              skills: names(broken),
-            })
-          : t("assessments:adaptive.poolHealthThin", { skills: names(thin) })}
-      </span>
-    </p>
+    <div className="space-y-2">
+      {(broken.length > 0 || thin.length > 0) && (
+        <p
+          role="alert"
+          className={
+            broken.length
+              ? "flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 p-3 text-sm leading-6 text-red-800"
+              : "flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-800"
+          }
+        >
+          <AlertTriangle
+            aria-hidden="true"
+            className="mt-0.5 h-4 w-4 shrink-0"
+          />
+          <span>
+            {broken.length
+              ? t("assessments:adaptive.poolHealthBroken", {
+                  skills: names(broken),
+                })
+              : t("assessments:adaptive.poolHealthThin", {
+                  skills: names(thin),
+                })}
+          </span>
+        </p>
+      )}
+      {shallow.length > 0 && (
+        <p
+          role="note"
+          data-retake-depth
+          className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-800"
+        >
+          <AlertTriangle
+            aria-hidden="true"
+            className="mt-0.5 h-4 w-4 shrink-0"
+          />
+          <span>
+            {t("assessments:adaptive.retakeDepth", {
+              groups: RETAKE_DEPTH_GROUPS,
+              levels:
+                shallow.slice(0, RETAKE_DEPTH_LISTED).join(", ") +
+                (shallow.length > RETAKE_DEPTH_LISTED
+                  ? t("assessments:adaptive.retakeDepthMore", {
+                      count: shallow.length - RETAKE_DEPTH_LISTED,
+                    })
+                  : ""),
+            })}
+          </span>
+        </p>
+      )}
+    </div>
   );
 }

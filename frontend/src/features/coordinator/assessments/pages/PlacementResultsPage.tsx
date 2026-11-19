@@ -35,7 +35,13 @@ function Score({
 }: {
   row: Pick<
     PlacementOverviewRow,
-    "hasResult" | "percent" | "totalScore" | "maxScore" | "estimatedCefr"
+    | "hasResult"
+    | "percent"
+    | "totalScore"
+    | "maxScore"
+    | "estimatedCefr"
+    | "currentCefr"
+    | "levelHolding"
   >;
 }) {
   const { t } = useTranslation();
@@ -63,10 +69,17 @@ function Score({
           </span>
         )}
       </div>
-      {row.estimatedCefr && (
+      {(row.currentCefr ?? row.estimatedCefr) && (
         <span className="inline-flex rounded-md bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800">
           {t("assessments:adaptive.provisionalBand", {
-            level: row.estimatedCefr,
+            level: row.currentCefr ?? row.estimatedCefr,
+          })}
+        </span>
+      )}
+      {row.levelHolding && row.estimatedCefr && (
+        <span data-level-holding className="text-xs text-amber-800">
+          {t("assessments:adaptive.overviewHolding", {
+            latest: row.estimatedCefr,
           })}
         </span>
       )}

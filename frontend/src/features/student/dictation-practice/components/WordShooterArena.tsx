@@ -3,7 +3,6 @@ import { useTranslation } from "@/shared/i18n";
 import {
   Eye,
   Flag,
-  Flame,
   Heart,
   Infinity as InfinityIcon,
   Pause,
@@ -76,6 +75,18 @@ interface ExplosionParticle {
   bornAt: number;
 }
 
+type PhinCheerKey =
+  | "dictation.arena.phinCheerCombo3"
+  | "dictation.arena.phinCheerCombo5"
+  | "dictation.arena.phinCheerCombo8"
+  | "dictation.arena.phinCheerCombo10";
+
+interface PhinCheerState {
+  combo: number;
+  messageKey: PhinCheerKey;
+  bornAt: number;
+}
+
 interface SimState {
   active: FallingWordEntity[];
   lockedUid: string | null;
@@ -97,7 +108,7 @@ interface SimState {
   itemHits: Map<number, number>;
   itemMisses: Map<number, number>;
   finished: boolean;
-  phinCheer: { combo: number; messageKey: string; bornAt: number } | null;
+  phinCheer: PhinCheerState | null;
 }
 
 interface FrameSnapshot {
@@ -114,7 +125,7 @@ interface FrameSnapshot {
   turretAngleDeg: number;
   turretFlashAt: number;
   damageFlashAt: number;
-  phinCheer: { combo: number; messageKey: string; bornAt: number } | null;
+  phinCheer: PhinCheerState | null;
 }
 
 interface WordShooterArenaProps {

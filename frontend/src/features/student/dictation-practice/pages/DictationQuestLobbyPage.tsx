@@ -20,7 +20,6 @@ import {
   PenLine,
   Play,
   Plus,
-  Rocket,
   Shuffle,
   Sparkles,
   Star,

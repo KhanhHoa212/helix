@@ -102,7 +102,18 @@ public class UpdateQuestionFeedbackCommandHandler
         {
             _context.ExerciseQuestionFeedbackVersions.Add(version);
         }
-        await ExerciseAccess.SaveAsync(_context, cancellationToken);
+
+        var isNewFeedback = feedback.Id == 0;
+        try
+        {
+            await ExerciseAccess.SaveAsync(_context, cancellationToken);
+        }
+        catch (DbUpdateException ex) when (isNewFeedback && ex is not DbUpdateConcurrencyException)
+        {
+            // Two first edits of the same question raced: the unique (assignment, question)
+            // index rejected the second insert. Same answer as any other concurrent edit.
+            throw new ConflictException("The feedback changed. Refresh and try again.", ex);
+        }
 
         return new FeedbackItemDto(
             QuestionId: feedback.QuestionId,

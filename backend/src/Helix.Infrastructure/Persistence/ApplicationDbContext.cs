@@ -845,7 +845,10 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                     ELSE generated_at
                 END,
                 claimed_at = NULL,
-                claimed_by = NULL
+                claimed_by = NULL,
+                -- updated_at is the row's concurrency token: moving it fences out the worker
+                -- whose lease expired, so its late SaveChanges fails instead of overwriting.
+                updated_at = {timestamp}
             WHERE generation_status = 'processing'
               AND claimed_at < {timestamp} - make_interval(secs => {lease.TotalSeconds})
             """, cancellationToken);
@@ -856,7 +859,8 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                 claimed_at = {timestamp},
                 claimed_by = {claimantId},
                 attempt_count = attempt_count + 1,
-                next_attempt_at = NULL
+                next_attempt_at = NULL,
+                updated_at = {timestamp}
             WHERE ai_feedback_id IN (
                 SELECT ai_feedback_id
                 FROM submission_ai_feedbacks

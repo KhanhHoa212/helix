@@ -147,16 +147,6 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
               </div>
             )}
 
-            {scoreVisible &&
-              aiFeedback?.generationStatus === "Generated" &&
-              aiFeedback.suggestedScore != null && (
-                <div className="flex items-center gap-1.5 text-xs text-brand-900 bg-brand-50 px-2.5 py-1 rounded-full border border-brand-200">
-                  <Sparkles size={13} className="text-brand-600" />
-                  <span>
-                    AI Suggested Score: <strong>{aiFeedback.suggestedScore}</strong> (Provisional)
-                  </span>
-                </div>
-              )}
 
             {aiFeedback?.generationStatus === "Failed" && (
               <div className="flex items-center gap-1.5 text-xs text-amber-800 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">
@@ -259,25 +249,14 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
                     </p>
                   </div>
                 </div>
-              ) : essayResult && (feedbackVisible || !aiFeedback?.isAiProvisional) ? (
+              ) : essayResult && aiFeedback?.reviewStatus === "Approved" ? (
+                /* Only mentor-approved text arrives here; AI points are never sent to students. */
                 <div className="rounded-lg border border-brand-200 bg-brand-50/50 p-3 text-xs space-y-2">
                   <div className="flex items-center justify-between font-bold text-brand-900">
                     <span className="flex items-center gap-1">
                       <Sparkles size={13} className="text-brand-700" />
-                      {aiFeedback?.isAiProvisional
-                        ? "AI Suggestion (Provisional · Pending Teacher Review)"
-                        : "AI Evaluation Breakdown"}
+                      Teacher-reviewed feedback
                     </span>
-                    {scoreVisible ? (
-                      <span>
-                        {aiFeedback?.isAiProvisional ? "Suggested: " : "Score: "}
-                        {essayResult.suggestedPoints} / {essayResult.maxPoints} pts
-                      </span>
-                    ) : (
-                      <span className="text-ink-muted font-normal">
-                        Score hidden until grading
-                      </span>
-                    )}
                   </div>
 
                   <p className="text-ink leading-relaxed">

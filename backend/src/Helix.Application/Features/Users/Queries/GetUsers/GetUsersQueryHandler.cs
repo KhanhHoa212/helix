@@ -79,7 +79,8 @@ public class GetUsersQueryHandler : IRequestHandler<GetUsersQuery, PagedResponse
                 u.Status,
                 u.AvatarUrl,
                 u.CreatedAt,
-                u.UpdatedAt
+                u.UpdatedAt,
+                u.GoogleId != null
             ))
             .ToListAsync(cancellationToken);
 

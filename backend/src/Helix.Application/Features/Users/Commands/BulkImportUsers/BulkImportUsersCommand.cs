@@ -21,7 +21,9 @@ public record BulkImportUsersCommand(
 ) : IRequest<BulkImportResultDto>, IAuditableCommand
 {
     public string AuditAction => "User.BulkImported";
-    public string? AuditEntityType => "User";
+    // Not "User": the entity id is the BulkImportRequest id, and audit queries resolve numeric
+    // "User" ids to account names, which would show an unrelated person.
+    public string? AuditEntityType => "BulkImportRequest";
     public string? AuditDetails => $"Accounts: {Rows.Count} student accounts added";
 }
 

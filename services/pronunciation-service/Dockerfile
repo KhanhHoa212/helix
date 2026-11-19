@@ -11,10 +11,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     ffmpeg \
     libsndfile1 \
+    espeak-ng \
     && rm -rf /var/lib/apt/lists/*
 
+# torch bản CPU: bản mặc định trên PyPI cho Linux kéo theo thư viện CUDA (vài GB) mà service không dùng.
+# Cài trước để requirements.txt thấy torch/torchaudio đã có và không tải lại bản CUDA.
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
+    && pip install --no-cache-dir -r requirements.txt
 
 # Tải sẵn weights của Wav2Vec2 lúc build image (tránh download 1.2GB lúc runtime)
 RUN python -c "from transformers import Wav2Vec2Processor, Wav2Vec2ForCTC; \

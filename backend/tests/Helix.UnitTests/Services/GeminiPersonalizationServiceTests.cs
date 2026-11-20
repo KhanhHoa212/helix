@@ -319,6 +319,217 @@ public class GeminiPersonalizationServiceTests
         Assert.Equal("gemini-3.1-flash-lite", options.AnalysisModel);
     }
 
+    /// <summary>An SSE body whose chunks split the JSON answer in awkward places (inside strings, after escapes).</summary>
+    private static string SseBody(string json, params int[] cuts)
+    {
+        var pieces = new List<string>();
+        var start = 0;
+        foreach (var cut in cuts.Append(json.Length))
+        {
+            pieces.Add(json[start..cut]);
+            start = cut;
+        }
+
+        var sb = new StringBuilder();
+        for (var i = 0; i < pieces.Count; i++)
+        {
+            var usage = i == pieces.Count - 1
+                ? ""","usageMetadata":{"promptTokenCount":1500,"cachedContentTokenCount":1200,"candidatesTokenCount":90,"promptTokensDetails":[{"modality":"TEXT","tokenCount":1300},{"modality":"AUDIO","tokenCount":200}]}"""
+                : "";
+            var chunk = """{"candidates":[{"content":{"parts":[{"text":""" + JsonSerializer.Serialize(pieces[i]) + "}]}}]" + usage + "}";
+            sb.Append("data: ").Append(chunk).Append("\r\n\r\n");
+        }
+        return sb.ToString();
+    }
+
+    private const string StreamedTurnJson =
+        """{"studentTranscript":"I go to \"Big C\" yesterday","completedObjectives":[1],"aiReplyText":"Oh, you went to Big C? What did you buy?","suggestedReplies":["I bought milk","Just snacks"],"feedback":{"detectedLanguage":"en","correctedSentence":"I went to Big C yesterday.","grammarNote":"Past tense: go -> went"}}""";
+
+    [Fact]
+    public async Task EvaluateAndReplyTurnAsync_WithReplyCallback_StreamsAndHandsOverTheReplyBeforeTheFeedback()
+    {
+        string? url = null;
+        var json = StreamedTurnJson;
+        var replyEnd = json.IndexOf("\",\"suggestedReplies\"", StringComparison.Ordinal);
+        var service = CreateService(new TestHttpMessageHandler(req =>
+        {
+            url = req.RequestUri!.ToString();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                // Cuts: inside the escaped quote of the transcript, one char before the reply closes, after it.
+                Content = new StringContent(SseBody(json, 30, replyEnd, replyEnd + 1, json.Length - 20), Encoding.UTF8, "text/event-stream")
+            };
+        }));
+
+        var previews = new List<(AiTurnPreviewDto Preview, bool FeedbackAlreadyReceived)>();
+        var result = await service.EvaluateAndReplyTurnAsync(
+            SampleContext, "x", null, null,
+            (preview, _) =>
+            {
+                previews.Add((preview, false));
+                return Task.CompletedTask;
+            });
+
+        Assert.Contains(":streamGenerateContent?alt=sse", url);
+        var single = Assert.Single(previews);
+        Assert.Equal("I go to \"Big C\" yesterday", single.Preview.StudentTranscript);
+        Assert.Equal("Oh, you went to Big C? What did you buy?", single.Preview.AiReplyText);
+        Assert.Equal("I went to Big C yesterday.", result.Feedback.CorrectedSentence);
+        Assert.Equal([1], result.CompletedObjectives);
+    }
+
+    [Fact]
+    public async Task EvaluateAndReplyTurnAsync_SlowFirstAttempt_IsBeatenByAHedgedSecondAttempt()
+    {
+        var attempts = 0;
+        var firstCancelled = false;
+        var handler = new DelegatingTestHandler(async (_, ct) =>
+        {
+            var attempt = Interlocked.Increment(ref attempts);
+            if (attempt == 1)
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(15), ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    firstCancelled = true;
+                    throw;
+                }
+            }
+            return Json(HttpStatusCode.OK, OkTurnResponse);
+        });
+        var service = CreateService(handler, new GeminiOptions
+        {
+            ApiKey = "test-key",
+            Model = "gemini-3.1-flash-lite",
+            TurnTimeoutSeconds = 20,
+            TurnHedgeDelaySeconds = 1
+        });
+
+        var started = DateTime.UtcNow;
+        var result = await service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null);
+
+        Assert.Equal("Hello!", result.AiReplyText);
+        Assert.Equal(2, attempts);
+        Assert.InRange(DateTime.UtcNow - started, TimeSpan.FromMilliseconds(800), TimeSpan.FromSeconds(8));
+        await Task.Delay(200);
+        Assert.True(firstCancelled); // the losing request is not left running
+    }
+
+    [Fact]
+    public async Task EvaluateAndReplyTurnAsync_HedgedAttempts_OnlyTheFirstToStreamItsReplyIsUsed()
+    {
+        var attempts = 0;
+        var secondJson = StreamedTurnJson.Replace("What did you buy?", "Was it busy?");
+        var handler = new DelegatingTestHandler(async (_, ct) =>
+        {
+            var attempt = Interlocked.Increment(ref attempts);
+            if (attempt == 1)
+                await Task.Delay(TimeSpan.FromSeconds(15), ct); // never answers in time
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(SseBody(secondJson, 40), Encoding.UTF8, "text/event-stream")
+            };
+        });
+        var service = CreateService(handler, new GeminiOptions
+        {
+            ApiKey = "test-key",
+            Model = "gemini-3.1-flash-lite",
+            TurnHedgeDelaySeconds = 1
+        });
+
+        var spoken = new List<string>();
+        var result = await service.EvaluateAndReplyTurnAsync(SampleContext, "x", null, null, (p, _) =>
+        {
+            spoken.Add(p.AiReplyText);
+            return Task.CompletedTask;
+        });
+
+        Assert.Equal(["Oh, you went to Big C? Was it busy?"], spoken);
+        Assert.Equal(spoken[0], result.AiReplyText);
+    }
+
+    [Fact]
+    public async Task EvaluateAndReplyTurnAsync_OverloadedModel_IsRetriedAtOnceOnTheFallbackModel()
+    {
+        var urls = new List<string>();
+        var service = CreateService(
+            new TestHttpMessageHandler(req =>
+            {
+                urls.Add(req.RequestUri!.ToString());
+                return req.RequestUri!.ToString().Contains("models/busy-model:")
+                    ? Json(HttpStatusCode.ServiceUnavailable, "{\"error\":{\"message\":\"High demand\"}}")
+                    : Json(HttpStatusCode.OK, OkTurnResponse);
+            }),
+            new GeminiOptions { ApiKey = "test-key", Model = "busy-model", TurnFallbackModel = "spare-model" });
+
+        var started = DateTime.UtcNow;
+        var result = await service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null);
+
+        Assert.Equal("Hello!", result.AiReplyText);
+        Assert.Equal(2, urls.Count);
+        Assert.Contains("models/busy-model:", urls[0]);
+        Assert.Contains("models/spare-model:", urls[1]);
+        Assert.True(DateTime.UtcNow - started < TimeSpan.FromMilliseconds(900)); // no 1 s back-off for another model
+    }
+
+    [Fact]
+    public async Task EvaluateAndReplyTurnAsync_DailyQuotaOnTheFastModel_IsAnsweredByTheFallbackModel()
+    {
+        const string dailyQuota = """
+        {"error":{"code":429,"status":"RESOURCE_EXHAUSTED","details":[{"violations":[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}]}}
+        """;
+        var attempts = 0;
+        var service = CreateService(
+            new TestHttpMessageHandler(req =>
+            {
+                attempts++;
+                return req.RequestUri!.ToString().Contains("models/fast-model:")
+                    ? Json(HttpStatusCode.TooManyRequests, dailyQuota)
+                    : Json(HttpStatusCode.OK, OkTurnResponse);
+            }),
+            new GeminiOptions { ApiKey = "test-key", FastModel = "fast-model", TurnFallbackModel = "spare-model" });
+
+        var result = await service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null);
+
+        Assert.Equal("Hello!", result.AiReplyText);
+        Assert.Equal(2, attempts);
+    }
+
+    [Fact]
+    public async Task EvaluateAndReplyTurnAsync_SystemPromptIsTheSameForEveryStudent_AndTheReplyComesBeforeTheFeedback()
+    {
+        var bodies = new List<string>();
+        var service = CreateService(new TestHttpMessageHandler(req =>
+        {
+            bodies.Add(req.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            return Json(HttpStatusCode.OK, OkTurnResponse);
+        }));
+        var other = SampleContext with { CefrLevel = "A1", ScenarioTitle = "Coffee Shop", AiRole = "Barista", LearningGoals = ["Travel"] };
+
+        await service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null);
+        await service.EvaluateAndReplyTurnAsync(other, "Hi", null, null);
+
+        static JsonElement Root(string body) => JsonDocument.Parse(body).RootElement;
+        string SystemPrompt(string body) =>
+            Root(body).GetProperty("system_instruction").GetProperty("parts")[0].GetProperty("text").GetString()!;
+
+        // Identical prefix for everyone: Gemini's implicit cache can serve it on every call.
+        Assert.Equal(SystemPrompt(bodies[0]), SystemPrompt(bodies[1]));
+        Assert.DoesNotContain("Coffee Shop", SystemPrompt(bodies[1]));
+        var firstUserPart = Root(bodies[1]).GetProperty("contents")[0].GetProperty("parts")[0].GetProperty("text").GetString()!;
+        Assert.Contains("Barista", firstUserPart);
+        Assert.Contains("Coffee Shop", firstUserPart);
+
+        var schema = Root(bodies[0]).GetProperty("generationConfig").GetProperty("responseSchema");
+        var ordering = schema.GetProperty("propertyOrdering").EnumerateArray().Select(e => e.GetString()).ToList();
+        Assert.True(ordering.IndexOf("aiReplyText") < ordering.IndexOf("feedback"));
+        // The LLM no longer guesses a score: the turn score is the measured GOP score.
+        Assert.False(schema.GetProperty("properties").GetProperty("feedback").GetProperty("properties").TryGetProperty("score", out _));
+    }
+
     private sealed class DelegatingTestHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond)
         : HttpMessageHandler
     {

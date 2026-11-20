@@ -17,6 +17,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libsndfile1 \
     && rm -rf /var/lib/apt/lists/*
 
+# torch bản CPU: bản mặc định trên PyPI cho Linux kéo theo thư viện CUDA (vài GB) mà service không dùng.
+# Cài trước để requirements.txt thấy torch/torchaudio đã có và không tải lại bản CUDA.
 COPY requirements.txt .
 RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
     "torch>=2.4.0" "torchaudio>=2.4.0" && \

@@ -6379,9 +6379,6 @@
       "streakHint": "sau 3 điểm"
     },
     "hub": {
-      "streakDays_one": "Chuỗi {{count}} ngày",
-      "streakDays_other": "Chuỗi {{count}} ngày",
-      "streakStart": "Bắt đầu chuỗi ngày học",
       "start": "Bắt đầu",
       "speakingTitle": "Nói",
       "workoutTitle": "Luyện điểm yếu",

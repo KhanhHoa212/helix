@@ -311,10 +311,8 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<StudentAiMemory> StudentAiMemories => Set<StudentAiMemory>();
     public DbSet<StudentLearningEvidence> LearningEvidenceLedger => Set<StudentLearningEvidence>();
     public DbSet<AiPracticeSession> AiPracticeSessions => Set<AiPracticeSession>();
-    public DbSet<ListeningQuiz> ListeningQuizzes => Set<ListeningQuiz>();
     public DbSet<ListeningQuizAttempt> ListeningQuizAttempts => Set<ListeningQuizAttempt>();
     public DbSet<StudentListeningVideo> StudentListeningVideos => Set<StudentListeningVideo>();
-    public DbSet<ListeningQuestionReport> ListeningQuestionReports => Set<ListeningQuestionReport>();
     public DbSet<AiPracticeTurn> AiPracticeTurns => Set<AiPracticeTurn>();
 
     // Dolphin pond

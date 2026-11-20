@@ -6,7 +6,7 @@ using Helix.Infrastructure.Options;
 
 namespace Helix.Infrastructure.Services;
 
-internal enum DeepSeekTask { Extract, Generate, Complete, Review, Feedback }
+internal enum DeepSeekTask { Extract, Generate, Complete, Review, Feedback, Listening }
 
 /// <summary>The JSON text the model answered with, or the catalog error code explaining why there is none.</summary>
 internal sealed record DeepSeekReply(string? Text, string? ErrorCode);
@@ -24,6 +24,7 @@ internal static class DeepSeekChat
         DeepSeekTask.Generate => config.GenerateThinking,
         DeepSeekTask.Complete => config.CompleteThinking,
         DeepSeekTask.Review => config.ReviewThinking,
+        DeepSeekTask.Listening => config.ListeningThinking,
         _ => config.FeedbackThinking
     };
 
@@ -31,13 +32,17 @@ internal static class DeepSeekChat
     {
         DeepSeekTask.Extract or DeepSeekTask.Review => 0.0,
         DeepSeekTask.Generate => 0.2,
+        // Listening questions are written fresh every time a student starts a video; more variety keeps a new try new.
+        // The checks and the strict review pass keep the quality.
+        // 0.8 was measured to drift into writing whole quizzes in Vietnamese at A2.
+        DeepSeekTask.Listening => 0.7,
         _ => 0.1
     };
 
     internal static int MaxTokens(DeepSeekOptions config, DeepSeekTask task)
     {
         var cap = Math.Clamp(config.MaxOutputTokens, 1000, 393216);
-        return task is DeepSeekTask.Review or DeepSeekTask.Feedback ? Math.Min(cap, ReviewOutputCap) : cap;
+        return task is DeepSeekTask.Review or DeepSeekTask.Feedback or DeepSeekTask.Listening ? Math.Min(cap, ReviewOutputCap) : cap;
     }
 
     // The key travels to this address, so only https is accepted (http only for a local test server).

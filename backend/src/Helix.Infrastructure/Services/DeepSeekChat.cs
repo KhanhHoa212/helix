@@ -32,8 +32,10 @@ internal static class DeepSeekChat
     {
         DeepSeekTask.Extract or DeepSeekTask.Review => 0.0,
         DeepSeekTask.Generate => 0.2,
-        // Listening questions are written fresh for each level; a little variety keeps them from all sounding alike.
-        DeepSeekTask.Listening => 0.4,
+        // Listening questions are written fresh every time a student starts a video; more variety keeps a new try new.
+        // The checks and the strict review pass keep the quality.
+        // 0.8 was measured to drift into writing whole quizzes in Vietnamese at A2.
+        DeepSeekTask.Listening => 0.7,
         _ => 0.1
     };
 

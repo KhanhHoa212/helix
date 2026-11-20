@@ -34,7 +34,8 @@ public class DeepSeekListeningQuizWriterTests
               "correctIndex":0,"evidenceSentenceIds":["s1"],"explanation":"Vì người nói nói vậy."}]}
             """)));
 
-        var questions = await Writer(handler).GenerateAsync("Why do we dream?", Sentences, 4, "A2");
+        var questions = await Writer(handler).GenerateAsync(
+            "Why do we dream?", Sentences, 4, "A2", ["Who wrote the dream book?"]);
 
         var q = Assert.Single(questions);
         Assert.Equal("true_false", q.Kind);
@@ -45,6 +46,8 @@ public class DeepSeekListeningQuizWriterTests
         Assert.Contains("beginner", prompt);
         Assert.Contains("[s1 0:06] Egyptians wrote a dream book.", prompt);
         Assert.Contains("Write exactly 4 questions.", prompt);
+        Assert.Contains("Do not ask them again", prompt);
+        Assert.Contains("- Who wrote the dream book?", prompt);
         // A student is waiting for the video: no reasoning phase by default.
         Assert.Equal("disabled", body.GetProperty("thinking").GetProperty("type").GetString());
         Assert.Equal("json_object", body.GetProperty("response_format").GetProperty("type").GetString());
@@ -69,6 +72,10 @@ public class DeepSeekListeningQuizWriterTests
         Assert.Contains("advanced", prompt);
     }
 
+    [Fact]
+    public void AvoidSection_IsEmptyOnAFirstTry() =>
+        Assert.Equal(string.Empty, DeepSeekListeningQuizWriter.AvoidSection([]));
+
     [Theory]
     [InlineData("A1", "beginner")]
     [InlineData("B1", "intermediate")]
@@ -83,7 +90,7 @@ public class DeepSeekListeningQuizWriterTests
         var handler = new ScriptedHandler(DeepSeekReplies.Status(HttpStatusCode.OK));
 
         var error = await Assert.ThrowsAsync<ServiceUnavailableException>(() =>
-            Writer(handler, o => o.ApiKey = "").GenerateAsync("t", Sentences, 4, "B1"));
+            Writer(handler, o => o.ApiKey = "").GenerateAsync("t", Sentences, 4, "B1", []));
 
         Assert.Equal("CATALOG_AI_NOT_CONFIGURED", error.Code);
         Assert.Empty(handler.Requests);
@@ -95,7 +102,7 @@ public class DeepSeekListeningQuizWriterTests
         var handler = new ScriptedHandler(DeepSeekReplies.Status(HttpStatusCode.TooManyRequests));
 
         var error = await Assert.ThrowsAsync<AiQuotaExceededException>(() =>
-            Writer(handler).GenerateAsync("t", Sentences, 4, "B1"));
+            Writer(handler).GenerateAsync("t", Sentences, 4, "B1", []));
 
         Assert.Equal(AiQuotaExceededException.RateLimitCode, error.Code);
     }
@@ -106,6 +113,6 @@ public class DeepSeekListeningQuizWriterTests
         var handler = new ScriptedHandler(DeepSeekReplies.Respond(DeepSeekReplies.Ok("{\"questions\": \"nope\"}")));
 
         await Assert.ThrowsAsync<ServiceUnavailableException>(() =>
-            Writer(handler).GenerateAsync("t", Sentences, 4, "B1"));
+            Writer(handler).GenerateAsync("t", Sentences, 4, "B1", []));
     }
 }

@@ -96,10 +96,8 @@ public interface IApplicationDbContext
     DbSet<StudentAiMemory> StudentAiMemories { get; }
     DbSet<StudentLearningEvidence> LearningEvidenceLedger { get; }
     DbSet<AiPracticeSession> AiPracticeSessions { get; }
-    DbSet<ListeningQuiz> ListeningQuizzes { get; }
     DbSet<ListeningQuizAttempt> ListeningQuizAttempts { get; }
     DbSet<StudentListeningVideo> StudentListeningVideos { get; }
-    DbSet<ListeningQuestionReport> ListeningQuestionReports { get; }
     DbSet<AiPracticeTurn> AiPracticeTurns { get; }
 
     // Dolphin pond: a pet each student raises with coins earned from study.

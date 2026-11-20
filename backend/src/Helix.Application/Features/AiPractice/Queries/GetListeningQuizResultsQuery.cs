@@ -17,11 +17,14 @@ public sealed class GetListeningQuizResultsQueryHandler
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
+    private readonly IListeningVideoLibrary _library;
 
-    public GetListeningQuizResultsQueryHandler(IApplicationDbContext context, ICurrentUserService currentUser)
+    public GetListeningQuizResultsQueryHandler(
+        IApplicationDbContext context, ICurrentUserService currentUser, IListeningVideoLibrary library)
     {
         _context = context;
         _currentUser = currentUser;
+        _library = library;
     }
 
     public async Task<IReadOnlyList<ListeningQuizResultItemDto>> Handle(
@@ -54,16 +57,6 @@ public sealed class GetListeningQuizResultsQueryHandler
         var videoIds = finished.Select(r => r.VideoId).Union(opened.Select(o => o.VideoId)).ToList();
         if (videoIds.Count == 0) return [];
 
-        // Titles come from the saved quiz of each video. A quiz can be missing (it is rewritten after reports),
-        // so a row without one keeps an empty title and the lobby falls back to its catalog entry.
-        var titles = await _context.ListeningQuizzes
-            .AsNoTracking()
-            .Where(q => videoIds.Contains(q.VideoId))
-            .Select(q => new { q.VideoId, q.Title, q.ChannelTitle })
-            .ToListAsync(cancellationToken);
-        var titleOf = titles
-            .GroupBy(t => t.VideoId)
-            .ToDictionary(g => g.Key, g => g.First());
         var finishedOf = finished.ToDictionary(r => r.VideoId);
         var openedOf = opened.ToDictionary(o => o.VideoId);
 
@@ -72,7 +65,8 @@ public sealed class GetListeningQuizResultsQueryHandler
             {
                 finishedOf.TryGetValue(videoId, out var done);
                 openedOf.TryGetValue(videoId, out var open);
-                titleOf.TryGetValue(videoId, out var t);
+                // Titles come from the library; a video practised before it left the library keeps an empty title.
+                var t = _library.Find(videoId);
 
                 // Videos finished before opens were kept have no open row: the last attempt is the last visit.
                 var lastOpened = done is null

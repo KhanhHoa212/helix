@@ -1,4 +1,3 @@
-using System.Text.Json;
 using FluentValidation;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
@@ -14,11 +13,18 @@ using Microsoft.EntityFrameworkCore;
 namespace Helix.Application.Features.AiPractice.Queries.GetListeningQuiz;
 
 /// <summary>
-/// Comprehension questions for a library video, pitched at the student's current CEFR level. The first student at a
-/// level to start a video has DeepSeek write them from the video's saved transcript, and the checked result is kept;
-/// later students at that level read the saved quiz, so a video costs one AI call per level.
+/// Comprehension questions for a library video, written by DeepSeek from the video's saved transcript each time the
+/// student starts it, pitched at the student's current CEFR level. The questions are not saved: the answer key goes
+/// back with the quiz as a protected token (<see cref="IListeningAnswerKeyProtector"/>) so the attempt is still graded
+/// by the server.
 /// </summary>
-public sealed record GetListeningQuizQuery(string VideoId) : IRequest<ListeningQuizDto>;
+/// <remarks>
+/// <c>PreviousQuestions</c> are the questions of the student's last try at this video (kept by their browser), so the
+/// AI can ask about other points instead of repeating them.
+/// </remarks>
+public sealed record GetListeningQuizQuery(
+    string VideoId,
+    IReadOnlyList<string>? PreviousQuestions = null) : IRequest<ListeningQuizDto>;
 
 public sealed class GetListeningQuizQueryValidator : AbstractValidator<GetListeningQuizQuery>
 {
@@ -28,43 +34,15 @@ public sealed class GetListeningQuizQueryValidator : AbstractValidator<GetListen
             .NotEmpty()
             .Matches("^[A-Za-z0-9_-]{11}$")
             .WithMessage("That is not a YouTube video id.");
-    }
-}
-
-/// <summary>Reads a saved quiz the way students see it: without questions reported too often.</summary>
-public static class ListeningQuizReading
-{
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-
-    public static List<ListeningQuizQuestionDto> AllQuestions(ListeningQuiz quiz) =>
-        JsonSerializer.Deserialize<List<ListeningQuizQuestionDto>>(quiz.QuestionsJson, Json) ?? [];
-
-    public static async Task<HashSet<string>> HiddenQuestionIdsAsync(
-        IApplicationDbContext context, long quizId, CancellationToken cancellationToken)
-    {
-        var hidden = await context.ListeningQuestionReports
-            .AsNoTracking()
-            .Where(r => r.QuizId == quizId)
-            .GroupBy(r => r.QuestionId)
-            .Where(g => g.Count() >= ListeningQuizRules.ReportsToHide)
-            .Select(g => g.Key)
-            .ToListAsync(cancellationToken);
-        return hidden.ToHashSet(StringComparer.OrdinalIgnoreCase);
-    }
-
-    public static async Task<List<ListeningQuizQuestionDto>> VisibleQuestionsAsync(
-        IApplicationDbContext context, ListeningQuiz quiz, CancellationToken cancellationToken)
-    {
-        var hidden = await HiddenQuestionIdsAsync(context, quiz.Id, cancellationToken);
-        return AllQuestions(quiz).Where(q => !hidden.Contains(q.Id)).ToList();
+        RuleFor(x => x.PreviousQuestions)
+            .Must(q => q is null || q.Count <= ListeningQuizRules.MaxPreviousQuestions)
+            .WithMessage("Too many previous questions.");
+        RuleForEach(x => x.PreviousQuestions).MaximumLength(300);
     }
 }
 
 public static class ListeningQuizRules
 {
-    /// <summary>Reports from this many different students hide a question.</summary>
-    public const int ReportsToHide = 3;
-
     /// <summary>About 12 minutes of speech; longer videos are quizzed on their first part only.</summary>
     public const int MaxTranscriptWords = 1800;
     public const int MinSentences = 5;
@@ -76,6 +54,9 @@ public static class ListeningQuizRules
     private const int MaxQuestionLength = 300;
     private const int MaxOptionLength = 150;
     private const int MaxExplanationLength = 600;
+
+    /// <summary>At most this many questions of the last try are sent back to be avoided.</summary>
+    public const int MaxPreviousQuestions = 10;
 
     public const int MinQuestions = 3;
     public const int MaxQuestions = 8;
@@ -146,6 +127,18 @@ public static class ListeningQuizRules
         return covered;
     }
 
+    /// <summary>
+    /// True for text with letters only Vietnamese uses (đ, ă, â-with-tone, ơ, ư and the tone-marked vowels of the
+    /// Latin Extended Additional block). English, even with a borrowed "café", has none of them.
+    /// </summary>
+    public static bool LooksVietnamese(string? text) =>
+        !string.IsNullOrEmpty(text) && text.Any(c =>
+            c is 'đ' or 'Đ' or 'ă' or 'Ă' or 'ơ' or 'Ơ' or 'ư' or 'Ư' || c is >= 'Ạ' and <= 'ỹ');
+
+    /// <summary>Lower case, letters and digits only: "Why does Neil like dolphins?" equals "why does neil like dolphins".</summary>
+    public static string Normalize(string? text) =>
+        new((text ?? string.Empty).ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+
     public static int WordCount(string text) =>
         text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
 
@@ -177,6 +170,9 @@ public static class ListeningQuizRules
             var explanation = q.Explanation?.Trim() ?? string.Empty;
             if (question.Length is 0 or > MaxQuestionLength) continue;
             if (explanation.Length is 0 or > MaxExplanationLength) continue;
+            // This is English listening practice: a question or option the AI wrote in Vietnamese is useless. Checked
+            // before the duplicate check, so a rejected question does not hide a good one with the same wording.
+            if (LooksVietnamese(question) || (q.Options ?? []).Any(LooksVietnamese)) continue;
             if (!seenQuestions.Add(question)) continue;
             var window = EvidenceWindow(q.EvidenceSentenceIds, covered, byId);
             if (window is null) continue;
@@ -259,10 +255,6 @@ public static class ListeningQuizRules
         return -1;
     }
 
-    /// <summary>A quiz saved before evidence could span sentences has to be written again.</summary>
-    public static bool IsStale(IReadOnlyList<ListeningQuizQuestionDto> questions) =>
-        questions.Count == 0 || questions.Any(q => q.EvidenceSentenceCount <= 0);
-
     /// <summary>A multiple-choice question that already contains its answer tests nothing.</summary>
     private static bool GivesAwayAnswer(string question, string answer, string? kind) =>
         kind == MultipleChoice &&
@@ -288,12 +280,11 @@ public static class ListeningQuizRules
 
 public sealed class GetListeningQuizQueryHandler : IRequestHandler<GetListeningQuizQuery, ListeningQuizDto>
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-
     private readonly IApplicationDbContext _context;
     private readonly ISender _sender;
     private readonly IListeningQuizWriter _writer;
     private readonly IListeningVideoLibrary _library;
+    private readonly IListeningAnswerKeyProtector _keys;
     private readonly IDateTimeService _clock;
     private readonly ICurrentUserService _currentUser;
 
@@ -302,6 +293,7 @@ public sealed class GetListeningQuizQueryHandler : IRequestHandler<GetListeningQ
         ISender sender,
         IListeningQuizWriter writer,
         IListeningVideoLibrary library,
+        IListeningAnswerKeyProtector keys,
         IDateTimeService clock,
         ICurrentUserService currentUser)
     {
@@ -309,39 +301,64 @@ public sealed class GetListeningQuizQueryHandler : IRequestHandler<GetListeningQ
         _sender = sender;
         _writer = writer;
         _library = library;
+        _keys = keys;
         _clock = clock;
         _currentUser = currentUser;
     }
 
     public async Task<ListeningQuizDto> Handle(GetListeningQuizQuery request, CancellationToken cancellationToken)
     {
-        if (_library.Find(request.VideoId) is null)
-            throw new NotFoundException("This video is not in the listening library.");
+        var video = _library.Find(request.VideoId)
+            ?? throw new NotFoundException("This video is not in the listening library.");
 
         var student = await _sender.Send(new GetStudentAiContextQuery(), cancellationToken);
         var level = ListeningLevel.For(student);
+        var studentId = StudentId();
 
-        var quiz = await ResolveAsync(request.VideoId, level, cancellationToken);
-        await RememberOpenedAsync(request.VideoId, cancellationToken);
-        return quiz;
+        var previous = (request.PreviousQuestions ?? [])
+            .Select(q => q?.Trim() ?? string.Empty)
+            .Where(q => q.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(ListeningQuizRules.MaxPreviousQuestions)
+            .ToList();
+        var written = await WriteAsync(request.VideoId, level, previous, cancellationToken);
+        var token = _keys.Protect(new ListeningAnswerKey(
+            request.VideoId,
+            studentId,
+            level,
+            written.Questions.Select(q => new ListeningAnswerKeyItem(q.Id, q.CorrectIndex)).ToList()));
+
+        await RememberOpenedAsync(studentId, request.VideoId, cancellationToken);
+        return new ListeningQuizDto(
+            request.VideoId,
+            video.Title,
+            video.ChannelTitle,
+            written.CoveredUntilSeconds,
+            written.CoversWholeVideo,
+            written.Questions,
+            level,
+            token);
     }
+
+    private long? StudentId() =>
+        _currentUser.IsAuthenticated && long.TryParse(_currentUser.UserId, out var id) ? id : null;
 
     /// <summary>
     /// Keeps the video in the student's "recent" list as soon as its quiz is ready, before it is finished.
-    /// The quiz is already served, so a problem here must never fail the request.
+    /// The quiz is already written, so a problem here must never fail the request.
     /// </summary>
-    private async Task RememberOpenedAsync(string videoId, CancellationToken cancellationToken)
+    private async Task RememberOpenedAsync(long? studentId, string videoId, CancellationToken cancellationToken)
     {
-        if (!_currentUser.IsAuthenticated || !long.TryParse(_currentUser.UserId, out var studentId)) return;
+        if (studentId is not { } id) return;
 
         try
         {
             var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
             var row = await _context.StudentListeningVideos
-                .FirstOrDefaultAsync(v => v.StudentId == studentId && v.VideoId == videoId, cancellationToken);
+                .FirstOrDefaultAsync(v => v.StudentId == id && v.VideoId == videoId, cancellationToken);
             if (row is null)
                 _context.StudentListeningVideos.Add(
-                    new StudentListeningVideo { StudentId = studentId, VideoId = videoId, LastOpenedAt = now });
+                    new StudentListeningVideo { StudentId = id, VideoId = videoId, LastOpenedAt = now });
             else
                 row.LastOpenedAt = now;
             await _context.SaveChangesAsync(cancellationToken);
@@ -352,74 +369,14 @@ public sealed class GetListeningQuizQueryHandler : IRequestHandler<GetListeningQ
         }
     }
 
-    private async Task<ListeningQuizDto> ResolveAsync(string videoId, string level, CancellationToken cancellationToken)
-    {
-        var saved = await FindAsync(videoId, level, cancellationToken);
-        if (saved is not null && !ListeningQuizRules.IsStale(ListeningQuizReading.AllQuestions(saved)))
-            return ToDto(saved, await ListeningQuizReading.VisibleQuestionsAsync(_context, saved, cancellationToken));
-
-        // A quiz saved before evidence could span sentences is written again, on the same row (so the
-        // students' results keep pointing at it). If that fails, the old quiz is still better than none.
-        if (saved is not null)
-        {
-            try
-            {
-                return await RewriteAsync(videoId, level, cancellationToken);
-            }
-            catch (Exception) when (!cancellationToken.IsCancellationRequested)
-            {
-                return ToDto(saved, await ListeningQuizReading.VisibleQuestionsAsync(_context, saved, cancellationToken));
-            }
-        }
-
-        var written = await WriteAsync(videoId, level, cancellationToken);
-        var quiz = new ListeningQuiz { VideoId = videoId, CefrLevel = level };
-        Fill(quiz, written);
-        _context.ListeningQuizzes.Add(quiz);
-        try
-        {
-            await _context.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException)
-        {
-            // Another student at this level started the same video at the same moment; use the quiz that was saved.
-            var existing = await FindAsync(videoId, level, cancellationToken);
-            if (existing is null) throw;
-            return ToDto(existing, await ListeningQuizReading.VisibleQuestionsAsync(_context, existing, cancellationToken));
-        }
-
-        return ToDto(quiz, written.Questions);
-    }
-
-    private async Task<ListeningQuizDto> RewriteAsync(string videoId, string level, CancellationToken cancellationToken)
-    {
-        var written = await WriteAsync(videoId, level, cancellationToken);
-        var quiz = await _context.ListeningQuizzes
-            .FirstAsync(q => q.VideoId == videoId && q.CefrLevel == level, cancellationToken);
-        Fill(quiz, written);
-        await _context.SaveChangesAsync(cancellationToken);
-        return ToDto(quiz, await ListeningQuizReading.VisibleQuestionsAsync(_context, quiz, cancellationToken));
-    }
-
     private sealed record WrittenQuiz(
-        string Title,
-        string ChannelTitle,
         double CoveredUntilSeconds,
         bool CoversWholeVideo,
         IReadOnlyList<ListeningQuizQuestionDto> Questions);
 
-    private void Fill(ListeningQuiz quiz, WrittenQuiz written)
-    {
-        quiz.Title = Truncate(written.Title, 300);
-        quiz.ChannelTitle = Truncate(written.ChannelTitle, 200);
-        quiz.CoveredUntilSeconds = written.CoveredUntilSeconds;
-        quiz.CoversWholeVideo = written.CoversWholeVideo;
-        quiz.QuestionsJson = JsonSerializer.Serialize(written.Questions, Json);
-        quiz.CreatedAt = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
-    }
-
     /// <summary>Asks the AI for questions at the level, checks them, has a second reading drop weak ones.</summary>
-    private async Task<WrittenQuiz> WriteAsync(string videoId, string level, CancellationToken cancellationToken)
+    private async Task<WrittenQuiz> WriteAsync(
+        string videoId, string level, IReadOnlyList<string> previous, CancellationToken cancellationToken)
     {
         // The same saved transcript the read-along shows.
         var transcript = await _sender.Send(new GetVideoTranscriptQuery(videoId), cancellationToken);
@@ -432,8 +389,11 @@ public sealed class GetListeningQuizQueryHandler : IRequestHandler<GetListeningQ
         // Write a few more than needed, drop malformed ones, let a strict second reading drop the
         // weak ones, then keep the right number spread over the video.
         var candidates = ListeningQuizRules.CandidateCountFor(count);
-        var generated = await _writer.GenerateAsync(transcript.Title, covered, candidates, level, cancellationToken);
-        var wellFormed = ListeningQuizRules.Check(generated, covered, videoId, candidates);
+        var generated = await _writer.GenerateAsync(transcript.Title, covered, candidates, level, previous, cancellationToken);
+        // A question asked word for word last time is dropped: the student already knows its answer.
+        var asked = previous.Select(ListeningQuizRules.Normalize).ToHashSet();
+        var fresh = generated.Where(q => q is not null && !asked.Contains(ListeningQuizRules.Normalize(q.Question))).ToList();
+        var wellFormed = ListeningQuizRules.Check(fresh, covered, videoId, candidates);
         if (wellFormed.Count < ListeningQuizRules.MinValidQuestions) throw NoGoodQuestions();
 
         var reviews = await _writer.ReviewAsync(transcript.Title, covered, wellFormed, level, cancellationToken);
@@ -441,29 +401,11 @@ public sealed class GetListeningQuizQueryHandler : IRequestHandler<GetListeningQ
         if (approved.Count < ListeningQuizRules.MinValidQuestions) throw NoGoodQuestions();
 
         return new WrittenQuiz(
-            transcript.Title,
-            transcript.ChannelTitle,
             covered[^1].EndSeconds,
             covered.Count == transcript.Sentences.Count,
             ListeningQuizRules.PickSpread(approved, count));
     }
 
     private static ConflictException NoGoodQuestions() =>
-        new("We could not write good questions for this video. Please try again later.");
-
-    private Task<ListeningQuiz?> FindAsync(string videoId, string level, CancellationToken cancellationToken) =>
-        _context.ListeningQuizzes.AsNoTracking()
-            .FirstOrDefaultAsync(q => q.VideoId == videoId && q.CefrLevel == level, cancellationToken);
-
-    private static ListeningQuizDto ToDto(ListeningQuiz quiz, IReadOnlyList<ListeningQuizQuestionDto> questions) => new(
-        quiz.VideoId,
-        quiz.Title,
-        quiz.ChannelTitle,
-        quiz.CoveredUntilSeconds,
-        quiz.CoversWholeVideo,
-        questions,
-        quiz.CefrLevel);
-
-    private static string Truncate(string value, int max) =>
-        string.IsNullOrEmpty(value) || value.Length <= max ? value ?? string.Empty : value[..max];
+        new("We could not write good questions for this video. Please try again.");
 }

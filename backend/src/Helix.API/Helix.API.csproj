@@ -26,4 +26,8 @@
              CopyToPublishDirectory="Never" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Helix.UnitTests" />
+  </ItemGroup>
+
 </Project>

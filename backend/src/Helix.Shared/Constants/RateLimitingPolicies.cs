@@ -41,4 +41,17 @@ public static class RateLimitingPolicies
     /// Partitioned by authenticated Student User ID (with IP fallback).
     /// </summary>
     public const string SubmissionSubmit = "SubmissionSubmitRateLimit";
+
+    /// <summary>
+    /// Student/user import file work: template download, upload validation (each validation parses a
+    /// whole Excel workbook in memory) and the rejected-rows workbook. Partitioned by user ID.
+    /// </summary>
+    public const string ImportFile = "ImportFileRateLimit";
+
+    /// <summary>
+    /// Import writes: submit, cancel and review of Hope School batches, and Admin bulk account creation.
+    /// Each can create hundreds of accounts, activation emails or Coordinator notifications, so the
+    /// budget is small. Partitioned by user ID.
+    /// </summary>
+    public const string ImportWrite = "ImportWriteRateLimit";
 }

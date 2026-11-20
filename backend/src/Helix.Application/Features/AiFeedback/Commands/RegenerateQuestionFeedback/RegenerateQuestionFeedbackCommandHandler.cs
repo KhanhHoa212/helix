@@ -26,13 +26,13 @@ public class RegenerateQuestionFeedbackCommandHandler
 
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
-    private readonly IAiPersonalizationService _aiService;
+    private readonly IAiFeedbackService _aiService;
     private readonly ILogger<RegenerateQuestionFeedbackCommandHandler> _logger;
 
     public RegenerateQuestionFeedbackCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
-        IAiPersonalizationService aiService,
+        IAiFeedbackService aiService,
         ILogger<RegenerateQuestionFeedbackCommandHandler> logger)
     {
         _context = context;

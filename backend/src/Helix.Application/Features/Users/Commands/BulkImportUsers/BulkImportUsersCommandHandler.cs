@@ -136,8 +136,9 @@ public class BulkImportUsersCommandHandler
                     _context.OutboxEmailJobs.AddRange(outboxJobs);
                     _context.BulkImportRequests.Add(importRequest);
 
-                    EnrichAudit(fileName, users, targetClass: null);
+                    EnrichAudit(fileName, users.Count, targetClass: null);
                     await _context.SaveChangesAsync(transactionToken);
+                    _auditScope.Enrich(importRequest.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), details: null);
 
                     // Identity keys exist only after the insert: snapshot the result
                     // for idempotent replays within the same transaction.
@@ -168,8 +169,9 @@ public class BulkImportUsersCommandHandler
                         _context.OutboxEmailJobs.AddRange(outboxJobs);
                         _context.BulkImportRequests.Add(importRequest);
 
-                        EnrichAudit(fileName, users, targetClass);
+                        EnrichAudit(fileName, users.Count, targetClass);
                         await _context.SaveChangesAsync(transactionToken);
+                        _auditScope.Enrich(importRequest.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), details: null);
 
                         var enrolledAt = new DateTimeOffset(
                             DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
@@ -336,43 +338,34 @@ public class BulkImportUsersCommandHandler
             targetClass?.Capacity);
     }
 
+    /// <summary>
+    /// Audit details for a bulk import: counts, file and class only. The students' emails are not
+    /// written to the trail (it can be read and exported from the Admin area); the created accounts
+    /// are recorded in the BulkImportRequest the audit row points to (EntityId, set after insert).
+    /// </summary>
     private void EnrichAudit(
         string? fileName,
-        IReadOnlyCollection<User> users,
+        int createdCount,
         ClassAdmissionSnapshot? targetClass)
     {
-        var auditEntityId = !string.IsNullOrWhiteSpace(fileName)
-            ? fileName
-            : targetClass is not null
-                ? targetClass.Name
-                : (users.Count > 0 ? $"Batch ({users.Count} students)" : "Import");
-        if (auditEntityId.Length > 50)
-        {
-            auditEntityId = auditEntityId[..47] + "...";
-        }
-
         var fileLine = !string.IsNullOrWhiteSpace(fileName)
             ? $"File: {fileName}\n"
             : "";
 
         var classLine = targetClass is not null
             ? $"Class: {targetClass.Name} (ID: {targetClass.Id})\n" +
-              $"Enrollments: {users.Count} students added; class now has " +
-              $"{targetClass.ActiveEnrollmentsCount + users.Count} active enrollments\n"
+              $"Enrollments: {createdCount} students added; class now has " +
+              $"{targetClass.ActiveEnrollmentsCount + createdCount} active enrollments\n"
             : "";
 
         var details =
-            $"Accounts: {users.Count} student accounts added\n" +
+            $"Accounts: {createdCount} student accounts added\n" +
             fileLine +
             classLine +
-            "Status: Active (Activation emails queued)\n" +
-            $"Emails: {string.Join(", ", users.Select(u => u.Email))}";
-        if (details.Length > 1000)
-        {
-            details = details[..997] + "...";
-        }
+            "Status: Active (Activation emails queued)";
 
-        _auditScope.Enrich(auditEntityId, details);
+        // The id of the BulkImportRequest is assigned by the first save; the caller sets it then.
+        _auditScope.Enrich(entityId: null, details);
     }
 
     private List<OutboxEmailJob> CreateOutboxJobs(

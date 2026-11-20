@@ -224,7 +224,11 @@ export default function AuditLogPage() {
                 {t("audit.targetBulkImport")}
               </strong>
               <small className="text-[11px] text-ink-subtle truncate font-mono">
-                {row.entityId || t("audit.targetExcelImport")}
+                {!row.entityId
+                  ? t("audit.targetExcelImport")
+                  : /^\d+$/.test(row.entityId)
+                    ? t("audit.targetImportRequest", { id: row.entityId })
+                    : row.entityId}
               </small>
             </div>
           );

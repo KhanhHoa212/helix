@@ -1,6 +1,8 @@
 import client from "@/shared/api/client";
 import type {
+  ApproveSubmissionAiFeedbackRequest,
   SubmissionAiFeedback,
+  SubmissionAiFeedbackReviewResult,
   SubmissionExerciseReview,
 } from "@/features/submissions/types";
 
@@ -26,5 +28,16 @@ export const submissionAiFeedbackApi = {
         { signal },
       )
     ).data,
-};
 
+  /** Assigned mentor approves (optionally edited) AI essay feedback for the student. */
+  approveAiFeedback: async (
+    submissionId: number,
+    request: ApproveSubmissionAiFeedbackRequest,
+  ): Promise<SubmissionAiFeedbackReviewResult> =>
+    (
+      await client.post<SubmissionAiFeedbackReviewResult>(
+        `/submissions/${submissionId}/ai-feedback/approve`,
+        request,
+      )
+    ).data,
+};

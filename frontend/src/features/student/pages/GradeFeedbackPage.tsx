@@ -203,16 +203,11 @@ export default function GradeFeedbackPage() {
               <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-brand-900">
                 <div className="flex items-center gap-2">
                   <Sparkles size={16} className="text-brand-600" />
-                  <span>AI Educational Insights</span>
+                  <span>Learning Insights</span>
                   <span className="text-[10px] font-semibold text-brand-700 bg-brand-100 px-2 py-0.5 rounded-full">
-                    Assistive Summary
+                    Reviewed by your teacher
                   </span>
                 </div>
-                {aiFeedbackQuery.data.suggestedScore != null && (
-                  <span className="text-xs font-semibold text-brand-800 bg-white/70 px-2 py-0.5 rounded-md border border-brand-200/60">
-                    AI Suggested: {aiFeedbackQuery.data.suggestedScore} / {assignment.maxScore} pts
-                  </span>
-                )}
               </div>
               <p className="leading-relaxed whitespace-pre-wrap">
                 {aiFeedbackQuery.data.overallFeedback}

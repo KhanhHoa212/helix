@@ -25,8 +25,9 @@ internal static class AiProviderSelection
     }
 }
 
-// The question catalog (extraction, generation, completion, quality review) and the placement summary are text-in,
-// JSON-out, so they run on the provider chosen by Ai:Provider. AI Practice is not registered here: it sends the
+// The question catalog (extraction, generation, completion, quality review), the placement summary and the assignment
+// AI feedback for Mentors (question explanations, essay evaluation) are text-in, JSON-out, so they run on the provider
+// chosen by Ai:Provider. AI Practice is not registered here: it sends the
 // student's recorded speech, which only the Gemini integration accepts.
 internal static class AiTextProviderRegistration
 {
@@ -55,6 +56,9 @@ internal static class AiTextProviderRegistration
             client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<GeminiOptions>>().Value.TimeoutSeconds, 10, 180)));
         services.AddHttpClient<ICatalogAiReviewer, GeminiCatalogReviewer>((sp, client) =>
             client.Timeout = TimeSpan.FromSeconds(sp.GetRequiredService<IOptions<GeminiOptions>>().Value.TimeoutSeconds));
+        // The Gemini AI Practice client also implements assignment feedback (FeedbackModel / FeedbackApiKey).
+        services.AddTransient<IAiFeedbackService>(sp =>
+            (GeminiPersonalizationService)sp.GetRequiredService<IAiPersonalizationService>());
     }
 
     private static void AddDeepSeek(IServiceCollection services)
@@ -66,6 +70,8 @@ internal static class AiTextProviderRegistration
         services.AddHttpClient<IPlacementFeedbackGenerator, DeepSeekPlacementFeedbackGenerator>((sp, client) =>
             client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<DeepSeekOptions>>().Value.TimeoutSeconds, 10, 180)));
         services.AddHttpClient<ICatalogAiReviewer, DeepSeekCatalogReviewer>((sp, client) =>
+            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<DeepSeekOptions>>().Value.TimeoutSeconds, 10, 180)));
+        services.AddHttpClient<IAiFeedbackService, DeepSeekAiFeedbackService>((sp, client) =>
             client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<DeepSeekOptions>>().Value.TimeoutSeconds, 10, 180)));
     }
 

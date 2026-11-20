@@ -12,6 +12,7 @@ import {
   ArrowDownToLine,
 } from "lucide-react";
 import { DolphinSpinner } from "@/components/common/DolphinMascot";
+import { MentorAiFeedbackReleaseEditor } from "@/features/mentor/components/MentorAiFeedbackReleaseEditor";
 
 interface MentorEssayGradingPanelProps {
   submissionId: number;
@@ -173,7 +174,7 @@ export const MentorEssayGradingPanel: React.FC<MentorEssayGradingPanelProps> = (
               <div className="flex items-center justify-between font-bold text-ink">
                 <span>Question {item.questionId}</span>
                 <span className="text-brand-800">
-                  {item.suggestedPoints} / {item.maxPoints} pts
+                  {item.suggestedPoints ?? "—"} / {item.maxPoints} pts
                 </span>
               </div>
 
@@ -245,6 +246,13 @@ export const MentorEssayGradingPanel: React.FC<MentorEssayGradingPanelProps> = (
           {aiFeedback.overallFeedback}
         </p>
       )}
+
+      <MentorAiFeedbackReleaseEditor
+        key={aiFeedback.updatedAt ?? "initial"}
+        submissionId={submissionId}
+        aiFeedback={aiFeedback}
+        aiResults={essayBreakdowns}
+      />
 
       <p className="text-[11px] text-ink-muted italic">
         * AI assessment is strictly assistive (BR-29). The mentor always determines and submits the official grade.

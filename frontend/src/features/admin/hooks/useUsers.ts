@@ -116,6 +116,14 @@ export function useResendActivationEmail() {
   })
 }
 
+export function useUnlinkGoogleAccount() {
+  const invalidate = useInvalidateAdminUsers()
+  return useMutation({
+    mutationFn: (id: number) => usersApi.unlinkGoogleAccount(id),
+    onSuccess: () => invalidate(),
+  })
+}
+
 
 /**
  * Single-shot dashboard counters from GET /users/summary: one HTTP request

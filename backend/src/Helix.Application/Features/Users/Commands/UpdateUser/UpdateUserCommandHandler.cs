@@ -140,7 +140,8 @@ public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, UserD
             user.Status,
             user.AvatarUrl,
             user.CreatedAt,
-            user.UpdatedAt
+            user.UpdatedAt,
+            user.GoogleId != null
         );
     }
 }

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   FileSpreadsheet,
+  Link2Off,
   Mail,
   Menu as MenuIcon,
   Pencil,
@@ -44,6 +45,7 @@ import {
   useCreateUser,
   useResendActivationEmail,
   useSetUserStatus,
+  useUnlinkGoogleAccount,
   useUpdateUser,
   useUsers,
 } from "@/features/admin/hooks/useUsers";
@@ -118,6 +120,7 @@ export default function UserManagementPage() {
   const [editingUser, setEditingUser] = useState<UserDto | null>(null);
   const [target, setTarget] = useState<UserDto | null>(null);
   const [resendingUser, setResendingUser] = useState<UserDto | null>(null);
+  const [unlinkingUser, setUnlinkingUser] = useState<UserDto | null>(null);
   const [notice, setNotice] = useState<FeedbackMessage | null>(null);
 
   const closeCreate = () => {
@@ -149,6 +152,7 @@ export default function UserManagementPage() {
   const updateUser = useUpdateUser();
   const setUserStatus = useSetUserStatus();
   const resendActivation = useResendActivationEmail();
+  const unlinkGoogle = useUnlinkGoogleAccount();
 
   const changeFilter = <K extends keyof typeof filters>(
     key: K,
@@ -254,6 +258,23 @@ export default function UserManagementPage() {
     }
   };
 
+  const handleUnlinkGoogle = async () => {
+    if (!unlinkingUser) return;
+    try {
+      await unlinkGoogle.mutateAsync(unlinkingUser.id);
+      setNotice({
+        tone: "success",
+        text: t("users.noticeGoogleUnlinked", { email: unlinkingUser.email }),
+      });
+      setUnlinkingUser(null);
+    } catch (error) {
+      setNotice({
+        tone: "danger",
+        text: getAdminApiErrorMessage(error, t("users.noticeGoogleUnlinkFailed")),
+      });
+    }
+  };
+
   const columns: DataTableColumn<UserDto>[] = [
     {
       key: "id",
@@ -353,6 +374,15 @@ export default function UserManagementPage() {
                   label: t("users.resendActivation"),
                   icon: Mail,
                   onSelect: () => setResendingUser(row),
+                },
+              ]
+            : []),
+          ...(row.googleLinked
+            ? [
+                {
+                  label: t("users.unlinkGoogle"),
+                  icon: Link2Off,
+                  onSelect: () => setUnlinkingUser(row),
                 },
               ]
             : []),
@@ -547,6 +577,23 @@ export default function UserManagementPage() {
         busy={resendActivation.isPending}
         onCancel={() => setResendingUser(null)}
         onConfirm={handleResendActivation}
+      />
+      <ConfirmDialog
+        open={Boolean(unlinkingUser)}
+        title={t("users.unlinkGoogleConfirmTitle")}
+        description={
+          unlinkingUser
+            ? t("users.unlinkGoogleConfirmDesc", {
+                name: unlinkingUser.fullName,
+                email: unlinkingUser.email,
+              })
+            : ""
+        }
+        confirmLabel={t("users.unlinkGoogleConfirmAction")}
+        tone="danger"
+        busy={unlinkGoogle.isPending}
+        onCancel={() => setUnlinkingUser(null)}
+        onConfirm={handleUnlinkGoogle}
       />
       {notice ? (
         <Toast tone={notice.tone} onClose={() => setNotice(null)}>

@@ -1,5 +1,8 @@
 export type AiFeedbackGenerationStatus = "Pending" | "Processing" | "Generated" | "Failed";
 
+/** Mentor review gate: students only see AI essay feedback a mentor approved. */
+export type AiFeedbackReviewStatus = "Pending" | "Approved";
+
 export interface StudentQuestionFeedback {
   explanation: string;
   selectedOptionExplanation?: string | null;
@@ -34,7 +37,8 @@ export interface SubmissionExerciseReview {
 
 export interface EssayQuestionResult {
   questionId: string;
-  suggestedPoints: number;
+  /** AI points; null in mentor-released copies (students never get AI scores). */
+  suggestedPoints?: number | null;
   maxPoints: number;
   evaluationSummary: string;
   grammarIssues: string[];
@@ -55,5 +59,38 @@ export interface SubmissionAiFeedback {
   generatedAt: string | null;
   isAiProvisional: boolean;
   mentorGrade?: number | null;
+  reviewStatus: AiFeedbackReviewStatus;
+  reviewedAt?: string | null;
+  /** Mentor/Admin only. */
+  reviewedByName?: string | null;
+  /** Mentor/Admin only: the content released to the student. */
+  releasedOverallFeedback?: string | null;
+  /** Mentor/Admin only: the per-question content released to the student. */
+  releasedPerQuestionJson?: string | null;
+  /** Mentor/Admin only: optimistic-concurrency version for approval. */
+  updatedAt?: string | null;
+}
+
+export interface ReleasedEssayQuestionFeedback {
+  questionId: string;
+  evaluationSummary: string;
+  strengths: string[];
+  improvements: string[];
+  grammarIssues: string[];
+  vocabularyNotes: string[];
+  contentAnalysis?: string | null;
+}
+
+export interface ApproveSubmissionAiFeedbackRequest {
+  overallFeedback: string | null;
+  questions: ReleasedEssayQuestionFeedback[];
+  expectedUpdatedAt: string;
+}
+
+export interface SubmissionAiFeedbackReviewResult {
+  submissionId: number;
+  reviewStatus: AiFeedbackReviewStatus;
+  reviewedAt: string;
+  updatedAt: string;
 }
 

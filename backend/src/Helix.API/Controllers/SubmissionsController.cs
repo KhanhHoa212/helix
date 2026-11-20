@@ -1,3 +1,4 @@
+using Helix.Application.Features.AiFeedback.Commands.ApproveSubmissionAiFeedback;
 using Helix.Application.Features.AiFeedback.Queries.GetSubmissionAiFeedback;
 using Helix.Application.Features.Submissions.Commands.CreateSubmission;
 using Helix.Application.Features.Submissions.Commands.WithdrawSubmission;
@@ -101,9 +102,31 @@ public class SubmissionsController : BaseApiController
     [Authorize(Roles = Roles.Student + "," + Roles.Mentor + "," + Roles.Admin)]
     public async Task<IActionResult> GetAiFeedback(long submissionId, CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(new GetSubmissionAiFeedbackQuery(submissionId), cancellationToken));
+
+    /// <summary>
+    /// Assigned mentor approves (optionally edits) the AI essay feedback and releases it to the student.
+    /// </summary>
+    [HttpPost("{submissionId:long}/ai-feedback/approve")]
+    [Authorize(Roles = Roles.Mentor)]
+    public async Task<IActionResult> ApproveAiFeedback(
+        long submissionId,
+        [FromBody] ApproveSubmissionAiFeedbackRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(
+            new ApproveSubmissionAiFeedbackCommand(
+                submissionId,
+                request.OverallFeedback,
+                request.Questions ?? [],
+                request.ExpectedUpdatedAt),
+            cancellationToken));
 }
 
 public record WithdrawSubmissionRequest(DateTimeOffset ExpectedUpdatedAt);
+
+public record ApproveSubmissionAiFeedbackRequest(
+    string? OverallFeedback,
+    IReadOnlyList<ReleasedEssayQuestionFeedback>? Questions,
+    DateTimeOffset ExpectedUpdatedAt);
 
 public sealed class CreateSubmissionRequest
 {

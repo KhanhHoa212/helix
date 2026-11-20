@@ -1,14 +1,17 @@
 namespace Helix.Application.Common.Security;
 
 /// <summary>
-/// Sanitizes and validates link URLs for notifications to prevent XSS, open redirects,
-/// and dangerous URI schemes (e.g. javascript:, data:, vbscript:, file:).
+/// Sanitizes notification link URLs. Only internal application routes are kept: a notification
+/// always points to a page of HELIX, never to another site. That rules out XSS through dangerous
+/// schemes (javascript:, data:, vbscript:, file:), open redirects through absolute or
+/// protocol-relative URLs, and links that would bypass a page's own rules (for example an online
+/// room link sent directly, which BR-18 only opens 15 minutes before the session).
 /// </summary>
 public static class NotificationUrlSanitizer
 {
     /// <summary>
-    /// Sanitizes the link URL. Returns a safe relative route, a valid HTTP/HTTPS URL,
-    /// or null if the input is unsafe, malformed, or blank.
+    /// Returns the trimmed internal route ("/..."), or null when the input is blank, absolute,
+    /// protocol-relative, contains a backslash or a control character.
     /// </summary>
     public static string? Sanitize(string? url)
     {
@@ -19,33 +22,14 @@ public static class NotificationUrlSanitizer
 
         var trimmed = url.Trim();
 
-        // Disallow control characters
         if (trimmed.Any(char.IsControl))
         {
             return null;
         }
 
-        // Relative internal route: must start with "/" and not "//" or "/\" or contain "\"
-        if (trimmed.StartsWith('/') && !trimmed.StartsWith("//") && !trimmed.StartsWith("/\\") && !trimmed.Contains('\\'))
-        {
-            return trimmed;
-        }
-
-        // Absolute URL: allow HTTPS for all hosts, or HTTP only for local development (localhost / 127.0.0.1)
-        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
-        {
-            if (uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
-            {
-                return uri.AbsoluteUri;
-            }
-
-            if (uri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
-                (uri.IsLoopback || uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)))
-            {
-                return uri.AbsoluteUri;
-            }
-        }
-
-        return null;
+        // "/x" is an app route; "//host" and "/\host" are read by browsers as another site.
+        return trimmed.StartsWith('/') && !trimmed.StartsWith("//") && !trimmed.Contains('\\')
+            ? trimmed
+            : null;
     }
 }

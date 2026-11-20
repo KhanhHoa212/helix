@@ -374,7 +374,35 @@ public class SubmitImportBatchTests
             "Danh sách học viên mới chờ duyệt",
             "Hope Representative đã gửi danh sách 1 học viên cho lớp ENG101-01.",
             "/coordinator/import-reviews"), Times.Once);
-        Assert.Equal(["enqueue", "save", "dispatch"], order);
+        // Two saves in one transaction (batch, then the audit row naming it); push only after both.
+        Assert.Equal(["enqueue", "save", "save", "dispatch"], order);
+    }
+
+    [Fact]
+    public async Task Handle_ValidSubmission_AuditRowIsEnrichedBeforeItIsSaved()
+    {
+        // REV-01: AuditBehavior adds the audit row before the handler runs, so it is written by the
+        // handler's saves. Enrichment after the last save would never reach the database.
+        var fixture = new StudentImportTestFixture();
+        var audit = fixture.AuditScope.Current!;
+        var snapshots = new List<(string? EntityId, string? Details)>();
+        fixture.Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Callback(() =>
+            {
+                snapshots.Add((audit.EntityId, audit.Details));
+                foreach (var batch in fixture.Batches.Where(b => b.Id == 0)) batch.Id = 901;
+            })
+            .ReturnsAsync(1);
+
+        await Handler(fixture).Handle(StudentImportTestFixture.ValidSubmit(), CancellationToken.None);
+
+        Assert.Equal(2, snapshots.Count);
+        // First save (batch insert): details already present; counts only, no student email.
+        Assert.Contains("Rows: 1", snapshots[0].Details);
+        Assert.DoesNotContain("@", snapshots[0].Details);
+        // Second save (same transaction): the audit row names the new batch.
+        Assert.Equal("901", snapshots[1].EntityId);
+        Assert.Contains("Rows: 1", snapshots[1].Details);
     }
 
     [Fact]

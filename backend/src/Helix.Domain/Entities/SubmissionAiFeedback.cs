@@ -68,7 +68,33 @@ public class SubmissionAiFeedback : BaseEntity
     /// </summary>
     public DateTimeOffset? GeneratedAt { get; set; }
 
+    /// <summary>
+    /// Mentor review gate. Only <see cref="AiFeedbackReviewStatus.Approved"/> content is shown to the student.
+    /// </summary>
+    public AiFeedbackReviewStatus ReviewStatus { get; set; } = AiFeedbackReviewStatus.Pending;
+
+    /// <summary>
+    /// Mentor who approved (and possibly edited) the student-facing feedback.
+    /// </summary>
+    public long? ReviewedBy { get; set; }
+
+    public DateTimeOffset? ReviewedAt { get; set; }
+
+    /// <summary>
+    /// Student-facing overall feedback approved by the mentor. The raw AI text stays in
+    /// <see cref="OverallFeedback"/> for audit and is never shown to students.
+    /// </summary>
+    public string? ReleasedOverallFeedback { get; set; }
+
+    /// <summary>
+    /// Student-facing per-question feedback approved by the mentor (JSON array of
+    /// essay results without AI points).
+    /// </summary>
+    public string? ReleasedPerQuestionJson { get; set; }
+
     // Navigation properties
     public virtual Submission Submission { get; set; } = null!;
+
+    public virtual User? Reviewer { get; set; }
 }
 

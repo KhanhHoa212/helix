@@ -280,7 +280,7 @@ public class SendAiPracticeTurnCommandHandlerTests
 
         Assert.Equal("AI_CALL_ENDED", ex.Code);
         aiService.Verify(
-            s => s.EvaluateAndReplyTurnAsync(It.IsAny<AiRoleplayPromptContext>(), It.IsAny<string?>(), It.IsAny<byte[]?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            s => s.EvaluateAndReplyTurnAsync(It.IsAny<AiRoleplayPromptContext>(), It.IsAny<string?>(), It.IsAny<byte[]?>(), It.IsAny<string?>(), It.IsAny<Func<AiTurnPreviewDto, CancellationToken, Task>?>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -324,8 +324,9 @@ public class SendAiPracticeTurnCommandHandlerTests
                 It.IsAny<string?>(),
                 It.IsAny<byte[]?>(),
                 It.IsAny<string?>(),
+                It.IsAny<Func<AiTurnPreviewDto, CancellationToken, Task>?>(),
                 It.IsAny<CancellationToken>()))
-            .Callback<AiRoleplayPromptContext, string?, byte[]?, string?, CancellationToken>((ctx, _, _, _, _) =>
+            .Callback<AiRoleplayPromptContext, string?, byte[]?, string?, Func<AiTurnPreviewDto, CancellationToken, Task>?, CancellationToken>((ctx, _, _, _, _, _) =>
             {
                 onEvaluateTurn?.Invoke(ctx);
             })

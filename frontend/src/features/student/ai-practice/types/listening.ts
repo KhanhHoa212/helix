@@ -55,6 +55,8 @@ export interface ListeningQuiz {
   channelTitle: string;
   /** The student's level the questions were written for (A1-C2). */
   cefrLevel: string;
+  /** Protected answer key, sent back with the answers. Quizzes are not saved on the server. */
+  quizToken: string;
   /** Long videos are only quizzed up to this point. */
   coveredUntilSeconds: number;
   coversWholeVideo: boolean;
@@ -88,9 +90,7 @@ export interface ListeningQuizResultItem {
   lastAttemptAt: string | null;
   /** The latest time the student opened or finished the video. */
   lastOpenedAt: string;
-  /** From the video's saved quiz; empty if that quiz was removed. */
+  /** From the listening library; empty for a video no longer in it. */
   title: string;
   channelTitle: string;
 }
-
-export type ListeningReportReason = "wrong_answer" | "not_in_video" | "unclear";

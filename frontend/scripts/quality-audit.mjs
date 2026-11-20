@@ -84,7 +84,11 @@ for (const file of [...sourceFiles, ...documentationFiles]) {
           rule.name === "business-local-storage" &&
           (sessionTransportFiles.has(relative) ||
             relative ===
-              "features/student/ai-practice/components/AiRoleplayWorkspace.tsx")
+              "features/student/ai-practice/components/AiRoleplayWorkspace.tsx" ||
+            // An unfinished listening quiz is kept only in the student's browser so they can continue it; quizzes
+            // are written fresh per start and never saved on the server, and grading uses the server's answer key.
+            relative ===
+              "features/student/ai-practice/components/listening/listeningProgress.ts")
         ) &&
         // Language autonyms and bilingual educational practice data are intentionally invariant; all other rules still apply.
         !(

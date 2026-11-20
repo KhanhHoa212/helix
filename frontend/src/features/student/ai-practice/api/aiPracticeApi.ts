@@ -9,7 +9,6 @@ import type {
   ListeningQuizAnswer,
   ListeningQuizAttemptResult,
   ListeningQuizResultItem,
-  ListeningReportReason,
   ListeningVideo,
   FixItItem,
   AiConversationTurn,
@@ -225,8 +224,8 @@ export const aiPracticeApi = {
   /** Saves a finished quiz; the server grades the choices itself. */
   submitListeningQuizAttempt: async (input: {
     videoId: string;
-    /** The level the quiz was written for (from the quiz). */
-    cefrLevel: string;
+    /** The quiz's protected answer key (from the quiz): quizzes are not saved, so the server grades with this. */
+    quizToken: string;
     answers: ListeningQuizAnswer[];
   }): Promise<ListeningQuizAttemptResult> =>
     (
@@ -250,30 +249,21 @@ export const aiPracticeApi = {
     );
   },
 
-  /** Tells us a question has a problem; enough reports hide it for everyone. */
-  reportListeningQuestion: async (input: {
-    videoId: string;
-    cefrLevel: string;
-    questionId: string;
-    reason: ListeningReportReason;
-  }): Promise<{ hidden: boolean }> =>
-    (
-      await client.post<{ hidden: boolean }>(
-        "/student/ai-practice/listening-quiz/reports",
-        input,
-      )
-    ).data,
-
   /**
-   * Questions for a video at the student's current level. The first student at a level waits while the AI writes
-   * and reviews them (two DeepSeek calls); later students at that level get the saved quiz at once.
+   * New questions for a video at the student's current level, written by the AI each time the student starts it
+   * (two DeepSeek calls: write, then review). They are not saved.
    */
-  getListeningQuiz: async (videoId: string): Promise<ListeningQuiz> =>
+  getListeningQuiz: async (
+    videoId: string,
+    /** The questions of the student's last try at this video, so the AI asks about other things. */
+    previousQuestions: string[] = [],
+  ): Promise<ListeningQuiz> =>
     (
-      await client.get<ListeningQuiz>("/student/ai-practice/listening-quiz", {
-        params: { videoId },
-        timeout: 150_000,
-      })
+      await client.post<ListeningQuiz>(
+        "/student/ai-practice/listening-quiz",
+        { videoId, previousQuestions },
+        { timeout: 150_000 },
+      )
     ).data,
 
   /** The whole video cut into sentences, from its saved transcript. */

@@ -33,6 +33,10 @@ public class SetUserStatusCommandHandlerTests
     {
         _contextMock.Setup(c => c.Users).Returns(users.BuildMockDbSet().Object);
         _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        // The admin-roster lock runs the guarded save inline in unit tests (no database).
+        _contextMock.Setup(c => c.ExecuteWithAdminRosterLockAsync(
+                It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns<Func<CancellationToken, Task>, CancellationToken>((operation, token) => operation(token));
         _contextMock.Setup(c => c.RevokeUserRefreshTokensAsync(
                 It.IsAny<long>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(1);

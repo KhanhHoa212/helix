@@ -40,20 +40,13 @@ public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, UserD
         }
 
         var isSelf = UserAdminGuards.IsSelf(_currentUser, request.Id);
+        var removesActiveAdmin = UserAdminGuards.RemovesActiveAdmin(user.Role, user.Status, request.Role, request.Status);
+        Func<CancellationToken, Task>? endSessions = null;
 
         // Guard role changes
-        if (user.Role != request.Role)
+        if (user.Role != request.Role && isSelf)
         {
-            if (isSelf)
-            {
-                throw new ConflictException("You cannot change your own role.");
-            }
-
-            if (user.Role == UserRole.Admin)
-            {
-                await UserAdminGuards.EnsureAnotherActiveAdminExistsAsync(
-                    _context, request.Id, "demote", cancellationToken);
-            }
+            throw new ConflictException("You cannot change your own role.");
         }
 
         // Guard status changes. Status is part of account access, so the edit form
@@ -67,14 +60,6 @@ public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, UserD
                     : "You cannot change your own account status.");
             }
 
-            if (user.Status == UserStatus.Active
-                && request.Status != UserStatus.Active
-                && user.Role == UserRole.Admin)
-            {
-                await UserAdminGuards.EnsureAnotherActiveAdminExistsAsync(
-                    _context, request.Id, "deactivate", cancellationToken);
-            }
-
             // Any account without a password or Google identity cannot sign in. Activating it
             // manually would also clear the activation token and leave it unrecoverable.
             UserAdminGuards.EnsureCanActivate(user, request.Status);
@@ -82,7 +67,9 @@ public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, UserD
             if (user.Status == UserStatus.Active && request.Status != UserStatus.Active)
             {
                 var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
-                await _context.RevokeUserRefreshTokensAsync(user.Id, "compromised", now, cancellationToken);
+                // Runs with the save (inside the admin-roster lock when an Admin is removed), so a refused
+                // or failed change never ends the sessions of an account that stays active.
+                endSessions = token => _context.RevokeUserRefreshTokensAsync(user.Id, "compromised", now, token);
             }
 
             if (request.Status != UserStatus.Pending)
@@ -129,7 +116,12 @@ public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, UserD
             request.Id.ToString(),
             changes.Count > 0 ? string.Join("\n", changes) : "No changes");
 
-        await _context.SaveChangesAsync(cancellationToken);
+        await UserAdminGuards.SaveWithAdminRosterGuardAsync(
+            _context,
+            request.Id,
+            removesActiveAdmin ? (request.Role != UserRole.Admin ? "demote" : "deactivate") : null,
+            endSessions,
+            cancellationToken);
 
         return new UserDto(
             user.Id,

@@ -127,6 +127,11 @@ Important implemented constraints:
   `assignment_file_deletions.retry_at` as a visibility timeout). The outbox lease is
   heartbeated while a slow SMTP send is in flight. Workers are safe to run on multiple
   API instances, and outbox delivery is at-least-once.
+- Failed emails back off 1, 5, 15, 30, then every 60 minutes (`OutboxEmailRetryPolicy`). An
+  email with a link (activation, reset) is retried until the link expires; one without a link
+  stops after 15 attempts; a rejected unknown recipient (5.1.x) or an unparseable address fails
+  at once. SMTP with `EnableSsl` always requires TLS (465: TLS on connect, other ports:
+  mandatory STARTTLS). Transactional mail carries no List-Unsubscribe header.
 
 Model exceptions that older documentation described incorrectly:
 
@@ -229,10 +234,11 @@ the pre/post-processor pipeline steps automatically, so `DependencyInjection.cs`
 `RequestPreProcessorBehavior` and `RequestPostProcessorBehavior` explicitly.
 
 Assignment AI feedback for Mentors (question explanations/grading guides and essay evaluation,
-contract `IAiFeedbackService`) runs on the provider named by `Ai:Provider`, like the catalog and
-placement summary: `DeepSeekAiFeedbackService` by default (`DeepSeek:*` settings, any
-OpenAI-compatible gateway via `DeepSeek:BaseUrl`), `GeminiPersonalizationService` when set to
-Gemini. Both share the prompts in `AiFeedbackPrompts`; the DeepSeek replies are validated and
+contract `IAiFeedbackService`) runs on the provider named by `Ai:FeedbackProvider`
+(decided: DeepSeek, the default; `DeepSeek:*` settings, any OpenAI-compatible gateway via
+`DeepSeek:BaseUrl`; `GeminiPersonalizationService` when set to Gemini). It is independent of
+`Ai:Provider` (catalog and placement summary), whose provider is not decided: outside
+Development the API refuses to start unless `Ai:Provider` is set explicitly. Both share the prompts in `AiFeedbackPrompts`; the DeepSeek replies are validated and
 bounded before they are stored. AI Practice stays on Gemini (recorded speech).
 
 AI essay feedback (`submission_ai_feedbacks`) is mentor-gated (BR-29). The worker writes the raw
@@ -252,11 +258,16 @@ Notification links are internal routes only (`NotificationUrlSanitizer` on the s
 `isSafeInternalRoute` in the client): absolute URLs are dropped, so a notification can never
 redirect off-site or hand out a link that bypasses a page's own rules (e.g. BR-18 room links).
 
-Google sign-in binds the Google subject (`users.google_id`) on first use and then requires the
+Google sign-in binds the Google subject (`users.google_id`) on first use, with one conditional
+UPDATE (`google_id IS NULL`) so concurrent first sign-ins cannot both bind, and then requires the
 same subject: a different Google identity for the same email is rejected with the generic
 sign-in answer instead of being re-linked. An admin can remove the binding after verifying the
 person (`DELETE /api/users/{id}/google-link`, audited as `User.GoogleUnlinked`); unlinking ends
-every session of the account (refresh tokens revoked, security version bumped). New passwords
+every session of the account (refresh tokens revoked, security version bumped). Changes that
+remove an active Admin (deactivate, demote, edit) check the remaining Admins, end sessions and
+save inside one transaction holding the `helix:admin-roster` advisory lock, so concurrent
+requests cannot leave the system without an active Admin. Outside Development the API refuses
+to start with `Smtp:EnableSsl=false` unless the SMTP host is loopback. New passwords
 are limited to 72 UTF-8 bytes (BCrypt's input limit); refresh-token metadata (User-Agent, IP) is
 truncated to its column size.
 

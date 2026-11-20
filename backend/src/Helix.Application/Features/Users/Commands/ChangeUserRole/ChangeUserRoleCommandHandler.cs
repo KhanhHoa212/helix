@@ -45,15 +45,13 @@ public class ChangeUserRoleCommandHandler : IRequestHandler<ChangeUserRoleComman
             throw new ConflictException("You cannot change your own role.");
         }
 
-        if (user.Role == UserRole.Admin)
-        {
-            await UserAdminGuards.EnsureAnotherActiveAdminExistsAsync(_context, request.Id, "demote", cancellationToken);
-        }
+        var removesActiveAdmin = UserAdminGuards.RemovesActiveAdmin(user.Role, user.Status, request.Role, user.Status);
 
         var oldRole = user.Role;
         user.Role = request.Role;
         _auditScope.Enrich(request.Id.ToString(), $"Role: {oldRole} -> {request.Role}");
-        await _context.SaveChangesAsync(cancellationToken);
+        await UserAdminGuards.SaveWithAdminRosterGuardAsync(
+            _context, request.Id, removesActiveAdmin ? "demote" : null, beforeSave: null, cancellationToken);
 
         return ToDto(user);
     }

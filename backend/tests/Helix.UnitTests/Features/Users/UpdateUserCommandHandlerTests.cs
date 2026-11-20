@@ -19,6 +19,10 @@ public class UpdateUserCommandHandlerTests
     public UpdateUserCommandHandlerTests()
     {
         _clockMock.Setup(c => c.UtcNow).Returns(new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc));
+        // The admin-roster lock runs the guarded save inline in unit tests (no database).
+        _contextMock.Setup(c => c.ExecuteWithAdminRosterLockAsync(
+                It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns<Func<CancellationToken, Task>, CancellationToken>((operation, token) => operation(token));
     }
 
     [Fact]

@@ -227,6 +227,22 @@ public interface IApplicationDbContext
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Binds a Google subject to an account only if it has none, in one conditional UPDATE, so two
+    /// concurrent first sign-ins cannot both bind (the later one would otherwise overwrite the first).
+    /// A subject already used by another account is reported instead of failing on the unique index.
+    /// </summary>
+    Task<GoogleIdentityBindResult> TryBindGoogleIdentityAsync(long userId, string googleSubject, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Runs <paramref name="operation"/> in a transaction that holds the admin-roster lock. Every change
+    /// that can leave fewer active Admins checks the remaining Admins and saves inside it, so two
+    /// concurrent demotions/deactivations cannot each see "another Admin is still active" and both win.
+    /// </summary>
+    Task ExecuteWithAdminRosterLockAsync(Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Revokes the active token(s) in one rotation family in a single set-based UPDATE.
     /// Logout can race a refresh: the presented token may already be rotated and the
     /// successor may be the live cookie. Following replaced_by_token closes that race

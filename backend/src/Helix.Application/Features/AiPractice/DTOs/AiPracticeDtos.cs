@@ -43,8 +43,10 @@ public sealed record AiPronunciationScoresDto(
     string Source = "gop");
 
 /// <summary>
-/// Feedback on one learner turn: Gemini's score, grammar note and better sentence, plus the
-/// measured word / phone scores merged in later from pronunciation-service (GOP).
+/// Feedback on one learner turn: Gemini's grammar note and better sentence, plus the measured word /
+/// phone scores merged in later from pronunciation-service (GOP). <c>Score</c> is the measured GOP
+/// overall score once pronunciation scoring has run (0 until then); Gemini is no longer asked to guess
+/// one. Older turns may still carry a Gemini score here.
 /// <c>UnclearPhrase</c> is the part of the transcript that made no sense in context (probably a
 /// mispronounced word): no better sentence is offered for it, because the intended words are unknown.
 /// </summary>
@@ -56,6 +58,12 @@ public sealed record AiTurnFeedbackDto(
     string? DetectedLanguage = "en",
     AiPronunciationScoresDto? PronunciationScores = null,
     string? UnclearPhrase = null);
+
+/// <summary>
+/// The part of a streamed turn that is ready before the feedback: what the learner said and the
+/// partner's reply, so the reply can be spoken while the rest is still being written.
+/// </summary>
+public sealed record AiTurnPreviewDto(string StudentTranscript, string AiReplyText);
 
 // --- pronunciation-service (GOP) raw result ---
 
@@ -290,7 +298,6 @@ public sealed record ListeningQuizResultItemDto(
     string Title,
     string ChannelTitle);
 
-public sealed record ReportListeningQuestionResultDto(bool Hidden);
 
 /// <summary>The reviewer's verdict on one question.</summary>
 public sealed record ListeningQuestionReview(string QuestionId, bool Keep, string? Reason);
@@ -312,13 +319,29 @@ public sealed record ListeningQuizQuestionDto(
     double EndSeconds,
     int EvidenceSentenceCount = 0);
 
+/// <summary>
+/// A quiz written for one student when they start a video, at <c>CefrLevel</c> (their level at that moment). It is not
+/// saved; <c>QuizToken</c> is its protected answer key, sent back with the answers so the server can grade them.
+/// </summary>
 public sealed record ListeningQuizDto(
     string VideoId,
     string Title,
     string ChannelTitle,
     double CoveredUntilSeconds,
     bool CoversWholeVideo,
-    IReadOnlyList<ListeningQuizQuestionDto> Questions);
+    IReadOnlyList<ListeningQuizQuestionDto> Questions,
+    string CefrLevel,
+    string QuizToken);
+
+/// <summary>A video of the listening library, as the lobby lists it.</summary>
+public sealed record ListeningVideoDto(
+    string VideoId,
+    string Title,
+    string ChannelTitle,
+    string CefrLevel,
+    string Topic,
+    string Description,
+    int DurationSeconds);
 
 /// <summary>One sentence of a video, with where it sits in the video.</summary>
 public sealed record TranscriptSentenceDto(string Id, string Text, double StartSeconds, double EndSeconds);

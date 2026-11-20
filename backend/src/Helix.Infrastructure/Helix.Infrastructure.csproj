@@ -21,7 +21,6 @@
     </PackageReference>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.2" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.19.1" />
-    <PackageReference Include="YoutubeExplode" Version="6.6.3" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -32,6 +31,12 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Helix.UnitTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The listening library and its transcripts (scripts/youtube-captions/fetch-captions.cs). -->
+    <EmbeddedResource Include="Resources\ListeningVideos\catalog.json" LogicalName="ListeningVideos/catalog.json" />
+    <EmbeddedResource Include="Resources\ListeningVideos\captions\*.json" LogicalName="ListeningVideos/captions/%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

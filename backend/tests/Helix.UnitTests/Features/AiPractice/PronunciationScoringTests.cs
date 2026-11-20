@@ -38,6 +38,18 @@ public class ApplyPronunciationScoreCommandHandlerTests
     }
 
     [Fact]
+    public void Merge_TurnScoreBecomesTheMeasuredGopScore()
+    {
+        // Gemini no longer guesses a score; an older stored guess is replaced by the measurement.
+        var merged = Helix.Application.Features.AiPractice.Common.PronunciationFeedbackMerger.Merge(
+            new AiTurnFeedbackDto(Score: 92, GrammarNote: null, CorrectedSentence: null),
+            CoffeeAssessment());
+
+        Assert.Equal(75, merged.Score);
+        Assert.Equal(75, merged.PronunciationScores!.OverallScore);
+    }
+
+    [Fact]
     public async Task Handle_MergesGopScoresIntoStoredFeedback_ReplacingOldWordScores()
     {
         var turn = new AiPracticeTurn
@@ -57,7 +69,7 @@ public class ApplyPronunciationScoreCommandHandlerTests
         context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
 
         var feedback = JsonSerializer.Deserialize<AiTurnFeedbackDto>(turn.FeedbackJson!)!;
-        Assert.Equal(78, feedback.Score); // Gemini's overall turn score is kept
+        Assert.Equal(75, feedback.Score); // an old Gemini guess is replaced by the measured score
         Assert.Equal("Good grammar.", feedback.GrammarNote);
         Assert.Equal(75, feedback.PronunciationScores!.OverallScore);
         Assert.Equal(88, feedback.PronunciationScores.FluencyScore);

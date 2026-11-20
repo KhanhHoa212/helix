@@ -21,7 +21,10 @@ public sealed record SendAiPracticeTurnCommand(
     Stream? AudioStream,
     string? AudioFileName,
     string? AudioContentType,
-    long? AudioFileSize) : IRequest<IReadOnlyList<AiConversationTurnDto>>;
+    long? AudioFileSize,
+    // Set by the streaming endpoint: runs as soon as the reply text is ready, before the feedback
+    // and the database write, so the client can start speaking it.
+    Func<AiTurnPreviewDto, CancellationToken, Task>? OnReplyReady = null) : IRequest<IReadOnlyList<AiConversationTurnDto>>;
 
 public sealed class SendAiPracticeTurnCommandValidator : AbstractValidator<SendAiPracticeTurnCommand>
 {
@@ -154,6 +157,7 @@ public sealed class SendAiPracticeTurnCommandHandler
                 request.Text?.Trim(),
                 audioBytes,
                 request.AudioContentType ?? "audio/webm",
+                request.OnReplyReady,
                 cancellationToken),
             ms => geminiMs = ms);
 

@@ -10,11 +10,16 @@ def test_converter():
 
     # 1. Test từ giảm âm tự nhiên
     comf = converter.word_to_ipa("comfortable")
-    assert comf == ["k", "ʌ", "m", "f", "t", "ə", "b", "l"]
+    assert comf == ["k", "ʌ", "m", "f", "t", "ə", "b", "əl"]
 
-    # 2. Test khắc phục lỗi CMUdict lấy sai biến thể cho LIVED và READING
+    # 2. LIVED và READING lấy đúng biến thể (eSpeak en-us: /ɹ/, /iː/)
     assert converter.word_to_ipa("lived") == ["l", "ɪ", "v", "d"]
-    assert converter.word_to_ipa("reading") == ["r", "i", "d", "ɪ", "ŋ"]
+    assert converter.word_to_ipa("reading") == ["ɹ", "iː", "d", "ɪ", "ŋ"]
+
+    # 4. Mạo từ "a" là schwa, và câu được phiên âm theo lô giống hệt từng từ một
+    assert converter.word_to_ipa("a") == ["ə"]
+    batch = converter.text_to_phonemes("I would like a coffee, please.")
+    assert [item["phones"] for item in batch] == [converter.word_to_ipa(w) for w in ["I", "would", "like", "a", "coffee", "please"]]
 
     # 3. Test chuyển đổi số đếm trong câu không bị mất từ
     sentence = "Currently, I am 10 years old and in grade 5."

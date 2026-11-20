@@ -1,3 +1,4 @@
+import { ApiError, isAxiosError } from "@/shared/api/apiError";
 import client from "@/shared/api/client";
 import type { ApiRequestConfig, PagedResponse } from "@/shared/types/api";
 import type {
@@ -8,7 +9,7 @@ import type {
   ListeningQuizAnswer,
   ListeningQuizAttemptResult,
   ListeningQuizResultItem,
-  ListeningReportReason,
+  ListeningVideo,
   FixItItem,
   AiConversationTurn,
   AiPracticeSession,
@@ -21,6 +22,35 @@ import type {
   WorkoutMasteryUpdateSummary,
   WorkoutMode,
 } from "../types";
+
+interface TurnInput {
+  text?: string;
+  audioBlob?: Blob;
+  fileName?: string;
+}
+
+/** What a streamed turn knows before its feedback is ready. */
+export interface AiTurnReplyPreview {
+  transcript: string;
+  text: string;
+}
+
+type TurnStreamEvent =
+  | { type: "reply"; transcript: string; text: string }
+  | { type: "turns"; turns: AiConversationTurn[] }
+  | { type: "error"; status: number; message: string; code?: string | null };
+
+function buildTurnForm(input: TurnInput): FormData {
+  const form = new FormData();
+  if (input.text) form.append("Text", input.text);
+  if (input.audioBlob) {
+    const fileName =
+      input.fileName ||
+      (input.audioBlob.type.includes("mp4") ? "speech.m4a" : "speech.webm");
+    form.append("Audio", input.audioBlob, fileName);
+  }
+  return form;
+}
 
 export interface StartAiPracticeSessionInput {
   scenarioId: string;
@@ -49,26 +79,112 @@ export const aiPracticeApi = {
 
   sendTurn: async (
     sessionId: number,
-    input: {
-      text?: string;
-      audioBlob?: Blob;
-      fileName?: string;
-    },
-  ): Promise<AiConversationTurn[]> => {
-    const form = new FormData();
-    if (input.text) form.append("Text", input.text);
-    if (input.audioBlob) {
-      const fileName =
-        input.fileName ||
-        (input.audioBlob.type.includes("mp4") ? "speech.m4a" : "speech.webm");
-      form.append("Audio", input.audioBlob, fileName);
-    }
-    return (
+    input: TurnInput,
+  ): Promise<AiConversationTurn[]> =>
+    (
       await client.post<AiConversationTurn[]>(
         `/student/ai-practice/sessions/${sessionId}/turns`,
-        form,
+        buildTurnForm(input),
       )
-    ).data;
+    ).data,
+
+  /**
+   * Same as {@link sendTurn}, but the server streams newline-delimited JSON events: `onReply`
+   * gets the transcript and the AI reply as soon as Gemini has written them (before the
+   * feedback is ready and saved), so the reply can be spoken early. Resolves with the saved turns.
+   */
+  sendTurnStream: async (
+    sessionId: number,
+    input: TurnInput,
+    onReply?: (preview: AiTurnReplyPreview) => void,
+  ): Promise<AiConversationTurn[]> => {
+    let linesRead = 0;
+    let replied = false;
+    const readEvents = (text: string): TurnStreamEvent[] => {
+      const lines = text.split("\n");
+      const events: TurnStreamEvent[] = [];
+      // The last piece is a line still being written (or empty): leave it for the next read.
+      for (; linesRead < lines.length - 1; linesRead++) {
+        const line = lines[linesRead].trim();
+        if (!line) continue;
+        try {
+          events.push(JSON.parse(line) as TurnStreamEvent);
+        } catch {
+          // Not an event line: ignore.
+        }
+      }
+      return events;
+    };
+    const handle = (events: TurnStreamEvent[]) => {
+      for (const event of events) {
+        if (event.type === "reply" && !replied) {
+          replied = true;
+          onReply?.({ transcript: event.transcript, text: event.text });
+        }
+      }
+    };
+
+    let body: string;
+    try {
+      const response = await client.post<string>(
+        `/student/ai-practice/sessions/${sessionId}/turns/stream`,
+        buildTurnForm(input),
+        {
+          // XHR exposes the partial body while it downloads (the fetch adapter does not here).
+          adapter: "xhr",
+          responseType: "text",
+          transformResponse: [(data: unknown) => data],
+          onDownloadProgress: (progress) => {
+            const xhr = (progress.event as ProgressEvent | undefined)?.target as
+              | XMLHttpRequest
+              | undefined;
+            if (xhr && typeof xhr.responseText === "string") {
+              handle(readEvents(xhr.responseText));
+            }
+          },
+        },
+      );
+      body = typeof response.data === "string" ? response.data : "";
+    } catch (error) {
+      // An API without the streaming endpoint (older deployment): use the plain one.
+      if (
+        isAxiosError(error) &&
+        (error.response?.status === 404 || error.response?.status === 405) &&
+        !error.response.data?.toString().includes('"code"')
+      ) {
+        return aiPracticeApi.sendTurn(sessionId, input);
+      }
+      // Errors before the stream started are ordinary JSON error bodies, received as text.
+      if (isAxiosError(error) && typeof error.response?.data === "string") {
+        try {
+          error.response.data = JSON.parse(error.response.data);
+        } catch {
+          // Leave a non-JSON body as it is.
+        }
+      }
+      throw error;
+    }
+
+    linesRead = 0;
+    const events = readEvents(`${body}\n`);
+    handle(events);
+
+    const failure = events.find((event) => event.type === "error");
+    if (failure && failure.type === "error") {
+      throw new ApiError({
+        message: failure.message,
+        status: failure.status,
+        code: failure.code ?? "",
+      });
+    }
+    const done = events.find((event) => event.type === "turns");
+    if (!done || done.type !== "turns") {
+      throw new ApiError({
+        message: "The AI reply was interrupted. Please try again.",
+        code: "STREAM_INCOMPLETE",
+      });
+    }
+    return done.turns;
   },
 
   generateSkillWorkout: async (
@@ -100,10 +216,16 @@ export const aiPracticeApi = {
     return (await client.post<FixItAttemptResult>("/student/ai-practice/fix-it/attempts", form)).data;
   },
 
-  /** AI comprehension questions for a video (written once per video, then saved). */
+  /** The listening library: curated 5-6 minute videos whose transcripts are saved with the app. */
+  getListeningVideos: async (): Promise<ListeningVideo[]> =>
+    (await client.get<ListeningVideo[]>("/student/ai-practice/listening-videos"))
+      .data,
+
   /** Saves a finished quiz; the server grades the choices itself. */
   submitListeningQuizAttempt: async (input: {
     videoId: string;
+    /** The quiz's protected answer key (from the quiz): quizzes are not saved, so the server grades with this. */
+    quizToken: string;
     answers: ListeningQuizAnswer[];
   }): Promise<ListeningQuizAttemptResult> =>
     (
@@ -127,29 +249,24 @@ export const aiPracticeApi = {
     );
   },
 
-  /** Tells us a question has a problem; enough reports hide it for everyone. */
-  reportListeningQuestion: async (input: {
-    videoId: string;
-    questionId: string;
-    reason: ListeningReportReason;
-  }): Promise<{ hidden: boolean }> =>
+  /**
+   * New questions for a video at the student's current level, written by the AI each time the student starts it
+   * (two DeepSeek calls: write, then review). They are not saved.
+   */
+  getListeningQuiz: async (
+    videoId: string,
+    /** The questions of the student's last try at this video, so the AI asks about other things. */
+    previousQuestions: string[] = [],
+  ): Promise<ListeningQuiz> =>
     (
-      await client.post<{ hidden: boolean }>(
-        "/student/ai-practice/listening-quiz/reports",
-        input,
+      await client.post<ListeningQuiz>(
+        "/student/ai-practice/listening-quiz",
+        { videoId, previousQuestions },
+        { timeout: 150_000 },
       )
     ).data,
 
-  getListeningQuiz: async (videoId: string): Promise<ListeningQuiz> =>
-    (
-      await client.get<ListeningQuiz>("/student/ai-practice/listening-quiz", {
-        params: { videoId },
-        // The first quiz for a video waits for the AI.
-        timeout: 90_000,
-      })
-    ).data,
-
-  /** The whole video cut into sentences, from its English captions. */
+  /** The whole video cut into sentences, from its saved transcript. */
   getVideoTranscript: async (videoId: string): Promise<ListeningLesson> => {
     const { data } = await client.get<Omit<ListeningLesson, "id">>(
       "/student/ai-practice/video-transcript",

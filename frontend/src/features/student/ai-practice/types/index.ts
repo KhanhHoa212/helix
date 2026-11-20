@@ -161,6 +161,10 @@ export interface AiConversationTurn {
   suggestedRepliesVi?: string[] | null;
   /** Local optimistic turn while the backend is still transcribing/replying. */
   isPending?: boolean;
+  /** Local AI reply shown (and spoken) from the stream before the saved turn arrives. */
+  isProvisional?: boolean;
+  /** Id of the provisional turn this saved turn replaces: it was already spoken. */
+  streamedFrom?: string;
 }
 
 export interface AiPracticeSession {

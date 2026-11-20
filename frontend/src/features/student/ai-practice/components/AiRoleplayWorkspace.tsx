@@ -196,6 +196,14 @@ export function AiRoleplayWorkspace({
   useEffect(() => {
     if (!session || !autoSpeechEnabled || turns.length === 0) return;
     const latestTurn = turns[turns.length - 1];
+    // The saved turn replacing a streamed reply: that reply is already being spoken.
+    if (
+      latestTurn?.streamedFrom &&
+      lastSpokenTurnIdRef.current === latestTurn.streamedFrom
+    ) {
+      lastSpokenTurnIdRef.current = latestTurn.id;
+      return;
+    }
     if (
       latestTurn &&
       latestTurn.role === "assistant" &&
@@ -281,14 +289,30 @@ export function AiRoleplayWorkspace({
     warmFillers(voiceOptions);
   }, [session, sessionSummary, autoSpeechEnabled, voiceOptions, warmFillers]);
 
+  // A streamed reply was already given; the call only waits for it to be saved.
+  const replyAlreadyGiven = !!lastTurn?.isProvisional;
+
   useEffect(() => {
-    if (callStatus !== "thinking" || !autoSpeechEnabled || !callStarted) return;
+    if (
+      callStatus !== "thinking" ||
+      !autoSpeechEnabled ||
+      !callStarted ||
+      replyAlreadyGiven
+    )
+      return;
     const timer = window.setTimeout(
       () => playFiller(voiceOptions),
       FILLER_DELAY_MS,
     );
     return () => window.clearTimeout(timer);
-  }, [callStatus, autoSpeechEnabled, callStarted, voiceOptions, playFiller]);
+  }, [
+    callStatus,
+    autoSpeechEnabled,
+    callStarted,
+    replyAlreadyGiven,
+    voiceOptions,
+    playFiller,
+  ]);
 
   // Hands-free loop: open mic on learner's turn
   const isLoopActive =

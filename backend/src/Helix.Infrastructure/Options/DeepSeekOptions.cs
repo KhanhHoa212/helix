@@ -49,6 +49,12 @@ public sealed class DeepSeekOptions
     public bool FeedbackThinking { get; set; } = false;
 
     /// <summary>
+    /// Writing a listening quiz. Off by default: the student is waiting for the video to start, and the questions are
+    /// checked against the transcript and reviewed in a second call anyway.
+    /// </summary>
+    public bool ListeningThinking { get; set; } = false;
+
+    /// <summary>
     /// When reasoning is off, also send <c>reasoning_effort: "none"</c>. Some OpenAI-compatible gateways ignore the
     /// <c>thinking</c> switch and still spend thousands of reasoning tokens (slow and prone to timeouts), but honour this
     /// field. Turn it off only if a gateway rejects the field.

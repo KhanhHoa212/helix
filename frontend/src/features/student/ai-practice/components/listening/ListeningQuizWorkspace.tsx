@@ -6,7 +6,6 @@ import {
   Check,
   ChevronDown,
   FileText,
-  Flag,
   Lock,
   Play,
   RotateCcw,
@@ -18,13 +17,13 @@ import {
   type PhinMood,
 } from "@/components/common/DolphinMascot";
 import { Button } from "@/components/ui";
+import { useAuth } from "@/features/auth/AuthContext";
 import { PhinBubble } from "@/pages/shared/welcome/PhinBubble";
 import { cn } from "@/shared/utils/cn";
 import { aiPracticeApi } from "../../api/aiPracticeApi";
 import type {
   ListeningQuiz,
   ListeningQuizQuestion,
-  ListeningReportReason,
 } from "../../types/listening";
 import {
   ClipDock,
@@ -33,25 +32,28 @@ import {
   useYoutubeClip,
   type StepState,
 } from "./YoutubeClipPlayer";
+import {
+  clearListeningProgress,
+  saveListeningProgress,
+  savePreviousQuestions,
+  type ListeningAnswer,
+} from "./listeningProgress";
 
 interface ListeningQuizWorkspaceProps {
   quiz: ListeningQuiz;
+  /** Where the student stopped last time, when they continue an unfinished quiz. */
+  resume?: { answers: Record<string, ListeningAnswer>; index: number } | null;
   onBackToLobby: () => void;
 }
 
-type Phase = "intro" | "watching" | "question" | "finished";
+/** "outro": every question is answered and the rest of the video plays until the student presses Finish. */
+type Phase = "intro" | "watching" | "question" | "outro" | "finished";
 
 /** The first choice, and a second one only when the first was wrong. */
-type Answer = { first: number; second?: number };
+type Answer = ListeningAnswer;
 
 /** How long "Replay this part" goes back at most, so a replay stays short. */
 const MAX_REPLAY_SECONDS = 30;
-
-const REPORT_REASONS: { id: ListeningReportReason; label: string }[] = [
-  { id: "wrong_answer", label: "The answer is wrong" },
-  { id: "not_in_video", label: "It is not in the video" },
-  { id: "unclear", label: "The question is unclear" },
-];
 
 const formatTime = (seconds: number) => {
   const m = Math.floor(seconds / 60);
@@ -99,71 +101,6 @@ function Phin({
         tail="left"
         className="min-w-0 flex-1"
       />
-    </div>
-  );
-}
-
-/** "Report a problem" under a question: pick a reason, sent once. */
-function ReportQuestion({
-  videoId,
-  questionId,
-}: {
-  videoId: string;
-  questionId: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const report = useMutation({
-    mutationFn: (reason: ListeningReportReason) =>
-      aiPracticeApi.reportListeningQuestion({ videoId, questionId, reason }),
-  });
-
-  if (report.isSuccess) {
-    return (
-      <p role="status" className="text-[13px] text-ink-muted">
-        Thanks for telling us. We will check this question.
-      </p>
-    );
-  }
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 text-[13px] font-semibold text-ink-muted hover:text-ink"
-      >
-        <Flag size={14} aria-hidden />
-        Report a problem with this question
-      </button>
-    );
-  }
-  return (
-    <div className="space-y-2" role="group" aria-label="What is wrong?">
-      <p className="text-[13px] font-semibold text-ink">What is wrong?</p>
-      <div className="flex flex-wrap gap-2">
-        {REPORT_REASONS.map((reason) => (
-          <button
-            key={reason.id}
-            type="button"
-            disabled={report.isPending}
-            onClick={() => report.mutate(reason.id)}
-            className="min-h-9 cursor-pointer rounded-full border border-line bg-white px-3.5 text-[13px] font-semibold text-ink transition-colors hover:bg-brand-50 disabled:opacity-60"
-          >
-            {reason.label}
-          </button>
-        ))}
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="min-h-9 cursor-pointer px-2 text-[13px] text-ink-muted hover:text-ink"
-        >
-          Cancel
-        </button>
-      </div>
-      {report.isError && (
-        <p role="alert" className="text-[13px] text-red-700">
-          Could not send. Please try again.
-        </p>
-      )}
     </div>
   );
 }
@@ -314,14 +251,26 @@ function ResultBar({
  */
 export function ListeningQuizWorkspace({
   quiz,
+  resume = null,
   onBackToLobby,
 }: ListeningQuizWorkspaceProps) {
   const queryClient = useQueryClient();
+  const userId = useAuth().user?.id;
   const questions = quiz.questions;
   const total = questions.length;
   const [phase, setPhase] = useState<Phase>("intro");
-  const [index, setIndex] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const [index, setIndex] = useState(resume?.index ?? 0);
+  const [answers, setAnswers] = useState<Record<string, Answer>>(
+    resume?.answers ?? {},
+  );
+  /** Coming back to an unfinished quiz: the intro offers to continue from where the student stopped. */
+  const resuming = phase === "intro" && index > 0;
+
+  // An unfinished quiz is kept in this browser so the student can continue it later; finishing it drops it.
+  useEffect(() => {
+    if (phase === "finished") clearListeningProgress(userId, quiz.videoId);
+    else saveListeningProgress(userId, { quiz, answers, index });
+  }, [userId, quiz, answers, index, phase]);
   /** Which questions are opened for review at the end. A question that was missed starts open. */
   const [reviewOpen, setReviewOpen] = useState<Record<string, boolean>>({});
   const [tab, setTab] = useState<"review" | "transcript">("review");
@@ -333,10 +282,15 @@ export function ListeningQuizWorkspace({
 
   const save = useMutation({
     mutationFn: aiPracticeApi.submitListeningQuizAttempt,
-    onSuccess: () =>
-      queryClient.invalidateQueries({
+    onSuccess: () => {
+      // A finished quiz counts as a study day on the Hub's streak / week.
+      void queryClient.invalidateQueries({
+        queryKey: ["ai-practice", "context"],
+      });
+      return queryClient.invalidateQueries({
         queryKey: ["ai-practice", "listening-quiz-results"],
-      }),
+      });
+    },
   });
 
   // The transcript is only needed at the end (it is cached on the server).
@@ -399,14 +353,15 @@ export function ListeningQuizWorkspace({
           ? "second"
           : "miss";
     }
-    return i === index && phase !== "intro" && phase !== "finished"
+    return i === index && (phase === "watching" || phase === "question")
       ? "current"
       : "todo";
   });
 
   const start = () => {
     setPhase("watching");
-    player.playFrom(0);
+    // Continuing plays from where the previous question stopped, so the next pause is this question's.
+    player.playFrom(index > 0 ? stopAt(index - 1) : 0);
   };
 
   const pick = (option: number) => {
@@ -422,23 +377,37 @@ export function ListeningQuizWorkspace({
     });
   };
 
+  /** Ends the quiz: the result is saved and shown. The student decides when, so the video is never cut short by itself. */
+  const finish = () => {
+    player.pause();
+    setPhase("finished");
+    // The next try at this video asks the AI to avoid these questions.
+    savePreviousQuestions(
+      userId,
+      quiz.videoId,
+      questions.map((q) => q.question),
+    );
+    save.mutate({
+      videoId: quiz.videoId,
+      quizToken: quiz.quizToken,
+      answers: questions
+        .map((q) => ({
+          questionId: q.id,
+          firstChoice: answers[q.id]?.first ?? -1,
+          secondChoice: answers[q.id]?.second ?? null,
+        }))
+        .filter((a) => a.firstChoice >= 0),
+    });
+  };
+
   const goOn = () => {
+    const resumeAt = stopAt(index);
     if (isLast) {
-      player.pause();
-      setPhase("finished");
-      save.mutate({
-        videoId: quiz.videoId,
-        answers: questions
-          .map((q) => ({
-            questionId: q.id,
-            firstChoice: answers[q.id]?.first ?? -1,
-            secondChoice: answers[q.id]?.second ?? null,
-          }))
-          .filter((a) => a.firstChoice >= 0),
-      });
+      // After the last question the video keeps playing to its end; Finish shows the result whenever the student wants.
+      setPhase("outro");
+      player.playFrom(resumeAt);
       return;
     }
-    const resumeAt = stopAt(index);
     setIndex(index + 1);
     setPhase("watching");
     player.playFrom(resumeAt);
@@ -462,7 +431,9 @@ export function ListeningQuizWorkspace({
       ? `${total} questions`
       : phase === "finished"
         ? "Results"
-        : `Question ${index + 1} of ${total}`;
+        : phase === "outro"
+          ? "All questions answered"
+          : `Question ${index + 1} of ${total}`;
 
   // Sentences that answer a question are marked in the transcript.
   // A sentence belongs to a question when it starts inside that question's evidence (one to three sentences).
@@ -974,11 +945,15 @@ export function ListeningQuizWorkspace({
                   {phase === "intro" && (
                     <div className="space-y-6">
                       <Phin
-                        text={`Hi! Watch this video with me. I will pause it ${total} times to ask you a question${
-                          quiz.coversWholeVideo
-                            ? ""
-                            : ` (about the first ${formatTime(quiz.coveredUntilSeconds)})`
-                        }.`}
+                        text={
+                          resuming
+                            ? `Welcome back! Let's continue from question ${index + 1} of ${total}.`
+                            : `Hi! Watch this video with me. I will pause it ${total} times to ask you a question${
+                                quiz.coversWholeVideo
+                                  ? ""
+                                  : ` (about the first ${formatTime(quiz.coveredUntilSeconds)})`
+                              }.`
+                        }
                       />
                       <ol className="space-y-3.5">
                         {[
@@ -1004,6 +979,14 @@ export function ListeningQuizWorkspace({
                     <Phin
                       swim
                       text={`Listen carefully. Question ${index + 1} of ${total} is coming up.`}
+                    />
+                  )}
+
+                  {phase === "outro" && (
+                    <Phin
+                      swim
+                      mood="excited"
+                      text="That was the last question! Enjoy the rest of the video, then press Finish to see your results."
                     />
                   )}
 
@@ -1184,14 +1167,6 @@ export function ListeningQuizWorkspace({
                           />
                         </div>
                       )}
-
-                      {revealed && (
-                        <ReportQuestion
-                          key={question.id}
-                          videoId={quiz.videoId}
-                          questionId={question.id}
-                        />
-                      )}
                     </>
                   )}
                 </div>
@@ -1205,20 +1180,48 @@ export function ListeningQuizWorkspace({
                       onClick={start}
                       className="w-full justify-center"
                     >
-                      {player.ready ? "Start" : "Loading video…"}
+                      {!player.ready
+                        ? "Loading video…"
+                        : resuming
+                          ? `Continue from question ${index + 1}`
+                          : "Start"}
                     </Button>
                   </div>
                 )}
 
                 {phase === "question" && revealed && (
-                  <div className="sticky bottom-0 rounded-b-2xl border-t border-line bg-white/95 px-5 py-3 shadow-[0_-10px_14px_-10px_rgba(8,46,79,0.16)] backdrop-blur max-md:bottom-[calc(65px+env(safe-area-inset-bottom))] sm:px-6">
+                  <div className="sticky bottom-0 flex flex-col gap-2 rounded-b-2xl border-t border-line bg-white/95 px-5 py-3 shadow-[0_-10px_14px_-10px_rgba(8,46,79,0.16)] backdrop-blur max-md:bottom-[calc(65px+env(safe-area-inset-bottom))] sm:flex-row sm:px-6">
                     <Button
                       size="lg"
                       onClick={goOn}
                       trailingIcon={<ArrowRight size={17} aria-hidden />}
                       className="w-full justify-center"
                     >
-                      {isLast ? "See results" : "Continue the video"}
+                      Continue the video
+                    </Button>
+                    {isLast && (
+                      <Button
+                        size="lg"
+                        variant="outline"
+                        icon={Check}
+                        onClick={finish}
+                        className="w-full justify-center"
+                      >
+                        Finish
+                      </Button>
+                    )}
+                  </div>
+                )}
+
+                {phase === "outro" && (
+                  <div className="sticky bottom-0 rounded-b-2xl border-t border-line bg-white/95 px-5 py-3 shadow-[0_-10px_14px_-10px_rgba(8,46,79,0.16)] backdrop-blur max-md:bottom-[calc(65px+env(safe-area-inset-bottom))] sm:px-6">
+                    <Button
+                      size="lg"
+                      icon={Check}
+                      onClick={finish}
+                      className="w-full justify-center"
+                    >
+                      Finish and see results
                     </Button>
                   </div>
                 )}

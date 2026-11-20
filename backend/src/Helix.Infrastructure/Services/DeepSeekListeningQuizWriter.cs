@@ -33,6 +33,7 @@ public sealed class DeepSeekListeningQuizWriter : IListeningQuizWriter
         IReadOnlyList<TranscriptSentenceDto> sentences,
         int questionCount,
         string cefrLevel,
+        IReadOnlyList<string> avoidQuestions,
         CancellationToken cancellationToken = default)
     {
         var transcript = string.Join("\n", sentences.Select(s =>
@@ -46,7 +47,7 @@ public sealed class DeepSeekListeningQuizWriter : IListeningQuizWriter
 
             Video title: {videoTitle}
             Write exactly {questionCount} questions.
-
+            {AvoidSection(avoidQuestions)}
             Transcript:
             {transcript}
             """;
@@ -124,6 +125,17 @@ public sealed class DeepSeekListeningQuizWriter : IListeningQuizWriter
         }
     }
 
+    /// <summary>
+    /// The student's last try at this video, so a new try asks about other points or from another angle instead of
+    /// repeating the same questions.
+    /// </summary>
+    internal static string AvoidSection(IReadOnlyList<string> avoidQuestions) =>
+        avoidQuestions.Count == 0
+            ? string.Empty
+            : "The student already answered these questions about this video last time. Do not ask them again, not even " +
+              "reworded. Prefer other key points of the video; if you must use the same point, ask about a different " +
+              "detail or from a different angle:\n" + string.Join("\n", avoidQuestions.Select(q => $"- {q}")) + "\n";
+
     private static ServiceUnavailableException Unavailable(string code) =>
         new("We could not write questions for this video right now. Please try again in a moment.", code);
 
@@ -133,7 +145,8 @@ public sealed class DeepSeekListeningQuizWriter : IListeningQuizWriter
         "A1" or "A2" => """
             Level guidance (beginner): ask only about things the speakers say clearly and directly: the main topic,
             simple facts, likes and dislikes, what someone did or will do. No inference. Use very short questions and
-            options with common everyday words (A1-A2 vocabulary) and simple present or past tense. Prefer more
+            options with common everyday English words (A1-A2 vocabulary; still English, never Vietnamese) and simple
+            present or past tense. Prefer more
             true_false questions (about half).
             """,
         "B1" => """
@@ -186,6 +199,8 @@ public sealed class DeepSeekListeningQuizWriter : IListeningQuizWriter
         - correctIndex is the 0-based position of the correct option.
         - Spread the questions evenly over the whole video. Each question uses a different evidence sentence. Keep
           them in video order.
+        - Language: "question" and every option MUST be in English, at every level: this is English listening
+          practice, so never translate them. Only "explanation" is in Vietnamese.
         - explanation: one or two short sentences in Vietnamese saying why the answer is right, based on what the
           speaker said.
 
@@ -207,6 +222,7 @@ public sealed class DeepSeekListeningQuizWriter : IListeningQuizWriter
         4. It cannot be answered by common sense or general knowledge without listening.
         5. It is clear, not a trick, does not contain its own answer, and its wording suits the student level below
            (a beginner must be able to read it; an advanced student should not find it trivially easy).
+        6. The question and all its options are written in English (reject any that are in Vietnamese).
 
         Answer with one JSON object and nothing else, one item per question in the same order:
         {"reviews": [{"questionId": string, "keep": true or false, "reason": short English reason}, ...]}

@@ -8,7 +8,9 @@ using Helix.Application.Features.AiPractice.Queries.GetListeningQuiz;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 using Helix.Application.Features.AiPractice.Queries.GetVideoTranscript;
 using Helix.Domain.Entities;
+using Helix.Infrastructure.Services;
 using MediatR;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using MockQueryable.Moq;
 using Moq;
@@ -185,46 +187,6 @@ public class ListeningQuizTests
         Assert.Equal([2, 1], questions.Select(q => q.EvidenceSentenceCount));
     }
 
-    private static ListeningQuiz StaleSavedQuiz() => new()
-    {
-        Id = 7,
-        VideoId = VideoId,
-        Title = "Old title",
-        ChannelTitle = "Old channel",
-        CoveredUntilSeconds = 10,
-        CoversWholeVideo = false,
-        // Saved before evidence could span sentences: no evidenceSentenceCount.
-        QuestionsJson = "[{\"id\":\"q1\",\"kind\":\"true_false\",\"question\":\"Old question?\",\"options\":[\"True\",\"False\"],\"correctIndex\":0,\"explanation\":\"x\",\"evidenceText\":\"e\",\"startSeconds\":1,\"endSeconds\":2}]"
-    };
-
-    [Fact]
-    public async Task Handle_SavedQuizFromBeforeMultiSentenceEvidence_IsWrittenAgainOnTheSameRow()
-    {
-        var old = StaleSavedQuiz();
-        var setup = Create(GoodQuestions, [old]);
-
-        var quiz = await setup.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None);
-
-        Assert.Equal(3, quiz.Questions.Count);
-        Assert.All(quiz.Questions, q => Assert.Equal(1, q.EvidenceSentenceCount));
-        var row = Assert.Single(setup.Saved);
-        Assert.Same(old, row);
-        Assert.Equal(7, row.Id);
-        Assert.Equal("Why do we dream?", row.Title);
-        Assert.Contains("\"evidenceSentenceCount\":1", row.QuestionsJson);
-    }
-
-    [Fact]
-    public async Task Handle_WhenWritingAStaleQuizAgainFails_TheOldQuizIsStillServed()
-    {
-        var setup = Create([Mcq("Only one good question?")], [StaleSavedQuiz()]);
-
-        var quiz = await setup.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None);
-
-        var q = Assert.Single(quiz.Questions);
-        Assert.Equal("Old question?", q.Question);
-    }
-
     [Fact]
     public void Cover_StopsLongVideosAtTheWordLimit()
     {
@@ -240,17 +202,18 @@ public class ListeningQuizTests
 
     private sealed record Setup(
         GetListeningQuizQueryHandler Handler,
-        List<ListeningQuiz> Saved,
         Mock<IListeningQuizWriter> Ai,
         Mock<ISender> Sender,
         List<StudentListeningVideo> Opened);
+
+    // The real protector with throw-away keys, so a test can open the answer key the handler sent.
+    private static readonly ListeningAnswerKeyProtector Keys = new(new EphemeralDataProtectionProvider());
 
     private static StudentAiContextSummaryDto StudentAt(string cefr, string courseLevel = "Intermediate") =>
         new(cefr, courseLevel, [], [], null, null, [], null);
 
     private static Setup Create(
         IReadOnlyList<GeneratedListeningQuestion> generated,
-        List<ListeningQuiz>? existing = null,
         Func<IReadOnlyList<ListeningQuizQuestionDto>, IReadOnlyList<ListeningQuestionReview>>? review = null,
         List<StudentListeningVideo>? opened = null,
         bool signedIn = true,
@@ -260,19 +223,13 @@ public class ListeningQuizTests
     {
         // By default the reviewer approves every question it is shown.
         review ??= qs => qs.Select(q => new ListeningQuestionReview(q.Id, true, "ok")).ToList();
-        var saved = existing ?? [];
-        var set = saved.BuildMockDbSet();
-        set.Setup(s => s.Add(It.IsAny<ListeningQuiz>())).Callback<ListeningQuiz>(saved.Add);
         var context = new Mock<IApplicationDbContext>();
-        context.Setup(c => c.ListeningQuizzes).Returns(set.Object);
-        context.Setup(c => c.ListeningQuestionReports).Returns(new List<ListeningQuestionReport>().BuildMockDbSet().Object);
         opened ??= [];
         var openedSet = opened.BuildMockDbSet();
         openedSet.Setup(s => s.Add(It.IsAny<StudentListeningVideo>())).Callback<StudentListeningVideo>(opened.Add);
         context.Setup(c => c.StudentListeningVideos).Returns(openedSet.Object);
-        // The quiz is saved before the recent-list row is added, so a save with a row pending is that one.
         context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(() => failToRemember && opened.Count > 0 ? throw new DbUpdateException("down") : 1);
+            .ReturnsAsync(() => failToRemember ? throw new DbUpdateException("down") : 1);
 
         var user = new Mock<ICurrentUserService>();
         user.SetupGet(u => u.IsAuthenticated).Returns(signedIn);
@@ -287,7 +244,7 @@ public class ListeningQuizTests
         var ai = new Mock<IListeningQuizWriter>();
         ai.Setup(a => a.GenerateAsync(
                 It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(), It.IsAny<int>(), It.IsAny<string>(),
-                It.IsAny<CancellationToken>()))
+                It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(generated);
         ai.Setup(a => a.ReviewAsync(
                 It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(),
@@ -303,37 +260,90 @@ public class ListeningQuizTests
         clock.SetupGet(c => c.UtcNow).Returns(new DateTime(2026, 11, 16, 9, 0, 0, DateTimeKind.Utc));
 
         return new Setup(
-            new GetListeningQuizQueryHandler(context.Object, sender.Object, ai.Object, library.Object, clock.Object, user.Object),
-            saved, ai, sender, opened);
+            new GetListeningQuizQueryHandler(
+                context.Object, sender.Object, ai.Object, library.Object, Keys, clock.Object, user.Object),
+            ai, sender, opened);
     }
 
     [Fact]
-    public async Task Handle_WritesTheQuizForTheStudentsLevelAndSavesItUnderThatLevel()
+    public async Task Handle_WritesTheQuizForTheStudentsLevel()
     {
         var setup = Create(GoodQuestions, studentLevel: "A2");
 
         var quiz = await setup.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None);
 
         Assert.Equal("A2", quiz.CefrLevel);
-        Assert.Equal("A2", Assert.Single(setup.Saved).CefrLevel);
         setup.Ai.Verify(a => a.GenerateAsync(
-            It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(), It.IsAny<int>(), "A2", It.IsAny<CancellationToken>()));
+            It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(), It.IsAny<int>(), "A2", It.IsAny<IReadOnlyList<string>>(),
+            It.IsAny<CancellationToken>()));
         setup.Ai.Verify(a => a.ReviewAsync(
             It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(),
             It.IsAny<IReadOnlyList<ListeningQuizQuestionDto>>(), "A2", It.IsAny<CancellationToken>()));
     }
 
     [Fact]
-    public async Task Handle_AQuizSavedForAnotherLevel_IsNotReused()
+    public async Task Handle_EveryStartAsksTheAiForNewQuestions()
     {
-        var first = Create(GoodQuestions, studentLevel: "B1");
-        await first.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None);
+        var setup = Create(GoodQuestions);
 
-        var advanced = Create(GoodQuestions, first.Saved, studentLevel: "C1");
-        var quiz = await advanced.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None);
+        await setup.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None);
+        await setup.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None);
 
-        Assert.Equal("C1", quiz.CefrLevel);
-        Assert.Equal(["B1", "C1"], advanced.Saved.Select(q => q.CefrLevel));
+        setup.Ai.Verify(a => a.GenerateAsync(
+            It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(), It.IsAny<int>(), It.IsAny<string>(),
+            It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task Handle_PassesTheLastTrysQuestionsToTheAi()
+    {
+        var setup = Create(GoodQuestions);
+
+        await setup.Handler.Handle(
+            new GetListeningQuizQuery(VideoId, ["Old question one?", " old question one? ", "Old question two?", ""]),
+            CancellationToken.None);
+
+        setup.Ai.Verify(a => a.GenerateAsync(
+            It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(), It.IsAny<int>(), It.IsAny<string>(),
+            It.Is<IReadOnlyList<string>>(q => q.SequenceEqual(new[] { "Old question one?", "Old question two?" })),
+            It.IsAny<CancellationToken>()));
+    }
+
+    [Fact]
+    public async Task Handle_DropsAQuestionAskedWordForWordLastTime()
+    {
+        var setup = Create([.. GoodQuestions, TrueFalse("Some scientists link dreams to memory.", "True", "s5")]);
+
+        var quiz = await setup.Handler.Handle(
+            new GetListeningQuizQuery(VideoId, ["what did the EGYPTIANS write"]), CancellationToken.None);
+
+        Assert.DoesNotContain(quiz.Questions, q => q.Question.Contains("Egyptians"));
+        Assert.Equal(3, quiz.Questions.Count);
+    }
+
+    [Fact]
+    public void Validator_LimitsTheLastTrysQuestions()
+    {
+        var validator = new GetListeningQuizQueryValidator();
+
+        Assert.True(validator.Validate(new GetListeningQuizQuery(VideoId, ["Why?"])).IsValid);
+        Assert.False(validator.Validate(new GetListeningQuizQuery(VideoId, Enumerable.Repeat("Why?", 11).ToList())).IsValid);
+        Assert.False(validator.Validate(new GetListeningQuizQuery(VideoId, [new string('a', 301)])).IsValid);
+    }
+
+    [Fact]
+    public async Task Handle_SendsTheAnswerKeyForThisStudentAsAProtectedToken()
+    {
+        var setup = Create(GoodQuestions);
+
+        var quiz = await setup.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None);
+
+        var key = Keys.Unprotect(quiz.QuizToken);
+        Assert.NotNull(key);
+        Assert.Equal(VideoId, key.VideoId);
+        Assert.Equal(10, key.StudentId);
+        Assert.Equal("B1", key.CefrLevel);
+        Assert.Equal(quiz.Questions.Select(q => (q.Id, q.CorrectIndex)), key.Answers.Select(a => (a.QuestionId, a.CorrectIndex)));
     }
 
     [Fact]
@@ -344,7 +354,7 @@ public class ListeningQuizTests
         await Assert.ThrowsAsync<NotFoundException>(() =>
             setup.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None));
         setup.Ai.VerifyNoOtherCalls();
-        Assert.Empty(setup.Saved);
+        Assert.Empty(setup.Opened);
     }
 
     [Fact]
@@ -390,7 +400,7 @@ public class ListeningQuizTests
     ];
 
     [Fact]
-    public async Task Handle_FirstTime_AsksTheAiAndSavesTheCheckedQuiz()
+    public async Task Handle_ReturnsTheCheckedQuizWithTheLibraryTitle()
     {
         var setup = Create(GoodQuestions);
 
@@ -399,9 +409,8 @@ public class ListeningQuizTests
         Assert.Equal(3, quiz.Questions.Count);
         Assert.True(quiz.CoversWholeVideo);
         Assert.Equal(55.5, quiz.CoveredUntilSeconds);
-        var saved = Assert.Single(setup.Saved);
-        Assert.Equal(VideoId, saved.VideoId);
-        Assert.Contains("Egyptians", saved.QuestionsJson);
+        Assert.Equal("Why do we dream?", quiz.Title);
+        Assert.Equal("A dream book", quiz.Questions[0].Options[quiz.Questions[0].CorrectIndex]);
     }
 
     [Fact]
@@ -461,32 +470,16 @@ public class ListeningQuizTests
         var quiz = await setup.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None);
 
         Assert.Equal(3, quiz.Questions.Count);
-        Assert.Single(setup.Saved);
     }
 
     [Fact]
-    public async Task Handle_SavedQuiz_IsReturnedWithoutAskingTheAi()
-    {
-        var setup = Create(GoodQuestions);
-        await setup.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None);
-        var again = Create(GoodQuestions, setup.Saved);
-
-        var quiz = await again.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None);
-
-        Assert.Equal(3, quiz.Questions.Count);
-        Assert.Equal("A dream book", quiz.Questions[0].Options[quiz.Questions[0].CorrectIndex]);
-        again.Ai.VerifyNoOtherCalls();
-        again.Sender.Verify(x => x.Send(It.IsAny<GetVideoTranscriptQuery>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task Handle_TooFewGoodQuestions_FailsAndSavesNothing()
+    public async Task Handle_TooFewGoodQuestions_FailsAndRemembersNothing()
     {
         var setup = Create([Mcq("Only one good question?"), Mcq("Bad evidence", evidence: "s42")]);
 
         await Assert.ThrowsAsync<ConflictException>(() =>
             setup.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None));
-        Assert.Empty(setup.Saved);
+        Assert.Empty(setup.Opened);
     }
 
     [Fact]
@@ -505,13 +498,13 @@ public class ListeningQuizTests
     }
 
     [Fact]
-    public async Task Handle_ReviewerLeavesTooFew_FailsAndSavesNothing()
+    public async Task Handle_ReviewerLeavesTooFew_FailsAndRemembersNothing()
     {
         var setup = Create(GoodQuestions, review: qs => [new ListeningQuestionReview(qs[0].Id, true, "ok")]);
 
         await Assert.ThrowsAsync<ConflictException>(() =>
             setup.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None));
-        Assert.Empty(setup.Saved);
+        Assert.Empty(setup.Opened);
     }
 
     [Fact]
@@ -523,7 +516,8 @@ public class ListeningQuizTests
 
         // 49 s of video -> 3 questions needed, 6 asked for.
         setup.Ai.Verify(a => a.GenerateAsync(
-            It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(), 6, It.IsAny<string>(), It.IsAny<CancellationToken>()));
+            It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(), 6, It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(),
+            It.IsAny<CancellationToken>()));
     }
 
     [Fact]
@@ -552,6 +546,23 @@ public class ListeningQuizTests
 
         Assert.Equal([0d, 120d, 240d], picked.Select(q => q.StartSeconds));
         Assert.Equal(["q1", "q2", "q3"], picked.Select(q => q.Id));
+    }
+
+    [Fact]
+    public void Check_DropsQuestionsTheAiWroteInVietnamese()
+    {
+        // Seen live at A2: the whole quiz came back in Vietnamese, options included.
+        var questions = ListeningQuizRules.Check(
+        [
+            TrueFalse("Người Ai Cập đã viết một cuốn sách về giấc mơ.", "True"),
+            new GeneratedListeningQuestion("multiple_choice", "What did the Egyptians write?",
+                ["Một cuốn sách", "A map", "A song", "A calendar"], 0, ["s2"], "Vì..."),
+            Mcq("What did the Egyptians write?")
+        ], Sentences, VideoId, 8);
+
+        Assert.Equal(["What did the Egyptians write?"], questions.Select(q => q.Question));
+        Assert.Equal("A dream book", questions[0].Options[questions[0].CorrectIndex]);
+        Assert.False(ListeningQuizRules.LooksVietnamese("I'd like a café au lait, please."));
     }
 
     [Fact]

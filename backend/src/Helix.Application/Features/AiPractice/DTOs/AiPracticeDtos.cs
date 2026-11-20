@@ -298,7 +298,6 @@ public sealed record ListeningQuizResultItemDto(
     string Title,
     string ChannelTitle);
 
-public sealed record ReportListeningQuestionResultDto(bool Hidden);
 
 /// <summary>The reviewer's verdict on one question.</summary>
 public sealed record ListeningQuestionReview(string QuestionId, bool Keep, string? Reason);
@@ -320,7 +319,10 @@ public sealed record ListeningQuizQuestionDto(
     double EndSeconds,
     int EvidenceSentenceCount = 0);
 
-/// <summary>A quiz for one video, written for <c>CefrLevel</c> (the student's level when it was opened).</summary>
+/// <summary>
+/// A quiz written for one student when they start a video, at <c>CefrLevel</c> (their level at that moment). It is not
+/// saved; <c>QuizToken</c> is its protected answer key, sent back with the answers so the server can grade them.
+/// </summary>
 public sealed record ListeningQuizDto(
     string VideoId,
     string Title,
@@ -328,7 +330,8 @@ public sealed record ListeningQuizDto(
     double CoveredUntilSeconds,
     bool CoversWholeVideo,
     IReadOnlyList<ListeningQuizQuestionDto> Questions,
-    string CefrLevel);
+    string CefrLevel,
+    string QuizToken);
 
 /// <summary>A video of the listening library, as the lobby lists it.</summary>
 public sealed record ListeningVideoDto(

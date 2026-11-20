@@ -207,12 +207,16 @@ public sealed class StudentAiPracticeController : ControllerBase
     public async Task<IActionResult> GetListeningVideos(CancellationToken cancellationToken) =>
         Ok(await _sender.Send(new GetListeningVideosQuery(), cancellationToken));
 
-    [HttpGet("listening-quiz")]
-    public async Task<IActionResult> GetListeningQuiz(
-        [FromQuery] string videoId,
+    /// <summary>
+    /// Writes a new quiz for a library video at the student's level. A POST because every call writes new questions;
+    /// the body carries the questions of the student's last try so they are not repeated.
+    /// </summary>
+    [HttpPost("listening-quiz")]
+    public async Task<IActionResult> CreateListeningQuiz(
+        [FromBody] GetListeningQuizQuery query,
         CancellationToken cancellationToken)
     {
-        var result = await _sender.Send(new GetListeningQuizQuery(videoId ?? string.Empty), cancellationToken);
+        var result = await _sender.Send(query, cancellationToken);
         return Ok(result);
     }
 
@@ -237,15 +241,6 @@ public sealed class StudentAiPracticeController : ControllerBase
     {
         await _sender.Send(new ForgetListeningVideoCommand(videoId), cancellationToken);
         return NoContent();
-    }
-
-    [HttpPost("listening-quiz/reports")]
-    public async Task<IActionResult> ReportListeningQuestion(
-        [FromBody] ReportListeningQuestionCommand command,
-        CancellationToken cancellationToken)
-    {
-        var result = await _sender.Send(command, cancellationToken);
-        return Ok(result);
     }
 
     [HttpGet("video-transcript")]

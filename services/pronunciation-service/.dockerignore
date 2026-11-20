@@ -1,6 +1,8 @@
 # venv và ffmpeg.exe chỉ dùng trên Windows. Nếu tools/ffmpeg/bin/ffmpeg.exe lọt vào image,
 # gop_engine sẽ gọi nó thay cho ffmpeg của Linux và mọi lượt chấm điểm đều lỗi.
 venv/
+.venv/
+env/
 tools/
 # Weights đã được tải sẵn vào /app/cache lúc build; không ghi đè bằng cache ở máy.
 cache/
@@ -8,7 +10,13 @@ tests/
 .pytest_cache/
 **/__pycache__/
 *.pyc
+*.pyo
+*.pyd
+.Python
 .env
 .env.*
+.git/
+.gitignore
+.dockerignore
 docker-compose.yml
 run.bat

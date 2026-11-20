@@ -58,3 +58,14 @@ app.add_middleware(
 # Register routers
 app.include_router(health.router)
 app.include_router(assessment.router)
+
+
+@app.get("/")
+async def root():
+    return {
+        "message": "HELIX Pronunciation Assessment Service is running.",
+        "docs": "/docs",
+        "health": "/health",
+        "assess_url": "/api/v1/pronunciation/assess",
+        "phonemize_url": "/api/v1/pronunciation/phonemize",
+    }

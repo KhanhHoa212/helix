@@ -15,6 +15,7 @@ import { AiSkillDrillView } from "../components/AiSkillDrillView";
 import { AiSkillWorkoutView } from "../components/AiSkillWorkoutView";
 import { ListeningQuizWorkspace } from "../components/listening/ListeningQuizWorkspace";
 import { ListeningLobbyView } from "../components/listening/ListeningLobbyView";
+import type { ListeningAnswer } from "../components/listening/listeningProgress";
 import { useAiRoleplaySession } from "../hooks/useAiRoleplaySession";
 import type {
   AiWorkoutQuestion,
@@ -44,10 +45,11 @@ export default function AiPracticePage() {
     modeParam || "adaptive_mix",
   );
 
-  // The listening quiz the student opened.
-  const [listeningQuiz, setListeningQuiz] = useState<ListeningQuiz | null>(
-    null,
-  );
+  // The listening quiz the student opened, and where they stopped last time when they continue one.
+  const [listeningQuiz, setListeningQuiz] = useState<{
+    quiz: ListeningQuiz;
+    resume: { answers: Record<string, ListeningAnswer>; index: number } | null;
+  } | null>(null);
 
   // Roleplay Session Hook
   const {
@@ -79,7 +81,11 @@ export default function AiPracticePage() {
   const contextQuery = useQuery({
     queryKey: ["ai-practice", "context"],
     queryFn: () => aiPracticeApi.getContextSummary(),
-    staleTime: 5 * 60 * 1000,
+    // Streak / week days change every time a call is started elsewhere in the app, so never serve a cached copy
+    // when the student comes back to the Hub.
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
 
   const skillAreasQuery = useQuery({
@@ -254,7 +260,9 @@ export default function AiPracticePage() {
     if (listeningQuiz) {
       return (
         <ListeningQuizWorkspace
-          quiz={listeningQuiz}
+          key={listeningQuiz.quiz.quizToken}
+          quiz={listeningQuiz.quiz}
+          resume={listeningQuiz.resume}
           onBackToLobby={() => setListeningQuiz(null)}
         />
       );
@@ -274,7 +282,9 @@ export default function AiPracticePage() {
           </Button>
         </header>
         <main className="flex-1 min-h-0 overflow-hidden">
-          <ListeningLobbyView onOpen={setListeningQuiz} />
+          <ListeningLobbyView
+            onOpen={(quiz, resume) => setListeningQuiz({ quiz, resume })}
+          />
         </main>
       </div>
     );

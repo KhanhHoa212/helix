@@ -75,12 +75,25 @@ public sealed class GetStudentAiContextQueryHandler
 
         if (_context.DictationGameAttempts is not null)
         {
+            var windowStart = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero).AddDays(-31);
             var recentDictationDates = await _context.DictationGameAttempts
                 .AsNoTracking()
-                .Where(a => a.StudentId == studentId && a.CompletedAt >= DateTimeOffset.UtcNow.AddDays(-30))
+                .Where(a => a.StudentId == studentId && a.CompletedAt >= windowStart)
                 .Select(a => a.CompletedAt)
                 .ToListAsync(cancellationToken);
             recentSessionDates.AddRange(recentDictationDates);
+        }
+
+        // A finished listening quiz is a study day too (a speaking call counts from the moment it starts).
+        if (_context.ListeningQuizAttempts is not null)
+        {
+            var windowStart = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero).AddDays(-31);
+            var listeningDates = await _context.ListeningQuizAttempts
+                .AsNoTracking()
+                .Where(a => a.StudentId == studentId && a.CreatedAt >= windowStart)
+                .Select(a => a.CreatedAt)
+                .ToListAsync(cancellationToken);
+            recentSessionDates.AddRange(listeningDates);
         }
 
         // The same calculator the rest of the app uses for study days, so the Hub and the Overview cannot disagree.

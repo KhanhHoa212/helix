@@ -216,8 +216,12 @@ export function useVoiceRecorder({
     releaseMicResources();
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
+        // Echo cancellation stays on: the AI voice plays through the speakers during the call.
+        // Noise suppression is off: it smears fricatives and final consonants (s, z, ʃ, θ, -t/-d),
+        // exactly the sounds pronunciation scoring checks for Vietnamese learners. Gemini copes
+        // with room noise, and the voice-activity detector calibrates its own noise floor.
         echoCancellation: true,
-        noiseSuppression: true,
+        noiseSuppression: false,
         autoGainControl: true,
       },
     });

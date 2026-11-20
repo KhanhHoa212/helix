@@ -162,7 +162,6 @@ export function AiPracticeHubView({
   // Only a measured level is shown here: effectiveCefrLevel is the level the AI works at and may never have been measured.
   const measuredLevel =
     context.placementLevel ?? context.placementEvidence?.estimatedCefr ?? null;
-  const streak = context.streakDays ?? 0;
   const activeDays = new Set(context.weeklyActiveDays ?? []);
   const today = (new Date().getDay() + 6) % 7; // 0 = Mon … 6 = Sun
   // One suggestion, chosen from what the student actually has: a recorded mistake to review, else a first
@@ -297,12 +296,6 @@ export function AiPracticeHubView({
                       />
                       {t("studentHome:hub.nextStepLabel")}
                     </p>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100/90 px-3 py-1 text-xs font-bold text-amber-900 border border-amber-200/60">
-                      <Flame size={14} className="text-amber-600" aria-hidden />
-                      {streak > 0
-                        ? t("studentHome:hub.streakDays", { count: streak })
-                        : t("studentHome:hub.streakStart")}
-                    </span>
                   </div>
                   <h2
                     id="today-title"

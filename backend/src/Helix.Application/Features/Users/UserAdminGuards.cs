@@ -27,6 +27,43 @@ internal static class UserAdminGuards
         }
     }
 
+    /// <summary>
+    /// Whether moving an account from (<paramref name="role"/>, <paramref name="status"/>) to
+    /// (<paramref name="newRole"/>, <paramref name="newStatus"/>) removes one active Admin.
+    /// </summary>
+    public static bool RemovesActiveAdmin(UserRole role, UserStatus status, UserRole newRole, UserStatus newStatus) =>
+        role == UserRole.Admin && status == UserStatus.Active
+        && (newRole != UserRole.Admin || newStatus != UserStatus.Active);
+
+    /// <summary>
+    /// Saves an admin change. When it removes an active Admin (<paramref name="removingAction"/> set), the
+    /// "another active Admin remains" check, the <paramref name="beforeSave"/> side effects (session
+    /// revocation) and the save run in one transaction holding the admin-roster lock (ADMIN-01): two
+    /// concurrent requests (A deactivates B while B deactivates A) are serialized, the second one sees the
+    /// first one's result and is refused, and a failed save rolls the side effects back.
+    /// </summary>
+    public static async Task SaveWithAdminRosterGuardAsync(
+        IApplicationDbContext context,
+        long targetId,
+        string? removingAction,
+        Func<CancellationToken, Task>? beforeSave,
+        CancellationToken cancellationToken)
+    {
+        if (removingAction is null)
+        {
+            if (beforeSave is not null) await beforeSave(cancellationToken);
+            await context.SaveChangesAsync(cancellationToken);
+            return;
+        }
+
+        await context.ExecuteWithAdminRosterLockAsync(async token =>
+        {
+            await EnsureAnotherActiveAdminExistsAsync(context, targetId, removingAction, token);
+            if (beforeSave is not null) await beforeSave(token);
+            await context.SaveChangesAsync(token);
+        }, cancellationToken);
+    }
+
     public static async Task EnsureAnotherActiveAdminExistsAsync(
         IApplicationDbContext context,
         long excludedId,

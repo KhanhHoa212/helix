@@ -314,6 +314,9 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<ListeningQuizAttempt> ListeningQuizAttempts => Set<ListeningQuizAttempt>();
     public DbSet<StudentListeningVideo> StudentListeningVideos => Set<StudentListeningVideo>();
     public DbSet<AiPracticeTurn> AiPracticeTurns => Set<AiPracticeTurn>();
+    public DbSet<PracticeDeck> PracticeDecks => Set<PracticeDeck>();
+    public DbSet<PracticeItem> PracticeItems => Set<PracticeItem>();
+    public DbSet<DictationGameAttempt> DictationGameAttempts => Set<DictationGameAttempt>();
 
     // Dolphin pond
     public DbSet<StudentDolphin> StudentDolphins => Set<StudentDolphin>();

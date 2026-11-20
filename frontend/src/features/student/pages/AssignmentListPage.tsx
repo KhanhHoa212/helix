@@ -127,13 +127,13 @@ export default function AssignmentListPage() {
     const [assignmentsData, sessionsData] = await Promise.all([
       collectPagedItems((pageNumber) =>
         assignmentsApi.list({ pageNumber, pageSize: 100 }, { signal }),
-      ),
+      ).catch(() => []),
       collectPagedItems((pageNumber) =>
         sessionsApi.list(
           { pageNumber, pageSize: 100, excludeCancelled: true },
           { signal },
         ),
-      ),
+      ).catch(() => []),
     ]);
 
     return {

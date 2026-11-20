@@ -1,0 +1,324 @@
+import { useId, useMemo, useState } from "react";
+import { useTranslation } from "@/shared/i18n";
+import { Button } from "@/components/ui";
+import { BookOpen, Check, Shuffle, Sparkles, X } from "lucide-react";
+import {
+  type MockShooterDeck,
+  registerCustomShooterDeck,
+} from "../utils/mockShooterDecks";
+import type { PracticeItem } from "../types";
+
+interface CustomGrammarDeckModalProps {
+  open: boolean;
+  onClose: () => void;
+  onCreated: (deck: MockShooterDeck) => void;
+}
+
+const CEFR_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
+
+const COMMON_STOP_WORDS = new Set([
+  "the",
+  "and",
+  "for",
+  "that",
+  "this",
+  "with",
+  "have",
+  "has",
+  "had",
+  "been",
+  "from",
+  "they",
+  "them",
+  "their",
+  "were",
+  "what",
+  "when",
+  "where",
+  "which",
+  "will",
+  "would",
+  "could",
+  "should",
+  "there",
+  "about",
+  "these",
+  "those",
+]);
+
+interface ParsedLine {
+  englishText: string;
+  vietnameseMeaning: string;
+  focusWords: string[];
+}
+
+export function CustomGrammarDeckModal({
+  open,
+  onClose,
+  onCreated,
+}: CustomGrammarDeckModalProps) {
+  const { t } = useTranslation();
+  const titleId = useId();
+
+  const [title, setTitle] = useState("");
+  const [cefrLevel, setCefrLevel] = useState<string>("B1");
+  const [rawText, setRawText] = useState("");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Live parser for lines entered by the user
+  const parsedData = useMemo(() => {
+    const lines = rawText
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    const result: ParsedLine[] = [];
+    const allUniqueWords = new Set<string>();
+
+    for (const line of lines) {
+      let en = line;
+      let vi = "";
+
+      if (line.includes("|")) {
+        const parts = line.split("|");
+        en = parts[0]?.trim() ?? "";
+        vi = parts.slice(1).join("|").trim();
+      } else if (line.includes("\t")) {
+        const parts = line.split("\t");
+        en = parts[0]?.trim() ?? "";
+        vi = parts.slice(1).join(" ").trim();
+      }
+
+      if (!en) continue;
+
+      // Tokenize and extract target content words
+      const words = en
+        .split(/\s+/)
+        .map((w) => w.replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, "").toLowerCase())
+        .filter((w) => w.length >= 3 && !COMMON_STOP_WORDS.has(w));
+
+      const selectedWords = Array.from(new Set(words)).slice(0, 5);
+      selectedWords.forEach((w) => allUniqueWords.add(w));
+
+      result.push({
+        englishText: en,
+        vietnameseMeaning: vi || en,
+        focusWords: selectedWords.length > 0 ? selectedWords : [en],
+      });
+    }
+
+    return {
+      items: result,
+      uniqueWords: Array.from(allUniqueWords),
+    };
+  }, [rawText]);
+
+  if (!open) return null;
+
+  const handleCreate = () => {
+    if (parsedData.items.length === 0) {
+      setErrorMsg(t("dictation.customModal.emptyAlert"));
+      return;
+    }
+
+    const deckId = Date.now();
+    const finalTitle =
+      title.trim() ||
+      `${t("dictation.customModal.title")} #${String(deckId).slice(-4)}`;
+
+    const items: PracticeItem[] = parsedData.items.map((line, idx) => ({
+      id: deckId * 100 + (idx + 1),
+      orderIndex: idx + 1,
+      englishText: line.englishText,
+      vietnameseMeaning: line.vietnameseMeaning,
+      defaultVoiceName: "en-US-JennyNeural",
+      difficultyRank: 2,
+      focusWords: line.focusWords.map((w) => ({
+        word: w,
+        meaningVi: line.vietnameseMeaning,
+      })),
+    }));
+
+    const newDeck: MockShooterDeck = {
+      id: deckId,
+      slug: `custom-deck-${deckId}`,
+      title: finalTitle,
+      titleVi: finalTitle,
+      description: `${parsedData.items.length} ${t("dictation.customModal.title")}`,
+      icon: "✨",
+      category: "CustomGrammar",
+      cefrLevel,
+      topicTag: "Custom",
+      estimatedMinutes: Math.max(1, Math.ceil(parsedData.items.length * 0.7)),
+      items,
+      isCustom: true,
+    };
+
+    registerCustomShooterDeck(newDeck);
+    onCreated(newDeck);
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    >
+      <div
+        className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs transition-opacity"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+
+      <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-slate-700 bg-slate-900 p-6 text-white shadow-2xl">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+          <div className="flex items-center gap-3">
+            <div className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-indigo-500 to-brand-600 shadow-md">
+              <BookOpen size={20} className="text-white" />
+            </div>
+            <div>
+              <h2 id={titleId} className="text-lg font-black text-white m-0">
+                {t("dictation.customModal.title")}
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5 m-0">
+                {t("dictation.customModal.description")}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+            aria-label={t("dictation.customModal.cancelBtn")}
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* Form Body */}
+        <div className="space-y-4 pt-4">
+          {/* Deck Title & CEFR row */}
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="sm:col-span-2 space-y-1.5">
+              <label className="text-xs font-bold text-slate-300">
+                {t("dictation.customModal.deckTitleLabel")}
+              </label>
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  setErrorMsg(null);
+                }}
+                placeholder={t("dictation.customModal.deckTitlePlaceholder")}
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-brand-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-300">
+                {t("dictation.customModal.cefrLabel")}
+              </label>
+              <select
+                value={cefrLevel}
+                onChange={(e) => setCefrLevel(e.target.value)}
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-xs text-white focus:border-brand-500 focus:outline-none"
+              >
+                {CEFR_LEVELS.map((lvl) => (
+                  <option key={lvl} value={lvl}>
+                    {lvl}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Textarea for Grammar Sentences / Vocab */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-slate-300">
+                {t("dictation.customModal.contentLabel")}
+              </label>
+              <span className="text-[11px] font-extrabold text-amber-400">
+                {t("dictation.customModal.parsedCount", {
+                  sentences: parsedData.items.length,
+                  words: parsedData.uniqueWords.length,
+                })}
+              </span>
+            </div>
+
+            <textarea
+              rows={7}
+              value={rawText}
+              onChange={(e) => {
+                setRawText(e.target.value);
+                setErrorMsg(null);
+              }}
+              placeholder={t("dictation.customModal.contentPlaceholder")}
+              className="w-full rounded-2xl border border-slate-700 bg-slate-950 p-3.5 font-mono text-xs text-slate-200 placeholder-slate-600 focus:border-brand-500 focus:outline-none"
+            />
+            <p className="text-[11px] text-slate-400 m-0">
+              {t("dictation.customModal.formatHint")}
+            </p>
+          </div>
+
+          {/* Preview of Extracted Target Words */}
+          {parsedData.uniqueWords.length > 0 && (
+            <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                {t("dictation.customModal.previewLabel")}
+              </span>
+              <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+                {parsedData.uniqueWords.map((w) => (
+                  <span
+                    key={w}
+                    className="inline-flex items-center gap-1 rounded-lg bg-indigo-500/20 border border-indigo-400/30 px-2 py-0.5 text-[11px] font-bold text-indigo-300"
+                  >
+                    <Check size={10} className="text-emerald-400" />
+                    {w}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {errorMsg && (
+            <div className="rounded-xl border border-rose-500/40 bg-rose-950/50 p-3 text-xs text-rose-300">
+              {errorMsg}
+            </div>
+          )}
+        </div>
+
+        {/* Footer Actions */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-800 pt-4 mt-4">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-300/90">
+            <Shuffle size={12} className="text-amber-400" />
+            {t("dictation.shooter.shuffleSupportedBadge")}
+          </span>
+
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              onClick={onClose}
+              className="text-xs font-bold text-slate-400 hover:text-white"
+            >
+              {t("dictation.customModal.cancelBtn")}
+            </Button>
+
+            <Button
+              icon={Sparkles}
+              onClick={handleCreate}
+              disabled={parsedData.items.length === 0}
+              className="bg-gradient-to-r from-brand-600 to-indigo-600 text-xs font-black shadow-md shadow-brand-600/30 cursor-pointer"
+            >
+              {t("dictation.customModal.createAndPlayBtn")}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

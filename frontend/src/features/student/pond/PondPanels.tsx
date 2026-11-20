@@ -20,6 +20,7 @@ import {
   BookOpen,
   BookOpenCheck,
   ChevronRight,
+  Gamepad2,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "@/shared/i18n";
@@ -1216,6 +1217,14 @@ export function EarnPanel({ streak = 0 }: { streak?: number }) {
       body: t("earn.vocabBody"),
       to: "/student/games",
       cta: t("earn.vocabCta"),
+    },
+    {
+      icon: Gamepad2,
+      title: t("earn.arcade"),
+      coins: t("earn.arcadeCoins"),
+      body: t("earn.arcadeBody"),
+      to: "/student/ai/dictation",
+      cta: t("earn.arcadeCta"),
     },
   ];
   const balance = [

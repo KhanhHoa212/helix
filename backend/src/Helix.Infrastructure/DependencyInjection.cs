@@ -12,6 +12,7 @@ using Helix.Infrastructure.Services;
 using Helix.Shared.Constants;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -144,6 +145,9 @@ public static class DependencyInjection
         // Listening practice: the curated videos with their transcripts, and DeepSeek to write each level's questions
         // (whatever Ai:Provider says; DeepSeekOptions are bound by AiTextProviderRegistration).
         services.AddSingleton<IListeningVideoLibrary, ListeningVideoLibrary>();
+        // Quizzes are not saved: their answer keys travel with them, protected by Data Protection.
+        services.AddDataProtection();
+        services.AddSingleton<IListeningAnswerKeyProtector, ListeningAnswerKeyProtector>();
         services.AddHttpClient<IListeningQuizWriter, DeepSeekListeningQuizWriter>((sp, client) =>
             client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<DeepSeekOptions>>().Value.TimeoutSeconds, 10, 180)));
 

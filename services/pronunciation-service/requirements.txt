@@ -8,6 +8,7 @@ pydantic>=2.8.0
 python-multipart>=0.0.9
 google-genai>=0.1.1
 numpy>=1.26.0
+# G2P dùng phonemizer + eSpeak NG (cần cài espeak-ng ở hệ điều hành) và inflect để đọc số.
 phonemizer>=3.2.1
 inflect>=7.0.0
 python-dotenv>=1.0.0

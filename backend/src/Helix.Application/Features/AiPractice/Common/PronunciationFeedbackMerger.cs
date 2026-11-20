@@ -72,6 +72,8 @@ public static partial class PronunciationFeedbackMerger
 
         return feedback with
         {
+            // The turn score is the measured one (Gemini no longer guesses a score).
+            Score = ToScore(gop.OverallScore),
             Words = words,
             PronunciationScores = new AiPronunciationScoresDto(
                 ToScore(gop.OverallScore),

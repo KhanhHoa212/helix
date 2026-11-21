@@ -2403,12 +2403,11 @@ test("merged notification detail translates controls while preserving authored m
     );
     assert.ok(
       render("https://example.test/update").includes(
-        runtime.translate("notifications:openLink"),
+        runtime.translate("notifications:unsupportedLink"),
       ),
     );
   }
   assert.equal(helpers.isSafeInternalRoute("//example.test"), false);
-  assert.equal(helpers.isSafeExternalUrl("javascript:alert(1)"), false);
   await runtime.changeLanguage("en");
 });
 

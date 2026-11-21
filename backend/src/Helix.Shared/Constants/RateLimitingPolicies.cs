@@ -54,4 +54,11 @@ public static class RateLimitingPolicies
     /// budget is small. Partitioned by user ID.
     /// </summary>
     public const string ImportWrite = "ImportWriteRateLimit";
+
+    /// <summary>
+    /// AI Speaking voice (text-to-speech passthrough to pronunciation-service). The browser loads the
+    /// audio with a plain &lt;audio&gt; element, which cannot send the bearer token, so the endpoint is
+    /// anonymous and partitioned by client IP. The default leaves room for a class behind one NAT.
+    /// </summary>
+    public const string TextToSpeech = "TextToSpeechRateLimit";
 }

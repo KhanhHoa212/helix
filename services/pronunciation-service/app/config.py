@@ -38,6 +38,14 @@ GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 CACHE_DIR = SERVICE_DIR / "cache"
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
+# Text-to-Speech (Microsoft Edge neural voices qua thư viện edge-tts) cho giọng AI Speaking.
+TTS_CACHE_DIR = Path(os.getenv("TTS_CACHE_DIR", str(CACHE_DIR / "tts")))
+TTS_DEFAULT_VOICE = os.getenv("TTS_DEFAULT_VOICE", "en-US-AvaMultilingualNeural")
+TTS_DEFAULT_RATE = os.getenv("TTS_DEFAULT_RATE", "+0%")
+TTS_DEFAULT_PITCH = os.getenv("TTS_DEFAULT_PITCH", "+0Hz")
+# Câu trả lời của AI hầu như không lặp lại, nên cache chỉ giữ tối đa chừng này file MP3 (xoá file cũ nhất).
+TTS_CACHE_MAX_FILES = int(os.getenv("TTS_CACHE_MAX_FILES", "3000"))
+
 CORS_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",

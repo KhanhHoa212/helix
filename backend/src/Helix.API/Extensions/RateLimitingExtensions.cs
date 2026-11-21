@@ -48,6 +48,10 @@ public static class RateLimitingExtensions
         var importWriteWindowSeconds = configuration.GetValue("RateLimiting:ImportWrite:WindowSeconds", 60);
         var importWriteSegmentsPerWindow = configuration.GetValue("RateLimiting:ImportWrite:SegmentsPerWindow", 3);
 
+        var ttsPermitLimit = configuration.GetValue("RateLimiting:TextToSpeech:PermitLimit", 600);
+        var ttsWindowSeconds = configuration.GetValue("RateLimiting:TextToSpeech:WindowSeconds", 60);
+        var ttsSegmentsPerWindow = configuration.GetValue("RateLimiting:TextToSpeech:SegmentsPerWindow", 3);
+
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -75,6 +79,10 @@ public static class RateLimitingExtensions
 
             options.AddPolicy(RateLimitingPolicies.ImportWrite, httpContext =>
                 CreateUserPartition(httpContext, "import_write", importWritePermitLimit, importWriteWindowSeconds, importWriteSegmentsPerWindow));
+
+            options.AddPolicy(RateLimitingPolicies.TextToSpeech, httpContext =>
+                CreateSlidingWindowPartition(
+                    "tts_ip:" + ResolveClientIp(httpContext), ttsPermitLimit, ttsWindowSeconds, ttsSegmentsPerWindow));
         });
 
         return services;

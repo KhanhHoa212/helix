@@ -8,16 +8,15 @@ import {
   FileText,
   Globe,
   RotateCcw,
-  Search,
   ShieldCheck,
   X,
 } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
 import {
   DataTable,
+  SearchField,
   Section,
   Toast,
-  filterControlClassName,
   type DataTableColumn,
 } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
@@ -541,31 +540,17 @@ export default function AuditLogPage() {
         {/* Filter Controls Toolbar */}
         <div className="p-4 border-b border-line bg-surface-2">
           <div className="flex flex-wrap items-center gap-2.5 max-sm:[&>*]:w-full">
-            {/* Search Input with Icon */}
-            <div className="relative min-w-[240px] flex-1 max-sm:w-full">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-subtle pointer-events-none" />
-              <input
-                type="text"
-                value={filters.searchTerm}
-                onChange={(e) => setFilter("searchTerm", e.target.value)}
-                placeholder={t("audit.searchPlaceholder")}
-                className="min-h-11 w-full rounded-lg border border-line-dark bg-white pl-9 pr-8 py-2 text-xs font-medium text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/10 transition-colors"
-              />
-              {filters.searchTerm ? (
-                <button
-                  type="button"
-                  onClick={() => setFilter("searchTerm", "")}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-slate-100 text-ink-subtle hover:text-ink"
-                  aria-label={t("audit.clearSearch")}
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              ) : null}
-            </div>
+            {/* Search Input */}
+            <SearchField
+              size="sm"
+              value={filters.searchTerm}
+              onChange={(value) => setFilter("searchTerm", value)}
+              placeholder={t("audit.searchPlaceholder")}
+            />
 
             {/* Action Select */}
             <select
-              className={`${filterControlClassName} rounded-lg text-xs font-semibold`}
+              className="h-[38px] min-w-40 rounded-md border border-line bg-white px-3 text-xs font-medium text-ink shadow-2xs hover:border-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/15 transition-colors cursor-pointer"
               aria-label={t("audit.filterByAction")}
               value={filters.action}
               onChange={(event) => setFilter("action", event.target.value)}
@@ -593,7 +578,7 @@ export default function AuditLogPage() {
 
             {/* Entity Select */}
             <select
-              className={`${filterControlClassName} rounded-lg text-xs font-semibold`}
+              className="h-[38px] min-w-40 rounded-md border border-line bg-white px-3 text-xs font-medium text-ink shadow-2xs hover:border-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/15 transition-colors cursor-pointer"
               aria-label={t("audit.filterByEntity")}
               value={filters.entityType}
               onChange={(event) => setFilter("entityType", event.target.value)}
@@ -617,7 +602,7 @@ export default function AuditLogPage() {
 
             {/* Date Preset */}
             <select
-              className={`${filterControlClassName} rounded-lg text-xs font-semibold`}
+              className="h-[38px] min-w-40 rounded-md border border-line bg-white px-3 text-xs font-medium text-ink shadow-2xs hover:border-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/15 transition-colors cursor-pointer"
               aria-label={t("audit.filterByDate")}
               value={filters.datePreset}
               onChange={(event) =>

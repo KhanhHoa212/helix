@@ -300,6 +300,36 @@ public class GetSubmissionExerciseReviewQueryHandlerTests
     }
 
     [Fact]
+    public async Task Handle_ReturnedWithCurrentGrade_ExposesOfficialScoreAndMentorFeedback()
+    {
+        _currentUser.SetupGet(u => u.IsAuthenticated).Returns(true);
+        _currentUser.SetupGet(u => u.UserId).Returns("20");
+        _context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create(new List<User> { _student }).Object);
+
+        _assignment.ShowScoreImmediately = false;
+        _assignment.ShowFeedbackImmediately = false;
+        _submission.Status = SubmissionStatus.Returned;
+        _submission.Grades.Add(new Grade
+        {
+            Id = 900,
+            SubmissionId = 500,
+            Score = 8.5m,
+            Feedback = "Well-written essay, review Q2 multiplication.",
+            IsCurrent = true,
+            GradedAt = DateTimeOffset.UtcNow
+        });
+
+        var handler = new GetSubmissionExerciseReviewQueryHandler(_context.Object, _currentUser.Object);
+        var result = await handler.Handle(new GetSubmissionExerciseReviewQuery(500), CancellationToken.None);
+
+        Assert.True(result.ScoreVisible);
+        Assert.True(result.FeedbackVisible);
+        Assert.Equal(8.5m, result.OfficialScore);
+        Assert.Equal("Returned", result.SubmissionStatus);
+        Assert.Equal("Well-written essay, review Q2 multiplication.", result.MentorFeedback);
+    }
+
+    [Fact]
     public async Task Handle_VisibilityDisabled_AssignedMentor_StillSeesFullReview()
     {
         _currentUser.SetupGet(u => u.IsAuthenticated).Returns(true);

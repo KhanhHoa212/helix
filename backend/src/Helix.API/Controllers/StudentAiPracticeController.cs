@@ -22,6 +22,7 @@ using Helix.Shared.Constants;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 
 namespace Helix.API.Controllers;
@@ -82,6 +83,7 @@ public sealed class StudentAiPracticeController : ControllerBase
 
     [HttpPost("sessions/{sessionId:long}/turns")]
     [RequestSizeLimit(12 * 1024 * 1024)]
+    [EnableRateLimiting(RateLimitingPolicies.AiSpeaking)]
     public async Task<IActionResult> SendTurn(
         long sessionId,
         [FromForm] SendAiTurnFormRequest request,
@@ -110,6 +112,7 @@ public sealed class StudentAiPracticeController : ControllerBase
     /// </summary>
     [HttpPost("sessions/{sessionId:long}/turns/stream")]
     [RequestSizeLimit(12 * 1024 * 1024)]
+    [EnableRateLimiting(RateLimitingPolicies.AiSpeaking)]
     public async Task SendTurnStream(
         long sessionId,
         [FromForm] SendAiTurnFormRequest request,
@@ -187,6 +190,7 @@ public sealed class StudentAiPracticeController : ControllerBase
 
     [HttpPost("fix-it/attempts")]
     [RequestSizeLimit(12 * 1024 * 1024)]
+    [EnableRateLimiting(RateLimitingPolicies.AiSpeaking)]
     public async Task<IActionResult> SubmitFixItAttempt(
         [FromForm] FixItAttemptFormRequest request,
         CancellationToken cancellationToken)
@@ -262,6 +266,7 @@ public sealed class StudentAiPracticeController : ControllerBase
     }
 
     [HttpPost("sessions/{sessionId:long}/complete")]
+    [EnableRateLimiting(RateLimitingPolicies.AiSpeaking)]
     public async Task<IActionResult> CompleteSession(
         long sessionId,
         CancellationToken cancellationToken)

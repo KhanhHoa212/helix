@@ -12,14 +12,28 @@ namespace Helix.UnitTests.Features.Materials;
 public class DeleteMaterialTests
 {
     [Fact]
-    public async Task Delete_LegacyMaterialUsedBySession_RequiresArchiveInsteadOfDeletingHistory()
+    public async Task Delete_ClassFileUsedBySessions_RemovesItsLinksAndTheFile()
     {
         var f = CreateFixture(FileType.Pdf, ownerId: 2);
-        f.Context.SetupGet(c => c.SessionMaterials).Returns(MockDbSetFactory.Create(new List<SessionMaterial>
-            { new() { SessionId = 10, MaterialId = f.Materials[0].Id } }).Object);
-        await Assert.ThrowsAsync<ConflictException>(() => f.Handler.Handle(new(f.Materials[0].Id), default));
-        Assert.Single(f.Materials);
-        Assert.Empty(f.Deletions);
+        var sessionLinks = new List<SessionMaterial>
+        {
+            new() { SessionId = 10, MaterialId = 7 },
+            new() { SessionId = 11, MaterialId = 7 },
+            new() { SessionId = 12, MaterialId = 99 },
+        };
+        var sessionSet = MockDbSetFactory.Create(sessionLinks);
+        sessionSet.Setup(x => x.RemoveRange(It.IsAny<IEnumerable<SessionMaterial>>()))
+            .Callback<IEnumerable<SessionMaterial>>(removed =>
+            {
+                foreach (var item in removed.ToList()) sessionLinks.Remove(item);
+            });
+        f.Context.SetupGet(c => c.SessionMaterials).Returns(sessionSet.Object);
+
+        await f.Handler.Handle(new(7), default);
+
+        Assert.Equal(99, Assert.Single(sessionLinks).MaterialId);
+        Assert.Empty(f.Materials);
+        Assert.Single(f.Deletions);
     }
     [Fact]
     public async Task Handle_WithOwnedFile_QueuesCleanupWithMetadataDeletion()
@@ -157,6 +171,7 @@ public class DeleteMaterialTests
             .Returns(MockDbSetFactory.Create(new List<User> { mentor }).Object);
         context.SetupGet(item => item.Materials).Returns(materialSet.Object);
         context.SetupGet(item => item.SessionMaterials).Returns(MockDbSetFactory.Create(new List<SessionMaterial>()).Object);
+        context.SetupGet(item => item.ClassMaterials).Returns(MockDbSetFactory.Create(new List<ClassMaterial>()).Object);
         var deletions = new List<AssignmentFileDeletion>();
         context.SetupGet(item => item.AssignmentFileDeletions).Returns(MockDbSetFactory.Create(deletions).Object);
         context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);

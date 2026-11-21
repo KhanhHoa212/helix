@@ -99,6 +99,9 @@ public interface IApplicationDbContext
     DbSet<ListeningQuizAttempt> ListeningQuizAttempts { get; }
     DbSet<StudentListeningVideo> StudentListeningVideos { get; }
     DbSet<AiPracticeTurn> AiPracticeTurns { get; }
+    DbSet<PracticeDeck> PracticeDecks { get; }
+    DbSet<PracticeItem> PracticeItems { get; }
+    DbSet<DictationGameAttempt> DictationGameAttempts { get; }
 
     // Dolphin pond: a pet each student raises with coins earned from study.
     DbSet<StudentDolphin> StudentDolphins { get; }

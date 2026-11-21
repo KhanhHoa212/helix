@@ -73,6 +73,17 @@ public sealed class GetStudentAiContextQueryHandler
                 .ToListAsync(cancellationToken);
         }
 
+        if (_context.DictationGameAttempts is not null)
+        {
+            var windowStart = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero).AddDays(-31);
+            var recentDictationDates = await _context.DictationGameAttempts
+                .AsNoTracking()
+                .Where(a => a.StudentId == studentId && a.CompletedAt >= windowStart)
+                .Select(a => a.CompletedAt)
+                .ToListAsync(cancellationToken);
+            recentSessionDates.AddRange(recentDictationDates);
+        }
+
         // A finished listening quiz is a study day too (a speaking call counts from the moment it starts).
         if (_context.ListeningQuizAttempts is not null)
         {

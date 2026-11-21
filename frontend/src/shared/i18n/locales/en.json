@@ -5035,6 +5035,8 @@
     "unassignedCardAction": "View students"
   },
   "mentor": {
+    "sessionUploadFileType": "Choose a PDF, Word (.docx), video or audio file.",
+    "sessionPickClassMaterial": "Pick from class materials",
     "exerciseTemplateDownload": "Download sample Word file",
     "exerciseTemplateHelp": "shows how to write each question type, including 2–3 correct answers",
     "exerciseUploadAgain": "Upload the exercise file again so AI can read it.",

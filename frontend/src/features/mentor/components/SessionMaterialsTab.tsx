@@ -7,7 +7,7 @@ import {
 
 import { useTranslation } from "@/shared/i18n";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   FileText,
   Plus,
@@ -38,6 +38,11 @@ import {
 import { MaterialLibraryPicker } from "@/features/materials/components/MaterialLibraryPicker";
 import ActionMenu from "@/components/common/ActionMenu";
 import { useApiResource } from "@/shared/hooks/useApiResource";
+import { lookupsApi } from "@/features/lookups/api/lookupsApi";
+import {
+  MATERIAL_FILE_ACCEPT,
+  materialFileType,
+} from "@/features/materials/utils/materialFileType";
 import { normalizeApiError } from "@/shared/api/apiError";
 import type { Material } from "@/features/materials/types";
 import type { MentorFeedback as FeedbackMessage } from "@/features/mentor/i18n";
@@ -94,6 +99,42 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
           }),
     [showAttachModal, classId, pickerPage, pickerSearch],
   );
+
+  const fileInput = useRef<HTMLInputElement>(null);
+  // Upload a file from this computer to the class and attach it to this session in one step.
+  const handleUpload = async (file: File) => {
+    const fileType = materialFileType(file.name);
+    if (!fileType) {
+      setFeedback({
+        tone: "danger",
+        text: mentorMessage("sessionUploadFileType"),
+      });
+      return;
+    }
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const skills = await lookupsApi.skillAreas();
+      const material = await materialsApi.upload({
+        classId,
+        title: file.name.replace(/\.[^.]+$/, ""),
+        fileType,
+        skillAreaId: skills[0].id,
+        level: "Beginner",
+        file,
+      });
+      await sessionsApi.attachMaterial(sessionId, material.id);
+      setFeedback({
+        tone: "success",
+        text: mentorMessage("materialAttachedToSession"),
+      });
+      void attached.reload();
+    } catch (err) {
+      setFeedback({ tone: "danger", text: normalizeApiError(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleAttach = async (materialId: number) => {
     if (busy) return;
@@ -211,10 +252,30 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
             <Button
               size="sm"
               icon={Plus}
+              disabled={busy}
+              onClick={() => fileInput.current?.click()}
+            >
+              {busy ? mentorText("uploading") : mentorText("attachMaterial")}
+            </Button>
+            <input
+              ref={fileInput}
+              type="file"
+              className="sr-only"
+              accept={MATERIAL_FILE_ACCEPT}
+              aria-label={mentorText("attachMaterial")}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void handleUpload(file);
+              }}
+            />
+            <button
+              type="button"
+              className="text-xs font-semibold text-brand-700 underline underline-offset-2"
               onClick={() => setShowAttachModal(true)}
             >
-              {mentorText("attachMaterial")}{" "}
-            </Button>
+              {mentorText("sessionPickClassMaterial")}
+            </button>
           </div>
         )}
       </div>

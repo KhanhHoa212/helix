@@ -4278,7 +4278,16 @@
         "trackLabel": "{{skill}}: level {{level}} on a scale from PreA1 to C2",
         "trackLabelNone": "{{skill}}: not measured yet",
         "historyTitle": "Your tests",
-        "historyEmpty": "You have not taken a placement test yet."
+        "historyEmpty": "You have not taken a placement test yet.",
+        "practiceListening": "Practice listening",
+        "practiceSpeaking": "Practice speaking",
+        "practicePronunciation": "Practice pronunciation",
+        "practiceWriting": "Practice writing",
+        "trendSteady": "Steady performance",
+        "trendImproving": "Improving",
+        "scoreTrend": "Result trend",
+        "summaryEvidence": "3/3 core skills verified",
+        "retakeSubtext": "Retake anytime to update your profile."
       },
       "noSkillsData": "No skill data yet. Complete the placement test to unlock your skill breakdown.",
       "historyModalTitle": "Placement Test History",
@@ -7011,7 +7020,88 @@
       "correctCount": "{{count}} correct",
       "coachTipTitle": "Phin's Tip",
       "workoutTip": "Focus on understanding the rule behind each mistake. Turning recurring errors into strengths builds lasting fluency!",
-      "drillTip": "Read each option carefully. Eliminate choices that sound grammatically inconsistent before confirming your answer."
+      "drillTip": "Read each option carefully. Eliminate choices that sound grammatically inconsistent before confirming your answer.",
+      "companionTitle": "Phin AI Companion",
+      "companionDefault": "Read the question and options carefully before choosing your answer!",
+      "companionCorrect": "Spot on! That's correct, keep up the great work!",
+      "companionWrong": "Not quite. Check the correct answer and explanation to learn from it!",
+      "companionFinished": "Congratulations on completing the entire practice set!",
+      "sessionAccuracy": "Accuracy",
+      "sessionScore": "Score",
+      "sessionStreak": "Study Streak",
+      "sessionReward": "Pond Rewards",
+      "sessionRewardDesc": "Finish the set to earn coins and food for your dolphin Phin",
+      "quickTip": "Quick Tip",
+      "explanationTitle": "Detailed Explanation"
+    },
+    "roleplay": {
+      "headerTitle": "AI Speaking",
+      "backToHub": "Back to Learning Hub",
+      "leaveCall": "Leave",
+      "changeTopic": "Change topic",
+      "startOver": "Start over",
+      "aiMemory": "AI Memory",
+      "title": "Speaking Practice",
+      "subtitle": "Practice realistic English conversations with AI partners and receive structured pronunciation and grammar coaching.",
+      "tabScenarios": "Roleplay Scenarios",
+      "tabHistory": "Practice History",
+      "searchPlaceholder": "Search by topic, AI role, or keywords…",
+      "clearSearch": "Clear search",
+      "allLevels": "All Levels",
+      "targetLevel": "Target level:",
+      "showingCount": "Showing {{count}} scenarios",
+      "categories": {
+        "All": "All Topics",
+        "Daily Life": "Daily Life",
+        "Travel": "Travel & Hospitality",
+        "Workplace": "Workplace & Career",
+        "Academic": "Academic & Study",
+        "Social": "Social & Friends"
+      },
+      "accents": {
+        "us": "US Accent",
+        "uk": "UK Accent",
+        "au": "AU Accent"
+      },
+      "hero": {
+        "sessionInProgress": "Session in progress",
+        "recommendedForYou": "Recommended for you",
+        "levelAccent": "Level {{level}} · {{accent}}",
+        "roleplayWith": "Roleplay with {{persona}}",
+        "turnProgress": "Turn {{turns}} of {{max}}",
+        "goalsProgress": "{{done}}/{{total}} goals done",
+        "resumeSpeaking": "Resume Speaking",
+        "startOver": "Start over",
+        "startRoleplay": "Start Roleplay",
+        "starting": "Starting…",
+        "estimatedMinutes": "{{count}} min",
+        "reasons": {
+          "completedAll": "You completed all topics at {{level}} level. Practice again to build fluency.",
+          "resumeUnfinished": "You started this topic but did not finish it: a great one to complete.",
+          "newTopicAtLevel": "A new topic you have not tried yet at your {{level}} level."
+        }
+      },
+      "card": {
+        "withPersona": "With {{persona}}",
+        "completed": "Completed",
+        "scorePts": "{{score}} pts",
+        "start": "Start",
+        "resume": "Resume",
+        "practiceAgain": "Practice again",
+        "estimatedMinutes": "{{count}} min"
+      },
+      "empty": {
+        "title": "No matching scenarios found",
+        "description": "Try different keywords or clear your level and category filters.",
+        "resetFilters": "Reset all filters"
+      },
+      "switchDialog": {
+        "title": "Switch to \"{{title}}\"?",
+        "description": "Your active speaking session will end. All your turns and evaluated pronunciation scores are safely stored in your history.",
+        "cancel": "Cancel",
+        "confirm": "Switch scenario",
+        "connecting": "Connecting…"
+      }
     }
   },
   "pond": {

@@ -1,6 +1,7 @@
-import { ArrowLeft, CheckCircle2, Info, Loader2, RotateCcw } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Info, Loader2, Mic, RotateCcw } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
 import { Button } from "@/components/ui";
+import { useTranslation } from "@/shared/i18n";
 
 interface AiSpeakingHeaderProps {
   currentScenarioTitle?: string;
@@ -40,19 +41,21 @@ export function AiSpeakingHeader({
   infoButtonRef,
   callMenu: _callMenu,
 }: AiSpeakingHeaderProps) {
+  const { t } = useTranslation();
+
   if (hasActiveSession) {
     return (
-      <header className="relative z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-line/60 bg-white/95 px-3 sm:px-6 shadow-2xs backdrop-blur-md [@media(max-height:500px)]:h-14">
+      <header className="relative z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[var(--blue-100)] bg-white/95 px-3 sm:px-6 shadow-2xs backdrop-blur-md [@media(max-height:500px)]:h-14">
         {/* Left: Leave button */}
         <button
           type="button"
           onClick={onExitToSpeakingHub ?? onBackToHub}
-          aria-label="Leave call"
-          title="Leave call and return to Speaking Hub"
+          aria-label={t("studentHome:roleplay.leaveCall")}
+          title={t("studentHome:roleplay.leaveCall")}
           className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 text-xs font-semibold text-ink-muted shadow-2xs transition hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 cursor-pointer"
         >
-          <ArrowLeft size={16} />
-          <span className="hidden sm:inline">Leave</span>
+          <ArrowLeft size={16} aria-hidden />
+          <span className="hidden sm:inline">{t("studentHome:roleplay.leaveCall")}</span>
         </button>
 
         {/* Center: Title + CEFR Level (Centered on screen) */}
@@ -75,22 +78,22 @@ export function AiSpeakingHeader({
               disabled={isSending || isCompleting}
               className="rounded-lg border border-line bg-surface-muted px-2 py-1 text-[11px] font-semibold text-brand-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-900 disabled:opacity-50 cursor-pointer shrink-0 max-sm:hidden"
             >
-              Change
+              {t("studentHome:roleplay.changeTopic")}
             </button>
           )}
         </div>
 
-        {/* Right: Sleek Header Actions (Start over & AI Memory — No 3-dots dropdown) */}
+        {/* Right: Sleek Header Actions (Start over & AI Memory) */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {onResetSession && (
             <button
               type="button"
               onClick={onResetSession}
-              aria-label="Start over"
-              title="Start conversation over from the beginning"
+              aria-label={t("studentHome:roleplay.startOver")}
+              title={t("studentHome:roleplay.startOver")}
               className="inline-flex size-10 items-center justify-center rounded-xl border border-line bg-white text-ink-muted shadow-2xs transition hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 cursor-pointer"
             >
-              <RotateCcw size={16} />
+              <RotateCcw size={16} aria-hidden />
             </button>
           )}
 
@@ -98,8 +101,8 @@ export function AiSpeakingHeader({
             ref={infoButtonRef}
             type="button"
             onClick={onToggleContext}
-            aria-label="What the AI knows about me"
-            title="What the AI knows about me (AI Memory)"
+            aria-label={t("studentHome:roleplay.aiMemory")}
+            title={t("studentHome:roleplay.aiMemory")}
             className={cn(
               "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold shadow-2xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 cursor-pointer",
               isContextOpen
@@ -107,8 +110,8 @@ export function AiSpeakingHeader({
                 : "border-line bg-white text-ink-muted hover:bg-surface-muted hover:text-ink",
             )}
           >
-            <Info size={16} className={isContextOpen ? "text-brand-600" : "text-ink-muted"} />
-            <span className="hidden md:inline">AI Memory</span>
+            <Info size={16} className={isContextOpen ? "text-brand-600" : "text-ink-muted"} aria-hidden />
+            <span className="hidden md:inline">{t("studentHome:roleplay.aiMemory")}</span>
           </button>
         </div>
       </header>
@@ -116,65 +119,32 @@ export function AiSpeakingHeader({
   }
 
   return (
-    <header className="relative flex h-14 shrink-0 items-center justify-between border-b border-line bg-white px-3 sm:px-5 shadow-sm z-20">
-      {/* Left column: Back button */}
-      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-        {hasActiveSession ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={ArrowLeft}
-            onClick={onExitToSpeakingHub ?? onBackToHub}
-            title="Return to Speaking Hub"
-            className="font-bold text-ink hover:text-brand-900 cursor-pointer shrink-0"
-          >
-            <span>Speaking Hub</span>
-          </Button>
-        ) : (
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={ArrowLeft}
-            onClick={onBackToHub}
-            className="font-bold text-ink hover:text-brand-900 cursor-pointer"
-          >
-            <span className="max-sm:hidden">AI Practice</span>
-          </Button>
-        )}
+    <header className="relative flex h-15 sm:h-16 shrink-0 items-center justify-between border-b border-[var(--blue-100)] bg-white/95 px-4 sm:px-8 shadow-2xs backdrop-blur-md sticky top-0 z-20">
+      {/* Left column: Back button & Title badge */}
+      <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={ArrowLeft}
+          onClick={onBackToHub}
+          className="font-bold text-ink hover:text-brand-900 cursor-pointer rounded-xl text-xs sm:text-sm"
+        >
+          <span>{t("studentHome:roleplay.backToHub")}</span>
+        </Button>
 
-        {/* Middle column: Topic title + Change topic (when in session) */}
-        {hasActiveSession && currentScenarioTitle && (
-          <>
-            <div className="h-4 w-px bg-line" />
-            <div className="flex items-center gap-2 min-w-0">
-              <span
-                className="truncate text-xs sm:text-sm font-bold text-brand-950 max-w-[130px] sm:max-w-[240px] md:max-w-[320px]"
-                title={currentScenarioTitle}
-              >
-                {currentScenarioTitle}
-              </span>
+        <div className="h-5 w-px bg-slate-200 max-sm:hidden" />
 
-              {onChangeTopic && (
-                <button
-                  type="button"
-                  onClick={onChangeTopic}
-                  disabled={isSending}
-                  className="rounded-md border border-line bg-surface-muted px-2 py-0.5 text-[11px] font-bold text-brand-700 transition hover:border-brand-600 hover:bg-brand-50 hover:text-brand-900 disabled:opacity-50 cursor-pointer shrink-0"
-                >
-                  <span className="sm:hidden">Change</span>
-                  <span className="max-sm:hidden">Change topic</span>
-                </button>
-              )}
-            </div>
-          </>
-        )}
+        <div className="inline-flex items-center gap-1.5 rounded-full border border-sky-200/80 bg-sky-50 px-3 py-1 text-xs font-bold text-sky-900 shadow-2xs">
+          <Mic size={13} className="text-sky-600" aria-hidden />
+          <span>{t("studentHome:roleplay.headerTitle")}</span>
+        </div>
       </div>
 
-      {/* Right column: Voice Persona + CEFR + AI Context Button + New Session Button */}
-      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        {hasActiveSession && voiceName && (
+      {/* Right column: Voice Persona + CEFR + AI Memory */}
+      <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        {voiceName && (
           <span
-            className="rounded-full bg-surface-muted px-2.5 py-0.5 text-[10px] font-bold text-ink-muted border border-line max-md:hidden"
+            className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600 border border-slate-200 max-md:hidden"
             title={`Speaking Voice: ${voiceName}`}
           >
             Voice:{" "}
@@ -188,7 +158,7 @@ export function AiSpeakingHeader({
           </span>
         )}
         {cefrLevel && (
-          <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-extrabold text-brand-900 border border-brand-100">
+          <span className="rounded-full bg-brand-50 px-3.5 py-1 text-xs font-bold text-brand-900 border border-brand-200 shadow-2xs">
             {cefrLevel}
           </span>
         )}
@@ -199,59 +169,18 @@ export function AiSpeakingHeader({
           type="button"
           onClick={onToggleContext}
           aria-expanded={isContextOpen}
-          aria-label="View AI Context"
-          title="View AI Context"
-          className="grid size-10 place-items-center rounded-lg border border-line bg-white text-ink-muted transition hover:border-brand-600 hover:bg-surface-muted hover:text-brand-900 cursor-pointer"
+          aria-label={t("studentHome:roleplay.aiMemory")}
+          title={t("studentHome:roleplay.aiMemory")}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold shadow-2xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 cursor-pointer",
+            isContextOpen
+              ? "border-brand-300 bg-brand-50 text-brand-700"
+              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+          )}
         >
-          <Info size={16} />
+          <Info size={15} className={isContextOpen ? "text-brand-600" : "text-slate-500"} aria-hidden />
+          <span className="hidden sm:inline">{t("studentHome:roleplay.aiMemory")}</span>
         </button>
-
-        {/* Button to start new session */}
-        {hasActiveSession && onResetSession && (
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={RotateCcw}
-            onClick={onResetSession}
-            disabled={isSending || isCompleting}
-            title="Start new session"
-            className="text-ink-muted hover:text-brand-900 cursor-pointer"
-          >
-            <span className="max-md:hidden">New Session</span>
-          </Button>
-        )}
-
-        {/* Button to End and Review conversation */}
-        {hasActiveSession && onCompleteSession && (
-          <Button
-            size="sm"
-            variant={hasUserTurns ? "primary" : "outline"}
-            icon={isCompleting ? Loader2 : CheckCircle2}
-            onClick={onCompleteSession}
-            disabled={isSending || isCompleting}
-            title={
-              hasUserTurns
-                ? "End conversation and review coaching feedback"
-                : "End session"
-            }
-            className={
-              hasUserTurns
-                ? "bg-brand-600 hover:bg-brand-700 text-white font-bold shadow-xs cursor-pointer"
-                : "border-line text-ink-muted hover:text-ink cursor-pointer"
-            }
-          >
-            {isCompleting ? (
-              <span>Analyzing...</span>
-            ) : hasUserTurns ? (
-              <>
-                <span className="sm:hidden">End</span>
-                <span className="max-sm:hidden">End &amp; Review</span>
-              </>
-            ) : (
-              <span>End</span>
-            )}
-          </Button>
-        )}
       </div>
     </header>
   );

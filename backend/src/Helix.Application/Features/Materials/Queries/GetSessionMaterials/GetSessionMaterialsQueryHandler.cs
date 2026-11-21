@@ -54,7 +54,11 @@ public class GetSessionMaterialsQueryHandler : IRequestHandler<GetSessionMateria
                     item.Material.Id, item.Material.Title, item.Material.Description, item.Material.FileType,
                     item.Material.FileSize, item.Material.SkillAreaId, item.Material.SkillArea.Name,
                     item.Material.Level, item.Material.ClassId, item.Material.UploadedBy, item.Material.CreatedAt)
-                { UpdatedAt = item.Material.UpdatedAt, IsArchived = item.Material.ArchivedAt != null },
+                {
+                    UpdatedAt = item.Material.UpdatedAt,
+                    IsArchived = item.Material.ArchivedAt != null,
+                    IsShared = item.Material.LibraryOwnerId == 0
+                },
                 item.DisplayOrder,
                 item.AttachedAt)
             { IsPostSession = item.IsPostSession })

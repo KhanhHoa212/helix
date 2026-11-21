@@ -96,6 +96,27 @@ public class GetSubmissionExerciseReviewQueryHandler
         var scoreVisible = visibility.ScoreVisible;
         var feedbackVisible = visibility.FeedbackVisible;
 
+        // A review is a walk through the questions, so it is only available once the score is. While the
+        // score is hidden the student gets the visibility flags and nothing else: no questions, answers or
+        // feedback, whatever the "show feedback immediately" setting says.
+        if (!scoreVisible)
+        {
+            return new SubmissionExerciseReviewDto(
+                SubmissionId: submission.Id,
+                AssignmentId: submission.AssignmentId,
+                AttemptNumber: submission.AttemptNumber,
+                EarnedPoints: null,
+                PossiblePoints: detailed.PossiblePoints,
+                SubmittedAt: submission.SubmittedAt,
+                RequiresManualGrading: detailed.RequiresManualGrading,
+                Questions: [],
+                ScoreVisible: false,
+                FeedbackVisible: false,
+                OfficialScore: null,
+                SubmissionStatus: submission.Status.ToString(),
+                MentorFeedback: null);
+        }
+
         var feedbackMap = new Dictionary<string, Helix.Domain.Entities.ExerciseQuestionFeedback>(StringComparer.Ordinal);
         if (feedbackVisible)
         {

@@ -5,7 +5,7 @@ import axios, {
 } from "axios";
 
 import type { RefreshSession, UserRole } from "@/features/auth/types";
-import { normalizeApiError } from "@/shared/api/apiError";
+import { ApiError, normalizeApiError } from "@/shared/api/apiError";
 
 interface RetriableRequestConfig extends InternalAxiosRequestConfig {
   __retriedAfterRefresh?: boolean;
@@ -25,6 +25,9 @@ export class AuthSessionReplacedError extends Error {
 
 export function isTransientError(error: unknown): boolean {
   if (!error) return false;
+  if (error instanceof ApiError && error.originalError) {
+    return isTransientError(error.originalError);
+  }
   if (
     axios.isCancel(error) ||
     (error instanceof Error && error.name === "AbortError")
@@ -146,6 +149,7 @@ const isAuthRequest = (url = "") =>
   authPaths.some((path) => url.includes(path));
 
 const REFRESH_RETRY_DELAY_MS = 300;
+const REFRESH_TIMEOUT_MS = 10_000;
 
 async function postRefresh(
   config: AxiosRequestConfig = {},
@@ -153,7 +157,7 @@ async function postRefresh(
   const { data } = await client.post<RefreshSession>(
     "/auth/refresh",
     {},
-    config,
+    { timeout: REFRESH_TIMEOUT_MS, ...config },
   );
   return data;
 }

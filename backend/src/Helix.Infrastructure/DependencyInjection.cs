@@ -186,18 +186,13 @@ public static class DependencyInjection
         services.AddScoped<IFileStorageService>(provider => provider.GetRequiredService<CloudflareR2StorageService>());
         services.AddScoped<ICatalogDocumentStorage>(provider=>provider.GetRequiredService<CloudflareR2StorageService>());
         services.AddScoped<IExerciseSourceStorage>(provider => provider.GetRequiredService<CloudflareR2StorageService>());
-        services.Configure<LocalOcrOptions>(configuration.GetSection("LocalOcr"));
-        services.AddScoped<IExercisePdfService, LocalExercisePdfService>();
-        services.AddScoped<IExerciseWordService, LocalExerciseWordService>();
+        services.AddScoped<IExerciseSourceReader, ExerciseSourceReader>();
         services.AddScoped<IAssetReconciliationService, AssetReconciliationService>();
-        services.AddSingleton<IExerciseImportQueueNotifier, ExerciseImportQueueNotifier>();
         services.AddSingleton<ISubmissionAiFeedbackNotifier, SubmissionAiFeedbackNotifier>();
         // Explicit opt-out for isolated smoke tests/staging; normal operation stays enabled.
         var backgroundJobsEnabled = configuration.GetValue("BackgroundJobs:Enabled", true);
         if (backgroundJobsEnabled)
         {
-            services.AddHostedService<ExerciseImportWorker>();
-            services.AddHostedService<ExerciseTemplateImportWorker>();
             services.AddHostedService<AssignmentFileDeletionWorker>();
             services.AddHostedService<AttendanceFinalizationWorker>();
             services.AddHostedService<RefreshTokenCleanupWorker>();

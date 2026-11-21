@@ -51,7 +51,7 @@ public class DeleteAssignmentTests
     [Fact]
     public async Task Handle_ProcessingImport_DoesNotDelete()
     {
-        var f = Fixture(); f.Exercise.Status = "processing";
+        var f = Fixture(); f.Exercise.Status = "processing"; f.Exercise.ProcessingStartedAt = DateTimeOffset.UtcNow;
         await Assert.ThrowsAsync<ConflictException>(() => f.Handler.Handle(new(10, Version), default));
         Assert.Empty(f.Jobs);
     }

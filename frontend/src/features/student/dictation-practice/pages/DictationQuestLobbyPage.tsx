@@ -39,6 +39,7 @@ import { AiQuestGeneratorModal } from "../components/AiQuestGeneratorModal";
 import { CustomGrammarDeckModal } from "../components/CustomGrammarDeckModal";
 import { GameModeCardCover } from "../components/GameModeCardCover";
 import { getStageIcon, isCustomStage } from "../utils/stagePresentation";
+import { gameSfx } from "../utils/gameSfx";
 import type { ShooterPace, ShooterSubMode } from "../utils/wordShooterTargets";
 import type {
   DictationPlayStyle,
@@ -122,6 +123,7 @@ export default function DictationQuestLobbyPage({
 
   const handleLaunchGame = () => {
     if (!selectedDeck) return;
+    gameSfx.warmup();
     const query = new URLSearchParams({
       shooter: subMode,
       pace,

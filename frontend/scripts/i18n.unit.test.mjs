@@ -2406,8 +2406,15 @@ test("merged notification detail translates controls while preserving authored m
         runtime.translate("notifications:unsupportedLink"),
       ),
     );
+    assert.ok(
+      !render("https://example.test/update").includes(
+        runtime.translate("notifications:goToPage"),
+      ),
+    );
   }
   assert.equal(helpers.isSafeInternalRoute("//example.test"), false);
+  assert.equal(helpers.isSafeInternalRoute("https://example.test/update"), false);
+  assert.equal(helpers.isSafeInternalRoute("javascript:alert(1)"), false);
   await runtime.changeLanguage("en");
 });
 

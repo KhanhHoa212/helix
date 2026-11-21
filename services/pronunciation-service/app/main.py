@@ -1,10 +1,12 @@
+import hmac
 import logging
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
-from app.config import CORS_ORIGINS, PORT
-from app.routers import health, assessment
+from app.config import CORS_ORIGINS, INTERNAL_API_KEY, PORT
+from app.routers import health, assessment, tts
 from app.services.g2p_service import PhonemeConverter
 from app.services.gop_engine import PronunciationScorer
 from app.services.gemini_coach import GeminiPronunciationCoach
@@ -46,6 +48,19 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Đường dẫn không cần khoá: health check của Azure App Service, Docker HEALTHCHECK và CI.
+PUBLIC_PATHS = {"/health"}
+
+
+@app.middleware("http")
+async def require_internal_key(request: Request, call_next):
+    if INTERNAL_API_KEY and request.method != "OPTIONS" and request.url.path not in PUBLIC_PATHS:
+        supplied = request.headers.get("x-internal-key", "")
+        if not hmac.compare_digest(supplied.encode("utf-8"), INTERNAL_API_KEY.encode("utf-8")):
+            return JSONResponse(status_code=401, content={"detail": "Missing or invalid internal key."})
+    return await call_next(request)
+
+
 # CORS Middleware
 app.add_middleware(
     CORSMiddleware,
@@ -58,6 +73,7 @@ app.add_middleware(
 # Register routers
 app.include_router(health.router)
 app.include_router(assessment.router)
+app.include_router(tts.router)
 
 
 @app.get("/")
@@ -68,4 +84,5 @@ async def root():
         "health": "/health",
         "assess_url": "/api/v1/pronunciation/assess",
         "phonemize_url": "/api/v1/pronunciation/phonemize",
+        "tts_url": "/api/v1/tts/synthesize",
     }

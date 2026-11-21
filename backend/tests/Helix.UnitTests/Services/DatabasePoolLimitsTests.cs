@@ -62,6 +62,22 @@ public class DatabasePoolLimitsTests
     }
 
     [Fact]
+    public void ApplyPoolLimits_WithKeepAlive_SetsTcpKeepAlive()
+    {
+        var parsed = new NpgsqlConnectionStringBuilder(
+            DependencyInjection.ApplyPoolLimits(Plain, Settings(("Database:KeepAliveSeconds", "30"))));
+        Assert.Equal(30, parsed.KeepAlive);
+        Assert.Equal(new NpgsqlConnectionStringBuilder(Plain).MaxPoolSize, parsed.MaxPoolSize);
+    }
+
+    [Fact]
+    public void ApplyPoolLimits_WhenTheConnectionStringAlreadySetsKeepAlive_KeepsThatValue()
+    {
+        var result = DependencyInjection.ApplyPoolLimits($"{Plain};Keepalive=10", Settings(("Database:KeepAliveSeconds", "30")));
+        Assert.Equal(10, new NpgsqlConnectionStringBuilder(result).KeepAlive);
+    }
+
+    [Fact]
     public void ApplyPoolLimits_WithSpecialCharactersInThePassword_PreservesThemExactly()
     {
         const string password = "a;b=c\"d'e";

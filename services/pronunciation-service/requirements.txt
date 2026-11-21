@@ -12,3 +12,5 @@ numpy>=1.26.0
 phonemizer>=3.2.1
 inflect>=7.0.0
 python-dotenv>=1.0.0
+# Giọng AI Speaking (Microsoft Edge neural TTS). Khi Microsoft đổi giao thức, chỉ cần nâng bản thư viện.
+edge-tts>=7.2.0

@@ -95,7 +95,7 @@ export function useAiRoleplaySession() {
         setIsLoadingSession(false);
       }
     },
-    [isLoadingSession, releaseLocalAudioUrls],
+    [isLoadingSession, queryClient, releaseLocalAudioUrls],
   );
 
   const sendTurn = useCallback(

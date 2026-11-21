@@ -1,4 +1,5 @@
 import { ArrowLeft, CheckCircle2, Info, Loader2, RotateCcw } from "lucide-react";
+import { cn } from "@/shared/utils/cn";
 import { Button } from "@/components/ui";
 
 interface AiSpeakingHeaderProps {
@@ -37,28 +38,79 @@ export function AiSpeakingHeader({
   onToggleContext,
   isContextOpen,
   infoButtonRef,
-  callMenu,
+  callMenu: _callMenu,
 }: AiSpeakingHeaderProps) {
-  if (hasActiveSession && callMenu) {
+  if (hasActiveSession) {
     return (
-      <header className="relative z-20 flex h-16 shrink-0 items-center justify-between gap-2 px-3 sm:px-5 [@media(max-height:500px)]:h-14">
+      <header className="relative z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-line/60 bg-white/95 px-3 sm:px-6 shadow-2xs backdrop-blur-md [@media(max-height:500px)]:h-14">
+        {/* Left: Leave button */}
         <button
           type="button"
           onClick={onExitToSpeakingHub ?? onBackToHub}
           aria-label="Leave call"
-          title="Leave call"
-          className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl border border-line bg-white text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          title="Leave call and return to Speaking Hub"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 text-xs font-semibold text-ink-muted shadow-2xs transition hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 cursor-pointer"
         >
-          <ArrowLeft size={20} />
+          <ArrowLeft size={16} />
+          <span className="hidden sm:inline">Leave</span>
         </button>
-        <span
-          className="truncate text-[15px] font-semibold text-brand-800"
-          title={currentScenarioTitle}
-        >
-          {currentScenarioTitle}
-          {cefrLevel ? ` · ${cefrLevel}` : ""}
-        </span>
-        <div className="shrink-0">{callMenu}</div>
+
+        {/* Center: Title + CEFR Level (Centered on screen) */}
+        <div className="absolute left-1/2 -translate-x-1/2 flex items-center gap-2 min-w-0 max-w-[50%]">
+          <span
+            className="truncate text-sm sm:text-base font-bold text-ink"
+            title={currentScenarioTitle}
+          >
+            {currentScenarioTitle}
+          </span>
+          {cefrLevel && (
+            <span className="rounded-full bg-brand-50 border border-brand-200 px-2.5 py-0.5 text-xs font-bold text-brand-800 shrink-0">
+              {cefrLevel}
+            </span>
+          )}
+          {onChangeTopic && (
+            <button
+              type="button"
+              onClick={onChangeTopic}
+              disabled={isSending || isCompleting}
+              className="rounded-lg border border-line bg-surface-muted px-2 py-1 text-[11px] font-semibold text-brand-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-900 disabled:opacity-50 cursor-pointer shrink-0 max-sm:hidden"
+            >
+              Change
+            </button>
+          )}
+        </div>
+
+        {/* Right: Sleek Header Actions (Start over & AI Memory — No 3-dots dropdown) */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {onResetSession && (
+            <button
+              type="button"
+              onClick={onResetSession}
+              aria-label="Start over"
+              title="Start conversation over from the beginning"
+              className="inline-flex size-10 items-center justify-center rounded-xl border border-line bg-white text-ink-muted shadow-2xs transition hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 cursor-pointer"
+            >
+              <RotateCcw size={16} />
+            </button>
+          )}
+
+          <button
+            ref={infoButtonRef}
+            type="button"
+            onClick={onToggleContext}
+            aria-label="What the AI knows about me"
+            title="What the AI knows about me (AI Memory)"
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold shadow-2xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 cursor-pointer",
+              isContextOpen
+                ? "border-brand-300 bg-brand-50 text-brand-700"
+                : "border-line bg-white text-ink-muted hover:bg-surface-muted hover:text-ink",
+            )}
+          >
+            <Info size={16} className={isContextOpen ? "text-brand-600" : "text-ink-muted"} />
+            <span className="hidden md:inline">AI Memory</span>
+          </button>
+        </div>
       </header>
     );
   }

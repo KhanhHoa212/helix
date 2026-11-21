@@ -28,29 +28,60 @@ public class PronunciationSessionStatsTests
         Assert.Null(PronunciationSessionStats.Build([null, new AiTurnFeedbackDto(80, null, null)]));
     }
 
+    /// <summary>Five words whose final /s/ is weak every time (a typical Vietnamese ending error).</summary>
+    internal static (string Word, (string Phone, int Score)[] Phones)[] WeakFinalS() =>
+    [
+        ("cats", [("k", 90), ("æ", 80), ("t", 85), ("s", 30)]),
+        ("books", [("b", 90), ("ʊ", 50), ("k", 92), ("s", 40)]),
+        ("likes", [("l", 88), ("aɪ", 90), ("k", 90), ("s", 50)]),
+        ("bus", [("b", 95), ("ʌ", 92), ("s", 20)]),
+        ("yes", [("j", 95), ("ɛ", 40), ("s", 55)])
+    ];
+
     [Fact]
-    public void Build_AveragesScoresAndReportsOnlySoundsWeakMoreThanOnce()
+    public void Build_ReportsAReliableSoundThatIsWeakMostOfTheTime()
+    {
+        var words = WeakFinalS();
+        var stats = PronunciationSessionStats.Build(
+        [
+            ScoredTurn(70, 90, words[..3]),
+            ScoredTurn(90, 80, [.. words[3..], ("think", [("θ", 20), ("ɪ", 90), ("ŋ", 85), ("k", 95)])]),
+            null
+        ])!;
+
+        Assert.Equal(2, stats.ScoredTurns);
+        var sound = Assert.Single(stats.WeakSounds); // not /θ/, /ʊ/ or /ɛ/: too few samples or unreliable
+        Assert.Equal("s", sound.Phone);
+        Assert.Equal(5, sound.WeakCount);
+        Assert.Equal(39, sound.AverageScore); // (30 + 40 + 50 + 20 + 55) / 5
+        Assert.Equal(["bus", "cats", "books"], sound.ExampleWords); // worst first
+    }
+
+    [Fact]
+    public void Build_IgnoresSoundsTheScorerIsUnreliableOn_AndSoundsWeakOnlySometimes()
     {
         var stats = PronunciationSessionStats.Build(
         [
             ScoredTurn(70, 90,
-                ("think", [("θ", 30), ("ɪ", 90), ("ŋ", 85), ("k", 95)]),
-                ("three", [("θ", 45), ("ɹ", 88), ("iː", 92)])),
-            ScoredTurn(90, 80,
-                ("thanks", [("θ", 70), ("æ", 90), ("ŋ", 88), ("k", 92), ("s", 50)]),
-                ("bath", [("b", 95), ("æ", 92), ("θ", 20)])),
-            null
+                ("think", [("θ", 20)]), ("three", [("θ", 25)]), ("thank", [("θ", 30)]), ("both", [("θ", 35)]), ("mouth", [("θ", 40)]),
+                // /s/ weak 2 times out of 5: below the 50% line.
+                ("cats", [("s", 30)]), ("books", [("s", 40)]), ("likes", [("s", 80)]), ("bus", [("s", 85)]), ("yes", [("s", 90)]))
         ])!;
 
-        Assert.Equal(80, stats.AverageScore);
-        Assert.Equal(85, stats.AverageFluency);
-        Assert.Equal(2, stats.ScoredTurns);
+        Assert.Empty(stats.WeakSounds);
+    }
 
-        var sound = Assert.Single(stats.WeakSounds); // /s/ was weak only once: not reported
-        Assert.Equal("θ", sound.Phone);
-        Assert.Equal(3, sound.WeakCount);
-        Assert.Equal(41, sound.AverageScore); // (30 + 45 + 70 + 20) / 4
-        Assert.Equal(["bath", "think", "three"], sound.ExampleWords); // worst first
+    [Fact]
+    public void Build_WeightsTurnAveragesByWords()
+    {
+        var stats = PronunciationSessionStats.Build(
+        [
+            ScoredTurn(50, 40, ("yes", [("j", 50)])),
+            ScoredTurn(90, 80, ("I", [("aɪ", 90)]), ("like", [("l", 90)]), ("it", [("ɪ", 90)]))
+        ])!;
+
+        Assert.Equal(80, stats.AverageScore); // (50 x 1 + 90 x 3) / 4, not (50 + 90) / 2
+        Assert.Equal(70, stats.AverageFluency);
     }
 
     [Fact]
@@ -72,9 +103,7 @@ public class CompleteAiPracticeSessionPronunciationTests
     [Fact]
     public async Task Handle_WithGopScores_ReplacesLlmPronunciationMistakesAndReturnsStats()
     {
-        var weakTurn = PronunciationSessionStatsTests.ScoredTurn(60, 85,
-            ("think", [("θ", 30), ("ɪ", 90)]),
-            ("three", [("θ", 40), ("iː", 90)]));
+        var weakTurn = PronunciationSessionStatsTests.ScoredTurn(60, 85, PronunciationSessionStatsTests.WeakFinalS());
 
         var session = new AiPracticeSession
         {
@@ -89,7 +118,7 @@ public class CompleteAiPracticeSessionPronunciationTests
                 new AiPracticeTurn { Id = 1, Role = "assistant", Content = "Hi!", CreatedAt = DateTimeOffset.UnixEpoch },
                 new AiPracticeTurn
                 {
-                    Id = 2, Role = "user", Content = "I think three", CreatedAt = DateTimeOffset.UnixEpoch.AddSeconds(1),
+                    Id = 2, Role = "user", Content = "Cats books likes bus yes", CreatedAt = DateTimeOffset.UnixEpoch.AddSeconds(1),
                     FeedbackJson = JsonSerializer.Serialize(weakTurn)
                 }
             ]
@@ -132,13 +161,106 @@ public class CompleteAiPracticeSessionPronunciationTests
 
         Assert.NotNull(summary.Pronunciation);
         Assert.Equal(60, summary.Pronunciation!.AverageScore);
-        Assert.Equal("θ", Assert.Single(summary.Pronunciation.WeakSounds).Phone);
+        Assert.Equal("s", Assert.Single(summary.Pronunciation.WeakSounds).Phone);
 
-        Assert.Equal(["missing-verb", "pronunciation:/θ/"], summary.NewMistakes.Select(m => m.GrammarRuleTag));
+        Assert.Equal(["missing-verb", "pronunciation:/s/"], summary.NewMistakes.Select(m => m.GrammarRuleTag));
         Assert.DoesNotContain(summary.NewMistakes, m => m.GrammarRuleTag == "th-sound");
 
-        // Stored summary carries the GOP mistake too, so history views show it.
+        // Scores come from measured data, not from Gemini's 75/80/70: clear 60 and fluency 85 from GOP,
+        // grammar 100 (the one English sentence needed no correction), no goals.
+        Assert.Equal(85, summary.FluencyScore);
+        Assert.Equal(100, summary.AccuracyScore);
+        Assert.Null(summary.GoalsScore);
+        Assert.Equal(81, summary.OverallScore); // (60 x 0.3 + 85 x 0.2 + 100 x 0.3) / 0.8 = 81.25
+        Assert.Equal(summary.OverallScore, session.OverallScore);
+
+        // Stored summary carries the GOP mistake and the frozen pronunciation part, so history views show them.
         var stored = JsonSerializer.Deserialize<GeminiSessionSummaryResult>(session.SummaryFeedbackJson!)!;
-        Assert.Contains(stored.ExtractedMistakes, m => m.GrammarRuleTag == "pronunciation:/θ/");
+        Assert.Contains(stored.ExtractedMistakes, m => m.GrammarRuleTag == "pronunciation:/s/");
+        Assert.Equal(60, stored.Pronunciation!.AverageScore);
+    }
+
+    [Fact]
+    public async Task Handle_WithoutGopScores_StillDropsLlmPronunciationGuesses()
+    {
+        var session = SessionWithUserTurns(("I think three", null));
+        var ai = SummaryAi(
+            new GeminiExtractedMistake("Grammar", "I think three", "I think there are three", "Thiếu động từ", "missing-verb"),
+            new GeminiExtractedMistake("Pronunciation", "think", "think", "LLM guess", "th-sound"));
+
+        var summary = await CreateHandler(session, ai).Handle(new CompleteAiPracticeSessionCommand(7), CancellationToken.None);
+
+        Assert.Null(summary.Pronunciation);
+        Assert.Equal(["missing-verb"], summary.NewMistakes.Select(m => m.GrammarRuleTag));
+    }
+
+    [Fact]
+    public async Task Handle_OnlyUnheardTurns_IsAbandonedWithoutCallingAi()
+    {
+        var session = SessionWithUserTurns(("[No speech detected]", null), ("[No speech detected]", null));
+        var ai = SummaryAi();
+
+        var summary = await CreateHandler(session, ai).Handle(new CompleteAiPracticeSessionCommand(7), CancellationToken.None);
+
+        Assert.True(summary.IsAbandoned);
+        Assert.Equal("Abandoned", session.Status);
+        ai.Verify(a => a.AnalyzeSessionSummaryAsync(
+                It.IsAny<AiRoleplayPromptContext>(),
+                It.IsAny<IReadOnlyList<(string Role, string Content, AiTurnFeedbackDto? Feedback)>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    private static AiPracticeSession SessionWithUserTurns(params (string Content, AiTurnFeedbackDto? Feedback)[] userTurns) => new()
+    {
+        Id = 7,
+        StudentId = 10,
+        Status = "Active",
+        ScenarioId = "s",
+        ScenarioTitle = "Scenario",
+        TargetSkillName = "Speaking",
+        Turns = new[] { new AiPracticeTurn { Id = 1, Role = "assistant", Content = "Hi!", CreatedAt = DateTimeOffset.UnixEpoch } }
+            .Concat(userTurns.Select((t, i) => new AiPracticeTurn
+            {
+                Id = 2 + i,
+                Role = "user",
+                Content = t.Content,
+                CreatedAt = DateTimeOffset.UnixEpoch.AddSeconds(1 + i),
+                FeedbackJson = t.Feedback is null ? null : JsonSerializer.Serialize(t.Feedback)
+            }))
+            .ToList()
+    };
+
+    private static Mock<IAiPersonalizationService> SummaryAi(params GeminiExtractedMistake[] mistakes)
+    {
+        var ai = new Mock<IAiPersonalizationService>();
+        ai.Setup(a => a.AnalyzeSessionSummaryAsync(
+                It.IsAny<AiRoleplayPromptContext>(),
+                It.IsAny<IReadOnlyList<(string Role, string Content, AiTurnFeedbackDto? Feedback)>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new GeminiSessionSummaryResult(75, 80, 70, "Good job!", mistakes));
+        return ai;
+    }
+
+    private static CompleteAiPracticeSessionCommandHandler CreateHandler(AiPracticeSession session, Mock<IAiPersonalizationService> ai)
+    {
+        var context = new Mock<IApplicationDbContext>();
+        context.Setup(c => c.AiPracticeSessions).Returns(new List<AiPracticeSession> { session }.BuildMockDbSet().Object);
+        context.Setup(c => c.StudentAiMemories).Returns(new List<StudentAiMemory>().BuildMockDbSet().Object);
+        context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var currentUser = new Mock<ICurrentUserService>();
+        currentUser.SetupGet(u => u.IsAuthenticated).Returns(true);
+        currentUser.SetupGet(u => u.UserId).Returns("10");
+
+        var clock = new Mock<IDateTimeService>();
+        clock.SetupGet(c => c.UtcNow).Returns(new DateTime(2026, 11, 14, 12, 0, 0, DateTimeKind.Utc));
+
+        var sender = new Mock<ISender>();
+        sender.Setup(s => s.Send(It.IsAny<GetStudentAiContextQuery>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new StudentAiContextSummaryDto("B1", "Intermediate", [], [], null, null, [], null));
+
+        return new CompleteAiPracticeSessionCommandHandler(
+            context.Object, currentUser.Object, clock.Object, ai.Object, sender.Object, new Mock<IPronunciationScoringQueue>().Object);
     }
 }

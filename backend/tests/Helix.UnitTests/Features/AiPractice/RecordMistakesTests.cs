@@ -63,9 +63,11 @@ public class RecordMistakesTests
         Assert.Single(payload.ActiveWeaknesses);
 
         MistakeMastery.Apply(mistake, isCorrect: true, Now);
-        var newlyMastered = MistakeMastery.Apply(mistake, isCorrect: true, Now);
+        var sameDay = MistakeMastery.Apply(mistake, isCorrect: true, Now.AddHours(1));
+        var newlyMastered = MistakeMastery.Apply(mistake, isCorrect: true, Now.AddDays(1));
         MistakeMastery.ForgetWeaknesses(payload.ActiveWeaknesses, [mistake.GrammarRuleTag]);
 
+        Assert.False(sameDay); // a second correct result the same day does not count
         Assert.True(newlyMastered);
         Assert.Empty(payload.ActiveWeaknesses);
     }

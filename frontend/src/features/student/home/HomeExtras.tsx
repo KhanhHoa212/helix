@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   Check,
   MessageSquareQuote,
+  Quote,
   RotateCw,
   type LucideIcon,
 } from "lucide-react";
@@ -90,106 +91,119 @@ export function QuestsTile({ quests }: { quests: Quest[] }) {
   );
 }
 
-interface Word {
-  word: string;
-  ipa: string;
-  example: string;
+interface DailyQuote {
+  key: string;
+  quote: string;
+  author: string;
 }
 
-/** Everyday words a beginner meets in class; one per day. */
-const WORDS: Word[] = [
+/** Inspiring study & growth quotes rotated deterministically by day. */
+const DAILY_QUOTES: DailyQuote[] = [
   {
-    word: "curious",
-    ipa: "/ˈkjʊə.ri.əs/",
-    example: "Phin is curious about every new word.",
+    key: "roosevelt",
+    quote: "Believe you can and you're halfway there.",
+    author: "Theodore Roosevelt",
   },
   {
-    word: "improve",
-    ipa: "/ɪmˈpruːv/",
-    example: "Practising every day helps you improve fast.",
+    key: "mandela",
+    quote: "It always seems impossible until it's done.",
+    author: "Nelson Mandela",
   },
   {
-    word: "confident",
-    ipa: "/ˈkɒn.fɪ.dənt/",
-    example: "She felt confident before her speaking test.",
+    key: "einstein",
+    quote: "A person who never made a mistake never tried anything new.",
+    author: "Albert Einstein",
   },
   {
-    word: "schedule",
-    ipa: "/ˈʃedʒ.uːl/",
-    example: "Check your schedule for the next lesson.",
+    key: "confucius",
+    quote: "It does not matter how slowly you go as long as you do not stop.",
+    author: "Confucius",
   },
   {
-    word: "deadline",
-    ipa: "/ˈded.laɪn/",
-    example: "The deadline for this essay is Friday.",
+    key: "laoTzu",
+    quote: "The journey of a thousand miles begins with a single step.",
+    author: "Lao Tzu",
   },
   {
-    word: "explain",
-    ipa: "/ɪkˈspleɪn/",
-    example: "Can you explain this grammar rule again?",
+    key: "twain",
+    quote: "The secret of getting ahead is getting started.",
+    author: "Mark Twain",
   },
   {
-    word: "progress",
-    ipa: "/ˈprəʊ.ɡres/",
-    example: "Look at the progress you made this month.",
+    key: "king",
+    quote:
+      "Take the first step in faith. You don't have to see the whole staircase.",
+    author: "Martin Luther King Jr.",
   },
   {
-    word: "achieve",
-    ipa: "/əˈtʃiːv/",
-    example: "You can achieve your goal step by step.",
+    key: "keller",
+    quote: "Alone we can do so little; together we can do so much.",
+    author: "Helen Keller",
   },
   {
-    word: "mistake",
-    ipa: "/mɪˈsteɪk/",
-    example: "Every mistake is a chance to learn.",
+    key: "franklin",
+    quote:
+      "Tell me and I forget, teach me and I remember, involve me and I learn.",
+    author: "Benjamin Franklin",
   },
   {
-    word: "fluent",
-    ipa: "/ˈfluː.ənt/",
-    example: "He wants to be fluent in English.",
+    key: "eleanor",
+    quote:
+      "The future belongs to those who believe in the beauty of their dreams.",
+    author: "Eleanor Roosevelt",
   },
   {
-    word: "review",
-    ipa: "/rɪˈvjuː/",
-    example: "Review your notes after each class.",
+    key: "gandhi",
+    quote:
+      "Live as if you were to die tomorrow. Learn as if you were to live forever.",
+    author: "Mahatma Gandhi",
   },
   {
-    word: "attend",
-    ipa: "/əˈtend/",
-    example: "Please attend the lesson on time.",
+    key: "plato",
+    quote: "The beginning is the most important part of the work.",
+    author: "Plato",
   },
   {
-    word: "encourage",
-    ipa: "/ɪnˈkʌr.ɪdʒ/",
-    example: "Our mentor always encourages us to speak.",
+    key: "wittgenstein",
+    quote: "The limits of my language mean the limits of my world.",
+    author: "Ludwig Wittgenstein",
   },
   {
-    word: "vocabulary",
-    ipa: "/vəˈkæb.jə.lər.i/",
-    example: "Reading builds your vocabulary.",
+    key: "james",
+    quote: "Act as if what you do makes a difference. It does.",
+    author: "William James",
   },
 ];
 
-/** Flash card that turns over on click: the word on the front, meaning and example on the back. */
-export function WordOfDayTile({ dayIndex }: { dayIndex: number }) {
+/** Flip card displaying a daily English quote on the front and its meaning/reflection on the back. */
+export function QuoteOfDayTile({ dayIndex }: { dayIndex: number }) {
   const { t } = useTranslation("studentHome");
   const [flipped, setFlipped] = useState(false);
-  const item = WORDS[((dayIndex % WORDS.length) + WORDS.length) % WORDS.length];
-  const meaning = t(`words.${item.word}`, { defaultValue: item.word });
+  const item =
+    DAILY_QUOTES[
+      ((dayIndex % DAILY_QUOTES.length) + DAILY_QUOTES.length) %
+        DAILY_QUOTES.length
+    ];
+  const meaning = t(`quotes.${item.key}.meaning`, {
+    defaultValue: item.quote,
+  });
+  const note = t(`quotes.${item.key}.note`, {
+    defaultValue: "",
+  });
   return (
-    <section className="word-card relative min-h-[212px] [perspective:1200px]">
+    <section className="quote-card relative min-h-[212px] [perspective:1200px]">
       <style>{`
-        .word-card .faces{transform-style:preserve-3d;transition:transform .7s cubic-bezier(.3,1.3,.5,1)}
-        .word-card .face{backface-visibility:hidden;-webkit-backface-visibility:hidden}
-        .word-card .back{transform:rotateY(180deg)}
-        .word-card .faces.is-flipped{transform:rotateY(180deg)}
-        @media (prefers-reduced-motion:reduce){.word-card .faces{transition:none}}
+        .quote-card .faces{transform-style:preserve-3d;transition:transform .7s cubic-bezier(.3,1.3,.5,1)}
+        .quote-card .face{backface-visibility:hidden;-webkit-backface-visibility:hidden}
+        .quote-card .back{transform:rotateY(180deg)}
+        .quote-card .faces.is-flipped{transform:rotateY(180deg)}
+        @media (prefers-reduced-motion:reduce){.quote-card .faces{transition:none}}
       `}</style>
       <button
         type="button"
         onClick={() => setFlipped((value) => !value)}
         aria-pressed={flipped}
-        aria-label={flipped ? t("wordHide") : t("wordReveal")}
+        aria-label={flipped ? t("quoteHide") : t("quoteReveal")}
         className="absolute inset-0 rounded-[22px] text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue-700)]"
       >
         <span
@@ -200,37 +214,44 @@ export function WordOfDayTile({ dayIndex }: { dayIndex: number }) {
               aria-hidden="true"
               className="absolute -bottom-10 -right-6 h-36 w-36 rounded-full border-[18px] border-white/10"
             />
-            <span className="text-[13px] font-medium text-[var(--blue-100)]">
-              {t("wordTitle")}
+            <span className="flex items-center justify-between gap-2 text-[13px] font-medium text-[var(--blue-100)]">
+              <span>{t("quoteTitle")}</span>
+              <Quote
+                size={14}
+                className="shrink-0 opacity-80"
+                aria-hidden="true"
+              />
             </span>
-            <span>
-              <span className="block text-[32px] font-extrabold leading-none tracking-tight">
-                {item.word}
+            <span className="my-1 block">
+              <span className="line-clamp-3 block text-[17px] font-bold leading-snug tracking-tight text-white">
+                “{item.quote}”
               </span>
-              <span className="mt-1 block text-sm text-[var(--blue-100)]">
-                {item.ipa}
+              <span className="mt-1.5 block text-xs font-medium text-[var(--blue-100)]">
+                — {item.author}
               </span>
             </span>
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white/90">
               <RotateCw size={13} aria-hidden="true" />
-              {t("wordReveal")}
+              {t("quoteReveal")}
             </span>
           </span>
           <span className="face back absolute inset-0 flex flex-col justify-between rounded-[22px] border border-[var(--blue-100)] bg-white p-5 text-ink">
             <span className="text-[13px] font-semibold text-[var(--blue-700)]">
-              {item.word}
+              {item.author}
             </span>
             <span>
-              <span className="block text-lg font-bold leading-snug">
+              <span className="line-clamp-3 block text-[15px] font-bold leading-snug text-ink">
                 {meaning}
               </span>
-              <span className="mt-2 block text-[13px] italic leading-snug text-ink-muted">
-                “{item.example}”
-              </span>
+              {note ? (
+                <span className="mt-1.5 line-clamp-2 block text-[12px] leading-snug text-ink-muted">
+                  {note}
+                </span>
+              ) : null}
             </span>
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--blue-700)]">
               <RotateCw size={13} aria-hidden="true" />
-              {t("wordHide")}
+              {t("quoteHide")}
             </span>
           </span>
         </span>

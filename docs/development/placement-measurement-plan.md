@@ -475,3 +475,32 @@ Làm đúng quy trình ở mục 8: sao lưu, diễn tập trên bản khôi ph�
 - **Chưa đổi gì với học sinh:** bản policy đang công bố vẫn là v2 cho đến khi Coordinator công bố lại; sau đó bài mới chạy v3, bài đang làm dở vẫn hoàn tất dưới v2.
 - **Cần biết:** lịch sử của DB có ba migration mà mã nguồn nhánh này không có (`AddAiPracticeEntities`, `AddAiObservability`, `AddLearningTwinCore`, tháng 10), nghĩa là có người đã áp chúng từ một nhánh khác chưa vào `develop`. Không liên quan đến việc này và không bị đụng tới.
 - **Quay lui:** không có `Down` (cố ý). Nếu cần quay lại, khôi phục bản sao lưu hoặc viết migration sửa tiến. Ledger đang rỗng nên bỏ bảng này an toàn cho đến khi có kết quả placement mới.
+
+## 12. Tốc độ sau mỗi lần bấm "Câu tiếp theo" (sửa ngày 2026-11-21)
+
+**Triệu chứng.** Bấm Câu tiếp theo phải chờ vài giây: 3 giây trên bản triển khai (API ở Nhật, DB ở Seoul), 7 đến 12 giây khi API chạy trên máy cục bộ gọi DB chung.
+
+**Nguyên nhân gốc (đo thật, ghi từng câu lệnh SQL).** Không phải do câu truy vấn nặng hay do AI. Mỗi lần nộp câu gọi DB **khoảng 40 lần nối tiếp** (cùng đoạn đọc) đến **55 lần** (phải chọn nhóm câu mới), tính cả mở và đóng giao dịch, và mỗi lượt gọi tốn một chuyến mạng tới DB (khoảng 110 đến 125 ms từ máy cục bộ). Các câu lệnh riêng lẻ chỉ tốn 5 đến 60 ms ở phía DB; cái học sinh chờ là **số lượt gọi nhân độ trễ mạng**. Chi tiết thừa: đọc lại cùng một dòng (câu hỏi, câu trả lời nháp, "đã hiện chưa") 2 đến 4 lần; mỗi lần lưu là một lượt riêng cho từng bảng (câu trả lời, lựa chọn, điểm, ghi nhận đã thấy, tiến độ); sáu truy vấn đọc ngân hàng câu hỏi chạy lần lượt (tất cả và chưa thấy, cho ba kỹ năng); đọc lại lịch sử câu trả lời hai lần; đọc lại cả màn hình sau khi đã ghi.
+
+**Đã đổi** (cùng hành vi, ít lượt gọi hơn; xem `PlacementAnswerPath.cs`, `PlacementBundle.cs`, `PlacementV3.AllocateAsync`):
+- Một lượt đọc cho cả khối câu đang mở (câu hỏi, đáp án, đoạn văn, đã hiện/đã trả lời, bản nháp) thay cho khoảng mười lượt; dùng chung cho nộp câu và cho `GET attempts/{id}`.
+- Lượt đọc đầu (bài làm và bản chụp chính sách) gộp một; ngân hàng, tình trạng mở và id ba kỹ năng gộp một; sáu truy vấn của ngân hàng gộp một câu lệnh (`UNION ALL`).
+- Chấm điểm, câu tiếp theo và màn hình trả về được dựng trong bộ nhớ từ những gì đã đọc, không đọc lại sau khi ghi. Lịch sử câu trả lời chỉ đọc một lần rồi cộng thêm câu vừa nộp.
+- Ghi theo lô: câu trả lời cùng các lựa chọn một lô, điểm cùng ghi nhận đã thấy và câu kế tiếp một lô. **Giữ riêng** hai chỗ mà trigger của DB bắt buộc đúng thứ tự (lựa chọn phải có trước khi chấm; nhóm câu phải đủ câu trước khi mở). Ba quan hệ mới (`DeliveryItem.Block`, `ResponseSelectedOption.Response`, `ResponseEvaluation.Response`) chỉ để EF lưu nhiều bảng một lượt; không đổi lược đồ (đã kiểm tra bằng cách sinh thử migration: không có thay đổi nào ngoài thay đổi sẵn có của `dictation_game_attempts`).
+- Câu nộp cuối: dùng lịch sử đã có, ghi sổ bằng chứng một lượt kiểm tra khóa thay vì ba, đọc lại học lực một lượt thay vì hai.
+- Bắt đầu bài: kiểm tra ngân hàng đủ dùng gộp ba kỹ năng một câu lệnh (2 lượt thay vì 13), câu đầu dựng ngay từ lúc chọn.
+
+**Số đo** (kịch bản native, PostgreSQL 17, đơn vị: câu lệnh SQL + 2 mỗi giao dịch):
+
+| | Trước | Sau |
+|---|---|---|
+| Một câu nộp, trung bình (30 câu) | 51,3 (40 đến 55) | **16,0 (10 đến 23)** |
+| Câu tiếp theo cùng nhóm | khoảng 40 | khoảng 10 |
+| Câu phải chọn nhóm mới | khoảng 55 | khoảng 17 |
+| Bắt đầu bài | không đo | 22 |
+
+Đo thật qua API cục bộ gọi DB chung (độ trễ khoảng 120 ms mỗi lượt), một câu nộp: cùng nhóm 7,3 giây còn 1,8 giây; chọn nhóm mới khoảng 11 giây còn 4,1 giây. Bản triển khai có độ trễ DB thấp hơn nên kỳ vọng thấp hơn nữa; cần đo lại sau khi triển khai.
+
+**Ngân sách** (kịch bản native khóa, `NativeAdaptivePlacementV3Acceptance`): trung bình mỗi câu ≤ 20, câu rẻ nhất ≤ 12, bắt đầu bài ≤ 26. Đừng để tăng lại.
+
+**Còn lại, chưa làm.** Câu nộp cuối (lưu kết quả) vẫn khoảng 23 lượt, trong đó khoảng 12 lượt là ghi sổ bằng chứng và cập nhật hồ sơ học lực sau khi đã lưu kết quả. Có thể làm sau khi trả lời (nền) nhưng khi đó hồ sơ học lực trễ vài giây so với màn kết quả; chưa làm vì đổi hành vi. Câu phải chọn nhóm mới chưa thể dưới khoảng 17 vì nhóm câu và các câu của nhóm phải ghi theo thứ tự mà trigger DB yêu cầu.

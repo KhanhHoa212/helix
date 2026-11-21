@@ -120,7 +120,16 @@ public sealed class SubmitDictationAttemptCommandHandler
             .GroupBy(i => i.ItemId)
             .ToDictionary(g => g.Key, g => g.Last());
 
-        var itemResults = new List<SubmitDictationItemResultDto>(orderedItems.Count);
+        var itemsToGrade = orderedItems
+            .Where(i => inputByItemId.ContainsKey(i.Id))
+            .ToList();
+
+        if (itemsToGrade.Count == 0)
+        {
+            throw new ConflictException("Submitted items do not belong to this practice stage.");
+        }
+
+        var itemResults = new List<SubmitDictationItemResultDto>(itemsToGrade.Count);
         var correctCount = 0;
         var currentCombo = 0;
         var maxCombo = 0;
@@ -132,7 +141,7 @@ public sealed class SubmitDictationAttemptCommandHandler
             ? 25
             : 20;
 
-        foreach (var item in orderedItems)
+        foreach (var item in itemsToGrade)
         {
             inputByItemId.TryGetValue(item.Id, out var submitted);
             var submittedText = submitted?.SubmittedText?.Trim() ?? string.Empty;
@@ -164,7 +173,7 @@ public sealed class SubmitDictationAttemptCommandHandler
                 GrammarNote: item.GrammarNote));
         }
 
-        var accuracyPercent = (int)Math.Round(correctCount * 100.0 / orderedItems.Count, MidpointRounding.AwayFromZero);
+        var accuracyPercent = (int)Math.Round(correctCount * 100.0 / itemsToGrade.Count, MidpointRounding.AwayFromZero);
         var effectiveCompleted = request.IsCompleted &&
                                  !(request.PlayStyle == "Challenge" && request.HeartsRemaining == 0);
         var (starsEarned, rankGrade) = DictationGameScoringHelper.ComputeStarsAndRank(accuracyPercent, effectiveCompleted);
@@ -191,7 +200,7 @@ public sealed class SubmitDictationAttemptCommandHandler
             GameMode = request.GameMode,
             PlayStyle = request.PlayStyle,
             BlankStrategy = request.BlankStrategy,
-            TotalItems = orderedItems.Count,
+            TotalItems = itemsToGrade.Count,
             CorrectItems = correctCount,
             AccuracyPercent = accuracyPercent,
             ScoreXp = totalXp,
@@ -207,17 +216,22 @@ public sealed class SubmitDictationAttemptCommandHandler
         };
 
         _context.DictationGameAttempts.Add(attempt);
+        await _context.SaveChangesAsync(cancellationToken);
 
+        // Reward coins using the persisted attempt.Id so SourceKey stays unique per attempt
         if (_context.StudentDolphins is not null)
         {
             var dolphin = await _context.StudentDolphins.FirstOrDefaultAsync(d => d.StudentId == studentId, cancellationToken);
             if (dolphin is not null)
             {
                 var coinReward = accuracyPercent == 100 ? 40 : accuracyPercent >= 80 ? 25 : Math.Max(15, totalXp / 10);
+                var coinKey = attempt.Id > 0
+                    ? $"arcade:attempt:{attempt.Id}"
+                    : $"arcade:attempt:{Guid.NewGuid():N}";
                 var coinEntry = new DolphinCoinEntry
                 {
                     DolphinId = dolphin.Id,
-                    SourceKey = $"arcade:attempt:{attempt.Id}",
+                    SourceKey = coinKey,
                     SourceType = "ArcadeGame",
                     Amount = coinReward,
                     Detail = $"{request.GameMode}: {accuracyPercent}% accuracy"
@@ -225,10 +239,9 @@ public sealed class SubmitDictationAttemptCommandHandler
                 _context.DolphinCoinEntries?.Add(coinEntry);
                 dolphin.CoinBalance = checked(dolphin.CoinBalance + coinReward);
                 dolphin.CoinsEarnedTotal = checked(dolphin.CoinsEarnedTotal + coinReward);
+                await _context.SaveChangesAsync(cancellationToken);
             }
         }
-
-        await _context.SaveChangesAsync(cancellationToken);
 
         var allAttemptsAfterSave = existingAttempts.Concat([attempt]).ToList();
         var updatedStats = DictationGameScoringHelper.ComputePlayerStats(

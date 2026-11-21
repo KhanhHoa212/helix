@@ -1,17 +1,17 @@
 import { useId, useMemo, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "@/shared/i18n";
 import { Button } from "@/components/ui";
+import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
+import { toast } from "@/shared/utils/toast";
 import { BookOpen, Check, Shuffle, Sparkles, X } from "lucide-react";
-import {
-  type MockShooterDeck,
-  registerCustomShooterDeck,
-} from "../utils/mockShooterDecks";
-import type { PracticeItem } from "../types";
+import { dictationPracticeApi } from "../api/dictationPracticeApi";
+import type { PracticeStageDetail } from "../types";
 
 interface CustomGrammarDeckModalProps {
   open: boolean;
   onClose: () => void;
-  onCreated: (deck: MockShooterDeck) => void;
+  onCreated: (deck: PracticeStageDetail) => void;
 }
 
 const CEFR_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
@@ -113,49 +113,52 @@ export function CustomGrammarDeckModal({
     };
   }, [rawText]);
 
+  const createMutation = useMutation({
+    mutationFn: () => {
+      const fallbackTag = new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+      const finalTitle =
+        title.trim() || `${t("dictation.customModal.title")} (${fallbackTag})`;
+
+      return dictationPracticeApi.createCustomDeck({
+        title: finalTitle,
+        cefrLevel,
+        items: parsedData.items.slice(0, 100).map((line) => ({
+          englishText: line.englishText,
+          vietnameseMeaning: line.vietnameseMeaning,
+          focusWords: line.focusWords.map((w) => ({
+            word: w,
+            meaningVi: line.vietnameseMeaning,
+          })),
+        })),
+      });
+    },
+    onSuccess: (deck) => {
+      toast.success(t("dictation.aiModal.successToast", { title: deck.title }));
+      setTitle("");
+      setRawText("");
+      setErrorMsg(null);
+      onCreated(deck);
+    },
+    onError: (err) => {
+      const msg = getApiErrorMessage(err, t("dictation.aiModal.errorToast"));
+      setErrorMsg(msg);
+      toast.error(msg);
+    },
+  });
+
   if (!open) return null;
 
   const handleCreate = () => {
-    if (parsedData.items.length === 0) {
-      setErrorMsg(t("dictation.customModal.emptyAlert"));
+    if (parsedData.items.length === 0 || createMutation.isPending) {
+      if (parsedData.items.length === 0) {
+        setErrorMsg(t("dictation.customModal.emptyAlert"));
+      }
       return;
     }
-
-    const deckId = Date.now();
-    const finalTitle =
-      title.trim() ||
-      `${t("dictation.customModal.title")} #${String(deckId).slice(-4)}`;
-
-    const items: PracticeItem[] = parsedData.items.map((line, idx) => ({
-      id: deckId * 100 + (idx + 1),
-      orderIndex: idx + 1,
-      englishText: line.englishText,
-      vietnameseMeaning: line.vietnameseMeaning,
-      defaultVoiceName: "en-US-JennyNeural",
-      difficultyRank: 2,
-      focusWords: line.focusWords.map((w) => ({
-        word: w,
-        meaningVi: line.vietnameseMeaning,
-      })),
-    }));
-
-    const newDeck: MockShooterDeck = {
-      id: deckId,
-      slug: `custom-deck-${deckId}`,
-      title: finalTitle,
-      titleVi: finalTitle,
-      description: `${parsedData.items.length} ${t("dictation.customModal.title")}`,
-      icon: "✨",
-      category: "CustomGrammar",
-      cefrLevel,
-      topicTag: "Custom",
-      estimatedMinutes: Math.max(1, Math.ceil(parsedData.items.length * 0.7)),
-      items,
-      isCustom: true,
-    };
-
-    registerCustomShooterDeck(newDeck);
-    onCreated(newDeck);
+    createMutation.mutate();
   };
 
   return (
@@ -167,7 +170,7 @@ export function CustomGrammarDeckModal({
     >
       <div
         className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs transition-opacity"
-        onClick={onClose}
+        onClick={createMutation.isPending ? undefined : onClose}
         aria-hidden="true"
       />
 
@@ -191,7 +194,8 @@ export function CustomGrammarDeckModal({
           <button
             type="button"
             onClick={onClose}
-            className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+            disabled={createMutation.isPending}
+            className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer disabled:opacity-50"
             aria-label={t("dictation.customModal.cancelBtn")}
           >
             <X size={18} />
@@ -209,6 +213,7 @@ export function CustomGrammarDeckModal({
               <input
                 type="text"
                 value={title}
+                maxLength={200}
                 onChange={(e) => {
                   setTitle(e.target.value);
                   setErrorMsg(null);
@@ -303,6 +308,7 @@ export function CustomGrammarDeckModal({
             <Button
               variant="ghost"
               onClick={onClose}
+              disabled={createMutation.isPending}
               className="text-xs font-bold text-slate-400 hover:text-white"
             >
               {t("dictation.customModal.cancelBtn")}
@@ -311,7 +317,10 @@ export function CustomGrammarDeckModal({
             <Button
               icon={Sparkles}
               onClick={handleCreate}
-              disabled={parsedData.items.length === 0}
+              isLoading={createMutation.isPending}
+              disabled={
+                parsedData.items.length === 0 || createMutation.isPending
+              }
               className="bg-gradient-to-r from-brand-600 to-indigo-600 text-xs font-black shadow-md shadow-brand-600/30 cursor-pointer"
             >
               {t("dictation.customModal.createAndPlayBtn")}

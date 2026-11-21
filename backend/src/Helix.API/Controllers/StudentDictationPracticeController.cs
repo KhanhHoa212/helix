@@ -1,3 +1,4 @@
+using Helix.Application.Features.DictationPractice.Commands.CreateCustomPracticeDeck;
 using Helix.Application.Features.DictationPractice.Commands.GenerateAiPracticeQuest;
 using Helix.Application.Features.DictationPractice.Commands.SubmitDictationAttempt;
 using Helix.Application.Features.DictationPractice.DTOs;
@@ -75,6 +76,19 @@ public sealed class StudentDictationPracticeController : ControllerBase
         return Ok(result);
     }
 
+    [HttpPost("custom-decks")]
+    public async Task<IActionResult> CreateCustomDeck(
+        [FromBody] CreateCustomPracticeDeckRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var command = new CreateCustomPracticeDeckCommand(
+            Title: request.Title ?? string.Empty,
+            CefrLevel: request.CefrLevel ?? "B1",
+            Items: request.Items ?? []);
+        var result = await _sender.Send(command, cancellationToken);
+        return Ok(result);
+    }
+
     [HttpPost("attempts")]
     public async Task<IActionResult> SubmitAttempt(
         [FromBody] SubmitDictationAttemptRequest request,
@@ -100,6 +114,11 @@ public sealed record GenerateAiPracticeQuestRequest(
     string? CefrLevel,
     string? Category,
     int? SentenceCount);
+
+public sealed record CreateCustomPracticeDeckRequest(
+    string? Title,
+    string? CefrLevel,
+    IReadOnlyList<CustomDeckItemInput>? Items);
 
 public sealed record SubmitDictationAttemptRequest(
     long DeckId,

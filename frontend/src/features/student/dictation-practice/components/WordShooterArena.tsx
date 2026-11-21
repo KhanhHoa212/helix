@@ -154,8 +154,7 @@ const LANE_X_POSITIONS = [22, 42, 62, 78, 32, 54, 72] as const;
 function paceConfig(pace: ShooterPace, subMode: ShooterSubMode) {
   const baseSpeed = pace === "easy" ? 4.2 : pace === "normal" ? 6.0 : 8.4;
   // Slightly gentler drop speed for meaning reading & listening comprehension
-  const factor =
-    subMode === "word" ? 1 : subMode === "meteor" ? 0.82 : 0.78;
+  const factor = subMode === "word" ? 1 : subMode === "meteor" ? 0.82 : 0.78;
   const maxConcurrent =
     subMode === "sound" || subMode === "meteor"
       ? 1
@@ -351,17 +350,25 @@ export function WordShooterArena({
         gameSfx.playErrorBuzz();
       }
 
-      const itemResults: SubmitDictationItemInput[] = items.map((item) => {
-        const hitCount = sim.itemHits.get(item.id) ?? 0;
-        const missCount = sim.itemMisses.get(item.id) ?? 0;
-        const isCorrect = hitCount > 0 && missCount === 0;
-        return {
-          itemId: item.id,
-          submittedText: isCorrect ? item.englishText : "",
-          usedHint: sim.hintsUsed > 0,
-          usedSpeedBonus: sim.combo >= 3,
-        };
-      });
+      const playedItemIds = new Set(targets.map((t) => t.sourceItemId));
+      const playedItems =
+        playedItemIds.size > 0
+          ? items.filter((item) => playedItemIds.has(item.id))
+          : items;
+
+      const itemResults: SubmitDictationItemInput[] = playedItems.map(
+        (item) => {
+          const hitCount = sim.itemHits.get(item.id) ?? 0;
+          const missCount = sim.itemMisses.get(item.id) ?? 0;
+          const isCorrect = hitCount > 0 && missCount === 0;
+          return {
+            itemId: item.id,
+            submittedText: isCorrect ? item.englishText : "",
+            usedHint: sim.hintsUsed > 0,
+            usedSpeedBonus: sim.combo >= 3,
+          };
+        },
+      );
 
       const elapsedSec = Math.max(
         1,
@@ -376,7 +383,7 @@ export function WordShooterArena({
         items: itemResults,
       });
     },
-    [items, onCompleteRound, playStyle, stop],
+    [items, onCompleteRound, playStyle, stop, targets],
   );
 
   const spawnNextTarget = useCallback(
@@ -637,10 +644,7 @@ export function WordShooterArena({
         const isFinalTarget =
           sim.hits + sim.misses >= targets.length ||
           (sim.queueIdx >= targets.length && sim.active.length === 0);
-        if (
-          !isFinalTarget &&
-          (subMode === "meaning" || subMode === "word")
-        ) {
+        if (!isFinalTarget && (subMode === "meaning" || subMode === "word")) {
           speakTargetWord(locked.target.word, locked.target.voiceName);
         }
 

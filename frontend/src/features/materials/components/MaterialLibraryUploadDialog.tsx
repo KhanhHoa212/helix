@@ -14,17 +14,25 @@ import {
   materialFileType,
   MATERIAL_FILE_ACCEPT,
 } from "@/features/materials/utils/materialFileType";
+import type { Material } from "@/features/materials/types";
 
+/**
+ * Upload a material from this computer. The library passes `shared`/`folderId`; a class
+ * session passes `classId` and attaches the returned material in `onUploaded`. A failure in
+ * `onUploaded` is shown in the dialog, which stays open so the mentor can retry.
+ */
 export function MaterialLibraryUploadDialog({
   shared,
-  folderId,
+  folderId = null,
+  classId,
   onClose,
   onUploaded,
 }: {
-  shared: boolean;
-  folderId: number | null;
+  shared?: boolean;
+  folderId?: number | null;
+  classId?: number;
   onClose: () => void;
-  onUploaded: () => void;
+  onUploaded: (material: Material) => void | Promise<void>;
 }) {
   const { t } = useTranslation();
   const [file, setFile] = useState<File | null>(null);
@@ -52,8 +60,7 @@ export function MaterialLibraryUploadDialog({
       const result = await materialsApi.upload(
         {
           title: title.trim(),
-          shared,
-          folderId,
+          ...(classId !== undefined ? { classId } : { shared, folderId }),
           file,
           fileType,
           skillAreaId: Number(skillId),
@@ -64,19 +71,21 @@ export function MaterialLibraryUploadDialog({
             event.total ? Math.round((event.loaded * 100) / event.total) : 0,
           ),
       );
-      toast.success(
-        result.title === title.trim() && result.folderId === folderId ? (
-          <UiNotice message={{ key: "materials:ready" }} />
-        ) : (
-          <UiNotice
-            message={{
-              key: "materials:reused",
-              values: { name: result.title },
-            }}
-          />
-        ),
-      );
-      onUploaded();
+      await onUploaded(result);
+      // A class session reports its own result (uploaded and attached).
+      if (classId === undefined)
+        toast.success(
+          result.title === title.trim() && result.folderId === folderId ? (
+            <UiNotice message={{ key: "materials:ready" }} />
+          ) : (
+            <UiNotice
+              message={{
+                key: "materials:reused",
+                values: { name: result.title },
+              }}
+            />
+          ),
+        );
     } catch (cause) {
       setError(normalizeApiError(cause));
     } finally {

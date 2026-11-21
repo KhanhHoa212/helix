@@ -104,12 +104,15 @@ export const AuditMetricCards = memo(function AuditMetricCards({
             disabled={!isInteractive}
             onClick={() => {
               if (onSelectAction) {
-                onSelectAction(isSelected && card.actionKey !== "" ? "" : card.actionKey);
+                onSelectAction(
+                  isSelected && card.actionKey !== "" ? "" : card.actionKey,
+                );
               }
             }}
             className={cn(
               "group relative flex flex-col justify-between p-4 rounded-xl border bg-white text-left transition-all duration-200 shadow-xs",
-              isInteractive && "cursor-pointer hover:shadow-md hover:-translate-y-0.5",
+              isInteractive &&
+                "cursor-pointer hover:shadow-md hover:-translate-y-0.5",
               isSelected
                 ? card.activeBorder
                 : "border-line hover:border-slate-300",
@@ -133,10 +136,11 @@ export const AuditMetricCards = memo(function AuditMetricCards({
 
             <div className="flex items-baseline justify-between gap-2 mt-auto">
               <span className="text-2xl font-black tracking-tight text-ink font-sans">
-                {isLoading || (card.value === undefined && card.actionKey !== "") ? (
+                {isLoading ||
+                (card.value === undefined && card.actionKey !== "") ? (
                   <span className="inline-block h-7 w-12 animate-pulse rounded bg-slate-200/80" />
                 ) : (
-                  card.value?.toLocaleString() ?? "0"
+                  (card.value?.toLocaleString() ?? "0")
                 )}
               </span>
               <span className="text-[11px] font-medium text-ink-subtle truncate max-w-[140px]">

@@ -85,9 +85,10 @@ public class AssignmentsController : BaseApiController
 
     [HttpDelete("{assignmentId:long}")]
     [Authorize(Roles = Roles.Mentor)]
-    public async Task<IActionResult> Delete(long assignmentId, [FromBody] AssignmentStatusRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> Delete(long assignmentId, [FromBody] DeleteAssignmentRequest request, CancellationToken cancellationToken)
     {
-        await _mediator.Send(new DeleteAssignmentCommand(assignmentId, request.ExpectedUpdatedAt), cancellationToken);
+        await _mediator.Send(new DeleteAssignmentCommand(
+            assignmentId, request.ExpectedUpdatedAt, request.AcknowledgedSubmittedStudents), cancellationToken);
         return NoContent();
     }
 
@@ -183,6 +184,11 @@ public class AssignmentsController : BaseApiController
 }
 
 public record AssignmentStatusRequest(DateTimeOffset ExpectedUpdatedAt);
+/// <summary>
+/// <paramref name="AcknowledgedSubmittedStudents"/> is the number of students the mentor saw in the
+/// confirmation; required once anyone has submitted, because their work and grades are deleted too.
+/// </summary>
+public record DeleteAssignmentRequest(DateTimeOffset ExpectedUpdatedAt, int? AcknowledgedSubmittedStudents = null);
 public record ReopenAssignmentRequest(DateTimeOffset NewDeadline, DateTimeOffset ExpectedUpdatedAt);
 
 public record UpdateAssignmentRequest(

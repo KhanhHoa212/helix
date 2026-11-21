@@ -8,7 +8,7 @@ import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { classesApi } from "@/features/coordinator/api/classesApi";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
 import { programsApi } from "@/features/coordinator/api/programsApi";
-import { coordinatorRoutes } from "@/features/coordinator/routes";
+import { useAcademicRoutes } from "@/features/coordinator/AcademicRoutesContext";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 
 // Compatibility only: retired URLs never create another workspace.
@@ -17,6 +17,7 @@ export default function AcademicRouteRedirectPage({
 }: {
   section?: "courses" | "classes";
 }) {
+  const routes = useAcademicRoutes();
   const params = useParams();
   const location = useLocation();
   const [search] = useSearchParams();
@@ -46,7 +47,7 @@ export default function AcademicRouteRedirectPage({
             "This class does not belong to the selected course or program.",
           );
         }
-        return coordinatorRoutes.class(item.id);
+        return routes.class(item.id);
       }
       if (courseId) {
         const item = await coursesApi.get(courseId, { signal });
@@ -55,12 +56,12 @@ export default function AcademicRouteRedirectPage({
             "This course does not belong to the selected program.",
           );
         }
-        return coordinatorRoutes.course(item.id);
+        return routes.course(item.id);
       }
       const item = await programsApi.get(programId!, { signal });
-      return coordinatorRoutes.program(item.id);
+      return routes.program(item.id);
     },
-    [programId, courseId, classId],
+    [programId, courseId, classId, routes],
     { enabled: !invalid && hasSelection },
   );
 
@@ -71,7 +72,7 @@ export default function AcademicRouteRedirectPage({
       />
     );
   if (!hasSelection)
-    return <Navigate to={coordinatorRoutes.programs} replace />;
+    return <Navigate to={routes.programs} replace />;
   if (destination.error)
     return (
       <ErrorState error={destination.error} onRetry={destination.reload} />

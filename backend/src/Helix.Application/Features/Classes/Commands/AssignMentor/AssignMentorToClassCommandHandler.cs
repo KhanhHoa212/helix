@@ -47,8 +47,15 @@ public class AssignMentorToClassCommandHandler : IRequestHandler<AssignMentorToC
             throw new ConflictException("Không thể phân công Mentor cho lớp học đã được lưu trữ (Archived).");
         }
 
+        if (targetClass.Status == ClassStatus.Completed)
+        {
+            throw new ConflictException("The mentor of a completed class cannot be changed.");
+        }
+
         AcademicDeliveryPolicy.RequireOpenCourse(targetClass.Course.Status, targetClass.Course.Program.Status);
-        AcademicDeliveryPolicy.RequireBeforeDelivery(targetClass, _clock.UtcNow);
+        // A class may change hands mid-course (e.g. the mentor leaves). Only Upcoming sessions move to
+        // the new mentor below; delivered sessions keep their mentor, so attendance history is unchanged.
+        // Assignments and grading follow Class.MentorId, so they pass to the new mentor as well.
 
         var mentor = await _context.Users
             .AsNoTracking()

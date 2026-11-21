@@ -4,6 +4,7 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Enrollments.DTOs;
 using Helix.Application.Features.Classes.Common;
+using Helix.Application.Features.Notifications;
 using Helix.Application.Features.Notifications.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -19,19 +20,25 @@ public class EnrollBatchStudentsCommandHandler : IRequestHandler<EnrollBatchStud
     private readonly IDateTimeService _clock;
     private readonly IAuditScope _auditScope;
     private readonly IAppNotificationPublisher _publisher;
+    private readonly IAppUrlService? _urlService;
+    private readonly IOutboxEmailProcessor? _outboxProcessor;
 
     public EnrollBatchStudentsCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IDateTimeService clock,
         IAuditScope auditScope,
-        IAppNotificationPublisher publisher)
+        IAppNotificationPublisher publisher,
+        IAppUrlService? urlService = null,
+        IOutboxEmailProcessor? outboxProcessor = null)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
         _auditScope = auditScope;
         _publisher = publisher;
+        _urlService = urlService;
+        _outboxProcessor = outboxProcessor;
     }
 
     public async Task<BatchEnrollmentResultDto> Handle(EnrollBatchStudentsCommand request, CancellationToken cancellationToken)
@@ -44,10 +51,11 @@ public class EnrollBatchStudentsCommandHandler : IRequestHandler<EnrollBatchStud
             async token => result = await EnrollLockedAsync(request, token), cancellationToken);
         if (result is null) throw new InvalidOperationException("The enrollment transaction did not execute.");
 
-        // Realtime delivery must not announce enrollments before the transaction commits.
+        // Realtime delivery and email must not announce enrollments before the transaction commits.
         if (result.EnrolledCount > 0)
         {
             await _publisher.DispatchQueuedRealtimeAsync(cancellationToken);
+            _outboxProcessor?.Trigger();
         }
 
         return result;
@@ -129,12 +137,37 @@ public class EnrollBatchStudentsCommandHandler : IRequestHandler<EnrollBatchStud
 
         if (studentsToEnroll.Count > 0)
         {
+            // Same wording as the review flow: in-app notifications are stored as text.
             _publisher.EnqueueMany(
                 studentsToEnroll,
                 NotificationType.Enrollment,
-                $"Enrolled in {targetClass.Name}",
-                $"You have been enrolled in class {targetClass.Name} ({targetClass.Course.Name}).",
+                $"Đã xếp vào lớp {targetClass.Name}",
+                $"Bạn đã được xếp vào lớp học {targetClass.Name} ({targetClass.Course.Name}).",
                 "/student/courses");
+
+            // Active accounts also get an email; Pending ones already received their activation email.
+            if (_urlService is not null)
+            {
+                var recipients = await _context.Users.AsNoTracking()
+                    .Where(u => studentsToEnroll.Contains(u.Id) && u.Status == UserStatus.Active)
+                    .Select(u => new { u.Email, u.FullName })
+                    .ToListAsync(cancellationToken);
+                var loginUrl = _urlService.GetLoginUrl();
+                foreach (var recipient in recipients)
+                {
+                    var (subject, body) = EmailTemplates.StudentEnrolledInClass(
+                        recipient.FullName, targetClass.Name, targetClass.Course.Name, loginUrl);
+                    _context.OutboxEmailJobs.Add(new OutboxEmailJob
+                    {
+                        ToEmail = recipient.Email,
+                        Subject = subject,
+                        Body = body,
+                        Status = OutboxEmailStatus.Pending,
+                        CreatedAt = now,
+                        UpdatedAt = now
+                    });
+                }
+            }
         }
 
         _auditScope.Enrich(targetClass.Id.ToString(), $"Enrolled {newlyEnrolledCount} students from batch #{batch.Id} into class #{targetClass.Id} ({targetClass.Name}). Already enrolled: {alreadyEnrolledCount}.");

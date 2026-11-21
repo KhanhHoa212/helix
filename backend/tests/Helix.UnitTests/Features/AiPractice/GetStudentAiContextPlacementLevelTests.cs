@@ -1,3 +1,4 @@
+using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AdaptivePlacement;
@@ -96,7 +97,7 @@ public class GetStudentAiContextPlacementLevelTests
     [Fact]
     public void ThePromptContext_NamesTheConfirmedLevel_AndWarnsWhenTheNewestResultIsNotConfirmed()
     {
-        var text = GeminiPersonalizationService.AdaptivePlacementPracticeContext(Summary("B2", holding: true));
+        var text = PracticePrompts.AdaptivePlacementPracticeContext(Summary("B2", holding: true));
 
         Assert.Contains("\"currentLevel\":\"B2\"", text);
         Assert.Contains("\"newestResultNotYetConfirmed\":true", text);
@@ -105,7 +106,7 @@ public class GetStudentAiContextPlacementLevelTests
     [Fact]
     public void ThePromptContext_ForAConfirmedLevel_DoesNotWarn()
     {
-        var text = GeminiPersonalizationService.AdaptivePlacementPracticeContext(Summary("A2", holding: false));
+        var text = PracticePrompts.AdaptivePlacementPracticeContext(Summary("A2", holding: false));
 
         Assert.Contains("\"currentLevel\":\"A2\"", text);
         Assert.Contains("\"newestResultNotYetConfirmed\":false", text);
@@ -114,5 +115,5 @@ public class GetStudentAiContextPlacementLevelTests
     [Fact]
     public void ThePromptContext_WithNoEvidence_StaysTheSentenceItAlwaysWas() =>
         Assert.Equal("No structured adaptive-placement evidence is available.",
-            GeminiPersonalizationService.AdaptivePlacementPracticeContext(Summary(null, holding: false, withEvidence: false)));
+            PracticePrompts.AdaptivePlacementPracticeContext(Summary(null, holding: false, withEvidence: false)));
 }

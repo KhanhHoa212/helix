@@ -109,6 +109,11 @@ public class GetClassDetailQueryHandler : IRequestHandler<GetClassDetailQuery, C
         var canConfigureDelivery = canManageClass && !hasDeliveryStarted && targetClass.Status == ClassStatus.Upcoming
             && targetClass.CourseStatus == CourseStatus.Active
             && targetClass.ProgramStatus != ProgramStatus.Completed && targetClass.ProgramStatus != ProgramStatus.Archived;
+        // Mentor reassignment stays open while the class runs (Upcoming sessions move to the new mentor).
+        var canReassignMentor = canManageClass
+            && targetClass.Status is ClassStatus.Upcoming or ClassStatus.InProgress
+            && targetClass.CourseStatus == CourseStatus.Active
+            && targetClass.ProgramStatus != ProgramStatus.Completed && targetClass.ProgramStatus != ProgramStatus.Archived;
         var canGenerateSessions = canConfigureDelivery && targetClass.MentorActive
             && AcademicPeriodPolicy.IsWithinProgram(targetClass.StartDate, targetClass.EndDate,
                 targetClass.ProgramStartDate, targetClass.ProgramEndDate) && scheduleSlots?.Count > 0;
@@ -150,13 +155,14 @@ public class GetClassDetailQueryHandler : IRequestHandler<GetClassDetailQuery, C
                 }).ToList()
                 : targetClass.UpcomingSessions,
             scheduleSlots,
-            canManageClass && await AcademicDeletionPolicy.DeletableClasses(_context)
+            // Permanent deletion is an Admin-only exception (unused records); Coordinators archive.
+            actor.Role == UserRole.Admin && await AcademicDeletionPolicy.DeletableClasses(_context)
                 .AsNoTracking().AnyAsync(c => c.Id == request.Id, cancellationToken),
             targetClass.ProgramStatus,
             targetClass.CourseStatus,
             hasDeliveryStarted,
             canConfigureDelivery && targetClass.MentorActive && targetClass.NonCancelledSessionsCount > 0,
-            canConfigureDelivery,
+            canReassignMentor,
             canGenerateSessions && targetClass.NonCancelledSessionsCount == 0,
             targetClass.ProgramStartDate,
             targetClass.ProgramEndDate,

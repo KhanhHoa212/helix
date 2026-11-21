@@ -1318,7 +1318,7 @@ export default function AssignmentFormDialog({
                     <SettingSwitchRow
                       id="assignment-allow-resubmission"
                       label={mentorText("allowResubmissionBeforeDeadline")}
-                      description="Students can replace their submission before the deadline."
+                      description={mentorText("allowResubmissionDescription")}
                       checked={form.allowResubmission}
                       onChange={(checked) =>
                         setForm({
@@ -1344,7 +1344,9 @@ export default function AssignmentFormDialog({
                           <div className="inline-flex items-center overflow-hidden rounded-lg border border-line-dark bg-white shadow-2xs">
                             <button
                               type="button"
-                              aria-label="Decrease maximum resubmissions"
+                              aria-label={mentorText(
+                                "decreaseMaximumResubmissions",
+                              )}
                               disabled={
                                 Number(
                                   form.maxResubmissionCount ||
@@ -1428,7 +1430,9 @@ export default function AssignmentFormDialog({
                             />
                             <button
                               type="button"
-                              aria-label="Increase maximum resubmissions"
+                              aria-label={mentorText(
+                                "increaseMaximumResubmissions",
+                              )}
                               disabled={
                                 Number(
                                   form.maxResubmissionCount ||
@@ -1464,8 +1468,8 @@ export default function AssignmentFormDialog({
 
                     <SettingSwitchRow
                       id="assignment-show-score-immediately"
-                      label="Show score immediately after submission"
-                      description="Students see their score and answer key right away."
+                      label={mentorText("showScoreImmediately")}
+                      description={mentorText("showScoreImmediatelyDescription")}
                       checked={form.showScoreImmediately}
                       onChange={(checked) =>
                         setForm({ ...form, showScoreImmediately: checked })
@@ -1474,8 +1478,8 @@ export default function AssignmentFormDialog({
 
                     <SettingSwitchRow
                       id="assignment-show-feedback-immediately"
-                      label="Show feedback immediately (if available)"
-                      description="Students see approved explanations and AI feedback after submitting."
+                      label={mentorText("showFeedbackImmediately")}
+                      description={mentorText("showFeedbackImmediatelyDescription")}
                       checked={form.showFeedbackImmediately}
                       onChange={(checked) =>
                         setForm({ ...form, showFeedbackImmediately: checked })
@@ -1484,8 +1488,7 @@ export default function AssignmentFormDialog({
                       {!form.showScoreImmediately &&
                         form.showFeedbackImmediately && (
                           <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50/80 px-2.5 py-1.5 text-[11px] text-amber-800">
-                            Per-question explanations also wait until grade
-                            return while scores are hidden.
+                            {mentorText("perQuestionExplanationsWait")}
                           </p>
                         )}
                     </SettingSwitchRow>
@@ -1502,8 +1505,8 @@ export default function AssignmentFormDialog({
                     <SlidersHorizontal className="h-3.5 w-3.5" />
                     <span>
                       {showAdvanced
-                        ? "Hide additional options"
-                        : "Additional options"}
+                        ? mentorText("hideAdditionalOptions")
+                        : mentorText("additionalOptions")}
                     </span>
                   </button>
 

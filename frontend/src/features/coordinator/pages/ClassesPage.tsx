@@ -13,7 +13,7 @@ import ClassNavigatorPane from "@/features/coordinator/components/ClassNavigator
 import ClassWorkspacePane from "@/features/coordinator/components/ClassWorkspacePane";
 import ClassEditorDialog from "@/features/coordinator/components/ClassEditorDialog";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
-import { coordinatorRoutes } from "@/features/coordinator/routes";
+import { useAcademicRoutes } from "@/features/coordinator/AcademicRoutesContext";
 
 /**
  * ClassesPage — 2-column workspace layout:
@@ -40,6 +40,7 @@ function getInitialTab(
 
 export default function ClassesPage() {
   const { t } = useTranslation();
+  const routes = useAcademicRoutes();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -52,7 +53,7 @@ export default function ClassesPage() {
   useEffect(() => {
     if (selectedClassId && location.pathname.endsWith("/setup")) {
       navigate(
-        `${coordinatorRoutes.classSettings(selectedClassId)}${location.search}${location.hash}`,
+        `${routes.classSettings(selectedClassId)}${location.search}${location.hash}`,
         { replace: true, state: location.state },
       );
     }
@@ -63,6 +64,7 @@ export default function ClassesPage() {
     location.hash,
     location.state,
     navigate,
+    routes,
   ]);
 
   const handleSelect = (id: number) => {
@@ -70,12 +72,12 @@ export default function ClassesPage() {
     const tab = getInitialTab(location.pathname);
     const path =
       tab === "sessions"
-        ? coordinatorRoutes.classSessions(id)
+        ? routes.classSessions(id)
         : tab === "students"
-          ? coordinatorRoutes.classStudents(id)
+          ? routes.classStudents(id)
           : tab === "settings"
-            ? coordinatorRoutes.classSettings(id)
-            : coordinatorRoutes.class(id);
+            ? routes.classSettings(id)
+            : routes.class(id);
     navigate(`${path}${location.search}`, {
       state: location.state,
     });
@@ -119,7 +121,7 @@ export default function ClassesPage() {
               type="button"
               className="flex min-h-10 shrink-0 items-center gap-2 bg-white px-4 text-sm font-semibold text-brand-800 md:hidden"
               onClick={() =>
-                navigate(`${coordinatorRoutes.classes}${location.search}`, {
+                navigate(`${routes.classes}${location.search}`, {
                   state: location.state,
                 })
               }
@@ -167,7 +169,7 @@ export default function ClassesPage() {
             nextScope.set("courseId", String(saved.courseId));
           ["search", "status", "page"].forEach((key) => nextScope.delete(key));
           const search = nextScope.size ? `?${nextScope}` : "";
-          navigate(`${coordinatorRoutes.classSetup(saved.id)}${search}`, {
+          navigate(`${routes.classSetup(saved.id)}${search}`, {
             state: location.state,
           });
         }}

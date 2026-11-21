@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import type {
@@ -21,7 +21,9 @@ export function useAiRoleplaySession() {
   const [isLoadingSession, setIsLoadingSession] = useState(false);
   const [isSendingTurn, setIsSendingTurn] = useState(false);
   const [isCompletingSession, setIsCompletingSession] = useState(false);
-  const [sessionSummary, setSessionSummary] = useState<AiSessionSummary | null>(null);
+  const [sessionSummary, setSessionSummary] = useState<AiSessionSummary | null>(
+    null,
+  );
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [callState, setCallState] = useState<AiCallState | null>(null);
   const [isExtendingCall, setIsExtendingCall] = useState(false);
@@ -50,10 +52,7 @@ export function useAiRoleplaySession() {
   }, []);
 
   const startSession = useCallback(
-    async (
-      scenario: AiScenarioPreset,
-      options?: { forceNew?: boolean },
-    ) => {
+    async (scenario: AiScenarioPreset, options?: { forceNew?: boolean }) => {
       if (isLoadingSession) return;
       setIsLoadingSession(true);
       setSessionError(null);
@@ -96,15 +95,11 @@ export function useAiRoleplaySession() {
         setIsLoadingSession(false);
       }
     },
-    [isLoadingSession, releaseLocalAudioUrls],
+    [isLoadingSession, queryClient, releaseLocalAudioUrls],
   );
 
   const sendTurn = useCallback(
-    async (payload: {
-      audioBlob?: Blob;
-      fileName?: string;
-      text?: string;
-    }) => {
+    async (payload: { audioBlob?: Blob; fileName?: string; text?: string }) => {
       if (!currentSession) {
         throw new Error("No active session");
       }
@@ -163,8 +158,12 @@ export function useAiRoleplaySession() {
                 : turn,
             )
           : savedTurns;
-        const userTurnIndex = newTurns.findIndex((turn) => turn.role === "user");
-        const latestCallState = newTurns.find((turn) => turn.callState)?.callState;
+        const userTurnIndex = newTurns.findIndex(
+          (turn) => turn.role === "user",
+        );
+        const latestCallState = newTurns.find(
+          (turn) => turn.callState,
+        )?.callState;
         if (latestCallState) setCallState(latestCallState);
 
         if (localAudioUrl && userTurnIndex < 0) {
@@ -182,14 +181,16 @@ export function useAiRoleplaySession() {
 
         setTurns((prev) => [
           ...prev.filter(
-            (turn) => turn.id !== pendingTurnId && turn.id !== provisionalTurnId,
+            (turn) =>
+              turn.id !== pendingTurnId && turn.id !== provisionalTurnId,
           ),
           ...turnsWithLocalAudio,
         ]);
       } catch (err) {
         setTurns((prev) =>
           prev.filter(
-            (turn) => turn.id !== pendingTurnId && turn.id !== provisionalTurnId,
+            (turn) =>
+              turn.id !== pendingTurnId && turn.id !== provisionalTurnId,
           ),
         );
         releaseLocalAudioUrl(localAudioUrl);
@@ -204,12 +205,7 @@ export function useAiRoleplaySession() {
         setIsSendingTurn(false);
       }
     },
-    [
-      createLocalAudioUrl,
-      currentSession,
-      isSendingTurn,
-      releaseLocalAudioUrl,
-    ],
+    [createLocalAudioUrl, currentSession, isSendingTurn, releaseLocalAudioUrl],
   );
 
   const resetSession = useCallback(async () => {
@@ -230,10 +226,17 @@ export function useAiRoleplaySession() {
       // before completing, so pull the final feedback into the turns the report renders.
       try {
         const detail = await aiPracticeApi.getSessionDetail(currentSession.id);
-        const feedbackById = new Map(detail.turns.map((turn) => [turn.id, turn.feedback]));
+        const feedbackById = new Map(
+          detail.turns.map((turn) => [turn.id, turn.feedback]),
+        );
         setTurns((prev) =>
           prev.map((turn) =>
-            feedbackById.has(turn.id) ? { ...turn, feedback: feedbackById.get(turn.id) ?? turn.feedback } : turn,
+            feedbackById.has(turn.id)
+              ? {
+                  ...turn,
+                  feedback: feedbackById.get(turn.id) ?? turn.feedback,
+                }
+              : turn,
           ),
         );
       } catch {
@@ -265,7 +268,12 @@ export function useAiRoleplaySession() {
       setCallState(state);
       return state;
     } catch (err) {
-      toast.error(getApiErrorMessage(err, "Could not continue the call. Please try again."));
+      toast.error(
+        getApiErrorMessage(
+          err,
+          "Could not continue the call. Please try again.",
+        ),
+      );
       return null;
     } finally {
       setIsExtendingCall(false);

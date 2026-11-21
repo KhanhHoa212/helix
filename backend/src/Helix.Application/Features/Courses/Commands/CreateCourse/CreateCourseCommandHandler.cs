@@ -1,21 +1,30 @@
 using Helix.Application.Features.Classes.Common;
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.Courses.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Helix.Application.Features.Courses.Commands.CreateCourse;
 
 public class CreateCourseCommandHandler : IRequestHandler<CreateCourseCommand, CourseDto>
 {
     private readonly IApplicationDbContext _context;
+    private readonly IAuditScope? _auditScope;
+    private readonly ILogger<CreateCourseCommandHandler>? _logger;
 
-    public CreateCourseCommandHandler(IApplicationDbContext context)
+    public CreateCourseCommandHandler(
+        IApplicationDbContext context,
+        IAuditScope? auditScope = null,
+        ILogger<CreateCourseCommandHandler>? logger = null)
     {
         _context = context;
+        _auditScope = auditScope;
+        _logger = logger;
     }
 
     public async Task<CourseDto> Handle(CreateCourseCommand request, CancellationToken cancellationToken)
@@ -48,6 +57,19 @@ public class CreateCourseCommandHandler : IRequestHandler<CreateCourseCommand, C
 
         _context.Courses.Add(course);
         await _context.SaveChangesAsync(cancellationToken);
+
+        if (_auditScope?.Current is not null)
+        {
+            _auditScope.Enrich(course.Id.ToString(), null);
+            try
+            {
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Audit enrichment failed for created course {CourseId}.", course.Id);
+            }
+        }
 
         return new CourseDto(
             course.Id,

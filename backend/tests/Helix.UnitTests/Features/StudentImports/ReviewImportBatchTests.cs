@@ -69,7 +69,7 @@ public class ReviewImportBatchTests
     }
 
     [Fact]
-    public async Task Handle_CoordinatorAcceptsExistingActiveStudent_KeepsActiveNoActivationTokenAndEnrolls()
+    public async Task Handle_CoordinatorAcceptsExistingActiveStudent_KeepsActiveEnrollsAndEmailsClassPlacement()
     {
         // Arrange
         var fixture = new StudentImportTestFixture(UserRole.Coordinator);
@@ -101,8 +101,13 @@ public class ReviewImportBatchTests
         // Assert
         Assert.Equal(UserStatus.Active, existingActiveUser.Status);
         Assert.Null(existingActiveUser.ActivationToken);
-        Assert.Empty(fixture.OutboxJobs); // No activation email for existing active accounts
-        fixture.OutboxProcessor.Verify(p => p.Trigger(), Times.Never);
+        // No activation email for an existing active account, but it is told about the new class.
+        var job = Assert.Single(fixture.OutboxJobs);
+        Assert.Equal(existingActiveUser.Email, job.ToEmail);
+        Assert.Contains(targetClass.Name, job.Subject);
+        Assert.Contains("https://helix.test/login", job.Body);
+        Assert.DoesNotContain("setup-password", job.Body);
+        fixture.OutboxProcessor.Verify(p => p.Trigger(), Times.Once);
 
         var enrollment = Assert.Single(fixture.Enrollments);
         Assert.Equal(existingActiveUser.Id, enrollment.StudentId);
@@ -507,7 +512,7 @@ public class ReviewImportBatchTests
     }
 
     [Fact]
-    public async Task Handle_ConcurrentReview_WhenPendingUserAlreadyActivatedByRacingRequest_DoesNotRegenerateTokenOrEmail()
+    public async Task Handle_ConcurrentReview_WhenPendingUserAlreadyActivatedByRacingRequest_KeepsTokenAndOnlyAnnouncesClass()
     {
         // Arrange (P1: Only the genuine Pending -> Active transition issues token & email)
         var fixture = new StudentImportTestFixture(UserRole.Coordinator);
@@ -544,8 +549,11 @@ public class ReviewImportBatchTests
         Assert.Equal(UserStatus.Active, user.Status);
         Assert.Equal(existingToken, user.ActivationToken);
         Assert.Equal(existingExpiry, user.ActivationTokenExpiresAt);
-        Assert.Empty(fixture.OutboxJobs);
-        fixture.OutboxProcessor.Verify(p => p.Trigger(), Times.Never);
+        // Already active: no new activation email, only the "placed in class" email for this class.
+        var job = Assert.Single(fixture.OutboxJobs);
+        Assert.Contains(targetClass.Name, job.Subject);
+        Assert.DoesNotContain("setup-password", job.Body);
+        fixture.OutboxProcessor.Verify(p => p.Trigger(), Times.Once);
 
         // Student is still enrolled into target class
         Assert.Single(fixture.Enrollments, e => e.StudentId == user.Id && e.ClassId == targetClass.Id);
@@ -553,7 +561,7 @@ public class ReviewImportBatchTests
     }
 
     [Fact]
-    public async Task Handle_TwoBatchesWithSamePendingStudent_ActivatesOnceSendsOneEmailAndEnrollsInBothClasses()
+    public async Task Handle_TwoBatchesWithSamePendingStudent_ActivatesOnceAndAnnouncesTheSecondClass()
     {
         // Arrange: Student is imported in two batches targeting two different classes (e.g. ENG101-A and ENG101-B)
         var fixture = new StudentImportTestFixture(UserRole.Coordinator);
@@ -608,7 +616,10 @@ public class ReviewImportBatchTests
         // Assert 2: Batch 2 does NOT generate another token or email, preserves original token
         Assert.Equal(UserStatus.Active, pendingUser.Status);
         Assert.Equal(generatedToken, pendingUser.ActivationToken);
-        Assert.Single(fixture.OutboxJobs); // still exactly 1 job!
+        // Still one activation email (token unchanged); the second job announces class 2 only.
+        Assert.Equal(2, fixture.OutboxJobs.Count);
+        Assert.Contains(class2.Name, fixture.OutboxJobs[1].Subject);
+        Assert.DoesNotContain("setup-password", fixture.OutboxJobs[1].Body);
         Assert.Equal(2, fixture.Enrollments.Count(e => e.StudentId == pendingUser.Id));
         Assert.Contains(fixture.Enrollments, e => e.StudentId == pendingUser.Id && e.ClassId == class2.Id);
         Assert.Equal(ImportRowReviewStatus.Accepted, row2.ReviewStatus);

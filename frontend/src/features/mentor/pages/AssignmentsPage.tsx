@@ -1,3 +1,8 @@
+import {
+  isSubmissionCountChanged,
+  submittedStudents,
+} from "@/features/mentor/assignmentDeletion";
+import { DeleteSubmissionsNotice } from "@/features/mentor/components/DeleteSubmissionsNotice";
 import { AssignmentScheduleDialog } from "@/features/assignments/components/AssignmentScheduleDialog";
 import {
   MentorNotice,
@@ -394,7 +399,12 @@ export default function AssignmentsPage() {
                 setBusy(true);
                 setDeleteError("");
                 try {
-                  await assignmentsApi.delete(deleting.id, deleting.updatedAt);
+                  const confirmed = submittedStudents(deleting);
+                  await assignmentsApi.delete(
+                    deleting.id,
+                    deleting.updatedAt,
+                    confirmed > 0 ? confirmed : undefined,
+                  );
                   setDeleting(null);
                   setFeedback({
                     tone: "success",
@@ -402,14 +412,27 @@ export default function AssignmentsPage() {
                   });
                   resource.reload();
                 } catch (error) {
-                  setDeleteError(normalizeApiError(error));
+                  if (isSubmissionCountChanged(error)) {
+                    // Someone submitted meanwhile: refresh so the next confirmation
+                    // shows the current number of students.
+                    setDeleting(null);
+                    setFeedback({
+                      tone: "danger",
+                      text: mentorText("deleteSubmissionsChanged"),
+                    });
+                    resource.reload();
+                  } else setDeleteError(normalizeApiError(error));
                 } finally {
                   deletingNow.current = false;
                   setBusy(false);
                 }
               }}
             >
-              {busy ? mentorText("deleting") : mentorText("delete")}
+              {busy
+                ? mentorText("deleting")
+                : deleting && submittedStudents(deleting) > 0
+                  ? mentorText("deleteAnyway")
+                  : mentorText("delete")}
             </Button>
           </>
         }
@@ -420,6 +443,7 @@ export default function AssignmentsPage() {
             "thisWillPermanentlyDeleteThisAssignmentAllStudentSubmissionsScoresAndUploaded",
           )}{" "}
         </p>
+        {deleting ? <DeleteSubmissionsNotice assignment={deleting} /> : null}
         {deleteError && (
           <p role="alert" className="mt-3 text-xs text-red-700 font-medium">
             {formatMentorMessage(deleteError)}

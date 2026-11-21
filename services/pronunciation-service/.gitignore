@@ -1,0 +1,2 @@
+# MP3 do Edge TTS sinh ra lúc chạy (cache theo SHA-256), không commit.
+cache/tts/

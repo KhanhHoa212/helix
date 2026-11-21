@@ -94,11 +94,12 @@ export function NotificationPopover({
     }
   }, [isOpen]);
 
-  // Fetch short list (top 6 notifications) only when popover is open
+  // Fetch only unread notifications (top 6) for the popover
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: notificationKeys.popover(user?.id ?? 0),
     queryFn: () =>
       notificationsApi.getNotifications({
+        isRead: false,
         pageNumber: 1,
         pageSize: 6,
       }),
@@ -228,7 +229,7 @@ export function NotificationPopover({
                   <BellOff size={22} />
                 </div>
                 <p className="text-sm font-bold text-ink">
-                  {t("notifications:emptyTitle")}
+                  {t("notifications:noUnread")}
                 </p>
                 <p className="text-xs text-ink-muted mt-1 max-w-[220px]">
                   {t("notifications:popoverEmpty")}

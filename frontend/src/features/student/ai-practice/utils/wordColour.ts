@@ -33,8 +33,13 @@ export function colourLine(
 
 export const isWeak = (word: AiWordPronunciation) => word.status !== "good";
 
-/** Marked words: yellow = almost there, red wavy = needs work (never colour alone). */
+/**
+ * Marked words:
+ * Warning (almost there): Warm amber highlight with bottom border
+ * Bad (needs work): Gentle rose highlight with bottom border (no harsh wavy squiggles)
+ */
 export const WORD_STYLE: Record<"warning" | "bad", string> = {
-  warning: "bg-yellow-100 shadow-[inset_0_-2px_0_#e0a100] hover:bg-yellow-200",
-  bad: "bg-red-100 underline decoration-red-700 decoration-wavy decoration-[1.5px] underline-offset-[5px] hover:bg-red-200",
+  warning:
+    "bg-amber-100/90 text-amber-950 font-medium border-b-2 border-amber-500 rounded-sm px-1 hover:bg-amber-200/90 transition-colors shadow-2xs",
+  bad: "bg-rose-100/90 text-rose-950 font-medium border-b-2 border-rose-500 rounded-sm px-1 hover:bg-rose-200/90 transition-colors shadow-2xs",
 };

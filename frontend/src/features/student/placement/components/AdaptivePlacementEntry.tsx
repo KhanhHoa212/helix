@@ -10,7 +10,9 @@ import {
   type AdaptiveAvailability,
 } from "@/features/assessments/api/adaptivePlacementApi";
 import { useMinutesLeft } from "../useMinutesLeft";
-import { formatDate } from "@/shared/utils/date";
+import { useWaitParts } from "../useWaitParts";
+import { useWaitText } from "./PlacementRetakePanel";
+import { formatDateTime } from "@/shared/utils/date";
 
 /**
  * The one card for the placement test. It also renders while the test is unavailable, so the
@@ -29,6 +31,8 @@ export function AdaptivePlacementEntry({
   const cache = useQueryClient();
   const [confirm, setConfirm] = useState(false);
   const minutesToResume = useMinutesLeft(availability?.resumeExpiresAt);
+  const wait = useWaitParts(availability?.retakeAvailableAt);
+  const waitText = useWaitText();
   const start = useMutation({
     mutationFn: adaptivePlacementApi.start,
     onSuccess: (state) => {
@@ -70,11 +74,16 @@ export function AdaptivePlacementEntry({
               {t("assessments:adaptive.retakesHelp")}
             </p>
           )}
-          {availability?.retakeAvailableAt && (
+          {wait && (
             <p className="mt-2 text-sm font-medium text-amber-800">
-              {t("assessments:adaptive.retakeFrom", {
-                date: formatDate(availability.retakeAvailableAt),
-              })}
+              {t("assessments:adaptive.retakeWaiting", {
+                time: waitText(wait),
+              })}{" "}
+              <span className="font-normal">
+                {t("assessments:adaptive.retakeWaitingAt", {
+                  date: formatDateTime(availability?.retakeAvailableAt),
+                })}
+              </span>
             </p>
           )}
           {availability?.resumeAttemptId && minutesToResume !== null && (

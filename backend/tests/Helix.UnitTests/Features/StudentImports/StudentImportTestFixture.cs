@@ -79,6 +79,7 @@ internal sealed class StudentImportTestFixture
         Context.SetupGet(context => context.Classes).Returns(ClassSet.Object);
         Context.SetupGet(context => context.Enrollments).Returns(EnrollmentSet.Object);
 
+        UrlService.Setup(service => service.GetLoginUrl()).Returns("https://helix.test/login");
         UrlService.Setup(service => service.GetActivationUrl(It.IsAny<string>()))
             .Returns<string>(token => $"https://app.helix.edu.vn/auth/setup-password?token={token}");
         Context.Setup(context => context.ExecuteInTransactionAsync(

@@ -5038,6 +5038,8 @@
     "unassignedCardAction": "Xem học viên"
   },
   "mentor": {
+    "sessionUploadFileType": "Chọn tệp PDF, Word (.docx), video hoặc âm thanh.",
+    "sessionPickClassMaterial": "Chọn từ tài liệu của lớp",
     "exerciseTemplateDownload": "Tải đề mẫu (Word)",
     "exerciseTemplateHelp": "xem cách soạn từng dạng câu, kể cả câu có 2–3 đáp án",
     "exerciseUploadAgain": "Hãy tải lại tệp đề bài để AI đọc câu hỏi.",

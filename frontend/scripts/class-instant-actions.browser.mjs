@@ -332,6 +332,8 @@ try {
   const materials = await open("/mentor/classes/1?view=materials");
   await materials.getByText("Lesson Docx").first().waitFor({ timeout: 90000 });
   if (process.env.DUMP) await dump(materials);
+  if (process.env.SHOT)
+    await materials.locator("table").screenshot({ path: process.env.SHOT });
   await materials
     .getByRole("button", { name: "Delete Lesson Docx", exact: true })
     .click();

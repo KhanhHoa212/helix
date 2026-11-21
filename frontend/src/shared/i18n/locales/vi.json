@@ -4338,7 +4338,7 @@
         "goToHub": "Đến Learning Hub",
         "measuredOn": "Bài gần nhất vào {{date}}",
         "basedOn_one": "dựa trên {{count}} bài",
-      "basedOn_other": "dựa trên {{count}} bài",
+        "basedOn_other": "dựa trên {{count}} bài",
         "overall": "Tổng thể",
         "overallHelp": "Mức tổng thể là trung bình các kỹ năng đã đo. Nó mô tả toàn bộ hồ sơ của bạn, không phải từng kỹ năng.",
         "skillsTitle": "Kỹ năng",
@@ -6276,7 +6276,22 @@
     "viewMentorFeedback": "Xem điểm và nhận xét của giảng viên",
     "reviewEachQuestionBelow": "Xem lại từng câu bên dưới.",
     "explanationsAfterReturn": "Giải thích sẽ hiển thị khi giảng viên trả bài.",
-    "scoresAfterReturn": "Giảng viên sẽ công bố điểm, đáp án và giải thích khi trả bài."
+    "scoresAfterReturn": "Giảng viên sẽ công bố điểm, đáp án và giải thích khi trả bài.",
+    "reviewSubmissionBtn": "Review bài làm",
+    "reviewSubmissionHint": "Xem lại toàn bộ câu hỏi và các câu làm sai",
+    "backToScoreSummary": "Quay lại bảng điểm",
+    "allQuestionsFilter": "Tất cả câu hỏi ({{count}})",
+    "wrongAnswersFilter": "Review câu sai ({{count}})",
+    "noWrongAnswersTitle": "Không có câu làm sai nào",
+    "noWrongAnswersDesc": "Bạn đã làm đúng toàn bộ các câu tự động chấm. Chuyển sang Tất cả câu hỏi để xem lại toàn bộ bài.",
+    "officialScoreLabel": "Điểm chính thức:",
+    "autoGradedScoreLabel": "Điểm tự động:",
+    "submissionScoreLabel": "Điểm bài làm:",
+    "pendingMentorQuestionsHint": "Còn {{count}} câu tự luận/điền khuyết chờ giảng viên chấm (tổng điểm tối đa: {{total}} điểm).",
+    "loadingScoreSummary": "Đang tải kết quả điểm bài làm…",
+    "scoreLoadFailed": "Không thể tải chi tiết điểm bài nộp.",
+    "viewFullQuestionsBtn": "Xem tất cả câu hỏi",
+    "wrongAnswerCardTitle": "Câu {{number}}"
   },
   "admin": {
     "dashboard": {
@@ -6896,9 +6911,9 @@
     "questLessons": "Học đủ các buổi trong tuần",
     "questTasks": "Nộp hết bài của tuần",
     "questPractice": "Luyện với AI 3 ngày trong tuần",
-    "wordTitle": "Từ của ngày",
-    "wordReveal": "Bấm để xem nghĩa",
-    "wordHide": "Bấm để xem lại từ",
+    "quoteTitle": "Châm ngôn mỗi ngày",
+    "quoteReveal": "Bấm để xem ý nghĩa",
+    "quoteHide": "Bấm để xem lại câu nói",
     "mentorNoteTitle": "Lời nhắn từ mentor",
     "mentorNoteScore": "Điểm {{score}} trên {{max}}",
     "mentorNoteOpen": "Xem",
@@ -6906,21 +6921,63 @@
     "journeyEarlier": "Các buổi trước",
     "journeyLater": "Các buổi sau",
     "levelLadder": "Các trình độ tiếng Anh từ A1 đến C2",
-    "words": {
-      "curious": "tò mò, ham hiểu biết",
-      "improve": "cải thiện, tiến bộ",
-      "confident": "tự tin",
-      "schedule": "lịch trình",
-      "deadline": "hạn chót",
-      "explain": "giải thích",
-      "progress": "sự tiến bộ",
-      "achieve": "đạt được",
-      "mistake": "lỗi sai",
-      "fluent": "trôi chảy, lưu loát",
-      "review": "ôn lại",
-      "attend": "tham dự",
-      "encourage": "khích lệ, động viên",
-      "vocabulary": "từ vựng"
+    "quotes": {
+      "roosevelt": {
+        "meaning": "Tin rằng mình làm được là bạn đã đi được nửa chặng đường rồi.",
+        "note": "Hãy mạnh dạn nói tiếng Anh hôm nay — sự tự tin lớn dần sau mỗi lần thử."
+      },
+      "mandela": {
+        "meaning": "Mọi việc đều tưởng chừng bất khả thi cho đến khi nó được hoàn thành.",
+        "note": "Chia bài tập khó thành từng câu nhỏ và giải quyết từng bước một."
+      },
+      "einstein": {
+        "meaning": "Người chưa từng mắc lỗi là người chưa từng thử điều gì mới mẻ.",
+        "note": "Xem lại từng câu sai chính là cách tiến bộ nhanh nhất."
+      },
+      "confucius": {
+        "meaning": "Bạn đi chậm thế nào không quan trọng, miễn là bạn không dừng lại.",
+        "note": "Chỉ 10 phút tập trung mỗi ngày cũng tạo nên khác biệt lớn sau một học kỳ."
+      },
+      "laoTzu": {
+        "meaning": "Hành trình vạn dặm bắt đầu từ một bước chân nhỏ.",
+        "note": "Bắt đầu ngay với một bài luyện ngắn hôm nay thay vì chờ lúc rảnh hơn."
+      },
+      "twain": {
+        "meaning": "Bí quyết để tiến lên phía trước là hãy bắt đầu ngay.",
+        "note": "Làm nóng với 5 phút luyện tập đầu tiên, cảm hứng sẽ tự đến."
+      },
+      "king": {
+        "meaning": "Hãy bước đi bước đầu tiên với niềm tin; bạn không cần thấy hết cả cầu thang.",
+        "note": "Hoàn thành mục tiêu hôm nay trước khi lo lắng cho cả chặng đường dài."
+      },
+      "keller": {
+        "meaning": "Một mình ta làm được rất ít; cùng nhau ta làm được rất nhiều.",
+        "note": "Đừng ngại hỏi mentor hoặc bạn cùng lớp khi gặp phần chưa hiểu."
+      },
+      "franklin": {
+        "meaning": "Nói cho tôi tôi sẽ quên, dạy tôi tôi sẽ nhớ, cho tôi thực hành tôi sẽ hiểu sâu.",
+        "note": "Hãy đặt câu và dùng ngay từ vựng mới sau mỗi buổi học."
+      },
+      "eleanor": {
+        "meaning": "Tương lai thuộc về những ai tin tưởng vào vẻ đẹp của ước mơ mình.",
+        "note": "Hình dung cuộc trò chuyện tiếng Anh tự tin mà bạn muốn đạt được."
+      },
+      "gandhi": {
+        "meaning": "Sống như thể ngày mai không còn nữa, và học như thể bạn sẽ sống mãi mãi.",
+        "note": "Giữ sự tò mò với một cụm từ hay hoặc cách diễn đạt mới mỗi ngày."
+      },
+      "plato": {
+        "meaning": "Sự khởi đầu là phần quan trọng nhất của mọi công việc.",
+        "note": "Đọc kỹ đề bài ngay từ đầu giúp bạn làm chắc và ít sai sót hơn."
+      },
+      "wittgenstein": {
+        "meaning": "Giới hạn của ngôn ngữ cũng chính là giới hạn thế giới của bạn.",
+        "note": "Mỗi từ vựng mới giúp bạn mở rộng cách nhìn và kết nối với thế giới."
+      },
+      "james": {
+        "meaning": "Hãy hành động như thể việc bạn làm tạo nên sự khác biệt — và đúng là như vậy.",
+        "note": "Mỗi bài luyện tập đều đang củng cố nền tảng tiếng Anh của bạn."
+      }
     },
     "phinSaysLabel": "Phin nhắn",
     "phinTipLabel": "Mẹo của Phin",

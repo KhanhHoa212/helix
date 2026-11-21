@@ -73,7 +73,7 @@ export function HeroTile({
     {
       label: t("route.ai"),
       hint: t("route.aiTime"),
-      to: "/student/ai",
+      to: "/student/learning",
       color: "var(--orange-500)",
     },
     {

@@ -54,7 +54,8 @@ public class GetSubmissionExerciseReviewQueryHandler
                 MentorId = (long?)s.Assignment.Class.MentorId,
                 s.Assignment.ShowScoreImmediately,
                 s.Assignment.ShowFeedbackImmediately,
-                ExerciseDraftJson = s.Assignment.Exercise == null ? null : s.Assignment.Exercise.DraftJson
+                ExerciseDraftJson = s.Assignment.Exercise == null ? null : s.Assignment.Exercise.DraftJson,
+                CurrentGrade = s.Grades.Where(g => g.IsCurrent).Select(g => new { g.Score, g.Feedback }).FirstOrDefault()
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -206,6 +207,9 @@ public class GetSubmissionExerciseReviewQueryHandler
             RequiresManualGrading: detailed.RequiresManualGrading,
             Questions: questionReviews,
             ScoreVisible: scoreVisible,
-            FeedbackVisible: feedbackVisible);
+            FeedbackVisible: feedbackVisible,
+            OfficialScore: scoreVisible && (isPrivileged || submission.Status == SubmissionStatus.Returned) ? submission.CurrentGrade?.Score : null,
+            SubmissionStatus: submission.Status.ToString(),
+            MentorFeedback: feedbackVisible && (isPrivileged || submission.Status == SubmissionStatus.Returned) ? submission.CurrentGrade?.Feedback : null);
     }
 }

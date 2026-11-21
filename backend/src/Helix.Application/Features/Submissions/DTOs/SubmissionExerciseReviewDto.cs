@@ -29,6 +29,6 @@ public record SubmissionExerciseReviewDto(
     bool RequiresManualGrading,
     IReadOnlyList<SubmissionExerciseQuestionReviewDto> Questions,
     bool ScoreVisible = true,
-    bool FeedbackVisible = true
+    bool FeedbackVisible = true, decimal? OfficialScore = null, string? SubmissionStatus = null, string? MentorFeedback = null
 );
 

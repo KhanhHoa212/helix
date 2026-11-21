@@ -188,7 +188,7 @@ export default function DictationQuestLobbyPage({
             <button
               type="button"
               onClick={() =>
-                onBackToHub ? onBackToHub() : navigate("/student/ai")
+                onBackToHub ? onBackToHub() : navigate("/student/learning")
               }
               className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-extrabold text-slate-700 hover:bg-slate-50 shadow-2xs cursor-pointer"
             >

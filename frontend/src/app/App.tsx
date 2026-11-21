@@ -4,7 +4,6 @@ import {
   Navigate,
   Route,
   Routes,
-  useLocation,
   useParams,
 } from "react-router-dom";
 import AppShell from "@/layouts/AppShell";
@@ -321,12 +320,6 @@ const AdminClassRedirect = () => {
     />
   );
 };
-
-/** The learning hub moved off /student/ai; keep old links, bookmarks and ?mode= working. */
-function LegacyAiPracticeRedirect() {
-  const location = useLocation();
-  return <Navigate to={`/student/learning${location.search}`} replace />;
-}
 
 function AppRoutes() {
   const { t } = useTranslation();
@@ -855,7 +848,15 @@ function AppRoutes() {
         path="/student/assignments/:assignmentId/exercise"
         element={
           <Guarded allow={roles.student} view="student-assignment-detail">
-            <ExercisePage />
+            <ExercisePage mode="summary" />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/assignments/:assignmentId/exercise/review"
+        element={
+          <Guarded allow={roles.student} view="student-assignment-detail">
+            <ExercisePage mode="review" />
           </Guarded>
         }
       />
@@ -1089,7 +1090,6 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       />
-      <Route path="/student/ai/*" element={<LegacyAiPracticeRedirect />} />
       <Route
         path="/student/assessments"
         element={

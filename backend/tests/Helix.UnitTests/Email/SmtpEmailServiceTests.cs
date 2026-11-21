@@ -105,10 +105,23 @@ public class SmtpEmailServiceTests
 
         // Assert — anti-spam headers + domain-aligned Message-Id.
         Assert.EndsWith("@helix.edu.vn", message.MessageId, StringComparison.Ordinal);
-        Assert.True(message.Headers.Contains("List-Unsubscribe"));
-        Assert.Contains("helix.edu.vn", message.Headers["List-Unsubscribe"]);
         Assert.Equal("HELIX Platform", message.Headers["X-Mailer"]);
+        // Transactional mail is not a list: no unsubscribe headers (MAIL-05).
+        Assert.False(message.Headers.Contains("List-Unsubscribe"));
+        Assert.False(message.Headers.Contains("List-Unsubscribe-Post"));
     }
+
+    [Theory]
+    // MAIL-01: with EnableSsl, TLS is required. Auto meant STARTTLS-when-available, which an attacker
+    // on the path can strip to read the SMTP password and the links in plain text.
+    [InlineData(true, 587, MailKit.Security.SecureSocketOptions.StartTls)]
+    [InlineData(true, 2525, MailKit.Security.SecureSocketOptions.StartTls)]
+    [InlineData(true, 25, MailKit.Security.SecureSocketOptions.StartTls)]
+    [InlineData(true, 465, MailKit.Security.SecureSocketOptions.SslOnConnect)]
+    [InlineData(false, 587, MailKit.Security.SecureSocketOptions.None)]
+    public void SecurityFor_EnableSsl_NeverFallsBackToPlainText(
+        bool enableSsl, int port, MailKit.Security.SecureSocketOptions expected) =>
+        Assert.Equal(expected, SmtpEmailService.SecurityFor(enableSsl, port));
 
     [Fact]
     public void BuildMessage_WhenFromEmailIsPlaceholder_FallsBackToUsername()

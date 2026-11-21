@@ -989,7 +989,12 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
             {selected ? (
               <Link
                 className="inline-flex min-h-10 items-center rounded-xl border border-line px-4 text-sm font-semibold text-brand-700"
-                to={"/coordinator/classes/" + selected.classId + "/sessions"}
+                to={
+                  (role === "Admin" ? "/admin/academic" : "/coordinator") +
+                  "/classes/" +
+                  selected.classId +
+                  "/sessions"
+                }
               >
                 {t("timetable:openClass")}
               </Link>

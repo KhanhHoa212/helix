@@ -1,3 +1,4 @@
+using Helix.Application.Common.Security;
 using Helix.Application.Features.Classes.DTOs;
 using Helix.Domain.Enums;
 using MediatR;
@@ -14,4 +15,10 @@ public record UpdateClassCommand(
     string? SchedulePattern,
     long? MentorId,
     List<ClassScheduleSlotDto>? ScheduleSlots = null
-) : IRequest<ClassDto>;
+) : IRequest<ClassDto>, IAuditableCommand
+{
+    public string AuditAction => "Class.Updated";
+    public string AuditEntityType => "Class";
+    public string AuditEntityId => Id.ToString();
+    public string AuditDetails => $"Name: {Name}\nCapacity: {Capacity}\nStatus: {Status}\nMentor: {(MentorId.HasValue ? MentorId.Value.ToString() : "-")}";
+}

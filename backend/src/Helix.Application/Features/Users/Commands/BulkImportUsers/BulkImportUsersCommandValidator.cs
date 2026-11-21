@@ -11,9 +11,10 @@ public class BulkImportUsersCommandValidator : AbstractValidator<BulkImportUsers
         RuleFor(x => x.ClientRequestId)
             .NotEmpty().WithMessage("Client request ID is required.");
 
+        // Students are imported into an existing class; account-only imports are not allowed.
         RuleFor(x => x.ClassId)
-            .Must(classId => !classId.HasValue || classId.Value > 0)
-            .WithMessage("Class ID must be greater than zero.");
+            .NotNull().WithMessage("A target class is required for student import.")
+            .GreaterThan(0).WithMessage("Class ID must be greater than zero.");
 
         RuleFor(x => x.Rows)
             .NotNull().WithMessage("Rows list is required.")

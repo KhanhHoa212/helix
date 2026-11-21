@@ -23,4 +23,6 @@ public class AppUrlService : IAppUrlService
     {
         return $"{_frontendBaseUrl}/auth/reset-password?token={Uri.EscapeDataString(token)}";
     }
+
+    public string GetLoginUrl() => $"{_frontendBaseUrl}/login";
 }

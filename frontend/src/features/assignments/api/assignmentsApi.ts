@@ -32,8 +32,18 @@ export const assignmentsApi = {
         config,
       )
     ).data,
-  delete: async (id: number, expectedUpdatedAt: string): Promise<void> => {
-    await client.delete(`/assignments/${id}`, { data: { expectedUpdatedAt } });
+  /**
+   * Deleting also erases submitted work and grades. Once anyone has submitted, pass the
+   * number of students the mentor confirmed; the server refuses a stale count.
+   */
+  delete: async (
+    id: number,
+    expectedUpdatedAt: string,
+    acknowledgedSubmittedStudents?: number,
+  ): Promise<void> => {
+    await client.delete(`/assignments/${id}`, {
+      data: { expectedUpdatedAt, acknowledgedSubmittedStudents },
+    });
   },
   list: async (
     params: AssignmentListParams = {},

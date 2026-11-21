@@ -13,6 +13,7 @@ namespace Helix.Application.Features.Grades.Commands.ReturnGrade;
 public class ReturnGradeCommandHandler : IRequestHandler<ReturnGradeCommand, GradeDto>
 {
     private readonly IApplicationDbContext _context;
+    private readonly IAuditScope? _auditScope;
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
     private readonly IAppNotificationPublisher _publisher;
@@ -21,9 +22,11 @@ public class ReturnGradeCommandHandler : IRequestHandler<ReturnGradeCommand, Gra
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IDateTimeService clock,
-        IAppNotificationPublisher publisher)
+        IAppNotificationPublisher publisher,
+        IAuditScope? auditScope = null)
     {
         _context = context;
+        _auditScope = auditScope;
         _currentUser = currentUser;
         _clock = clock;
         _publisher = publisher;
@@ -61,6 +64,8 @@ public class ReturnGradeCommandHandler : IRequestHandler<ReturnGradeCommand, Gra
         var grade = submission.Grades.SingleOrDefault(item => item.IsCurrent)
             ?? throw new ConflictException("The submission has no current grade to return.");
         submission.Status = SubmissionStatus.Returned;
+        _auditScope?.Enrich(submission.Assignment.ClassId.ToString(),
+            $"Submission #{submission.Id} (assignment #{submission.AssignmentId}, student #{submission.StudentId}) returned with score {grade.Score}");
         _publisher.Enqueue(
             submission.StudentId,
             NotificationType.GradeReturned,

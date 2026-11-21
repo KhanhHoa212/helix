@@ -1,6 +1,15 @@
 import React, { useMemo, useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { ArrowLeft, Check, FileUp, ListChecks, PartyPopper, Loader2, UserCheck, AlertCircle } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  FileUp,
+  ListChecks,
+  PartyPopper,
+  Loader2,
+  UserCheck,
+  AlertCircle,
+} from "lucide-react";
 import { toast } from "@/shared/utils/toast";
 import { PageHeader, Button } from "@/components/ui";
 import { ImportDropZone } from "@/components/common/ImportWizard/ImportDropZone";
@@ -69,8 +78,7 @@ export default function BulkImportUsersPage() {
     () => findSelectedClass(classLookup.data, classAdmission.classId),
     [classLookup.data, classAdmission.classId],
   );
-  const classSelectionReady =
-    classAdmission.skipClassAssignment || selectedClass !== null;
+  const classSelectionReady = selectedClass !== null;
   const capacityExceeded = Boolean(
     selectedClass &&
       validationResult &&
@@ -98,10 +106,16 @@ export default function BulkImportUsersPage() {
 
     try {
       const result = await validateMutation.mutateAsync(file);
+      // The confirm button is gated on the class's seat count: refresh it now, right
+      // before the admin decides, so seats freed elsewhere (drop, transfer) are counted.
+      // The server still re-checks capacity on confirm.
+      void classLookup.refetch();
       setValidationResult(result);
       confirmRequestId.current = crypto.randomUUID();
       setCurrentStep(2);
-      toast.success(t("bulkImport.validationSuccessToast"), { id: "validate-file" });
+      toast.success(t("bulkImport.validationSuccessToast"), {
+        id: "validate-file",
+      });
     } catch (err) {
       const errorMsg = getAdminApiErrorMessage(
         err,
@@ -115,7 +129,8 @@ export default function BulkImportUsersPage() {
   const handleConfirmImport = async () => {
     if (!validationResult) return;
 
-    if (!classSelectionReady) {
+    const classId = selectedClass?.id ?? null;
+    if (!classSelectionReady || classId === null) {
       const errorMsg = t("bulkImport.classAdmission.selectionRequired");
       setGeneralError(errorMsg);
       toast.error(errorMsg);
@@ -144,21 +159,25 @@ export default function BulkImportUsersPage() {
       return;
     }
 
-    toast.loading(t("bulkImport.creatingToast", { count: validRows.length }), { id: "confirm-import" });
+    toast.loading(t("bulkImport.creatingToast", { count: validRows.length }), {
+      id: "confirm-import",
+    });
 
     try {
       const result = await confirmMutation.mutateAsync({
         clientRequestId:
-          confirmRequestId.current ?? (confirmRequestId.current = crypto.randomUUID()),
+          confirmRequestId.current ??
+          (confirmRequestId.current = crypto.randomUUID()),
         rows: validRows,
         fileName: uploadedFile?.name,
-        classId: classAdmission.skipClassAssignment
-          ? null
-          : classAdmission.classId,
+        classId,
       });
       setImportResult(result);
       setCurrentStep(3);
-      toast.success(t("bulkImport.confirmSuccessToast", { count: result.createdCount }), { id: "confirm-import" });
+      toast.success(
+        t("bulkImport.confirmSuccessToast", { count: result.createdCount }),
+        { id: "confirm-import" },
+      );
     } catch (err) {
       const errorMsg = getAdminApiErrorMessage(
         err,
@@ -234,8 +253,8 @@ export default function BulkImportUsersPage() {
                       isCompleted
                         ? "bg-emerald-600 text-white shadow-xs"
                         : isCurrent
-                        ? "bg-brand-700 text-white ring-4 ring-brand-100 shadow-sm"
-                        : "bg-slate-100 text-ink-muted"
+                          ? "bg-brand-700 text-white ring-4 ring-brand-100 shadow-sm"
+                          : "bg-slate-100 text-ink-muted"
                     }`}
                   >
                     {isCompleted ? <Check size={16} /> : <Icon size={16} />}
@@ -245,8 +264,8 @@ export default function BulkImportUsersPage() {
                       isCurrent
                         ? "text-brand-700 font-bold"
                         : isCompleted
-                        ? "text-emerald-700"
-                        : "text-ink-muted"
+                          ? "text-emerald-700"
+                          : "text-ink-muted"
                     }`}
                   >
                     {step.label}
@@ -264,9 +283,15 @@ export default function BulkImportUsersPage() {
           className="flex items-start gap-2.5 rounded-xl border border-rose-200/90 bg-rose-50/80 p-3.5 text-xs text-rose-800 transition-all duration-200 shadow-xs"
           role="alert"
         >
-          <AlertCircle size={16} className="mt-0.5 shrink-0 text-rose-600 -translate-y-px" aria-hidden="true" />
+          <AlertCircle
+            size={16}
+            className="mt-0.5 shrink-0 text-rose-600 -translate-y-px"
+            aria-hidden="true"
+          />
           <div className="flex-1 space-y-0.5">
-            <h4 className="text-xs font-bold text-rose-950 leading-snug">{t("bulkImport.processingError")}</h4>
+            <h4 className="text-xs font-bold text-rose-950 leading-snug">
+              {t("bulkImport.processingError")}
+            </h4>
             <p className="mb-0 text-rose-800/90 leading-relaxed font-normal">
               {generalError}
             </p>
@@ -324,7 +349,9 @@ export default function BulkImportUsersPage() {
             title: t("bulkImport.allDataValidTitle"),
             body: (
               <>
-                {t("bulkImport.allDataValidBody", { count: validationResult.validCount })}
+                {t("bulkImport.allDataValidBody", {
+                  count: validationResult.validCount,
+                })}
               </>
             ),
           }}
@@ -335,12 +362,13 @@ export default function BulkImportUsersPage() {
                 : t("bulkImport.errorsDetectedTitle"),
             body:
               validCount === 0 ? (
-                <>
-                  {t("bulkImport.allRowsInvalidBody", { count: errorCount })}
-                </>
+                <>{t("bulkImport.allRowsInvalidBody", { count: errorCount })}</>
               ) : (
                 <>
-                  {t("bulkImport.errorsDetectedBody", { errorCount, validCount })}
+                  {t("bulkImport.errorsDetectedBody", {
+                    errorCount,
+                    validCount,
+                  })}
                 </>
               ),
           })}
@@ -356,7 +384,9 @@ export default function BulkImportUsersPage() {
                 ? t("bulkImport.creatingAccountsBtn")
                 : validationResult.validCount === 0
                   ? t("bulkImport.noValidAccounts")
-                  : t("bulkImport.createAccountsBtn", { count: validationResult.validCount })}
+                  : t("bulkImport.createAccountsBtn", {
+                      count: validationResult.validCount,
+                    })}
             </Button>
           }
           footerActions={
@@ -371,7 +401,9 @@ export default function BulkImportUsersPage() {
                 ? t("bulkImport.creatingAccountsBtn")
                 : validationResult.validCount === 0
                   ? t("bulkImport.noValidAccounts")
-                  : t("bulkImport.createStudentAccountsBtn", { count: validationResult.validCount })}
+                  : t("bulkImport.createStudentAccountsBtn", {
+                      count: validationResult.validCount,
+                    })}
             </Button>
           }
         />
@@ -384,7 +416,10 @@ export default function BulkImportUsersPage() {
           onNavigateToUsers={() => navigate("/admin/users")}
           onNavigateToClass={
             importResult.classId
-              ? () => navigate(`/admin/classes/${importResult.classId}`)
+              ? () =>
+                  navigate(
+                    `/admin/academic/classes/${importResult.classId}/students`,
+                  )
               : undefined
           }
         />

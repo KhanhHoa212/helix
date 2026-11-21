@@ -57,7 +57,10 @@ function DateRangeMonthCaption({
   const month = calendarMonth.date;
   return (
     <div
-      className={cn(className, "flex w-full items-center justify-between gap-1")}
+      className={cn(
+        className,
+        "flex w-full items-center justify-between gap-1",
+      )}
     >
       <button
         type="button"

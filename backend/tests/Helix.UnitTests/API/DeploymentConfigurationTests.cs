@@ -14,7 +14,8 @@ public class DeploymentConfigurationTests
     {
         ["ConnectionStrings:DefaultConnection"] = "Host=example.invalid;Database=helix;Username=helix;SSL Mode=VerifyFull",
         ["FrontendBaseUrl"] = "https://helix.example.test",
-        ["Cors:AllowedOrigins:0"] = "https://helix.example.test"
+        ["Cors:AllowedOrigins:0"] = "https://helix.example.test",
+        ["Ai:Provider"] = "DeepSeek"
     };
 
     private static IHostEnvironment Environment(string name)
@@ -29,6 +30,40 @@ public class DeploymentConfigurationTests
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(ValidSettings()).Build();
         configuration.ValidateDeploymentConfiguration(Environment(Environments.Production));
+    }
+
+    [Fact]
+    public void ValidateDeployment_WithoutAnExplicitAiProvider_StopsStartup()
+    {
+        // AI-01: the catalog/placement provider is not decided, so production must name it.
+        var settings = ValidSettings();
+        settings.Remove("Ai:Provider");
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+
+        var error = Assert.Throws<InvalidOperationException>(
+            () => configuration.ValidateDeploymentConfiguration(Environment(Environments.Production)));
+        Assert.Contains("Ai__Provider", error.Message);
+    }
+
+    [Theory]
+    [InlineData("smtp.gmail.com", "false", true)]
+    [InlineData("smtp.gmail.com", "true", false)]
+    [InlineData("smtp.gmail.com", null, false)]
+    [InlineData("localhost", "false", false)]
+    [InlineData("127.0.0.1", "false", false)]
+    public void ValidateDeployment_PlainTextSmtpToARemoteHost_StopsStartup(string host, string? enableSsl, bool throws)
+    {
+        // MAIL-01: credentials and account links must not cross a network unencrypted.
+        var settings = ValidSettings();
+        settings["Smtp:Host"] = host;
+        if (enableSsl is not null) settings["Smtp:EnableSsl"] = enableSsl;
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+
+        var error = Record.Exception(
+            () => configuration.ValidateDeploymentConfiguration(Environment(Environments.Production)));
+
+        if (throws) Assert.Contains("Smtp__EnableSsl", Assert.IsType<InvalidOperationException>(error).Message);
+        else Assert.Null(error);
     }
 
     [Fact]

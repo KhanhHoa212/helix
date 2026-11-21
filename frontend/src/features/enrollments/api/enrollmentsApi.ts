@@ -31,6 +31,18 @@ export const enrollmentsApi = {
       targetClassId,
     });
   },
+  /** Removes a student from a class; the enrollment becomes Dropped and history is kept. */
+  drop: async (
+    studentId: number,
+    classId: number,
+    reason?: string,
+  ): Promise<void> => {
+    await client.post(`${root}/drop`, {
+      studentId,
+      classId,
+      reason: reason?.trim() || undefined,
+    });
+  },
   getEnrollments: async (
     params: GetEnrollmentsParams,
     config: ApiRequestConfig = {},

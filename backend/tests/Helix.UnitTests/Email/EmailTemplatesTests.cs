@@ -222,4 +222,29 @@ public class EmailTemplatesTests
         Assert.DoesNotContain(malicious, body);
         Assert.Contains("&lt;b&gt;Malicious Name&lt;/b&gt;", body);
     }
+
+    [Fact]
+    public void StudentEnrolledInClass_NamesClassAndCourse_AndCarriesNoToken()
+    {
+        var (subject, body) = EmailTemplates.StudentEnrolledInClass(
+            "Nguyen Van A", "Reading & Writing", "IELTS 5.0", "https://helix.test/login");
+
+        // Plain-text subject keeps the raw name; the HTML body encodes it exactly once.
+        Assert.Equal("Bạn đã được xếp vào lớp Reading & Writing trên HELIX", subject);
+        Assert.Contains("Reading &amp; Writing", body);
+        Assert.DoesNotContain("&amp;amp;", body);
+        Assert.Contains("IELTS 5.0", body);
+        Assert.Contains("https://helix.test/login", body);
+        Assert.DoesNotContain("token=", body);
+    }
+
+    [Fact]
+    public void StudentEnrolledInClass_WithHtmlInjection_EncodesUserInput()
+    {
+        var (_, body) = EmailTemplates.StudentEnrolledInClass(
+            "<script>x</script>", "<b>Class</b>", null, "https://helix.test/login");
+
+        Assert.DoesNotContain("<script>", body);
+        Assert.Contains("&lt;b&gt;Class&lt;/b&gt;", body);
+    }
 }

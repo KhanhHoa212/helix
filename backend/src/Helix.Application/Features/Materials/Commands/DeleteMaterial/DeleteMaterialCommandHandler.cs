@@ -12,13 +12,16 @@ namespace Helix.Application.Features.Materials.Commands.DeleteMaterial;
 public class DeleteMaterialCommandHandler : IRequestHandler<DeleteMaterialCommand>
 {
     private readonly IApplicationDbContext _context;
+    private readonly IAuditScope? _auditScope;
     private readonly ICurrentUserService _currentUser;
 
     public DeleteMaterialCommandHandler(
         IApplicationDbContext context,
-        ICurrentUserService currentUser)
+        ICurrentUserService currentUser,
+        IAuditScope? auditScope = null)
     {
         _context = context;
+        _auditScope = auditScope;
         _currentUser = currentUser;
     }
 
@@ -49,6 +52,7 @@ public class DeleteMaterialCommandHandler : IRequestHandler<DeleteMaterialComman
                 if (material.FileType != FileType.Link)
                     _context.AssignmentFileDeletions.Add(new AssignmentFileDeletion
                     { StorageKey = material.FileUrl, RetryAt = DateTimeOffset.UtcNow });
+                _auditScope?.Enrich(null, $"Library material \"{material.Title}\" ({material.FileType}) deleted with its stored file.");
                 _context.Materials.Remove(material);
                 await _context.SaveChangesAsync(token);
             }, cancellationToken);
@@ -71,6 +75,7 @@ public class DeleteMaterialCommandHandler : IRequestHandler<DeleteMaterialComman
             { StorageKey = material.FileUrl, RetryAt = DateTimeOffset.UtcNow });
         }
 
+        _auditScope?.Enrich(null, $"Material \"{material.Title}\" ({material.FileType}) of class #{material.ClassId} deleted with its stored file.");
         _context.Materials.Remove(material);
         await _context.SaveChangesAsync(cancellationToken);
     }

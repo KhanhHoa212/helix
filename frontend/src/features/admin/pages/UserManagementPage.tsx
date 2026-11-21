@@ -471,6 +471,7 @@ export default function UserManagementPage() {
       <Section>
         <div className="mb-[18px] flex flex-wrap items-center gap-2.5 max-sm:[&>*]:w-full">
           <SearchField
+            size="sm"
             value={filters.searchTerm}
             onChange={(value) => changeFilter("searchTerm", value)}
             placeholder={t("users.searchPlaceholder")}
@@ -497,7 +498,12 @@ export default function UserManagementPage() {
             filters.status ||
             filters.createdFrom ||
             filters.createdTo) && (
-            <Button size="sm" variant="ghost" onClick={resetFilters}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={resetFilters}
+              className="h-[38px] text-xs font-semibold"
+            >
               {t("users.clearFilters")}
             </Button>
           )}

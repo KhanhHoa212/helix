@@ -1,3 +1,4 @@
+using Helix.Application.Features.Account;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
@@ -89,20 +90,25 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
         // takeover). An administrator can unlink after verifying the person (User.GoogleUnlinked).
         if (string.IsNullOrEmpty(user.GoogleId))
         {
-            // One Google identity per account (uq_users_google_id): an identity already bound to
-            // another account (its Google email changed since) must not be re-bound here.
-            var boundElsewhere = await _context.Users.AsNoTracking()
-                .AnyAsync(u => u.GoogleId == googleUser.GoogleId && u.Id != user.Id, cancellationToken);
-            if (boundElsewhere)
+            // AUTH-01: bind in one conditional UPDATE. Two concurrent first sign-ins (same email, different
+            // subjects) cannot both bind and both get a session; the later one is rejected. A subject already
+            // bound to another account (its Google email changed since) is rejected instead of hitting the
+            // unique index as a 500.
+            var bind = await _context.TryBindGoogleIdentityAsync(user.Id, googleUser.GoogleId, now, cancellationToken);
+            if (bind != GoogleIdentityBindResult.Bound)
             {
                 _logger.LogWarning(
-                    "Google sign-in rejected for user {UserId}: the Google identity is linked to another account.",
-                    user.Id);
+                    "Google sign-in rejected for user {UserId}: {Reason}.",
+                    user.Id,
+                    bind == GoogleIdentityBindResult.IdentityBoundToAnotherAccount
+                        ? "the Google identity is linked to another account"
+                        : "another Google identity was linked to the account concurrently");
                 throw new UnauthorizedAccessException(SignInUnavailableMessage);
             }
 
+            // Keep the tracked copy in step. The database already holds exactly this value (confirmed by
+            // the bind), so the later save at most rewrites the same subject.
             user.GoogleId = googleUser.GoogleId;
-            isModified = true;
         }
         else if (!string.Equals(user.GoogleId, googleUser.GoogleId, StringComparison.Ordinal))
         {
@@ -112,7 +118,10 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
             throw new UnauthorizedAccessException(SignInUnavailableMessage);
         }
 
-        if (!string.IsNullOrEmpty(googleUser.AvatarUrl) && user.AvatarUrl != googleUser.AvatarUrl)
+        // A picture the user uploaded on the profile page wins over the Google account picture.
+        if (!string.IsNullOrEmpty(googleUser.AvatarUrl)
+            && !AccountAvatar.IsUploaded(user.AvatarUrl)
+            && user.AvatarUrl != googleUser.AvatarUrl)
         {
             user.AvatarUrl = googleUser.AvatarUrl;
             isModified = true;

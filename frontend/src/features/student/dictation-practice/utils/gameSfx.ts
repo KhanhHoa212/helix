@@ -39,7 +39,8 @@ export function setSfxMuted(muted: boolean): void {
   }
 }
 
-function playTone(
+function scheduleTone(
+  ctx: AudioContext,
   frequency: number,
   durationMs: number,
   options: {
@@ -47,12 +48,8 @@ function playTone(
     gainPeak?: number;
     delayMs?: number;
     slideToFreq?: number;
-  } = {},
+  },
 ) {
-  if (isSfxMuted()) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
-
   const { type = "sine", gainPeak = 0.08, delayMs = 0, slideToFreq } = options;
 
   const startAt = ctx.currentTime + delayMs / 1000;
@@ -76,7 +73,41 @@ function playTone(
   osc.stop(endAt + 0.02);
 }
 
+function playTone(
+  frequency: number,
+  durationMs: number,
+  options: {
+    type?: OscillatorType;
+    gainPeak?: number;
+    delayMs?: number;
+    slideToFreq?: number;
+  } = {},
+) {
+  if (isSfxMuted()) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  if (ctx.state === "suspended") {
+    void ctx
+      .resume()
+      .then(() => {
+        if (!isSfxMuted()) {
+          scheduleTone(ctx, frequency, durationMs, options);
+        }
+      })
+      .catch(() => undefined);
+    return;
+  }
+
+  scheduleTone(ctx, frequency, durationMs, options);
+}
+
 export const gameSfx = {
+  warmup() {
+    if (isSfxMuted()) return;
+    getAudioContext();
+  },
+
   playKeyPop() {
     playTone(540, 55, { type: "triangle", gainPeak: 0.04, slideToFreq: 680 });
   },
@@ -162,6 +193,25 @@ export const gameSfx = {
         gainPeak: 0.085,
         delayMs: index * 105,
       });
+    });
+  },
+
+  playDefeatJingle() {
+    const notes = [392.0, 349.23, 311.13, 246.94];
+    notes.forEach((freq, index) => {
+      const isLast = index === notes.length - 1;
+      playTone(freq, isLast ? 480 : 190, {
+        type: "sawtooth",
+        gainPeak: isLast ? 0.095 : 0.075,
+        delayMs: index * 145,
+        ...(isLast ? { slideToFreq: 185 } : {}),
+      });
+    });
+    playTone(146.83, 460, {
+      type: "triangle",
+      gainPeak: 0.08,
+      delayMs: (notes.length - 1) * 145,
+      slideToFreq: 98,
     });
   },
 };

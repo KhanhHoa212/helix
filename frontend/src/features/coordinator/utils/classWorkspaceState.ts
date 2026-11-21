@@ -68,7 +68,8 @@ export function getClassWorkspaceState(detail: ClassDetail) {
     context: closed ? "history" : started ? "delivery" : "preparation",
     draftProgram: detail.programStatus === "Draft",
     canEditTemplate: !closed && !started && (hasPeriod || hasSessions),
-    canAssignMentor: !closed && !started && detail.canReassignMentor,
+    // Server-authoritative: reassignment stays open while the class runs.
+    canAssignMentor: !closed && detail.canReassignMentor,
     canGenerate:
       !closed &&
       !started &&

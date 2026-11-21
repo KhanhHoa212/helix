@@ -869,6 +869,133 @@ public class GeminiPersonalizationServiceTests
         Assert.Equal("The student may have assumed that 'since' refers to a duration rather than a starting point in time.", note);
     }
 
+    // ---- the level a practice prompt states for each skill (learning companion, step 3)
+
+    private const string WorkoutReply = """{"candidates":[{"content":{"parts":[{"text":"[{\"id\":\"q1\",\"skillAreaName\":\"Grammar\",\"type\":\"multiple_choice\",\"prompt\":\"Choose\",\"options\":[{\"id\":\"A\",\"content\":\"a\"},{\"id\":\"B\",\"content\":\"b\"}],\"acceptedAnswers\":[\"B\"],\"explanation\":\"e\"}]"}]}}]}""";
+
+    private static async Task<string> PromptSentAsync(Func<GeminiPersonalizationService, Task> call)
+    {
+        string? body = null;
+        var handler = new TestHttpMessageHandler(request =>
+        {
+            body = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(WorkoutReply, Encoding.UTF8, "application/json") };
+        });
+        var service = new GeminiPersonalizationService(new HttpClient(handler),
+            Options.Create(new GeminiOptions { ApiKey = "test-key", Model = "gemini-2.5-flash" }), NullLogger<GeminiPersonalizationService>.Instance);
+        await call(service);
+        using var json = JsonDocument.Parse(body!);
+        return json.RootElement.GetProperty("system_instruction").GetProperty("parts")[0].GetProperty("text").GetString()!;
+    }
+
+    private static StudentAiContextSummaryDto PracticeStudent(
+        IReadOnlyList<StudentSkillLevelDto>? levels, string cefr = "A1", string course = "Beginner",
+        Helix.Application.Features.AdaptivePlacement.AdaptivePlacementResult? placement = null) => new(
+        EffectiveCefrLevel: cefr, EffectiveCourseLevel: course, LearningGoals: new[] { "Grammar" }, DeviceAvailability: new[] { "Laptop" },
+        StrongestSkill: null, WeakestSkill: null, ActiveWeaknesses: new[] { "Past Tense" }, LastMentorFeedback: null,
+        PlacementEvidence: placement, SkillLevels: levels);
+
+    private static StudentSkillLevelDto PracticeLevel(string skill, string? band, string? held = null) => new(
+        skill, band, held, band is null ? "NoData" : "Developing", band is null ? null : 0.8123m, band is null ? 0m : 0.3333m,
+        band is null ? null : "Placement", band is null ? null : new DateTimeOffset(2026, 11, 18, 9, 0, 0, TimeSpan.Zero));
+
+    [Fact]
+    public async Task GenerateSkillWorkoutAsync_WithASkillState_StatesTheLevelOfTheSkillItIsAbout()
+    {
+        var levels = new[] { PracticeLevel("Grammar", "B2"), PracticeLevel("Vocabulary", null), PracticeLevel("Reading", "C1"), PracticeLevel("Speaking", null) };
+
+        var prompt = await PromptSentAsync(service => service.GenerateSkillWorkoutAsync(PracticeStudent(levels), "Grammar"));
+
+        Assert.Contains("Grammar: B2 (question level, measured 2026-11-18)", prompt);
+        Assert.Contains("Other skills with a measured level: Reading C1", prompt);
+        Assert.Contains("Do not infer Speaking, Pronunciation or Writing ability", prompt);
+        // The old, contradictory lines are gone: a skill that was measured is not also "not measured yet", and the default A1 is not stated.
+        Assert.DoesNotContain("not measured yet", prompt);
+        Assert.DoesNotContain("Student level: ", prompt);
+        Assert.DoesNotContain("A1", prompt);
+    }
+
+    [Fact]
+    public async Task GenerateSkillWorkoutAsync_ForACombinedSkill_StatesEachPartSeparately()
+    {
+        var levels = new[] { PracticeLevel("Grammar", "B2"), PracticeLevel("Vocabulary", null) };
+
+        var prompt = await PromptSentAsync(service => service.GenerateSkillWorkoutAsync(PracticeStudent(levels), "Grammar & Vocabulary"));
+
+        Assert.Contains("Grammar: B2 (question level, measured 2026-11-18)", prompt);
+        Assert.Contains("Vocabulary: not measured yet - start with easy tasks", prompt);
+    }
+
+    [Fact]
+    public async Task GenerateSkillWorkoutAsync_ForASkillTheCompanionDoesNotKnow_SaysItsLevelIsUnknown()
+    {
+        var prompt = await PromptSentAsync(service => service.GenerateSkillWorkoutAsync(PracticeStudent([PracticeLevel("Grammar", "B2")]), "Cooking"));
+
+        Assert.Contains("The skill of this task: not measured yet", prompt);
+    }
+
+    [Fact]
+    public async Task GenerateSkillWorkoutAsync_WhenTheLevelIsHeld_TellsTheModelNotToAssumeALowerOne()
+    {
+        var prompt = await PromptSentAsync(service => service.GenerateSkillWorkoutAsync(PracticeStudent([PracticeLevel("Grammar", "B2", held: "B1")]), "Grammar"));
+
+        Assert.Contains("the newest result (B1) was lower and is not confirmed yet", prompt);
+    }
+
+    [Fact]
+    public async Task GenerateSkillWorkoutAsync_WithASkillState_SendsNoRawPlacementEvidence()
+    {
+        var placement = new Helix.Application.Features.AdaptivePlacement.AdaptivePlacementResult(
+            1, 10, DateTimeOffset.UtcNow, "Completed", "StudentFinished", "Provisional", "B2", 10, 20, "adaptive-placement-rule-v3",
+            [new(1, "Grammar", 10, 8, 10, "B2", [new("B2", 4, 3, 4)])]);
+
+        var prompt = await PromptSentAsync(service => service.GenerateSkillWorkoutAsync(
+            PracticeStudent([PracticeLevel("Grammar", "B2")], placement: placement), "Grammar"));
+
+        Assert.DoesNotContain("SupportedQuestionLevel", prompt);
+        Assert.DoesNotContain("Bands", prompt);
+        Assert.DoesNotContain("EstimationStatus", prompt);
+        Assert.DoesNotContain("0.81", prompt);
+        Assert.DoesNotContain("0.33", prompt);
+    }
+
+    [Fact]
+    public async Task GenerateSkillWorkoutAsync_WithoutASkillState_SendsWhatItAlwaysSent()
+    {
+        var prompt = await PromptSentAsync(service => service.GenerateSkillWorkoutAsync(PracticeStudent(null, cefr: "B1", course: "Intermediate"), "Grammar"));
+
+        Assert.Contains("- Student level: B1 (Intermediate)", prompt);
+        Assert.Contains("- Provisional placement evidence: No structured adaptive-placement evidence is available.", prompt);
+        Assert.Contains("Use placement evidence only for the skills it covers. Do not infer Speaking/Writing ability,", prompt);
+        Assert.Contains("convert raw scores directly to CEFR, or treat this evidence as a certified overall level.", prompt);
+        Assert.DoesNotContain("Student level by skill", prompt);
+    }
+
+    [Fact]
+    public async Task GenerateMistakeWorkoutAsync_WithASkillState_StatesTheGrammarAndVocabularyLevels()
+    {
+        var levels = new[] { PracticeLevel("Grammar", "B2"), PracticeLevel("Vocabulary", "C1"), PracticeLevel("Reading", "B1") };
+
+        var prompt = await PromptSentAsync(service => service.GenerateMistakeWorkoutAsync(
+            PracticeStudent(levels), "adaptive_mix", Array.Empty<AiRecordedMistakeItem>()));
+
+        Assert.Contains("Grammar: B2 (question level, measured 2026-11-18)", prompt);
+        Assert.Contains("Vocabulary: C1 (question level, measured 2026-11-18)", prompt);
+        Assert.Contains("Other skills with a measured level: Reading B1", prompt);
+        Assert.DoesNotContain("Provisional placement evidence", prompt);
+    }
+
+    [Fact]
+    public async Task GenerateMistakeWorkoutAsync_WithoutASkillState_SendsWhatItAlwaysSent()
+    {
+        var prompt = await PromptSentAsync(service => service.GenerateMistakeWorkoutAsync(
+            PracticeStudent(null), "adaptive_mix", Array.Empty<AiRecordedMistakeItem>()));
+
+        Assert.Contains("- Student level: not measured yet", prompt);
+        Assert.Contains("- Provisional placement evidence:", prompt);
+        Assert.DoesNotContain("Student level by skill", prompt);
+    }
+
     private sealed class TestHttpMessageHandler : HttpMessageHandler
     {
         private readonly Func<HttpRequestMessage, HttpResponseMessage> _responder;

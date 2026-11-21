@@ -51,6 +51,23 @@ public class RateLimitingExtensionsTests
     }
 
     [Fact]
+    public void CreateAiSpeakingPartition_KeysOnStudentAndEnforcesTheDailyCap()
+    {
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = IPAddress.Parse("10.0.0.1"); // a school NAT: never the key
+        context.User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
+            [new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, "42")], "TestAuth"));
+
+        // 10 a minute, 3 a day: the daily budget runs out first.
+        var partition = RateLimitingExtensions.CreateAiSpeakingPartition(context, perMinute: 10, perDay: 3);
+        using var limiter = partition.Factory(partition.PartitionKey);
+
+        Assert.Equal("ai_speaking_user:42", partition.PartitionKey);
+        Assert.All(Enumerable.Range(0, 3), _ => Assert.True(limiter.AttemptAcquire().IsAcquired));
+        Assert.False(limiter.AttemptAcquire().IsAcquired);
+    }
+
+    [Fact]
     public void CreateAuthPartition_PartitionsByClientRemoteIpAddress()
     {
         // Arrange

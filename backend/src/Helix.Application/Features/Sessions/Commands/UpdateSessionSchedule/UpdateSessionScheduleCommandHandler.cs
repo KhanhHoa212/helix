@@ -55,7 +55,7 @@ public class UpdateSessionScheduleCommandHandler : IRequestHandler<UpdateSession
             throw new NotFoundException(nameof(Session), request.SessionId);
         }
 
-        SessionAccess.RequireCoordinator(actor);
+        SessionAccess.RequireScheduleManager(actor);
         await Timetable.TimetableSlotPolicy.RequireAsync(_context,
             [(request.StartTime, request.EndTime)], cancellationToken);
 

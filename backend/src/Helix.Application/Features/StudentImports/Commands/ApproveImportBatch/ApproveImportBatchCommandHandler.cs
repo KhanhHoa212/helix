@@ -97,7 +97,7 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
                 FullName = row.FullName, Email = row.Email, Phone = row.Phone,
                 Role = UserRole.Student, Status = UserStatus.Pending, PasswordHash = null,
                 ActivationToken = activationTokenHash,
-                ActivationTokenExpiresAt = now.AddHours(72),
+                ActivationTokenExpiresAt = now.Add(OneTimeToken.ActivationLifetime),
                 CreatedAt = now,
                 UpdatedAt = now
             };

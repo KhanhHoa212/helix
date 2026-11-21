@@ -5,6 +5,7 @@ import {
   Check,
   Headphones,
   Mic,
+  Sparkles,
   Volume2,
 } from "lucide-react";
 import { Button } from "@/components/ui";
@@ -35,6 +36,19 @@ import type {
 function ScoreRing({ score }: { score: number }) {
   const radius = 44;
   const circumference = 2 * Math.PI * radius;
+  const tone =
+    score >= 80
+      ? "stroke-emerald-600"
+      : score >= 60
+        ? "stroke-brand-600"
+        : "stroke-amber-600";
+  const bgTone =
+    score >= 80
+      ? "text-emerald-700"
+      : score >= 60
+        ? "text-brand-800"
+        : "text-amber-800";
+
   return (
     <div
       role="img"
@@ -48,7 +62,7 @@ function ScoreRing({ score }: { score: number }) {
           r={radius}
           fill="none"
           strokeWidth="8"
-          className="stroke-white"
+          className="stroke-slate-100"
         />
         <circle
           cx="50"
@@ -57,16 +71,16 @@ function ScoreRing({ score }: { score: number }) {
           fill="none"
           strokeWidth="8"
           strokeLinecap="round"
-          className="stroke-brand-700"
+          className={cn(tone, "transition-all duration-700")}
           strokeDasharray={circumference}
           strokeDashoffset={circumference * (1 - Math.min(100, score) / 100)}
         />
       </svg>
       <div className="absolute inset-0 grid place-content-center text-center">
-        <span className="text-3xl font-bold leading-none text-ink lg:text-4xl">
+        <span className={cn("text-3xl font-extrabold leading-none lg:text-4xl", bgTone)}>
           {score}
         </span>
-        <span className="mt-1 text-[13px] text-ink-muted">Overall</span>
+        <span className="mt-1 text-xs font-semibold text-ink-muted">Overall</span>
       </div>
     </div>
   );
@@ -253,13 +267,16 @@ export function AiSessionReportBody({
     (t) => t.role === "user" && t.content !== "[No speech detected]",
   ).length;
 
+  // Only the parts the call could measure; the overall score is their weighted mean (server side).
   const stats = [
+    { label: "Clear sounds", value: clarity },
     { label: "Fluency", value: summary.fluencyScore },
     { label: "Grammar", value: summary.accuracyScore },
-    ...(clarity !== undefined
-      ? [{ label: "Clear sounds", value: clarity }]
-      : []),
-  ];
+    { label: "Goals", value: summary.goalsScore },
+  ].filter(
+    (stat): stat is { label: string; value: number } =>
+      typeof stat.value === "number",
+  );
 
   const actions = (canFixIt || canPractise) && (
     <div className="mt-4 grid gap-2.5">
@@ -303,25 +320,46 @@ export function AiSessionReportBody({
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_372px] lg:items-start">
         {/* The column on the right (wide screens); on phones its parts stack above the tabs. */}
         <aside className="contents lg:sticky lg:top-5 lg:grid lg:grid-cols-[minmax(0,1fr)] lg:gap-5">
-          <section className="rounded-2xl border border-brand-200 bg-brand-100 p-5">
-            <div className="flex items-center gap-5">
+          <section className="rounded-2xl border border-line bg-gradient-to-br from-white via-sky-50/30 to-white p-5 shadow-sm">
+            <div className="flex flex-col sm:flex-row items-center gap-6">
               <ScoreRing score={summary.overallScore} />
-              <dl className="grid flex-1 gap-1.5">
-                {stats.map((stat) => (
-                  <div
-                    key={stat.label}
-                    className="flex items-baseline justify-between gap-3"
-                  >
-                    <dt className="text-sm text-ink-muted">{stat.label}</dt>
-                    <dd className="text-lg font-semibold text-ink">
-                      {stat.value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
+              <div className="grid flex-1 w-full gap-3">
+                {stats.map((stat) => {
+                  const val = stat.value ?? 0;
+                  const barColor =
+                    val >= 80
+                      ? "bg-emerald-500"
+                      : val >= 60
+                        ? "bg-sky-500"
+                        : "bg-amber-500";
+                  return (
+                    <div key={stat.label} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs font-semibold">
+                        <span className="text-slate-600">{stat.label}</span>
+                        <span className="text-slate-900 font-bold">
+                          {stat.value}
+                          <span className="text-[10px] text-slate-400 font-normal ml-0.5">/100</span>
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className={cn("h-full rounded-full transition-all duration-500", barColor)}
+                          style={{ width: `${Math.min(100, Math.max(0, val))}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
+            {summary.scoresMeasured && stats.length > 0 && (
+              <p className="mt-3 text-[11px] leading-snug text-slate-500">
+                Measured from your call, not guessed: clear sounds 30%, fluency 20%,
+                grammar (sentences that needed no fix) 30%, goals 20%.
+              </p>
+            )}
             {goals.length > 0 && (
-              <div className="mt-5 hidden border-t border-brand-200 pt-4 lg:block">
+              <div className="mt-4 hidden border-t border-line/70 pt-4 lg:block">
                 <GoalList goals={goals} />
               </div>
             )}
@@ -561,53 +599,58 @@ export function ReportTranscript({
                 >
                   {tokens
                     ? tokens.map((token, i) => {
-                        const key = `${turnKey}:${token.index}`;
-                        if (!token.word || !isWeak(token.word)) {
-                          return <span key={i}>{token.text}</span>;
-                        }
-                        const inFocus =
-                          !!highlight?.phone &&
-                          !!token.word.phones?.some(
-                            (p) =>
-                              p.phone === highlight.phone &&
-                              p.status !== "good",
-                          );
-                        return (
-                          <button
-                            key={i}
-                            type="button"
-                            onClick={() =>
-                              setSelected((cur) => (cur === key ? null : key))
-                            }
-                            aria-pressed={selected === key}
-                            aria-label={`${token.text}: ${token.word.status === "bad" ? "needs work" : "almost there"}, ${token.word.score} out of 100`}
-                            className={cn(
-                              "cursor-pointer rounded px-0.5 text-inherit transition-colors",
-                              WORD_STYLE[
-                                token.word.status as "warning" | "bad"
-                              ],
-                              inFocus && "ring-2 ring-brand-600",
-                              selected === key &&
-                                "outline outline-2 outline-offset-2 outline-brand-600",
-                            )}
-                          >
-                            {token.text}
-                          </button>
+                      const key = `${turnKey}:${token.index}`;
+                      if (!token.word || !isWeak(token.word)) {
+                        return <span key={i}>{token.text}</span>;
+                      }
+                      const inFocus =
+                        !!highlight?.phone &&
+                        !!token.word.phones?.some(
+                          (p) =>
+                            p.phone === highlight.phone &&
+                            p.status !== "good",
                         );
-                      })
+                      return (
+                        <button
+                          key={i}
+                          type="button"
+                          onClick={() =>
+                            setSelected((cur) => (cur === key ? null : key))
+                          }
+                          aria-pressed={selected === key}
+                          aria-label={`${token.text}: ${token.word.status === "bad" ? "needs work" : "almost there"}, ${token.word.score} out of 100`}
+                          className={cn(
+                            "cursor-pointer rounded px-0.5 text-inherit transition-colors",
+                            WORD_STYLE[
+                            token.word.status as "warning" | "bad"
+                            ],
+                            inFocus && "ring-2 ring-brand-600",
+                            selected === key &&
+                            "outline outline-2 outline-offset-2 outline-brand-600",
+                          )}
+                        >
+                          {token.text}
+                        </button>
+                      );
+                    })
                     : turn.content}
                 </p>
                 {picked && <WordDetail word={picked} onSpeak={onSpeak} />}
                 {feedback?.correctedSentence && (
-                  <p className="text-sm text-brand-800">
-                    <span className="font-semibold">Try: </span>
-                    &ldquo;{feedback.correctedSentence}&rdquo;
-                  </p>
-                )}
-                {feedback?.grammarNote && (
-                  <p className="text-sm text-ink-muted">
-                    {feedback.grammarNote}
-                  </p>
+                  <div className="mt-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs sm:text-sm shadow-2xs">
+                    <div className="flex items-center gap-1.5 font-bold text-emerald-900">
+                      <Sparkles size={14} className="text-emerald-600" />
+                      <span>Suggested Native Expression:</span>
+                    </div>
+                    <p className="mt-1 font-semibold text-slate-800 text-[15px]">
+                      &ldquo;{feedback.correctedSentence}&rdquo;
+                    </p>
+                    {feedback.grammarNote && (
+                      <p className="mt-1.5 text-xs text-slate-600 leading-relaxed border-t border-emerald-200/50 pt-1.5">
+                        {feedback.grammarNote}
+                      </p>
+                    )}
+                  </div>
                 )}
               </div>
               {isAi ? (
@@ -629,7 +672,7 @@ export function ReportTranscript({
                     className={cn(
                       "grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-brand-700 transition-colors hover:bg-brand-50",
                       playingUrl === turn.audioUrl &&
-                        "animate-pulse bg-brand-100",
+                      "animate-pulse bg-brand-100",
                     )}
                   >
                     <Headphones size={16} aria-hidden />

@@ -11,7 +11,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { Button } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import { UiNotice } from "@/shared/i18n/message";

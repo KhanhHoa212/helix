@@ -18,18 +18,17 @@ import { useAuth } from "@/features/auth/AuthContext";
 import {
   adaptivePlacementApi,
   adaptivePlacementKey,
-  type PlacementHistoryRow,
 } from "@/features/assessments/api/adaptivePlacementApi";
-import { formatDate, formatDateTime } from "@/shared/utils/date";
+import { formatDateTime } from "@/shared/utils/date";
+import { PlacementRetakePanel } from "./PlacementRetakePanel";
+import { placementRoutes } from "../paths";
+import { isLevelConfirmed } from "@/features/student/proficiency/proficiencyModel";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 import type { StudentAiContextSummary } from "@/features/student/ai-practice/types";
 import { statedLevel } from "@/features/student/ai-practice/utils/studentLevel";
-import {
-  placementAttemptKind,
-  shouldExplainSkippedResult,
-  type PlacementAttemptKind,
-} from "../placementAttemptLabels";
+import { shouldExplainSkippedResult } from "../placementAttemptLabels";
+import { AttemptStatusChip } from "./AttemptStatusChip";
 import { useMinutesLeft } from "../useMinutesLeft";
 
 export interface StudentProficiencyCardProps {
@@ -47,43 +46,6 @@ const SKILL_ICONS: Record<string, LucideIcon> = {
   Reading: BookText,
   Listening: Headphones,
 };
-
-const ATTEMPT_CHIP_TONE: Record<PlacementAttemptKind, string> = {
-  level: "border-brand-200 bg-brand-50 text-brand-800",
-  belowRange: "border-slate-200 bg-slate-50 text-slate-700",
-  endedEarly: "border-slate-200 bg-slate-50 text-slate-700",
-  timeExpired: "border-amber-200 bg-amber-50 text-amber-800",
-  noLevel: "border-amber-200 bg-amber-50 text-amber-800",
-};
-
-/** One word on what came of an attempt: a level, or why there is none. */
-function AttemptStatusChip({ row }: { row: PlacementHistoryRow }) {
-  const { t } = useTranslation();
-  const kind = placementAttemptKind(row);
-  const label =
-    kind === "level"
-      ? t("assessments:adaptive.levelLabel", { level: row.estimatedCefr })
-      : kind === "belowRange"
-        ? t("assessments:adaptive.notReachedShort", {
-            level: row.notReachedLevel,
-          })
-        : kind === "endedEarly"
-          ? t("assessments:adaptive.historyEndedEarly")
-          : kind === "timeExpired"
-            ? t("assessments:adaptive.historyTimeExpired")
-            : t("assessments:adaptive.historyNoLevel");
-  return (
-    <span
-      data-attempt-status={kind}
-      className={cn(
-        "rounded-full border px-2.5 py-0.5 font-semibold",
-        ATTEMPT_CHIP_TONE[kind],
-      )}
-    >
-      {label}
-    </span>
-  );
-}
 
 function SkillBar({
   label,
@@ -182,6 +144,11 @@ export function StudentProficiencyCard({
     ? context.effectiveCourseLevel
     : null;
   const hasAttempt = Boolean(measuredLevel || latestResultId);
+  // A level is only called provisional while some skill the test measured has no level from Final evidence.
+  const levelConfirmed = isLevelConfirmed(
+    context.skillLevels,
+    context.placementEvidence?.skills.map((skill) => skill.skillCode),
+  );
   // A completed test can find too little evidence to set a level while an older one did; say so instead of silently
   // showing the old one. A test the student ended early or that ran out of time needs no such note.
   const latestRow = historyQuery.data?.items[0];
@@ -208,7 +175,7 @@ export function StudentProficiencyCard({
     (availabilityQuery.isLoading || availabilityFailed);
 
   return (
-    <section className="space-y-4 rounded-2xl border border-line bg-white p-5">
+    <section className="space-y-4 rounded-[22px] border border-[var(--blue-100)] bg-white p-5 shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]">
       <header className="flex items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-[15px] font-semibold text-ink">
           <GraduationCap size={18} className="text-brand-700" aria-hidden />
@@ -242,11 +209,14 @@ export function StudentProficiencyCard({
                     })
                   : t("studentHome:hub.levelNotMeasured")}
               </span>
-              {measuredLevel ? (
-                <span className="text-[11px] font-semibold text-brand-800 bg-white/70 px-2 py-0.5 rounded-full border border-brand-200 whitespace-nowrap">
+              {measuredLevel && !levelConfirmed ? (
+                <span
+                  title={t("assessments:adaptive.provisionalHelp")}
+                  className="text-[11px] font-semibold text-brand-800 bg-white/70 px-2 py-0.5 rounded-full border border-brand-200 whitespace-nowrap cursor-help"
+                >
                   {t("assessments:adaptive.provisionalShort")}
                 </span>
-              ) : evidence ? (
+              ) : !measuredLevel && evidence ? (
                 <span className="text-[11px] text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200 whitespace-nowrap">
                   {t("assessments:adaptive.notEnoughEvidenceShort")}
                 </span>
@@ -403,19 +373,16 @@ export function StudentProficiencyCard({
         ) : hasAttempt ? (
           /* State 2: Already verified with test results */
           <div className="space-y-2">
-            {latestResultId && (
-              <Button
-                variant="outline"
-                className="w-full justify-center text-xs font-semibold gap-1.5"
-                onClick={() =>
-                  navigate(`/student/placement/adaptive/${latestResultId}`)
-                }
-              >
-                <ExternalLink size={14} />
-                {t("assessments:adaptive.viewLatestResult")}
-              </Button>
-            )}
-            <div className="flex items-center justify-between text-xs pt-1">
+            <Button
+              variant="outline"
+              data-view-proficiency
+              className="w-full justify-center text-xs font-semibold gap-1.5"
+              onClick={() => navigate(placementRoutes.proficiency)}
+            >
+              <GraduationCap size={14} />
+              {t("assessments:adaptive.viewProficiency")}
+            </Button>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-1 text-xs">
               {totalAttempts > 0 && (
                 <button
                   type="button"
@@ -428,29 +395,33 @@ export function StudentProficiencyCard({
                   })}
                 </button>
               )}
-              {availability?.available && (
+              {latestResultId && (
                 <button
                   type="button"
-                  onClick={() => setConfirmStart(true)}
-                  className="font-medium text-slate-500 hover:text-slate-800 hover:underline cursor-pointer"
+                  data-view-latest-report
+                  onClick={() =>
+                    navigate(`/student/placement/adaptive/${latestResultId}`)
+                  }
+                  className="inline-flex items-center gap-1 font-medium text-slate-600 hover:text-slate-900 hover:underline cursor-pointer"
                 >
-                  {t("assessments:adaptive.retakeTest")}
+                  <ExternalLink size={13} />
+                  {t("assessments:adaptive.viewLatestResult")}
                 </button>
               )}
             </div>
-            {availability?.retakeAvailableAt && (
-              <p className="text-xs text-ink-muted">
-                {t("assessments:adaptive.retakeFrom", {
-                  date: formatDate(availability.retakeAvailableAt),
-                })}
-              </p>
+            {availability && (
+              <PlacementRetakePanel availability={availability} />
             )}
           </div>
         ) : (
           /* State 3: Not tested yet */
           <div className="space-y-2">
             <p className="text-xs text-ink-muted leading-relaxed">
-              {t("assessments:adaptive.takeTestPrompt")}
+              {availability?.policy?.minutes
+                ? t("assessments:adaptive.takeTestPromptMinutes", {
+                    minutes: availability.policy.minutes,
+                  })
+                : t("assessments:adaptive.takeTestPrompt")}
             </p>
             <Button
               variant="primary"

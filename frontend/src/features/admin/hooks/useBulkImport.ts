@@ -11,7 +11,9 @@ export function useClassLookup() {
   return useQuery({
     queryKey: CLASS_LOOKUP_QUERY_KEY,
     queryFn: ({ signal }) => usersApi.getClassLookup({ signal }),
-    staleTime: 5 * 60 * 1000,
+    // Seat counts change with every enrollment, transfer or drop; keep the snapshot short-lived.
+    staleTime: 30_000,
+    refetchOnMount: "always",
   });
 }
 
@@ -25,7 +27,8 @@ export interface ConfirmBulkImportVariables {
   clientRequestId: string;
   rows: BulkImportRowInput[];
   fileName?: string;
-  classId?: number | null;
+  /** Required: students are always imported into an existing class. */
+  classId: number;
 }
 
 export function useConfirmBulkImport() {
@@ -37,7 +40,7 @@ export function useConfirmBulkImport() {
       fileName,
       classId,
     }: ConfirmBulkImportVariables) =>
-      usersApi.confirmBulkImport(clientRequestId, rows, fileName, classId),
+      usersApi.confirmBulkImport(clientRequestId, rows, classId, fileName),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: [ADMIN_USERS_QUERY_KEY] });
       void queryClient.invalidateQueries({ queryKey: CLASS_LOOKUP_QUERY_KEY });

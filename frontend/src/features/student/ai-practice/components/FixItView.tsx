@@ -30,8 +30,11 @@ export function FixItView({ items, onSpeak, onClose }: FixItViewProps) {
   const [fixedCount, setFixedCount] = useState(0);
   const [finished, setFinished] = useState(false);
   const [speakingWord, setSpeakingWord] = useState<string | null>(null);
+  // A sentence is said from memory first: the fix shows after the first try (or on request).
+  const [revealed, setRevealed] = useState(false);
 
   const item = items[index];
+  const showTarget = item?.kind === "sound" || revealed || result !== null;
 
   const handleSend = useCallback(
     async ({ audioBlob, fileName }: { audioBlob: Blob; fileName: string }) => {
@@ -80,6 +83,7 @@ export function FixItView({ items, onSpeak, onClose }: FixItViewProps) {
     setAttempt(1);
     setResult(null);
     setError(null);
+    setRevealed(false);
   };
 
   const handleClose = () => {
@@ -121,9 +125,13 @@ export function FixItView({ items, onSpeak, onClose }: FixItViewProps) {
 
   const failedText =
     result && !result.passed
-      ? result.isFinal
-        ? "Good effort! We'll practice this one again next time."
-        : `Almost! Listen once more and try again (try ${attempt} of ${MAX_ATTEMPTS}).`
+      ? result.saidOriginal
+        ? result.isFinal
+          ? "That still sounded like your old sentence. Look at the fix above; we'll practice it again next time."
+          : `That sounded like your old sentence. Look at the fix above and try again (try ${attempt} of ${MAX_ATTEMPTS}).`
+        : result.isFinal
+          ? "Good effort! We'll practice this one again next time."
+          : `Almost! Listen once more and try again (try ${attempt} of ${MAX_ATTEMPTS}).`
       : null;
 
   return (
@@ -158,12 +166,15 @@ export function FixItView({ items, onSpeak, onClose }: FixItViewProps) {
         <div className="w-full max-w-xl space-y-5">
           <div className="rounded-2xl border border-line bg-white p-6 text-center shadow-xs">
             <p className="text-xs font-bold uppercase tracking-wide text-ink-muted">
-              {item.kind === "sound" ? `Practice the /${item.phone ?? "?"}/ sound` : "Say it the better way"}
+              {item.kind === "sound" ? `Practice the /${item.phone ?? "?"}/ sound` : "Fix it from memory"}
             </p>
             {item.original && (
               <p className="mt-3 text-sm text-ink-muted">
                 You said: <span className="line-through">{item.original}</span>
               </p>
+            )}
+            {item.kind === "sentence" && item.tipVi && (
+              <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-ink-muted">{item.tipVi}</p>
             )}
             {item.kind === "sound" && item.tipVi && (
               <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-ink-muted">{item.tipVi}</p>
@@ -199,18 +210,30 @@ export function FixItView({ items, onSpeak, onClose }: FixItViewProps) {
                 <p className="mt-4 text-xs font-semibold text-ink-muted">Now say these words</p>
               </div>
             )}
-            <p className="mt-3 text-2xl font-black leading-snug text-ink">{item.target}</p>
-            {item.kind === "sentence" && item.tipVi && (
-              <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-ink-muted">{item.tipVi}</p>
+            {showTarget ? (
+              <>
+                <p className="mt-3 text-2xl font-black leading-snug text-ink">{item.target}</p>
+                <button
+                  type="button"
+                  onClick={() => onSpeak(item.target)}
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-line px-4 py-1.5 text-sm font-semibold text-brand-700 transition hover:bg-brand-50 cursor-pointer"
+                >
+                  <Volume2 size={15} />
+                  Listen
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="mt-4 text-base font-semibold text-ink">Say the whole sentence the correct way.</p>
+                <button
+                  type="button"
+                  onClick={() => setRevealed(true)}
+                  className="mt-3 inline-flex items-center rounded-full border border-line px-4 py-1.5 text-sm font-semibold text-ink-muted transition hover:bg-surface-muted cursor-pointer"
+                >
+                  Show answer
+                </button>
+              </>
             )}
-            <button
-              type="button"
-              onClick={() => onSpeak(item.target)}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-line px-4 py-1.5 text-sm font-semibold text-brand-700 transition hover:bg-brand-50 cursor-pointer"
-            >
-              <Volume2 size={15} />
-              Listen
-            </button>
           </div>
 
           {result && (
@@ -224,6 +247,11 @@ export function FixItView({ items, onSpeak, onClose }: FixItViewProps) {
               >
                 {result.passed ? "Great! That sounded clear." : failedText}
               </p>
+              {item.kind === "sentence" && result.isFinal && (
+                <p className="text-center text-xs text-ink-muted">
+                  Speaking it builds the habit. To master this grammar point, answer it in &ldquo;Practise mistakes&rdquo;.
+                </p>
+              )}
               {item.kind === "sound" && phoneScore(result, item.phone) !== null && (
                 <p className="text-center text-sm font-semibold text-ink">
                   Your /{item.phone}/ sound: {phoneScore(result, item.phone)}/100

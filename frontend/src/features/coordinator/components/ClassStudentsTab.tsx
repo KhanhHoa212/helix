@@ -6,6 +6,12 @@ import { formatPercent, formatPercentageValue } from "@/shared/i18n/formatting";
 import { useTranslation } from "@/shared/i18n";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import ConfirmDialog from "@/components/common/ConfirmDialog";
+import { invalidateAcademicOperations } from "@/features/coordinator/queryKeys";
+import { normalizeApiError } from "@/shared/api/apiError";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import { toast } from "@/shared/utils/toast";
 import { Info, Search, UserPlus } from "lucide-react";
 import {
   Badge,
@@ -31,6 +37,7 @@ import type {
 } from "@/features/enrollments/types";
 import type { ClassDetail } from "@/features/coordinator/types";
 import { getClassWorkspaceState } from "@/features/coordinator/utils/classWorkspaceState";
+import { useAcademicRoutes } from "@/features/coordinator/AcademicRoutesContext";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import { formatDate } from "@/shared/utils/date";
@@ -43,6 +50,7 @@ export default function ClassStudentsTab({
   classDetail,
 }: ClassStudentsTabProps) {
   const { t } = useTranslation();
+  const routes = useAcademicRoutes();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300);
@@ -50,8 +58,37 @@ export default function ClassStudentsTab({
     "Active" | "All" | "Transferred"
   >("Active");
   const [transferRow, setTransferRow] = useState<ClassEnrollment | null>(null);
+  const [dropRow, setDropRow] = useState<ClassEnrollment | null>(null);
+  const [dropping, setDropping] = useState(false);
+  const [dropError, setDropError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const classTransferBlock = classTransferUnavailableReason(classDetail);
   const closed = getClassWorkspaceState(classDetail).closed;
+
+  const confirmDrop = async () => {
+    if (!dropRow || dropping) return;
+    setDropping(true);
+    setDropError(null);
+    try {
+      await enrollmentsApi.drop(dropRow.studentId, classDetail.id);
+    } catch (cause) {
+      setDropError(getErrorMessage(normalizeApiError(cause)));
+      setDropping(false);
+      return;
+    }
+    // The removal has succeeded; a cache refresh must never turn it into a failure.
+    toast.success(
+      t("academic:classStudents.dropSuccess", { student: dropRow.studentName }),
+    );
+    setDropRow(null);
+    setDropping(false);
+    void Promise.all([
+      invalidateAcademicOperations(queryClient),
+      queryClient.invalidateQueries({ queryKey: ["class-enrollments"] }),
+      queryClient.invalidateQueries({ queryKey: ["enrollments"] }),
+      queryClient.invalidateQueries({ queryKey: ["hope-school"] }),
+    ]);
+  };
 
   const resource = useApiResource(
     (signal) =>
@@ -138,7 +175,7 @@ export default function ClassStudentsTab({
 
         {!closed && (
           <Link
-            to={`/coordinator/import-reviews?classId=${classDetail.id}`}
+            to={`${routes.importReviews}?classId=${classDetail.id}`}
             className={buttonClassName({ variant: "secondary", size: "sm" })}
           >
             <UserPlus className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
@@ -417,6 +454,18 @@ export default function ClassStudentsTab({
                           {reason}
                         </span>
                       )}
+                      {!closed && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setDropError(null);
+                            setDropRow(row);
+                          }}
+                        >
+                          {t("academic:classStudents.drop")}
+                        </Button>
+                      )}
                     </span>
                   ) : (
                     <span className="text-xs text-ink-muted italic">—</span>
@@ -446,6 +495,19 @@ export default function ClassStudentsTab({
           onClose={() => setTransferRow(null)}
         />
       )}
+      <ConfirmDialog
+        open={dropRow !== null}
+        title={t("academic:classStudents.dropTitle", {
+          student: dropRow?.studentName ?? "",
+        })}
+        description={t("academic:classStudents.dropHint")}
+        confirmLabel={t("academic:classStudents.drop")}
+        tone="danger"
+        busy={dropping}
+        error={dropError}
+        onCancel={() => setDropRow(null)}
+        onConfirm={() => void confirmDrop()}
+      />
     </div>
   );
 }

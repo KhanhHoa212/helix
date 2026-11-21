@@ -33,7 +33,29 @@ public static class DeploymentConfigurationExtensions
             || !origins.Any(origin => string.Equals(origin.TrimEnd('/'),
                 configuration["FrontendBaseUrl"]!.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException("Cors__AllowedOrigins must contain public HTTPS origins without trailing slashes, including FrontendBaseUrl.");
+
+        // MAIL-01: SMTP carries the account password and the activation/reset links. Plain text is only
+        // acceptable to a relay on this machine (loopback), never across a network.
+        var smtpHost = configuration["Smtp:Host"];
+        if (!string.IsNullOrWhiteSpace(smtpHost) && !configuration.GetValue("Smtp:EnableSsl", true)
+            && !IsLoopbackHost(smtpHost))
+            throw new InvalidOperationException(
+                "Smtp__EnableSsl=false is not allowed outside Development: SMTP credentials and account links would travel unencrypted. "
+                + "Use port 465 (TLS) or 587 (STARTTLS) with Smtp__EnableSsl=true.");
+
+        // AI-01: catalog generation/review and the placement summary send content to an external AI
+        // provider, and the team has not chosen one for them yet. Production must name it explicitly
+        // (Ai__Provider=DeepSeek|Gemini) instead of inheriting the code default. Assignment feedback
+        // has its own, decided setting (Ai__FeedbackProvider, DeepSeek by default).
+        if (string.IsNullOrWhiteSpace(configuration["Ai:Provider"]))
+            throw new InvalidOperationException(
+                "Set Ai__Provider (DeepSeek or Gemini) explicitly outside Development: it selects where catalog and "
+                + "placement content is sent, and that provider has not been decided by default.");
     }
+
+    private static bool IsLoopbackHost(string host) =>
+        string.Equals(host.Trim(), "localhost", StringComparison.OrdinalIgnoreCase)
+        || (System.Net.IPAddress.TryParse(host.Trim(), out var address) && System.Net.IPAddress.IsLoopback(address));
 
     private static bool IsHttpsOrigin(string? value) =>
         Uri.TryCreate(value, UriKind.Absolute, out var uri)

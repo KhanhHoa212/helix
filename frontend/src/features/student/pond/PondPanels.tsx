@@ -1223,7 +1223,7 @@ export function EarnPanel({ streak = 0 }: { streak?: number }) {
       title: t("earn.arcade"),
       coins: t("earn.arcadeCoins"),
       body: t("earn.arcadeBody"),
-      to: "/student/ai/dictation",
+      to: "/student/games",
       cta: t("earn.arcadeCta"),
     },
   ];

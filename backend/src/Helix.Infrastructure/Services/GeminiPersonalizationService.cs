@@ -17,7 +17,7 @@ using Microsoft.Extensions.Options;
 
 namespace Helix.Infrastructure.Services;
 
-public sealed class GeminiPersonalizationService : IAiPersonalizationService, IAiFeedbackService
+public sealed class GeminiPersonalizationService : IAiPersonalizationService, IAiFeedbackService, IPracticeQuestionGenerator
 {
     private readonly HttpClient _httpClient;
     private readonly GeminiOptions _options;
@@ -68,6 +68,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
              * Transcribe the exact Vietnamese/mixed speech in 'studentTranscript'.
              * Set 'feedback.detectedLanguage' to "vi" or "mixed".
              * Set 'feedback.correctedSentence' to the natural English equivalent of their intended meaning (e.g. "Could I have an iced milk coffee, please?").
+             * Set 'feedback.grammarNote' to one short sentence IN VIETNAMESE inviting them to say it in English (e.g. "Thử nói bằng tiếng Anh: ...").
              * In 'aiReplyText', reply warmly IN CHARACTER, acknowledging their meaning and naturally guiding them to express it in English.
              * In 'suggestedReplies', provide 2 natural English replies.
            - If the student speaks English:
@@ -77,12 +78,13 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
                Still write exactly what you hear. If a part of the transcript makes no sense in the context, you cannot know what was meant:
                set 'feedback.unclearPhrase' to that part exactly as transcribed (otherwise null). When 'unclearPhrase' is set:
                'feedback.correctedSentence' MUST be null (never guess the intended sentence), and 'feedback.grammarNote' is one short sentence,
-               in the same language as any other grammar note, saying that part sounded unclear and asking them to say it again slowly,
+               IN VIETNAMESE, saying that part sounded unclear and asking them to say it again slowly,
                with no grammar advice about it. In 'aiReplyText' you may ask a short, friendly clarification question about that part.
                Give 'correctedSentence' only when the intended words are certain (a missing -s/-ed, article or tense).
              * Set 'feedback.detectedLanguage' to "en".
              * Set 'feedback.correctedSentence' to a polished native equivalent if there are grammar errors, or null if already natural.
-             * In 'feedback.grammarNote', give 1 short constructive tip in Vietnamese (if A1-A2) or English (if B1-B2) if there is an error, or null if good.
+             * In 'feedback.grammarNote', give 1 short constructive tip IN VIETNAMESE (whatever the level; quote English words in quotes) if there is an error, or null if good.
+               Give the smallest correction in 'correctedSentence': keep the student's own words, do not rewrite the sentence another way.
              * Do NOT score the student: pronunciation is measured separately by an acoustic engine and the scores are computed from it.
              * In 'aiReplyText', respond naturally and engagingly IN CHARACTER in 1-2 English sentences, ending with an easy, natural follow-up question suited to the student's level.
              * Correct mistakes the way a friendly native speaker does in real conversation (a "recast"):
@@ -229,21 +231,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
         string targetSkillName,
         CancellationToken cancellationToken = default)
     {
-        var systemPrompt = $"""
-            You are an English assessment designer for Hope School (HELIX platform).
-            Create 5 single-choice practice questions tailored to this student:
-            - Student level: {StudentLevelWording.Describe(context.EffectiveCefrLevel, context.EffectiveCourseLevel)}
-            - Provisional placement evidence: {AdaptivePlacementPracticeContext(context)}
-            Use placement evidence only for the skills it covers. Do not infer Speaking/Writing ability,
-            convert raw scores directly to CEFR, or treat this evidence as a certified overall level.
-            - Target Weak Skill: {targetSkillName}
-            - Student Interests/Goals: {string.Join(", ", context.LearningGoals)}
-            - Recurring Mistakes to target: {string.Join("; ", context.ActiveWeaknesses)}
-
-            Rules:
-            - Each question must have 4 options with IDs "A", "B", "C", "D" and 1 correct answer in 'acceptedAnswers'.
-            - 'explanation' must be written in clear, encouraging English explaining why the answer is correct.
-            """;
+        var systemPrompt = PracticePrompts.SkillWorkout(context, targetSkillName);
 
         var userParts = new List<object>
         {
@@ -311,25 +299,28 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
         });
 
         var systemPrompt = $"""
-            You are an empathetic, encouraging English speech coach for Hope School students (HELIX platform).
+            You are an empathetic, encouraging English speech coach for Vietnamese students at Hope School (HELIX platform).
             Analyze this completed roleplay conversation:
             - Scenario: {context.ScenarioTitle} (AI Role: {context.AiRole})
             - Student level: {StudentLevelWording.Describe(context.CefrLevel)}
             - Student Goals: {string.Join(", ", context.LearningGoals)}
 
-            Your task:
-            1. Evaluate the student's conversation performance on a 0-100 scale:
-               - overallScore (0-100)
-               - fluencyScore (0-100): conversational flow, willingness to speak
-               - accuracyScore (0-100): grammar and lexical correctness
-            2. Write encouraging, constructive feedback in simple, clear English suitable for an A1-B2 learner (2-3 sentences).
-            3. Extract 2 to 5 specific, high-priority language mistakes made by the student during this session:
-               - mistakeType: "Grammar" | "Vocabulary" | "Pronunciation"
+            {DescribeMeasuredScores(context.MeasuredScores)}
+
+            Your task (do NOT score the student: the app has already measured the results above):
+            1. 'encouragingFeedback': 2-3 short, warm sentences IN VIETNAMESE: one thing the student did well and one
+               concrete thing to work on next. You may quote short English phrases in quotes. Only use the numbers given
+               in MEASURED RESULTS; never invent other scores.
+            2. Extract 2 to 5 specific, high-priority grammar or vocabulary mistakes made by the student during this session
+               (never pronunciation: it is measured separately from the audio, and a transcript cannot show it):
+               - mistakeType: "Grammar" | "Vocabulary"
                - originalExcerpt: the exact or close phrase the student said incorrectly (max 200 chars).
-               - correctedExcerpt: a more natural, correct way to express that idea (max 200 chars).
-               - explanation: a short, clear grammatical/lexical reason why the correction works (max 250 chars).
-               - grammarRuleTag: a concise slug identifying the rule (e.g. "past-simple-irregular", "subject-verb-agreement", "preposition-time", max 50 chars).
+               - correctedExcerpt: the smallest change that makes it correct and natural, in English (max 200 chars).
+                 Keep the student's own words; do not rewrite the whole sentence in a different way.
+               - explanation: IN VIETNAMESE, one short, simple sentence saying why (max 250 chars).
+               - grammarRuleTag: a concise English slug identifying the rule (e.g. "past-simple-irregular", "subject-verb-agreement", "preposition-time", max 50 chars).
             Never extract a mistake from a phrase marked "Unclear": it was probably mispronounced and the intended words are unknown.
+            Never extract a mistake from a Vietnamese turn (the student did not try English there).
             If the student spoke very well with no clear mistakes, extractedMistakes can be empty or have 1 minor polish suggestion.
             """;
 
@@ -343,9 +334,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             type = "OBJECT",
             properties = new
             {
-                overallScore = new { type = "INTEGER" },
-                fluencyScore = new { type = "INTEGER" },
-                accuracyScore = new { type = "INTEGER" },
+                // No scores: they are computed from measured data (SessionScoreCalculator).
                 encouragingFeedback = new { type = "STRING" },
                 extractedMistakes = new
                 {
@@ -365,7 +354,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
                     }
                 }
             },
-            required = new[] { "overallScore", "fluencyScore", "accuracyScore", "encouragingFeedback", "extractedMistakes" }
+            required = new[] { "encouragingFeedback", "extractedMistakes" }
         };
 
         return await SendGeminiStructuredRequestAsync<GeminiSessionSummaryResult>(
@@ -376,46 +365,35 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             cancellationToken);
     }
 
+    /// <summary>The report's measured results, worded for the summary prompt.</summary>
+    internal static string DescribeMeasuredScores(SessionScores? scores)
+    {
+        if (scores is null)
+            return "MEASURED RESULTS: none.";
+
+        string Part(int? value, string text) => value is { } v ? $"{text}: {v}/100" : $"{text}: not measured";
+        var grammar = scores.GrammarCheckedTurns > 0
+            ? $"Grammar: {scores.GrammarCleanTurns} of {scores.GrammarCheckedTurns} English sentences needed no correction ({scores.Grammar}/100)"
+            : "Grammar: not measured (no English sentence of 3+ words)";
+
+        return string.Join("\n", new[]
+        {
+            "MEASURED RESULTS (computed by the app from the audio and the conversation):",
+            $"- Overall: {scores.Overall}/100",
+            $"- {Part(scores.Pronunciation, "Clear pronunciation")}",
+            $"- {Part(scores.Fluency, "Speaking fluency")}",
+            $"- {grammar}",
+            $"- {Part(scores.Goals, "Goals reached")}"
+        });
+    }
+
     public async Task<IReadOnlyList<AiWorkoutQuestionDto>> GenerateMistakeWorkoutAsync(
         StudentAiContextSummaryDto context,
         string mode,
         IReadOnlyList<AiRecordedMistakeItem> targetMistakes,
         CancellationToken cancellationToken = default)
     {
-        var mistakesContext = targetMistakes.Select(m =>
-            $"- [ID: {m.Id}] Rule: {m.GrammarRuleTag} ({m.MistakeType}). Student said: \"{m.OriginalExcerpt}\" -> Correct: \"{m.CorrectedExcerpt}\". Note: {m.Explanation}");
-
-        var modeInstruction = mode switch
-        {
-            "direct_errors" => "Create questions directly testing the student's ability to spot and fix their exact past mistakes.",
-            "similar_patterns" => "Create fresh, new questions that test the same grammar/vocabulary rules (grammarRuleTag) in new everyday contexts.",
-            _ => "Combine both: 2-3 questions directly reviewing the student's mistakes and 2-3 questions testing similar patterns in new situations."
-        };
-
-        var systemPrompt = $"""
-            You are an English assessment designer for Hope School (HELIX platform).
-            Generate exactly 5 multiple-choice workout questions targeted at these student mistakes:
-            - Student level: {StudentLevelWording.Describe(context.EffectiveCefrLevel, context.EffectiveCourseLevel)}
-            - Provisional placement evidence: {AdaptivePlacementPracticeContext(context)}
-            Use placement evidence only for the skills it covers. Do not infer Speaking/Writing ability,
-            convert raw scores directly to CEFR, or treat this evidence as a certified overall level.
-            - Practice Mode: {mode} ({modeInstruction})
-            - Target Mistakes to address:
-            {(targetMistakes.Count > 0 ? string.Join("\n", mistakesContext) : "No previous mistakes recorded yet. Target general weaknesses: " + string.Join("; ", context.ActiveWeaknesses))}
-
-            Rules:
-            1. Return exactly 5 questions.
-            2. Each question has:
-               - id: a unique string like "q_1", "q_2", etc.
-               - mistakeId: the exact [ID: ...] from the target mistake this question addresses (or null if it's a general question).
-               - grammarRuleTag: the relevant rule slug (e.g. "past-simple-irregular").
-               - skillAreaName: e.g. "Grammar" or "Vocabulary" or "Speaking".
-               - type: "SingleChoice".
-               - prompt: the question prompt (e.g. "Choose the correct sentence to complete the sentence: ...").
-               - options: array of 4 options with id "A", "B", "C", "D" and content string.
-               - acceptedAnswers: array with the 1 correct option id like ["A"].
-               - explanation: a warm, clear explanation of why the correct option is right.
-            """;
+        var systemPrompt = PracticePrompts.MistakeWorkout(context, mode, targetMistakes);
 
         var userParts = new List<object>
         {
@@ -491,6 +469,8 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             lines.AddRange(opened.Select(x => $"{x.Number}. [{(x.Goal.Completed ? "done" : "todo")}] {x.Goal.Text}"));
             lines.Add("- In 'completedObjectives', list the numbers of [todo] goals the student achieved in THIS message " +
                       "(meaning understandable, small mistakes are fine). Use [] if none. Never list [done] goals.");
+            lines.Add("- Only an English message can achieve a goal: if the student spoke Vietnamese or mixed languages, " +
+                      "'completedObjectives' is [] and the conversation is not over because of that message.");
             lines.Add("- If a goal is about a problem or a change of plan the student must handle (e.g. a heavy bag, a room problem, " +
                       "a rejected solution, a busy friend), YOU create that situation naturally, in character, when the conversation gets there.");
             lines.Add("- A goal that names a phrase or structure in quotes counts only when the student actually uses that structure.");
@@ -1448,22 +1428,13 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             required = new[] { "title", "description", "topicTag", "items" }
         };
 
+        // Whole-deck generation is an analysis-sized call (full timeout), not a live turn.
         return await SendGeminiStructuredRequestAsync<GeneratedDictationDeckResult>(
+            GeminiCallKind.Analysis,
             systemPrompt,
             userParts,
             responseSchema,
             cancellationToken);
-    }
-
-    internal static string AdaptivePlacementPracticeContext(StudentAiContextSummaryDto context)
-    {
-        var evidence=context.PlacementEvidence;
-        if(evidence?.Skills is null) return "No structured adaptive-placement evidence is available.";
-        return JsonSerializer.Serialize(new { evidence.EstimationStatus, evidence.MethodVersion,
-            meaning="Provisional question-level evidence; never reuse protected Placement content for practice.",
-            // The student's level across their tests: when the newest result is lower than this it is not yet confirmed, so do not assume lower.
-            currentLevel=context.PlacementLevel,newestResultNotYetConfirmed=context.PlacementLevelHolding,
-            skills=evidence.Skills.Select(s=>new {s.SkillCode,s.Count,s.SupportedQuestionLevel,s.Bands}) });
     }
 
 }

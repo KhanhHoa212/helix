@@ -37,6 +37,9 @@ public class GoogleLoginCommandHandlerTests
         context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(users).Object);
         context.SetupGet(item => item.RefreshTokens).Returns(MockDbSetFactory.Create(refreshTokens).Object);
         context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        context.Setup(item => item.TryBindGoogleIdentityAsync(
+                user.Id, "google-id", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(GoogleIdentityBindResult.Bound);
 
         var googleAuth = new Mock<IGoogleAuthService>();
         googleAuth.Setup(service => service.ValidateIdTokenAsync("credential", It.IsAny<CancellationToken>()))
@@ -61,6 +64,42 @@ public class GoogleLoginCommandHandlerTests
         tokenService.Verify(
             service => service.GenerateAccessToken(user.Id, user.Email, "Coordinator", user.SecurityVersion),
             Times.Once);
+    }
+
+    [Theory]
+    [InlineData("/api/account/avatars/0123456789abcdef0123456789abcdef.png", "/api/account/avatars/0123456789abcdef0123456789abcdef.png")]
+    [InlineData(null, "https://lh3.googleusercontent.com/a/new")]
+    [InlineData("https://lh3.googleusercontent.com/a/old", "https://lh3.googleusercontent.com/a/new")]
+    public async Task GoogleLogin_GooglePicture_NeverReplacesAnUploadedAvatar(string? storedAvatar, string expectedAvatar)
+    {
+        // Arrange
+        var user = new User
+        {
+            Id = 11,
+            Email = "mentor@example.com",
+            FullName = "Mentor",
+            Role = UserRole.Mentor,
+            Status = UserStatus.Active,
+            GoogleId = "google-id",
+            AvatarUrl = storedAvatar
+        };
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(new List<User> { user }).Object);
+        context.SetupGet(item => item.RefreshTokens).Returns(MockDbSetFactory.Create(new List<RefreshToken>()).Object);
+        context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        var googleAuth = new Mock<IGoogleAuthService>();
+        googleAuth.Setup(service => service.ValidateIdTokenAsync("credential", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new GoogleUserInfo("google-id", user.Email, user.FullName, "https://lh3.googleusercontent.com/a/new"));
+        var tokenService = new Mock<ITokenService>();
+        tokenService.Setup(service => service.GenerateRefreshToken()).Returns("refresh-token");
+        var handler = new GoogleLoginCommandHandler(context.Object, googleAuth.Object, tokenService.Object, CreateClock().Object,
+            Mock.Of<ILogger<GoogleLoginCommandHandler>>());
+
+        // Act
+        await handler.Handle(new GoogleLoginCommand("credential"), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(expectedAvatar, user.AvatarUrl);
     }
 
     [Fact]
@@ -123,13 +162,17 @@ public class GoogleLoginCommandHandlerTests
     }
 
     private static (GoogleLoginCommandHandler Handler, List<RefreshToken> Tokens) CreateBindingHandler(
-        List<User> users, string googleSubject, string email)
+        List<User> users, string googleSubject, string email,
+        GoogleIdentityBindResult bindResult = GoogleIdentityBindResult.Bound)
     {
         var refreshTokens = new List<RefreshToken>();
         var context = new Mock<IApplicationDbContext>();
         context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(users).Object);
         context.SetupGet(item => item.RefreshTokens).Returns(MockDbSetFactory.Create(refreshTokens).Object);
         context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        context.Setup(item => item.TryBindGoogleIdentityAsync(
+                It.IsAny<long>(), googleSubject, It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(bindResult);
 
         var googleAuth = new Mock<IGoogleAuthService>();
         googleAuth.Setup(service => service.ValidateIdTokenAsync("credential", It.IsAny<CancellationToken>()))
@@ -191,11 +234,28 @@ public class GoogleLoginCommandHandlerTests
     {
         var other = new User { Id = 23, Email = "old-address@example.com", FullName = "O", Role = UserRole.Student, Status = UserStatus.Active, GoogleId = "sub-1" };
         var user = new User { Id = 24, Email = "student@example.com", FullName = "S", Role = UserRole.Student, Status = UserStatus.Active };
-        var (handler, tokens) = CreateBindingHandler(new List<User> { other, user }, "sub-1", user.Email);
+        var (handler, tokens) = CreateBindingHandler(new List<User> { other, user }, "sub-1", user.Email,
+            GoogleIdentityBindResult.IdentityBoundToAnotherAccount);
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(
             () => handler.Handle(new GoogleLoginCommand("credential"), CancellationToken.None));
 
+        Assert.Null(user.GoogleId);
+        Assert.Empty(tokens);
+    }
+
+    [Fact]
+    public async Task GoogleLogin_ConcurrentFirstSignInWithAnotherSubjectWon_RejectsWithoutSession()
+    {
+        // AUTH-01: two first sign-ins race; the conditional UPDATE lets only one subject bind.
+        var user = new User { Id = 25, Email = "student@example.com", FullName = "S", Role = UserRole.Student, Status = UserStatus.Active };
+        var (handler, tokens) = CreateBindingHandler(new List<User> { user }, "sub-late", user.Email,
+            GoogleIdentityBindResult.AccountBoundToAnotherIdentity);
+
+        var error = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => handler.Handle(new GoogleLoginCommand("credential"), CancellationToken.None));
+
+        Assert.Equal(GoogleLoginCommandHandler.SignInUnavailableMessage, error.Message);
         Assert.Null(user.GoogleId);
         Assert.Empty(tokens);
     }

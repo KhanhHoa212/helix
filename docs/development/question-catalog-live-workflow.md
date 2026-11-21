@@ -182,7 +182,11 @@ AI review does not certify accuracy or statistically calibrate CEFR difficulty.
 explanations, quality review) and the placement summary run on the provider named by `Ai__Provider`:
 `DeepSeek` (the default) or `Gemini`. The choice is read at startup; an unknown value stops the API. AI Practice
 is not part of this switch: it sends the student's recorded speech, which only the Gemini integration accepts, so it
-keeps using `Gemini__ApiKey` whichever provider the catalog uses.
+keeps using `Gemini__ApiKey` whichever provider the catalog uses. The one exception is the two AI practice question
+sets (a set about a skill and a set from the student's recorded mistakes): they are text in and JSON out, and have a switch
+of their own, `Ai__PracticeProvider` (`DeepSeek` by default, or `Gemini`; an unknown value stops the API, and a failing
+provider is never replaced by the other one silently). They share `DeepSeek__ApiKey`, `DeepSeek__Model` and
+`DeepSeek__BaseUrl`, and `DeepSeek__PracticeThinking` (default `false`) turns reasoning on for them.
 
 DeepSeek is configured with `DeepSeek__ApiKey`, `DeepSeek__Model` (default `deepseek-flash`), `DeepSeek__BaseUrl`
 (default `https://api.deepseek.com`; https only, http is accepted for localhost), `DeepSeek__TimeoutSeconds`,

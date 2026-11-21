@@ -100,7 +100,7 @@ internal static class AdaptivePlacementPool
                 .OrderBy(AdaptivePlacementPolicy.Rank).ToArray();
             result.Add(new(skill,total,
                 await query.CountAsync(ct),await MinimumLoadAsync(query,p.MinimumItemsPerSkill,p.MaximumItems,ct),
-                perLevel.GetValueOrDefault(p.StartingLevel),p.RoutingWindowItems,thin,await GroupsByLevelAsync(query,ct)));
+                perLevel.GetValueOrDefault(p.StartingLevel),p.RoutingWindowItems,thin,await GroupsByLevelAsync(query,ct),perLevel));
         }
         return result.ToArray();
     }

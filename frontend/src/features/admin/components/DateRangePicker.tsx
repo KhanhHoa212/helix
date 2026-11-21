@@ -321,7 +321,7 @@ export function DateRangePicker({ from, to, onChange }: DateRangePickerProps) {
 
   return (
     <Popover.Root open={open} onOpenChange={handleOpenChange}>
-      <div className="relative inline-block text-left">
+      <div className="relative inline-flex items-center text-left">
         <Popover.Trigger
           type="button"
           aria-haspopup="dialog"

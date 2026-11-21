@@ -34,7 +34,6 @@ export function NotificationPopover({
 }: NotificationPopoverProps) {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
-  const [filter, setFilter] = useState<"unread" | "all">("unread");
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -57,15 +56,6 @@ export function NotificationPopover({
   if (prevPathname !== location.pathname) {
     setPrevPathname(location.pathname);
     setIsOpen(false);
-  }
-
-  // Sync default filter tab when popover opens (render-phase adjustment)
-  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
-  if (prevIsOpen !== isOpen) {
-    setPrevIsOpen(isOpen);
-    if (isOpen) {
-      setFilter(unreadCount > 0 ? "unread" : "all");
-    }
   }
 
   // Click outside and Escape key handling
@@ -104,12 +94,12 @@ export function NotificationPopover({
     }
   }, [isOpen]);
 
-  // Fetch short list (top 6 notifications) based on active filter tab
+  // Fetch only unread notifications (top 6) for the popover
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: notificationKeys.popover(user?.id ?? 0, filter),
+    queryKey: notificationKeys.popover(user?.id ?? 0),
     queryFn: () =>
       notificationsApi.getNotifications({
-        isRead: filter === "unread" ? false : undefined,
+        isRead: false,
         pageNumber: 1,
         pageSize: 6,
       }),
@@ -171,69 +161,34 @@ export function NotificationPopover({
           className="outline-none absolute right-0 top-full mt-2 w-80 sm:w-[380px] max-w-[calc(100vw-24px)] rounded-2xl border border-line bg-white shadow-xl ring-1 ring-black/5 z-50 overflow-hidden flex flex-col max-h-[500px] animate-in fade-in zoom-in-95 duration-150"
         >
           {/* Header */}
-          <div className="border-b border-line bg-white/95 backdrop-blur-sm sticky top-0 z-10 px-4 pt-3 pb-2.5 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-bold text-ink">
-                  {t("notifications:title")}
-                </span>
-                {unreadCount > 0 && (
-                  <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700 border border-brand-200/60">
-                    {t("notifications:unreadCount", { count: unreadCount })}
-                  </span>
-                )}
-              </div>
-
+          <div className="flex flex-wrap gap-2 items-center justify-between border-b border-line px-4 py-3 bg-white/90 backdrop-blur-sm sticky top-0 z-10">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-bold text-ink">
+                {t("notifications:title")}
+              </span>
               {unreadCount > 0 && (
-                <button
-                  type="button"
-                  onClick={handleMarkAll}
-                  disabled={isMarkingAll}
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-50 hover:text-brand-900 transition-colors disabled:opacity-50 cursor-pointer"
-                  title={t("notifications:markAll")}
-                >
-                  {isMarkingAll ? (
-                    <DolphinSpinner size={13} />
-                  ) : (
-                    <CheckCheck size={13} />
-                  )}
-                  <span>{t("notifications:markAll")}</span>
-                </button>
+                <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700 border border-brand-200/60">
+                  {t("notifications:unreadCount", { count: unreadCount })}
+                </span>
               )}
             </div>
 
-            {/* Filter Tabs: Unread vs All */}
-            <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-0.5 text-xs font-medium">
+            {unreadCount > 0 && (
               <button
                 type="button"
-                onClick={() => setFilter("unread")}
-                className={cn(
-                  "flex-1 flex items-center justify-center gap-1.5 rounded-md py-1 text-xs font-semibold transition-colors cursor-pointer",
-                  filter === "unread"
-                    ? "bg-white text-brand-900 shadow-2xs font-bold"
-                    : "text-slate-600 hover:text-slate-900",
-                )}
+                onClick={handleMarkAll}
+                disabled={isMarkingAll}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-50 hover:text-brand-900 transition-colors disabled:opacity-50 cursor-pointer"
+                title={t("notifications:markAll")}
               >
-                <span>{t("notifications:unreadTab")}</span>
-                {unreadCount > 0 && (
-                  <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
-                    {unreadCount > 99 ? "99+" : formatNumber(unreadCount)}
-                  </span>
+                {isMarkingAll ? (
+                  <DolphinSpinner size={13} />
+                ) : (
+                  <CheckCheck size={13} />
                 )}
+                <span>{t("notifications:markAll")}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setFilter("all")}
-                className={cn(
-                  "flex-1 flex items-center justify-center py-1 text-xs font-semibold transition-colors cursor-pointer",
-                  filter === "all"
-                    ? "bg-white text-brand-900 shadow-2xs font-bold"
-                    : "text-slate-600 hover:text-slate-900",
-                )}
-              >
-                <span>{t("notifications:allTab")}</span>
-              </button>
-            </div>
+            )}
           </div>
 
           {/* Body Content */}
@@ -274,23 +229,11 @@ export function NotificationPopover({
                   <BellOff size={22} />
                 </div>
                 <p className="text-sm font-bold text-ink">
-                  {filter === "unread"
-                    ? t("notifications:noUnread")
-                    : t("notifications:emptyTitle")}
+                  {t("notifications:noUnread")}
                 </p>
                 <p className="text-xs text-ink-muted mt-1 max-w-[220px]">
                   {t("notifications:popoverEmpty")}
                 </p>
-                {filter === "unread" && (
-                  <button
-                    type="button"
-                    onClick={() => setFilter("all")}
-                    className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-900 transition-colors cursor-pointer"
-                  >
-                    <span>{t("notifications:viewAllHistory")}</span>
-                    <ChevronRight size={13} />
-                  </button>
-                )}
               </div>
             ) : (
               notifications.map((item) => (

@@ -31,7 +31,10 @@ import {
   Eye,
 } from "lucide-react";
 import { materialsApi } from "@/features/materials/api/materialsApi";
-import { MaterialTable } from "@/features/materials/components/MaterialTable";
+import {
+  ActionSlot,
+  MaterialTable,
+} from "@/features/materials/components/MaterialTable";
 import { MaterialEditDialog } from "@/features/materials/components/MaterialEditDialog";
 import { useAuth } from "@/features/auth/AuthContext";
 import { openMaterialPreview } from "@/features/materials/utils/openMaterialPreview";
@@ -431,75 +434,70 @@ export function ClassMaterialsView({
         ) : (
           <MaterialTable
             materials={materials}
-            actions={(m) => (
-              <>
-                {isMentor &&
-                  !m.isShared &&
-                  m.updatedAt &&
-                  (m.uploadedBy === user?.id ||
-                    m.classId === currentClass.id) && (
-                    <ActionMenu
-                      label={t("materials:actionsFor", { name: m.title })}
-                      items={[
-                        {
-                          label: t("materials:editMaterial"),
-                          disabled: isFetching || !!m.isArchived,
-                          onSelect: () => setEditingMaterial(m),
-                        },
-                        {
-                          label: t(
-                            m.isArchived
-                              ? "materials:restore"
-                              : "materials:archive",
-                          ),
-                          disabled: isFetching,
-                          onSelect: () => {
-                            setArchiveError("");
-                            setArchivingMaterial(m);
-                          },
-                        },
-                      ]}
-                    />
-                  )}
-                {m.fileType === "Audio" && <MaterialAudioButton material={m} />}
-                {m.fileType !== "Audio" &&
-                  m.fileType !== "Docx" &&
-                  m.fileType !== "Link" && (
+            actions={(m) => {
+              const canManage =
+                isMentor &&
+                !m.isShared &&
+                !!m.updatedAt &&
+                (m.uploadedBy === user?.id || m.classId === currentClass.id);
+              const canDelete =
+                isMentor &&
+                (m.isAttachedToClass || m.classId === currentClass.id);
+              const canPreview =
+                m.fileType !== "Audio" &&
+                m.fileType !== "Docx" &&
+                m.fileType !== "Link";
+              return (
+                <>
+                  {m.fileType === "Audio" ? (
+                    <MaterialAudioButton material={m} />
+                  ) : canPreview ? (
                     <Button
-                      variant="light"
+                      variant="outline"
                       size="sm"
-                      className="min-h-9 text-xs text-brand-700"
+                      className="size-9 min-h-9 shrink-0 p-0"
                       title={mentorText("previewMaterial", { title: m.title })}
                       aria-label={mentorText("previewMaterialFile", {
                         title: m.title,
                       })}
-                      icon={previewingId === m.id ? Loader2 : Eye}
                       onClick={() => void handlePreview(m)}
                       disabled={previewingId !== null}
                     >
-                      {mentorText("preview")}
+                      {previewingId === m.id ? (
+                        <Loader2 className="size-4 animate-spin" aria-hidden />
+                      ) : (
+                        <Eye className="size-4" aria-hidden />
+                      )}
                     </Button>
+                  ) : (
+                    <ActionSlot />
                   )}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="min-h-9 text-xs"
-                  icon={
-                    accessingId === m.id
-                      ? Loader2
-                      : m.fileType === "Link"
-                        ? ExternalLink
-                        : Download
-                  }
-                  onClick={() => void handleAccess(m)}
-                  disabled={accessingId !== null}
-                >
-                  {m.fileType === "Link"
-                    ? mentorText("openLink")
-                    : mentorText("download")}
-                </Button>
-                {isMentor &&
-                  (m.isAttachedToClass || m.classId === currentClass.id) && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="size-9 min-h-9 shrink-0 p-0"
+                    title={
+                      m.fileType === "Link"
+                        ? mentorText("openLink")
+                        : mentorText("download")
+                    }
+                    aria-label={`${
+                      m.fileType === "Link"
+                        ? mentorText("openLink")
+                        : mentorText("download")
+                    } ${m.title}`}
+                    onClick={() => void handleAccess(m)}
+                    disabled={accessingId !== null}
+                  >
+                    {accessingId === m.id ? (
+                      <Loader2 className="size-4 animate-spin" aria-hidden />
+                    ) : m.fileType === "Link" ? (
+                      <ExternalLink className="size-4" aria-hidden />
+                    ) : (
+                      <Download className="size-4" aria-hidden />
+                    )}
+                  </Button>
+                  {canDelete ? (
                     <Button
                       variant="ghost"
                       size="sm"
@@ -522,9 +520,38 @@ export function ClassMaterialsView({
                     >
                       <Trash2 className="size-4" aria-hidden />
                     </Button>
+                  ) : (
+                    <ActionSlot />
                   )}
-              </>
-            )}
+                  {canManage ? (
+                    <ActionMenu
+                      label={t("materials:actionsFor", { name: m.title })}
+                      items={[
+                        {
+                          label: t("materials:editMaterial"),
+                          disabled: isFetching || !!m.isArchived,
+                          onSelect: () => setEditingMaterial(m),
+                        },
+                        {
+                          label: t(
+                            m.isArchived
+                              ? "materials:restore"
+                              : "materials:archive",
+                          ),
+                          disabled: isFetching,
+                          onSelect: () => {
+                            setArchiveError("");
+                            setArchivingMaterial(m);
+                          },
+                        },
+                      ]}
+                    />
+                  ) : (
+                    <ActionSlot />
+                  )}
+                </>
+              );
+            }}
           />
         )}
 

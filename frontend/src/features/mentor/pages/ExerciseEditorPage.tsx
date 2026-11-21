@@ -29,12 +29,15 @@ import {
   Save,
   Upload,
   Trash2,
-  FileDown,
   Send,
   CheckCircle2,
+  FileDown,
   Clock,
   Tv,
   RotateCcw,
+  Sparkles,
+  AlertTriangle,
+  ShieldCheck,
 } from "lucide-react";
 import { toast } from "@/shared/utils/toast";
 import { Button, Field, Modal, UploadZone } from "@/components/ui";
@@ -46,7 +49,15 @@ import { matchesExerciseAnswer } from "@/components/common/exerciseAnswerFeedbac
 import SourceCropPreview from "@/components/common/SourceCropPreview";
 import ExerciseText from "@/components/common/ExerciseText";
 import { exercisesApi } from "@/features/exercises/api/exercisesApi";
-import { isValidExerciseImportFile } from "@/features/exercises/importFile";
+import {
+  EXERCISE_IMPORT_ACCEPT,
+  MAX_EXERCISE_IMPORT_MB,
+  isValidExerciseImportFile,
+} from "@/features/exercises/importFile";
+import {
+  extractionPercent,
+  runExerciseExtraction,
+} from "@/features/exercises/extraction";
 import { ExerciseAudioPlayer } from "@/features/exercises/components/ExerciseAudioPlayer";
 import { ExerciseAudioControl } from "@/features/mentor/components/ExerciseAudioControl";
 import { aiFeedbackApi } from "@/features/exercises/api/aiFeedbackApi";
@@ -57,10 +68,12 @@ import {
 } from "@/features/exercises/model";
 import type {
   ExerciseDraft,
+  ExerciseExtractionProgress,
   ExerciseQuestion,
   ExerciseReview,
   QuestionKind,
 } from "@/features/exercises/types";
+import type { ApiError } from "@/shared/api/apiError";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { cn } from "@/shared/utils/cn";
 import { AiFeedbackPanel } from "@/features/exercises/components/AiFeedbackPanel";
@@ -82,6 +95,61 @@ function questionKinds(): { value: QuestionKind; label: string }[] {
 
 const control =
   "min-w-0 w-full max-w-full rounded-lg border border-line bg-surface p-2.5 text-sm";
+
+type AnswerStatus = "checked" | "source" | "ai" | "missing" | "manual";
+
+/** Where a question's answer key came from, so the mentor knows what still needs checking. */
+export function answerStatus(question: ExerciseQuestion): AnswerStatus {
+  if (question.kind === "Essay" || question.kind === "FillBlank")
+    return question.answerOrigin === "ai" && !question.reviewed
+      ? "ai"
+      : "manual";
+  if (question.acceptedAnswers.filter((a) => a.trim()).length === 0)
+    return "missing";
+  if (question.reviewed) return "checked";
+  if (question.answerOrigin === "source") return "source";
+  if (question.answerOrigin === "ai") return "ai";
+  return "checked";
+}
+
+const answerStatusStyle: Record<AnswerStatus, string> = {
+  checked: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  source: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  ai: "border-amber-300 bg-amber-50 text-amber-900",
+  missing: "border-red-200 bg-red-50 text-red-800",
+  manual: "border-line bg-surface-muted text-ink-muted",
+};
+
+function answerStatusLabel(status: AnswerStatus): string {
+  return {
+    checked: mentorText("answerStatusChecked"),
+    source: mentorText("answerStatusSource"),
+    ai: mentorText("answerStatusAi"),
+    missing: mentorText("answerStatusMissing"),
+    manual: mentorText("answerStatusManual"),
+  }[status];
+}
+
+const needsCheck = (q: ExerciseQuestion) => {
+  const status = answerStatus(q);
+  return status === "ai" || status === "missing";
+};
+
+/** First place the question's wording appears in a source section, for highlighting. */
+function findInSource(text: string, prompt: string): [number, number] | null {
+  const plain = prompt
+    .replace(/<\/?u>/g, "")
+    .replace(/_{3,}/g, " ")
+    .trim();
+  const words = plain
+    .split(/\s+/)
+    .filter((w) => w.length > 1)
+    .slice(0, 6);
+  if (words.length < 2) return null;
+  const escaped = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const match = new RegExp(escaped.join("[\\s\\S]{0,12}?"), "i").exec(text);
+  return match ? [match.index, match.index + match[0].length] : null;
+}
 export default function ExerciseEditorPage() {
   useTranslation("mentor");
   const { assignmentId } = useParams();
@@ -99,46 +167,102 @@ export default function ExerciseEditorPage() {
     queryKey: ["exercise-review", id],
     queryFn: ({ signal }) => exercisesApi.review(id, signal),
     refetchOnMount: "always",
-    refetchInterval: (q) =>
-      ["queued", "processing"].includes(q.state.data?.status ?? "")
-        ? 1500
-        : false,
   });
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [replacement, setReplacement] = useState<File | null>(null);
+  const [reading, setReading] = useState<ExerciseExtractionProgress | null>(
+    null,
+  );
+  const [readingError, setReadingError] = useState<ApiError | null>(null);
+  const readingAbort = useRef<AbortController | null>(null);
+
+  function readQuestions(start: ExerciseExtractionProgress) {
+    if (readingAbort.current) return;
+    const controller = new AbortController();
+    readingAbort.current = controller;
+    setReadingError(null);
+    void runExerciseExtraction(id, start, setReading, controller.signal)
+      .then(async () => {
+        await query.refetch();
+      })
+      .catch((error: unknown) => {
+        const apiError = normalizeApiError(error);
+        if (apiError.code !== "CANCELLED") setReadingError(apiError);
+      })
+      .finally(() => {
+        if (readingAbort.current === controller) readingAbort.current = null;
+      });
+  }
+
+  // A file left mid-reading (dialog closed, page reloaded) continues from the saved position.
+  const status = query.data?.status;
+  const savedBatches = query.data?.draft?.extractedBatches ?? 0;
+  const savedCount = query.data?.draft?.questions?.length ?? 0;
+  useEffect(() => {
+    if (status !== "processing" || readingAbort.current) return;
+    const start = {
+      status: "processing",
+      completedBatches: savedBatches,
+      // The server answers with the real total on the first batch; 1 keeps the bar honest until then.
+      totalBatches: Math.max(savedBatches + 1, 1),
+      questionCount: savedCount,
+      needsReviewCount: 0,
+      updatedAt: "",
+    };
+    setReading(start);
+    readQuestions(start);
+    // readQuestions is stable for this page; the effect keys on the saved reading position only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, savedBatches]);
+  useEffect(() => () => readingAbort.current?.abort(), []);
+
+  async function finishReading() {
+    readingAbort.current?.abort();
+    readingAbort.current = null;
+    setBusy(true);
+    try {
+      await exercisesApi.finishExtraction(id);
+      await query.refetch();
+      setReadingError(null);
+    } catch (error) {
+      toast.error(<MentorNotice message={normalizeApiError(error)} />);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function upload(file?: File, expectedUpdatedAt?: string) {
     if (!file || busy) return;
     if (!isValidExerciseImportFile(file)) {
       toast.error(
         <MentorNotice
-          message={mentorMessage("chooseANonemptyWordDocxDocOrPdfFileUpTo50")}
-        />,
-      );
-      return;
-    }
-    if (/\.pdf$/i.test(file.name) && !query.data?.configured) {
-      toast.error(
-        <MentorNotice
-          message={mentorMessage(
-            "pdfConversionIsUnavailableYouCanStillImportWordFiles",
-          )}
+          message={mentorMessage("exerciseImportFileRule", {
+            size: MAX_EXERCISE_IMPORT_MB,
+          })}
         />,
       );
       return;
     }
     setBusy(true);
     try {
-      await exercisesApi.import(id, file, setProgress, expectedUpdatedAt);
-      await query.refetch();
-      setReplacement(null);
-      toast.success(
-        <MentorNotice
-          message={mentorMessage(
-            "fileReceivedConversionIsRunningInTheBackground",
-          )}
-        />,
+      const result = await exercisesApi.import(
+        id,
+        file,
+        setProgress,
+        expectedUpdatedAt,
       );
+      setReplacement(null);
+      const start = {
+        status: "processing",
+        completedBatches: 0,
+        totalBatches: result.totalBatches,
+        questionCount: 0,
+        needsReviewCount: 0,
+        updatedAt: result.updatedAt,
+      };
+      setReading(start);
+      readQuestions(start);
+      await query.refetch();
     } catch (error) {
       toast.error(<MentorNotice message={normalizeApiError(error)} />);
     } finally {
@@ -194,24 +318,26 @@ export default function ExerciseEditorPage() {
           {mentorText("unableToRefreshStatusYourEditsHaveBeenPreserved")}{" "}
         </p>
       )}
-      {!data.configured && data.status === "none" && !manualAuthoring && (
-        <p
-          role="alert"
-          className="rounded-xl border border-amber-300 bg-amber-50 p-4"
-        >
-          {mentorText(
-            "wordImportIsAvailablePdfConversionIsCurrentlyUnavailable",
-          )}{" "}
-        </p>
-      )}
+      {!data.configured &&
+        data.assignmentStatus === "Draft" &&
+        !data.hasSubmissions && (
+          <p
+            role="alert"
+            className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm"
+          >
+            {mentorText("exerciseAiNotConfigured")}
+          </p>
+        )}
       {data.status === "none" && !manualAuthoring && (
         <div className="space-y-4 max-w-2xl mx-auto">
           <UploadZone
             title={mentorText("dropYourExerciseFileHere")}
-            description={mentorText("orChooseAWordDocxOrPdfFileFromYourDevice")}
-            accept=".pdf,.docx,.doc"
-            maxSizeMb={50}
-            disabled={busy || data.assignmentStatus !== "Draft"}
+            description={mentorText("exerciseImportDropHelp")}
+            accept={EXERCISE_IMPORT_ACCEPT}
+            maxSizeMb={MAX_EXERCISE_IMPORT_MB}
+            disabled={
+              busy || !data.configured || data.assignmentStatus !== "Draft"
+            }
             onChange={(file) => {
               if (file) void upload(file);
             }}
@@ -232,83 +358,117 @@ export default function ExerciseEditorPage() {
             </div>
           )}
 
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1 text-xs text-ink-muted">
-            <a
-              href="/templates/helix-exercise-template.docx"
-              download
-              className="inline-flex items-center gap-1.5 font-bold text-brand-700 hover:text-brand-800 underline"
-            >
-              <FileDown className="h-4 w-4 shrink-0" />
-              <span>{mentorText("downloadSampleWordTemplateDocx")}</span>
-            </a>
-
-            <span className="text-[11px] text-ink-subtle">
-              {mentorText("automaticQuestionAnswerKeyExtraction")}{" "}
+          <p className="flex items-start gap-1.5 text-xs leading-5 text-ink-muted">
+            <Sparkles
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-700"
+              aria-hidden="true"
+            />
+            <span>{mentorText("exerciseImportHint")}</span>
+          </p>
+          <a
+            href="/templates/helix-exercise-template.docx"
+            download
+            className="inline-flex min-h-8 items-center gap-1.5 text-xs font-bold text-brand-700 underline underline-offset-2 hover:text-brand-800"
+          >
+            <FileDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{mentorText("exerciseTemplateDownload")}</span>
+            <span className="font-normal text-ink-muted no-underline">
+              · {mentorText("exerciseTemplateHelp")}
             </span>
-          </div>
-
-          <details className="rounded-xl border border-line bg-surface-muted/60 p-3.5 text-xs text-ink-muted">
-            <summary className="cursor-pointer font-bold text-ink hover:text-brand-700">
-              {mentorText("supportedFileFormatsGuidelines")}{" "}
-            </summary>
-            <p className="mt-2 text-xs leading-relaxed text-ink-muted">
-              {mentorText(
-                "wordDocumentsDocxFormattedWithStandardQuestionNumbersEG12",
-              )}{" "}
-            </p>
-          </details>
+          </a>
         </div>
       )}
-      {["queued", "processing"].includes(data.status) && (
-        <div className="rounded-2xl border border-brand-200 bg-white p-12 text-center shadow-sm space-y-4 max-w-xl mx-auto my-6">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 shadow-2xs">
-            <DolphinSpinner className="h-7 w-7" />
+      {data.status === "processing" && (
+        <div
+          className="mx-auto my-6 max-w-xl space-y-4 rounded-2xl border border-brand-200 bg-surface p-6 text-center shadow-sm sm:p-10"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-700">
+            {readingError ? (
+              <AlertTriangle
+                className="h-7 w-7 text-amber-600"
+                aria-hidden="true"
+              />
+            ) : (
+              <DolphinSpinner className="h-7 w-7" />
+            )}
           </div>
           <div className="space-y-1">
-            <h3 className="text-base font-bold text-ink">
-              {data.status === "queued"
-                ? mentorText("queuedForQuestionGeneration")
-                : mentorText("extractingQuestionsInBackground")}
-            </h3>
-            <p className="text-xs text-ink-muted leading-relaxed max-w-md mx-auto">
-              {mentorText(
-                "helixIsParsingTheDocumentExtractingMultipleChoiceOptionsPassagesAndAnswer",
-              )}{" "}
+            <h2 className="text-base font-bold text-ink">
+              {readingError
+                ? mentorText("exerciseReadingPaused")
+                : mentorText("exerciseReadingTitle")}
+            </h2>
+            <p className="text-sm text-ink-muted">
+              {readingError
+                ? formatMentorMessage(readingError)
+                : reading && reading.totalBatches > 1
+                  ? mentorText("exerciseImportReadingPart", {
+                      part: Math.min(
+                        reading.completedBatches + 1,
+                        reading.totalBatches,
+                      ),
+                      total: reading.totalBatches,
+                      count: reading.questionCount,
+                    })
+                  : mentorText("exerciseImportReading", {
+                      count:
+                        reading?.questionCount ?? data.draft.questions.length,
+                    })}
             </p>
+          </div>
+          <div className="mx-auto h-2 max-w-sm overflow-hidden rounded-full bg-brand-100">
+            <div
+              className="h-full rounded-full bg-brand-700 transition-all duration-300"
+              style={{ width: `${Math.max(6, extractionPercent(reading))}%` }}
+            />
+          </div>
+          <div className="flex flex-wrap justify-center gap-2">
+            {readingError && (
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  readQuestions(
+                    reading ?? {
+                      status: "processing",
+                      completedBatches: savedBatches,
+                      totalBatches: savedBatches + 1,
+                      questionCount: savedCount,
+                      needsReviewCount: 0,
+                      updatedAt: "",
+                    },
+                  )
+                }
+              >
+                {mentorText("exerciseImportContinue")}
+              </Button>
+            )}
+            {(readingError || (reading?.questionCount ?? 0) > 0) && (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => void finishReading()}
+              >
+                {mentorText("exerciseReadingStopAndReview")}
+              </Button>
+            )}
           </div>
         </div>
       )}
-      {data.status === "failed" && (
+      {/* "queued" only remains on files uploaded before AI import; they need a fresh upload. */}
+      {(data.status === "failed" || data.status === "queued") && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-6">
-          <p role="alert">{data.failure}</p>
-          <Button
-            disabled={
-              busy ||
-              (!data.configured && !/\.docx?$/i.test(data.sourceName ?? ""))
-            }
-            onClick={async () => {
-              setBusy(true);
-              try {
-                await exercisesApi.retry(id, data.updatedAt!);
-                await query.refetch();
-              } catch (error) {
-                toast.error(
-                  <MentorNotice message={normalizeApiError(error)} />,
-                );
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            {mentorText("retryConversion")}{" "}
-          </Button>
+          <p role="alert">
+            {data.failure || mentorText("exerciseUploadAgain")}
+          </p>
           {data.assignmentStatus === "Draft" && (
             <label className="ml-3 inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-brand-700">
               <Upload size={16} /> {mentorText("chooseAnotherWordPdfFile")}{" "}
               <input
                 type="file"
                 className="sr-only"
-                accept=".pdf,.docx,.doc"
+                accept={EXERCISE_IMPORT_ACCEPT}
                 disabled={busy}
                 onChange={(e) => {
                   const file = e.target.files?.[0];
@@ -413,12 +573,12 @@ function Editor({
     data.sourceUrl || data.pages.some((p) => p.method !== "manual"),
   );
 
-  const manualWordLayout = ["docx-manual", "doc-manual"].includes(
-    data.pages[0]?.method ?? "",
-  );
-  const needsManualQuestions =
-    /\.docx?$/i.test(data.sourceName ?? "") &&
-    (manualWordLayout || draft.questions.length === 0);
+  const manualWordLayout = false;
+  const needsManualQuestions = hasSource && draft.questions.length === 0;
+  const isWordSource = /\.docx$/i.test(data.sourceName ?? "");
+  const [onlyNeedsCheck, setOnlyNeedsCheck] = useState(false);
+  const checkCount = draft.questions.filter(needsCheck).length;
+  const sourceMatch = useRef<HTMLElement | null>(null);
   const question = draft.questions[selected];
   const page = data.pages.find((p) => p.number === pageNumber);
   const feedbackStatusQuery = useQuery({
@@ -444,10 +604,23 @@ function Editor({
     }
   }
   function update(changes: Partial<ExerciseQuestion>) {
+    // Choosing or typing a key yourself counts as checking it.
+    const checked =
+      "acceptedAnswers" in changes || "options" in changes
+        ? { reviewed: true }
+        : {};
+    const current = draft.questions[selected];
+    // A passage shared by several questions is edited once for all of them.
+    const sharedContext =
+      "context" in changes && current?.context.trim() ? current.context : null;
     change({
       ...draft,
       questions: draft.questions.map((q, i) =>
-        i === selected ? editQuestion(q, changes) : q,
+        i === selected
+          ? editQuestion(q, { ...changes, ...checked })
+          : sharedContext !== null && q.context === sharedContext
+            ? editQuestion(q, { context: changes.context ?? "" })
+            : q,
       ),
     });
   }
@@ -1089,11 +1262,7 @@ function Editor({
       )}
       {needsManualQuestions && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-          <strong>
-            {draft.questions.length === 0
-              ? mentorText("noQuestionsWereRecognizedFromThisWordFile")
-              : mentorText("thisWordLayoutNeedsManualComparison")}
-          </strong>{" "}
+          <strong>{mentorText("exerciseImportNoneFound")}</strong>{" "}
           {mentorText(
             "useTheOriginalToAddAndCheckEveryQuestionBeforePublishing",
           )}{" "}
@@ -1116,6 +1285,30 @@ function Editor({
         >
           {formatMentorMessage(message)}
         </p>
+      )}
+      {!preview && checkCount > 0 && !readOnly && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+          <Sparkles
+            className="h-4 w-4 shrink-0 text-amber-700"
+            aria-hidden="true"
+          />
+          <span>
+            {mentorText("exerciseReviewSummary", { count: checkCount })}
+          </span>
+          <button
+            type="button"
+            className="ml-auto min-h-8 font-semibold underline underline-offset-2"
+            onClick={() => {
+              const index = draft.questions.findIndex(needsCheck);
+              if (index >= 0) {
+                setSelected(index);
+                setPageNumber(draft.questions[index].sourcePage);
+              }
+            }}
+          >
+            {mentorText("exerciseReviewNext")}
+          </button>
+        </div>
       )}
       {!preview && (
         <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -1397,7 +1590,13 @@ function Editor({
           </section>
         </div>
       ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,7fr)] lg:gap-8">
+        <div
+          className={cn(
+            "grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,7fr)] lg:gap-6",
+            showSource &&
+              "2xl:grid-cols-[minmax(0,240px)_minmax(0,1fr)_minmax(0,0.85fr)]",
+          )}
+        >
           <aside
             aria-label={mentorText("teacherQuestionControls")}
             className="min-w-0 space-y-5 rounded-2xl border border-line bg-surface p-5 shadow-sm lg:sticky lg:top-24 lg:p-6"
@@ -1445,35 +1644,85 @@ function Editor({
                 {mentorText("next")}{" "}
               </Button>
             </div>
-            <p className="border-t border-line pt-4 text-sm font-semibold">
-              {mentorText("questionList")}{" "}
-            </p>
-            <nav
-              aria-label={mentorText("teacherQuestionNavigation")}
-              className="grid max-h-64 grid-cols-4 gap-2 overflow-auto p-1"
-            >
-              {draft.questions.map((q, i) => (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+              <p className="text-sm font-semibold">
+                {mentorText("questionList")}
+              </p>
+              {checkCount > 0 && (
                 <button
                   type="button"
-                  key={q.id}
-                  aria-label={mentorText("questionNumber", { number: i + 1 })}
-                  aria-current={i === selected ? "step" : undefined}
-                  disabled={busy}
-                  onClick={() => {
-                    setSelected(i);
-                    setPageNumber(q.sourcePage);
-                  }}
+                  aria-pressed={onlyNeedsCheck}
+                  onClick={() => setOnlyNeedsCheck((value) => !value)}
                   className={cn(
-                    "h-10 min-w-10 rounded-lg border px-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-700",
-                    i === selected
-                      ? "border-brand-700 bg-brand-700 text-white"
-                      : "border-line",
+                    "min-h-8 rounded-lg border px-2 text-xs font-semibold",
+                    onlyNeedsCheck
+                      ? "border-amber-400 bg-amber-50 text-amber-900"
+                      : "border-line text-ink-muted hover:border-amber-300",
                   )}
                 >
-                  {i + 1}
+                  {mentorText("exerciseFilterNeedsCheck", {
+                    count: checkCount,
+                  })}
                 </button>
-              ))}
+              )}
+            </div>
+            <nav
+              aria-label={mentorText("teacherQuestionNavigation")}
+              className="grid max-h-72 grid-cols-4 gap-2 overflow-auto p-1"
+            >
+              {draft.questions.map((q, i) => {
+                if (onlyNeedsCheck && !needsCheck(q) && i !== selected)
+                  return null;
+                const state = answerStatus(q);
+                return (
+                  <button
+                    type="button"
+                    key={q.id}
+                    aria-label={`${mentorText("questionNumber", { number: i + 1 })} · ${answerStatusLabel(state)}`}
+                    title={answerStatusLabel(state)}
+                    aria-current={i === selected ? "step" : undefined}
+                    disabled={busy}
+                    onClick={() => {
+                      setSelected(i);
+                      setPageNumber(q.sourcePage);
+                    }}
+                    className={cn(
+                      "relative h-10 min-w-10 rounded-lg border px-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-700",
+                      i === selected
+                        ? "border-brand-700 bg-brand-700 text-white"
+                        : "border-line",
+                    )}
+                  >
+                    {i + 1}
+                    {(state === "ai" || state === "missing") && (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full ring-2 ring-surface",
+                          state === "ai" ? "bg-amber-500" : "bg-red-500",
+                        )}
+                      />
+                    )}
+                  </button>
+                );
+              })}
             </nav>
+            <p className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink-muted">
+              <span className="inline-flex items-center gap-1">
+                <span
+                  className="h-2 w-2 rounded-full bg-amber-500"
+                  aria-hidden="true"
+                />
+                {mentorText("answerStatusAi")}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span
+                  className="h-2 w-2 rounded-full bg-red-500"
+                  aria-hidden="true"
+                />
+                {mentorText("answerStatusMissing")}
+              </span>
+            </p>
             <Button
               icon={Plus}
               variant="secondary"
@@ -1622,6 +1871,78 @@ function Editor({
                     onChange={(e) => update({ prompt: e.target.value })}
                   />
                 </Field>
+
+                {(() => {
+                  const state = answerStatus(question);
+                  const shared = question.context.trim()
+                    ? draft.questions.filter(
+                        (q) => q.context === question.context,
+                      ).length
+                    : 0;
+                  return (
+                    <div className="space-y-2">
+                      <div
+                        className={cn(
+                          "flex flex-wrap items-start gap-2 rounded-xl border p-3 text-sm",
+                          answerStatusStyle[state],
+                        )}
+                      >
+                        {state === "ai" ? (
+                          <Sparkles
+                            className="mt-0.5 h-4 w-4 shrink-0"
+                            aria-hidden="true"
+                          />
+                        ) : state === "missing" ? (
+                          <AlertTriangle
+                            className="mt-0.5 h-4 w-4 shrink-0"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <ShieldCheck
+                            className="mt-0.5 h-4 w-4 shrink-0"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <p className="font-semibold">
+                            {answerStatusLabel(state)}
+                          </p>
+                          <p className="text-xs leading-5 opacity-90">
+                            {state === "ai"
+                              ? mentorText("answerStatusAiHelp")
+                              : state === "missing"
+                                ? mentorText("answerStatusMissingHelp")
+                                : state === "source"
+                                  ? question.sourceAnswerEvidence
+                                    ? mentorText("answerStatusSourceQuote", {
+                                        quote: question.sourceAnswerEvidence,
+                                      })
+                                    : mentorText("answerStatusSourceHelp")
+                                  : state === "manual"
+                                    ? mentorText(
+                                        "theTeacherGradesThisResponseManually",
+                                      )
+                                    : mentorText("answerStatusCheckedHelp")}
+                          </p>
+                        </div>
+                        {state === "ai" && !readOnly && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => update({ reviewed: true })}
+                          >
+                            {mentorText("answerStatusConfirm")}
+                          </Button>
+                        )}
+                      </div>
+                      {shared > 1 && (
+                        <p className="text-xs text-ink-muted">
+                          {mentorText("sharedPassageNote", { count: shared })}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <details
                   key={`context-${question.id}`}
@@ -1814,12 +2135,20 @@ function Editor({
                   </Field>
                 )}
 
-                {(question.kind === "Essay" ||
-                  question.kind === "FillBlank") && (
-                  <p className="text-sm text-ink-muted">
-                    {mentorText("theTeacherGradesThisResponseManually")}{" "}
-                  </p>
-                )}
+                <Field
+                  label={mentorText("explanationField")}
+                  hint={mentorText("explanationFieldHint")}
+                >
+                  <AutoGrowTextarea
+                    className={control}
+                    rows={2}
+                    maxLength={10000}
+                    value={question.explanation ?? ""}
+                    onChange={(e) =>
+                      update({ explanation: e.target.value || null })
+                    }
+                  />
+                </Field>
 
                 {question.image && (
                   <div className="rounded-lg bg-brand-50 p-3 text-sm">
@@ -1864,7 +2193,7 @@ function Editor({
           <section
             id="exercise-source"
             className={cn(
-              "min-w-0 space-y-3 rounded-2xl border border-line bg-surface p-4 lg:col-start-2",
+              "min-w-0 space-y-3 rounded-2xl border border-line bg-surface p-4 lg:col-start-2 2xl:col-start-3 2xl:row-start-1 2xl:sticky 2xl:top-24",
               !showSource && "hidden",
             )}
           >
@@ -1890,7 +2219,7 @@ function Editor({
                   <option key={p.number} value={p.number}>
                     {p.method === "docx-image"
                       ? mentorText("embeddedWordImage", { number: p.number })
-                      : `${p.method.startsWith("docx-") ? mentorText("wordSection") : mentorText("page")} ${p.number}`}
+                      : `${isWordSource || p.method.startsWith("docx-") ? mentorText("wordSection") : mentorText("page")} ${p.number}`}
                   </option>
                 ))}
               </select>
@@ -1924,11 +2253,13 @@ function Editor({
                       <div
                         className="relative touch-none select-none"
                         onPointerDown={(e) => {
+                          // Cropping needs page images, which AI import does not produce; only whole Word images attach.
                           if (
                             question &&
                             !readOnly &&
                             !busy &&
-                            (page.method !== "docx-image" || data.configured)
+                            page.method !== "docx-image" &&
+                            page.imageUrl
                           ) {
                             drag.current = point(e);
                             e.currentTarget.setPointerCapture(e.pointerId);
@@ -1968,7 +2299,10 @@ function Editor({
                     </div>
                   </div>
                 ) : (
-                  <div className="max-h-[70vh] overflow-auto whitespace-pre-wrap rounded-lg border border-line p-4 text-sm leading-7">
+                  <div
+                    data-source-scroll
+                    className="relative max-h-[70vh] overflow-auto whitespace-pre-wrap rounded-lg border border-line p-4 text-sm leading-7"
+                  >
                     <p className="mb-3 text-xs text-ink-muted">
                       {page.method === "docx-manual"
                         ? mentorText(
@@ -1980,18 +2314,43 @@ function Editor({
                               "extractedTextDownloadOriginalForLayout",
                             )}
                     </p>
-                    {page.method === "docx-manual" ? (
-                      <span>{page.text}</span>
-                    ) : (
-                      <ExerciseText
-                        text={page.text
-                          .replaceAll(
-                            "<answer-mark>",
-                            mentorText("answerMarker"),
-                          )
-                          .replaceAll("</answer-mark>", "】")}
-                      />
-                    )}
+                    {(() => {
+                      const text = page.text
+                        .replaceAll("<answer-mark>", mentorText("answerMarker"))
+                        .replaceAll("</answer-mark>", "】");
+                      if (page.method === "docx-manual")
+                        return <span>{text}</span>;
+                      const match =
+                        question && question.sourcePage === page.number
+                          ? findInSource(text, question.prompt)
+                          : null;
+                      if (!match) return <ExerciseText text={text} />;
+                      return (
+                        <>
+                          <ExerciseText text={text.slice(0, match[0])} />
+                          <mark
+                            ref={(node) => {
+                              if (node && sourceMatch.current !== node) {
+                                sourceMatch.current = node;
+                                // Scroll only the source box, never the page, so the editor stays in view.
+                                const box = node.closest<HTMLElement>(
+                                  "[data-source-scroll]",
+                                );
+                                if (box)
+                                  box.scrollTop = Math.max(
+                                    0,
+                                    node.offsetTop - box.clientHeight / 3,
+                                  );
+                              }
+                            }}
+                            className="rounded bg-amber-200/70 px-0.5 text-ink"
+                          >
+                            {text.slice(match[0], match[1])}
+                          </mark>
+                          <ExerciseText text={text.slice(match[1])} />
+                        </>
+                      );
+                    })()}
                   </div>
                 )}
                 <details className="text-sm">

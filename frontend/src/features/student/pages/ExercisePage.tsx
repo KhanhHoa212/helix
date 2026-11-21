@@ -895,6 +895,9 @@ function ExerciseForm({
                       aiFeedback={aiFeedback}
                       hideOverviewBanner={true}
                       pollExhausted={pollExhausted}
+                      hasQuestionExplanation={Boolean(
+                        wrongQ.explanation?.trim() && scoreVisible,
+                      )}
                     />
                   </div>
                 );
@@ -1333,6 +1336,21 @@ function ExerciseForm({
                 key={question.id}
                 {...question}
                 number={data.questions.indexOf(question) + 1}
+                contextLabel={(() => {
+                  // Name the questions that share this passage so students know when it changes.
+                  if (!question.context.trim()) return undefined;
+                  const numbers = data.questions
+                    .map((q, index) =>
+                      q.context === question.context ? index + 1 : 0,
+                    )
+                    .filter(Boolean);
+                  return numbers.length > 1
+                    ? studentText("exercisePassageFor", {
+                        from: numbers[0],
+                        to: numbers[numbers.length - 1],
+                      })
+                    : undefined;
+                })()}
                 multiline={question.kind === "Essay"}
                 fillBlank={question.kind === "FillBlank"}
                 multipleChoice={question.kind === "MultipleChoice"}
@@ -1381,6 +1399,9 @@ function ExerciseForm({
                 aiFeedback={aiFeedback}
                 hideOverviewBanner={true}
                 pollExhausted={pollExhausted}
+                hasQuestionExplanation={Boolean(
+                  question.explanation?.trim() && scoreVisible,
+                )}
               />
             )}
           </section>

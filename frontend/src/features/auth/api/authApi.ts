@@ -7,6 +7,8 @@ import client, {
 import type { ApiRequestConfig } from "@/shared/types/api";
 import type { AuthSession } from "@/features/auth/types";
 
+const SIGN_IN_TIMEOUT_MS = 20_000;
+
 function acceptSession(data: AuthSession) {
   const version = beginAuthSessionTransition();
   setAccessTokenIfCurrent(data.accessToken, version);
@@ -18,7 +20,7 @@ export const authApi = {
     const { data } = await client.post<AuthSession>(
       "/auth/google",
       { credential },
-      config,
+      { timeout: SIGN_IN_TIMEOUT_MS, ...config },
     );
     return acceptSession(data);
   },
@@ -30,7 +32,7 @@ export const authApi = {
     const { data } = await client.post<AuthSession>(
       "/auth/login",
       { email, password },
-      config,
+      { timeout: SIGN_IN_TIMEOUT_MS, ...config },
     );
     return acceptSession(data);
   },

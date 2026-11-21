@@ -8,7 +8,7 @@ public class ImportExerciseCommandValidator : AbstractValidator<ImportExerciseCo
     {
         RuleFor(x => x.AssignmentId).GreaterThan(0);
         RuleFor(x => x.FileName).NotEmpty().MaximumLength(255).Must(name => Path.GetExtension(name)?.ToLowerInvariant() is ".pdf" or ".docx" or ".doc");
-        RuleFor(x => x.FileSize).InclusiveBetween(5, ExerciseRules.MaxPdfBytes);
+        RuleFor(x => x.FileSize).InclusiveBetween(5, ExerciseRules.MaxSourceBytes);
         RuleFor(x => x.Content).NotNull();
     }
 }

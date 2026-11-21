@@ -30,7 +30,6 @@ import {
   Fish,
   type LucideIcon,
   ClipboardList,
-  Gamepad2,
   Sparkles,
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
@@ -351,24 +350,6 @@ function buildNavigation(
         to: "/student/ai",
         label: t("aiPractice"),
         icon: Sparkles,
-        children: [
-          {
-            to: "/student/ai",
-            label: t("aiPractice"),
-            icon: Sparkles,
-            description: t("aiPracticeDescription"),
-            tags: ["AI", "Speaking"],
-            accent: "indigo",
-          },
-          {
-            to: "/student/ai/dictation",
-            label: t("wordQuest"),
-            icon: Gamepad2,
-            description: t("wordQuestDescription"),
-            tags: ["Game", "Dictation"],
-            accent: "emerald",
-          },
-        ],
       },
       {
         to: "/student/learning-profile",
@@ -1302,7 +1283,11 @@ export default function AppShell({
         </div>
       </header>
 
-      <div className={containedContent ? "min-h-0 flex-1 flex flex-col" : "min-h-screen"}>
+      <div
+        className={
+          containedContent ? "min-h-0 flex-1 flex flex-col" : "min-h-screen"
+        }
+      >
         <main
           className={
             containedContent

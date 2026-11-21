@@ -1,13 +1,17 @@
 import {
+  ArrowRight,
   BookText,
+  Clock,
   Headphones,
   Languages,
   Mic,
   PenLine,
+  ShieldCheck,
   SpellCheck,
   Volume2,
   type LucideIcon,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "@/shared/i18n";
 import { formatDate } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
@@ -24,16 +28,68 @@ const SKILL_ICONS: Record<string, LucideIcon> = {
   Pronunciation: Volume2,
 };
 
+const SKILL_THEMES: Record<
+  string,
+  { iconBg: string; iconColor: string; activeBorder: string }
+> = {
+  Grammar: {
+    iconBg: "bg-indigo-50 border-indigo-100",
+    iconColor: "text-indigo-600",
+    activeBorder: "hover:border-indigo-200",
+  },
+  Vocabulary: {
+    iconBg: "bg-emerald-50 border-emerald-100",
+    iconColor: "text-emerald-600",
+    activeBorder: "hover:border-emerald-200",
+  },
+  Reading: {
+    iconBg: "bg-sky-50 border-sky-100",
+    iconColor: "text-sky-600",
+    activeBorder: "hover:border-sky-200",
+  },
+  Listening: {
+    iconBg: "bg-amber-50 border-amber-100",
+    iconColor: "text-amber-600",
+    activeBorder: "hover:border-amber-200",
+  },
+  Speaking: {
+    iconBg: "bg-rose-50 border-rose-100",
+    iconColor: "text-rose-600",
+    activeBorder: "hover:border-rose-200",
+  },
+  Writing: {
+    iconBg: "bg-purple-50 border-purple-100",
+    iconColor: "text-purple-600",
+    activeBorder: "hover:border-purple-200",
+  },
+  Pronunciation: {
+    iconBg: "bg-teal-50 border-teal-100",
+    iconColor: "text-teal-600",
+    activeBorder: "hover:border-teal-200",
+  },
+};
+
 const STATE_TONE: Record<SkillRow["state"], string> = {
   measured: "border-brand-200 bg-brand-50 text-brand-800",
   holding: "border-amber-200 bg-amber-50 text-amber-800",
-  gathering: "border-slate-200 bg-slate-50 text-slate-700",
-  unmeasured: "border-slate-200 bg-slate-50 text-slate-600",
+  gathering: "border-sky-200 bg-sky-50 text-sky-700",
+  unmeasured: "border-slate-200 bg-slate-50 text-slate-500",
 };
 
-export function SkillLevelCard({ row }: { row: SkillRow }) {
+export function SkillLevelCard({
+  row,
+  compact = false,
+}: {
+  row: SkillRow;
+  compact?: boolean;
+}) {
   const { t } = useTranslation();
   const Icon = SKILL_ICONS[row.skill] ?? BookText;
+  const theme = SKILL_THEMES[row.skill] ?? {
+    iconBg: "bg-slate-50 border-slate-100",
+    iconColor: "text-slate-600",
+    activeBorder: "hover:border-slate-300",
+  };
   const name = t(`assessments:adaptive.profile.skillNames.${row.skill}`, {
     defaultValue: row.skill,
   });
@@ -48,57 +104,183 @@ export function SkillLevelCard({ row }: { row: SkillRow }) {
         level: row.level,
       })
     : t("assessments:adaptive.profile.trackLabelNone", { skill: name });
+
+  // Direct practice routes for each unmeasured skill
+  const practiceAction =
+    row.skill === "Listening"
+      ? {
+          to: "/student/dictation-practice",
+          label: t("assessments:adaptive.profile.practiceListening"),
+        }
+      : row.skill === "Speaking"
+        ? {
+            to: "/student/ai-practice",
+            label: t("assessments:adaptive.profile.practiceSpeaking"),
+          }
+        : row.skill === "Pronunciation"
+          ? {
+              to: "/student/ai-practice",
+              label: t("assessments:adaptive.profile.practicePronunciation"),
+            }
+          : row.skill === "Writing"
+            ? {
+                to: "/student/assignments",
+                label: t("assessments:adaptive.profile.practiceWriting"),
+              }
+            : null;
+
+  // Compact row presentation for the "Unmeasured" list
+  if (compact) {
+    return (
+      <div
+        data-skill-card={row.skill}
+        data-skill-state={row.state}
+        className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-3.5 hover:bg-slate-50/70 transition-colors"
+      >
+        <div className="flex items-center gap-3.5 min-w-0">
+          <span
+            className={cn(
+              "grid size-9 shrink-0 place-items-center rounded-xl border shadow-2xs",
+              theme.iconBg,
+              theme.iconColor,
+            )}
+          >
+            <Icon size={17} aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h3 className="font-semibold text-slate-800 text-sm">{name}</h3>
+            {row.state === "gathering" ? (
+              <p className="text-xs text-sky-700">
+                {t("assessments:adaptive.profile.gatheringNote")}
+              </p>
+            ) : (
+              <p className="text-xs text-slate-500">
+                {t("assessments:adaptive.profile.unmeasuredNote")}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 shrink-0">
+          {/* Level track kept in DOM for accessibility and automated test contracts */}
+          <div className="sr-only">
+            <SkillLevelTrack level={row.level} label={label} />
+          </div>
+          <span
+            className={cn(
+              "rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap",
+              STATE_TONE[row.state],
+            )}
+          >
+            {t(`assessments:adaptive.profile.state.${row.state}`)}
+          </span>
+          {practiceAction && (
+            <Link
+              to={practiceAction.to}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:text-brand-900 bg-brand-50/80 hover:bg-brand-100/90 px-3 py-1.5 rounded-lg border border-brand-200/60 transition-colors"
+            >
+              <span>{practiceAction.label}</span>
+              <ArrowRight size={12} aria-hidden />
+            </Link>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // Standard Bento card for measured skills
   return (
     <section
       data-skill-card={row.skill}
       data-skill-state={row.state}
-      className="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-white p-4"
+      className={cn(
+        "group relative flex flex-col justify-between rounded-[20px] border bg-white p-4.5 sm:p-5 transition-all duration-200",
+        row.state === "measured"
+          ? "border-[var(--blue-100)] shadow-[0_1px_2px_rgb(8,46,79,0.04),0_8px_24px_rgb(8,46,79,0.04)] hover:shadow-[0_4px_16px_rgb(8,46,79,0.08)] hover:-translate-y-0.5"
+          : row.state === "holding"
+            ? "border-amber-200/90 bg-gradient-to-br from-white to-amber-50/20 shadow-[0_1px_2px_rgb(8,46,79,0.04),0_8px_20px_rgb(8,46,79,0.04)]"
+            : "border-slate-200/80 bg-white/95 shadow-2xs hover:border-slate-300",
+        theme.activeBorder,
+      )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-1.5 font-semibold text-slate-900">
-          <Icon size={16} className="shrink-0 text-brand-700" aria-hidden />
-          {name}
-        </h3>
-        <span
-          className={cn(
-            "rounded-full border px-2.5 py-0.5 text-xs font-semibold",
-            STATE_TONE[row.state],
-          )}
-        >
-          {row.level && row.state !== "gathering"
-            ? t("assessments:adaptive.levelLabel", { level: row.level })
-            : t(`assessments:adaptive.profile.state.${row.state}`)}
-        </span>
+      <div className="space-y-3.5">
+        {/* Header: Skill Icon, Title & Level Badge */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              className={cn(
+                "grid size-9 shrink-0 place-items-center rounded-xl border shadow-2xs transition-transform group-hover:scale-105",
+                theme.iconBg,
+                theme.iconColor,
+              )}
+            >
+              <Icon size={17} aria-hidden />
+            </span>
+            <h3 className="font-bold text-slate-900 text-sm truncate">
+              {name}
+            </h3>
+          </div>
+          <span
+            className={cn(
+              "rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap shadow-2xs",
+              STATE_TONE[row.state],
+            )}
+          >
+            {row.level && row.state !== "gathering"
+              ? t("assessments:adaptive.levelLabel", { level: row.level })
+              : t(`assessments:adaptive.profile.state.${row.state}`)}
+          </span>
+        </div>
+
+        {/* Level Track Milestone Gauge */}
+        <SkillLevelTrack level={row.level} label={label} />
+
+        {/* State Information */}
+        {row.state === "holding" && row.heldLevel && (
+          <div className="flex items-start gap-1.5 rounded-lg border border-amber-200/80 bg-amber-50/80 px-2.5 py-1.5 text-xs leading-5 text-amber-900">
+            <Clock size={13} className="shrink-0 mt-1 text-amber-700" aria-hidden />
+            <span>
+              {t("assessments:adaptive.profile.heldNote", {
+                level: row.heldLevel,
+              })}
+            </span>
+          </div>
+        )}
+        {row.state === "gathering" && (
+          <p className="text-xs leading-5 text-slate-600 bg-sky-50/50 rounded-lg p-2 border border-sky-100">
+            {t("assessments:adaptive.profile.gatheringNote")}
+          </p>
+        )}
+        {row.state === "unmeasured" && (
+          <p className="text-xs leading-5 text-slate-500">
+            {t("assessments:adaptive.profile.unmeasuredNote")}
+          </p>
+        )}
       </div>
-      <SkillLevelTrack level={row.level} label={label} />
-      {row.state === "holding" && row.heldLevel && (
-        <p className="text-xs leading-5 text-amber-900">
-          {t("assessments:adaptive.profile.heldNote", { level: row.heldLevel })}
-        </p>
-      )}
-      {row.state === "gathering" && (
-        <p className="text-xs leading-5 text-slate-600">
-          {t("assessments:adaptive.profile.gatheringNote")}
-        </p>
-      )}
-      {row.state === "unmeasured" && (
-        <p className="text-xs leading-5 text-slate-600">
-          {t("assessments:adaptive.profile.unmeasuredNote")}
-        </p>
-      )}
-      {row.level && (
-        <p className="text-xs text-slate-500">
-          {t(
-            `assessments:adaptive.profile.evidence.${confidenceStep(row.confidence)}`,
-          )}
-          {source && row.measuredAt
-            ? ` · ${t("assessments:adaptive.profile.measuredBy", {
-                source,
-                date: formatDate(row.measuredAt),
-              })}`
-            : ""}
-        </p>
-      )}
+
+      {/* Footer: Evidence & Source */}
+      <div className="pt-3 mt-1 border-t border-slate-100/90 flex flex-wrap items-center justify-between gap-2 text-xs">
+        {row.level && (
+          <div className="flex items-center gap-1.5 text-slate-500 text-[11px] truncate">
+            <ShieldCheck
+              size={14}
+              className="text-emerald-600 shrink-0"
+              aria-hidden
+            />
+            <span className="truncate">
+              {t(
+                `assessments:adaptive.profile.evidence.${confidenceStep(row.confidence)}`,
+              )}
+              {source && row.measuredAt
+                ? ` · ${t("assessments:adaptive.profile.measuredBy", {
+                    source,
+                    date: formatDate(row.measuredAt),
+                  })}`
+                : ""}
+            </span>
+          </div>
+        )}
+      </div>
     </section>
   );
 }

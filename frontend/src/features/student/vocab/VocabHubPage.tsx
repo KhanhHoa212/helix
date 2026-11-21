@@ -2,12 +2,17 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   BookOpenCheck,
+  CloudRain,
   Coins,
+  Gamepad2,
   Moon,
   NotebookPen,
+  Rocket,
   Sparkles,
   Timer,
   Trophy,
+  Volume2,
+  Zap,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { ErrorState } from "@/components/common/AsyncStates";
@@ -77,6 +82,113 @@ function VocabHub() {
         <VocabRulesGrid rules={data.rules} />
       </section>
 
+      {/* Word Quest Arcade Games Showcase */}
+      <section className="vocab-rise relative overflow-hidden rounded-3xl border border-sky-400/30 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 p-6 text-white shadow-xl">
+        <div className="pointer-events-none absolute top-0 right-0 -mr-16 -mt-16 h-64 w-64 rounded-full bg-sky-500/15 blur-3xl" />
+        <div className="pointer-events-none absolute bottom-0 left-0 -ml-16 -mb-16 h-64 w-64 rounded-full bg-emerald-500/15 blur-3xl" />
+
+        <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <div className="max-w-xl space-y-2">
+            <div className="inline-flex items-center gap-2 rounded-full border border-sky-400/40 bg-sky-500/20 px-3 py-1 text-xs font-black text-sky-300">
+              <Gamepad2 size={14} />
+              <span>{t("arcade.badge")}</span>
+            </div>
+            <h2 className="m-0 text-xl font-black tracking-tight text-white sm:text-2xl">
+              {t("arcade.title")}
+            </h2>
+            <p className="m-0 text-sm leading-relaxed text-slate-300">
+              {t("arcade.description")}
+            </p>
+          </div>
+
+          <div className="flex w-full shrink-0 flex-col sm:flex-row sm:items-center md:w-auto">
+            <Link
+              to="/student/ai/dictation"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-sky-400 to-emerald-400 px-6 py-3.5 text-center text-sm font-black text-slate-950 shadow-lg shadow-sky-500/25 transition-all hover:from-sky-300 hover:to-emerald-300 active:scale-95 cursor-pointer"
+            >
+              <Gamepad2 size={18} />
+              <span>{t("arcade.playNow")} →</span>
+            </Link>
+          </div>
+        </div>
+
+        <div className="relative z-10 mt-5 grid grid-cols-2 gap-3 border-t border-white/10 pt-5 sm:grid-cols-4">
+          <Link
+            to="/student/ai/dictation?shooter=sound"
+            className="flex items-center gap-2.5 rounded-xl border border-amber-400/30 bg-amber-500/10 p-2.5 transition-all hover:bg-amber-500/20"
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/20 text-amber-300">
+              <Volume2 size={16} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-xs font-bold text-white">
+                  {t("arcade.modeSound")}
+                </span>
+                <span className="rounded bg-amber-400 px-1 text-[9px] font-black text-slate-950">
+                  CORE
+                </span>
+              </div>
+              <div className="truncate text-[10px] text-amber-200/80">Spelling Bee · 🎧</div>
+            </div>
+          </Link>
+
+          <Link
+            to="/student/ai/dictation?shooter=meaning"
+            className="flex items-center gap-2.5 rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-2.5 transition-all hover:bg-emerald-500/20"
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300">
+              <CloudRain size={16} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-xs font-bold text-white">
+                  {t("arcade.modeMeaning")}
+                </span>
+                <span className="rounded bg-emerald-400 px-1 text-[9px] font-black text-slate-950">
+                  CORE
+                </span>
+              </div>
+              <div className="truncate text-[10px] text-emerald-200/80">Meaning Rain · 🧠</div>
+            </div>
+          </Link>
+
+          <Link
+            to="/student/ai/dictation?shooter=meteor"
+            className="flex items-center gap-2.5 rounded-xl border border-orange-400/30 bg-orange-500/10 p-2.5 transition-all hover:bg-orange-500/20"
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-500/20 text-orange-300">
+              <Zap size={16} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-xs font-bold text-white">
+                  {t("arcade.modeMeteor")}
+                </span>
+                <span className="rounded bg-orange-400 px-1 text-[9px] font-black text-slate-950">
+                  CORE
+                </span>
+              </div>
+              <div className="truncate text-[10px] text-orange-200/80">Meteor Quiz · ⚡</div>
+            </div>
+          </Link>
+
+          <Link
+            to="/student/ai/dictation?shooter=word"
+            className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 p-2.5 transition-all hover:bg-white/10"
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-500/20 text-sky-400">
+              <Rocket size={16} />
+            </div>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-bold text-white">
+                {t("arcade.modeWord")}
+              </div>
+              <div className="truncate text-[10px] text-slate-400">Word Shooter · 🚀</div>
+            </div>
+          </Link>
+        </div>
+      </section>
       {VOCAB_TIERS.map(({ tier, lists }) => (
         <section
           key={tier}

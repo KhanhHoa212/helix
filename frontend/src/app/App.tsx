@@ -134,9 +134,6 @@ const PondLeaderboardPage = lazy(
 const StudentGamesPage = lazy(
   () => import("@/features/student/games/StudentGamesPage"),
 );
-const StudentArcadePlayPage = lazy(
-  () => import("@/features/student/games/StudentArcadePlayPage"),
-);
 const VocabHubPage = lazy(
   () => import("@/features/student/vocab/VocabHubPage"),
 );
@@ -912,14 +909,6 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.student} view="student-games">
             <StudentGamesPage />
-          </Guarded>
-        }
-      />
-      <Route
-        path="/student/games/arcade"
-        element={
-          <Guarded allow={roles.student} view="student-arcade-play">
-            <StudentArcadePlayPage />
           </Guarded>
         }
       />

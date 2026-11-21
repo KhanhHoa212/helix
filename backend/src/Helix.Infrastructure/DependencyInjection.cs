@@ -32,14 +32,11 @@ public static class DependencyInjection
         // Database
         var connectionString = ApplyPoolLimits(configuration.GetConnectionString("DefaultConnection"), configuration);
 
+        // No automatic retry: EnableRetryOnFailure rejects the transactions ExecuteLockedAsync opens, and replaying
+        // a locked unit of work could write twice. Stale pooled connections, the usual cause of transient Supabase
+        // errors, are prevented instead by TCP keepalive and a short idle lifetime (see ApplyPoolLimits).
         services.AddDbContext<ApplicationDbContext>(options =>
-            options.UseNpgsql(connectionString, npgsqlOptions =>
-            {
-                npgsqlOptions.EnableRetryOnFailure(
-                    maxRetryCount: 3,
-                    maxRetryDelay: TimeSpan.FromSeconds(5),
-                    errorCodesToAdd: null);
-            }));
+            options.UseNpgsql(connectionString));
 
         services.AddScoped<IApplicationDbContext>(provider =>
             provider.GetRequiredService<ApplicationDbContext>());
@@ -278,7 +275,9 @@ public static class DependencyInjection
         if (string.IsNullOrWhiteSpace(connectionString)) return connectionString;
         var maxPoolSize = configuration.GetValue<int?>("Database:MaxPoolSize");
         var idleLifetime = configuration.GetValue<int?>("Database:ConnectionIdleLifetimeSeconds");
-        if (maxPoolSize is not > 0 && idleLifetime is not > 0) return connectionString;
+        // TCP keepalive stops the pooler and NAT routers from silently dropping an idle pooled connection.
+        var keepAlive = configuration.GetValue<int?>("Database:KeepAliveSeconds");
+        if (maxPoolSize is not > 0 && idleLifetime is not > 0 && keepAlive is not > 0) return connectionString;
         try
         {
             var written = new DbConnectionStringBuilder { ConnectionString = connectionString };
@@ -287,6 +286,8 @@ public static class DependencyInjection
                 builder.MaxPoolSize = maxPoolSize.Value;
             if (idleLifetime is > 0 && !written.ContainsKey("Connection Idle Lifetime") && !written.ContainsKey("ConnectionIdleLifetime"))
                 builder.ConnectionIdleLifetime = idleLifetime.Value;
+            if (keepAlive is > 0 && !written.ContainsKey("Keepalive") && !written.ContainsKey("Keep Alive") && !written.ContainsKey("KeepAlive"))
+                builder.KeepAlive = keepAlive.Value;
             return builder.ConnectionString;
         }
         catch (ArgumentException)

@@ -1448,7 +1448,9 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             required = new[] { "title", "description", "topicTag", "items" }
         };
 
+        // Whole-deck generation is an analysis-sized call (full timeout), not a live turn.
         return await SendGeminiStructuredRequestAsync<GeneratedDictationDeckResult>(
+            GeminiCallKind.Analysis,
             systemPrompt,
             userParts,
             responseSchema,

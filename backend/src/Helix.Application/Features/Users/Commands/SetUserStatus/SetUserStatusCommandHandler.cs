@@ -47,25 +47,24 @@ public class SetUserStatusCommandHandler : IRequestHandler<SetUserStatusCommand,
         {
             throw new ConflictException(request.Status == UserStatus.Inactive
                 ? "You cannot deactivate your own account."
-                : "You cannot change your own account status.");
+                : "You cannot change your own account status.", UserConflictCodes.SelfStatusChange);
         }
 
-        if (user.Status == UserStatus.Active
-            && request.Status != UserStatus.Active
-            && user.Role == UserRole.Admin)
-        {
-            await UserAdminGuards.EnsureAnotherActiveAdminExistsAsync(_context, request.Id, "deactivate", cancellationToken);
-        }
+        await UserAdminGuards.EnsureStatusChangeKeepsAcademicLinksAsync(_context, user, request.Status, cancellationToken);
 
         // Any account without a password or Google identity cannot sign in. Activating it
         // manually would also clear the activation token and leave it unrecoverable.
         UserAdminGuards.EnsureCanActivate(user, request.Status);
 
         var oldStatus = user.Status;
+        var removesActiveAdmin = UserAdminGuards.RemovesActiveAdmin(user.Role, oldStatus, user.Role, request.Status);
+        Func<CancellationToken, Task>? endSessions = null;
         if (oldStatus == UserStatus.Active && request.Status != UserStatus.Active)
         {
             var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
-            await _context.RevokeUserRefreshTokensAsync(user.Id, "compromised", now, cancellationToken);
+            // Runs with the save (inside the admin-roster lock when an Admin is deactivated), so a refused
+            // or failed change never ends the sessions of an account that stays active.
+            endSessions = token => _context.RevokeUserRefreshTokensAsync(user.Id, "compromised", now, token);
         }
 
         user.Status = request.Status;
@@ -83,7 +82,8 @@ public class SetUserStatusCommandHandler : IRequestHandler<SetUserStatusCommand,
         }
 
         _auditScope.Enrich(request.Id.ToString(), $"Status: {oldStatus} -> {request.Status}");
-        await _context.SaveChangesAsync(cancellationToken);
+        await UserAdminGuards.SaveWithAdminRosterGuardAsync(
+            _context, request.Id, removesActiveAdmin ? "deactivate" : null, endSessions, cancellationToken);
 
         return ToDto(user);
     }

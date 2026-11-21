@@ -27,7 +27,7 @@ public class SessionsController : BaseApiController
     }
 
     [HttpPost]
-    [Authorize(Roles = Roles.Coordinator)]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator)]
     public async Task<IActionResult> CreateSession(
         [FromBody] CreateSessionCommand command,
         CancellationToken cancellationToken)
@@ -37,7 +37,7 @@ public class SessionsController : BaseApiController
     }
 
     [HttpGet("{sessionId:long}")]
-    [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
     public async Task<IActionResult> GetSessionById(
         long sessionId,
         CancellationToken cancellationToken)
@@ -47,7 +47,7 @@ public class SessionsController : BaseApiController
     }
 
     [HttpGet]
-    [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
     public async Task<IActionResult> GetSessions(
         [FromQuery] GetSessionsQuery query,
         CancellationToken cancellationToken)
@@ -57,12 +57,12 @@ public class SessionsController : BaseApiController
     }
 
     [HttpGet("options")]
-    [Authorize(Roles = Roles.Coordinator)]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator)]
     public async Task<IActionResult> GetOptions(CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(new GetSessionOptionsQuery(), cancellationToken));
 
     [HttpPut("{sessionId:long}/schedule")]
-    [Authorize(Roles = Roles.Coordinator)]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator)]
     public async Task<IActionResult> UpdateSchedule(
         long sessionId,
         [FromBody] UpdateSessionScheduleRequest request,
@@ -87,7 +87,7 @@ public class SessionsController : BaseApiController
     }
 
     [HttpPost("{sessionId:long}/cancel")]
-    [Authorize(Roles = Roles.Coordinator)]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator)]
     public async Task<IActionResult> Cancel(
         long sessionId,
         [FromBody] ChangeSessionStatusRequest request,
@@ -137,7 +137,7 @@ public class SessionsController : BaseApiController
     }
 
     [HttpGet("{sessionId:long}/materials")]
-    [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
     public async Task<IActionResult> GetMaterials(long sessionId, CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(new GetSessionMaterialsQuery(sessionId), cancellationToken));
 }

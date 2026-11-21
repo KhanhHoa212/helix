@@ -145,13 +145,19 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
                 {
                     job.RetryCount++;
                     job.LastError = ex.Message.Length > 1000 ? ex.Message[..1000] : ex.Message;
-                    if (job.RetryCount >= 3)
+                    var givenUp = OutboxEmailRetryPolicy.ShouldGiveUp(job.RetryCount, job.ExpiresAt is not null, ex);
+                    if (givenUp)
                     {
                         job.Status = OutboxEmailStatus.Failed;
                         job.Body = RemovedBody; // never retried again; a new link must be requested
                     }
-                    _logger.LogWarning(ex, "Failed to send outbox email job #{JobId} to {ToEmail}. Attempt {RetryCount}/3.",
-                        job.Id, job.ToEmail, job.RetryCount);
+                    // The job id identifies the recipient; the address itself stays out of the logs.
+                    _logger.LogWarning(ex,
+                        "Failed to send outbox email job #{JobId} (attempt {RetryCount}). {Outcome}",
+                        job.Id, job.RetryCount,
+                        givenUp
+                            ? "Given up."
+                            : $"Retrying in {OutboxEmailRetryPolicy.BackoffAfter(job.RetryCount)} minute(s).");
                 }
                 job.UpdatedAt = DateTimeOffset.UtcNow;
 

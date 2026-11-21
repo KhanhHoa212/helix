@@ -194,10 +194,20 @@ public sealed class AiFeedbackProviderRegistrationTests
     }
 
     [Fact]
-    public void GeminiProvider_UsesTheGeminiFeedbackImplementation()
+    public void GeminiFeedbackProvider_UsesTheGeminiFeedbackImplementation()
     {
-        using var provider = Build(("Ai:Provider", "Gemini"));
+        using var provider = Build(("Ai:FeedbackProvider", "Gemini"));
 
         Assert.IsType<GeminiPersonalizationService>(provider.GetRequiredService<IAiFeedbackService>());
+    }
+
+    [Fact]
+    public void ChangingTheCatalogProvider_NeverMovesAssignmentFeedback()
+    {
+        // The team decided on DeepSeek for feedback; the catalog/placement provider is still open.
+        using var provider = Build(("Ai:Provider", "Gemini"));
+
+        Assert.IsType<DeepSeekAiFeedbackService>(provider.GetRequiredService<IAiFeedbackService>());
+        Assert.IsType<GeminiCatalogReviewer>(provider.GetRequiredService<ICatalogAiReviewer>());
     }
 }

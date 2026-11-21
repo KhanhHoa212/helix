@@ -1,3 +1,4 @@
+using Helix.Application.Common.Security;
 using Helix.Application.Features.Programs.DTOs;
 using MediatR;
 
@@ -9,4 +10,10 @@ public record CreateProgramCommand(
     DateOnly? StartDate,
     DateOnly? EndDate,
     string? HopeSchoolLink
-) : IRequest<ProgramDto>;
+) : IRequest<ProgramDto>, IAuditableCommand
+{
+    public string AuditAction => "Program.Created";
+    public string AuditEntityType => "Program";
+    public string? AuditEntityId => null;
+    public string AuditDetails => $"Name: {Name}";
+}

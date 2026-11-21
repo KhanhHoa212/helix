@@ -536,6 +536,11 @@ export default function ClassSetupTab({
                   {t("academic:classSettings.removeBlocked")}
                 </p>
               )}
+              {workspace.started && (
+                <p className="text-xs text-ink-muted">
+                  {t("academic:classSettings.startedReassignHint")}
+                </p>
+              )}
             </div>
           ) : (
             <div className="rounded-lg bg-surface-muted p-3 text-xs leading-relaxed text-ink-muted">

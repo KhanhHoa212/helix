@@ -1,3 +1,4 @@
+import { formatPercent } from "@/shared/i18n/formatting";
 import { MaterialAudioButton } from "@/features/materials/components/MaterialAudioButton";
 import {
   MentorNotice,
@@ -22,14 +23,20 @@ import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { SkeletonState, ErrorState } from "@/components/common/AsyncStates";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { materialsApi } from "@/features/materials/api/materialsApi";
-import { MaterialTable } from "@/features/materials/components/MaterialTable";
+import {
+  ActionSlot,
+  MaterialTable,
+} from "@/features/materials/components/MaterialTable";
 import { openMaterialPreview } from "@/features/materials/utils/openMaterialPreview";
 import {
   downloadMaterial,
   materialDownloadName,
 } from "@/features/materials/utils/downloadMaterial";
 import { MaterialLibraryPicker } from "@/features/materials/components/MaterialLibraryPicker";
-import { MaterialLibraryUploadDialog } from "@/features/materials/components/MaterialLibraryUploadDialog";
+import {
+  MaterialLibraryUploadDialog,
+  type MaterialUpload,
+} from "@/features/materials/components/MaterialLibraryUploadDialog";
 import ActionMenu from "@/components/common/ActionMenu";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
@@ -92,6 +99,53 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
       sessionsApi.detachMaterial(sessionId, materialId),
       mentorMessage("materialRemovedFromSession"),
     );
+  };
+
+  // Files being uploaded show in the list at once, with their progress, until attached.
+  const [uploads, setUploads] = useState<
+    { material: Material; percent: number }[]
+  >([]);
+  const uploadingPercent = (id: number) =>
+    uploads.find((item) => item.material.id === id)?.percent;
+  const handleUploadStart = async (
+    preview: Material,
+    upload: MaterialUpload,
+  ) => {
+    setFeedback(null);
+    setUploads((items) => [...items, { material: preview, percent: 0 }]);
+    const forget = () =>
+      setUploads((items) =>
+        items.filter((item) => item.material.id !== preview.id),
+      );
+    try {
+      const material = await upload((percent) =>
+        setUploads((items) =>
+          items.map((item) =>
+            item.material.id === preview.id ? { ...item, percent } : item,
+          ),
+        ),
+      );
+      await sessionsApi.attachMaterial(sessionId, material.id);
+      // Swap the preview for the real row before the list reloads, so nothing flickers.
+      attached.setData((items) => [
+        ...(items ?? []).filter((item) => item.material.id !== material.id),
+        {
+          material,
+          displayOrder: items?.length ?? 0,
+          attachedAt: new Date().toISOString(),
+          isPostSession: false,
+        },
+      ]);
+      forget();
+      attached.reload();
+      setFeedback({
+        tone: "success",
+        text: mentorMessage("materialAttachedToSession"),
+      });
+    } catch (err) {
+      forget();
+      setFeedback({ tone: "danger", text: normalizeApiError(err) });
+    }
   };
 
   const handlePreviewMaterial = async (item: Material) => {
@@ -175,7 +229,7 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
         <SkeletonState />
       ) : attached.error ? (
         <ErrorState error={attached.error} onRetry={attached.reload} />
-      ) : attachedItems.length === 0 ? (
+      ) : attachedItems.length === 0 && uploads.length === 0 ? (
         <div className="rounded-xl border border-line bg-surface p-4 text-center sm:p-6">
           <FileText className="w-8 h-8 text-ink-muted mx-auto mb-2" />
           <p className="text-sm font-bold text-ink">
@@ -189,23 +243,45 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
         </div>
       ) : (
         <MaterialTable
-          materials={attachedItems.map((item) => item.material)}
-          metadata={(m) => (
-            <span className="rounded-full bg-surface-muted px-2 py-1 text-xs text-ink-muted">
-              {t(
-                attachedItems.find((item) => item.material.id === m.id)
-                  ?.isPostSession
-                  ? "materials:postSession"
-                  : "materials:preSession",
-              )}
-            </span>
-          )}
-          actions={(m) => (
-            <>
-              {m.fileType === "Audio" && <MaterialAudioButton material={m} />}
-              {m.fileType !== "Audio" &&
-                m.fileType !== "Docx" &&
-                m.fileType !== "Link" && (
+          materials={[
+            ...attachedItems.map((item) => item.material),
+            ...uploads.map((item) => item.material),
+          ]}
+          metadata={(m) =>
+            uploadingPercent(m.id) !== undefined ? null : (
+              <span className="rounded-full bg-surface-muted px-2 py-1 text-xs text-ink-muted">
+                {t(
+                  attachedItems.find((item) => item.material.id === m.id)
+                    ?.isPostSession
+                    ? "materials:postSession"
+                    : "materials:preSession",
+                )}
+              </span>
+            )
+          }
+          actions={(m) => {
+            const percent = uploadingPercent(m.id);
+            if (percent !== undefined)
+              return (
+                <span
+                  role="status"
+                  className="inline-flex items-center gap-2 text-xs tabular-nums text-ink-muted"
+                >
+                  <DolphinSpinner className="size-4" />
+                  {percent < 100
+                    ? t("materials:uploadProgress", {
+                        percent: formatPercent(percent / 100),
+                      })
+                    : t("materials:savingFile")}
+                </span>
+              );
+            return (
+              <>
+                {m.fileType === "Audio" ? (
+                  <MaterialAudioButton material={m} />
+                ) : m.fileType === "Docx" || m.fileType === "Link" ? (
+                  <ActionSlot />
+                ) : (
                   <Button
                     variant="outline"
                     size="sm"
@@ -224,60 +300,69 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
                     )}
                   </Button>
                 )}
-              <Button
-                variant="outline"
-                size="sm"
-                className="min-h-9 text-xs"
-                icon={m.fileType === "Link" ? ExternalLink : Download}
-                onClick={() => void handleDownloadMaterial(m)}
-                disabled={accessingId !== null}
-              >
-                {m.fileType === "Link"
-                  ? mentorText("openLink")
-                  : mentorText("download")}
-              </Button>
-              {isSessionMentor && (
-                <ActionMenu
-                  label={t("materials:actionsFor", { name: m.title })}
-                  items={[
-                    {
-                      label: t(
-                        attachedItems.find((item) => item.material.id === m.id)
-                          ?.isPostSession
-                          ? "materials:movePreSession"
-                          : "materials:movePostSession",
-                      ),
-                      onSelect: () => {
-                        const previous = !!attachedItems.find(
-                          (item) => item.material.id === m.id,
-                        )?.isPostSession;
-                        void changeAttached(
-                          (items) =>
-                            items.map((item) =>
-                              item.material.id === m.id
-                                ? { ...item, isPostSession: !previous }
-                                : item,
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="size-9 min-h-9 shrink-0 p-0"
+                  title={
+                    m.fileType === "Link"
+                      ? mentorText("openLink")
+                      : mentorText("download")
+                  }
+                  aria-label={`${m.fileType === "Link" ? mentorText("openLink") : mentorText("download")} ${m.title}`}
+                  onClick={() => void handleDownloadMaterial(m)}
+                  disabled={accessingId !== null}
+                >
+                  {m.fileType === "Link" ? (
+                    <ExternalLink className="size-4" aria-hidden />
+                  ) : (
+                    <Download className="size-4" aria-hidden />
+                  )}
+                </Button>
+                {isSessionMentor && (
+                  <ActionMenu
+                    label={t("materials:actionsFor", { name: m.title })}
+                    items={[
+                      {
+                        label: t(
+                          attachedItems.find(
+                            (item) => item.material.id === m.id,
+                          )?.isPostSession
+                            ? "materials:movePreSession"
+                            : "materials:movePostSession",
+                        ),
+                        onSelect: () => {
+                          const previous = !!attachedItems.find(
+                            (item) => item.material.id === m.id,
+                          )?.isPostSession;
+                          void changeAttached(
+                            (items) =>
+                              items.map((item) =>
+                                item.material.id === m.id
+                                  ? { ...item, isPostSession: !previous }
+                                  : item,
+                              ),
+                            sessionsApi.setMaterialPlacement(
+                              sessionId,
+                              m.id,
+                              !previous,
+                              previous,
                             ),
-                          sessionsApi.setMaterialPlacement(
-                            sessionId,
-                            m.id,
-                            !previous,
-                            previous,
-                          ),
-                        );
+                          );
+                        },
                       },
-                    },
-                    {
-                      label: mentorText("removeFromSession"),
-                      icon: Trash2,
-                      tone: "danger",
-                      onSelect: () => setUnlinkingMaterial(m),
-                    },
-                  ]}
-                />
-              )}
-            </>
-          )}
+                      {
+                        label: mentorText("removeFromSession"),
+                        icon: Trash2,
+                        tone: "danger",
+                        onSelect: () => setUnlinkingMaterial(m),
+                      },
+                    ]}
+                  />
+                )}
+              </>
+            );
+          }}
         />
       )}
 
@@ -285,15 +370,7 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
         <MaterialLibraryUploadDialog
           classId={classId}
           onClose={() => setUploadOpen(false)}
-          onUploaded={async (material) => {
-            await sessionsApi.attachMaterial(sessionId, material.id);
-            setUploadOpen(false);
-            attached.reload();
-            setFeedback({
-              tone: "success",
-              text: mentorMessage("materialAttachedToSession"),
-            });
-          }}
+          onStart={(preview, upload) => void handleUploadStart(preview, upload)}
         />
       )}
 
@@ -319,7 +396,7 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
       {/* Detach Confirm Dialog */}
       <ConfirmDialog
         open={Boolean(unlinkingMaterial)}
-        title={mentorText("removeMaterialFromSession")}
+        title={mentorText("removeMaterialFromSession2")}
         description={mentorText("detachMaterialDescription", {
           title: unlinkingMaterial?.title ?? "",
         })}

@@ -235,7 +235,15 @@ test("shooter sub-mode backend mapping and URL param resolution stay consistent"
 });
 
 test("shuffleTargets produces a non-mutating permutation preserving all elements", () => {
-  const original = ["apple", "banana", "cherry", "date", "elderberry", "fig", "grape"];
+  const original = [
+    "apple",
+    "banana",
+    "cherry",
+    "date",
+    "elderberry",
+    "fig",
+    "grape",
+  ];
   const copy = [...original];
   const shuffled = shooterTargets.shuffleTargets(original);
 
@@ -244,54 +252,38 @@ test("shuffleTargets produces a non-mutating permutation preserving all elements
   assert.deepEqual([...shuffled].sort(), [...original].sort()); // Ensure same elements
 });
 
-test("mock shooter decks provide 12 complete curated decks with summaries and details", async () => {
-  const mockModule = await vite.ssrLoadModule(
-    "/src/features/student/dictation-practice/utils/mockShooterDecks.ts",
+test("stagePresentation maps real backend slugs and categories without mock decks", async () => {
+  const presentation = await vite.ssrLoadModule(
+    "/src/features/student/dictation-practice/utils/stagePresentation.ts",
   );
-  assert.equal(mockModule.MOCK_SHOOTER_DECKS.length, 12);
-
-  const summaries = mockModule.getMockStageSummaries();
-  assert.equal(summaries.length, 12);
-  assert.ok(summaries.every((s) => s.id > 0 && s.title.length > 0));
-
-  const deck3 = mockModule.getMockStageDetail(3);
-  assert.equal(deck3.id, 3);
-  assert.equal(deck3.items.length, 100);
-  assert.ok(deck3.items[0].focusWords.length > 0);
-
-  // Custom deck registration test
-  const customId = 9999;
-  mockModule.registerCustomShooterDeck({
-    id: customId,
-    slug: "unit-test-custom-deck",
-    title: "Unit Test Custom Deck",
-    titleVi: "Bộ bài kiểm thử đơn vị",
-    category: "CustomGrammar",
-    cefrLevel: "B2",
-    topicTag: "Custom",
-    estimatedMinutes: 5,
-    description: "Custom user grammar test",
-    icon: "✨",
-    isCustom: true,
-    items: [
-      {
-        id: 999901,
-        orderIndex: 1,
-        difficultyRank: 2,
-        englishText: "Artificial intelligence empowers modern education effectively.",
-        vietnameseMeaning: "Trí tuệ nhân tạo trao quyền cho giáo dục hiện đại một cách hiệu quả.",
-        focusWords: [
-          { word: "artificial", meaningVi: "nhân tạo" },
-          { word: "intelligence", meaningVi: "trí tuệ" },
-          { word: "empowers", meaningVi: "trao quyền" },
-        ],
-      },
-    ],
-  });
-
-  const customDeck = mockModule.getMockStageDetail(customId);
-  assert.equal(customDeck.title, "Unit Test Custom Deck");
-  assert.equal(customDeck.items.length, 1);
-  assert.equal(customDeck.items[0].focusWords.length, 3);
+  assert.equal(
+    presentation.getStageIcon({
+      slug: "daily-life-coffee",
+      category: "DailyLife",
+      source: "System",
+    }),
+    "☕",
+  );
+  assert.equal(
+    presentation.getStageIcon({
+      slug: "ai-9-abc",
+      category: "Work",
+      source: "AiGenerated",
+    }),
+    "💼",
+  );
+  assert.equal(
+    presentation.isCustomStage({
+      category: "CustomGrammar",
+      slug: "custom-9-xyz",
+    }),
+    true,
+  );
+  assert.equal(
+    presentation.isCustomStage({
+      category: "DailyLife",
+      slug: "daily-life-coffee",
+    }),
+    false,
+  );
 });
-

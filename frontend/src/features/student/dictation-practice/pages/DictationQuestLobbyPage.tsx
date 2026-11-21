@@ -1,8 +1,13 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "@/shared/i18n";
 import { Button } from "@/components/ui";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+} from "@/components/common/AsyncStates";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -33,12 +38,13 @@ import { dictationPracticeApi } from "../api/dictationPracticeApi";
 import { AiQuestGeneratorModal } from "../components/AiQuestGeneratorModal";
 import { CustomGrammarDeckModal } from "../components/CustomGrammarDeckModal";
 import { GameModeCardCover } from "../components/GameModeCardCover";
-import {
-  type MockShooterDeck,
-  getAllShooterDecks,
-} from "../utils/mockShooterDecks";
+import { getStageIcon, isCustomStage } from "../utils/stagePresentation";
 import type { ShooterPace, ShooterSubMode } from "../utils/wordShooterTargets";
-import type { DictationPlayStyle, PracticeStageDetail } from "../types";
+import type {
+  DictationPlayStyle,
+  PracticeStageDetail,
+  PracticeStageSummary,
+} from "../types";
 
 const CEFR_BADGE_COLORS: Record<string, string> = {
   A1: "bg-emerald-100 text-emerald-800 border-emerald-300",
@@ -60,33 +66,42 @@ export default function DictationQuestLobbyPage({
 }: DictationQuestLobbyPageProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   // Wizard state: 1. Mode selection -> 2. Topic deck selection -> 3. Difficulty & launch
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
   const [subMode, setSubMode] = useState<ShooterSubMode>("sound");
-  const [selectedDeckId, setSelectedDeckId] = useState<number>(3);
+  const [selectedDeckId, setSelectedDeckId] = useState<number | null>(null);
   const [pace, setPace] = useState<ShooterPace>("normal");
   const [playStyle, setPlayStyle] = useState<DictationPlayStyle>("Challenge");
   const [targetCount, setTargetCount] = useState<number>(10);
   const [isShuffled, setIsShuffled] = useState<boolean>(true);
   const [aiModalOpen, setAiModalOpen] = useState(false);
   const [customModalOpen, setCustomModalOpen] = useState(false);
-  const [availableDecks, setAvailableDecks] = useState(() =>
-    getAllShooterDecks(),
-  );
 
   const stagesQuery = useQuery({
     queryKey: ["dictation-stages"],
     queryFn: ({ signal }) =>
-      dictationPracticeApi.getStages({ pageSize: 24 }, { signal }),
+      dictationPracticeApi.getStages({ pageSize: 50 }, { signal }),
   });
 
   const stats = stagesQuery.data?.playerStats;
+  const availableDecks: PracticeStageSummary[] = useMemo(
+    () => stagesQuery.data?.stages?.items ?? [],
+    [stagesQuery.data],
+  );
 
-  const selectedDeck =
-    availableDecks.find((d) => d.id === selectedDeckId) ?? availableDecks[0];
+  const selectedDeck: PracticeStageSummary | null = useMemo(() => {
+    if (availableDecks.length === 0) return null;
+    if (selectedDeckId !== null) {
+      const matched = availableDecks.find((d) => d.id === selectedDeckId);
+      if (matched) return matched;
+    }
+    return availableDecks[0] ?? null;
+  }, [availableDecks, selectedDeckId]);
 
   const handleLaunchGame = () => {
+    if (!selectedDeck) return;
     const query = new URLSearchParams({
       shooter: subMode,
       pace,
@@ -94,20 +109,15 @@ export default function DictationQuestLobbyPage({
       shuffle: String(isShuffled),
       ...(targetCount > 0 ? { count: String(targetCount) } : {}),
     });
-    navigate(`/student/ai/dictation/${selectedDeckId}?${query.toString()}`);
+    navigate(`/student/ai/dictation/${selectedDeck.id}?${query.toString()}`);
   };
 
-  const handleAiQuestCreated = (deck: PracticeStageDetail) => {
+  const handleDeckCreated = (deck: PracticeStageDetail) => {
     setAiModalOpen(false);
-    setAvailableDecks(getAllShooterDecks());
-    setSelectedDeckId(deck.id);
-    setCurrentStep(3);
-  };
-
-  const handleCustomDeckCreated = (deck: MockShooterDeck) => {
     setCustomModalOpen(false);
-    setAvailableDecks(getAllShooterDecks());
     setSelectedDeckId(deck.id);
+    queryClient.setQueryData(["dictation-stage", deck.id], deck);
+    void queryClient.invalidateQueries({ queryKey: ["dictation-stages"] });
     setCurrentStep(3);
   };
 
@@ -162,7 +172,7 @@ export default function DictationQuestLobbyPage({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-xl font-black text-white shadow-md">
-              L{stats?.level ?? 3}
+              L{stats?.level ?? 1}
             </div>
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-sky-300 m-0">
@@ -179,7 +189,7 @@ export default function DictationQuestLobbyPage({
               <Star size={14} className="fill-amber-400 text-amber-300" />
               <span>
                 {t("dictation.shooter.starsCount", {
-                  count: stats?.totalStars ?? 36,
+                  count: stats?.totalStars ?? 0,
                 })}
               </span>
             </span>
@@ -187,7 +197,7 @@ export default function DictationQuestLobbyPage({
               <Flame size={14} className="text-orange-400" />
               <span>
                 {t("dictation.shooter.maxCombo", {
-                  count: stats?.bestCombo ?? 8,
+                  count: stats?.bestCombo ?? 0,
                 })}
               </span>
             </span>
@@ -195,7 +205,7 @@ export default function DictationQuestLobbyPage({
               <Trophy size={14} className="text-emerald-400" />
               <span>
                 {t("dictation.shooter.completedDecks", {
-                  count: stats?.stagesCleared ?? 12,
+                  count: stats?.stagesCleared ?? 0,
                 })}
               </span>
             </span>
@@ -295,13 +305,16 @@ export default function DictationQuestLobbyPage({
                 </p>
                 <div className="flex flex-wrap items-center gap-2.5 pt-1.5 text-xs font-bold text-slate-300">
                   <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400/15 border border-amber-400/30 px-3 py-1 text-amber-300">
-                    {t("dictation.shooter.corePillarSound")} · {t("dictation.shooter.coinRewardSound")}
+                    {t("dictation.shooter.corePillarSound")} ·{" "}
+                    {t("dictation.shooter.coinRewardSound")}
                   </span>
                   <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-400/15 border border-emerald-400/30 px-3 py-1 text-emerald-300">
-                    {t("dictation.shooter.corePillarMeaning")} · {t("dictation.shooter.coinRewardMeaning")}
+                    {t("dictation.shooter.corePillarMeaning")} ·{" "}
+                    {t("dictation.shooter.coinRewardMeaning")}
                   </span>
                   <span className="inline-flex items-center gap-1.5 rounded-xl bg-orange-400/15 border border-orange-400/30 px-3 py-1 text-orange-300">
-                    {t("dictation.shooter.corePillarMeteor")} · {t("dictation.shooter.coinRewardMeteor")}
+                    {t("dictation.shooter.corePillarMeteor")} ·{" "}
+                    {t("dictation.shooter.coinRewardMeteor")}
                   </span>
                 </div>
               </div>
@@ -342,7 +355,8 @@ export default function DictationQuestLobbyPage({
                 {subMode === "sound" && (
                   <div className="absolute top-3.5 left-3.5 z-10">
                     <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 text-slate-950 font-black text-[11px] px-2.5 py-1 shadow-md">
-                      <CheckCircle2 size={13} /> {t("dictation.shooter.activeTag")}
+                      <CheckCircle2 size={13} />{" "}
+                      {t("dictation.shooter.activeTag")}
                     </span>
                   </div>
                 )}
@@ -414,7 +428,8 @@ export default function DictationQuestLobbyPage({
                 {subMode === "meaning" && (
                   <div className="absolute top-3.5 left-3.5 z-10">
                     <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400 text-slate-950 font-black text-[11px] px-2.5 py-1 shadow-md">
-                      <CheckCircle2 size={13} /> {t("dictation.shooter.activeTag")}
+                      <CheckCircle2 size={13} />{" "}
+                      {t("dictation.shooter.activeTag")}
                     </span>
                   </div>
                 )}
@@ -486,7 +501,8 @@ export default function DictationQuestLobbyPage({
                 {subMode === "meteor" && (
                   <div className="absolute top-3.5 left-3.5 z-10">
                     <span className="inline-flex items-center gap-1.5 rounded-lg bg-orange-400 text-slate-950 font-black text-[11px] px-2.5 py-1 shadow-md">
-                      <CheckCircle2 size={13} /> {t("dictation.shooter.activeTag")}
+                      <CheckCircle2 size={13} />{" "}
+                      {t("dictation.shooter.activeTag")}
                     </span>
                   </div>
                 )}
@@ -597,75 +613,109 @@ export default function DictationQuestLobbyPage({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {availableDecks.map((deck) => {
-              const isSelected = deck.id === selectedDeckId;
-              const cefrClass =
-                CEFR_BADGE_COLORS[deck.cefrLevel] ?? CEFR_BADGE_COLORS.A2;
+          {stagesQuery.isLoading ? (
+            <LoadingState label={t("dictation.arena.loadingStage")} />
+          ) : stagesQuery.isError ? (
+            <ErrorState
+              error={
+                stagesQuery.error as { message?: string; code?: string } | null
+              }
+              onRetry={() => void stagesQuery.refetch()}
+            />
+          ) : availableDecks.length === 0 ? (
+            <EmptyState
+              title={t("dictation.lobby.emptyTitle")}
+              description={t("dictation.lobby.emptyDesc")}
+              action={
+                <Button icon={Wand2} onClick={() => setAiModalOpen(true)}>
+                  {t("dictation.lobby.createAiQuest")}
+                </Button>
+              }
+            />
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {availableDecks.map((deck) => {
+                const isSelected = selectedDeck?.id === deck.id;
+                const isCustom = isCustomStage(deck);
+                const isAi = deck.source === "AiGenerated" && !isCustom;
+                const icon = getStageIcon(deck);
+                const cefrClass =
+                  CEFR_BADGE_COLORS[deck.cefrLevel] ?? CEFR_BADGE_COLORS.A2;
+                const bestStars = Math.max(
+                  deck.bestStarsListen,
+                  deck.bestStarsMeaning,
+                );
 
-              return (
-                <button
-                  key={deck.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedDeckId(deck.id);
-                    setCurrentStep(3);
-                  }}
-                  className={`group text-left rounded-3xl border-2 p-4 transition-all duration-200 cursor-pointer ${
-                    isSelected
-                      ? "border-brand-500 bg-brand-50/60 shadow-md ring-2 ring-brand-300/60 -translate-y-0.5"
-                      : deck.isCustom
-                        ? "border-indigo-300 bg-indigo-50/30 hover:border-indigo-400 hover:shadow-sm hover:-translate-y-0.5"
-                        : "border-slate-200/90 bg-white hover:border-brand-300 hover:shadow-sm hover:-translate-y-0.5"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-2xl">{deck.icon}</span>
-                    <div className="flex items-center gap-1.5">
-                      {deck.isCustom && (
-                        <span className="rounded-lg bg-indigo-600 px-2 py-0.5 text-[10px] font-black text-white shadow-2xs">
-                          {t("dictation.shooter.customDeckTag")}
+                return (
+                  <button
+                    key={deck.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedDeckId(deck.id);
+                      setCurrentStep(3);
+                    }}
+                    className={`group text-left rounded-3xl border-2 p-4 transition-all duration-200 cursor-pointer ${
+                      isSelected
+                        ? "border-brand-500 bg-brand-50/60 shadow-md ring-2 ring-brand-300/60 -translate-y-0.5"
+                        : isCustom
+                          ? "border-indigo-300 bg-indigo-50/30 hover:border-indigo-400 hover:shadow-sm hover:-translate-y-0.5"
+                          : "border-slate-200/90 bg-white hover:border-brand-300 hover:shadow-sm hover:-translate-y-0.5"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-2xl">{icon}</span>
+                      <div className="flex items-center gap-1.5">
+                        {isCustom && (
+                          <span className="rounded-lg bg-indigo-600 px-2 py-0.5 text-[10px] font-black text-white shadow-2xs">
+                            {t("dictation.shooter.customDeckTag")}
+                          </span>
+                        )}
+                        {isAi && (
+                          <span className="rounded-lg bg-violet-600 px-2 py-0.5 text-[10px] font-black text-white shadow-2xs">
+                            {t("dictation.lobby.aiBadge")}
+                          </span>
+                        )}
+                        <span
+                          className={`inline-flex items-center rounded-lg border px-2 py-0.5 text-[10px] font-black ${cefrClass}`}
+                        >
+                          {deck.cefrLevel}
                         </span>
-                      )}
-                      <span
-                        className={`inline-flex items-center rounded-lg border px-2 py-0.5 text-[10px] font-black ${cefrClass}`}
-                      >
-                        {deck.cefrLevel}
+                        <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                          {t("dictation.shooter.questionsCount", {
+                            count: deck.itemCount,
+                          })}
+                        </span>
+                      </div>
+                    </div>
+
+                    <h3 className="mt-2 text-sm font-black text-slate-900 group-hover:text-brand-700 transition-colors m-0">
+                      {deck.title}
+                    </h3>
+                    <p className="text-xs font-bold text-sky-700 mt-0.5 mb-1">
+                      {deck.topicTag}
+                      {bestStars > 0 ? ` · ${"★".repeat(bestStars)}` : ""}
+                    </p>
+                    <p className="text-[11px] text-slate-500 line-clamp-2 leading-relaxed m-0">
+                      {deck.description}
+                    </p>
+
+                    <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] font-extrabold text-brand-600">
+                      <span>
+                        {isSelected
+                          ? t("dictation.shooter.clickSelected")
+                          : t("dictation.shooter.clickToSelect")}
                       </span>
-                      <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                        {t("dictation.shooter.questionsCount", {
-                          count: deck.items.length,
+                      <span className="text-slate-400">
+                        {t("dictation.shooter.estMinutes", {
+                          mins: deck.estimatedMinutes,
                         })}
                       </span>
                     </div>
-                  </div>
-
-                  <h3 className="mt-2 text-sm font-black text-slate-900 group-hover:text-brand-700 transition-colors m-0">
-                    {deck.title}
-                  </h3>
-                  <p className="text-xs font-bold text-sky-700 mt-0.5 mb-1">
-                    {deck.titleVi}
-                  </p>
-                  <p className="text-[11px] text-slate-500 line-clamp-2 leading-relaxed m-0">
-                    {deck.description}
-                  </p>
-
-                  <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] font-extrabold text-brand-600">
-                    <span>
-                      {isSelected
-                        ? t("dictation.shooter.clickSelected")
-                        : t("dictation.shooter.clickToSelect")}
-                    </span>
-                    <span className="text-slate-400">
-                      {t("dictation.shooter.estMinutes", {
-                        mins: deck.estimatedMinutes,
-                      })}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <div className="flex items-center justify-between pt-2">
             <Button
@@ -679,6 +729,7 @@ export default function DictationQuestLobbyPage({
             <Button
               size="lg"
               icon={ChevronRight}
+              disabled={!selectedDeck}
               onClick={() => setCurrentStep(3)}
               className="bg-slate-900 hover:bg-slate-800 font-extrabold text-white text-sm"
             >
@@ -774,17 +825,28 @@ export default function DictationQuestLobbyPage({
                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
                   {t("dictation.shooter.selectedDeck")}
                 </span>
-                <div className="flex items-center gap-3">
-                  <span className="text-3xl">{selectedDeck.icon}</span>
-                  <div>
-                    <h4 className="text-sm font-black text-white m-0">
-                      {selectedDeck.title}
-                    </h4>
-                    <p className="text-[11px] text-sky-300 mt-0.5 m-0">
-                      {selectedDeck.titleVi} · {selectedDeck.cefrLevel}
-                    </p>
+                {selectedDeck ? (
+                  <div className="flex items-center gap-3">
+                    <span className="text-3xl">
+                      {getStageIcon(selectedDeck)}
+                    </span>
+                    <div>
+                      <h4 className="text-sm font-black text-white m-0">
+                        {selectedDeck.title}
+                      </h4>
+                      <p className="text-[11px] text-sky-300 mt-0.5 m-0">
+                        {selectedDeck.topicTag} · {selectedDeck.cefrLevel} ·{" "}
+                        {t("dictation.shooter.questionsCount", {
+                          count: selectedDeck.itemCount,
+                        })}
+                      </p>
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <p className="text-xs text-slate-400 m-0">
+                    {t("states.loadingContent")}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -915,6 +977,7 @@ export default function DictationQuestLobbyPage({
               <Button
                 size="lg"
                 icon={Play}
+                disabled={!selectedDeck}
                 onClick={handleLaunchGame}
                 className="w-full py-4 text-base font-black bg-gradient-to-r from-brand-600 via-indigo-600 to-sky-500 hover:from-brand-500 hover:to-sky-400 shadow-lg shadow-indigo-600/40 cursor-pointer"
               >
@@ -930,14 +993,14 @@ export default function DictationQuestLobbyPage({
         open={aiModalOpen}
         defaultCefr={defaultCefr}
         onClose={() => setAiModalOpen(false)}
-        onCreated={handleAiQuestCreated}
+        onCreated={handleDeckCreated}
       />
 
       {/* Custom Grammar & Vocab Deck Modal */}
       <CustomGrammarDeckModal
         open={customModalOpen}
         onClose={() => setCustomModalOpen(false)}
-        onCreated={handleCustomDeckCreated}
+        onCreated={handleDeckCreated}
       />
     </div>
   );

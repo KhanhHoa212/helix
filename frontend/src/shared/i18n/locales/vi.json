@@ -5343,7 +5343,7 @@
     "uploading": "Đang tải lên…",
     "removeFromClass2": "Gỡ khỏi lớp?",
     "deleteMaterial2": "Xóa tài liệu?",
-    "onlyThisClassLinkWillBeRemovedTheOriginalFileAndSession": "Chỉ gỡ liên kết với lớp này. Tệp gốc và liên kết với các buổi học được giữ nguyên.",
+    "onlyThisClassLinkWillBeRemovedTheOriginalFileAndSession": "Gỡ tệp khỏi lớp này và các buổi học của lớp. Tệp gốc vẫn còn trong thư viện.",
     "thisCannotBeUndone": "Không thể hoàn tác thao tác này.",
     "remove": "Gỡ",
     "newDeadlineMustBeInTheFuture": "Hạn nộp mới phải ở tương lai.",

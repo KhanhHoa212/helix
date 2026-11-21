@@ -3706,15 +3706,42 @@
       "estimatorTitle": "Tham số đo lường",
       "estimatorHelp": "Do hệ thống đặt sẵn để kết quả giữa các lần kiểm tra còn so sánh được với nhau. Hiển thị để tham khảo, không chỉnh được trên màn hình này.",
       "estimatorFields": {
-        "guess": { "label": "Khả năng đúng nhờ may mắn", "help": "Tần suất học sinh ở mức thấp hơn nhiều so với câu hỏi vẫn trả lời đúng." },
-        "slope": { "label": "Độ dốc", "help": "Khả năng trả lời đúng tăng nhanh đến đâu khi mức của học sinh vượt qua mức của câu hỏi." },
-        "offset": { "label": "Độ lệch mức", "help": "Dịch đường cong để học sinh đúng bằng mức của câu hỏi được kỳ vọng trả lời đúng khoảng bốn trên năm lần." },
-        "slip": { "label": "Dung sai cho lỗi bất cẩn", "help": "Tần suất học sinh biết bài vẫn lỡ làm sai. Giúp một lần lỡ tay không làm mức thay đổi nhiều." },
-        "priorSd": { "label": "Độ bất định ban đầu", "help": "Bài kiểm tra chưa chắc về mức đến đâu trước câu trả lời đầu tiên, tính theo bậc." },
-        "stopSd": { "label": "Độ chắc chắn để dừng", "help": "Bài có thể kết thúc sớm khi mọi kỹ năng đã được ước lượng sát đến mức này, tính theo bậc. Càng thấp thì bài càng dài và càng chắc." },
-        "finalSd": { "label": "Độ chắc chắn để ghi một mức", "help": "Kỹ năng được ước lượng sát đến mức này trở lên được ghi là mức đã đo; kỹ năng kém chắc hơn chỉ được ghi là ước lượng." },
-        "seenSetWeight": { "label": "Ưu tiên câu đã thấy", "help": "Mức độ một nhóm câu học sinh đã thấy được ưu tiên khi chọn câu tiếp theo. Càng thấp thì nhóm chưa thấy càng được chọn trước." },
-        "repeatAnswerWeight": { "label": "Trọng số câu trả lời lặp lại", "help": "Một câu trả lời cho câu hỏi đã thấy được tính bao nhiêu so với câu mới." }
+        "guess": {
+          "label": "Khả năng đúng nhờ may mắn",
+          "help": "Tần suất học sinh ở mức thấp hơn nhiều so với câu hỏi vẫn trả lời đúng."
+        },
+        "slope": {
+          "label": "Độ dốc",
+          "help": "Khả năng trả lời đúng tăng nhanh đến đâu khi mức của học sinh vượt qua mức của câu hỏi."
+        },
+        "offset": {
+          "label": "Độ lệch mức",
+          "help": "Dịch đường cong để học sinh đúng bằng mức của câu hỏi được kỳ vọng trả lời đúng khoảng bốn trên năm lần."
+        },
+        "slip": {
+          "label": "Dung sai cho lỗi bất cẩn",
+          "help": "Tần suất học sinh biết bài vẫn lỡ làm sai. Giúp một lần lỡ tay không làm mức thay đổi nhiều."
+        },
+        "priorSd": {
+          "label": "Độ bất định ban đầu",
+          "help": "Bài kiểm tra chưa chắc về mức đến đâu trước câu trả lời đầu tiên, tính theo bậc."
+        },
+        "stopSd": {
+          "label": "Độ chắc chắn để dừng",
+          "help": "Bài có thể kết thúc sớm khi mọi kỹ năng đã được ước lượng sát đến mức này, tính theo bậc. Càng thấp thì bài càng dài và càng chắc."
+        },
+        "finalSd": {
+          "label": "Độ chắc chắn để ghi một mức",
+          "help": "Kỹ năng được ước lượng sát đến mức này trở lên được ghi là mức đã đo; kỹ năng kém chắc hơn chỉ được ghi là ước lượng."
+        },
+        "seenSetWeight": {
+          "label": "Ưu tiên câu đã thấy",
+          "help": "Mức độ một nhóm câu học sinh đã thấy được ưu tiên khi chọn câu tiếp theo. Càng thấp thì nhóm chưa thấy càng được chọn trước."
+        },
+        "repeatAnswerWeight": {
+          "label": "Trọng số câu trả lời lặp lại",
+          "help": "Một câu trả lời cho câu hỏi đã thấy được tính bao nhiêu so với câu mới."
+        }
       },
       "skillsAhead": "Một số kỹ năng đã có căn cứ ở mức cao hơn: {{skills}}.",
       "skillAheadItem": "{{name}} ({{level}})",
@@ -3829,8 +3856,9 @@
       "courseLevelLine": "Cấp độ khoá học: {{level}}",
       "focusHere": "cần tập trung",
       "strongestNote": "mạnh nhất",
-      "levelLabel": "Mức câu hỏi {{level}}",
+      "levelLabel": "Mức {{level}}",
       "provisionalShort": "Tham khảo",
+      "provisionalHelp": "Tham khảo: dựa trên một bài kiểm tra. Mức sẽ ổn định hơn khi bạn làm thêm bài và học tiếp.",
       "historyEndedEarly": "Kết thúc sớm",
       "historyTimeExpired": "Hết giờ",
       "historyNoLevel": "Chưa xếp mức",
@@ -3843,8 +3871,74 @@
       "inProgressNotice": "Bạn đang có bài kiểm tra chưa hoàn thành.",
       "resumeTestButton": "Tiếp tục làm bài",
       "viewHistory": "Lịch sử kiểm tra ({{count}})",
-      "viewLatestResult": "Xem kết quả chi tiết",
+      "takeTestPromptMinutes": "Làm bài kiểm tra thích ứng (~{{minutes}} phút) để AI xác định chính xác trình độ và mở khóa bản đồ kỹ năng.",
+      "viewLatestResult": "Xem báo cáo bài gần nhất",
       "retakeTest": "Làm lại bài kiểm tra",
+      "retakeReadyHint": "Bạn có thể làm lại bài ngay bây giờ. Kết quả mới được thêm vào lịch sử và các bài trước vẫn được giữ.",
+      "retakeHoldingHint": "Kết quả mới nhất thấp hơn mức hiện tại của bạn. Một bài nữa sẽ xác nhận mức nào phù hợp với bạn.",
+      "retakeWaiting": "Bạn có thể làm lại sau {{time}}",
+      "retakeWaitingAt": "Mở lại từ {{date}}.",
+      "retakeWaitReason": "Thời gian chờ giúp kết quả có ý nghĩa: các bài làm quá sát nhau chủ yếu cho thấy bạn nhớ câu hỏi.",
+      "unitDays_one": "{{count}} ngày",
+      "unitDays_one": "{{count}} ngày",
+      "unitDays_other": "{{count}} ngày",
+      "unitHours_one": "{{count}} giờ",
+      "unitHours_one": "{{count}} giờ",
+      "unitHours_other": "{{count}} giờ",
+      "unitMinutes_one": "{{count}} phút",
+      "unitMinutes_one": "{{count}} phút",
+      "unitMinutes_other": "{{count}} phút",
+      "viewProficiency": "Xem hồ sơ năng lực",
+      "profile": {
+        "title": "Hồ sơ năng lực",
+        "intro": "Mức tiếng Anh hiện tại của bạn và căn cứ của nó.",
+        "loadError": "Không tải được hồ sơ năng lực của bạn.",
+        "currentLevel": "Mức hiện tại",
+        "notMeasured": "Chưa đo",
+        "notMeasuredHelp": "Làm bài kiểm tra đầu vào để thấy mức và các kỹ năng của bạn ở đây. Hệ thống không đoán mức trước khi bạn làm bài.",
+        "goToHub": "Đến Learning Hub",
+        "measuredOn": "Bài gần nhất vào {{date}}",
+        "basedOn_one": "dựa trên {{count}} bài",
+      "basedOn_other": "dựa trên {{count}} bài",
+        "overall": "Tổng thể",
+        "overallHelp": "Mức tổng thể là trung bình các kỹ năng đã đo. Nó mô tả toàn bộ hồ sơ của bạn, không phải từng kỹ năng.",
+        "skillsTitle": "Kỹ năng",
+        "skillsHelp": "Mỗi kỹ năng được hiện ở mức mà các bài kiểm tra của bạn cho thấy. Kỹ năng chưa đủ bằng chứng thì chưa có mức.",
+        "otherSkillsTitle": "Chưa đo",
+        "otherSkillsHelp": "Chưa có bài kiểm tra nào đo các kỹ năng này nên chưa hiện mức.",
+        "skillNames": {
+          "Grammar": "Ngữ pháp",
+          "Vocabulary": "Từ vựng",
+          "Reading": "Đọc hiểu",
+          "Listening": "Nghe",
+          "Speaking": "Nói",
+          "Writing": "Viết",
+          "Pronunciation": "Phát âm"
+        },
+        "state": {
+          "measured": "Đã đo",
+          "holding": "Đang xác nhận",
+          "gathering": "Chưa đủ bằng chứng",
+          "unmeasured": "Chưa đo"
+        },
+        "gatheringNote": "Đã có một ít bằng chứng cho kỹ năng này nhưng chưa đủ để gọi tên mức.",
+        "unmeasuredNote": "Chưa có gì đo kỹ năng này.",
+        "heldNote": "Kết quả mới nhất của kỹ năng này là {{level}}. Thêm một kết quả nữa sẽ xác nhận.",
+        "evidence": {
+          "low": "Ít bằng chứng",
+          "medium": "Có một số bằng chứng",
+          "high": "Bằng chứng vững"
+        },
+        "sources": {
+          "Placement": "Bài kiểm tra đầu vào",
+          "MentorGrade": "Điểm của mentor"
+        },
+        "measuredBy": "{{source}}, {{date}}",
+        "trackLabel": "{{skill}}: mức {{level}} trên thang từ PreA1 đến C2",
+        "trackLabelNone": "{{skill}}: chưa đo",
+        "historyTitle": "Các bài kiểm tra của bạn",
+        "historyEmpty": "Bạn chưa làm bài kiểm tra đầu vào nào."
+      },
       "noSkillsData": "Chưa có dữ liệu kỹ năng. Hãy hoàn thành bài kiểm tra để xem chi tiết.",
       "historyModalTitle": "Lịch sử kiểm tra năng lực",
       "testedDate": "Ngày làm bài",
@@ -3864,9 +3958,6 @@
       "cancelledBody": "Không có kết quả nào được lưu. Bạn có thể làm lại bài từ Góc học tập bất cứ lúc nào.",
       "resumeTimeLeft_one": "Còn {{count}} phút",
       "resumeTimeLeft_other": "Còn {{count}} phút",
-      "overallIsCautious": "Đây là mức thấp nhất trong các kỹ năng đã kiểm tra nên chỉ mang tính thận trọng, không phải mức của từng kỹ năng.",
-      "skillsAhead": "Một số kỹ năng đã có căn cứ ở mức cao hơn: {{skills}}.",
-      "skillAheadItem": "{{name}} ({{level}})",
       "notReachedShort": "Chưa đạt {{level}}",
       "notReachedTitle": "Chưa đạt mức câu hỏi {{level}} · tham khảo",
       "notReachedHelp": "Bạn đã làm đủ số câu, nhưng kết quả chưa cho thấy bạn vững ở mức {{level}}. Đây là điểm xuất phát để bạn và giảng viên tham khảo, không phải đánh giá cuối cùng.",
@@ -3887,8 +3978,9 @@
       "thinLevels": "Mức có dưới {{minimum}} câu: {{levels}}. Việc điều chỉnh sẽ dừng lại ở những mức này.",
       "optionalIntroGeneric": "Bài kiểm tra không bắt buộc, giúp bạn và giảng viên tham khảo năng lực tiếng Anh hiện tại của bạn.",
       "poolHealthBroken": "Bài kiểm tra đang mở nhưng kho câu hỏi không còn đáp ứng chính sách đang chạy ({{skills}}). Học sinh có thể không được cấp đủ câu.",
-      "retakeDepth": "Một số mức có dưới {{groups}} nhóm câu hỏi nên học sinh làm lại sẽ gặp câu lặp sớm hơn: {{levels}}. Đây chỉ là cảnh báo, không chặn việc công bố.",
+      "retakeDepth": "Một số mức có quá ít nội dung: dưới {{groups}} nhóm câu hỏi (riêng Đọc hiểu: dưới {{questions}} câu) nên học sinh làm lại sẽ gặp câu lặp sớm hơn: {{levels}}. Đây chỉ là cảnh báo, không chặn việc công bố.",
       "retakeDepthItem": "{{skill}} {{level}} ({{count}})",
+      "retakeDepthItemQuestions": "{{skill}} {{level}} ({{count}} câu)",
       "retakeDepthMore": " và {{count}} mức khác",
       "poolHealthThin": "Bài kiểm tra đang mở. Ở {{skills}} có mức CEFR quá ít câu, việc điều chỉnh sẽ dừng lại ở những mức đó."
     },

@@ -347,11 +347,6 @@ function buildNavigation(
         ],
       },
       {
-        to: "/student/ai",
-        label: t("aiPractice"),
-        icon: Sparkles,
-      },
-      {
         to: "/student/learning-profile",
         label: t("profile"),
         icon: UserRound,

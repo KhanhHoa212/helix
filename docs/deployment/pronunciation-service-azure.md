@@ -77,3 +77,16 @@ Nếu chưa chạy cờ `-LinkMainHelixApp`, vào Azure Portal -> App Service **
 
 Sau đó kiểm tra:
 - `GET https://<TEN_WEBAPP>.azurewebsites.net/health` trả về `200 OK` với `"status": "ok"`.
+
+---
+
+## Giọng AI Speaking (Edge TTS) chạy chung trong service này
+
+Pronunciation Service cũng phục vụ giọng đọc cho AI Speaking (`GET /api/v1/tts/synthesize`, `POST /api/v1/tts/warmup`, thư viện `edge-tts`), thay cho `ai-voice-service` riêng trước đây (đã xoá). Frontend gọi qua backend: `/api/tts/synthesize` và `/api/tts/warmup` (backend chuyển tiếp tới `PronunciationService__BaseUrl`, stream audio về nguyên vẹn). Không cần thêm biến môi trường nào ngoài Bước 4.
+
+- **Kiểm tra Edge TTS chạy được từ Azure** (Edge là endpoint không chính thức, có thể chặn một số IP datacenter):
+  `https://<TEN_WEBAPP>.azurewebsites.net/api/v1/tts/synthesize?text=Hello%20from%20Azure` phải trả về file MP3; sau đó thử qua backend `https://<APP_HELIX>/api/tts/synthesize?text=Hello`.
+- **Khi Edge lỗi**: backend trả `503`, trình duyệt tự đọc bằng giọng `speechSynthesis` có sẵn và tạm dùng giọng này 60 giây trước khi thử lại giọng neural. Câu nào sau 8 giây chưa phát được cũng chuyển sang giọng trình duyệt.
+- **Khi Microsoft đổi giao thức** (lỗi 403 hàng loạt): nâng `edge-tts` trong `requirements.txt` rồi deploy lại service.
+- **Tuỳ chọn** trên Web App: `TTS_DEFAULT_VOICE` (mặc định `en-US-AvaMultilingualNeural`), `TTS_CACHE_MAX_FILES` (mặc định `3000` file MP3 trong `/app/cache/tts`; cache mất khi container khởi động lại, không sao).
+- **Giới hạn** trên App Service `Helix`: endpoint `/api/tts/*` ẩn danh (thẻ `<audio>` không gửi được bearer token), giới hạn theo IP bằng `RateLimiting__TextToSpeech__PermitLimit` (mặc định `600` request mỗi 60 giây).

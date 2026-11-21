@@ -130,7 +130,7 @@ public static class DependencyInjection
             (sp, client) =>
             {
                 var opts = sp.GetRequiredService<IOptions<PronunciationServiceOptions>>().Value;
-                client.BaseAddress = new Uri(opts.BaseUrl.TrimEnd('/') + "/");
+                client.BaseAddress = opts.ResolveBaseAddress();
                 client.Timeout = TimeSpan.FromSeconds(opts.TimeoutSeconds);
             })
             .ConfigurePrimaryHttpMessageHandler(sp => new SocketsHttpHandler
@@ -141,6 +141,20 @@ public static class DependencyInjection
             });
         // Shared health state, so every scoring call backs off together while the service is down.
         services.AddSingleton<PronunciationServiceCircuit>();
+        // The same service also speaks the AI Speaking replies (Edge TTS); the backend passes the audio through.
+        services.AddHttpClient<ISpeechSynthesisService, PronunciationSpeechSynthesisService>(
+            (sp, client) =>
+            {
+                var opts = sp.GetRequiredService<IOptions<PronunciationServiceOptions>>().Value;
+                client.BaseAddress = opts.ResolveBaseAddress();
+                // Time to the first audio byte only: the body is streamed after the headers arrive.
+                client.Timeout = TimeSpan.FromSeconds(Math.Max(5, opts.TimeoutSeconds));
+            })
+            .ConfigurePrimaryHttpMessageHandler(sp => new SocketsHttpHandler
+            {
+                ConnectTimeout = TimeSpan.FromSeconds(
+                    Math.Max(1, sp.GetRequiredService<IOptions<PronunciationServiceOptions>>().Value.ConnectTimeoutSeconds))
+            });
 
         // Listening practice: the curated videos with their transcripts, and DeepSeek to write each level's questions
         // (whatever Ai:Provider says; DeepSeekOptions are bound by AiTextProviderRegistration).

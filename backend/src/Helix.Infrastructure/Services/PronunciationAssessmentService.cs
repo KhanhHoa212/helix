@@ -48,7 +48,7 @@ public sealed class PronunciationAssessmentService : IPronunciationAssessmentSer
         string targetText,
         CancellationToken cancellationToken = default)
     {
-        if (!_options.Enabled || audioBytes.Length == 0 || string.IsNullOrWhiteSpace(targetText))
+        if (!_options.Enabled || _httpClient.BaseAddress is null || audioBytes.Length == 0 || string.IsNullOrWhiteSpace(targetText))
             return null;
 
         // Service recently failed: skip quickly instead of waiting on connect/timeouts again.

@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import CORS_ORIGINS, PORT
-from app.routers import health, assessment
+from app.routers import health, assessment, tts
 from app.services.g2p_service import PhonemeConverter
 from app.services.gop_engine import PronunciationScorer
 from app.services.gemini_coach import GeminiPronunciationCoach
@@ -58,6 +58,7 @@ app.add_middleware(
 # Register routers
 app.include_router(health.router)
 app.include_router(assessment.router)
+app.include_router(tts.router)
 
 
 @app.get("/")
@@ -68,4 +69,5 @@ async def root():
         "health": "/health",
         "assess_url": "/api/v1/pronunciation/assess",
         "phonemize_url": "/api/v1/pronunciation/phonemize",
+        "tts_url": "/api/v1/tts/synthesize",
     }

@@ -68,6 +68,23 @@ public class CreateSessionCommandHandlerTests
     }
 
     [Fact]
+    public async Task CreateSession_WhenActorIsAdmin_CreatesSession()
+    {
+        // Arrange
+        var fixture = CreateFixture(actorRole: UserRole.Admin);
+        var handler = fixture.CreateHandler();
+
+        // Act
+        var result = await handler.Handle(ValidCommand(), CancellationToken.None);
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Equal(fixture.TargetClass.Id, result.ClassId);
+        Assert.Single(fixture.Sessions);
+        fixture.Context.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task CreateSession_WhenActorIsMentor_ThrowsForbiddenAccess()
     {
         // Arrange

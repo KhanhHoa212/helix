@@ -1,5 +1,6 @@
 using Helix.Application.Features.AiFeedback.DTOs;
 using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Application.Features.DictationPractice.DTOs;
 using Helix.Application.Features.Exercises.DTOs;
 
 namespace Helix.Application.Contracts.Services;
@@ -28,6 +29,12 @@ public interface IAiPersonalizationService
         StudentAiContextSummaryDto context,
         string mode,
         IReadOnlyList<AiRecordedMistakeItem> targetMistakes,
+        CancellationToken cancellationToken = default);
+    Task<GeneratedDictationDeckResult> GenerateDictationDeckAsync(
+        StudentAiContextSummaryDto context,
+        string topic,
+        string cefrLevel,
+        int sentenceCount,
         CancellationToken cancellationToken = default);
 
     Task<QuestionExplanationDto> GenerateQuestionExplanationAsync(

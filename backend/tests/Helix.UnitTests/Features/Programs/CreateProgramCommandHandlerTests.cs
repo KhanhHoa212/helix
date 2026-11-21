@@ -230,4 +230,42 @@ public class CreateProgramCommandHandlerTests
         _contextMock.Verify(c => c.Programs.Add(It.IsAny<Program>()), Times.Once);
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task Handle_WhenAuditScopeActive_EnrichesCreatedProgramId()
+    {
+        // Arrange
+        var programs = new List<Program>();
+        var programsMock = programs.BuildMockDbSet();
+        var users = new List<User>().BuildMockDbSet();
+
+        _contextMock.Setup(c => c.Users).Returns(users.Object);
+        _contextMock.Setup(c => c.Programs).Returns(programsMock.Object);
+        _contextMock.Setup(c => c.Programs.Add(It.IsAny<Program>()))
+            .Callback<Program>(p =>
+            {
+                p.Id = 77;
+                programs.Add(p);
+            });
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1);
+        _currentUserServiceMock.Setup(s => s.UserId).Returns((string?)null);
+
+        var auditScope = new Helix.Application.Common.Security.AuditScope
+        {
+            Current = new AuditLog { Action = "Program.Created" }
+        };
+
+        var handler = new CreateProgramCommandHandler(_contextMock.Object, _currentUserServiceMock.Object, auditScope);
+        var command = new CreateProgramCommand("English 77", null, null, null, null);
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Equal(77, result.Id);
+        Assert.Equal("77", auditScope.Current.EntityId);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
 }

@@ -36,7 +36,7 @@ public class GetSessionsQueryHandler : IRequestHandler<GetSessionsQuery, PagedRe
 
         query = actor.Role switch
         {
-            UserRole.Coordinator => query,
+            UserRole.Coordinator or UserRole.Admin => query,
             UserRole.Mentor => query.Where(session => session.MentorId == actor.Id),
             UserRole.Student => query.Where(session => session.Class.Enrollments.Any(enrollment =>
                 enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active)),

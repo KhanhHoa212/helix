@@ -109,8 +109,10 @@ public class ProgramsController : BaseApiController
         return Ok(new { success = result, message = "Program restored as Draft." });
     }
 
+    // Permanent deletion of an unused record is an Admin-only exception to "business data is
+    // not hard-deleted"; Coordinators archive instead. The handler still refuses used records.
     [HttpDelete("{id:long}")]
-    [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator}")]
+    [Authorize(Policy = Policies.AdminOnly)]
     public async Task<IActionResult> DeleteProgram(long id, CancellationToken cancellationToken)
     {
         var result = await _mediator.Send(new DeleteProgramCommand(id), cancellationToken);

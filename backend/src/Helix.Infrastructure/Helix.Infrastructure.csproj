@@ -37,6 +37,7 @@
     <!-- The listening library and its transcripts (scripts/youtube-captions/fetch-captions.cs). -->
     <EmbeddedResource Include="Resources\ListeningVideos\catalog.json" LogicalName="ListeningVideos/catalog.json" />
     <EmbeddedResource Include="Resources\ListeningVideos\captions\*.json" LogicalName="ListeningVideos/captions/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Resources\DictationPractice\CuratedDictationDecks.json" LogicalName="DictationPractice/CuratedDictationDecks.json" />
   </ItemGroup>
 
 </Project>

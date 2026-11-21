@@ -4,7 +4,6 @@ import type {
   BulkImportResult,
   BulkImportRowInput,
   BulkImportValidationResult,
-  ChangeUserRoleRequest,
   ClassLookupProgram,
   CreateUserInput,
   CreateUserRequest,
@@ -18,7 +17,7 @@ import type {
   UserListParams,
   UserSummary,
 } from "@/features/admin/types";
-import type { UserRole, UserStatus } from "@/features/auth/types";
+import type { UserStatus } from "@/features/auth/types";
 
 export const usersApi = {
   list: async (
@@ -83,16 +82,11 @@ export const usersApi = {
     config: ApiRequestConfig = {},
   ): Promise<User> =>
     (await client.patch<User>(`/users/${id}/status`, { status }, config)).data,
-  setRole: async (
-    id: number,
-    role: UserRole,
-    config: ApiRequestConfig = {},
-  ): Promise<User> =>
-    (await client.put<User>(`/users/${id}/role`, { role }, config)).data,
   getUsers: async (
     params: GetUsersParams = {},
     config: ApiRequestConfig = {},
-  ): Promise<PagedResponse<UserDto>> =>    usersApi.list(
+  ): Promise<PagedResponse<UserDto>> =>
+    usersApi.list(
       {
         searchTerm: params.searchTerm,
         role: params.role ?? "",
@@ -138,11 +132,6 @@ export const usersApi = {
     input: SetUserStatusRequest,
     config: ApiRequestConfig = {},
   ): Promise<UserDto> => usersApi.setStatus(id, input.status, config),
-  changeUserRole: async (
-    id: number,
-    input: ChangeUserRoleRequest,
-    config: ApiRequestConfig = {},
-  ): Promise<UserDto> => usersApi.setRole(id, input.role, config),
   downloadImportTemplate: async (
     language?: string,
     config: ApiRequestConfig = {},
@@ -177,14 +166,14 @@ export const usersApi = {
   confirmBulkImport: async (
     clientRequestId: string,
     rows: BulkImportRowInput[],
+    classId: number,
     fileName?: string,
-    classId?: number | null,
     config: ApiRequestConfig = {},
   ): Promise<BulkImportResult> =>
     (
       await client.post<BulkImportResult>(
         "/users/import/confirm",
-        { clientRequestId, rows, fileName, classId: classId ?? null },
+        { clientRequestId, rows, fileName, classId },
         config,
       )
     ).data,
@@ -203,10 +192,4 @@ export const usersApi = {
         config,
       )
     ).data,
-  unlinkGoogleAccount: async (
-    id: number,
-    config: ApiRequestConfig = {},
-  ): Promise<void> => {
-    await client.delete(`/users/${id}/google-link`, config);
-  },
 };

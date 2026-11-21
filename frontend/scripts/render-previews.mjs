@@ -59,7 +59,6 @@ const routes = [
   "/notifications",
   "/admin",
   "/admin/users",
-  "/admin/users/new",
   "/admin/users/import",
   "/admin/import-reviews",
   "/admin/import-reviews/1",

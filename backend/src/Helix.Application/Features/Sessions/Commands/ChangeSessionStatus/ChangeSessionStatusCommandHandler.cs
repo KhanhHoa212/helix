@@ -57,7 +57,7 @@ public class ChangeSessionStatusCommandHandler : IRequestHandler<ChangeSessionSt
 
         if (request.Status == SessionStatus.Cancelled)
         {
-            SessionAccess.RequireCoordinator(actor);
+            SessionAccess.RequireScheduleManager(actor);
         }
         else
         {

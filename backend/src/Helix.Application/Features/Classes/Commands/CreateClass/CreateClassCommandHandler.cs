@@ -1,4 +1,5 @@
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.Classes.Common;
 using Helix.Application.Features.Classes.DTOs;
@@ -6,16 +7,24 @@ using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Helix.Application.Features.Classes.Commands.CreateClass;
 
 public class CreateClassCommandHandler : IRequestHandler<CreateClassCommand, ClassDto>
 {
     private readonly IApplicationDbContext _context;
+    private readonly IAuditScope? _auditScope;
+    private readonly ILogger<CreateClassCommandHandler>? _logger;
 
-    public CreateClassCommandHandler(IApplicationDbContext context)
+    public CreateClassCommandHandler(
+        IApplicationDbContext context,
+        IAuditScope? auditScope = null,
+        ILogger<CreateClassCommandHandler>? logger = null)
     {
         _context = context;
+        _auditScope = auditScope;
+        _logger = logger;
     }
 
     public async Task<ClassDto> Handle(CreateClassCommand request, CancellationToken cancellationToken)
@@ -124,6 +133,19 @@ public class CreateClassCommandHandler : IRequestHandler<CreateClassCommand, Cla
         }
         _context.Classes.Add(newClass);
         await _context.SaveChangesAsync(cancellationToken);
+
+        if (_auditScope?.Current is not null)
+        {
+            _auditScope.Enrich(newClass.Id.ToString(), null);
+            try
+            {
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Audit enrichment failed for created class {ClassId}.", newClass.Id);
+            }
+        }
 
         return new ClassDto(
             newClass.Id,

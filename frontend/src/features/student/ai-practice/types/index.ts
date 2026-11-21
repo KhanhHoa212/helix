@@ -10,6 +10,7 @@ export type PracticeCategory =
   | "roleplay"
   | "workout"
   | "skill-drill"
+  | "dictation-game"
   | "listening";
 
 export type SkillFocus = "grammar-vocabulary" | "listening-reading";

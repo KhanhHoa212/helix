@@ -115,21 +115,58 @@ public class OutboxEmailProcessorTests
     }
 
     [Fact]
-    public async Task ProcessPendingJobs_WhenEmailFailsOnThirdAttempt_MarksAsFailed()
+    public async Task ProcessPendingJobs_WhenTransientFailureOnThirdAttempt_KeepsRetrying()
     {
+        // MAIL-02: three failures used to lose the email after about six minutes of SMTP trouble.
         var job = ClaimedJob(1);
-        job.RetryCount = 2; // Already failed twice
+        job.RetryCount = 2;
+        job.ExpiresAt = DateTimeOffset.UtcNow.AddHours(72); // activation link still valid
         var (processor, emailService, _) = CreateProcessor([job]);
         emailService.Setup(service => service.SendEmailAsync(
             It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new InvalidOperationException("Fatal SMTP rejection"));
+            .ThrowsAsync(new InvalidOperationException("SMTP connection timeout"));
 
-        var count = await processor.ProcessPendingJobsAsync();
+        await processor.ProcessPendingJobsAsync();
 
-        Assert.Equal(1, count);
-        Assert.Equal(OutboxEmailStatus.Failed, job.Status);
+        Assert.Equal(OutboxEmailStatus.Processing, job.Status); // the claim release returns it to pending
         Assert.Equal(3, job.RetryCount);
-        Assert.Equal("Fatal SMTP rejection", job.LastError);
+        Assert.NotEqual(OutboxEmailProcessor.RemovedBody, job.Body);
+    }
+
+    [Fact]
+    public async Task ProcessPendingJobs_WhenNoLinkEmailReachesItsAttemptLimit_MarksAsFailed()
+    {
+        var job = ClaimedJob(1);
+        job.RetryCount = OutboxEmailRetryPolicy.MaxAttemptsWithoutExpiry - 1;
+        var (processor, emailService, _) = CreateProcessor([job]);
+        emailService.Setup(service => service.SendEmailAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("SMTP connection timeout"));
+
+        await processor.ProcessPendingJobsAsync();
+
+        Assert.Equal(OutboxEmailStatus.Failed, job.Status);
+        Assert.Equal(OutboxEmailProcessor.RemovedBody, job.Body);
+    }
+
+    [Fact]
+    public async Task ProcessPendingJobs_WhenRecipientIsRejectedAsUnknown_FailsAtOnce()
+    {
+        var job = ClaimedJob(1);
+        job.ExpiresAt = DateTimeOffset.UtcNow.AddHours(72);
+        var (processor, emailService, _) = CreateProcessor([job]);
+        emailService.Setup(service => service.SendEmailAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new MailKit.Net.Smtp.SmtpCommandException(
+                MailKit.Net.Smtp.SmtpErrorCode.RecipientNotAccepted,
+                MailKit.Net.Smtp.SmtpStatusCode.MailboxUnavailable,
+                "5.1.1 The email account that you tried to reach does not exist."));
+
+        await processor.ProcessPendingJobsAsync();
+
+        Assert.Equal(OutboxEmailStatus.Failed, job.Status);
+        Assert.Equal(1, job.RetryCount);
+        Assert.Equal(OutboxEmailProcessor.RemovedBody, job.Body);
     }
 
     [Fact]

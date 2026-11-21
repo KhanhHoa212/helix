@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Layers, Target } from "lucide-react";
 import { toast } from "@/shared/utils/toast";
@@ -243,6 +243,10 @@ export default function AiPracticePage() {
         onExtendCall={extendCall}
       />
     );
+  }
+
+  if (activeCategory === "dictation-game") {
+    return <Navigate to="/student/games" replace />;
   }
 
   // Category: Listening (AI quiz on YouTube videos)

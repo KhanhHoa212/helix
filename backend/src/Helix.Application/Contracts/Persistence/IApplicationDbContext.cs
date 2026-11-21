@@ -99,6 +99,9 @@ public interface IApplicationDbContext
     DbSet<ListeningQuizAttempt> ListeningQuizAttempts { get; }
     DbSet<StudentListeningVideo> StudentListeningVideos { get; }
     DbSet<AiPracticeTurn> AiPracticeTurns { get; }
+    DbSet<PracticeDeck> PracticeDecks { get; }
+    DbSet<PracticeItem> PracticeItems { get; }
+    DbSet<DictationGameAttempt> DictationGameAttempts { get; }
 
     // Dolphin pond: a pet each student raises with coins earned from study.
     DbSet<StudentDolphin> StudentDolphins { get; }
@@ -222,6 +225,22 @@ public interface IApplicationDbContext
     /// into a 500 even though the password was already changed. Returns the rows revoked.
     /// </summary>
     Task<int> RevokeUserRefreshTokensAsync(long userId, string reason, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Binds a Google subject to an account only if it has none, in one conditional UPDATE, so two
+    /// concurrent first sign-ins cannot both bind (the later one would otherwise overwrite the first).
+    /// A subject already used by another account is reported instead of failing on the unique index.
+    /// </summary>
+    Task<GoogleIdentityBindResult> TryBindGoogleIdentityAsync(long userId, string googleSubject, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Runs <paramref name="operation"/> in a transaction that holds the admin-roster lock. Every change
+    /// that can leave fewer active Admins checks the remaining Admins and saves inside it, so two
+    /// concurrent demotions/deactivations cannot each see "another Admin is still active" and both win.
+    /// </summary>
+    Task ExecuteWithAdminRosterLockAsync(Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
 
     /// <summary>

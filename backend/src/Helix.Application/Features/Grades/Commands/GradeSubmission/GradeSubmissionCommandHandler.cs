@@ -13,6 +13,7 @@ namespace Helix.Application.Features.Grades.Commands.GradeSubmission;
 public class GradeSubmissionCommandHandler : IRequestHandler<GradeSubmissionCommand, GradeDto>
 {
     private readonly IApplicationDbContext _context;
+    private readonly IAuditScope? _auditScope;
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
     private readonly IAppNotificationPublisher _publisher;
@@ -21,9 +22,11 @@ public class GradeSubmissionCommandHandler : IRequestHandler<GradeSubmissionComm
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IDateTimeService clock,
-        IAppNotificationPublisher publisher)
+        IAppNotificationPublisher publisher,
+        IAuditScope? auditScope = null)
     {
         _context = context;
+        _auditScope = auditScope;
         _currentUser = currentUser;
         _clock = clock;
         _publisher = publisher;
@@ -99,6 +102,10 @@ public class GradeSubmissionCommandHandler : IRequestHandler<GradeSubmissionComm
         };
 
         _context.Grades.Add(grade);
+        // Score and reason only; written feedback stays out of the audit trail.
+        _auditScope?.Enrich(submission.Assignment.ClassId.ToString(),
+            $"Submission #{submission.Id} (assignment #{submission.AssignmentId}, student #{submission.StudentId})\nScore: {(currentGrade is null ? "" : currentGrade.Score + " -> ")}{grade.Score}"
+            + (grade.ChangeReason is null ? "" : $"\nReason: {grade.ChangeReason}"));
         if (submission.Status != SubmissionStatus.Returned)
         {
             submission.Status = SubmissionStatus.Graded;

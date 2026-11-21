@@ -1,0 +1,184 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Clock, Lock, RotateCcw } from "lucide-react";
+import { Button, Modal } from "@/components/ui";
+import {
+  adaptiveErrorKey,
+  adaptivePlacementApi,
+  adaptivePlacementKey,
+  type AdaptiveAvailability,
+} from "@/features/assessments/api/adaptivePlacementApi";
+import { useTranslation } from "@/shared/i18n";
+import { formatDateTime } from "@/shared/utils/date";
+import { useMinutesLeft } from "../useMinutesLeft";
+import { useWaitParts } from "../useWaitParts";
+import type { WaitParts } from "../placementAttemptLabels";
+
+/** "4 days 6 hours", "3 hours 20 minutes" or "12 minutes": the largest unit and the one below it. */
+export function useWaitText(): (parts: WaitParts) => string {
+  const { t } = useTranslation();
+  return ({ days, hours, minutes }) => {
+    const unit = (key: "Days" | "Hours" | "Minutes", count: number) =>
+      t(`assessments:adaptive.unit${key}`, { count });
+    if (days > 0)
+      return hours > 0
+        ? `${unit("Days", days)} ${unit("Hours", hours)}`
+        : unit("Days", days);
+    if (hours > 0)
+      return minutes > 0
+        ? `${unit("Hours", hours)} ${unit("Minutes", minutes)}`
+        : unit("Hours", hours);
+    return unit("Minutes", minutes);
+  };
+}
+
+/**
+ * The one place a student sees whether a new placement test can be started, and when. It has three states:
+ * a test in progress (resume it), a wait after the last result (when it ends, with a countdown) and ready.
+ */
+export function PlacementRetakePanel({
+  availability,
+  holding = false,
+}: {
+  availability: AdaptiveAvailability;
+  /** The newest result was lower than the current level and waits for a second one. */
+  holding?: boolean;
+}) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const waitText = useWaitText();
+  const [confirm, setConfirm] = useState(false);
+  const wait = useWaitParts(availability.retakeAvailableAt);
+  const minutesToResume = useMinutesLeft(availability.resumeExpiresAt);
+  const start = useMutation({
+    mutationFn: adaptivePlacementApi.start,
+    onSuccess: (state) => {
+      queryClient.setQueryData(adaptivePlacementKey(state.attemptId), state);
+      void queryClient.invalidateQueries({
+        queryKey: ["adaptive-placement", "availability"],
+      });
+      navigate(`/student/placement/adaptive/${state.attemptId}`);
+    },
+  });
+
+  // The server decides; a wait that just ended on this screen reads as ready, and the next start is checked again there.
+  const waiting = !!availability.retakeAvailableAt && wait !== null;
+  const ready =
+    availability.available || (!!availability.retakeAvailableAt && !waiting);
+
+  if (availability.resumeAttemptId) {
+    return (
+      <div className="space-y-2" data-retake-state="resume">
+        <p className="text-xs font-medium text-amber-700">
+          {t("assessments:adaptive.inProgressNotice")}
+        </p>
+        {minutesToResume !== null && (
+          <p className="text-xs text-ink-muted">
+            {t("assessments:adaptive.resumeTimeLeft", {
+              count: minutesToResume,
+            })}
+          </p>
+        )}
+        <Button
+          variant="primary"
+          className="w-full justify-center text-xs"
+          onClick={() =>
+            navigate(
+              `/student/placement/adaptive/${availability.resumeAttemptId}`,
+            )
+          }
+        >
+          {t("assessments:adaptive.resumeTestButton")}
+        </Button>
+      </div>
+    );
+  }
+
+  if (waiting) {
+    return (
+      <div
+        className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3"
+        data-retake-state="waiting"
+      >
+        <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+          <Clock size={14} className="text-amber-700" aria-hidden />
+          {t("assessments:adaptive.retakeWaiting", { time: waitText(wait) })}
+        </p>
+        <p className="text-xs text-ink-muted">
+          {t("assessments:adaptive.retakeWaitingAt", {
+            date: formatDateTime(availability.retakeAvailableAt),
+          })}
+        </p>
+        <p className="text-xs leading-5 text-ink-muted">
+          {t("assessments:adaptive.retakeWaitReason")}
+        </p>
+        {holding && (
+          <p className="text-xs leading-5 text-amber-900">
+            {t("assessments:adaptive.retakeHoldingHint")}
+          </p>
+        )}
+        <Button
+          variant="outline"
+          icon={Lock}
+          disabled
+          className="w-full justify-center text-xs"
+        >
+          {t("assessments:adaptive.retakeTest")}
+        </Button>
+      </div>
+    );
+  }
+
+  if (!ready) return null;
+
+  return (
+    <div className="space-y-2" data-retake-state="ready">
+      <p className="text-xs leading-5 text-ink-muted">
+        {holding
+          ? t("assessments:adaptive.retakeHoldingHint")
+          : t("assessments:adaptive.retakeReadyHint")}
+      </p>
+      <Button
+        variant="primary"
+        icon={RotateCcw}
+        className="w-full justify-center text-xs font-semibold"
+        onClick={() => setConfirm(true)}
+      >
+        {t("assessments:adaptive.retakeTest")}
+      </Button>
+      <Modal
+        open={confirm}
+        title={t("assessments:adaptive.startTitle")}
+        onClose={() => !start.isPending && setConfirm(false)}
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              disabled={start.isPending}
+              onClick={() => setConfirm(false)}
+            >
+              {t("common:actions.cancel")}
+            </Button>
+            <Button isLoading={start.isPending} onClick={() => start.mutate()}>
+              {t("assessments:adaptive.start")}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm leading-6 text-slate-600">
+          {t("assessments:adaptive.startHelp")}
+        </p>
+        {start.isError && (
+          <p role="alert" className="mt-3 text-sm text-red-700">
+            {t(adaptiveErrorKey(start.error), {
+              defaultValue: t("assessments:adaptive.errors.DEFAULT"),
+            })}
+          </p>
+        )}
+      </Modal>
+    </div>
+  );
+}

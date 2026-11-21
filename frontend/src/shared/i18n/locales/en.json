@@ -3706,15 +3706,42 @@
       "estimatorTitle": "Measurement parameters",
       "estimatorHelp": "Set by the system so that results stay comparable between tests. They are shown for reference and cannot be edited on this screen.",
       "estimatorFields": {
-        "guess": { "label": "Chance of a lucky right answer", "help": "How often a student far below a question's level still answers it right." },
-        "slope": { "label": "Sharpness", "help": "How quickly the chance of a right answer rises as a student's level passes the question's level." },
-        "offset": { "label": "Level offset", "help": "Shifts the curve so a student at a question's own level is expected to answer it right about four times in five." },
-        "slip": { "label": "Allowance for careless mistakes", "help": "How often a student who knows the material still answers wrong by accident. It stops one slip from moving the level much." },
-        "priorSd": { "label": "Uncertainty at the start", "help": "How unsure the test is about a level before the first answer, in levels." },
-        "stopSd": { "label": "Certainty needed to stop", "help": "The test may end early once every skill is estimated this closely, in levels. Lower means longer, more certain tests." },
-        "finalSd": { "label": "Certainty for a recorded level", "help": "A skill estimated at least this closely is recorded as a measured level; a looser one is recorded as an estimate only." },
-        "seenSetWeight": { "label": "Preference for questions seen before", "help": "How much a group the student has already seen is preferred when the next question is chosen. Lower means unseen groups come first." },
-        "repeatAnswerWeight": { "label": "Weight of a repeated answer", "help": "How much an answer to a question seen before counts, compared with a new one." }
+        "guess": {
+          "label": "Chance of a lucky right answer",
+          "help": "How often a student far below a question's level still answers it right."
+        },
+        "slope": {
+          "label": "Sharpness",
+          "help": "How quickly the chance of a right answer rises as a student's level passes the question's level."
+        },
+        "offset": {
+          "label": "Level offset",
+          "help": "Shifts the curve so a student at a question's own level is expected to answer it right about four times in five."
+        },
+        "slip": {
+          "label": "Allowance for careless mistakes",
+          "help": "How often a student who knows the material still answers wrong by accident. It stops one slip from moving the level much."
+        },
+        "priorSd": {
+          "label": "Uncertainty at the start",
+          "help": "How unsure the test is about a level before the first answer, in levels."
+        },
+        "stopSd": {
+          "label": "Certainty needed to stop",
+          "help": "The test may end early once every skill is estimated this closely, in levels. Lower means longer, more certain tests."
+        },
+        "finalSd": {
+          "label": "Certainty for a recorded level",
+          "help": "A skill estimated at least this closely is recorded as a measured level; a looser one is recorded as an estimate only."
+        },
+        "seenSetWeight": {
+          "label": "Preference for questions seen before",
+          "help": "How much a group the student has already seen is preferred when the next question is chosen. Lower means unseen groups come first."
+        },
+        "repeatAnswerWeight": {
+          "label": "Weight of a repeated answer",
+          "help": "How much an answer to a question seen before counts, compared with a new one."
+        }
       },
       "skillsAhead": "Some skills already show evidence at a higher level: {{skills}}.",
       "skillAheadItem": "{{name}} ({{level}})",
@@ -3829,8 +3856,9 @@
       "courseLevelLine": "Course level: {{level}}",
       "focusHere": "focus here",
       "strongestNote": "strongest",
-      "levelLabel": "Question level {{level}}",
+      "levelLabel": "Level {{level}}",
       "provisionalShort": "Provisional",
+      "provisionalHelp": "Provisional: based on one test. It becomes steadier as you take more tests and learn.",
       "historyEndedEarly": "Ended early",
       "historyTimeExpired": "Time ran out",
       "historyNoLevel": "No level set",
@@ -3843,8 +3871,71 @@
       "inProgressNotice": "You have a test in progress.",
       "resumeTestButton": "Resume test",
       "viewHistory": "Test history ({{count}})",
-      "viewLatestResult": "View detailed result",
+      "takeTestPromptMinutes": "Take the adaptive test (~{{minutes}} mins) so AI can accurately evaluate your level and unlock your skill profile.",
+      "viewLatestResult": "View latest test report",
       "retakeTest": "Retake test",
+      "retakeReadyHint": "You can take the test again now. The new result is added to your history and the earlier ones are kept.",
+      "retakeHoldingHint": "Your newest result was lower than your current level. One more test will confirm which level fits you.",
+      "retakeWaiting": "You can retake the test in {{time}}",
+      "retakeWaitingAt": "Available from {{date}}.",
+      "retakeWaitReason": "The wait keeps results meaningful: tests taken too close together mostly show that you remember the questions.",
+      "unitDays_one": "{{count}} day",
+      "unitDays_other": "{{count}} days",
+      "unitHours_one": "{{count}} hour",
+      "unitHours_other": "{{count}} hours",
+      "unitMinutes_one": "{{count}} minute",
+      "unitMinutes_other": "{{count}} minutes",
+      "viewProficiency": "View my proficiency",
+      "profile": {
+        "title": "My proficiency",
+        "intro": "Your current English level and what it is based on.",
+        "loadError": "Your proficiency could not be loaded.",
+        "currentLevel": "Current level",
+        "notMeasured": "Not measured yet",
+        "notMeasuredHelp": "Take the placement test to see your level and your skills here. Nothing is guessed before you do.",
+        "goToHub": "Go to Learning Hub",
+        "measuredOn": "Latest test on {{date}}",
+        "basedOn_one": "based on {{count}} test",
+        "basedOn_other": "based on {{count}} tests",
+        "overall": "Overall",
+        "overallHelp": "The overall level is the average of your measured skills. It describes your whole profile, not each skill.",
+        "skillsTitle": "Skills",
+        "skillsHelp": "Each skill is shown at the level your tests support. A skill without enough evidence is not given a level.",
+        "otherSkillsTitle": "Not measured yet",
+        "otherSkillsHelp": "No test measures these skills yet, so no level is shown for them.",
+        "skillNames": {
+          "Grammar": "Grammar",
+          "Vocabulary": "Vocabulary",
+          "Reading": "Reading",
+          "Listening": "Listening",
+          "Speaking": "Speaking",
+          "Writing": "Writing",
+          "Pronunciation": "Pronunciation"
+        },
+        "state": {
+          "measured": "Measured",
+          "holding": "Confirming",
+          "gathering": "Not enough evidence",
+          "unmeasured": "Not measured yet"
+        },
+        "gatheringNote": "There is some evidence for this skill, but not enough to name a level yet.",
+        "unmeasuredNote": "Nothing has measured this skill yet.",
+        "heldNote": "Your newest result for this skill was {{level}}. One more result confirms it.",
+        "evidence": {
+          "low": "Little evidence",
+          "medium": "Some evidence",
+          "high": "Strong evidence"
+        },
+        "sources": {
+          "Placement": "Placement test",
+          "MentorGrade": "Mentor grade"
+        },
+        "measuredBy": "{{source}}, {{date}}",
+        "trackLabel": "{{skill}}: level {{level}} on a scale from PreA1 to C2",
+        "trackLabelNone": "{{skill}}: not measured yet",
+        "historyTitle": "Your tests",
+        "historyEmpty": "You have not taken a placement test yet."
+      },
       "noSkillsData": "No skill data yet. Complete the placement test to unlock your skill breakdown.",
       "historyModalTitle": "Placement Test History",
       "testedDate": "Date tested",
@@ -3864,9 +3955,6 @@
       "cancelledBody": "No result was saved. You can take the test again from the Learning Hub whenever you are ready.",
       "resumeTimeLeft_one": "{{count}} minute left",
       "resumeTimeLeft_other": "{{count}} minutes left",
-      "overallIsCautious": "This is the lowest level among the tested skills, so it is a cautious reading rather than the level of each skill.",
-      "skillsAhead": "Some skills already show evidence at a higher level: {{skills}}.",
-      "skillAheadItem": "{{name}} ({{level}})",
       "notReachedShort": "Not yet at {{level}}",
       "notReachedTitle": "Not yet at question level {{level}} · provisional",
       "notReachedHelp": "You answered enough questions, but your answers did not show a steady {{level}} level yet. This is a starting point for you and your mentor, not a verdict.",
@@ -3887,8 +3975,9 @@
       "thinLevels": "Levels holding fewer than {{minimum}} questions: {{levels}}. Routing will stall at these levels.",
       "optionalIntroGeneric": "This optional test helps you and your mentor understand your current level of English.",
       "poolHealthBroken": "The test is open but the bank no longer meets the running policy ({{skills}}). Students may not be served enough questions.",
-      "retakeDepth": "Some levels hold fewer than {{groups}} question groups, so students who retake the test will meet repeated questions sooner: {{levels}}. This is only a warning; publishing is not blocked.",
+      "retakeDepth": "Some levels hold too little material: fewer than {{groups}} question groups (Reading: fewer than {{questions}} questions), so students who retake the test will meet repeated questions sooner: {{levels}}. This is only a warning; publishing is not blocked.",
       "retakeDepthItem": "{{skill}} {{level}} ({{count}})",
+      "retakeDepthItemQuestions": "{{skill}} {{level}} ({{count}} questions)",
       "retakeDepthMore": " and {{count}} more",
       "poolHealthThin": "The test is open. In {{skills}} some CEFR levels hold too few questions, so routing will stall at those levels."
     },

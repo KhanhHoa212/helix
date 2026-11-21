@@ -1,0 +1,572 @@
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
+import { chromium } from "playwright-core";
+
+// The Student proficiency page says only what is known: a level the tests support, a skill with too little evidence
+// has none, and a skill nothing measures is listed as not measured. It never invents a level.
+const root = fileURLToPath(new URL("..", import.meta.url));
+const output = path.join(root, "artifacts/proficiency");
+await fs.mkdir(output, { recursive: true });
+const shell = `import React from 'react';import{createRoot}from'react-dom/client';import{createMemoryRouter,RouterProvider}from'react-router-dom';import App from'/src/app/App.tsx';import{changeLanguage,translate}from'/src/shared/i18n/config.ts';import'@fontsource/inter/400.css';import'@fontsource/inter/600.css';import'/src/index.css';const router=createMemoryRouter([{path:'*',element:React.createElement(App,{initialSession:{user:{id:777001,email:'proficiency-test@example.invalid',fullName:'Proficiency UI Test',role:'Student',status:'Active'}},restore:false})}],{initialEntries:['/student/proficiency']});window.profTest={changeLanguage,translate,router};createRoot(document.getElementById('root')).render(React.createElement(RouterProvider,{router}));`;
+const html =
+  '<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/@proficiency-test.js"></script></body></html>';
+const vite = await createServer({
+  root,
+  cacheDir: "artifacts/proficiency/.vite",
+  server: { host: "127.0.0.1", port: 0, hmr: false },
+  plugins: [
+    {
+      name: "proficiency-isolated",
+      enforce: "pre",
+      resolveId(id) {
+        if (id === "/@proficiency-test.js") return "\0proficiency-test.js";
+      },
+      load(id) {
+        if (id === "\0proficiency-test.js") return shell;
+      },
+      configureServer(server) {
+        server.middlewares.use(async (req, res, next) => {
+          if (req.url !== "/__proficiency-test") return next();
+          res.setHeader("Content-Type", "text/html");
+          res.end(await server.transformIndexHtml("/__proficiency-test", html));
+        });
+      },
+    },
+  ],
+});
+
+const skill = (name, level, over = {}) => ({
+  skill: name,
+  level,
+  heldLevel: null,
+  status: level ? "Developing" : "NoData",
+  score: level ? 0.7 : null,
+  confidence: level ? 0.5 : 0,
+  source: level ? "Placement" : null,
+  measuredAt: level ? "2026-11-19T12:57:00Z" : null,
+  ...over,
+});
+const baseContext = {
+  effectiveCefrLevel: "A1",
+  effectiveCourseLevel: "Beginner",
+  learningGoals: [],
+  deviceAvailability: [],
+  activeWeaknesses: [],
+  lastMentorFeedback: null,
+  streakDays: 0,
+  weeklyActiveDays: [],
+  placementEvidence: null,
+  strongestSkill: null,
+  weakestSkill: null,
+};
+const evidence = {
+  attemptId: 47,
+  completedAt: "2026-11-19T12:57:00Z",
+  estimationStatus: "Final",
+  estimatedCefr: "B2",
+  skills: [],
+};
+const allSkills = (grammar, vocabulary, reading, listening) => [
+  grammar,
+  vocabulary,
+  reading,
+  listening,
+  skill("Speaking", null),
+  skill("Writing", null),
+  skill("Pronunciation", null),
+];
+const scenarios = {
+  // Nobody has measured anything: no state at all (skillLevels is null, which is not a failure).
+  none: { context: { ...baseContext, skillLevels: null }, rows: 0 },
+  // A measured profile: Reading is being confirmed, Listening has some evidence and no level.
+  measured: {
+    context: {
+      ...baseContext,
+      placementEvidence: {
+        ...evidence,
+        skills: ["Grammar", "Vocabulary", "Reading"].map((skillCode) => ({
+          skillCode,
+          count: 10,
+          supportedQuestionLevel: "B2",
+        })),
+      },
+      placementLevel: "B2",
+      skillLevels: allSkills(
+        skill("Grammar", "C2", { status: "Solid", confidence: 0.9 }),
+        skill("Vocabulary", "C1", { confidence: 0.4 }),
+        skill("Reading", "B2", { heldLevel: "B1", confidence: 0.6 }),
+        skill("Listening", null, { status: "Emerging", confidence: 0.2 }),
+      ),
+    },
+    rows: 3,
+    availability: {
+      currentLevel: "B2",
+      latestLevel: "B1",
+      levelHolding: true,
+      latestResultAttemptId: 47,
+    },
+  },
+};
+const historyRow = (attemptId) => ({
+  attemptId,
+  assessmentId: 1,
+  assessmentTitle: "Placement test",
+  percent: 90,
+  testedAt: `2026-11-${String(10 + (attemptId % 18)).padStart(2, "0")}T08:00:00Z`,
+  estimatedCefr: "B2",
+  estimationStatus: "Final",
+  completionReason: "StableEvidence",
+  answeredItems: 30,
+  totalScore: 27,
+  maxScore: 30,
+});
+
+let scenario = "none";
+let availabilityMode = "ok"; // ok | error | cooldown | resume
+let contextMode = "ok"; // ok | error | hold
+let historyRows = 0;
+let historyFails = false;
+const held = [];
+const release = () => {
+  while (held.length) held.shift()();
+};
+const requests = [],
+  errors = [],
+  checks = [],
+  historyPages = [];
+let browser, page;
+const note = (text) => {
+  checks.push(text);
+  console.log("PASS " + text);
+};
+const reply = (route, data, status = 200) =>
+  route.fulfill({
+    status,
+    contentType: "application/json",
+    body: JSON.stringify(data),
+  });
+const RETAKE_FROM = new Date(
+  Date.now() + (4 * 24 * 60 + 6 * 60 + 30) * 60000,
+).toISOString();
+try {
+  await vite.listen();
+  browser = await chromium.launch({
+    headless: true,
+    executablePath:
+      process.env.CHROME_PATH ??
+      (process.platform === "win32"
+        ? "C:/Program Files/Google/Chrome/Application/chrome.exe"
+        : "/usr/bin/chromium"),
+  });
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+    locale: "en-US",
+    reducedMotion: "reduce",
+  });
+  await context.addInitScript(() =>
+    localStorage.setItem("helix.ui.language.v1", "en"),
+  );
+  await context.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/hubs/")) {
+      requests.push(url.pathname);
+      if (url.pathname.startsWith("/hubs/"))
+        return reply(route, { message: "Realtime disabled" }, 503);
+      if (url.pathname === "/api/auth/refresh")
+        return reply(route, {
+          isAuthenticated: true,
+          accessToken: "mock-token",
+          user: {
+            id: 777001,
+            role: "Student",
+            status: "Active",
+            fullName: "Proficiency UI Test",
+            email: "proficiency-test@example.invalid",
+          },
+        });
+      if (url.pathname === "/api/student/ai-practice/context") {
+        if (contextMode === "hold")
+          await new Promise((resolve) => held.push(resolve));
+        if (contextMode === "error")
+          return reply(route, { message: "Temporary service error" }, 500);
+        return reply(route, scenarios[scenario].context);
+      }
+      // Student pages sit behind the pond adoption gate: a student who owns a dolphin goes straight through.
+      if (url.pathname === "/api/student/pond")
+        return reply(route, {
+          dolphin: { id: 1 },
+          items: [],
+          recentEntries: [],
+          claimedRewards: [],
+          species: [],
+          totalDolphins: 1,
+          decorSlots: 0,
+        });
+      if (url.pathname === "/api/student/pond/check-in")
+        return reply(route, {
+          newLoginCoins: 0,
+          creditedCoins: 0,
+          pendingCoins: 0,
+          coinBalance: 20,
+        });
+      if (url.pathname.toLowerCase() === "/api/learningprofiles/me")
+        return reply(route, { id: 1, studentId: 777001, isCompleted: true });
+      if (url.pathname === "/api/AdaptivePlacement/availability") {
+        if (availabilityMode === "error")
+          return reply(route, { message: "Temporary service error" }, 500);
+        return reply(route, {
+          available: availabilityMode === "ok",
+          isLive: true,
+          reason:
+            availabilityMode === "cooldown" ? "ADAPTIVE_RETAKE_COOLDOWN" : null,
+          retakeAvailableAt:
+            availabilityMode === "cooldown" ? RETAKE_FROM : null,
+          resumeAttemptId: availabilityMode === "resume" ? 99 : null,
+          resumeExpiresAt:
+            availabilityMode === "resume"
+              ? new Date(Date.now() + 12.5 * 60000).toISOString()
+              : null,
+          latestResultAttemptId: historyRows ? 47 : null,
+          policy: null,
+          ...(scenarios[scenario].availability ?? {}),
+        });
+      }
+      if (url.pathname.endsWith("/history")) {
+        if (historyFails)
+          return reply(route, { message: "Temporary service error" }, 500);
+        const pageNumber = Number(url.searchParams.get("pageNumber") ?? 1);
+        historyPages.push(pageNumber);
+        const items = Array.from({ length: historyRows }, (_, i) =>
+          historyRow(100 - i),
+        ).slice((pageNumber - 1) * 10, pageNumber * 10);
+        return reply(route, {
+          items,
+          pageNumber,
+          pageSize: 10,
+          totalCount: historyRows,
+          totalPages: Math.ceil(historyRows / 10),
+        });
+      }
+      return reply(route, {}, 404);
+    }
+    if (
+      url.hostname !== "127.0.0.1" &&
+      !["blob:", "data:"].includes(url.protocol)
+    )
+      return route.abort();
+    return route.continue();
+  });
+  page = await context.newPage();
+  page.setDefaultNavigationTimeout(30000);
+  page.setDefaultTimeout(20000);
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" && !/SignalR|Realtime/.test(message.text()))
+      console.log("CONSOLE " + message.text().slice(0, 400));
+  });
+  const tr = (key, params = {}) =>
+    page.evaluate(({ key, params }) => window.profTest.translate(key, params), {
+      key,
+      params,
+    });
+  const url = `http://127.0.0.1:${vite.httpServer.address().port}/__proficiency-test`;
+  const load = async (name, over = {}) => {
+    scenario = name;
+    availabilityMode = over.availability ?? "ok";
+    contextMode = over.context ?? "ok";
+    historyRows = over.history ?? 0;
+    historyFails = over.historyFails ?? false;
+    historyPages.length = 0;
+    await page.goto(url);
+  };
+  const ready = () => page.locator("[data-current-level]").waitFor();
+  const level = () =>
+    page.locator("[data-current-level]").getAttribute("data-current-level");
+  const card = (name) => page.locator(`[data-skill-card="${name}"]`);
+  const state = (name) => card(name).getAttribute("data-skill-state");
+  const noSideOverflow = async (label) =>
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+      ),
+      `${label}: the page scrolls sideways`,
+    );
+
+  // 1. While the student's data is on its way nothing is claimed.
+  await load("none", { context: "hold" });
+  await page.getByRole("status").first().waitFor();
+  assert.equal(await page.locator("[data-current-level]").count(), 0);
+  assert.equal(await page.locator("[data-skill-card]").count(), 0);
+  // The request is held by the mock; let it arrive before letting it go.
+  while (!held.length) await page.waitForTimeout(50);
+  release();
+  await ready();
+  note("while loading, no level and no skill is shown");
+
+  // 2. A student nothing has measured: no level, every skill listed as not measured, a way to the test.
+  await load("none");
+  await ready();
+  assert.equal(await level(), "none");
+  assert.equal(
+    await page
+      .getByText(await tr("assessments:adaptive.profile.notMeasured"), {
+        exact: true,
+      })
+      .first()
+      .isVisible(),
+    true,
+  );
+  for (const name of [
+    "Grammar",
+    "Vocabulary",
+    "Reading",
+    "Listening",
+    "Speaking",
+    "Writing",
+    "Pronunciation",
+  ])
+    assert.equal(await state(name), "unmeasured", `${name} was not measured`);
+  assert.equal(
+    await page
+      .locator('[data-level-track]:not([data-level-track="none"])')
+      .count(),
+    0,
+    "no level is drawn",
+  );
+  await page
+    .getByRole("button", {
+      name: await tr("assessments:adaptive.profile.goToHub"),
+    })
+    .waitFor();
+  assert.equal(await page.locator("[data-level-holding]").count(), 0);
+  assert.equal(
+    await page.locator("[data-retake-state]").count(),
+    0,
+    "a student who never tested is not offered a retake",
+  );
+  await page.screenshot({
+    path: path.join(output, "none-en.png"),
+    fullPage: true,
+  });
+  note(
+    "a student nothing has measured sees no level and every skill as not measured",
+  );
+
+  // 3. A measured profile, with Reading being confirmed and Listening gathering.
+  await load("measured", { history: 3 });
+  await ready();
+  assert.equal(await level(), "B2");
+  assert.equal(await state("Grammar"), "measured");
+  assert.equal(await state("Vocabulary"), "measured");
+  assert.equal(await state("Reading"), "holding");
+  assert.equal(await state("Listening"), "gathering");
+  assert.equal(await state("Speaking"), "unmeasured");
+  // The test covers three skills, so Listening waits with the others that no test measures.
+  assert.equal(
+    await page
+      .locator('[data-other-skills] [data-skill-card="Listening"]')
+      .count(),
+    1,
+    "Listening is listed with the skills nothing measures",
+  );
+  assert.equal(
+    await page
+      .locator('[data-other-skills] [data-skill-card="Grammar"]')
+      .count(),
+    0,
+  );
+  assert.equal(
+    await card("Grammar")
+      .locator("[data-level-track]")
+      .getAttribute("data-level-track"),
+    "C2",
+  );
+  assert.equal(
+    await card("Listening")
+      .locator("[data-level-track]")
+      .getAttribute("data-level-track"),
+    "none",
+  );
+  assert.equal(
+    await page.locator("[data-level-holding]").count(),
+    1,
+    "the overall level says it is being confirmed",
+  );
+  await card("Reading")
+    .getByText(
+      await tr("assessments:adaptive.profile.heldNote", { level: "B1" }),
+    )
+    .waitFor();
+  await card("Listening")
+    .getByText(await tr("assessments:adaptive.profile.gatheringNote"))
+    .waitFor();
+  assert.match(
+    await card("Grammar").innerText(),
+    new RegExp(await tr("assessments:adaptive.profile.evidence.high")),
+  );
+  assert.equal(
+    await page
+      .getByText(await tr("assessments:adaptive.retakeHoldingHint"))
+      .count(),
+    0,
+    "the confirming note is said once on this page",
+  );
+  const rows = page.locator("[data-test-history] li");
+  assert.equal(await rows.count(), 3);
+  assert.equal(await page.locator("[data-attempt-status]").count(), 3);
+  await page
+    .getByRole("img", {
+      name: await tr("assessments:adaptive.profile.trackLabel", {
+        skill: await tr("assessments:adaptive.profile.skillNames.Grammar"),
+        level: "C2",
+      }),
+    })
+    .waitFor();
+  await page.screenshot({
+    path: path.join(output, "measured-en.png"),
+    fullPage: true,
+  });
+  note(
+    "a measured profile shows each skill at its own level, one being confirmed and one still gathering evidence",
+  );
+
+  // 4. Opening a test from the history goes to its report.
+  await rows.first().getByRole("button").click();
+  await page.waitForFunction(() =>
+    window.profTest.router.state.location.pathname.startsWith(
+      "/student/placement/adaptive/",
+    ),
+  );
+  note("a test in the history opens its report");
+
+  // 5. The history is paged one server page at a time.
+  await load("measured", { history: 23 });
+  await ready();
+  await rows.first().waitFor();
+  assert.equal(await rows.count(), 10);
+  assert.deepEqual(historyPages, [1]);
+  await page
+    .getByRole("button", {
+      name: await tr("common:pagination.goTo", { page: 2 }),
+      exact: true,
+    })
+    .click();
+  await page.waitForFunction(
+    () => document.querySelectorAll("[data-test-history] li").length === 10,
+  );
+  assert.ok(historyPages.includes(2), "page 2 was requested from the server");
+  await page
+    .getByRole("button", {
+      name: await tr("common:pagination.goTo", { page: 3 }),
+      exact: true,
+    })
+    .click();
+  await page.waitForFunction(
+    () => document.querySelectorAll("[data-test-history] li").length === 3,
+  );
+  note("the history is requested one server page at a time");
+
+  // 6. The wait after a result counts down and keeps the retake closed; a test in progress can be resumed.
+  await load("measured", { history: 3, availability: "cooldown" });
+  await ready();
+  const waiting = page.locator('[data-retake-state="waiting"]');
+  await waiting.waitFor();
+  assert.match(
+    await waiting.innerText(),
+    new RegExp(
+      (await tr("assessments:adaptive.unitDays", { count: 4 })).replace(
+        /\s/g,
+        "\\s",
+      ),
+    ),
+  );
+  assert.equal(
+    await waiting
+      .getByRole("button", {
+        name: await tr("assessments:adaptive.retakeTest"),
+      })
+      .isDisabled(),
+    true,
+  );
+  await load("measured", { history: 3, availability: "resume" });
+  await ready();
+  await page.locator('[data-retake-state="resume"]').waitFor();
+  note(
+    "the wait is counted down, and a test in progress is offered for resuming",
+  );
+
+  // 7. Failures are said, not hidden, and retry recovers.
+  await load("measured", { context: "error", history: 3 });
+  await page.getByRole("alert").first().waitFor();
+  assert.equal(
+    await page.locator("[data-current-level]").count(),
+    0,
+    "no level is claimed after a failed load",
+  );
+  contextMode = "ok";
+  await page
+    .getByRole("button", { name: await tr("assessments:adaptive.retry") })
+    .first()
+    .click();
+  await ready();
+  await load("measured", { historyFails: true });
+  await ready();
+  await page.getByText(await tr("assessments:adaptive.historyError")).waitFor();
+  note(
+    "a failed load is announced without claiming a level, the history failure is separate, and retry recovers",
+  );
+
+  // 8. Small screen and Vietnamese.
+  await load("measured", { history: 12 });
+  await ready();
+  await page.setViewportSize({ width: 390, height: 900 });
+  await noSideOverflow("proficiency on mobile");
+  await page.screenshot({
+    path: path.join(output, "measured-mobile-en.png"),
+    fullPage: true,
+  });
+  await page.evaluate(() => window.profTest.changeLanguage("vi"));
+  const vi = await tr("assessments:adaptive.profile.title");
+  await page.getByRole("heading", { name: vi, exact: true }).waitFor();
+  await noSideOverflow("proficiency on mobile in Vietnamese");
+  await page.screenshot({
+    path: path.join(output, "measured-mobile-vi.png"),
+    fullPage: true,
+  });
+  await page.evaluate(() => window.profTest.changeLanguage("en"));
+  assert.notEqual(vi, await tr("assessments:adaptive.profile.title"));
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  note("the page fits a phone in both languages");
+
+  assert.deepEqual(errors, []);
+  await fs.rm(path.join(output, "failure.json"), { force: true });
+  await fs.writeFile(
+    path.join(output, "results.json"),
+    JSON.stringify({ checks, errors, requestCount: requests.length }, null, 2),
+  );
+} catch (error) {
+  await page
+    ?.screenshot({ path: path.join(output, "failure.png"), fullPage: true })
+    .catch(() => {});
+  const where = await page
+    ?.evaluate(() => ({
+      path: window.profTest?.router.state.location.pathname,
+      text: document.body.innerText.slice(0, 300),
+    }))
+    .catch(() => null);
+  await fs.writeFile(
+    path.join(output, "failure.json"),
+    JSON.stringify(
+      { error: error.stack, checks, errors, requests, where },
+      null,
+      2,
+    ),
+  );
+  throw error;
+} finally {
+  await browser?.close();
+  await vite.close();
+}

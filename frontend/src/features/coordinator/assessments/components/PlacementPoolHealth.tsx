@@ -11,6 +11,9 @@ import {
 
 // A level holding fewer groups than this makes a student's retakes repeat questions early: about 12 groups last four retakes.
 const RETAKE_DEPTH_GROUPS = 12;
+// Reading sets hold several questions each, so for Reading the same line is drawn in questions: fewer than 12 per level.
+const RETAKE_DEPTH_QUESTIONS = 12;
+const COUNTED_IN_QUESTIONS: ReadonlySet<string> = new Set(["Reading"]);
 const RETAKE_DEPTH_LISTED = 6;
 
 const required = (capacity: PlacementCapacity) =>
@@ -47,16 +50,36 @@ export function PlacementPoolHealth() {
     ? configuration.capacity.flatMap((capacity) =>
         configuration
           .policy!.allowedLevels.filter((level) => {
-            const groups = capacity.groupsByLevel?.[level] ?? 0;
-            return groups > 0 && groups < RETAKE_DEPTH_GROUPS;
+            // An older API without question counts falls back to groups, as before.
+            const byQuestions =
+              COUNTED_IN_QUESTIONS.has(capacity.skillCode) &&
+              !!capacity.questionsByLevel;
+            const held = byQuestions
+              ? (capacity.questionsByLevel![level] ?? 0)
+              : (capacity.groupsByLevel?.[level] ?? 0);
+            return (
+              held > 0 &&
+              held <
+                (byQuestions ? RETAKE_DEPTH_QUESTIONS : RETAKE_DEPTH_GROUPS)
+            );
           })
-          .map((level) =>
-            t("assessments:adaptive.retakeDepthItem", {
-              skill: t(`assessments:adaptive.skills.${capacity.skillCode}`),
-              level,
-              count: capacity.groupsByLevel![level],
-            }),
-          ),
+          .map((level) => {
+            const byQuestions =
+              COUNTED_IN_QUESTIONS.has(capacity.skillCode) &&
+              !!capacity.questionsByLevel;
+            return t(
+              byQuestions
+                ? "assessments:adaptive.retakeDepthItemQuestions"
+                : "assessments:adaptive.retakeDepthItem",
+              {
+                skill: t(`assessments:adaptive.skills.${capacity.skillCode}`),
+                level,
+                count: byQuestions
+                  ? capacity.questionsByLevel![level]
+                  : capacity.groupsByLevel![level],
+              },
+            );
+          }),
       )
     : [];
   if (!broken.length && !thin.length && !shallow.length) return null;
@@ -105,6 +128,7 @@ export function PlacementPoolHealth() {
           <span>
             {t("assessments:adaptive.retakeDepth", {
               groups: RETAKE_DEPTH_GROUPS,
+              questions: RETAKE_DEPTH_QUESTIONS,
               levels:
                 shallow.slice(0, RETAKE_DEPTH_LISTED).join(", ") +
                 (shallow.length > RETAKE_DEPTH_LISTED

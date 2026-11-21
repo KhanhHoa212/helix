@@ -17,7 +17,24 @@ public sealed record StudentAiContextSummaryDto(
     // The student's placement level by the shared rule (it looks at earlier tests too) and whether a lower newest result is still waiting
     // for a second one. Null when no finished test set a level.
     string? PlacementLevel = null,
-    bool PlacementLevelHolding = false);
+    bool PlacementLevelHolding = false,
+    // What is known about each skill, read from the skill state kept in the student's memory. Null when the student has no such state yet,
+    // which means every level is unknown (not that something failed). Speaking, Pronunciation and the others are listed too, with no level.
+    IReadOnlyList<StudentSkillLevelDto>? SkillLevels = null);
+
+/// <summary>One skill of the student as the AI prompts need it: the level measured for that skill (null when none), and how much to trust it.</summary>
+/// <param name="Level">The confirmed question level (PreA1 to C2) a Final measurement supports. Null when the skill was never measured.</param>
+/// <param name="HeldLevel">A lower level the newest measurement showed, which waits for a second one before it replaces <paramref name="Level"/>.</param>
+/// <param name="Status">NoData, Emerging, Developing or Solid.</param>
+public sealed record StudentSkillLevelDto(
+    string Skill,
+    string? Level,
+    string? HeldLevel,
+    string Status,
+    decimal? Score,
+    decimal Confidence,
+    string? Source,
+    DateTimeOffset? MeasuredAt);
 
 public sealed record AiPhonePronunciationDto(
     string Phone,

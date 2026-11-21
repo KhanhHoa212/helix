@@ -30,6 +30,8 @@ export interface PlacementCapacity {
   thinLevels?: string[];
   /** Question groups the bank holds at each level (only levels with a group appear). Absent in older API versions. */
   groupsByLevel?: Record<string, number>;
+  /** Approved questions the bank holds at each level (each at its own level). Reading is judged by this, not by groups. */
+  questionsByLevel?: Record<string, number>;
 }
 export interface PlacementConfiguration {
   publishedId: number | null;

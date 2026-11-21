@@ -120,7 +120,7 @@ public static class DependencyInjection
         services.AddTransient<Microsoft.AspNetCore.Authentication.IClaimsTransformation, RoleClaimsTransformation>();
         services.Configure<GeminiOptions>(configuration.GetSection(GeminiOptions.SectionName));
         services.AddScoped<ICatalogDocumentReader, CatalogDocumentReader>();
-        // Catalog and placement run on one provider, chosen by Ai:Provider (DeepSeek by default). AI Practice stays on
+        // Catalog and placement run on one provider, chosen by Ai:Provider (DeepSeek by default). The rest of AI Practice stays on
         // Gemini because it sends the student's recorded speech, which only that integration accepts.
         AiTextProviderRegistration.Add(services, configuration);
         services.AddHttpClient<IAiPersonalizationService, GeminiPersonalizationService>(
@@ -129,6 +129,8 @@ public static class DependencyInjection
                 var opts = sp.GetRequiredService<IOptions<GeminiOptions>>().Value;
                 client.Timeout = TimeSpan.FromSeconds(opts.TimeoutSeconds);
             });
+        // The two practice question sets run on the provider chosen by Ai:PracticeProvider (DeepSeek by default).
+        AiTextProviderRegistration.AddPractice(services, configuration);
 
         // Self-hosted pronunciation-service (Wav2Vec2 GOP). Best-effort: failures return null.
         services.Configure<PronunciationServiceOptions>(configuration.GetSection(PronunciationServiceOptions.SectionName));

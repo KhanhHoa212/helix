@@ -9,7 +9,6 @@ import {
   Mic,
   RotateCcw,
   Target,
-  Gamepad2,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui";
@@ -319,48 +318,6 @@ export function AiPracticeHubView({
               )}
             </section>
 
-            {/* Word Quest Interactive Game Spotlight */}
-            <section
-              onClick={() => onSelectCategory("dictation-game")}
-              className="group relative overflow-hidden rounded-3xl border border-indigo-200/80 bg-gradient-to-br from-slate-900 via-brand-950 to-indigo-950 p-5 sm:p-6 text-white shadow-md cursor-pointer transition-all hover:shadow-lg hover:border-brand-400"
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-2 max-w-xl">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 border border-amber-300/40 px-2.5 py-0.5 text-[11px] font-black text-amber-200">
-                      <Gamepad2 size={12} />
-                      {t("dictation.lobby.eyebrow")}
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-bold text-sky-200">
-                      <Headphones size={11} />
-                      {t("dictation.modes.listenShort")}
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-200">
-                      <BookOpen size={11} />
-                      {t("dictation.modes.meaningShort")}
-                    </span>
-                  </div>
-                  <h3 className="text-lg sm:text-xl font-black text-white m-0">
-                    {t("dictation.lobby.featuredTitle")}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-300 leading-relaxed m-0">
-                    {t("dictation.lobby.featuredDesc")}
-                  </p>
-                </div>
-
-                <Button
-                  icon={Gamepad2}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSelectCategory("dictation-game");
-                  }}
-                  className="shrink-0 bg-gradient-to-r from-amber-500 to-orange-500 border-amber-500 text-white hover:brightness-110"
-                >
-                  {t("dictation.lobby.featuredCta")}
-                </Button>
-              </div>
-            </section>
-
             {/* Practice Categories Grid */}
             <section aria-labelledby="skills-title" className="space-y-3">
               <h2
@@ -405,14 +362,6 @@ export function AiPracticeHubView({
                   title={t("studentHome:hub.cardListeningTitle")}
                   description={t("studentHome:hub.cardListeningDesc")}
                   onClick={() => onSelectCategory("listening")}
-                />
-                <ActionCard
-                  icon={Gamepad2}
-                  accent="amber"
-                  tag={t("dictation.lobby.eyebrow")}
-                  title={t("dictation.lobby.featuredTitle")}
-                  description={t("dictation.lobby.featuredDesc")}
-                  onClick={() => onSelectCategory("dictation-game")}
                 />
               </div>
             </section>

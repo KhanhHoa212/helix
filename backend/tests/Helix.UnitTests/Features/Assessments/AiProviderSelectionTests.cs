@@ -6,8 +6,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Helix.UnitTests.Features.Assessments;
 
-// Catalog and placement run on the provider named by Ai:Provider (DeepSeek by default). AI Practice is registered
-// elsewhere and always uses Gemini, because it sends the student's recorded speech.
+// Catalog and placement run on the provider named by Ai:Provider (DeepSeek by default). The rest of AI Practice is registered
+// elsewhere and always uses Gemini, because it sends the student's recorded speech. The two practice question sets have their own
+// setting, Ai:PracticeProvider (DeepSeek by default).
 public sealed class AiProviderSelectionTests
 {
     private static IConfiguration Config(params (string Key, string? Value)[] values) =>
@@ -116,5 +117,80 @@ public sealed class AiProviderSelectionTests
         {
             foreach (var key in variables.Keys) Environment.SetEnvironmentVariable(key, null);
         }
+    }
+
+    // ---- the two practice question sets: their own setting
+
+    private static ServiceProvider BuildPractice(IConfiguration configuration)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.Configure<GeminiOptions>(configuration.GetSection(GeminiOptions.SectionName));
+        services.AddHttpClient<IAiPersonalizationService, GeminiPersonalizationService>();
+        AiTextProviderRegistration.Add(services, configuration);
+        AiTextProviderRegistration.AddPractice(services, configuration);
+        return services.BuildServiceProvider();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData("DeepSeek")]
+    [InlineData(" deepseek ")]
+    public void ThePracticeSets_DefaultToDeepSeek(string? value)
+    {
+        Assert.Equal(TextAiProvider.DeepSeek, AiProviderSelection.ResolvePractice(Config(("Ai:PracticeProvider", value))));
+
+        using var provider = BuildPractice(Config(("Ai:PracticeProvider", value)));
+        Assert.IsType<DeepSeekPracticeQuestionGenerator>(provider.GetRequiredService<IPracticeQuestionGenerator>());
+    }
+
+    [Theory]
+    [InlineData("Gemini")]
+    [InlineData("gemini")]
+    [InlineData(" GEMINI ")]
+    public void ThePracticeSets_CanGoBackToGemini_WhichIsTheServiceTheRestOfAiPracticeUses(string value)
+    {
+        using var provider = BuildPractice(Config(("Ai:PracticeProvider", value)));
+
+        Assert.IsType<GeminiPersonalizationService>(provider.GetRequiredService<IPracticeQuestionGenerator>());
+        Assert.IsType<GeminiPersonalizationService>(provider.GetRequiredService<IAiPersonalizationService>());
+    }
+
+    [Theory]
+    [InlineData("OpenAI")]
+    [InlineData("Deep Seek")]
+    [InlineData("1")]
+    public void AnUnknownPracticeProvider_StopsStartupNamingTheRightSetting(string value)
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => BuildPractice(Config(("Ai:PracticeProvider", value))));
+
+        Assert.Contains("Ai:PracticeProvider", error.Message);
+        Assert.Contains("DeepSeek or Gemini", error.Message);
+    }
+
+    [Fact]
+    public void TheTwoSettings_AreIndependent()
+    {
+        using var practiceOnGemini = BuildPractice(Config(("Ai:PracticeProvider", "Gemini")));
+        Assert.IsType<DeepSeekCatalogReviewer>(practiceOnGemini.GetRequiredService<ICatalogAiReviewer>());
+        Assert.IsType<GeminiPersonalizationService>(practiceOnGemini.GetRequiredService<IPracticeQuestionGenerator>());
+
+        using var catalogOnGemini = BuildPractice(Config(("Ai:Provider", "Gemini")));
+        Assert.IsType<GeminiCatalogReviewer>(catalogOnGemini.GetRequiredService<ICatalogAiReviewer>());
+        Assert.IsType<DeepSeekPracticeQuestionGenerator>(catalogOnGemini.GetRequiredService<IPracticeQuestionGenerator>());
+    }
+
+    [Fact]
+    public void ThePracticeSets_ShareTheDeepSeekSection_AndThinkingIsOffByDefault()
+    {
+        using var provider = BuildPractice(Config(("DeepSeek:TimeoutSeconds", "45")));
+
+        // Resolving the generator builds its typed HttpClient, so a bad timeout setting would throw here.
+        Assert.IsType<DeepSeekPracticeQuestionGenerator>(provider.GetRequiredService<IPracticeQuestionGenerator>());
+        var bound = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<DeepSeekOptions>>().Value;
+        Assert.Equal(45, bound.TimeoutSeconds);
+        Assert.False(bound.PracticeThinking);
     }
 }

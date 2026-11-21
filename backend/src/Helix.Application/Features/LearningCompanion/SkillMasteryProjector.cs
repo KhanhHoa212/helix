@@ -36,6 +36,10 @@ public sealed record SkillMastery(
 
 public sealed record CompanionState(IReadOnlyList<SkillMastery> Skills, string? WeakestSkill, string? StrongestSkill)
 {
+    /// <summary>The state of a student with no evidence at all: every skill unknown.</summary>
+    public static CompanionState Empty { get; } = new(
+        CompanionSkills.All.Select(s => new SkillMastery(s, MasteryStatus.NoData, null, 0m, 0, null, null)).ToList(), null, null);
+
     public SkillMastery Of(string skill) => Skills.First(s => s.Skill == skill);
 
     /// <summary>

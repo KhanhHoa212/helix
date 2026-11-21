@@ -16,7 +16,7 @@ using Microsoft.Extensions.Options;
 
 namespace Helix.Infrastructure.Services;
 
-public sealed class GeminiPersonalizationService : IAiPersonalizationService, IAiFeedbackService
+public sealed class GeminiPersonalizationService : IAiPersonalizationService, IAiFeedbackService, IPracticeQuestionGenerator
 {
     private readonly HttpClient _httpClient;
     private readonly GeminiOptions _options;
@@ -228,21 +228,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
         string targetSkillName,
         CancellationToken cancellationToken = default)
     {
-        var systemPrompt = $"""
-            You are an English assessment designer for Hope School (HELIX platform).
-            Create 5 single-choice practice questions tailored to this student:
-            - Student level: {StudentLevelWording.Describe(context.EffectiveCefrLevel, context.EffectiveCourseLevel)}
-            - Provisional placement evidence: {AdaptivePlacementPracticeContext(context)}
-            Use placement evidence only for the skills it covers. Do not infer Speaking/Writing ability,
-            convert raw scores directly to CEFR, or treat this evidence as a certified overall level.
-            - Target Weak Skill: {targetSkillName}
-            - Student Interests/Goals: {string.Join(", ", context.LearningGoals)}
-            - Recurring Mistakes to target: {string.Join("; ", context.ActiveWeaknesses)}
-
-            Rules:
-            - Each question must have 4 options with IDs "A", "B", "C", "D" and 1 correct answer in 'acceptedAnswers'.
-            - 'explanation' must be written in clear, encouraging English explaining why the answer is correct.
-            """;
+        var systemPrompt = PracticePrompts.SkillWorkout(context, targetSkillName);
 
         var userParts = new List<object>
         {
@@ -381,40 +367,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
         IReadOnlyList<AiRecordedMistakeItem> targetMistakes,
         CancellationToken cancellationToken = default)
     {
-        var mistakesContext = targetMistakes.Select(m =>
-            $"- [ID: {m.Id}] Rule: {m.GrammarRuleTag} ({m.MistakeType}). Student said: \"{m.OriginalExcerpt}\" -> Correct: \"{m.CorrectedExcerpt}\". Note: {m.Explanation}");
-
-        var modeInstruction = mode switch
-        {
-            "direct_errors" => "Create questions directly testing the student's ability to spot and fix their exact past mistakes.",
-            "similar_patterns" => "Create fresh, new questions that test the same grammar/vocabulary rules (grammarRuleTag) in new everyday contexts.",
-            _ => "Combine both: 2-3 questions directly reviewing the student's mistakes and 2-3 questions testing similar patterns in new situations."
-        };
-
-        var systemPrompt = $"""
-            You are an English assessment designer for Hope School (HELIX platform).
-            Generate exactly 5 multiple-choice workout questions targeted at these student mistakes:
-            - Student level: {StudentLevelWording.Describe(context.EffectiveCefrLevel, context.EffectiveCourseLevel)}
-            - Provisional placement evidence: {AdaptivePlacementPracticeContext(context)}
-            Use placement evidence only for the skills it covers. Do not infer Speaking/Writing ability,
-            convert raw scores directly to CEFR, or treat this evidence as a certified overall level.
-            - Practice Mode: {mode} ({modeInstruction})
-            - Target Mistakes to address:
-            {(targetMistakes.Count > 0 ? string.Join("\n", mistakesContext) : "No previous mistakes recorded yet. Target general weaknesses: " + string.Join("; ", context.ActiveWeaknesses))}
-
-            Rules:
-            1. Return exactly 5 questions.
-            2. Each question has:
-               - id: a unique string like "q_1", "q_2", etc.
-               - mistakeId: the exact [ID: ...] from the target mistake this question addresses (or null if it's a general question).
-               - grammarRuleTag: the relevant rule slug (e.g. "past-simple-irregular").
-               - skillAreaName: e.g. "Grammar" or "Vocabulary" or "Speaking".
-               - type: "SingleChoice".
-               - prompt: the question prompt (e.g. "Choose the correct sentence to complete the sentence: ...").
-               - options: array of 4 options with id "A", "B", "C", "D" and content string.
-               - acceptedAnswers: array with the 1 correct option id like ["A"].
-               - explanation: a warm, clear explanation of why the correct option is right.
-            """;
+        var systemPrompt = PracticePrompts.MistakeWorkout(context, mode, targetMistakes);
 
         var userParts = new List<object>
         {
@@ -1376,15 +1329,4 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
                 retryDelay);
         }
     }
-    internal static string AdaptivePlacementPracticeContext(StudentAiContextSummaryDto context)
-    {
-        var evidence=context.PlacementEvidence;
-        if(evidence?.Skills is null) return "No structured adaptive-placement evidence is available.";
-        return JsonSerializer.Serialize(new { evidence.EstimationStatus, evidence.MethodVersion,
-            meaning="Provisional question-level evidence; never reuse protected Placement content for practice.",
-            // The student's level across their tests: when the newest result is lower than this it is not yet confirmed, so do not assume lower.
-            currentLevel=context.PlacementLevel,newestResultNotYetConfirmed=context.PlacementLevelHolding,
-            skills=evidence.Skills.Select(s=>new {s.SkillCode,s.Count,s.SupportedQuestionLevel,s.Bands}) });
-    }
-
 }

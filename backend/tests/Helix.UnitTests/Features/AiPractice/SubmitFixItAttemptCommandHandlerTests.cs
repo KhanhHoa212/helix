@@ -16,24 +16,29 @@ public class SubmitFixItAttemptCommandHandlerTests
     private const string GrammarId = "m-grammar";
     private const string SoundId = "m-sound";
 
-    private static StudentAiMemory Memory(string mistakeStatus = "New", int consecutive = 0) => new()
+    /// <summary>The attempt time (Vietnam: 19:00 on 14 Nov) and the day before it.</summary>
+    private static readonly DateTimeOffset Now = new(2026, 11, 14, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Yesterday = Now.AddDays(-1);
+
+    private static StudentAiMemory Memory(string mistakeStatus = "New", int consecutive = 0, DateTimeOffset? lastCorrect = null) => new()
     {
         StudentId = 10,
         LearningMemoryJson = JsonSerializer.Serialize(new LearningMemoryPayload
         {
-            ActiveWeaknesses = ["past_simple: use went"],
+            ActiveWeaknesses = ["past_simple: use went", "pronunciation:/θ/: Âm /θ/ chưa chuẩn"],
             RecordedMistakes =
             [
                 new AiRecordedMistakeItem
                 {
                     Id = GrammarId, MistakeType = "Grammar", OriginalExcerpt = "I go to the market",
                     CorrectedExcerpt = "I went to the market", GrammarRuleTag = "past_simple",
-                    MasteryStatus = mistakeStatus, ConsecutiveCorrectCount = consecutive
+                    MasteryStatus = mistakeStatus, ConsecutiveCorrectCount = consecutive, LastCorrectAt = lastCorrect
                 },
                 new AiRecordedMistakeItem
                 {
                     Id = SoundId, MistakeType = "Pronunciation", OriginalExcerpt = "think, three",
-                    CorrectedExcerpt = "/θ/ trong: think, three", GrammarRuleTag = "pronunciation:/θ/"
+                    CorrectedExcerpt = "/θ/ trong: think, three", GrammarRuleTag = "pronunciation:/θ/",
+                    MasteryStatus = mistakeStatus, ConsecutiveCorrectCount = consecutive, LastCorrectAt = lastCorrect
                 }
             ]
         })
@@ -46,7 +51,7 @@ public class SubmitFixItAttemptCommandHandlerTests
             .ToList());
 
     private static (SubmitFixItAttemptCommandHandler Handler, Mock<IPronunciationAssessmentService> Gop, Mock<IApplicationDbContext> Context, StudentAiMemory Memory)
-        Create(StudentAiMemory memory, PronunciationAssessmentResult? result)
+        Create(StudentAiMemory memory, PronunciationAssessmentResult? result, PronunciationAssessmentResult? originalResult = null)
     {
         var context = new Mock<IApplicationDbContext>();
         context.Setup(c => c.StudentAiMemories).Returns(new List<StudentAiMemory> { memory }.BuildMockDbSet().Object);
@@ -55,10 +60,15 @@ public class SubmitFixItAttemptCommandHandlerTests
         user.SetupGet(u => u.IsAuthenticated).Returns(true);
         user.SetupGet(u => u.UserId).Returns("10");
         var clock = new Mock<IDateTimeService>();
-        clock.SetupGet(c => c.UtcNow).Returns(new DateTime(2026, 11, 14, 12, 0, 0, DateTimeKind.Utc));
+        clock.SetupGet(c => c.UtcNow).Returns(Now.UtcDateTime);
         var gop = new Mock<IPronunciationAssessmentService>();
         gop.Setup(g => g.AssessAsync(It.IsAny<byte[]>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(result);
+        if (originalResult is not null)
+        {
+            gop.Setup(g => g.AssessAsync(It.IsAny<byte[]>(), It.IsAny<string>(), It.IsAny<string>(), "I go to the market", It.IsAny<CancellationToken>()))
+                .ReturnsAsync(originalResult);
+        }
         return (new SubmitFixItAttemptCommandHandler(context.Object, user.Object, clock.Object, gop.Object), gop, context, memory);
     }
 
@@ -69,32 +79,62 @@ public class SubmitFixItAttemptCommandHandlerTests
         JsonSerializer.Deserialize<LearningMemoryPayload>(memory.LearningMemoryJson!)!.RecordedMistakes.Single(m => m.Id == id);
 
     [Fact]
-    public async Task GrammarItem_IsScoredAgainstTheCorrectedSentence_AndPassUpdatesMastery()
+    public async Task GrammarItem_IsScoredAgainstBothWordings_AndPassCountsAsPracticeOnly()
     {
         var (handler, gop, context, memory) = Create(Memory(), Gop("I went to the market", 88));
 
         var result = await handler.Handle(Attempt(GrammarId, 1), CancellationToken.None);
 
         gop.Verify(g => g.AssessAsync(It.IsAny<byte[]>(), "a.webm", "audio/webm", "I went to the market", It.IsAny<CancellationToken>()));
+        gop.Verify(g => g.AssessAsync(It.IsAny<byte[]>(), "a.webm", "audio/webm", "I go to the market", It.IsAny<CancellationToken>()));
         Assert.True(result.Passed);
+        Assert.False(result.SaidOriginal);
         Assert.True(result.IsFinal);
         Assert.Equal("I went to the market", result.TargetText);
         Assert.Equal(5, result.Words.Count);
-        Assert.Equal("Reviewing", result.MasteryStatus);
-        Assert.Equal(1, Stored(memory, GrammarId).ConsecutiveCorrectCount);
+        // The acoustic check cannot hear a missing -ed: grammar is mastered through the quiz workout.
+        var stored = Stored(memory, GrammarId);
+        Assert.Equal("New", stored.MasteryStatus);
+        Assert.Equal(0, stored.ConsecutiveCorrectCount);
+        Assert.Equal(1, stored.PracticeCount);
         context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public async Task SecondCorrectInARow_MastersAndClearsTheActiveWeakness()
+    public async Task GrammarItem_RecordingThatFitsTheOldWordingBetter_FailsAsRepeatedMistake()
     {
-        var (handler, _, _, memory) = Create(Memory("Reviewing", consecutive: 1), Gop("I went to the market", 90));
+        var (handler, _, _, _) = Create(Memory(), Gop("I went to the market", 85), originalResult: Gop("I go to the market", 93));
 
         var result = await handler.Handle(Attempt(GrammarId, 1), CancellationToken.None);
 
+        Assert.True(result.SaidOriginal);
+        Assert.False(result.Passed);
+        Assert.False(result.IsFinal);
+    }
+
+    [Fact]
+    public async Task SoundItem_CorrectOnTheDayAfterACorrectResult_MastersAndClearsTheWeakness()
+    {
+        var (handler, _, _, memory) = Create(Memory("Reviewing", consecutive: 1, lastCorrect: Yesterday), Gop("think, three, thank, mouth", 90));
+
+        var result = await handler.Handle(Attempt(SoundId, 1), CancellationToken.None);
+
         Assert.Equal("Mastered", result.MasteryStatus);
         var payload = JsonSerializer.Deserialize<LearningMemoryPayload>(memory.LearningMemoryJson!)!;
-        Assert.Empty(payload.ActiveWeaknesses);
+        Assert.Equal(["past_simple: use went"], payload.ActiveWeaknesses);
+    }
+
+    [Fact]
+    public async Task SoundItem_SecondCorrectOnTheSameDay_DoesNotMasterYet()
+    {
+        var (handler, _, _, memory) = Create(Memory("Reviewing", consecutive: 1, lastCorrect: Now.AddMinutes(-5)), Gop("think, three, thank, mouth", 90));
+
+        var result = await handler.Handle(Attempt(SoundId, 1), CancellationToken.None);
+
+        Assert.Equal("Reviewing", result.MasteryStatus);
+        var stored = Stored(memory, SoundId);
+        Assert.Equal(1, stored.ConsecutiveCorrectCount);
+        Assert.Equal(1, stored.CorrectCount);
     }
 
     [Fact]
@@ -111,14 +151,26 @@ public class SubmitFixItAttemptCommandHandlerTests
     }
 
     [Fact]
-    public async Task FailedLastAttempt_RecordsOneMiss()
+    public async Task SoundItem_FailedLastAttempt_RecordsOneMiss()
+    {
+        var (handler, _, _, memory) = Create(Memory("Reviewing", consecutive: 1), Gop("think, three, thank, mouth", 55));
+
+        var result = await handler.Handle(Attempt(SoundId, 3), CancellationToken.None);
+
+        Assert.True(result.IsFinal);
+        Assert.Equal(0, Stored(memory, SoundId).ConsecutiveCorrectCount);
+    }
+
+    [Fact]
+    public async Task GrammarItem_FailedLastAttempt_KeepsTheStreak()
     {
         var (handler, _, _, memory) = Create(Memory("Reviewing", consecutive: 1), Gop("I went to the market", 55));
 
         var result = await handler.Handle(Attempt(GrammarId, 3), CancellationToken.None);
 
         Assert.True(result.IsFinal);
-        Assert.Equal(0, Stored(memory, GrammarId).ConsecutiveCorrectCount);
+        Assert.Equal(1, Stored(memory, GrammarId).ConsecutiveCorrectCount);
+        Assert.Equal(1, Stored(memory, GrammarId).PracticeCount);
     }
 
     [Fact]

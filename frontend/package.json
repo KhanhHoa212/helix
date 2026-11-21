@@ -54,6 +54,7 @@
     "test:header": "node scripts/header-regression.mjs compare",
     "test:header-navigation": "node scripts/header-navigation.browser.mjs",
     "test:fullscreen": "node --experimental-strip-types --test scripts/fullscreen.unit.test.mjs",
+    "test:voice-activity": "node --experimental-strip-types --test scripts/voice-activity.unit.test.mjs",
     "test:auth-multitab": "node scripts/auth-multitab.browser.mjs",
     "test:login-layout": "node scripts/login-layout.browser.mjs",
     "test:modal-scroll": "node scripts/modal-scroll.browser.mjs",

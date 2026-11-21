@@ -225,6 +225,8 @@ export interface FixItAttemptResult {
   words: AiWordPronunciation[];
   scores: AiPronunciationScores;
   masteryStatus: "New" | "Reviewing" | "Mastered";
+  /** The recording fits the learner's old (wrong) sentence clearly better than the corrected one. */
+  saidOriginal?: boolean;
 }
 
 export interface AiObjective {
@@ -261,12 +263,22 @@ export interface AiRecordedMistakeItem {
   lastPracticedAt?: string | null;
 }
 
+/**
+ * Report scores are computed by the server from measured data (older reports: Gemini's guess).
+ * A part is null when the call gave nothing to measure it on.
+ */
 export interface AiSessionSummary {
   sessionId: number;
   isAbandoned: boolean;
   overallScore: number;
-  fluencyScore: number;
-  accuracyScore: number;
+  /** Measured speech fluency (GOP). */
+  fluencyScore: number | null;
+  /** Share of English sentences that needed no correction. */
+  accuracyScore: number | null;
+  /** Share of the call's goals reached. */
+  goalsScore?: number | null;
+  /** True for reports scored from measured data; false for older reports Gemini scored. */
+  scoresMeasured?: boolean;
   encouragingFeedback: string;
   newMistakes: AiRecordedMistakeItem[];
   allUnmasteredMistakes: AiRecordedMistakeItem[];

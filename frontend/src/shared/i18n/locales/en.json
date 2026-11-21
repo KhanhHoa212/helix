@@ -6273,7 +6273,22 @@
     "viewMentorFeedback": "View mentor grade & feedback",
     "reviewEachQuestionBelow": "Review each question below.",
     "explanationsAfterReturn": "Explanations will appear when your mentor returns the assignment.",
-    "scoresAfterReturn": "Your mentor will release scores, answer keys and explanations when the assignment is returned."
+    "scoresAfterReturn": "Your mentor will release scores, answer keys and explanations when the assignment is returned.",
+    "reviewSubmissionBtn": "Review",
+    "reviewSubmissionHint": "View full questions and review incorrect answers",
+    "backToScoreSummary": "Back to score summary",
+    "allQuestionsFilter": "All questions ({{count}})",
+    "wrongAnswersFilter": "Incorrect answers ({{count}})",
+    "noWrongAnswersTitle": "No incorrect answers",
+    "noWrongAnswersDesc": "You answered every auto-graded question correctly. Switch to All questions to inspect the full exercise.",
+    "officialScoreLabel": "Official Grade:",
+    "autoGradedScoreLabel": "Auto-graded Score:",
+    "submissionScoreLabel": "Submission Score:",
+    "pendingMentorQuestionsHint": "{{count}} manual-graded question(s) awaiting mentor review (total max: {{total}} pts).",
+    "loadingScoreSummary": "Loading your submission score…",
+    "scoreLoadFailed": "Could not load submission score details.",
+    "viewFullQuestionsBtn": "View all questions",
+    "wrongAnswerCardTitle": "Question {{number}}"
   },
   "admin": {
     "dashboard": {
@@ -6893,9 +6908,9 @@
     "questLessons": "Attend this week's lessons",
     "questTasks": "Hand in this week's assignments",
     "questPractice": "Practise with the AI coach on 3 days",
-    "wordTitle": "Word of the day",
-    "wordReveal": "Tap to see the meaning",
-    "wordHide": "Tap to see the word",
+    "quoteTitle": "Quote of the day",
+    "quoteReveal": "Tap to see the meaning",
+    "quoteHide": "Tap to see the quote",
     "mentorNoteTitle": "From your mentor",
     "mentorNoteScore": "Score {{score}} out of {{max}}",
     "mentorNoteOpen": "Read",
@@ -6903,21 +6918,63 @@
     "journeyEarlier": "Earlier lessons",
     "journeyLater": "Later lessons",
     "levelLadder": "English levels from A1 to C2",
-    "words": {
-      "curious": "wanting to know or learn about something",
-      "improve": "to become better",
-      "confident": "sure that you can do something well",
-      "schedule": "a plan of when things will happen",
-      "deadline": "the time by which something must be done",
-      "explain": "to make something clear so others understand",
-      "progress": "movement towards a goal",
-      "achieve": "to succeed in doing something after effort",
-      "mistake": "something that is not correct",
-      "fluent": "able to speak a language easily and well",
-      "review": "to look at something again to learn it better",
-      "attend": "to go to an event, such as a class",
-      "encourage": "to give someone support and hope",
-      "vocabulary": "all the words you know in a language"
+    "quotes": {
+      "roosevelt": {
+        "meaning": "Trusting your ability puts you halfway to your goal before you even start.",
+        "note": "Speak up in class today—confidence grows each time you try."
+      },
+      "mandela": {
+        "meaning": "Big challenges feel overwhelming only until you take them on and finish them.",
+        "note": "Break tough homework into one small paragraph or exercise at a time."
+      },
+      "einstein": {
+        "meaning": "Mistakes are a natural sign that you are exploring beyond your comfort zone.",
+        "note": "Review every wrong answer carefully—that is where real progress lives."
+      },
+      "confucius": {
+        "meaning": "Steady, consistent effort beats speed as long as you keep moving forward.",
+        "note": "Even ten focused minutes today will add up over the whole term."
+      },
+      "laoTzu": {
+        "meaning": "Every ambitious goal begins with one small, concrete action today.",
+        "note": "Open your first lesson or flashcard now rather than waiting for later."
+      },
+      "twain": {
+        "meaning": "The hardest part of progress is simply beginning.",
+        "note": "Start with one five-minute warm-up and momentum will follow."
+      },
+      "king": {
+        "meaning": "You do not need every answer in advance; focus on taking the next honest step.",
+        "note": "Finish today's stop on your route before worrying about the whole week."
+      },
+      "keller": {
+        "meaning": "Shared effort achieves far more than working alone in silence.",
+        "note": "Ask your mentor or classmates whenever a concept feels unclear."
+      },
+      "franklin": {
+        "meaning": "Active practice turns ideas you hear into skills you actually own.",
+        "note": "Say new sentences out loud or use them in writing right after class."
+      },
+      "eleanor": {
+        "meaning": "Having clear hope for what you want shapes the habits you build today.",
+        "note": "Picture the English conversation you want to hold a few months from now."
+      },
+      "gandhi": {
+        "meaning": "Keep your curiosity alive at every stage, treating each day as a chance to grow.",
+        "note": "Stay curious about one new phrase or expression you notice today."
+      },
+      "plato": {
+        "meaning": "Starting with care sets the tone for everything that comes after.",
+        "note": "Take a calm moment to read instructions carefully before answering."
+      },
+      "wittgenstein": {
+        "meaning": "Every new word and expression opens up a wider world you can understand and share.",
+        "note": "Each English word you master unlocks a clearer way to express yourself."
+      },
+      "james": {
+        "meaning": "Even small daily actions create meaningful change over time.",
+        "note": "Every completed exercise or speaking turn strengthens your skill."
+      }
     },
     "phinSaysLabel": "Phin says",
     "phinTipLabel": "Phin's tip",

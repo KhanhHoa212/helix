@@ -32,6 +32,8 @@ interface AnswerQuestionProps {
    * the per-question result elsewhere (the options themselves still mark the key).
    */
   hideOptionResultNote?: boolean;
+  /** Server-evaluated correctness when answer keys are withheld (e.g. withdrawable attempt). */
+  reviewIsCorrect?: boolean | null;
 }
 export default function AnswerQuestion({
   id,
@@ -55,6 +57,7 @@ export default function AnswerQuestion({
   explanation,
   showAnswerKey,
   hideOptionResultNote = false,
+  reviewIsCorrect = null,
 }: AnswerQuestionProps) {
   const { t } = useTranslation();
   const [prevImageUrl, setPrevImageUrl] = useState(imageUrl);
@@ -271,9 +274,16 @@ export default function AnswerQuestion({
                       const isSelected = multipleChoice
                         ? selectedList.includes(option.id)
                         : value === option.id;
+                      const hasKey = Boolean(acceptedAnswers?.length);
                       const isCorrectOption = Boolean(
                         acceptedAnswers?.includes(option.id),
                       );
+                      const selectedCorrect = hasKey
+                        ? isCorrectOption
+                        : reviewIsCorrect === true;
+                      const selectedWrong = hasKey
+                        ? !isCorrectOption
+                        : reviewIsCorrect === false;
 
                       const handleToggle = () => {
                         if (multipleChoice) {
@@ -291,13 +301,17 @@ export default function AnswerQuestion({
                       let letterBadgeStyle =
                         "border-line bg-surface-muted text-brand-800";
 
-                      if (practiceMode && isRevealed) {
-                        if (isSelected && isCorrectOption) {
+                      if (
+                        practiceMode &&
+                        isRevealed &&
+                        (hasKey || reviewIsCorrect != null)
+                      ) {
+                        if (isSelected && selectedCorrect) {
                           optionContainerStyle =
                             "border-emerald-500 bg-emerald-50/90 text-emerald-950 shadow-2xs";
                           letterBadgeStyle =
                             "border-emerald-600 bg-emerald-600 text-white";
-                        } else if (isSelected && !isCorrectOption) {
+                        } else if (isSelected && selectedWrong) {
                           optionContainerStyle =
                             "border-rose-400 bg-rose-50/90 text-rose-950 shadow-2xs";
                           letterBadgeStyle =
@@ -351,37 +365,39 @@ export default function AnswerQuestion({
                             <ExerciseText text={option.text} />
                           </span>
 
-                          {practiceMode && isRevealed && (
-                            <div className="shrink-0 ml-2">
-                              {isSelected && isCorrectOption && (
-                                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                                  <span>
-                                    {" "}
-                                    {t("common:exerciseUi.correct")}{" "}
+                          {practiceMode &&
+                            isRevealed &&
+                            (hasKey || reviewIsCorrect != null) && (
+                              <div className="shrink-0 ml-2">
+                                {isSelected && selectedCorrect && (
+                                  <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">
+                                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                                    <span>
+                                      {" "}
+                                      {t("common:exerciseUi.correct")}{" "}
+                                    </span>
                                   </span>
-                                </span>
-                              )}
-                              {isSelected && !isCorrectOption && (
-                                <span className="inline-flex items-center gap-1 rounded-md bg-rose-100 px-2 py-0.5 text-xs font-bold text-rose-800">
-                                  <XCircle className="h-3.5 w-3.5 text-rose-600" />
-                                  <span>
-                                    {" "}
-                                    {t("common:exerciseUi.incorrect")}{" "}
+                                )}
+                                {isSelected && selectedWrong && (
+                                  <span className="inline-flex items-center gap-1 rounded-md bg-rose-100 px-2 py-0.5 text-xs font-bold text-rose-800">
+                                    <XCircle className="h-3.5 w-3.5 text-rose-600" />
+                                    <span>
+                                      {" "}
+                                      {t("common:exerciseUi.incorrect")}{" "}
+                                    </span>
                                   </span>
-                                </span>
-                              )}
-                              {!isSelected && isCorrectOption && (
-                                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                                  <span>
-                                    {" "}
-                                    {t("common:exerciseUi.correct")}{" "}
+                                )}
+                                {!isSelected && isCorrectOption && (
+                                  <span className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                                    <span>
+                                      {" "}
+                                      {t("common:exerciseUi.correct")}{" "}
+                                    </span>
                                   </span>
-                                </span>
-                              )}
-                            </div>
-                          )}
+                                )}
+                              </div>
+                            )}
                         </label>
                       );
                     })}

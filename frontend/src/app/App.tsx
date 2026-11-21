@@ -855,7 +855,15 @@ function AppRoutes() {
         path="/student/assignments/:assignmentId/exercise"
         element={
           <Guarded allow={roles.student} view="student-assignment-detail">
-            <ExercisePage />
+            <ExercisePage mode="summary" />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/assignments/:assignmentId/exercise/review"
+        element={
+          <Guarded allow={roles.student} view="student-assignment-detail">
+            <ExercisePage mode="review" />
           </Guarded>
         }
       />

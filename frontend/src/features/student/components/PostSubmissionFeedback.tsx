@@ -49,9 +49,12 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
   const feedbackVisible = review?.feedbackVisible ?? true;
   const autoGradedPossiblePoints = review?.requiresManualGrading
     ? review.questions
-        .filter((question) => question.kind !== "Essay" && question.kind !== "FillBlank")
+        .filter(
+          (question) =>
+            question.kind !== "Essay" && question.kind !== "FillBlank",
+        )
         .reduce((total, question) => total + question.points, 0)
-    : review?.possiblePoints ?? 0;
+    : (review?.possiblePoints ?? 0);
 
   // 2. Fetch AI essay feedback (with polling if pending, capped at 20 attempts ~ 60s)
   const [isTakingLonger, setIsTakingLonger] = React.useState(false);
@@ -107,13 +110,16 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
               </span>
               {scoreVisible &&
               review.earnedPoints != null &&
-              (!review.requiresManualGrading || autoGradedPossiblePoints > 0) ? (
+              (!review.requiresManualGrading ||
+                autoGradedPossiblePoints > 0) ? (
                 <strong className="text-sm font-extrabold text-brand-900">
                   {review.earnedPoints} / {autoGradedPossiblePoints} pts
                 </strong>
               ) : (
                 <strong className="text-xs font-bold text-amber-800">
-                  {scoreVisible ? "Essay score pending" : "Pending Mentor Return"}
+                  {scoreVisible
+                    ? "Essay score pending"
+                    : "Pending Mentor Return"}
                 </strong>
               )}
               {review.requiresManualGrading && scoreVisible && (
@@ -135,23 +141,30 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
               >
                 {takingLonger ? (
                   <>
-                    <AlertTriangle size={13} className="text-amber-600 shrink-0" />
+                    <AlertTriangle
+                      size={13}
+                      className="text-amber-600 shrink-0"
+                    />
                     <span>AI analysis is taking longer than expected.</span>
                   </>
                 ) : (
                   <>
-                    <DolphinSpinner size={13} className="text-blue-600 shrink-0" />
+                    <DolphinSpinner
+                      size={13}
+                      className="text-blue-600 shrink-0"
+                    />
                     <span>AI analyzing Essay questions...</span>
                   </>
                 )}
               </div>
             )}
 
-
             {aiFeedback?.generationStatus === "Failed" && (
               <div className="flex items-center gap-1.5 text-xs text-amber-800 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">
                 <AlertTriangle size={13} className="text-amber-600 shrink-0" />
-                <span>AI analysis unavailable · Mentor will grade manually</span>
+                <span>
+                  AI analysis unavailable · Mentor will grade manually
+                </span>
               </div>
             )}
           </div>
@@ -175,7 +188,9 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
                 </p>
               </div>
             </div>
-          ) : currentQReview.isCorrect === true ? null /* Correct: the green option badge and question list already say so. */ : currentQReview.isCorrect === false ? (
+          ) : currentQReview.isCorrect ===
+            true ? null /* Correct: the green option badge and question list already say so. */ : currentQReview.isCorrect ===
+            false ? (
             /* Incorrect Answer Display with Approved Explanations */
             <div className="rounded-xl border border-rose-200 bg-rose-50/40 p-4 space-y-3">
               <div className="flex items-center justify-between">
@@ -209,10 +224,43 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
 
                   {currentQReview.feedback.selectedOptionExplanation && (
                     <div className="flex items-start gap-2 rounded-md border border-amber-200/80 bg-amber-50/70 px-2.5 py-2 text-amber-950">
-                      <Lightbulb size={13} className="mt-0.5 shrink-0 text-amber-700" />
+                      <Lightbulb
+                        size={13}
+                        className="mt-0.5 shrink-0 text-amber-700"
+                      />
                       <p className="leading-relaxed">
                         <strong className="font-semibold">Your choice: </strong>
                         {currentQReview.feedback.selectedOptionExplanation}
+                      </p>
+                    </div>
+                  )}
+
+                  {currentQReview.feedback.commonMisconceptions && (
+                    <div className="flex items-start gap-2 rounded-md border border-rose-200/70 bg-rose-50/60 px-2.5 py-2 text-rose-950">
+                      <AlertTriangle
+                        size={13}
+                        className="mt-0.5 shrink-0 text-rose-600"
+                      />
+                      <p className="leading-relaxed">
+                        <strong className="font-semibold">
+                          Common misconception:{" "}
+                        </strong>
+                        {currentQReview.feedback.commonMisconceptions}
+                      </p>
+                    </div>
+                  )}
+
+                  {currentQReview.feedback.relatedKnowledge && (
+                    <div className="flex items-start gap-2 rounded-md border border-sky-200/80 bg-sky-50/60 px-2.5 py-2 text-sky-950">
+                      <Sparkles
+                        size={13}
+                        className="mt-0.5 shrink-0 text-sky-600"
+                      />
+                      <p className="leading-relaxed">
+                        <strong className="font-semibold">
+                          Related knowledge:{" "}
+                        </strong>
+                        {currentQReview.feedback.relatedKnowledge}
                       </p>
                     </div>
                   )}
@@ -220,7 +268,9 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
               ) : (
                 <div className="rounded-lg border border-line/60 bg-surface-muted/60 p-3 text-xs text-ink-muted flex items-center gap-2">
                   <Info size={14} className="text-ink-muted shrink-0" />
-                  <span>Your mentor has not published a detailed explanation yet.</span>
+                  <span>
+                    Your mentor has not published a detailed explanation yet.
+                  </span>
                 </div>
               )}
             </div>
@@ -239,13 +289,17 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
 
               {aiFeedback?.generationStatus === "Failed" ? (
                 <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-950 flex items-start gap-2.5">
-                  <AlertTriangle size={14} className="mt-0.5 text-amber-700 shrink-0" />
+                  <AlertTriangle
+                    size={14}
+                    className="mt-0.5 text-amber-700 shrink-0"
+                  />
                   <div>
                     <p className="font-semibold text-amber-900">
                       AI evaluation is currently unavailable for this question
                     </p>
                     <p className="mt-0.5 text-amber-800 leading-relaxed">
-                      Your answer has been recorded safely. Your mentor will review, grade, and provide detailed feedback manually.
+                      Your answer has been recorded safely. Your mentor will
+                      review, grade, and provide detailed feedback manually.
                     </p>
                   </div>
                 </div>
@@ -286,7 +340,8 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
                 </div>
               ) : (
                 <p className="text-xs text-ink-muted">
-                  Your essay response has been recorded. Your mentor will review, grade, and provide feedback.
+                  Your essay response has been recorded. Your mentor will
+                  review, grade, and provide feedback.
                 </p>
               )}
             </div>
@@ -296,4 +351,3 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
     </div>
   );
 };
-

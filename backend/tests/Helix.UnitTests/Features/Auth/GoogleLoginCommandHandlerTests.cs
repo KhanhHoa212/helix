@@ -66,6 +66,42 @@ public class GoogleLoginCommandHandlerTests
             Times.Once);
     }
 
+    [Theory]
+    [InlineData("/api/account/avatars/0123456789abcdef0123456789abcdef.png", "/api/account/avatars/0123456789abcdef0123456789abcdef.png")]
+    [InlineData(null, "https://lh3.googleusercontent.com/a/new")]
+    [InlineData("https://lh3.googleusercontent.com/a/old", "https://lh3.googleusercontent.com/a/new")]
+    public async Task GoogleLogin_GooglePicture_NeverReplacesAnUploadedAvatar(string? storedAvatar, string expectedAvatar)
+    {
+        // Arrange
+        var user = new User
+        {
+            Id = 11,
+            Email = "mentor@example.com",
+            FullName = "Mentor",
+            Role = UserRole.Mentor,
+            Status = UserStatus.Active,
+            GoogleId = "google-id",
+            AvatarUrl = storedAvatar
+        };
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(new List<User> { user }).Object);
+        context.SetupGet(item => item.RefreshTokens).Returns(MockDbSetFactory.Create(new List<RefreshToken>()).Object);
+        context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        var googleAuth = new Mock<IGoogleAuthService>();
+        googleAuth.Setup(service => service.ValidateIdTokenAsync("credential", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new GoogleUserInfo("google-id", user.Email, user.FullName, "https://lh3.googleusercontent.com/a/new"));
+        var tokenService = new Mock<ITokenService>();
+        tokenService.Setup(service => service.GenerateRefreshToken()).Returns("refresh-token");
+        var handler = new GoogleLoginCommandHandler(context.Object, googleAuth.Object, tokenService.Object, CreateClock().Object,
+            Mock.Of<ILogger<GoogleLoginCommandHandler>>());
+
+        // Act
+        await handler.Handle(new GoogleLoginCommand("credential"), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(expectedAvatar, user.AvatarUrl);
+    }
+
     [Fact]
     public async Task GoogleLogin_WhenAccountIsLockedOut_ThrowsUnauthorizedAccessException()
     {

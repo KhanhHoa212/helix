@@ -200,10 +200,14 @@ export function ClassMaterialsView({
   };
 
   // Handle Delete
+  // Files this class owns are deleted; shared and library files are only removed from it.
+  const removesFromClass = (material: Material) =>
+    !!material.isAttachedToClass || material.classId !== currentClass.id;
+
   const handleDeleteConfirm = async () => {
     if (!deletingMaterial) return;
     const material = deletingMaterial;
-    const detach = material.isAttachedToClass;
+    const detach = removesFromClass(material);
     setDeletingMaterial(null);
     // Hide the row at once; the server confirms in the background.
     const undo = patchCachedLists<Material>(
@@ -230,6 +234,7 @@ export function ClassMaterialsView({
       void queryClient.invalidateQueries({
         queryKey: ["class-material-count", currentClass.id],
       });
+      void queryClient.invalidateQueries({ queryKey: ["session-materials"] });
     } catch (err) {
       undo();
       toast.error(
@@ -440,9 +445,7 @@ export function ClassMaterialsView({
                 !m.isShared &&
                 !!m.updatedAt &&
                 (m.uploadedBy === user?.id || m.classId === currentClass.id);
-              const canDelete =
-                isMentor &&
-                (m.isAttachedToClass || m.classId === currentClass.id);
+              const canDelete = isMentor;
               const canPreview =
                 m.fileType !== "Audio" &&
                 m.fileType !== "Docx" &&
@@ -504,12 +507,12 @@ export function ClassMaterialsView({
                       className="size-9 min-h-9 shrink-0 border-transparent bg-rose-500/10 p-0 text-rose-700 hover:bg-rose-500/15 hover:text-rose-700"
                       onClick={() => setDeletingMaterial(m)}
                       title={
-                        m.isAttachedToClass
+                        removesFromClass(m)
                           ? mentorText("removeFromClass")
                           : mentorText("deleteMaterial")
                       }
                       aria-label={
-                        m.isAttachedToClass
+                        removesFromClass(m)
                           ? mentorText("removeMaterialFromClass", {
                               title: m.title,
                             })
@@ -865,20 +868,20 @@ export function ClassMaterialsView({
       <ConfirmDialog
         open={!!deletingMaterial}
         title={
-          deletingMaterial?.isAttachedToClass
+          deletingMaterial && removesFromClass(deletingMaterial)
             ? mentorText("removeFromClass2")
             : mentorText("deleteMaterial2")
         }
         description={deletingMaterial?.title}
         helpText={
-          deletingMaterial?.isAttachedToClass
+          deletingMaterial && removesFromClass(deletingMaterial)
             ? mentorText(
                 "onlyThisClassLinkWillBeRemovedTheOriginalFileAndSession",
               )
             : mentorText("thisCannotBeUndone")
         }
         confirmLabel={
-          deletingMaterial?.isAttachedToClass
+          deletingMaterial && removesFromClass(deletingMaterial)
             ? mentorText("remove")
             : mentorText("delete")
         }

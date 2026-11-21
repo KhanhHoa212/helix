@@ -5340,7 +5340,7 @@
     "uploading": "Uploading…",
     "removeFromClass2": "Remove from class?",
     "deleteMaterial2": "Delete material?",
-    "onlyThisClassLinkWillBeRemovedTheOriginalFileAndSession": "Only this class link will be removed. The original file and session links stay unchanged.",
+    "onlyThisClassLinkWillBeRemovedTheOriginalFileAndSession": "Removes it from this class and its sessions. The original file stays in the library.",
     "thisCannotBeUndone": "This cannot be undone.",
     "remove": "Remove",
     "newDeadlineMustBeInTheFuture": "New deadline must be in the future.",

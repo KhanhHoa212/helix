@@ -86,6 +86,11 @@ internal static class AiTextProviderRegistration
 
     private static void AddGemini(IServiceCollection services)
     {
+        services.AddHttpClient<IExerciseQuestionExtractor, GeminiExerciseQuestionExtractor>((sp, client) =>
+        {
+            var gemini = sp.GetRequiredService<IOptions<GeminiOptions>>().Value;
+            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(Math.Max(gemini.TimeoutSeconds, gemini.GenerationTimeoutSeconds), 30, 180));
+        });
         services.AddHttpClient<ICatalogQuestionGenerator, GeminiCatalogQuestionGenerator>((sp, client) =>
         {
             // Generating several questions takes longer than a quality check, so it has its own budget.
@@ -106,6 +111,8 @@ internal static class AiTextProviderRegistration
 
     private static void AddDeepSeek(IServiceCollection services)
     {
+        services.AddHttpClient<IExerciseQuestionExtractor, DeepSeekExerciseQuestionExtractor>((sp, client) =>
+            client.Timeout = GenerationTimeout(sp.GetRequiredService<IOptions<DeepSeekOptions>>().Value));
         services.AddHttpClient<ICatalogQuestionGenerator, DeepSeekCatalogQuestionGenerator>((sp, client) =>
             client.Timeout = GenerationTimeout(sp.GetRequiredService<IOptions<DeepSeekOptions>>().Value));
         services.AddHttpClient<ICatalogQuestionCompleter, DeepSeekCatalogQuestionCompleter>((sp, client) =>

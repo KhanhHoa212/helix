@@ -13,7 +13,7 @@ namespace Helix.Infrastructure.Services;
 /// Cloudflare R2 implementation of <see cref="IFileStorageService"/> (S3-compatible API).
 /// Buckets stay PRIVATE — every read goes through a short-lived presigned URL (BR-40/41, NFR Security).
 /// </summary>
-public class CloudflareR2StorageService : IFileStorageService, IExerciseSourceStorage, ICatalogDocumentStorage
+public class CloudflareR2StorageService : IFileStorageService, IExerciseSourceStorage, ICatalogDocumentStorage, IProfileAvatarStorage
 {
     private const int MaxSafeFileNameLength = 100;
 
@@ -66,6 +66,17 @@ public class CloudflareR2StorageService : IFileStorageService, IExerciseSourceSt
             || storageKey.Split('/').Any(segment => segment is "." or "..") || storageKey.Contains('\\'))
             throw new ArgumentException("Use a generated upload storage key.", nameof(storageKey));
         return UploadCoreAsync(fileStream, fileName, contentType, _options.MaxFileSizeBytes, cancellationToken, storageKey);
+    }
+
+    public Task UploadAvatarAsync(Stream content, string storageKey, string contentType,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(storageKey)
+            || !storageKey.StartsWith(Helix.Application.Features.Account.AccountAvatar.StoragePrefix, StringComparison.Ordinal)
+            || storageKey.Split('/').Any(segment => segment is "." or "..") || storageKey.Contains('\\'))
+            throw new ArgumentException("Use a generated avatar storage key.", nameof(storageKey));
+        return UploadCoreAsync(content, Path.GetFileName(storageKey), contentType,
+            Helix.Application.Features.Account.AccountAvatar.MaxBytes, cancellationToken, storageKey);
     }
 
     public Task<string> UploadDocumentAtKeyAsync(Stream stream,string name,string mediaType,string key,CancellationToken ct)

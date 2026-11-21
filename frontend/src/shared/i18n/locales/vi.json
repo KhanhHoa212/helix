@@ -1664,6 +1664,101 @@
       "materialsCount_other": "{{count}} tài liệu không gắn với buổi học cụ thể."
     }
   },
+  "account": {
+    "eyebrow": "Tài khoản",
+    "title": "Hồ sơ của tôi",
+    "description": "Xem và cập nhật thông tin tài khoản, ảnh đại diện và bảo mật đăng nhập.",
+    "loading": "Đang tải hồ sơ…",
+    "loadError": "Không tải được hồ sơ tài khoản.",
+    "roles": {
+      "Admin": "Quản trị viên",
+      "Coordinator": "Điều phối viên",
+      "Mentor": "Giảng viên",
+      "Student": "Học viên",
+      "HopeSchoolRepresentative": "Đại diện Hope School"
+    },
+    "personal": {
+      "title": "Thông tin cá nhân",
+      "description": "Thông tin hiển thị cho lớp học và nhà trường.",
+      "fullName": "Họ và tên",
+      "fullNameLocked": "Tên học viên do Hope School quản lý. Liên hệ Hope School hoặc quản trị viên nếu cần sửa.",
+      "email": "Email",
+      "emailLocked": "Email dùng để đăng nhập nên không thể thay đổi.",
+      "phone": "Số điện thoại",
+      "phonePlaceholder": "Ví dụ: 0905 123 456",
+      "role": "Vai trò",
+      "createdAt": "Ngày tạo tài khoản",
+      "save": "Lưu thay đổi",
+      "saved": "Đã lưu thông tin tài khoản.",
+      "fullNameRequired": "Vui lòng nhập họ và tên."
+    },
+    "avatar": {
+      "title": "Ảnh đại diện",
+      "alt": "Ảnh đại diện của {{name}}",
+      "upload": "Tải ảnh lên",
+      "change": "Đổi ảnh",
+      "remove": "Xóa ảnh",
+      "hint": "JPEG, PNG hoặc WebP, tối đa 2 MB. Ảnh được cắt vuông và xóa thông tin vị trí trước khi tải lên.",
+      "googleSource": "Đang dùng ảnh từ tài khoản Google.",
+      "uploaded": "Đã cập nhật ảnh đại diện.",
+      "removed": "Đã xóa ảnh đại diện.",
+      "removeConfirmTitle": "Xóa ảnh đại diện?",
+      "removeConfirm": "Ảnh sẽ bị xóa và tài khoản hiển thị chữ cái đầu của tên.",
+      "removeConfirmGoogle": "Ảnh sẽ được ẩn. Nếu bạn đăng nhập lại bằng Google, ảnh Google sẽ được dùng lại.",
+      "unreadable": "Không đọc được ảnh này. Hãy chọn ảnh JPEG, PNG hoặc WebP khác.",
+      "wrongType": "Chỉ chấp nhận ảnh JPEG, PNG hoặc WebP.",
+      "tooLarge": "Ảnh quá lớn. Hãy chọn ảnh nhỏ hơn 15 MB."
+    },
+    "security": {
+      "title": "Đăng nhập & bảo mật",
+      "description": "Mật khẩu và các cách đăng nhập vào HELIX.",
+      "password": "Mật khẩu",
+      "passwordSet": "Đã thiết lập",
+      "passwordNotSet": "Chưa thiết lập",
+      "google": "Đăng nhập Google",
+      "googleLinked": "Đã liên kết",
+      "googleNotLinked": "Chưa liên kết",
+      "changeTitle": "Đổi mật khẩu",
+      "setTitle": "Thiết lập mật khẩu",
+      "setDescription": "Tài khoản của bạn hiện chỉ đăng nhập bằng Google. Thiết lập mật khẩu để có thể đăng nhập bằng email và mật khẩu.",
+      "currentPassword": "Mật khẩu hiện tại",
+      "newPassword": "Mật khẩu mới",
+      "confirmPassword": "Nhập lại mật khẩu mới",
+      "passwordHint": "Tối thiểu 8 ký tự.",
+      "afterChange": "Sau khi lưu, các thiết bị khác sẽ bị đăng xuất và bạn nhận được email thông báo.",
+      "submitChange": "Đổi mật khẩu",
+      "submitSet": "Thiết lập mật khẩu",
+      "changed": "Đã đổi mật khẩu. Các thiết bị khác đã được đăng xuất.",
+      "set": "Đã thiết lập mật khẩu. Các thiết bị khác đã được đăng xuất.",
+      "currentRequired": "Vui lòng nhập mật khẩu hiện tại.",
+      "tooShort": "Mật khẩu mới phải có ít nhất 8 ký tự.",
+      "mismatch": "Mật khẩu nhập lại không khớp."
+    },
+    "sessions": {
+      "title": "Thiết bị đang đăng nhập",
+      "description": "Dùng khi bạn quên đăng xuất trên máy tính dùng chung hoặc nghi ngờ người khác đang dùng tài khoản.",
+      "signOutOthers": "Đăng xuất khỏi các thiết bị khác",
+      "confirmTitle": "Đăng xuất khỏi các thiết bị khác?",
+      "confirm": "Mọi thiết bị khác đang đăng nhập tài khoản này sẽ phải đăng nhập lại. Thiết bị hiện tại vẫn giữ đăng nhập.",
+      "done": "Đã đăng xuất {{count}} phiên trên thiết bị khác.",
+      "noneOther": "Không có thiết bị nào khác đang đăng nhập."
+    },
+    "learningProfile": {
+      "title": "Hồ sơ học tập",
+      "description": "Mục tiêu, kỹ năng muốn cải thiện và thiết bị học. Chỉ bạn xem được hồ sơ này.",
+      "open": "Mở hồ sơ học tập"
+    },
+    "errors": {
+      "currentPasswordIncorrect": "Mật khẩu hiện tại không đúng.",
+      "attemptsLocked": "Bạn đã nhập sai quá nhiều lần. Hãy thử lại sau 30 phút hoặc dùng Quên mật khẩu.",
+      "passwordUnchanged": "Mật khẩu mới phải khác mật khẩu hiện tại.",
+      "passwordNotSet": "Tài khoản chưa có mật khẩu. Hãy thiết lập mật khẩu.",
+      "passwordAlreadySet": "Tài khoản đã có mật khẩu. Hãy dùng chức năng đổi mật khẩu.",
+      "nameManagedBySchool": "Tên học viên do Hope School quản lý nên không thể tự sửa.",
+      "avatarInvalid": "Ảnh đại diện phải là ảnh JPEG, PNG hoặc WebP hợp lệ.",
+      "avatarTooLarge": "Ảnh đại diện tối đa 2 MB."
+    }
+  },
   "notifications": {
     "account": "TÀI KHOẢN",
     "profileTitle": "Thiết lập tài khoản",

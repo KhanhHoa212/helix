@@ -1664,6 +1664,101 @@
       "materialsCount_other": "{{count}} materials not linked to a session."
     }
   },
+  "account": {
+    "eyebrow": "Account",
+    "title": "My profile",
+    "description": "View and update your account details, profile picture and sign-in security.",
+    "loading": "Loading your profile…",
+    "loadError": "Your account profile could not be loaded.",
+    "roles": {
+      "Admin": "Administrator",
+      "Coordinator": "Coordinator",
+      "Mentor": "Mentor",
+      "Student": "Student",
+      "HopeSchoolRepresentative": "Hope School representative"
+    },
+    "personal": {
+      "title": "Personal information",
+      "description": "Details shown to your classes and the school.",
+      "fullName": "Full name",
+      "fullNameLocked": "Student names are managed by Hope School. Contact Hope School or an administrator to correct it.",
+      "email": "Email",
+      "emailLocked": "Your email is your sign-in and cannot be changed.",
+      "phone": "Phone number",
+      "phonePlaceholder": "For example: 0905 123 456",
+      "role": "Role",
+      "createdAt": "Account created",
+      "save": "Save changes",
+      "saved": "Account details saved.",
+      "fullNameRequired": "Please enter your full name."
+    },
+    "avatar": {
+      "title": "Profile picture",
+      "alt": "Profile picture of {{name}}",
+      "upload": "Upload picture",
+      "change": "Change picture",
+      "remove": "Remove picture",
+      "hint": "JPEG, PNG or WebP, up to 2 MB. The picture is cropped square and location data is removed before upload.",
+      "googleSource": "Using the picture from your Google account.",
+      "uploaded": "Profile picture updated.",
+      "removed": "Profile picture removed.",
+      "removeConfirmTitle": "Remove profile picture?",
+      "removeConfirm": "The picture will be deleted and your initials will be shown instead.",
+      "removeConfirmGoogle": "The picture will be hidden. Signing in with Google again brings the Google picture back.",
+      "unreadable": "This image could not be read. Choose another JPEG, PNG or WebP image.",
+      "wrongType": "Only JPEG, PNG or WebP images are accepted.",
+      "tooLarge": "This image is too large. Choose one under 15 MB."
+    },
+    "security": {
+      "title": "Sign-in & security",
+      "description": "Your password and the ways you sign in to HELIX.",
+      "password": "Password",
+      "passwordSet": "Set",
+      "passwordNotSet": "Not set",
+      "google": "Google sign-in",
+      "googleLinked": "Linked",
+      "googleNotLinked": "Not linked",
+      "changeTitle": "Change password",
+      "setTitle": "Set a password",
+      "setDescription": "Your account currently signs in with Google only. Set a password to also sign in with your email and password.",
+      "currentPassword": "Current password",
+      "newPassword": "New password",
+      "confirmPassword": "Repeat new password",
+      "passwordHint": "At least 8 characters.",
+      "afterChange": "After saving, your other devices are signed out and you receive an email notice.",
+      "submitChange": "Change password",
+      "submitSet": "Set password",
+      "changed": "Password changed. Your other devices were signed out.",
+      "set": "Password set. Your other devices were signed out.",
+      "currentRequired": "Please enter your current password.",
+      "tooShort": "The new password must be at least 8 characters.",
+      "mismatch": "The repeated password does not match."
+    },
+    "sessions": {
+      "title": "Signed-in devices",
+      "description": "Use this if you forgot to sign out on a shared computer or think someone else is using your account.",
+      "signOutOthers": "Sign out of other devices",
+      "confirmTitle": "Sign out of other devices?",
+      "confirm": "Every other device signed in to this account will have to sign in again. This device stays signed in.",
+      "done": "Signed out {{count}} session(s) on other devices.",
+      "noneOther": "No other device was signed in."
+    },
+    "learningProfile": {
+      "title": "Learning profile",
+      "description": "Your goals, the skills you want to improve and your study devices. Only you can see it.",
+      "open": "Open learning profile"
+    },
+    "errors": {
+      "currentPasswordIncorrect": "Your current password is incorrect.",
+      "attemptsLocked": "Too many incorrect attempts. Try again in 30 minutes or use Forgot password.",
+      "passwordUnchanged": "The new password must be different from the current one.",
+      "passwordNotSet": "This account has no password yet. Set a password instead.",
+      "passwordAlreadySet": "This account already has a password. Use change password instead.",
+      "nameManagedBySchool": "Student names are managed by Hope School and cannot be changed here.",
+      "avatarInvalid": "The profile picture must be a valid JPEG, PNG or WebP image.",
+      "avatarTooLarge": "The profile picture can be at most 2 MB."
+    }
+  },
   "notifications": {
     "account": "ACCOUNT",
     "profileTitle": "Profile settings",

@@ -114,23 +114,34 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
     }
   };
 
-  const handleDetach = async () => {
-    if (!unlinkingMaterial || busy) return;
-    setBusy(true);
-    setFeedback(null);
+  // Show a change to the attached list at once; put it back if the server refuses.
+  type AttachedList = NonNullable<typeof attached.data>;
+  const changeAttached = async (
+    change: (items: AttachedList) => AttachedList,
+    request: Promise<unknown>,
+    done?: FeedbackMessage["text"],
+  ) => {
+    const previous = attached.data;
+    if (previous) attached.setData(change(previous));
+    setFeedback(done ? { tone: "success", text: done } : null);
     try {
-      await sessionsApi.detachMaterial(sessionId, unlinkingMaterial.id);
-      setFeedback({
-        tone: "success",
-        text: mentorMessage("materialRemovedFromSession"),
-      });
+      await request;
       attached.reload();
-      setUnlinkingMaterial(null);
     } catch (err) {
+      if (previous) attached.setData(previous);
       setFeedback({ tone: "danger", text: normalizeApiError(err) });
-    } finally {
-      setBusy(false);
     }
+  };
+
+  const handleDetach = () => {
+    if (!unlinkingMaterial) return;
+    const materialId = unlinkingMaterial.id;
+    setUnlinkingMaterial(null);
+    void changeAttached(
+      (items) => items.filter((item) => item.material.id !== materialId),
+      sessionsApi.detachMaterial(sessionId, materialId),
+      mentorMessage("materialRemovedFromSession"),
+    );
   };
 
   const handlePreviewMaterial = async (item: Material) => {
@@ -295,35 +306,30 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
                           ? "materials:movePreSession"
                           : "materials:movePostSession",
                       ),
-                      disabled: busy,
                       onSelect: () => {
                         const previous = !!attachedItems.find(
                           (item) => item.material.id === m.id,
                         )?.isPostSession;
-                        setBusy(true);
-                        setFeedback(null);
-                        void sessionsApi
-                          .setMaterialPlacement(
+                        void changeAttached(
+                          (items) =>
+                            items.map((item) =>
+                              item.material.id === m.id
+                                ? { ...item, isPostSession: !previous }
+                                : item,
+                            ),
+                          sessionsApi.setMaterialPlacement(
                             sessionId,
                             m.id,
                             !previous,
                             previous,
-                          )
-                          .then(() => attached.reload())
-                          .catch((err) =>
-                            setFeedback({
-                              tone: "danger",
-                              text: normalizeApiError(err),
-                            }),
-                          )
-                          .finally(() => setBusy(false));
+                          ),
+                        );
                       },
                     },
                     {
                       label: mentorText("removeFromSession"),
                       icon: Trash2,
                       tone: "danger",
-                      disabled: busy,
                       onSelect: () => setUnlinkingMaterial(m),
                     },
                   ]}
@@ -470,7 +476,7 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
         })}
         confirmLabel={mentorText("remove")}
         tone="danger"
-        busy={busy}
+        busy={false}
         onConfirm={handleDetach}
         onCancel={() => setUnlinkingMaterial(null)}
       />

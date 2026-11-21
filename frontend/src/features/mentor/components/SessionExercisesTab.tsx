@@ -12,10 +12,15 @@ import {
   mentorText,
 } from "@/features/mentor/i18n";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  patchCachedLists,
+  removeItem,
+  replaceItem,
+} from "@/shared/api/optimistic";
 import {
   Plus,
   BookOpen,
@@ -85,7 +90,6 @@ export function SessionExercisesTab({
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
   const [sessionPage, setSessionPage] = useState(1);
   const [unassignedPage, setUnassignedPage] = useState(1);
-  const mutationLock = useRef(false);
 
   // 1. Fetch exercises assigned to this session
   const {
@@ -144,69 +148,75 @@ export function SessionExercisesTab({
     });
   };
 
-  // Close assignment
-  const handleConfirmPublish = async () => {
-    if (!publishingAssignment || mutationLock.current) return;
-    mutationLock.current = true;
-    setActionLoadingId(publishingAssignment.id);
+  // Actions show at once; the server confirms in the background. Its reply replaces the
+  // optimistic row (with the new version) and a refusal restores the previous lists.
+  const sessionLists = ["assignments"] as const;
+  const runInBackground = async (
+    assignment: Assignment,
+    change: (items: readonly Assignment[]) => readonly Assignment[],
+    request: Promise<Assignment | void>,
+    done: Parameters<typeof mentorMessage>[0],
+    failed: Parameters<typeof mentorMessage>[0],
+  ) => {
+    setActionLoadingId(assignment.id);
+    const undo = patchCachedLists<Assignment>(
+      queryClient,
+      sessionLists,
+      change,
+    );
+    toast.success(<MentorNotice message={mentorMessage(done)} />);
     try {
-      await assignmentsApi.open(
-        publishingAssignment.id,
-        publishingAssignment.updatedAt,
-      );
-      setPublishingAssignment(null);
-      toast.success(
-        <MentorNotice message={mentorMessage("assignmentPublishedToClass")} />,
-      );
+      const saved = await request;
+      if (saved)
+        patchCachedLists<Assignment>(
+          queryClient,
+          sessionLists,
+          replaceItem(assignment.id, () => saved),
+        );
       handleRefresh();
     } catch (error) {
+      undo();
       toast.error(
         <MentorNotice
-          message={normalizeUiError(
-            error,
-            mentorMessage("unableToPublishAssignment"),
-          )}
+          message={normalizeUiError(error, mentorMessage(failed))}
         />,
       );
     } finally {
-      mutationLock.current = false;
-      setActionLoadingId(null);
+      setActionLoadingId((current) =>
+        current === assignment.id ? null : current,
+      );
     }
+  };
+
+  // Close assignment
+  const handleConfirmPublish = () => {
+    if (!publishingAssignment) return;
+    const assignment = publishingAssignment;
+    setPublishingAssignment(null);
+    void runInBackground(
+      assignment,
+      replaceItem(assignment.id, (row) => ({ ...row, status: "Published" })),
+      assignmentsApi.open(assignment.id, assignment.updatedAt),
+      "assignmentPublishedToClass",
+      "unableToPublishAssignment",
+    );
   };
 
   const handleCloseAssignment = (assignment: Assignment) => {
     setClosingAssignment(assignment);
   };
 
-  const handleConfirmClose = async () => {
-    if (!closingAssignment || mutationLock.current) return;
-    mutationLock.current = true;
-    setActionLoadingId(closingAssignment.id);
-    try {
-      await assignmentsApi.close(
-        closingAssignment.id,
-        closingAssignment.updatedAt,
-      );
-      toast.success(
-        <MentorNotice
-          message={mentorMessage("assignmentClosedSuccessfully")}
-        />,
-      );
-      setClosingAssignment(null);
-      handleRefresh();
-    } catch (err) {
-      toast.error(
-        <MentorNotice
-          message={normalizeUiError(
-            err,
-            mentorMessage("unableToCloseAssignment"),
-          )}
-        />,
-      );
-    } finally {
-      mutationLock.current = false;
-      setActionLoadingId(null);
-    }
+  const handleConfirmClose = () => {
+    if (!closingAssignment) return;
+    const assignment = closingAssignment;
+    setClosingAssignment(null);
+    void runInBackground(
+      assignment,
+      replaceItem(assignment.id, (row) => ({ ...row, status: "Closed" })),
+      assignmentsApi.close(assignment.id, assignment.updatedAt),
+      "assignmentClosedSuccessfully",
+      "unableToCloseAssignment",
+    );
   };
 
   // Reopen assignment
@@ -219,44 +229,32 @@ export function SessionExercisesTab({
     setDeletingAssignment(assignment);
   };
 
-  const handleConfirmDeleteDraft = async () => {
-    if (!deletingAssignment || mutationLock.current) return;
-    mutationLock.current = true;
-    setActionLoadingId(deletingAssignment.id);
-    try {
-      await assignmentsApi.delete(
-        deletingAssignment.id,
-        deletingAssignment.updatedAt,
-      );
-      toast.success(
-        <MentorNotice
-          message={mentorMessage("assignmentDeletedSuccessfully")}
-        />,
-      );
-      setDeletingAssignment(null);
-      handleRefresh();
-    } catch (err) {
-      toast.error(
-        <MentorNotice
-          message={normalizeUiError(
-            err,
-            mentorMessage("unableToDeleteAssignment"),
-          )}
-        />,
-      );
-    } finally {
-      mutationLock.current = false;
-      setActionLoadingId(null);
-    }
+  const handleConfirmDeleteDraft = () => {
+    if (!deletingAssignment) return;
+    const assignment = deletingAssignment;
+    setDeletingAssignment(null);
+    void runInBackground(
+      assignment,
+      removeItem(assignment.id),
+      assignmentsApi.delete(assignment.id, assignment.updatedAt),
+      "assignmentDeletedSuccessfully",
+      "unableToDeleteAssignment",
+    );
   };
 
   // Assign unassigned draft to this session
-  const handleAssignDraftToSession = async (assignment: Assignment) => {
-    if (mutationLock.current) return;
-    mutationLock.current = true;
-    setActionLoadingId(assignment.id);
-    try {
-      await assignmentsApi.update(assignment.id, {
+  const handleAssignDraftToSession = (assignment: Assignment) => {
+    if (actionLoadingId === assignment.id) return;
+    // Move the draft from "unassigned" into this session's list at once.
+    const moved = { ...assignment, sessionId };
+    const change = (items: readonly Assignment[]) =>
+      items.some((item) => item.id === assignment.id)
+        ? items.map((item) => (item.id === assignment.id ? moved : item))
+        : items;
+    void runInBackground(
+      assignment,
+      change,
+      assignmentsApi.update(assignment.id, {
         classId: assignment.classId,
         title: assignment.title,
         instructions: assignment.instructions,
@@ -272,26 +270,10 @@ export function SessionExercisesTab({
         showFeedbackImmediately: assignment.showFeedbackImmediately ?? true,
         expectedUpdatedAt: assignment.updatedAt,
         sessionId: sessionId,
-      });
-      toast.success(
-        <MentorNotice
-          message={mentorMessage("assignmentLinkedToSessionSuccessfully")}
-        />,
-      );
-      handleRefresh();
-    } catch (err) {
-      toast.error(
-        <MentorNotice
-          message={normalizeUiError(
-            err,
-            mentorMessage("unableToLinkAssignmentToSession"),
-          )}
-        />,
-      );
-    } finally {
-      mutationLock.current = false;
-      setActionLoadingId(null);
-    }
+      }),
+      "assignmentLinkedToSessionSuccessfully",
+      "unableToLinkAssignmentToSession",
+    );
   };
 
   const getStatusBadge = (status: Assignment["status"]) => (
@@ -318,7 +300,7 @@ export function SessionExercisesTab({
     );
 
   const assignmentActions = (assignment: Assignment): ActionMenuItem[] => {
-    const locked = actionLoadingId !== null;
+    const locked = actionLoadingId === assignment.id;
     const items: ActionMenuItem[] = [];
     if (assignment.status !== "Draft" && assignment.hasInteractiveExercise) {
       items.push({
@@ -522,7 +504,7 @@ export function SessionExercisesTab({
                           <Button
                             type="button"
                             variant="secondary"
-                            disabled={actionLoadingId !== null}
+                            disabled={actionLoadingId === assignment.id}
                             onClick={() =>
                               assignment.hasInteractiveExercise
                                 ? openQuestions(assignment)
@@ -631,7 +613,7 @@ export function SessionExercisesTab({
                       <Button
                         type="button"
                         onClick={() => handleAssignDraftToSession(assignment)}
-                        disabled={actionLoadingId !== null}
+                        disabled={actionLoadingId === assignment.id}
                         variant="ghost"
                         size="sm"
                       >
@@ -723,7 +705,7 @@ export function SessionExercisesTab({
           title: publishingAssignment?.title ?? mentorText("assignment"),
         })}
         confirmLabel={mentorText("publish")}
-        busy={actionLoadingId === publishingAssignment?.id}
+        busy={false}
         onCancel={() => setPublishingAssignment(null)}
         onConfirm={handleConfirmPublish}
       />
@@ -735,7 +717,7 @@ export function SessionExercisesTab({
         })}
         confirmLabel={mentorText("closeSubmissions")}
         tone="danger"
-        busy={actionLoadingId === closingAssignment?.id}
+        busy={false}
         onCancel={() => setClosingAssignment(null)}
         onConfirm={handleConfirmClose}
       />
@@ -749,7 +731,7 @@ export function SessionExercisesTab({
         })}
         confirmLabel={mentorText("deleteDraft2")}
         tone="danger"
-        busy={actionLoadingId === deletingAssignment?.id}
+        busy={false}
         onCancel={() => setDeletingAssignment(null)}
         onConfirm={handleConfirmDeleteDraft}
       />

@@ -19,12 +19,18 @@ public class DetachClassMaterialCommandHandler(IApplicationDbContext context, IC
                 x => x.Id == request.ClassId && x.MentorId == actor.Id, cancellationToken))
             throw new ForbiddenAccessException("Only the assigned mentor may detach class materials.");
 
+        // Removing a file from a class removes every way it reaches that class: the class link
+        // and its links in this class's sessions. The original file is never touched.
         var link = await context.ClassMaterials.SingleOrDefaultAsync(
-            x => x.ClassId == request.ClassId && x.MaterialId == request.MaterialId, cancellationToken)
-            ?? throw new NotFoundException(nameof(ClassMaterial), $"{request.ClassId}/{request.MaterialId}");
+            x => x.ClassId == request.ClassId && x.MaterialId == request.MaterialId, cancellationToken);
+        var sessionLinks = await context.SessionMaterials
+            .Where(x => x.MaterialId == request.MaterialId && x.Session.ClassId == request.ClassId)
+            .ToListAsync(cancellationToken);
+        if (link is null && sessionLinks.Count == 0)
+            throw new NotFoundException(nameof(ClassMaterial), $"{request.ClassId}/{request.MaterialId}");
 
-        // A class link is independent of the original file and any session links.
-        context.ClassMaterials.Remove(link);
+        if (link is not null) context.ClassMaterials.Remove(link);
+        context.SessionMaterials.RemoveRange(sessionLinks);
         await context.SaveChangesAsync(cancellationToken);
     }
 }

@@ -34,6 +34,8 @@ interface AnswerQuestionProps {
   hideOptionResultNote?: boolean;
   /** Server-evaluated correctness when answer keys are withheld (e.g. withdrawable attempt). */
   reviewIsCorrect?: boolean | null;
+  /** Names the questions that share this passage, e.g. "Passage for questions 2–6". */
+  contextLabel?: string;
 }
 export default function AnswerQuestion({
   id,
@@ -58,6 +60,7 @@ export default function AnswerQuestion({
   showAnswerKey,
   hideOptionResultNote = false,
   reviewIsCorrect = null,
+  contextLabel,
 }: AnswerQuestionProps) {
   const { t } = useTranslation();
   const [prevImageUrl, setPrevImageUrl] = useState(imageUrl);
@@ -107,7 +110,7 @@ export default function AnswerQuestion({
               className="mb-3.5 min-w-0 rounded-xl border border-line bg-surface-muted xl:sticky xl:top-20 xl:mb-0"
             >
               <summary className="cursor-pointer p-3 font-semibold text-ink text-sm">
-                {t("common:exerciseUi.questionText")}{" "}
+                {contextLabel ?? t("common:exerciseUi.questionText")}{" "}
                 <span className="text-xs font-normal text-ink-muted">
                   {t("common:exerciseUi.scrollToRead")}{" "}
                 </span>
@@ -125,6 +128,11 @@ export default function AnswerQuestion({
             </details>
           ) : (
             <div className="mb-3 whitespace-pre-wrap break-words rounded-xl border border-line/60 bg-surface-muted/60 p-3 text-xs sm:text-sm leading-relaxed text-ink">
+              {contextLabel && (
+                <p className="mb-1.5 text-[11px] font-semibold text-ink-muted">
+                  {contextLabel}
+                </p>
+              )}
               <ExerciseText text={context} />
             </div>
           ))}
@@ -403,14 +411,27 @@ export default function AnswerQuestion({
                     })}
                   </div>
                 ) : fillBlank ? null : multiline ? (
-                  <textarea
-                    aria-labelledby={`${id}-prompt`}
-                    value={value}
-                    onChange={(e) => onChange(e.target.value)}
-                    maxLength={20000}
-                    rows={4}
-                    className="w-full rounded-lg border border-line p-2.5 text-sm"
-                  />
+                  <div className="space-y-1">
+                    <textarea
+                      aria-labelledby={`${id}-prompt`}
+                      aria-describedby={`${id}-words`}
+                      value={value}
+                      onChange={(e) => onChange(e.target.value)}
+                      maxLength={20000}
+                      rows={6}
+                      className="w-full rounded-lg border border-line p-2.5 text-sm leading-relaxed"
+                    />
+                    <p
+                      id={`${id}-words`}
+                      className="text-right text-[11px] text-ink-muted"
+                    >
+                      {t("common:exerciseUi.wordCount", {
+                        count: value.trim()
+                          ? value.trim().split(/\s+/).length
+                          : 0,
+                      })}
+                    </p>
+                  </div>
                 ) : (
                   <input
                     aria-labelledby={`${id}-prompt`}
@@ -444,7 +465,19 @@ export default function AnswerQuestion({
                             {correct
                               ? t("common:exerciseUi.correctSentence")
                               : t("common:exerciseUi.correctAnswer", {
-                                  answer: (acceptedAnswers ?? []).join(", "),
+                                  // Choice keys are option IDs; show the option text students actually saw.
+                                  answer: (acceptedAnswers ?? [])
+                                    .map((key) => {
+                                      const option = options.find(
+                                        (o) => o.id === key,
+                                      );
+                                      return option
+                                        ? /^[A-H]$/.test(option.id)
+                                          ? `${option.id}. ${option.text}`
+                                          : option.text
+                                        : key;
+                                    })
+                                    .join(", "),
                                 })}
                           </span>
                         </div>

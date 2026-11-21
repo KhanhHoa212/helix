@@ -19,6 +19,7 @@ import {
   Lock,
 } from "lucide-react";
 import { DolphinSpinner } from "@/components/common/DolphinMascot";
+import { studentText } from "@/features/student/i18n";
 
 interface PostSubmissionFeedbackProps {
   submissionId: number;
@@ -27,6 +28,8 @@ interface PostSubmissionFeedbackProps {
   aiFeedback?: SubmissionAiFeedback;
   hideOverviewBanner?: boolean;
   pollExhausted?: boolean;
+  /** The question already shows the teacher's explanation, so do not claim one is missing. */
+  hasQuestionExplanation?: boolean;
 }
 
 export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
@@ -36,6 +39,7 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
   aiFeedback: initialAiFeedback,
   hideOverviewBanner = false,
   pollExhausted = false,
+  hasQuestionExplanation = false,
 }) => {
   // 1. Fetch deterministic exercise review (if not passed as prop)
   const { data: fetchedReview } = useQuery<SubmissionExerciseReview>({
@@ -105,26 +109,29 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-ink-muted">
                 {review.requiresManualGrading
-                  ? "Auto-graded Score:"
-                  : "Score Summary:"}
+                  ? studentText("exerciseAutoGradedScore")
+                  : studentText("exerciseScoreSummary")}
               </span>
               {scoreVisible &&
               review.earnedPoints != null &&
               (!review.requiresManualGrading ||
                 autoGradedPossiblePoints > 0) ? (
                 <strong className="text-sm font-extrabold text-brand-900">
-                  {review.earnedPoints} / {autoGradedPossiblePoints} pts
+                  {studentText("exercisePointsOf", {
+                    earned: review.earnedPoints,
+                    possible: autoGradedPossiblePoints,
+                  })}
                 </strong>
               ) : (
                 <strong className="text-xs font-bold text-amber-800">
                   {scoreVisible
-                    ? "Essay score pending"
-                    : "Pending Mentor Return"}
+                    ? studentText("exerciseEssayScorePending")
+                    : studentText("exercisePendingMentorReturn")}
                 </strong>
               )}
               {review.requiresManualGrading && scoreVisible && (
                 <Badge tone="warning" className="text-[10px] font-bold">
-                  MANUAL GRADING REQUIRED
+                  {studentText("exerciseManualGrading")}
                 </Badge>
               )}
             </div>
@@ -145,7 +152,7 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
                       size={13}
                       className="text-amber-600 shrink-0"
                     />
-                    <span>AI analysis is taking longer than expected.</span>
+                    <span>{studentText("exerciseAiTakingLonger")}</span>
                   </>
                 ) : (
                   <>
@@ -153,7 +160,7 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
                       size={13}
                       className="text-blue-600 shrink-0"
                     />
-                    <span>AI analyzing Essay questions...</span>
+                    <span>{studentText("exerciseAiAnalyzing")}</span>
                   </>
                 )}
               </div>
@@ -162,9 +169,7 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
             {aiFeedback?.generationStatus === "Failed" && (
               <div className="flex items-center gap-1.5 text-xs text-amber-800 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">
                 <AlertTriangle size={13} className="text-amber-600 shrink-0" />
-                <span>
-                  AI analysis unavailable · Mentor will grade manually
-                </span>
+                <span>{studentText("exerciseAiUnavailableManual")}</span>
               </div>
             )}
           </div>
@@ -179,12 +184,10 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
               <Lock size={17} className="mt-0.5 shrink-0 text-amber-700" />
               <div className="space-y-1 text-xs">
                 <p className="font-bold text-amber-950">
-                  Score &amp; feedback will be released after grading
+                  {studentText("exerciseReleasedAfterGrading")}
                 </p>
                 <p className="text-amber-900/90 leading-relaxed">
-                  Your submission has been recorded. Your mentor has chosen to
-                  withhold scores, answer keys, and explanations until the
-                  graded assignment is returned.
+                  {studentText("exerciseWithheldUntilReturn")}
                 </p>
               </div>
             </div>
@@ -196,26 +199,26 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-rose-900 font-bold text-sm">
                   <XCircle size={18} className="text-rose-600" />
-                  <span>Incorrect</span>
+                  <span>{studentText("exerciseLegendIncorrect")}</span>
                 </div>
                 <span className="text-xs font-extrabold text-rose-800 bg-white px-2.5 py-1 rounded-lg border border-rose-200">
-                  0 / {currentQReview.points} pts
+                  {studentText("exercisePointsOf", {
+                    earned: 0,
+                    possible: currentQReview.points,
+                  })}
                 </span>
               </div>
 
               {!feedbackVisible ? (
                 <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-950 flex items-start gap-2">
                   <Lock size={14} className="mt-0.5 text-amber-700 shrink-0" />
-                  <span>
-                    Detailed feedback and explanations will be visible once your
-                    mentor returns the graded assignment.
-                  </span>
+                  <span>{studentText("exerciseFeedbackAfterReturn")}</span>
                 </div>
               ) : currentQReview.feedback ? (
                 <div className="rounded-lg border border-line bg-white p-3 text-xs space-y-2.5">
                   <span className="font-bold text-brand-900 uppercase tracking-wider text-[11px] flex items-center gap-1">
                     <BookOpen size={13} className="text-brand-700" />
-                    Explanation
+                    {studentText("exerciseExplanation")}
                   </span>
 
                   <p className="text-ink leading-relaxed">
@@ -229,7 +232,9 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
                         className="mt-0.5 shrink-0 text-amber-700"
                       />
                       <p className="leading-relaxed">
-                        <strong className="font-semibold">Your choice: </strong>
+                        <strong className="font-semibold">
+                          {studentText("exerciseYourChoice")}{" "}
+                        </strong>
                         {currentQReview.feedback.selectedOptionExplanation}
                       </p>
                     </div>
@@ -265,12 +270,10 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
                     </div>
                   )}
                 </div>
-              ) : (
+              ) : hasQuestionExplanation ? null : (
                 <div className="rounded-lg border border-line/60 bg-surface-muted/60 p-3 text-xs text-ink-muted flex items-center gap-2">
                   <Info size={14} className="text-ink-muted shrink-0" />
-                  <span>
-                    Your mentor has not published a detailed explanation yet.
-                  </span>
+                  <span>{studentText("exerciseNoExplanationYet")}</span>
                 </div>
               )}
             </div>
@@ -280,10 +283,12 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-ink font-bold text-sm">
                   <HelpCircle size={18} className="text-brand-600" />
-                  <span>Pending Teacher Review</span>
+                  <span>{studentText("exercisePendingMentorReview")}</span>
                 </div>
                 <span className="text-xs font-semibold text-ink-muted">
-                  Max: {currentQReview.points} pts
+                  {studentText("exerciseMaxPoints", {
+                    points: currentQReview.points,
+                  })}
                 </span>
               </div>
 
@@ -295,11 +300,10 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
                   />
                   <div>
                     <p className="font-semibold text-amber-900">
-                      AI evaluation is currently unavailable for this question
+                      {studentText("exerciseAiUnavailableQuestion")}
                     </p>
                     <p className="mt-0.5 text-amber-800 leading-relaxed">
-                      Your answer has been recorded safely. Your mentor will
-                      review, grade, and provide detailed feedback manually.
+                      {studentText("exerciseAnswerRecordedManual")}
                     </p>
                   </div>
                 </div>
@@ -309,7 +313,7 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
                   <div className="flex items-center justify-between font-bold text-brand-900">
                     <span className="flex items-center gap-1">
                       <Sparkles size={13} className="text-brand-700" />
-                      Teacher-reviewed feedback
+                      {studentText("exerciseTeacherReviewedFeedback")}
                     </span>
                   </div>
 
@@ -319,29 +323,28 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
 
                   {essayResult.strengths?.length > 0 && (
                     <div className="text-emerald-900 space-y-0.5">
-                      <strong>Strengths:</strong>
+                      <strong>{studentText("exerciseStrengths")}</strong>
                       <p>{essayResult.strengths.join(", ")}</p>
                     </div>
                   )}
 
                   {essayResult.improvements?.length > 0 && (
                     <div className="text-amber-900 space-y-0.5">
-                      <strong>Suggestions:</strong>
+                      <strong>{studentText("exerciseSuggestions")}</strong>
                       <p>{essayResult.improvements.join(", ")}</p>
                     </div>
                   )}
 
                   {essayResult.grammarIssues?.length > 0 && (
                     <div className="text-red-900 space-y-0.5">
-                      <strong>Grammar notes:</strong>
+                      <strong>{studentText("exerciseGrammarNotes")}</strong>
                       <p>{essayResult.grammarIssues.join(", ")}</p>
                     </div>
                   )}
                 </div>
               ) : (
                 <p className="text-xs text-ink-muted">
-                  Your essay response has been recorded. Your mentor will
-                  review, grade, and provide feedback.
+                  {studentText("exerciseEssayRecorded")}
                 </p>
               )}
             </div>

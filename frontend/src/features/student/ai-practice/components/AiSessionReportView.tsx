@@ -267,13 +267,16 @@ export function AiSessionReportBody({
     (t) => t.role === "user" && t.content !== "[No speech detected]",
   ).length;
 
+  // Only the parts the call could measure; the overall score is their weighted mean (server side).
   const stats = [
+    { label: "Clear sounds", value: clarity },
     { label: "Fluency", value: summary.fluencyScore },
     { label: "Grammar", value: summary.accuracyScore },
-    ...(clarity !== undefined
-      ? [{ label: "Clear sounds", value: clarity }]
-      : []),
-  ];
+    { label: "Goals", value: summary.goalsScore },
+  ].filter(
+    (stat): stat is { label: string; value: number } =>
+      typeof stat.value === "number",
+  );
 
   const actions = (canFixIt || canPractise) && (
     <div className="mt-4 grid gap-2.5">
@@ -349,6 +352,12 @@ export function AiSessionReportBody({
                 })}
               </div>
             </div>
+            {summary.scoresMeasured && stats.length > 0 && (
+              <p className="mt-3 text-[11px] leading-snug text-slate-500">
+                Measured from your call, not guessed: clear sounds 30%, fluency 20%,
+                grammar (sentences that needed no fix) 30%, goals 20%.
+              </p>
+            )}
             {goals.length > 0 && (
               <div className="mt-4 hidden border-t border-line/70 pt-4 lg:block">
                 <GoalList goals={goals} />

@@ -88,8 +88,11 @@ public sealed class GetStudentAiPracticeSessionDetailQueryHandler
                 EncouragingFeedback: summary.EncouragingFeedback,
                 NewMistakes: mistakes,
                 AllUnmasteredMistakes: stored.Where(m => !MistakeMastery.IsMastered(m)).ToList(),
-                Pronunciation: PronunciationSessionStats.Build(turnDtos.Where(t => t.Role == "user").Select(t => t.Feedback)),
-                Objectives: AiCallPlan.ObjectiveDtos(session.ObjectivesJson));
+                Pronunciation: summary.Pronunciation
+                    ?? PronunciationSessionStats.Build(turnDtos.Where(t => t.Role == "user").Select(t => t.Feedback)),
+                Objectives: AiCallPlan.ObjectiveDtos(session.ObjectivesJson),
+                GoalsScore: summary.GoalsScore,
+                ScoresMeasured: summary.ScoresMeasured);
         }
 
         return new StudentAiPracticeSessionDetailDto(

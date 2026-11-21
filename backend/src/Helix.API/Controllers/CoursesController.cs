@@ -92,8 +92,10 @@ public class CoursesController : BaseApiController
         return Ok(result);
     }
 
+    // Permanent deletion of an unused record is an Admin-only exception to "business data is
+    // not hard-deleted"; Coordinators archive instead. The handler still refuses used records.
     [HttpDelete("{id:long}")]
-    [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator}")]
+    [Authorize(Policy = Policies.AdminOnly)]
     public async Task<IActionResult> DeleteCourse(long id, CancellationToken cancellationToken)
     {
         var command = new DeleteCourseCommand(id);

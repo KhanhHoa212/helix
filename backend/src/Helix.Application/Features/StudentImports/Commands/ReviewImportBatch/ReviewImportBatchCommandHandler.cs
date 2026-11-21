@@ -192,7 +192,7 @@ public class ReviewImportBatchCommandHandler : IRequestHandler<ReviewImportBatch
                             user.Status = UserStatus.Active;
                             var (activationToken, activationTokenHash) = OneTimeToken.Create();
                             user.ActivationToken = activationTokenHash;
-                            user.ActivationTokenExpiresAt = now.AddHours(72);
+                            user.ActivationTokenExpiresAt = now.Add(OneTimeToken.ActivationLifetime);
                             isModified = true;
 
                             // The account is Active and enrolled now: Google sign-in works at once,
@@ -209,6 +209,25 @@ public class ReviewImportBatchCommandHandler : IRequestHandler<ReviewImportBatch
                                 Subject = subject,
                                 Body = body,
                                 ExpiresAt = user.ActivationTokenExpiresAt,
+                                Status = OutboxEmailStatus.Pending,
+                                CreatedAt = now,
+                                UpdatedAt = now
+                            });
+                        }
+                        else if (user.Status == UserStatus.Active)
+                        {
+                            // An existing account joins another class: tell the student by email too,
+                            // not only in-app (they may not sign in until they know about the class).
+                            var (subject, body) = EmailTemplates.StudentEnrolledInClass(
+                                user.FullName,
+                                targetClass.Name,
+                                targetClass.Course?.Name,
+                                _urlService.GetLoginUrl());
+                            outboxJobs.Add(new OutboxEmailJob
+                            {
+                                ToEmail = user.Email,
+                                Subject = subject,
+                                Body = body,
                                 Status = OutboxEmailStatus.Pending,
                                 CreatedAt = now,
                                 UpdatedAt = now

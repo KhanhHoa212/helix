@@ -1,4 +1,9 @@
 import {
+  assignmentDeleteWarning,
+  isSubmissionCountChanged,
+  submittedStudents,
+} from "@/features/mentor/assignmentDeletion";
+import {
   AssignmentScheduleDialog,
   ScheduleNotice,
 } from "@/features/assignments/components/AssignmentScheduleDialog";
@@ -279,13 +284,19 @@ export function ClassAssignmentsView({
     }
   };
 
+  const deleteWarning = deletingAssignment
+    ? assignmentDeleteWarning(deletingAssignment)
+    : null;
+
   const handleDelete = async () => {
     if (!deletingAssignment || actionLoadingId !== null) return;
     setActionLoadingId(deletingAssignment.id);
     try {
+      const confirmed = submittedStudents(deletingAssignment);
       await assignmentsApi.delete(
         deletingAssignment.id,
         deletingAssignment.updatedAt,
+        confirmed > 0 ? confirmed : undefined,
       );
       toast.success(
         <MentorNotice message={mentorMessage("assignmentDeleted")} />,
@@ -294,6 +305,12 @@ export function ClassAssignmentsView({
       void refetch();
       void queryClient.invalidateQueries({ queryKey: ["class-assignments"] });
     } catch (err) {
+      if (isSubmissionCountChanged(err)) {
+        // Someone submitted while the dialog was open: refresh and let the mentor
+        // reopen the confirmation with the current count.
+        setDeletingAssignment(null);
+        void refetch();
+      }
       toast.error(
         <MentorNotice
           message={normalizeUiError(
@@ -862,10 +879,20 @@ export function ClassAssignmentsView({
       <ConfirmDialog
         open={!!deletingAssignment}
         title={mentorText("deleteAssignment2")}
-        description={mentorText("confirmDeleteNamedAssignment", {
-          title: deletingAssignment?.title ?? "",
-        })}
-        confirmLabel={mentorText("delete")}
+        description={[
+          mentorText("confirmDeleteNamedAssignment", {
+            title: deletingAssignment?.title ?? "",
+          }),
+          deleteWarning?.message,
+        ]
+          .filter(Boolean)
+          .join(" ")}
+        helpText={deleteWarning?.question}
+        confirmLabel={
+          deleteWarning?.question
+            ? mentorText("deleteAnyway")
+            : mentorText("delete")
+        }
         tone="danger"
         busy={actionLoadingId === deletingAssignment?.id}
         onConfirm={handleDelete}

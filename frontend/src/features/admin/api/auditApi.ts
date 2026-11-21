@@ -83,13 +83,16 @@ export const auditApi = {
       // Error payloads arrive as Blobs under responseType: "blob" — decode
       // them so server messages (cap/gate/validation) still reach the toast.
       if (isAxiosError(error) && error.response?.data instanceof Blob) {
-        throw await apiErrorFromBlob(error.response.status, error.response.data);
+        throw await apiErrorFromBlob(
+          error.response.status,
+          error.response.data,
+        );
       }
       throw error;
     }
-    const disposition = response.headers?.[
-      "content-disposition"
-    ] as unknown as string | undefined;
+    const disposition = response.headers?.["content-disposition"] as unknown as
+      | string
+      | undefined;
     const fileName =
       (disposition
         ? /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/.exec(disposition)?.[1]

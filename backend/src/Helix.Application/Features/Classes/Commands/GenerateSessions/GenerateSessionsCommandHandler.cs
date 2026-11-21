@@ -1,4 +1,5 @@
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Classes.Common;
@@ -10,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Helix.Application.Features.Classes.Commands.GenerateSessions;
 
-public class GenerateSessionsCommandHandler(IApplicationDbContext context, IDateTimeService clock)
+public class GenerateSessionsCommandHandler(IApplicationDbContext context, IDateTimeService clock, IAuditScope? auditScope = null)
     : IRequestHandler<GenerateSessionsCommand, IReadOnlyList<SessionSummaryDto>>
 {
     public async Task<IReadOnlyList<SessionSummaryDto>> Handle(GenerateSessionsCommand request, CancellationToken cancellationToken)
@@ -42,6 +43,7 @@ public class GenerateSessionsCommandHandler(IApplicationDbContext context, IDate
 
             ClassSessionPlan.AdvanceVersion(item, clock.UtcNow);
             context.Sessions.AddRange(sessions);
+            auditScope?.Enrich(item.Id.ToString(), $"Generated {sessions.Count} sessions.");
             await context.SaveChangesAsync(token);
             result = sessions.Select(s => new SessionSummaryDto(s.Id, s.ClassId, s.SessionDate, s.StartTime,
                 s.EndTime, s.Status, s.MeetingLink, s.RecordingLink, s.Notes)).ToList();

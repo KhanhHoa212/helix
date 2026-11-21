@@ -32,7 +32,7 @@ public class UnlinkGoogleAccountCommandHandler : IRequestHandler<UnlinkGoogleAcc
 
         if (string.IsNullOrEmpty(user.GoogleId))
         {
-            throw new ConflictException("This account has no linked Google identity.");
+            throw new ConflictException("This account has no linked Google identity.", UserConflictCodes.GoogleNotLinked);
         }
 
         // An unlink means the person behind the Google sign-in is in question (or changing). End every

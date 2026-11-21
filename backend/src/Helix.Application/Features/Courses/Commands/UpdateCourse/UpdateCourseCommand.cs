@@ -1,3 +1,4 @@
+using Helix.Application.Common.Security;
 using Helix.Application.Features.Courses.DTOs;
 using Helix.Domain.Enums;
 using MediatR;
@@ -10,4 +11,10 @@ public record UpdateCourseCommand(
     CourseLevel Level,
     string? Goal,
     string? Description
-) : IRequest<CourseDto>;
+) : IRequest<CourseDto>, IAuditableCommand
+{
+    public string AuditAction => "Course.Updated";
+    public string AuditEntityType => "Course";
+    public string AuditEntityId => Id.ToString();
+    public string AuditDetails => $"Name: {Name}\nLevel: {Level}";
+}

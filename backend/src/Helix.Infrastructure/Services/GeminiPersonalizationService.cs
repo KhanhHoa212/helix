@@ -9,6 +9,7 @@ using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiFeedback.DTOs;
 using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Application.Features.DictationPractice.DTOs;
 using Helix.Application.Features.Exercises.DTOs;
 using Helix.Infrastructure.Options;
 using Microsoft.Extensions.Logging;
@@ -1329,4 +1330,84 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
                 retryDelay);
         }
     }
+    public async Task<GeneratedDictationDeckResult> GenerateDictationDeckAsync(
+        StudentAiContextSummaryDto context,
+        string topic,
+        string cefrLevel,
+        int sentenceCount,
+        CancellationToken cancellationToken = default)
+    {
+        var clampedCount = Math.Clamp(sentenceCount, 4, 10);
+        var systemPrompt = $"""
+            You are an expert English curriculum designer for Vietnamese learners on HELIX (Hope School).
+            Generate a fun, practical bilingual dictation and meaning-recall mini-game deck about: "{topic}".
+            Target CEFR Level: {cefrLevel} (Student current setting: {context.EffectiveCefrLevel}, {context.EffectiveCourseLevel}).
+            Target Weak Skill: {context.WeakestSkill?.Name ?? "General Fluency"}.
+            Active weaknesses to naturally reinforce: {(context.ActiveWeaknesses.Count > 0 ? string.Join("; ", context.ActiveWeaknesses) : "Everyday collocations and sentence rhythm")}.
+
+            Strict Rules:
+            1. Produce exactly {clampedCount} everyday English sentences calibrated to CEFR {cefrLevel} (7 to 15 words each, clear punctuation, no weird symbols).
+            2. Provide natural, fluent Vietnamese translations ('vietnameseMeaning') that accurately convey the full meaning without sounding robotic.
+            3. Provide a clean US-English IPA transcription ('ipaTranscription') wrapped in /.../ slashes.
+            4. Provide a concise, encouraging 1-sentence grammar or pronunciation tip ('grammarNote') tailored for Vietnamese learners.
+            5. For each sentence, include 2 to 3 important content vocabulary words in 'focusWords' where each 'word' matches an exact standalone word from 'englishText' (lowercase/no punctuation), with its 'ipa' and short Vietnamese meaning 'meaningVi'.
+            """;
+
+        var userParts = new List<object>
+        {
+            new { text = $"Create a {clampedCount}-sentence {cefrLevel} learning quest deck on the topic '{topic}'." }
+        };
+
+        var responseSchema = new
+        {
+            type = "OBJECT",
+            properties = new
+            {
+                title = new { type = "STRING" },
+                description = new { type = "STRING" },
+                topicTag = new { type = "STRING" },
+                items = new
+                {
+                    type = "ARRAY",
+                    items = new
+                    {
+                        type = "OBJECT",
+                        properties = new
+                        {
+                            englishText = new { type = "STRING" },
+                            vietnameseMeaning = new { type = "STRING" },
+                            ipaTranscription = new { type = "STRING" },
+                            grammarNote = new { type = "STRING" },
+                            focusWords = new
+                            {
+                                type = "ARRAY",
+                                items = new
+                                {
+                                    type = "OBJECT",
+                                    properties = new
+                                    {
+                                        word = new { type = "STRING" },
+                                        ipa = new { type = "STRING" },
+                                        meaningVi = new { type = "STRING" }
+                                    },
+                                    required = new[] { "word", "ipa", "meaningVi" }
+                                }
+                            }
+                        },
+                        required = new[] { "englishText", "vietnameseMeaning", "ipaTranscription", "grammarNote", "focusWords" }
+                    }
+                }
+            },
+            required = new[] { "title", "description", "topicTag", "items" }
+        };
+
+        // Whole-deck generation is an analysis-sized call (full timeout), not a live turn.
+        return await SendGeminiStructuredRequestAsync<GeneratedDictationDeckResult>(
+            GeminiCallKind.Analysis,
+            systemPrompt,
+            userParts,
+            responseSchema,
+            cancellationToken);
+    }
+
 }

@@ -22,7 +22,6 @@ public class BulkImportUsersCommandHandler
     /// <summary>
     /// BR-03: activation links last 72 hours.
     /// </summary>
-    private const int ActivationTokenExpiryHours = 72;
 
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
@@ -105,7 +104,7 @@ public class BulkImportUsersCommandHandler
                 Role = UserRole.Student,
                 Status = UserStatus.Active,
                 ActivationToken = tokenHash,
-                ActivationTokenExpiresAt = now.AddHours(ActivationTokenExpiryHours)
+                ActivationTokenExpiresAt = now.Add(OneTimeToken.ActivationLifetime)
             };
             return (User: user, RawToken: rawToken);
         }).ToList();

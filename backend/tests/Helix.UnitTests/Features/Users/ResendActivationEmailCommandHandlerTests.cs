@@ -4,6 +4,7 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Users.Commands.ResendActivationEmail;
+using Helix.Application.Features.Users;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Microsoft.Extensions.Logging;
@@ -79,6 +80,62 @@ public class ResendActivationEmailCommandHandlerTests
         Assert.NotNull(auditLog.Details);
         Assert.Contains("Resend activation email", auditLog.Details);
         Assert.Contains("pending@helix.local", auditLog.Details);
+    }
+
+    private ResendActivationEmailCommandHandler CreateHandler() => new(
+        _contextMock.Object,
+        _emailMock.Object,
+        Mock.Of<IAuditScope>(),
+        _urlMock.Object,
+        Mock.Of<ILogger<ResendActivationEmailCommandHandler>>());
+
+    private static User PendingUserWithTokenIssuedAgo(TimeSpan age) => new()
+    {
+        Id = 43,
+        FullName = "Nguyen Van Recent",
+        Email = "recent@helix.local",
+        Role = UserRole.Student,
+        Status = UserStatus.Pending,
+        ActivationToken = "current_token",
+        // Every issuer grants 72 hours, so the issue time is expiry minus 72 hours.
+        ActivationTokenExpiresAt = DateTimeOffset.UtcNow.Subtract(age).AddHours(72),
+    };
+
+    [Fact]
+    public async Task Handle_WhenTokenIssuedWithinCooldown_ThrowsConflictAndKeepsCurrentToken()
+    {
+        // Arrange
+        var user = PendingUserWithTokenIssuedAgo(TimeSpan.FromSeconds(10));
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+
+        // Act
+        var ex = await Assert.ThrowsAsync<ConflictException>(
+            () => CreateHandler().Handle(new ResendActivationEmailCommand(43), CancellationToken.None));
+
+        // Assert
+        Assert.Contains("sent moments ago", ex.Message);
+        Assert.Equal(UserConflictCodes.ActivationRecentlySent, ex.Code);
+        Assert.Equal("current_token", user.ActivationToken);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _emailMock.Verify(e => e.SendEmailAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenCooldownElapsed_IssuesNewToken()
+    {
+        // Arrange
+        var user = PendingUserWithTokenIssuedAgo(
+            ResendActivationEmailCommandHandler.ResendCooldown + TimeSpan.FromSeconds(5));
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        // Act
+        var result = await CreateHandler().Handle(new ResendActivationEmailCommand(43), CancellationToken.None);
+
+        // Assert
+        Assert.True(result.EmailSent);
+        Assert.NotEqual("current_token", user.ActivationToken);
     }
 
     [Fact]

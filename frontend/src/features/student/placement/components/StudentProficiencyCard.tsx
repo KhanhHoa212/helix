@@ -216,7 +216,7 @@ export function StudentProficiencyCard({
                 >
                   {t("assessments:adaptive.provisionalShort")}
                 </span>
-              ) : evidence ? (
+              ) : !measuredLevel && evidence ? (
                 <span className="text-[11px] text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200 whitespace-nowrap">
                   {t("assessments:adaptive.notEnoughEvidenceShort")}
                 </span>

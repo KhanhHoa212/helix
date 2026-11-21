@@ -81,8 +81,8 @@ public class DeploymentConfigurationTests
         services.AddInfrastructureServices(new ConfigurationBuilder().AddInMemoryCollection(settings).Build(), Environment(Environments.Development));
         using var provider = services.BuildServiceProvider();
         var workers = provider.GetServices<IHostedService>()
-            .Where(service => service.GetType().Namespace == typeof(ExerciseImportWorker).Namespace).ToArray();
-        Type[] enabledWorkers = [typeof(ExerciseImportWorker), typeof(ExerciseTemplateImportWorker), typeof(AssignmentFileDeletionWorker),
+            .Where(service => service.GetType().Namespace == typeof(AssignmentFileDeletionWorker).Namespace).ToArray();
+        Type[] enabledWorkers = [typeof(AssignmentFileDeletionWorker),
             typeof(AttendanceFinalizationWorker), typeof(ScheduledAssignmentWorker), typeof(AttendanceExportWorker), typeof(SubmissionAiFeedbackWorker), typeof(OutboxEmailProcessor),
             typeof(PronunciationScoringWorker), typeof(RefreshTokenCleanupWorker)];
         var expectedTypes = expected ? enabledWorkers : [];

@@ -1,6 +1,8 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Exercises.Commands.ExtractExercise;
+using Helix.Application.Features.Exercises.DTOs;
 using Helix.Application.Features.Files;
 using Helix.Domain.Entities;
 using MediatR;
@@ -8,11 +10,13 @@ using System.Security.Cryptography;
 
 namespace Helix.Application.Features.Exercises.Commands.ImportExercise;
 
+// Stores the file and its readable text. Questions are extracted afterwards by ExtractExerciseBatchCommand,
+// one bounded AI request at a time, so no background worker is needed.
 public class ImportExerciseCommandHandler(IApplicationDbContext context, ICurrentUserService user,
-    IFileStorageService storage, IExerciseSourceStorage sourceStorage, IExercisePdfService pdf, IExerciseWordService word,
-    IExerciseImportQueueNotifier? notifier = null) : IRequestHandler<ImportExerciseCommand, DateTimeOffset>
+    IFileStorageService storage, IExerciseSourceStorage sourceStorage, IExerciseSourceReader reader,
+    IExerciseQuestionExtractor extractor) : IRequestHandler<ImportExerciseCommand, ExerciseImportResultDto>
 {
-    public async Task<DateTimeOffset> Handle(ImportExerciseCommand request, CancellationToken cancellationToken)
+    public async Task<ExerciseImportResultDto> Handle(ImportExerciseCommand request, CancellationToken cancellationToken)
     {
         var assignment = await ExerciseAccess.MentorAsync(context, user, request.AssignmentId, false, cancellationToken);
         ExerciseAccess.RequireDraft(assignment);
@@ -21,37 +25,45 @@ public class ImportExerciseCommandHandler(IApplicationDbContext context, ICurren
         {
             if (request.ExpectedUpdatedAt is null) throw new ConflictException("Refresh the exercise before replacing its file.");
             ExerciseAccess.RequireVersion(existing, request.ExpectedUpdatedAt.Value);
-            if (existing.Status is "queued" or "processing") throw new ConflictException("Wait for conversion to finish before replacing the file.");
+            if (ExerciseExtractionState.IsRunning(existing))
+                throw new ConflictException("Wait for the current file to finish reading before replacing it.", "EXERCISE_EXTRACTION_RUNNING");
         }
         var extension = Path.GetExtension(request.FileName).ToLowerInvariant();
-        if (extension is not (".pdf" or ".docx" or ".doc")) throw new Common.Exceptions.ValidationException("File", "Choose PDF, DOCX or DOC.");
-        var isWord = extension == ".docx";
-        var isLegacyWord = extension == ".doc";
-        if (extension == ".pdf" && !pdf.IsConfigured) throw new ConflictException("Local OCR is not configured on this server.");
-        if (!request.Content.CanSeek || request.Content.Length != request.FileSize || request.Content.Length is < 5 or > ExerciseRules.MaxPdfBytes)
-            throw new Common.Exceptions.ValidationException("File", "Invalid document length or stream.");
+        if (extension == ".doc")
+            throw new ConflictException("Save the file as .docx in Word and upload it again.", "EXERCISE_LEGACY_WORD");
+        if (extension is not (".pdf" or ".docx")) throw new Common.Exceptions.ValidationException("File", "Choose a PDF or DOCX file.");
+        if (!extractor.IsConfigured) throw new ConflictException("AI question reading is not configured on this server.", "EXERCISE_AI_NOT_CONFIGURED");
+        if (!request.Content.CanSeek || request.Content.Length != request.FileSize || request.Content.Length is < 5 or > ExerciseRules.MaxSourceBytes)
+            throw new ConflictException("Choose a document up to 20 MB.", "EXERCISE_DOCUMENT_SIZE");
+
         request.Content.Position = 0;
-        var signature = new byte[5];
-        await request.Content.ReadExactlyAsync(signature, cancellationToken);
-        if (isWord) { request.Content.Position = 0; word.Validate(request.Content); }
-        else if (isLegacyWord)
+        var bytes = new byte[request.Content.Length];
+        await request.Content.ReadExactlyAsync(bytes, cancellationToken);
+        var hash = Convert.ToHexString(SHA256.HashData(bytes));
+        // Reading happens before anything is stored, so an unreadable file leaves the current exercise untouched.
+        var pages = await reader.ReadAsync(bytes, request.FileName, cancellationToken);
+        var batches = ExerciseExtraction.Batches(pages);
+        var imageKeys = pages.Select(p => p.ImageKey).Where(k => k.Length > 0).ToList();
+        if (batches.Count == 0)
         {
-            // Legacy binary Word is stored privately for manual authoring, never parsed or executed.
-            if (request.FileSize < 8) throw new Common.Exceptions.ValidationException("File", "The file is not a legacy Word document.");
-            var tail = new byte[3];
-            await request.Content.ReadExactlyAsync(tail, cancellationToken);
-            if (!signature.AsSpan().SequenceEqual(new byte[] { 0xD0, 0xCF, 0x11, 0xE0, 0xA1 }) ||
-                !tail.AsSpan().SequenceEqual(new byte[] { 0xB1, 0x1A, 0xE1 }))
-                throw new Common.Exceptions.ValidationException("File", "The file is not a legacy Word document.");
+            await FileStorageCleanup.DeleteBestEffortAsync(storage, imageKeys);
+            throw new ConflictException("No readable text was found in this file.", "EXERCISE_DOCUMENT_NO_TEXT");
         }
-        else if (!signature.AsSpan().SequenceEqual("%PDF-"u8))
-            throw new Common.Exceptions.ValidationException("File", "The file is not a PDF.");
-        request.Content.Position = 0;
-        var hash = Convert.ToHexString(await SHA256.HashDataAsync(request.Content, cancellationToken));
-        request.Content.Position = 0;
-        var key = isWord ? await sourceStorage.UploadWordAsync(request.Content, cancellationToken)
-            : isLegacyWord ? await sourceStorage.UploadLegacyWordAsync(request.Content, cancellationToken)
-            : await sourceStorage.UploadPdfAsync(request.Content, cancellationToken);
+
+        string key;
+        using (var upload = new MemoryStream(bytes, writable: false))
+        {
+            try
+            {
+                key = extension == ".docx" ? await sourceStorage.UploadWordAsync(upload, cancellationToken)
+                    : await sourceStorage.UploadPdfAsync(upload, cancellationToken);
+            }
+            catch
+            {
+                await FileStorageCleanup.DeleteBestEffortAsync(storage, imageKeys);
+                throw;
+            }
+        }
         var oldKeys = existing is null ? [] : new List<string> { existing.SourceKey };
         if (existing is not null)
         {
@@ -63,11 +75,11 @@ public class ImportExerciseCommandHandler(IApplicationDbContext context, ICurren
         exercise.SourceKey = key;
         exercise.SourceName = Path.GetFileName(request.FileName);
         exercise.SourceSha256 = hash;
-        exercise.Status = "queued";
+        exercise.Status = ExerciseExtractionState.Extracting;
         exercise.Failure = null;
         exercise.ProcessingStartedAt = null;
-        exercise.PagesJson = null;
-        exercise.DraftJson = null;
+        exercise.PagesJson = ExerciseJson.Write(pages);
+        exercise.DraftJson = ExerciseJson.Write(new ExerciseDraftDto([], [], "", 0));
         exercise.QuestionImagesJson = null;
         exercise.ApprovedAt = null;
         exercise.ApprovedBy = null;
@@ -78,11 +90,10 @@ public class ImportExerciseCommandHandler(IApplicationDbContext context, ICurren
         try { await ExerciseAccess.SaveAsync(context, cancellationToken); }
         catch
         {
-            await FileStorageCleanup.DeleteBestEffortAsync(storage, [key]);
+            await FileStorageCleanup.DeleteBestEffortAsync(storage, imageKeys.Append(key));
             throw;
         }
         await FileStorageCleanup.DeleteBestEffortAsync(storage, oldKeys.Where(k => k != key));
-        notifier?.Notify();
-        return assignment.UpdatedAt;
+        return new(assignment.UpdatedAt, batches.Count, pages.Count(p => p.Method != ExerciseExtraction.ImageMethod));
     }
 }

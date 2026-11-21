@@ -287,8 +287,8 @@ export default function AiPracticePage() {
   return (
     <div className="flex h-full flex-col overflow-hidden bg-canvas">
       {/* Top Header for Workout / Skill Drill with quick mode switch */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--blue-100)] bg-white px-4 sm:px-6 shadow-2xs">
-        <div className="flex items-center gap-3 min-w-0">
+      <header className="flex h-15 sm:h-16 shrink-0 items-center justify-between border-b border-[var(--blue-100)] bg-white px-4 sm:px-8 shadow-2xs backdrop-blur-md sticky top-0 z-20">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
           <Button
             variant="ghost"
             size="sm"
@@ -301,10 +301,10 @@ export default function AiPracticePage() {
               : t("studentHome:practice.backToHub")}
           </Button>
 
-          <div className="h-4 w-px bg-[var(--blue-100)] max-sm:hidden" />
+          <div className="h-5 w-px bg-slate-200 max-sm:hidden" />
 
           {/* Quick Switcher between Weakness Workout & Skill Drill */}
-          <div className="inline-flex items-center rounded-xl bg-slate-100 p-0.5 border border-slate-200/80 shadow-2xs">
+          <div className="inline-flex items-center rounded-xl bg-slate-100 p-1 border border-slate-200/80 shadow-2xs">
             <button
               type="button"
               onClick={() => {
@@ -315,10 +315,10 @@ export default function AiPracticePage() {
                 }
               }}
               className={cn(
-                "flex items-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-1 text-xs font-bold transition-all cursor-pointer",
+                "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all cursor-pointer",
                 activeCategory === "workout"
-                  ? "bg-white text-brand-950 shadow-2xs font-extrabold ring-1 ring-black/5"
-                  : "text-slate-600 hover:text-slate-900",
+                  ? "bg-white text-brand-950 shadow-xs font-extrabold ring-1 ring-slate-900/5"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-white/50",
               )}
             >
               <Target
@@ -328,6 +328,7 @@ export default function AiPracticePage() {
                     ? "text-brand-600"
                     : "text-slate-500"
                 }
+                aria-hidden
               />
               <span>{t("studentHome:practice.targetedWorkout")}</span>
             </button>
@@ -344,10 +345,10 @@ export default function AiPracticePage() {
                 }
               }}
               className={cn(
-                "flex items-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-1 text-xs font-bold transition-all cursor-pointer",
+                "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all cursor-pointer",
                 activeCategory === "skill-drill"
-                  ? "bg-white text-indigo-950 shadow-2xs font-extrabold ring-1 ring-black/5"
-                  : "text-slate-600 hover:text-slate-900",
+                  ? "bg-white text-indigo-950 shadow-xs font-extrabold ring-1 ring-slate-900/5"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-white/50",
               )}
             >
               <Layers
@@ -357,6 +358,7 @@ export default function AiPracticePage() {
                     ? "text-indigo-600"
                     : "text-slate-500"
                 }
+                aria-hidden
               />
               <span>{t("studentHome:practice.skillLab")}</span>
             </button>
@@ -365,7 +367,7 @@ export default function AiPracticePage() {
 
         <div className="flex items-center gap-2">
           {statedLevel(contextSummary) && (
-            <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-900 border border-brand-200 shadow-2xs">
+            <span className="rounded-full bg-brand-50 px-3.5 py-1 text-xs font-bold text-brand-900 border border-brand-200 shadow-2xs">
               {contextSummary.effectiveCefrLevel} (
               {contextSummary.effectiveCourseLevel})
             </span>
@@ -374,7 +376,7 @@ export default function AiPracticePage() {
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 min-h-0 overflow-hidden">
+      <main className="flex-1 min-h-0 overflow-y-auto bg-canvas">
         {activeCategory === "workout" && (
           <AiSkillWorkoutView
             context={contextSummary}

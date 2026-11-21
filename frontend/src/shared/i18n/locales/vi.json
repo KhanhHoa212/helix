@@ -4281,7 +4281,16 @@
         "trackLabel": "{{skill}}: mức {{level}} trên thang từ PreA1 đến C2",
         "trackLabelNone": "{{skill}}: chưa đo",
         "historyTitle": "Các bài kiểm tra của bạn",
-        "historyEmpty": "Bạn chưa làm bài kiểm tra đầu vào nào."
+        "historyEmpty": "Bạn chưa làm bài kiểm tra đầu vào nào.",
+        "practiceListening": "Luyện nghe",
+        "practiceSpeaking": "Luyện nói",
+        "practicePronunciation": "Luyện phát âm",
+        "practiceWriting": "Luyện viết",
+        "trendSteady": "Duy trì phong độ",
+        "trendImproving": "Đang tiến bộ",
+        "scoreTrend": "Xu hướng kết quả",
+        "summaryEvidence": "3/3 kỹ năng cốt lõi đạt chuẩn",
+        "retakeSubtext": "Cập nhật lại hồ sơ năng lực bất cứ lúc nào."
       },
       "noSkillsData": "Chưa có dữ liệu kỹ năng. Hãy hoàn thành bài kiểm tra để xem chi tiết.",
       "historyModalTitle": "Lịch sử kiểm tra năng lực",
@@ -7014,7 +7023,88 @@
       "correctCount": "{{count}} câu đúng",
       "coachTipTitle": "Mẹo từ Phin",
       "workoutTip": "Hãy hiểu rõ nguyên nhân đằng sau mỗi lỗi sai. Biến điểm yếu thành phản xạ tự nhiên là chìa khóa nói tiếng Anh lưu loát!",
-      "drillTip": "Đọc kỹ từng phương án trước khi chọn. Loại bỏ các đáp án sai ngữ pháp cơ bản trước khi chốt câu trả lời cuối cùng."
+      "drillTip": "Đọc kỹ từng phương án trước khi chọn. Loại bỏ các đáp án sai ngữ pháp cơ bản trước khi chốt câu trả lời cuối cùng.",
+      "companionTitle": "Cá heo Phin đồng hành",
+      "companionDefault": "Đọc kỹ câu hỏi và các phương án trước khi chọn nhé!",
+      "companionCorrect": "Chính xác rồi! Tuyệt vời lắm, tiếp tục phát huy nhé!",
+      "companionWrong": "Chưa chính xác rồi. Hãy xem kỹ đáp án đúng và phần giải thích nhé!",
+      "companionFinished": "Chúc mừng bạn đã hoàn thành trọn vẹn bộ câu hỏi luyện tập!",
+      "sessionAccuracy": "Độ chính xác",
+      "sessionScore": "Điểm số",
+      "sessionStreak": "Chuỗi học",
+      "sessionReward": "Thưởng nuôi cá",
+      "sessionRewardDesc": "Hoàn tất để nhận xu và thức ăn cho cá heo Phin",
+      "quickTip": "Mẹo học nhanh",
+      "explanationTitle": "Giải thích chi tiết"
+    },
+    "roleplay": {
+      "headerTitle": "Luyện nói AI",
+      "backToHub": "Về Trung tâm học tập",
+      "leaveCall": "Rời cuộc gọi",
+      "changeTopic": "Đổi chủ đề",
+      "startOver": "Bắt đầu lại",
+      "aiMemory": "Bộ nhớ AI",
+      "title": "Luyện nói với AI",
+      "subtitle": "Thực hành hội thoại tiếng Anh thực tế với bạn đồng hành AI, nhận phản hồi phát âm và ngữ pháp cá nhân hoá.",
+      "tabScenarios": "Kịch bản nhập vai",
+      "tabHistory": "Lịch sử cuộc gọi",
+      "searchPlaceholder": "Tìm kiếm theo chủ đề, nhân vật, từ khóa…",
+      "clearSearch": "Xóa tìm kiếm",
+      "allLevels": "Tất cả",
+      "targetLevel": "Trình độ mục tiêu:",
+      "showingCount": "Hiển thị {{count}} kịch bản",
+      "categories": {
+        "All": "Tất cả chủ đề",
+        "Daily Life": "Đời sống hàng ngày",
+        "Travel": "Du lịch & Khách sạn",
+        "Workplace": "Công sở & Sự nghiệp",
+        "Academic": "Học tập & Nghiên cứu",
+        "Social": "Giao tiếp & Bạn bè"
+      },
+      "accents": {
+        "us": "Giọng Mỹ (US)",
+        "uk": "Giọng Anh (UK)",
+        "au": "Giọng Úc (AU)"
+      },
+      "hero": {
+        "sessionInProgress": "Cuộc gọi đang diễn ra",
+        "recommendedForYou": "Đề xuất cho bạn",
+        "levelAccent": "Trình độ {{level}} · {{accent}}",
+        "roleplayWith": "Nhập vai cùng {{persona}}",
+        "turnProgress": "Lượt {{turns}} / {{max}}",
+        "goalsProgress": "Đã xong {{done}}/{{total}} mục tiêu",
+        "resumeSpeaking": "Tiếp tục cuộc gọi",
+        "startOver": "Bắt đầu lại",
+        "startRoleplay": "Bắt đầu nhập vai",
+        "starting": "Đang kết nối…",
+        "estimatedMinutes": "{{count}} phút",
+        "reasons": {
+          "completedAll": "Bạn đã hoàn thành các chủ đề trình độ {{level}}. Hãy luyện lại để phản xạ tự nhiên hơn.",
+          "resumeUnfinished": "Bạn đã bắt đầu chủ đề này nhưng chưa hoàn tất. Đây là lúc hoàn thành trọn vẹn.",
+          "newTopicAtLevel": "Chủ đề mới phù hợp với trình độ {{level}} mà bạn chưa luyện tập."
+        }
+      },
+      "card": {
+        "withPersona": "Cùng {{persona}}",
+        "completed": "Đã hoàn thành",
+        "scorePts": "{{score}} điểm",
+        "start": "Luyện nói",
+        "resume": "Tiếp tục",
+        "practiceAgain": "Luyện lại",
+        "estimatedMinutes": "{{count}} phút"
+      },
+      "empty": {
+        "title": "Không tìm thấy kịch bản phù hợp",
+        "description": "Thử tìm kiếm với từ khóa khác hoặc xóa bộ lọc cấp độ và chủ đề.",
+        "resetFilters": "Đặt lại tất cả bộ lọc"
+      },
+      "switchDialog": {
+        "title": "Chuyển sang \"{{title}}\"?",
+        "description": "Cuộc trò chuyện hiện tại sẽ kết thúc. Toàn bộ lượt nói và điểm phát âm của bạn đã được lưu an toàn trong lịch sử.",
+        "cancel": "Hủy",
+        "confirm": "Chuyển kịch bản",
+        "connecting": "Đang kết nối…"
+      }
     }
   },
   "pond": {

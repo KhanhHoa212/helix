@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/features/auth/AuthContext";
 import { formatPercent } from "@/shared/i18n/formatting";
 import { MaterialAudioButton } from "@/features/materials/components/MaterialAudioButton";
 import {
@@ -67,6 +68,7 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
   const [previewingId, setPreviewingId] = useState<number | null>(null);
 
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   const attached = useApiResource(
     (signal) => sessionsApi.materials(sessionId, { signal }),
     [sessionId],
@@ -99,34 +101,14 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
   const handleDelete = () => {
     if (!deletingMaterial) return;
     const materialId = deletingMaterial.id;
-    const wasPostSession = !!attached.data?.find(
-      (item) => item.material.id === materialId,
-    )?.isPostSession;
     setDeletingMaterial(null);
-    // The server keeps files that a session still uses, so unlink first; if the delete is
-    // refused (another session uses it), link it back where it was.
-    const request = (async () => {
-      await sessionsApi.detachMaterial(sessionId, materialId);
-      try {
-        await materialsApi.delete(materialId);
-      } catch (error) {
-        await sessionsApi.attachMaterial(sessionId, materialId);
-        if (wasPostSession)
-          await sessionsApi.setMaterialPlacement(
-            sessionId,
-            materialId,
-            true,
-            false,
-          );
-        throw error;
-      }
-      void queryClient.invalidateQueries({ queryKey: ["class-materials"] });
-      void queryClient.invalidateQueries({ queryKey: ["material-library"] });
-      void queryClient.invalidateQueries({ queryKey: ["session-materials"] });
-    })();
     void changeAttached(
       (items) => items.filter((item) => item.material.id !== materialId),
-      request,
+      materialsApi.delete(materialId).then(() => {
+        void queryClient.invalidateQueries({ queryKey: ["class-materials"] });
+        void queryClient.invalidateQueries({ queryKey: ["material-library"] });
+        void queryClient.invalidateQueries({ queryKey: ["session-materials"] });
+      }),
       mentorMessage("materialDeletedSuccessfully"),
     );
   };
@@ -398,7 +380,8 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
                         tone: "danger",
                         onSelect: () => setUnlinkingMaterial(m),
                       },
-                      ...(m.classId === classId && !m.isShared
+                      ...(m.classId === classId ||
+                      (!m.isShared && m.uploadedBy === user?.id)
                         ? [
                             {
                               label: mentorText("deleteMaterial"),

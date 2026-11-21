@@ -256,7 +256,6 @@ public class ExerciseAudioTests
         public Mock<ICurrentUserService> User { get; } = new();
         public Mock<IFileStorageService> Storage { get; } = new();
         public Mock<IAssetReconciliationService> Journal { get; } = new();
-        public Mock<IExercisePdfService> Pdf { get; } = new();
         public List<AssignmentAttachment> Attachments { get; } = [];
         public List<Enrollment> Enrollments { get; } = [new() { ClassId = 20, StudentId = 2, Status = EnrollmentStatus.Active }];
         public ExerciseAudioDto Audio { get; } = new("uploads/original.wav", "clip.wav");
@@ -288,7 +287,7 @@ public class ExerciseAudioTests
         public void AddAudio(long assignmentId = 10) => Attachments.Add(new() { Id = 7, AssignmentId = assignmentId, Assignment = Assignment, FileName = Audio.FileName, FileUrl = Audio.StorageKey });
         public void Publish() { Assignment.Status = AssignmentStatus.Published; Exercise.Status = "approved"; }
         public UploadExerciseAudioCommandHandler Upload() => new(Context.Object, User.Object, Storage.Object, Journal.Object, NullLogger<UploadExerciseAudioCommandHandler>.Instance);
-        public SaveExerciseCommandHandler Save() => new(Context.Object, User.Object, Storage.Object, Pdf.Object);
+        public SaveExerciseCommandHandler Save() => new(Context.Object, User.Object, Storage.Object);
         public GetExerciseAudioQueryHandler Access() => new(Context.Object, User.Object, Storage.Object);
     }
 }

@@ -1,5 +1,7 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Features.AdaptivePlacement;
+using Helix.Application.Features.AiPractice.Common;
+using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 using Helix.Application.Features.QuestionCatalog.Commands;
 using Helix.Application.Features.QuestionCatalog.DTOs;
 using Helix.Application.Features.QuestionCatalog.Queries;
@@ -214,6 +216,22 @@ internal static partial class NativeAdaptivePlacementAcceptance
                 Require(rows.Length == 3 && rows.All(e => e.Source == "Placement" && e.Finality == "Final" && e.Weight == 1.0m && !e.NeedsRecheck &&
                     e.CefrBand == strongResult.Skills.Single(x => x.SkillCode == e.Skill).SupportedQuestionLevel),
                     "The strong learner's skills were not recorded as final measurements with their levels.");
+                // Learning companion, step 3: the AI context carries the level of each skill, read from the state the ledger built.
+                var aiContext = await new GetStudentAiContextQueryHandler(db, strong, new Clock()).Handle(new(), default);
+                var skillLevels = aiContext.SkillLevels ?? throw new InvalidOperationException("The AI context had no skill levels after a finished placement.");
+                Require(skillLevels.Count == 7 && rows.All(r => skillLevels.Single(l => l.Skill == r.Skill) is { } l && l.Level == r.CefrBand && l.Source == "Placement" && l.MeasuredAt is not null),
+                    "The AI context's levels did not match the ledger rows of the finished placement.");
+                Require(skillLevels.Where(l => rows.All(r => r.Skill != l.Skill)).All(l => l.Level is null && l.Status == "NoData"),
+                    "A skill that nothing measured was given a level.");
+                Require(aiContext.EffectiveCefrLevel == "A1" && aiContext.EffectiveCourseLevel == "Beginner",
+                    "Writing the skill state changed the fields the speaking features read.");
+                // What a practice prompt would say for this learner, and which skill a practice set would default to (one placement is too
+                // little to rank a skill, so the combined area, as before).
+                var grammarBand = rows.Single(r => r.Skill == "Grammar").CefrBand;
+                Require(StudentLevelWording.PracticeLevelBlock(skillLevels, ["Grammar"]).Contains($"Grammar: {grammarBand} (question level, measured ", StringComparison.Ordinal),
+                    "The practice prompt did not state the level measured for Grammar.");
+                Require(PracticeSkills.DefaultTarget(aiContext) == PracticeSkills.Combined,
+                    "A learner with a single placement should not yet have a weakest skill to practise.");
                 var families = await db.StudentContentExposures.Where(e => e.StudentId == strongId && e.QuestionFamilyId != null).Select(e => e.QuestionFamilyId).Distinct().CountAsync();
                 var exposureRows = await db.StudentContentExposures.CountAsync(e => e.StudentId == strongId);
                 Require(families == strongAnswered, $"Exposure was not recorded once per answered question: {families} question families over {exposureRows} rows for {strongAnswered} answers.");

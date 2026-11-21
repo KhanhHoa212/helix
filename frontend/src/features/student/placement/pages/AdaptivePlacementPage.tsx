@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useBlocker, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, GraduationCap } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import { formatNumber } from "@/shared/i18n/formatting";
 import { PlacementResultDetails } from "@/features/assessments/components/PlacementResultDetails";
 import { AdaptivePlacementResult } from "@/features/assessments/components/AdaptivePlacementResult";
 import { stripLeadingQuestionNumber } from "@/features/assessments/utils/questionPrompt";
+import { PlacementRetakePanel } from "../components/PlacementRetakePanel";
+import { placementRoutes } from "../paths";
 import {
   adaptiveErrorKey,
   adaptivePlacementApi,
@@ -53,6 +55,13 @@ export default function AdaptivePlacementPage() {
       state.data.status !== "Running" &&
       state.data.status !== "Cancelled",
     retry: 1,
+  });
+  // Whether, and when, a new test can be started: shown under the result, where a student asks that question.
+  const availability = useQuery({
+    queryKey: ["adaptive-placement", "availability"],
+    queryFn: adaptivePlacementApi.availability,
+    enabled: !!state.data && state.data.status !== "Running",
+    staleTime: 30000,
   });
   // The test and its result share this route, so the page keeps the scroll position of the last question.
   // Start the result at the top.
@@ -130,10 +139,32 @@ export default function AdaptivePlacementPage() {
     );
   return (
     <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
-      {back}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        {back}
+        <Link
+          to={placementRoutes.proficiency}
+          data-view-proficiency
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-sky-700 hover:text-sky-800 hover:underline"
+        >
+          <GraduationCap size={16} />
+          {t("assessments:adaptive.viewProficiency")}
+        </Link>
+      </div>
       {result.data ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">
           <AdaptivePlacementResult result={result.data} />
+          {availability.data && (
+            <section
+              aria-label={t("assessments:adaptive.retakeTest")}
+              className="mt-6 max-w-md"
+              data-adaptive-retake
+            >
+              <PlacementRetakePanel
+                availability={availability.data}
+                holding={availability.data.levelHolding ?? false}
+              />
+            </section>
+          )}
           <PlacementResultDetails attemptId={id} />
         </div>
       ) : (

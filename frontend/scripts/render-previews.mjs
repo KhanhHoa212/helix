@@ -115,6 +115,7 @@ const routes = [
   "/student/grades",
   "/student/grades/as-102",
   "/student/learning",
+  "/student/proficiency",
   "/student/assessments",
   "/hope-school-rep",
   "/hope-school-rep/students",

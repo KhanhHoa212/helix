@@ -319,9 +319,12 @@ a {
 }
 
 /* WorkBridge toast surface. Sonner owns stacking, focus/hover pause and exit
-   animation; notifications never occupy or move the page layout. */
+   animation; notifications never occupy or move the page layout.
+   Reset the root app zoom here so Sonner's getBoundingClientRect() height
+   measurements match CSS translateY(--offset) pixels 1:1. */
 .app-toaster[data-sonner-toaster] {
-  --width: 440px;
+  zoom: calc(1 / var(--app-zoom));
+  --width: 400px;
   max-width: calc(100vw - 32px);
   font-family: inherit;
 }
@@ -336,17 +339,32 @@ a {
   gap: 12px;
   border: 1px solid var(--line);
   border-radius: 16px;
-  padding: 14px 44px 14px 16px;
+  padding: 13px 44px 13px 15px;
   background: var(--surface);
   color: var(--ink);
   box-shadow:
-    0 10px 15px -3px rgb(0 0 0 / 0.1),
-    0 4px 6px -2px rgb(0 0 0 / 0.05);
+    0 12px 24px -6px rgb(8 46 79 / 0.12),
+    0 4px 8px -2px rgb(8 46 79 / 0.06);
   font-size: 14px;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  position: relative;
+}
+.app-toaster[data-sonner-toaster]
+  [data-sonner-toast][data-styled="true"][data-type="success"] {
+  border-color: rgb(16 185 129 / 0.35);
+}
+.app-toaster[data-sonner-toaster]
+  [data-sonner-toast][data-styled="true"][data-type="error"] {
+  border-color: rgb(239 68 68 / 0.35);
+}
+.app-toaster[data-sonner-toaster]
+  [data-sonner-toast][data-styled="true"][data-type="warning"] {
+  border-color: rgb(245 158 11 / 0.4);
+}
+.app-toaster[data-sonner-toaster]
+  [data-sonner-toast][data-styled="true"][data-type="info"] {
+  border-color: var(--blue-200);
 }
 .app-toaster[data-sonner-toaster] [data-sonner-toast] [data-icon] {
   width: 20px;
@@ -427,6 +445,12 @@ a {
 .app-toaster[data-sonner-toaster] [data-sonner-toast] [data-cancel]:hover {
   background: var(--line);
   color: var(--ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-toaster[data-sonner-toaster],
+  .app-toaster[data-sonner-toaster] [data-sonner-toast] {
+    transition-duration: 0.01ms;
+  }
 }
 
 /* Adapt to the available panel width, not only the browser viewport. */

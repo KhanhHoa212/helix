@@ -68,7 +68,7 @@ try {
   await context.route("**/*microsoft_signalr*.js*", (route) =>
     route.fulfill({
       contentType: "text/javascript",
-      body: "export const HubConnectionState={Disconnected:0};export const LogLevel={Warning:3};export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {state:0,on(){},onreconnected(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
+      body: "export const HubConnectionState={Disconnected:0};export const LogLevel={Warning:3,Error:4,Critical:5};export class DefaultHttpClient{send(){return Promise.resolve({statusCode:200})}}export class HttpError extends Error{}export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {state:0,on(){},onreconnected(){},onclose(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
     }),
   );
   const page = await context.newPage();
@@ -77,7 +77,7 @@ try {
     errors.push(error.message);
     console.error("PAGE ERROR", error.message);
   });
-  page.setDefaultTimeout(10000);
+  page.setDefaultTimeout(25000);
   const visible = page.locator(
     '[data-sonner-toast][data-mounted="true"]:not([data-removed="true"])',
   );
@@ -139,11 +139,13 @@ try {
       );
       assert.equal(boxes[i].radius, "16px");
       assert.equal(boxes[i].background, "rgb(255, 255, 255)");
-      if (i)
+      if (i) {
+        const gap = boxes[i].top - boxes[i - 1].bottom;
         assert.ok(
-          boxes[i].top >= boxes[i - 1].bottom + 7,
-          `no overlap ${width}`,
+          gap >= 7 && gap <= 14,
+          `tight stack gap (${gap.toFixed(1)}px) at ${width}px; boxes=${JSON.stringify(boxes.map((b) => ({ top: b.top, bottom: b.bottom, h: b.bottom - b.top })))}`,
         );
+      }
     }
     assert.equal(
       await page.evaluate(

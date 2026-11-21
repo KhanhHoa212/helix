@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import {
-  createVoiceActivityDetector,
-  type VoicePhase,
-} from "./voiceActivity";
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { toast } from "@/shared/utils/toast";
+import { createVoiceActivityDetector, type VoicePhase } from "./voiceActivity";
 
 export type RecorderStatus =
   | "idle"
@@ -23,7 +26,10 @@ export interface HandsFreeOptions {
 }
 
 interface UseVoiceRecorderOptions {
-  onSend: (payload: { audioBlob: Blob; fileName: string }) => Promise<void> | void;
+  onSend: (payload: {
+    audioBlob: Blob;
+    fileName: string;
+  }) => Promise<void> | void;
   maxDurationSeconds?: number;
   /**
    * Hands-free mode: voice activity detection ends the turn, and the microphone
@@ -145,7 +151,10 @@ export function useVoiceRecorder({
     };
   }, [clearTimer, releaseMicResources]);
 
-  const getSupportedMimeType = useCallback((): { mimeType: string; fileName: string } => {
+  const getSupportedMimeType = useCallback((): {
+    mimeType: string;
+    fileName: string;
+  } => {
     if (typeof MediaRecorder === "undefined") {
       return { mimeType: "", fileName: "speech.webm" };
     }
@@ -180,7 +189,10 @@ export function useVoiceRecorder({
     finishTurnResources();
     chunksRef.current = [];
     setRecordingSeconds(0);
-    if (statusRef.current === "recording" || statusRef.current === "requesting") {
+    if (
+      statusRef.current === "recording" ||
+      statusRef.current === "requesting"
+    ) {
       setStatus("idle");
     }
   }, [clearTimer, finishTurnResources]);
@@ -207,7 +219,9 @@ export function useVoiceRecorder({
   }, [cancelRecording, releaseMicResources]);
 
   const ensureMic = useCallback(async (): Promise<MediaStream> => {
-    const live = streamRef.current?.getAudioTracks().some((t) => t.readyState === "live");
+    const live = streamRef.current
+      ?.getAudioTracks()
+      .some((t) => t.readyState === "live");
     if (streamRef.current && live) {
       await audioContextRef.current?.resume().catch(() => {});
       return streamRef.current;
@@ -292,7 +306,11 @@ export function useVoiceRecorder({
   const startRecording = useCallback(async () => {
     const current = statusRef.current;
     if (current === "unsupported") return;
-    if (current === "recording" || current === "requesting" || current === "sending") {
+    if (
+      current === "recording" ||
+      current === "requesting" ||
+      current === "sending"
+    ) {
       return;
     }
 
@@ -322,7 +340,9 @@ export function useVoiceRecorder({
       startVolumeLoop();
 
       const { mimeType, fileName } = getSupportedMimeType();
-      const recorderOptions: MediaRecorderOptions = mimeType ? { mimeType } : {};
+      const recorderOptions: MediaRecorderOptions = mimeType
+        ? { mimeType }
+        : {};
       const recorder = new MediaRecorder(stream, recorderOptions);
 
       recorder.ondataavailable = (event) => {
@@ -359,7 +379,9 @@ export function useVoiceRecorder({
           chunksRef.current = [];
           setRecordingSeconds(0);
           setStatus("idle");
-          toast.warning("No sound detected. Please check your microphone and speak clearly.");
+          toast.warning(
+            "No sound detected. Please check your microphone and speak clearly.",
+          );
           return;
         }
 
@@ -367,7 +389,9 @@ export function useVoiceRecorder({
         // recorderOptions (it selects the encoder) but not on the uploaded Blob's MIME
         // type: HttpClient rewrites ";" to "; " on the wire, which breaks the SigV4
         // signature computed by the backend for the R2 PUT request.
-        const blobType = (recorder.mimeType || mimeType || "audio/webm").split(";")[0].trim();
+        const blobType = (recorder.mimeType || mimeType || "audio/webm")
+          .split(";")[0]
+          .trim();
         const audioBlob = new Blob(chunksRef.current, { type: blobType });
         chunksRef.current = [];
         setRecordingSeconds(0);
@@ -415,7 +439,8 @@ export function useVoiceRecorder({
       setStatus("error");
       const isNotAllowed =
         err instanceof DOMException &&
-        (err.name === "NotAllowedError" || err.name === "PermissionDeniedError");
+        (err.name === "NotAllowedError" ||
+          err.name === "PermissionDeniedError");
       setIsPermissionDenied(isNotAllowed);
       if (isNotAllowed) {
         setErrorMessage(

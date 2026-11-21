@@ -1,32 +1,41 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowLeft,
+  ArrowRight,
   CheckCircle2,
+  Eye,
   Layers,
   RefreshCw,
   Sparkles,
   Trophy,
   XCircle,
 } from "lucide-react";
-import { toast } from "sonner";
-import { Button, Card } from "@/components/ui";
+import { toast } from "@/shared/utils/toast";
+import { Button } from "@/components/ui";
 import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
 import { cn } from "@/shared/utils/cn";
+import { useTranslation } from "@/shared/i18n";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import { statedLevel } from "../utils/studentLevel";
+import { formatMistakeTag } from "../utils/formatMistake";
 import type { SkillArea } from "@/features/lookups/types";
 import type {
   AiWorkoutQuestion,
   SkillFocus,
   StudentAiContextSummary,
 } from "../types";
-import { DolphinSpinner } from "@/components/common/DolphinMascot";
+import {
+  DolphinLoader,
+  DolphinMascot,
+} from "@/components/common/DolphinMascot";
 
 interface AiSkillDrillViewProps {
   context: StudentAiContextSummary | null;
   skillAreas: SkillArea[];
   isLoadingSkills?: boolean;
   initialFocus?: SkillFocus | null;
+  onBackToHub?: () => void;
 }
 
 export function AiSkillDrillView({
@@ -34,7 +43,9 @@ export function AiSkillDrillView({
   skillAreas,
   isLoadingSkills = false,
   initialFocus = null,
+  onBackToHub,
 }: AiSkillDrillViewProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [userSelectedSkillId, setUserSelectedSkillId] = useState<number | null>(
     null,
@@ -46,6 +57,9 @@ export function AiSkillDrillView({
   >({});
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
   const [hasSubmittedThisSet, setHasSubmittedThisSet] = useState(false);
+  const [currentIdx, setCurrentIdx] = useState(0);
+  const [isReviewing, setIsReviewing] = useState(false);
+  const hasFetchedInitial = useRef(false);
 
   const visibleSkillAreas = useMemo(() => {
     if (!initialFocus) return skillAreas;
@@ -76,6 +90,8 @@ export function AiSkillDrillView({
     setSelectedAnswers({});
     setRevealedIds({});
     setHasSubmittedThisSet(false);
+    setIsReviewing(false);
+    setCurrentIdx(0);
     try {
       const result = await aiPracticeApi.generateSkillWorkout(skillId);
       setQuestions(result);
@@ -90,6 +106,19 @@ export function AiSkillDrillView({
       setIsGenerating(false);
     }
   };
+
+  // Auto-fetch questions on mount once skills are available
+  useEffect(() => {
+    if (
+      selectedSkillId !== null &&
+      questions.length === 0 &&
+      !isGenerating &&
+      !hasFetchedInitial.current
+    ) {
+      hasFetchedInitial.current = true;
+      fetchQuestionsForSkill(selectedSkillId);
+    }
+  }, [selectedSkillId, questions.length, isGenerating]);
 
   const handleSelectSkill = (skillId: number) => {
     if (skillId === selectedSkillId && questions.length > 0) return;
@@ -148,276 +177,421 @@ export function AiSkillDrillView({
   const allCompleted =
     questions.length > 0 && questions.every((q) => revealedIds[q.id]);
 
+  const activeIndex = Math.min(
+    Math.max(0, currentIdx),
+    Math.max(0, questions.length - 1),
+  );
+  const activeQuestion = questions[activeIndex];
+  const showCompletionScreen = allCompleted && !isReviewing;
+
   return (
-    <div className="h-full overflow-y-auto bg-canvas p-4 sm:p-6 lg:p-8">
-      <div className="mx-auto max-w-4xl space-y-6">
-        {/* Header & Skill Selector */}
-        <div className="rounded-xl border border-line bg-white p-5 sm:p-6 shadow-sm space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
-            <div className="space-y-1">
-              <span className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-indigo-700">
-                <Layers size={14} /> SKILL-FOCUSED TRAINING
-              </span>
-              <h3 className="text-lg font-extrabold text-brand-950">
-                Skill-Focused Training
-              </h3>
-              <p className="text-xs text-ink-muted">
-                {statedLevel(context)
-                  ? `Choose a skill you want to practice in depth. AI will automatically generate 5 questions tailored to your CEFR ${statedLevel(context)} level.`
-                  : "Choose a skill you want to practice in depth. AI will automatically generate 5 questions for that skill."}
-              </p>
-            </div>
-
-            {selectedSkillId !== null && (
-              <Button
-                variant="secondary"
-                icon={RefreshCw}
-                disabled={isGenerating}
-                onClick={() => fetchQuestionsForSkill(selectedSkillId)}
-              >
-                {isGenerating ? "Generating..." : "Generate New Set"}
-              </Button>
-            )}
-          </div>
-
-          {/* Skill Selector Pills */}
-          <div className="space-y-2">
-            <span className="text-xs font-bold text-ink">
-              Select a skill to practice:
+    <div className="h-full flex flex-col justify-between overflow-y-auto lg:overflow-hidden bg-canvas p-3 sm:p-5">
+      {/* Sleek Top Control Strip */}
+      <div className="w-full max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-3 shrink-0 pb-3 border-b border-[var(--blue-100)]">
+        {/* Left: Skill Title & Level */}
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-indigo-900 shrink-0">
+            <Layers size={13} className="text-indigo-600" />
+            <span>
+              {activeSkill?.name || t("studentHome:practice.drillTitle")}
             </span>
-            <div className="flex flex-wrap gap-2.5">
-              {isLoadingSkills ? (
-                <div className="flex items-center gap-2 py-2 text-xs text-ink-muted">
-                  <DolphinSpinner size={14} />
-                  <span>Loading skill areas...</span>
-                </div>
-              ) : (
-                visibleSkillAreas.map((skill) => {
-                  const isSelected = skill.id === selectedSkillId;
-                  const isWeakest = skill.id === context?.weakestSkill?.id;
-                  const isStrongest = skill.id === context?.strongestSkill?.id;
+          </span>
 
-                  return (
-                    <button
-                      key={skill.id}
-                      type="button"
-                      disabled={isGenerating}
-                      onClick={() => handleSelectSkill(skill.id)}
-                      className={cn(
-                        "flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition-all cursor-pointer",
-                        isSelected
-                          ? "border-indigo-600 bg-indigo-50 text-indigo-950 shadow-sm ring-2 ring-indigo-600/20"
-                          : "border-line bg-surface-muted text-ink-muted hover:border-indigo-300 hover:bg-white hover:text-ink",
-                      )}
-                    >
-                      <span>{skill.name}</span>
-                      {isWeakest && (
-                        <span className="rounded-md bg-accent-100 px-1.5 py-0.5 text-[9px] font-extrabold text-accent-700">
-                          Weakness
-                        </span>
-                      )}
-                      {isStrongest && (
-                        <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[9px] font-extrabold text-emerald-800">
-                          Strength
-                        </span>
-                      )}
-                    </button>
-                  );
-                })
-              )}
-            </div>
+          {statedLevel(context) && (
+            <span className="rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 text-[11px] font-bold text-slate-700">
+              {statedLevel(context)}
+            </span>
+          )}
+        </div>
+
+        {/* Center: Skill Filter Pills */}
+        <div className="flex-1 min-w-0 max-w-xl mx-auto overflow-hidden">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 px-1 rounded-xl bg-slate-100 border border-slate-200/70 shadow-2xs">
+            {isLoadingSkills ? (
+              <span className="text-xs text-slate-500 px-3 py-1">
+                {t("studentHome:practice.loadingSkills")}
+              </span>
+            ) : (
+              visibleSkillAreas.map((skill) => {
+                const isSelected = skill.id === selectedSkillId;
+                const isWeakest = skill.id === context?.weakestSkill?.id;
+
+                return (
+                  <button
+                    key={skill.id}
+                    type="button"
+                    disabled={isGenerating}
+                    onClick={() => handleSelectSkill(skill.id)}
+                    className={cn(
+                      "flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-1 text-xs font-bold transition-all cursor-pointer whitespace-nowrap",
+                      isSelected
+                        ? "bg-white text-indigo-950 shadow-2xs font-extrabold ring-1 ring-black/5"
+                        : "text-slate-600 hover:text-slate-900 hover:bg-white/50",
+                    )}
+                  >
+                    <span>{skill.name}</span>
+                    {isWeakest && (
+                      <span className="rounded-md bg-accent-100 px-1 py-0.2 text-[9px] font-extrabold text-accent-700">
+                        {t("studentHome:practice.tagWeakness")}
+                      </span>
+                    )}
+                  </button>
+                );
+              })
+            )}
           </div>
         </div>
 
-        {/* Loading card */}
-        {isGenerating && questions.length === 0 && (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-line bg-white p-12 text-center shadow-sm">
-            <div className="grid h-12 w-12 place-items-center rounded-2xl bg-indigo-600 text-white shadow-md shadow-indigo-600/30">
-              <DolphinSpinner size={24} />
-            </div>
-            <div className="space-y-1">
-              <h4 className="text-sm font-extrabold text-brand-950">
-                HELIX AI is generating 5 questions for {activeSkill?.name || ""}
-                ...
-              </h4>
-              <p className="text-xs text-ink-muted">
-                {statedLevel(context)
-                  ? `Calibrating difficulty for level ${statedLevel(context)} (${context?.effectiveCourseLevel}).`
-                  : "Adapting questions to the selected skill."}
-              </p>
-            </div>
-          </div>
+        {/* Right: Refresh Set */}
+        {selectedSkillId !== null && (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={RefreshCw}
+            disabled={isGenerating}
+            onClick={() => fetchQuestionsForSkill(selectedSkillId)}
+            className="text-xs font-bold text-slate-700 hover:text-slate-900 cursor-pointer rounded-xl shrink-0"
+          >
+            {isGenerating
+              ? t("studentHome:practice.generating")
+              : t("studentHome:practice.newSet")}
+          </Button>
         )}
+      </div>
 
-        {/* Empty state when haven't started generation */}
-        {!isGenerating &&
-          questions.length === 0 &&
-          selectedSkillId !== null && (
-            <div className="flex flex-col items-center justify-center gap-3 rounded-3xl border border-dashed border-line bg-white/70 p-12 text-center">
-              <div className="grid h-12 w-12 place-items-center rounded-2xl bg-indigo-50 text-indigo-700">
-                <Sparkles size={24} />
-              </div>
-              <div className="space-y-1">
-                <h4 className="text-sm font-extrabold text-brand-950">
-                  Ready to practice {activeSkill?.name}?
-                </h4>
-                <p className="text-xs text-ink-muted">
-                  Click below to generate a tailored multiple-choice workout for
-                  this skill.
-                </p>
-              </div>
-              <Button
-                variant="primary"
-                icon={RefreshCw}
-                onClick={() => fetchQuestionsForSkill(selectedSkillId)}
-                className="mt-2"
-              >
-                Generate Practice Questions
-              </Button>
-            </div>
+      {/* Main Interactive Stage */}
+      {isGenerating && questions.length === 0 && (
+        <div className="flex-1 flex flex-col items-center justify-center p-6">
+          <DolphinLoader
+            compact
+            label={t("studentHome:practice.loadingDrill", {
+              skill: activeSkill?.name || "",
+            })}
+          />
+        </div>
+      )}
+
+      {!isGenerating && questions.length === 0 && (
+        <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3">
+          <div className="grid h-16 w-16 place-items-center rounded-2xl bg-indigo-50 text-indigo-800 border border-indigo-100 mx-auto">
+            <Layers size={28} />
+          </div>
+          <div className="space-y-1">
+            <h4 className="text-base font-extrabold text-slate-900">
+              {t("studentHome:practice.readyDrill", {
+                skill: activeSkill?.name || "",
+              })}
+            </h4>
+            <p className="text-xs text-slate-600 max-w-sm mx-auto leading-relaxed">
+              {t("studentHome:practice.readyDrillSub")}
+            </p>
+          </div>
+          {selectedSkillId !== null && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => fetchQuestionsForSkill(selectedSkillId)}
+              className="rounded-xl px-5 font-bold cursor-pointer"
+            >
+              {t("studentHome:practice.generateQuestions")}
+            </Button>
           )}
+        </div>
+      )}
 
-        {/* Question Cards */}
-        {questions.map((q, index) => {
-          const picked = selectedAnswers[q.id];
-          const revealed = Boolean(revealedIds[q.id]);
-          const isCorrect = picked && q.acceptedAnswers.includes(picked);
-
-          return (
-            <Card key={q.id} className="p-5 sm:p-6 space-y-4">
-              <div className="flex items-start gap-3">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-extrabold text-indigo-900">
-                  {index + 1}
-                </span>
-                <div className="flex-1 space-y-3 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="rounded-md bg-indigo-50 px-2.5 py-0.5 text-[10px] font-bold text-indigo-800">
-                      {q.skillAreaName}
-                    </span>
-                  </div>
-                  <p className="text-sm font-bold text-ink break-words">
-                    {q.prompt}
-                  </p>
-
-                  <div className="space-y-2">
-                    {q.options.map((opt) => {
-                      const active = picked === opt.id;
-                      const isRightOption = q.acceptedAnswers.includes(opt.id);
-
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => handleSelectOption(q.id, opt.id)}
-                          className={cn(
-                            "flex w-full items-center gap-3 rounded-xl border px-4 py-2.5 text-left text-xs transition-all cursor-pointer",
-                            !revealed &&
-                              (active
-                                ? "border-indigo-600 bg-indigo-50 font-bold text-indigo-950"
-                                : "border-line bg-white text-ink hover:border-indigo-300"),
-                            revealed &&
-                              isRightOption &&
-                              "border-emerald-500 bg-emerald-50 font-bold text-emerald-950",
-                            revealed &&
-                              active &&
-                              !isRightOption &&
-                              "border-rose-400 bg-rose-50 font-bold text-rose-900",
-                          )}
-                        >
-                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line bg-surface-muted font-extrabold text-[11px]">
-                            {opt.id}
-                          </span>
-                          <span className="flex-1 break-words">
-                            {opt.content}
-                          </span>
-                          {revealed && isRightOption && (
-                            <CheckCircle2
-                              size={16}
-                              className="shrink-0 text-emerald-600"
-                            />
-                          )}
-                          {revealed && active && !isRightOption && (
-                            <XCircle
-                              size={16}
-                              className="shrink-0 text-rose-600"
-                            />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {!revealed ? (
-                    <div className="pt-1">
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        disabled={!picked}
-                        onClick={() => handleCheckAnswer(q.id)}
-                      >
-                        Check Answer
-                      </Button>
-                    </div>
-                  ) : (
-                    <div
-                      className={cn(
-                        "rounded-xl border p-3.5 text-xs space-y-1",
-                        isCorrect
-                          ? "border-emerald-200 bg-emerald-50/70 text-emerald-950"
-                          : "border-amber-200 bg-amber-50/80 text-amber-950",
-                      )}
-                    >
-                      <div className="flex items-center gap-1.5 font-extrabold">
-                        <Sparkles size={14} />
-                        <span>
-                          {isCorrect
-                            ? "Correct! Well done."
-                            : `Correct answer: ${q.acceptedAnswers.join(", ")}`}
-                        </span>
-                      </div>
-                      <p className="leading-relaxed">{q.explanation}</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </Card>
-          );
-        })}
-
-        {/* Completion Card */}
-        {allCompleted && (
-          <div className="rounded-2xl border border-emerald-300 bg-gradient-to-br from-emerald-50 via-white to-teal-50 p-6 shadow-sm space-y-4 text-center">
-            <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/30">
+      {/* Completion View */}
+      {showCompletionScreen && (
+        <div className="flex-1 flex flex-col items-center justify-center p-4">
+          <div className="w-full max-w-lg rounded-2xl border border-emerald-200 bg-gradient-to-b from-emerald-50/60 via-white to-white p-6 sm:p-8 shadow-sm text-center space-y-4">
+            <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-emerald-600 text-white shadow-md shadow-emerald-600/25">
               <Trophy size={28} />
             </div>
             <div className="space-y-1">
               <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">
-                SET COMPLETED!
+                {t("studentHome:practice.setCompleted")}
               </span>
-              <h3 className="text-xl font-extrabold text-slate-900">
-                You got {correctCount} / {questions.length} correct (
-                {Math.round((correctCount / questions.length) * 100)}%)
-              </h3>
-              <p className="text-xs text-slate-600 max-w-md mx-auto">
+              <h2 className="text-2xl font-extrabold text-slate-900">
+                {t("studentHome:practice.scoreSummary", {
+                  correct: correctCount,
+                  total: questions.length,
+                  percent: Math.round((correctCount / questions.length) * 100),
+                })}
+              </h2>
+              <p className="text-xs text-slate-600">
                 {correctCount === questions.length
-                  ? "Flawless score! Your mastery in this skill area has been reinforced."
-                  : "Great effort! Review the explanations above to solidify your understanding."}
+                  ? t("studentHome:practice.scoreFlawless")
+                  : t("studentHome:practice.scoreEncourage")}
               </p>
             </div>
-            {selectedSkillId !== null && (
-              <div className="flex justify-center gap-3 pt-2">
+
+            <div className="flex flex-wrap justify-center gap-2.5 pt-2">
+              {selectedSkillId !== null && (
                 <Button
                   variant="primary"
                   icon={RefreshCw}
-                  disabled={isGenerating}
                   onClick={() => fetchQuestionsForSkill(selectedSkillId)}
+                  className="rounded-xl font-bold cursor-pointer shadow-sm"
                 >
-                  {isGenerating ? "Generating..." : "Practice 5 More Questions"}
+                  {t("studentHome:practice.practiceMore")}
                 </Button>
+              )}
+              <Button
+                variant="secondary"
+                icon={Eye}
+                onClick={() => setIsReviewing(true)}
+                className="rounded-xl font-bold cursor-pointer"
+              >
+                {t("studentHome:practice.reviewQuestions")}
+              </Button>
+              {onBackToHub && (
+                <Button
+                  variant="ghost"
+                  onClick={onBackToHub}
+                  className="rounded-xl font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
+                >
+                  {t("studentHome:practice.learningHub")}
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Zero-Scroll Question Canvas */}
+      {questions.length > 0 &&
+        (!allCompleted || isReviewing) &&
+        activeQuestion && (
+          <div className="w-full max-w-3xl mx-auto flex-1 flex flex-col justify-center py-2 sm:py-3">
+            <div className="bg-white rounded-2xl border border-[var(--blue-100)] shadow-sm p-4 sm:p-6 flex flex-col justify-between gap-4">
+              {/* Question Progress & Meta */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between text-xs font-bold text-slate-600">
+                  <span className="text-indigo-900 font-extrabold">
+                    {t("studentHome:practice.questionNumber", {
+                      current: activeIndex + 1,
+                      total: questions.length,
+                    })}
+                  </span>
+                  <span className="text-[11px] font-semibold text-slate-500">
+                    {t("studentHome:practice.questionsAnswered", {
+                      count: Object.keys(revealedIds).length,
+                      total: questions.length,
+                    })}{" "}
+                    ·{" "}
+                    {t("studentHome:practice.correctCount", {
+                      count: correctCount,
+                    })}
+                  </span>
+                </div>
+
+                {/* 5-Segment Bar */}
+                <div className="grid grid-cols-5 gap-1.5 h-1.5">
+                  {questions.map((q, idx) => {
+                    const isRev = Boolean(revealedIds[q.id]);
+                    const isCor =
+                      isRev &&
+                      selectedAnswers[q.id] &&
+                      q.acceptedAnswers.includes(selectedAnswers[q.id]);
+                    const isAct = idx === activeIndex;
+
+                    let bar = "bg-slate-200";
+                    if (isRev) bar = isCor ? "bg-emerald-500" : "bg-rose-400";
+                    else if (isAct) bar = "bg-indigo-600";
+                    else if (selectedAnswers[q.id]) bar = "bg-indigo-200";
+
+                    return (
+                      <button
+                        key={q.id}
+                        type="button"
+                        onClick={() => setCurrentIdx(idx)}
+                        className={cn(
+                          "h-full rounded-full transition-all cursor-pointer focus:outline-none",
+                          bar,
+                          isAct && "ring-2 ring-indigo-400 ring-offset-1",
+                        )}
+                        title={`Question ${idx + 1}`}
+                      />
+                    );
+                  })}
+                </div>
+
+                {/* Humanized Tag Row */}
+                <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100">
+                  <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-extrabold text-indigo-900 border border-indigo-100">
+                    {activeQuestion.skillAreaName || activeSkill?.name}
+                  </span>
+
+                  {activeQuestion.grammarRuleTag && (
+                    <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-extrabold text-amber-900 border border-amber-200">
+                      {formatMistakeTag(activeQuestion.grammarRuleTag)}
+                    </span>
+                  )}
+                </div>
               </div>
-            )}
+
+              {/* Prompt */}
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">
+                {activeQuestion.prompt}
+              </h3>
+
+              {/* Options */}
+              <div className="space-y-2">
+                {activeQuestion.options.map((opt) => {
+                  const picked = selectedAnswers[activeQuestion.id];
+                  const isRev = Boolean(revealedIds[activeQuestion.id]);
+                  const isSel = picked === opt.id;
+                  const isRight = activeQuestion.acceptedAnswers.includes(
+                    opt.id,
+                  );
+
+                  let style =
+                    "border-line bg-white text-slate-800 hover:border-indigo-300 hover:bg-slate-50/50";
+                  let badgeStyle = "border-line bg-slate-100 text-slate-700";
+
+                  if (!isRev && isSel) {
+                    style =
+                      "border-indigo-600 bg-indigo-50 text-indigo-950 font-bold ring-2 ring-indigo-500/20";
+                    badgeStyle =
+                      "border-indigo-500 bg-indigo-600 text-white font-extrabold";
+                  } else if (isRev) {
+                    if (isRight) {
+                      style =
+                        "border-emerald-500 bg-emerald-50 font-bold text-emerald-950 ring-1 ring-emerald-500/20";
+                      badgeStyle =
+                        "border-emerald-500 bg-emerald-600 text-white font-extrabold";
+                    } else if (isSel && !isRight) {
+                      style =
+                        "border-rose-400 bg-rose-50 font-bold text-rose-950 ring-1 ring-rose-400/20";
+                      badgeStyle =
+                        "border-rose-400 bg-rose-600 text-white font-extrabold";
+                    }
+                  }
+
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        handleSelectOption(activeQuestion.id, opt.id)
+                      }
+                      className={cn(
+                        "flex w-full items-center gap-3 rounded-xl border px-3.5 py-2.5 sm:py-3 text-left text-xs sm:text-sm transition-all cursor-pointer",
+                        style,
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-xs font-bold transition-colors",
+                          badgeStyle,
+                        )}
+                      >
+                        {opt.id}
+                      </span>
+                      <span className="flex-1 break-words">{opt.content}</span>
+                      {isRev && isRight && (
+                        <CheckCircle2
+                          size={18}
+                          className="shrink-0 text-emerald-600"
+                        />
+                      )}
+                      {isRev && isSel && !isRight && (
+                        <XCircle size={18} className="shrink-0 text-rose-600" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Explanation box */}
+              {revealedIds[activeQuestion.id] && (
+                <div
+                  className={cn(
+                    "rounded-xl border p-3 text-xs space-y-1 animate-in fade-in duration-150",
+                    selectedAnswers[activeQuestion.id] &&
+                      activeQuestion.acceptedAnswers.includes(
+                        selectedAnswers[activeQuestion.id],
+                      )
+                      ? "border-emerald-200 bg-emerald-50/70 text-emerald-950"
+                      : "border-amber-200 bg-amber-50/80 text-amber-950",
+                  )}
+                >
+                  <div className="flex items-center gap-1.5 font-extrabold text-xs">
+                    <Sparkles size={14} />
+                    <span>
+                      {selectedAnswers[activeQuestion.id] &&
+                      activeQuestion.acceptedAnswers.includes(
+                        selectedAnswers[activeQuestion.id],
+                      )
+                        ? t("studentHome:practice.spotOn")
+                        : t("studentHome:practice.correctAnswer", {
+                            answer: activeQuestion.acceptedAnswers.join(", "),
+                          })}
+                    </span>
+                  </div>
+                  <p className="leading-relaxed opacity-95 text-[11px] sm:text-xs">
+                    {activeQuestion.explanation}
+                  </p>
+                </div>
+              )}
+
+              {/* Action Bar */}
+              <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={ArrowLeft}
+                  disabled={activeIndex === 0}
+                  onClick={() => setCurrentIdx((p) => Math.max(0, p - 1))}
+                  className="text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer rounded-xl"
+                >
+                  {t("studentHome:practice.previousQuestion")}
+                </Button>
+
+                <div>
+                  {!revealedIds[activeQuestion.id] ? (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={!selectedAnswers[activeQuestion.id]}
+                      onClick={() => handleCheckAnswer(activeQuestion.id)}
+                      className="px-6 font-bold cursor-pointer shadow-sm rounded-xl"
+                    >
+                      {t("studentHome:practice.checkAnswer")}
+                    </Button>
+                  ) : activeIndex < questions.length - 1 ? (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() =>
+                        setCurrentIdx((p) =>
+                          Math.min(questions.length - 1, p + 1),
+                        )
+                      }
+                      className="px-6 font-bold cursor-pointer shadow-sm rounded-xl"
+                    >
+                      {t("studentHome:practice.nextQuestion")}{" "}
+                      <ArrowRight size={14} className="ml-1 inline" />
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => setIsReviewing(false)}
+                      className="px-6 font-bold cursor-pointer shadow-sm rounded-xl"
+                    >
+                      {t("studentHome:practice.finishSet")}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
         )}
+
+      {/* Micro Phin Footer hint (non-intrusive) */}
+      <div className="w-full max-w-4xl mx-auto shrink-0 pt-2 flex items-center justify-center gap-2 text-[11px] text-slate-500">
+        <DolphinMascot size={20} />
+        <span>{t("studentHome:practice.drillTip")}</span>
       </div>
     </div>
   );

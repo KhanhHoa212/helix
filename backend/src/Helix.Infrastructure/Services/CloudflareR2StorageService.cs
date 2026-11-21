@@ -53,11 +53,11 @@ public class CloudflareR2StorageService : IFileStorageService, IExerciseSourceSt
 
     public Task<string> UploadPdfAsync(Stream stream, CancellationToken cancellationToken)
         => UploadCoreAsync(stream, "exercise-source.pdf", "application/pdf",
-            Helix.Application.Features.Exercises.ExerciseRules.MaxPdfBytes, cancellationToken);
+            Helix.Application.Features.Exercises.ExerciseRules.MaxSourceBytes, cancellationToken);
 
     public Task<string> UploadWordAsync(Stream stream, CancellationToken cancellationToken)
         => UploadCoreAsync(stream, "exercise-source.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            Helix.Application.Features.Exercises.ExerciseRules.MaxPdfBytes, cancellationToken);
+            Helix.Application.Features.Exercises.ExerciseRules.MaxSourceBytes, cancellationToken);
 
     public Task<string> UploadFileAtKeyAsync(Stream fileStream, string fileName, string contentType,
         string storageKey, CancellationToken cancellationToken = default)
@@ -86,10 +86,6 @@ public class CloudflareR2StorageService : IFileStorageService, IExerciseSourceSt
             throw new ArgumentException("Use a generated upload storage key.",nameof(key));
         return UploadCoreAsync(stream,name,mediaType,20*1024*1024,ct,key);
     }
-
-    public Task<string> UploadLegacyWordAsync(Stream stream, CancellationToken cancellationToken)
-        => UploadCoreAsync(stream, "exercise-source.doc", "application/msword",
-            Helix.Application.Features.Exercises.ExerciseRules.MaxPdfBytes, cancellationToken);
 
     private async Task<string> UploadCoreAsync(Stream fileStream, string fileName, string contentType,
         long maxBytes, CancellationToken cancellationToken, string? storageKey = null)

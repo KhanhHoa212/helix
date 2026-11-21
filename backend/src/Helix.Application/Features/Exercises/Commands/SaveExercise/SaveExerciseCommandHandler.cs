@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Helix.Application.Features.Exercises.Commands.SaveExercise;
 
 public class SaveExerciseCommandHandler(IApplicationDbContext context, ICurrentUserService user,
-    IFileStorageService storage, IExercisePdfService pdf) : IRequestHandler<SaveExerciseCommand>
+    IFileStorageService storage) : IRequestHandler<SaveExerciseCommand>
 {
     public Task Handle(SaveExerciseCommand request, CancellationToken cancellationToken) =>
         context.ExecuteAssignmentRevisionAsync(request.AssignmentId, token => SaveLockedAsync(request, token), cancellationToken);
@@ -36,7 +36,11 @@ public class SaveExerciseCommandHandler(IApplicationDbContext context, ICurrentU
             };
         }
         else ExerciseAccess.RequireVersion(exercise!, request.ExpectedUpdatedAt);
-        if (exercise!.Status is not ("review" or "approved")) throw new ConflictException("Wait for conversion to finish before editing.");
+        if (ExtractExercise.ExerciseExtractionState.IsRunning(exercise!))
+            throw new ConflictException("Wait for the file to finish reading before editing.", "EXERCISE_EXTRACTION_RUNNING");
+        // Saving while reading is paused keeps the questions found so far and ends the reading.
+        if (exercise!.Status == ExtractExercise.ExerciseExtractionState.Extracting) exercise.Status = "review";
+        if (exercise.Status is not ("review" or "approved")) throw new ConflictException("Wait for the file to finish reading before editing.");
         var pages = ExerciseJson.Pages(exercise.PagesJson);
         // Keep teacher-entered weighting when it totals the assignment score; otherwise
         // distribute the score automatically so a valid worksheet needs no points setup.
@@ -60,13 +64,12 @@ public class SaveExerciseCommandHandler(IApplicationDbContext context, ICurrentU
                 foreach (var question in draft.Questions.Where(q => q.Image is not null))
                 {
                     var region = question.Image!;
-                    if (string.IsNullOrEmpty(pages.Single(p => p.Number == region.Page).ImageKey))
-                        throw new Common.Exceptions.ValidationException("Draft", "Cannot crop a Word text section. Import a PDF for visual questions.");
                     var source = pages.Single(p => p.Number == region.Page);
-                    var wholeWordImage = source.Method == "docx-image" && region.X == 0 && region.Y == 0 && region.Width == 1 && region.Height == 1;
-                    newImages.Add(question.Id, wholeWordImage
-                        ? await storage.CopyFileAsync(source.ImageKey, "exercise-question" + Path.GetExtension(source.ImageKey), cancellationToken)
-                        : await pdf.CropAsync(source.ImageKey, region, cancellationToken));
+                    // Only whole images embedded in the Word file can be attached; text sections have no picture.
+                    if (string.IsNullOrEmpty(source.ImageKey) || source.Method != ExerciseExtraction.ImageMethod)
+                        throw new Common.Exceptions.ValidationException("Draft", "Attach an image taken from the Word file.");
+                    newImages.Add(question.Id, await storage.CopyFileAsync(source.ImageKey,
+                        "exercise-question" + Path.GetExtension(source.ImageKey), cancellationToken));
                 }
             // Saving any edit revokes previous approval. Approval is never carried over implicitly.
             exercise.DraftJson = ExerciseJson.Write(draft);

@@ -14,17 +14,34 @@ import {
   materialFileType,
   MATERIAL_FILE_ACCEPT,
 } from "@/features/materials/utils/materialFileType";
+import type { Material } from "@/features/materials/types";
 
+/** Starts the upload; reports progress as a whole percent. */
+export interface MaterialUpload {
+  (onProgress: (percent: number) => void): Promise<Material>;
+}
+
+/**
+ * Upload a material from this computer. The library passes `shared`/`folderId`; a class
+ * session passes `classId` and attaches the returned material in `onUploaded`. A failure in
+ * `onUploaded` is shown in the dialog, which stays open so the mentor can retry.
+ * With `onStart` the dialog closes at once and hands over a preview of the material and
+ * the upload itself, so the caller can show the file while it uploads in the background.
+ */
 export function MaterialLibraryUploadDialog({
   shared,
-  folderId,
+  folderId = null,
+  classId,
   onClose,
   onUploaded,
+  onStart,
 }: {
-  shared: boolean;
-  folderId: number | null;
+  shared?: boolean;
+  folderId?: number | null;
+  classId?: number;
   onClose: () => void;
-  onUploaded: () => void;
+  onUploaded?: (material: Material) => void | Promise<void>;
+  onStart?: (preview: Material, upload: MaterialUpload) => void;
 }) {
   const { t } = useTranslation();
   const [file, setFile] = useState<File | null>(null);
@@ -46,37 +63,61 @@ export function MaterialLibraryUploadDialog({
       setError({ key: "materials:invalidType" });
       return;
     }
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await materialsApi.upload(
+    const upload: MaterialUpload = (onProgress) =>
+      materialsApi.upload(
         {
           title: title.trim(),
-          shared,
-          folderId,
+          ...(classId !== undefined ? { classId } : { shared, folderId }),
           file,
           fileType,
           skillAreaId: Number(skillId),
           level: "All",
         },
         (event) =>
-          setProgress(
+          onProgress(
             event.total ? Math.round((event.loaded * 100) / event.total) : 0,
           ),
       );
-      toast.success(
-        result.title === title.trim() && result.folderId === folderId ? (
-          <UiNotice message={{ key: "materials:ready" }} />
-        ) : (
-          <UiNotice
-            message={{
-              key: "materials:reused",
-              values: { name: result.title },
-            }}
-          />
-        ),
+    if (onStart) {
+      onStart(
+        {
+          id: -Date.now(),
+          title: title.trim(),
+          fileType,
+          fileSize: file.size,
+          skillAreaId: Number(skillId),
+          skillAreaName:
+            skills.data?.find((skill) => String(skill.id) === skillId)?.name ??
+            "",
+          level: "All",
+          classId: classId ?? null,
+          uploadedBy: 0,
+          createdAt: new Date().toISOString(),
+        },
+        upload,
       );
-      onUploaded();
+      onClose();
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await upload(setProgress);
+      await onUploaded?.(result);
+      // A class session reports its own result (uploaded and attached).
+      if (classId === undefined)
+        toast.success(
+          result.title === title.trim() && result.folderId === folderId ? (
+            <UiNotice message={{ key: "materials:ready" }} />
+          ) : (
+            <UiNotice
+              message={{
+                key: "materials:reused",
+                values: { name: result.title },
+              }}
+            />
+          ),
+        );
     } catch (cause) {
       setError(normalizeApiError(cause));
     } finally {

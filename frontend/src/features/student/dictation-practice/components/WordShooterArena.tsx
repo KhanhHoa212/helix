@@ -5,6 +5,7 @@ import {
   Flag,
   Heart,
   Infinity as InfinityIcon,
+  Music,
   Pause,
   Play,
   Shuffle,
@@ -347,7 +348,7 @@ export function WordShooterArena({
       if (isCompleted) {
         gameSfx.playVictoryFanfare();
       } else {
-        gameSfx.playErrorBuzz();
+        gameSfx.playDefeatJingle();
       }
 
       const playedItemIds = new Set(targets.map((t) => t.sourceItemId));
@@ -485,7 +486,9 @@ export function WordShooterArena({
             if (playStyle === "Challenge") {
               sim.hearts = Math.max(0, sim.hearts - 1);
             }
-            gameSfx.playErrorBuzz();
+            if (playStyle !== "Challenge" || sim.hearts > 0) {
+              gameSfx.playErrorBuzz();
+            }
 
             sim.popups.push({
               id: `miss-${wordObj.uid}-${now}`,
@@ -881,6 +884,7 @@ export function WordShooterArena({
 
   return (
     <div
+      onPointerDown={() => gameSfx.warmup()}
       className={`relative overflow-hidden rounded-3xl border-2 bg-gradient-to-b shadow-2xl select-none transition-transform ${stageBackdropClass} ${
         damageFlashing ? "ring-4 ring-rose-500/80" : ""
       }`}
@@ -910,7 +914,7 @@ export function WordShooterArena({
       {/* Top HUD Ribbon (Score, Milestone Flag, Hearts) */}
       <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 pt-4">
         <div className="flex items-center gap-2">
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/75 border border-white/15 px-3 py-1.5 text-xs font-black text-amber-300 backdrop-blur-xs">
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/75 border border-white/15 px-3 py-1.5 text-xs font-black text-amber-300 backdrop-blur-sm">
             <Trophy size={14} className="text-amber-400" />
             <span className="tabular-nums">{frame.scoreXp}</span>
           </div>
@@ -922,7 +926,7 @@ export function WordShooterArena({
           )}
         </div>
 
-        <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/75 border border-white/15 px-3.5 py-1.5 text-xs font-bold text-white backdrop-blur-xs">
+        <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/75 border border-white/15 px-3.5 py-1.5 text-xs font-bold text-white backdrop-blur-sm">
           <Flag size={13} className="text-emerald-400" />
           <span>
             {t("dictation.shooter.milestoneProgress", {
@@ -935,7 +939,7 @@ export function WordShooterArena({
         </div>
 
         {playStyle === "Challenge" ? (
-          <div className="inline-flex items-center gap-1 rounded-full bg-slate-950/75 border border-white/15 px-3 py-1.5 backdrop-blur-xs">
+          <div className="inline-flex items-center gap-1 rounded-full bg-slate-950/75 border border-white/15 px-3 py-1.5 backdrop-blur-sm">
             {Array.from({ length: MAX_HEARTS }, (_, i) => (
               <Heart
                 key={i}
@@ -956,23 +960,31 @@ export function WordShooterArena({
         )}
       </div>
 
-      {/* Right-Side Vertical Arcade Dock (exact Parroto layout) */}
-      <div className="absolute top-18 right-3.5 z-20 flex flex-col gap-2">
+      {/* Right-Side Vertical Arcade Dock */}
+      <div className="absolute top-16 right-3.5 z-20 flex flex-col gap-2">
         <button
           type="button"
           onClick={onExit}
           title={t("dictation.shooter.exitBtn")}
           aria-label={t("dictation.shooter.exitBtn")}
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/70 border border-white/20 text-white hover:bg-rose-600 transition-colors cursor-pointer"
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/80 border border-white/20 text-white hover:bg-rose-600 transition-colors cursor-pointer backdrop-blur-sm"
         >
           <X size={16} />
         </button>
         <button
           type="button"
           onClick={() => setIsPaused((p) => !p)}
-          title={t("dictation.shooter.resumeBtn")}
-          aria-label={isPaused ? "Resume" : "Pause"}
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/70 border border-white/20 text-white hover:bg-white/20 transition-colors cursor-pointer"
+          title={
+            isPaused
+              ? t("dictation.shooter.resumeBtn")
+              : t("dictation.shooter.pauseBtn")
+          }
+          aria-label={
+            isPaused
+              ? t("dictation.shooter.resumeBtn")
+              : t("dictation.shooter.pauseBtn")
+          }
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/80 border border-white/20 text-white hover:bg-white/20 transition-colors cursor-pointer backdrop-blur-sm"
         >
           {isPaused ? <Play size={15} /> : <Pause size={15} />}
         </button>
@@ -981,7 +993,7 @@ export function WordShooterArena({
           onClick={handleReplayActiveAudio}
           title={t("dictation.shooter.replayAudioBtn")}
           aria-label={t("dictation.shooter.replayAudioBtn")}
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/70 border border-white/20 text-sky-300 hover:bg-sky-500/30 transition-colors cursor-pointer"
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/80 border border-white/20 text-sky-300 hover:bg-sky-500/30 transition-colors cursor-pointer backdrop-blur-sm"
         >
           <Volume2 size={16} />
         </button>
@@ -990,7 +1002,7 @@ export function WordShooterArena({
           onClick={handlePeekNextLetter}
           title={t("dictation.shooter.peekNextBtn")}
           aria-label={t("dictation.shooter.peekNextBtn")}
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/70 border border-white/20 text-amber-300 hover:bg-amber-500/30 transition-colors cursor-pointer"
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/80 border border-white/20 text-amber-300 hover:bg-amber-500/30 transition-colors cursor-pointer backdrop-blur-sm"
         >
           <Eye size={16} />
         </button>
@@ -1000,7 +1012,7 @@ export function WordShooterArena({
             onClick={onReshuffle}
             title={t("dictation.shooter.reshuffleBtn")}
             aria-label={t("dictation.shooter.reshuffleBtn")}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/70 border border-white/20 text-indigo-300 hover:bg-indigo-500/30 transition-colors cursor-pointer"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/80 border border-white/20 text-indigo-300 hover:bg-indigo-500/30 transition-colors cursor-pointer backdrop-blur-sm"
           >
             <Shuffle size={15} />
           </button>
@@ -1014,9 +1026,9 @@ export function WordShooterArena({
           aria-label={t(
             sfxMuted ? "dictation.arena.unmuteSfx" : "dictation.arena.muteSfx",
           )}
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/70 border border-white/20 text-slate-300 hover:bg-white/20 transition-colors cursor-pointer"
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/80 border border-white/20 text-slate-200 hover:bg-white/20 transition-colors cursor-pointer backdrop-blur-sm"
         >
-          {sfxMuted ? <VolumeX size={15} /> : <Sparkles size={15} />}
+          {sfxMuted ? <VolumeX size={15} /> : <Music size={15} />}
         </button>
       </div>
 
@@ -1114,8 +1126,8 @@ export function WordShooterArena({
               {/* Mode 3: Meaning ABOVE + _____ Blanks BELOW inside falling card */}
               {subMode === "meaning" ? (
                 <div
-                  className={`flex flex-col items-center gap-1.5 rounded-2xl border-2 px-4 py-2.5 backdrop-blur-xs ${pillTheme} ${
-                    isLocked ? "ring-3 ring-amber-300 scale-105" : ""
+                  className={`flex flex-col items-center gap-1.5 rounded-2xl border-2 px-4 py-2.5 backdrop-blur-sm ${pillTheme} ${
+                    isLocked ? "ring-4 ring-amber-300/80 scale-105" : ""
                   }`}
                 >
                   <span className="text-sm sm:text-base font-black text-white text-center max-w-[200px]">
@@ -1142,8 +1154,8 @@ export function WordShooterArena({
               ) : subMode === "sound" ? (
                 /* Mode 1: Audio Icon + Visual Hint Clue + Hidden _ _ _ _ _ tiles */
                 <div
-                  className={`flex flex-col items-center gap-1 rounded-2xl border-2 px-4 py-2.5 backdrop-blur-xs ${pillTheme} ${
-                    isLocked ? "ring-3 ring-amber-300 scale-105" : ""
+                  className={`flex flex-col items-center gap-1 rounded-2xl border-2 px-4 py-2.5 backdrop-blur-sm ${pillTheme} ${
+                    isLocked ? "ring-4 ring-amber-300/80 scale-105" : ""
                   }`}
                 >
                   <button
@@ -1254,8 +1266,8 @@ export function WordShooterArena({
               ) : (
                 /* Mode 2 (Word Shooter): Clean Bright Word Capsule */
                 <div
-                  className={`inline-flex items-center rounded-full border-2 px-4 py-1.5 text-base sm:text-lg font-black tracking-wide backdrop-blur-xs ${pillTheme} ${
-                    isLocked ? "ring-3 ring-sky-300 scale-110" : ""
+                  className={`inline-flex items-center rounded-full border-2 px-4 py-1.5 text-base sm:text-lg font-black tracking-wide backdrop-blur-sm ${pillTheme} ${
+                    isLocked ? "ring-4 ring-sky-300/80 scale-110" : ""
                   }`}
                 >
                   <div>
@@ -1316,7 +1328,7 @@ export function WordShooterArena({
               <span className="text-[10px] font-black uppercase tracking-wider text-sky-400">
                 {t("dictation.arena.phinCheerLabel")}
               </span>
-              <span className="rounded-full bg-amber-400/20 border border-amber-400/40 px-1.5 py-0.2 text-[9px] font-black text-amber-300">
+              <span className="rounded-full bg-amber-400/20 border border-amber-400/40 px-1.5 py-0.5 text-[9px] font-black text-amber-300">
                 {frame.phinCheer.combo}x Combo
               </span>
             </div>
@@ -1332,8 +1344,8 @@ export function WordShooterArena({
               alt="Phin the Dolphin"
               className="h-full w-full object-cover rounded-xl"
             />
-            <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-[10px]">
-              🐬
+            <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-slate-950 shadow-xs">
+              <Sparkles size={10} />
             </span>
           </div>
         </div>
@@ -1382,74 +1394,78 @@ export function WordShooterArena({
       )}
 
       {/* Bottom Red Laser Line + Turret + Live Typing Bar */}
-      <div className="relative z-20 border-t-2 border-rose-500/75 bg-slate-950/70 px-4 py-3 backdrop-blur-xs">
+      <div className="relative z-20 border-t-2 border-rose-500/75 bg-slate-950/75 px-4 py-3 backdrop-blur-sm">
         {/* Spaceship / Turret sitting centered on the defense line */}
         <div
-          className="pointer-events-none absolute left-1/2 -top-7 -translate-x-1/2 transition-transform duration-100"
-          style={{ transform: `rotate(${frame.turretAngleDeg}deg)` }}
+          className="pointer-events-none absolute left-1/2 -top-7 -translate-x-1/2"
           aria-hidden="true"
         >
-          {subMode === "sound" ? (
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 via-amber-400 to-orange-500 border-2 border-amber-100 shadow-[0_0_28px_rgba(251,191,36,0.9)] ring-2 ring-amber-300/50">
-              <Volume2 size={22} className="text-amber-950 drop-shadow-xs" />
-            </div>
-          ) : (
-            <svg
-              viewBox="0 0 54 54"
-              className="h-14 w-14 drop-shadow-[0_0_20px_rgba(56,189,248,0.95)]"
-              fill="none"
-            >
-              {/* Side fin stabilizers */}
-              <path
-                d="M12 42 C8 32 10 26 18 24 L20 36 Z"
-                fill="#0284C7"
-                stroke="#7DD3FC"
-                strokeWidth="1.5"
-              />
-              <path
-                d="M42 42 C46 32 44 26 36 24 L34 36 Z"
-                fill="#0284C7"
-                stroke="#7DD3FC"
-                strokeWidth="1.5"
-              />
-              {/* Main Hull (Hydrodynamic Dolphin Shape) */}
-              <path
-                d="M27 3 C20 14 17 28 17 45 C23 41 31 41 37 45 C37 28 34 14 27 3 Z"
-                fill="url(#cannonHullGrad)"
-                stroke="#BAE6FD"
-                strokeWidth="1.8"
-              />
-              {/* Plasma Barrel Muzzle */}
-              <rect
-                x="24"
-                y="2"
-                width="6"
-                height="10"
-                rx="2"
-                fill="#38BDF8"
-                stroke="#E0F2FE"
-                strokeWidth="1"
-              />
-              {/* Glowing Energy Core Orb */}
-              <circle cx="27" cy="27" r="6.5" fill="#38BDF8" />
-              <circle cx="27" cy="27" r="4" fill="#FDE047" />
-              <circle cx="25.5" cy="25.5" r="1.5" fill="#FFFFFF" />
-              <defs>
-                <linearGradient
-                  id="cannonHullGrad"
-                  x1="27"
-                  y1="3"
-                  x2="27"
-                  y2="45"
-                  gradientUnits="userSpaceOnUse"
-                >
-                  <stop stopColor="#38BDF8" />
-                  <stop offset="0.6" stopColor="#0284C7" />
-                  <stop offset="1" stopColor="#0369A1" />
-                </linearGradient>
-              </defs>
-            </svg>
-          )}
+          <div
+            className="flex h-14 w-14 items-center justify-center transition-transform duration-100 origin-center"
+            style={{ transform: `rotate(${frame.turretAngleDeg}deg)` }}
+          >
+            {subMode === "sound" ? (
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 via-amber-400 to-orange-500 border-2 border-amber-100 shadow-[0_0_28px_rgba(251,191,36,0.9)] ring-2 ring-amber-300/50">
+                <Volume2 size={22} className="text-amber-950" />
+              </div>
+            ) : (
+              <svg
+                viewBox="0 0 54 54"
+                className="h-14 w-14 drop-shadow-[0_0_20px_rgba(56,189,248,0.95)]"
+                fill="none"
+              >
+                {/* Side fin stabilizers */}
+                <path
+                  d="M12 42 C8 32 10 26 18 24 L20 36 Z"
+                  fill="#0284C7"
+                  stroke="#7DD3FC"
+                  strokeWidth="1.5"
+                />
+                <path
+                  d="M42 42 C46 32 44 26 36 24 L34 36 Z"
+                  fill="#0284C7"
+                  stroke="#7DD3FC"
+                  strokeWidth="1.5"
+                />
+                {/* Main Hull (Hydrodynamic Dolphin Shape) */}
+                <path
+                  d="M27 3 C20 14 17 28 17 45 C23 41 31 41 37 45 C37 28 34 14 27 3 Z"
+                  fill="url(#cannonHullGrad)"
+                  stroke="#BAE6FD"
+                  strokeWidth="1.8"
+                />
+                {/* Plasma Barrel Muzzle */}
+                <rect
+                  x="24"
+                  y="2"
+                  width="6"
+                  height="10"
+                  rx="2"
+                  fill="#38BDF8"
+                  stroke="#E0F2FE"
+                  strokeWidth="1"
+                />
+                {/* Glowing Energy Core Orb */}
+                <circle cx="27" cy="27" r="6.5" fill="#38BDF8" />
+                <circle cx="27" cy="27" r="4" fill="#FDE047" />
+                <circle cx="25.5" cy="25.5" r="1.5" fill="#FFFFFF" />
+                <defs>
+                  <linearGradient
+                    id="cannonHullGrad"
+                    x1="27"
+                    y1="3"
+                    x2="27"
+                    y2="45"
+                    gradientUnits="userSpaceOnUse"
+                  >
+                    <stop stopColor="#38BDF8" />
+                    <stop offset="0.6" stopColor="#0284C7" />
+                    <stop offset="1" stopColor="#0369A1" />
+                  </linearGradient>
+                </defs>
+              </svg>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs">
@@ -1495,7 +1511,7 @@ export function WordShooterArena({
 
       {/* Pause Overlay */}
       {isPaused && (
-        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/80 backdrop-blur-xs text-center p-6">
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/80 backdrop-blur-sm text-center p-6">
           <p className="text-2xl font-black text-white m-0">
             {t("dictation.shooter.pausedTitle")}
           </p>

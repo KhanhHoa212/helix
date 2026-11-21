@@ -2581,6 +2581,10 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("total_items");
 
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
                     b.HasKey("Id");
 
                     b.HasIndex("DeckId");

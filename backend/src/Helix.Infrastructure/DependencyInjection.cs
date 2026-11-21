@@ -35,10 +35,8 @@ public static class DependencyInjection
         services.AddDbContext<ApplicationDbContext>(options =>
             options.UseNpgsql(connectionString, npgsqlOptions =>
             {
-                npgsqlOptions.EnableRetryOnFailure(
-                    maxRetryCount: 3,
-                    maxRetryDelay: TimeSpan.FromSeconds(5),
-                    errorCodesToAdd: null);
+                // Same retry policy as EnableRetryOnFailure (3 tries, 5 s), minus application-owned transactions.
+                npgsqlOptions.ExecutionStrategy(dependencies => new TransactionAwareRetryingExecutionStrategy(dependencies));
             }));
 
         services.AddScoped<IApplicationDbContext>(provider =>

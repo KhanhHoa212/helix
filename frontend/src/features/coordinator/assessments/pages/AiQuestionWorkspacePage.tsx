@@ -25,7 +25,7 @@ import {
   Search,
   Sparkles,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { Button, Modal } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { useTranslation } from "@/shared/i18n";
@@ -378,8 +378,8 @@ export default function AiQuestionWorkspacePage() {
                 count: result.saved,
                 number: approvedItem
                   ? current.proposals.findIndex(
-                      (p) => p.id === approvedItem.id,
-                    ) + 1
+                    (p) => p.id === approvedItem.id,
+                  ) + 1
                   : 0,
               },
             }}
@@ -399,13 +399,13 @@ export default function AiQuestionWorkspacePage() {
             action:
               mode === "approve" && result.saved > 0
                 ? {
-                    label: (
-                      <UiNotice
-                        message={{ key: "assessments:reviewQueue.viewInBank" }}
-                      />
-                    ),
-                    onClick: () => openBank(approvedItem),
-                  }
+                  label: (
+                    <UiNotice
+                      message={{ key: "assessments:reviewQueue.viewInBank" }}
+                    />
+                  ),
+                  onClick: () => openBank(approvedItem),
+                }
                 : undefined,
           },
         );

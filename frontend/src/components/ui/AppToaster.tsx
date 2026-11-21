@@ -21,7 +21,7 @@ export default function AppToaster() {
       mobileOffset={{ top, right: 12, left: 12 }}
       expand
       visibleToasts={3}
-      gap={8}
+      gap={10}
       closeButton
       duration={5000}
       icons={{

@@ -200,9 +200,12 @@ export function ClassMaterialsView({
   };
 
   // Handle Delete
-  // Files this class owns are deleted; shared and library files are only removed from it.
+  // The mentor's own files are deleted everywhere; shared files are only removed from this class.
   const removesFromClass = (material: Material) =>
-    !!material.isAttachedToClass || material.classId !== currentClass.id;
+    !(
+      material.classId === currentClass.id ||
+      (!material.isShared && material.uploadedBy === user?.id)
+    );
 
   const handleDeleteConfirm = async () => {
     if (!deletingMaterial) return;

@@ -46,10 +46,21 @@ TTS_DEFAULT_PITCH = os.getenv("TTS_DEFAULT_PITCH", "+0Hz")
 # Câu trả lời của AI hầu như không lặp lại, nên cache chỉ giữ tối đa chừng này file MP3 (xoá file cũ nhất).
 TTS_CACHE_MAX_FILES = int(os.getenv("TTS_CACHE_MAX_FILES", "3000"))
 
+# Khoá nội bộ: chỉ backend được gọi service (header X-Internal-Key, cùng giá trị với
+# PronunciationService__ApiKey của backend). Để trống thì không kiểm tra (chạy local, hoặc lúc mới deploy
+# trước khi đặt khoá). /health luôn mở cho health check của Azure và Docker.
+INTERNAL_API_KEY = os.getenv("INTERNAL_API_KEY", "").strip()
+
+# Giới hạn bản ghi được chấm. Thời lượng tính SAU khi cắt im lặng đầu/cuối; dài hơn thì từ chối (400)
+# thay vì chiếm một luồng CPU hàng chục giây. Frontend ghi tối đa 60 s mỗi lượt.
+MAX_AUDIO_SECONDS = float(os.getenv("MAX_AUDIO_SECONDS", "60"))
+MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(12 * 1024 * 1024)))
+
+# Trình duyệt không gọi thẳng service (giọng AI đi qua /api/tts của backend), nên chỉ cho phép các
+# origin chạy local để thử /docs. Không dùng "*".
 CORS_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://localhost:5250",
     "http://127.0.0.1:5250",
-    "*",
 ]

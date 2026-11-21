@@ -41,6 +41,10 @@ param(
 
     [string]$GeminiApiKey,
 
+    # Shared secret: INTERNAL_API_KEY on the service, PronunciationService__ApiKey on the main app
+    # (only with -LinkMainHelixApp; otherwise set it there by hand first, see docs/deployment).
+    [string]$InternalApiKey,
+
     [switch]$BuildInitialImage,
 
     [switch]$LinkMainHelixApp
@@ -185,6 +189,9 @@ $appSettings = @(
 if (-not [string]::IsNullOrWhiteSpace($GeminiApiKey)) {
     $appSettings += "GEMINI_API_KEY=$GeminiApiKey"
 }
+if (-not [string]::IsNullOrWhiteSpace($InternalApiKey)) {
+    $appSettings += "INTERNAL_API_KEY=$InternalApiKey"
+}
 
 Invoke-Az -Arguments (@(
     'webapp', 'config', 'appsettings', 'set',
@@ -212,16 +219,20 @@ $pronunciationBaseUrl = "https://$defaultHostName"
 if ($LinkMainHelixApp) {
     $targetRg = if ([string]::IsNullOrWhiteSpace($MainHelixResourceGroup)) { $ResourceGroup } else { $MainHelixResourceGroup }
     Write-Host "8. Linking main App Service '$MainHelixAppName' (RG: $targetRg) to $pronunciationBaseUrl..."
-    Invoke-Az -Arguments @(
+    $mainSettings = @(
+        'PronunciationService__Enabled=true',
+        "PronunciationService__BaseUrl=$pronunciationBaseUrl",
+        'PronunciationService__TimeoutSeconds=60'
+    )
+    if (-not [string]::IsNullOrWhiteSpace($InternalApiKey)) {
+        $mainSettings += "PronunciationService__ApiKey=$InternalApiKey"
+    }
+    Invoke-Az -Arguments (@(
         'webapp', 'config', 'appsettings', 'set',
         '--name', $MainHelixAppName,
         '--resource-group', $targetRg,
-        '--settings',
-        'PronunciationService__Enabled=true',
-        "PronunciationService__BaseUrl=$pronunciationBaseUrl",
-        'PronunciationService__TimeoutSeconds=60',
-        '-o', 'none'
-    ) | Out-Null
+        '--settings'
+    ) + $mainSettings + @('-o', 'none')) | Out-Null
 }
 
 Write-Host ''
@@ -242,5 +253,8 @@ if (-not $LinkMainHelixApp) {
     Write-Host '  PronunciationService__Enabled        = true'
     Write-Host "  PronunciationService__BaseUrl        = $pronunciationBaseUrl"
     Write-Host '  PronunciationService__TimeoutSeconds = 60'
+    if (-not [string]::IsNullOrWhiteSpace($InternalApiKey)) {
+        Write-Host '  PronunciationService__ApiKey         = (the -InternalApiKey value)'
+    }
 }
 Write-Host '================================================================'

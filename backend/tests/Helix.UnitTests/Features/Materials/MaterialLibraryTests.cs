@@ -238,6 +238,7 @@ public class MaterialLibraryTests
         classMaterials.Setup(x => x.Remove(It.IsAny<ClassMaterial>()))
             .Callback<ClassMaterial>(link => links.Remove(link));
         fixture.Context.SetupGet(x => x.ClassMaterials).Returns(classMaterials.Object);
+        fixture.Context.SetupGet(x => x.SessionMaterials).Returns(MockDbSetFactory.Create(new List<SessionMaterial>()).Object);
 
         await new DetachClassMaterialCommandHandler(fixture.Context.Object, fixture.Current.Object)
             .Handle(new(10, 42), default);
@@ -245,6 +246,35 @@ public class MaterialLibraryTests
         Assert.Empty(links);
         Assert.Equal(42, Assert.Single(fixture.Files).Id);
         fixture.Storage.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task DetachClassMaterial_FileOnlyInSessions_RemovesThisClassSessionLinksOnly()
+    {
+        var fixture = new Fixture();
+        fixture.Files.Add(new() { Id = 42, LibraryOwnerId = 0 });
+        fixture.Context.SetupGet(x => x.Classes).Returns(MockDbSetFactory.Create<Class>([new() { Id = 10, MentorId = 7 }]).Object);
+        fixture.Context.SetupGet(x => x.ClassMaterials).Returns(MockDbSetFactory.Create(new List<ClassMaterial>()).Object);
+        var sessionLinks = new List<SessionMaterial>
+        {
+            new() { SessionId = 1, MaterialId = 42, Session = new() { Id = 1, ClassId = 10 } },
+            new() { SessionId = 2, MaterialId = 42, Session = new() { Id = 2, ClassId = 10 } },
+            new() { SessionId = 3, MaterialId = 42, Session = new() { Id = 3, ClassId = 11 } },
+        };
+        var sessionMaterials = MockDbSetFactory.Create(sessionLinks);
+        sessionMaterials.Setup(x => x.RemoveRange(It.IsAny<IEnumerable<SessionMaterial>>()))
+            .Callback<IEnumerable<SessionMaterial>>(removed =>
+            {
+                foreach (var item in removed.ToList()) sessionLinks.Remove(item);
+            });
+        fixture.Context.SetupGet(x => x.SessionMaterials).Returns(sessionMaterials.Object);
+
+        await new DetachClassMaterialCommandHandler(fixture.Context.Object, fixture.Current.Object)
+            .Handle(new(10, 42), default);
+
+        Assert.Equal(11, Assert.Single(sessionLinks).Session.ClassId);
+        Assert.Equal(42, Assert.Single(fixture.Files).Id);
+        fixture.Context.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

@@ -22,6 +22,10 @@ import {
   replaceItem,
 } from "@/shared/api/optimistic";
 import {
+  assignmentDeleteWarning,
+  submittedStudents,
+} from "@/features/mentor/assignmentDeletion";
+import {
   Plus,
   BookOpen,
   Calendar,
@@ -229,14 +233,23 @@ export function SessionExercisesTab({
     setDeletingAssignment(assignment);
   };
 
+  const deleteWarning = deletingAssignment
+    ? assignmentDeleteWarning(deletingAssignment)
+    : null;
+
   const handleConfirmDeleteDraft = () => {
     if (!deletingAssignment) return;
     const assignment = deletingAssignment;
     setDeletingAssignment(null);
+    const confirmed = submittedStudents(assignment);
     void runInBackground(
       assignment,
       removeItem(assignment.id),
-      assignmentsApi.delete(assignment.id, assignment.updatedAt),
+      assignmentsApi.delete(
+        assignment.id,
+        assignment.updatedAt,
+        confirmed > 0 ? confirmed : undefined,
+      ),
       "assignmentDeletedSuccessfully",
       "unableToDeleteAssignment",
     );
@@ -366,6 +379,14 @@ export function SessionExercisesTab({
           assignment.status === "Closed"
             ? handleReopenAssignment(assignment)
             : handleCloseAssignment(assignment),
+      });
+      items.push({
+        label: mentorText("deleteAssignment"),
+        icon: Trash2,
+        tone: "danger",
+        divider: true,
+        disabled: locked,
+        onSelect: () => handleDeleteDraft(assignment),
       });
     }
     return items;
@@ -725,11 +746,29 @@ export function SessionExercisesTab({
       {/* Delete Draft Confirmation Dialog */}
       <ConfirmDialog
         open={!!deletingAssignment}
-        title={mentorText("deleteDraftAssignment")}
-        description={mentorText("deleteDraftDescription", {
-          title: deletingAssignment?.title ?? "",
-        })}
-        confirmLabel={mentorText("deleteDraft2")}
+        {...(deletingAssignment?.status === "Draft"
+          ? {
+              title: mentorText("deleteDraftAssignment"),
+              description: mentorText("deleteDraftDescription", {
+                title: deletingAssignment.title,
+              }),
+              confirmLabel: mentorText("deleteDraft2"),
+            }
+          : {
+              title: mentorText("deleteAssignment2"),
+              description: [
+                mentorText("confirmDeleteNamedAssignment", {
+                  title: deletingAssignment?.title ?? "",
+                }),
+                deleteWarning?.message,
+              ]
+                .filter(Boolean)
+                .join(" "),
+              helpText: deleteWarning?.question,
+              confirmLabel: deleteWarning?.question
+                ? mentorText("deleteAnyway")
+                : mentorText("delete"),
+            })}
         tone="danger"
         busy={false}
         onCancel={() => setDeletingAssignment(null)}

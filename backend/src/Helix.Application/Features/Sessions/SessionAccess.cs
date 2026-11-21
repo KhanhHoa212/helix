@@ -10,11 +10,11 @@ namespace Helix.Application.Features.Sessions;
 
 internal static class SessionAccess
 {
-    public static void RequireCoordinator(AuthenticatedActor actor)
+    public static void RequireScheduleManager(AuthenticatedActor actor)
     {
-        if (actor.Role != UserRole.Coordinator)
+        if (actor.Role is not (UserRole.Admin or UserRole.Coordinator))
         {
-            throw new ForbiddenAccessException("Only coordinators may manage session scheduling.");
+            throw new ForbiddenAccessException("Only coordinators or administrators may manage session scheduling.");
         }
     }
 

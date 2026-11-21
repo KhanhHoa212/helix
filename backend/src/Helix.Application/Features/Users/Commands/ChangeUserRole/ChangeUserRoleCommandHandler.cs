@@ -42,8 +42,10 @@ public class ChangeUserRoleCommandHandler : IRequestHandler<ChangeUserRoleComman
 
         if (UserAdminGuards.IsSelf(_currentUser, request.Id))
         {
-            throw new ConflictException("You cannot change your own role.");
+            throw new ConflictException("You cannot change your own role.", UserConflictCodes.SelfRoleChange);
         }
+
+        await UserAdminGuards.EnsureRoleChangeKeepsAcademicLinksAsync(_context, user, request.Role, cancellationToken);
 
         var removesActiveAdmin = UserAdminGuards.RemovesActiveAdmin(user.Role, user.Status, request.Role, user.Status);
 

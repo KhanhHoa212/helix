@@ -66,11 +66,11 @@ PostgreSQL and external services
 | Auth | Credential login, Google login, refresh rotation, logout; failed-login lockout and reset/activation tokens |
 | Users | Paged list/detail, create, edit, role and status changes |
 | Student imports | Shared representative `.xlsx` preview/submit/history/cancel; Coordinator/Admin approve or reject whole batches; approval creates pending Student accounts and queues activation email in the outbox |
-| Audit | Admin-only paged audit-log query; writes through `AuditBehavior` |
-| Programs | Paged list/detail, create, update, archive |
-| Courses | Paged list/detail, create, update, archive |
-| Classes | Paged list/detail, create/update/archive, assign/remove mentor, generate sessions |
-| Sessions | Paged list/detail/options, create, schedule/teaching updates, cancel/complete |
+| Audit | Admin-only paged audit-log query; writes through `AuditBehavior` (academic commands audited: Programs 6, Courses 6, Classes 9 incl. timetable rebuild, Sessions create/reschedule/cancel/complete) |
+| Programs | Paged list/detail, create, update, archive, restore, duplicate, delete (Admin only, unused programs only; Coordinators archive) |
+| Courses | Paged list/detail, create, update, archive, restore, duplicate, delete (Admin only, courses without classes; Coordinators archive) |
+| Classes | Paged list/detail, create/update/archive/duplicate, delete (Admin only, never-used Upcoming/Archived classes), assign/remove mentor (reassignment stays open while the class runs: Upcoming sessions, assignments and grading move to the new mentor; delivered sessions keep theirs), generate sessions |
+| Sessions | Paged list/detail/options, create, schedule/teaching updates, cancel/complete. Admin and Coordinator: list/detail/options, create, reschedule, cancel. Assigned Mentor only: teaching details, complete, attach/detach/place session materials (reading materials is also open to Admin/Coordinator). |
 | Attendance | Paged session attendance and record/update |
 | Files | Upload to R2 and signed access URL |
 | Materials | Create/list/access/delete and attach/detach from sessions |
@@ -79,7 +79,7 @@ PostgreSQL and external services
 | Grades | Grade/revise, return, history |
 | Student profile | Get/update current student's learning profile |
 | Lookups/skills | Learning profile options and skill-area list |
-| Enrollments | Paged class enrollments, transfer targets, transfer; capacity-checked batch enrollment from approved import batches |
+| Enrollments | Paged class enrollments, transfer targets, transfer (before delivery starts), remove from class (`POST /api/enrollments/drop`: enrollment becomes `Dropped`, history kept, Upcoming/InProgress classes only); capacity-checked batch enrollment from approved import batches |
 | Notifications | Paged list with category/read filters, unread count, mark read/all read; SignalR realtime push |
 | Hope School | Dashboard summary (accepted students only, awaiting-review count, classes holding Hope students); student tracking with Placed/Unassigned/Moved filters, student detail (current classes, past classes, list history) and Excel export; dashboard widgets for today's lessons and attendance alerts (20% absence rule; the earlier below-60% submission warning was dropped on 2026-11-16); read-only class workspace under `/api/hope-school/classes` for every class holding Hope students (class list with mentor, schedule, progress and seats; lesson slots; per-lesson overview with the room link per BR-18, recording and notes, attendance with mentor notes, assignments with each student's result, materials with preview/download; whole-class figures, per-student class detail and class Excel export); student attendance log and gradebook (assignment results and placement test results); filter options (Active + Completed programs); rejected-rows workbook for resubmission; placement-change notifications to all active representatives (transfer, class completed) via MediatR post-processors. The class workspace, today/attention widgets and per-student attendance/gradebook endpoints are restricted to `HopeSchoolRepresentative`; summary, student tracking/export and program lookups still allow Coordinator/Admin |
 

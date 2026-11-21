@@ -25,9 +25,9 @@ public class GetSessionOptionsQueryHandler : IRequestHandler<GetSessionOptionsQu
         CancellationToken cancellationToken)
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
-        if (actor.Role != UserRole.Coordinator)
+        if (actor.Role is not (UserRole.Admin or UserRole.Coordinator))
         {
-            throw new ForbiddenAccessException("Only coordinators may load scheduling options.");
+            throw new ForbiddenAccessException("Only coordinators or administrators may load scheduling options.");
         }
 
         // Lookup endpoints are exempt from pagination, but unbounded ToList

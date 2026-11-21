@@ -38,7 +38,7 @@ import ClassSessionsTab from "@/features/coordinator/components/ClassSessionsTab
 import ClassStudentsTab from "@/features/coordinator/components/ClassStudentsTab";
 import { classesApi } from "@/features/coordinator/api/classesApi";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
-import { coordinatorRoutes } from "@/features/coordinator/routes";
+import { useAcademicRoutes } from "@/features/coordinator/AcademicRoutesContext";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { cn } from "@/shared/utils/cn";
@@ -87,6 +87,7 @@ export default function ClassWorkspacePane({
   onMutated,
 }: ClassWorkspacePaneProps) {
   const { t } = useTranslation();
+  const routes = useAcademicRoutes();
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -147,12 +148,12 @@ export default function ClassWorkspacePane({
   const openTab = (tab: WorkspaceTab, section = "") => {
     const path =
       tab === "settings"
-        ? coordinatorRoutes.classSettings(classId)
+        ? routes.classSettings(classId)
         : tab === "sessions"
-          ? coordinatorRoutes.classSessions(classId)
+          ? routes.classSessions(classId)
           : tab === "students"
-            ? coordinatorRoutes.classStudents(classId)
-            : coordinatorRoutes.class(classId);
+            ? routes.classStudents(classId)
+            : routes.class(classId);
     navigate(`${path}${location.search}${section ? `#${section}` : ""}`, {
       state: location.state,
     });
@@ -200,7 +201,7 @@ export default function ClassWorkspacePane({
           />
         ),
       );
-      navigate(`${coordinatorRoutes.classes}${location.search}`, {
+      navigate(`${routes.classes}${location.search}`, {
         state: location.state,
       });
     } catch (error) {
@@ -226,14 +227,14 @@ export default function ClassWorkspacePane({
               aria-label={t("academic:classWorkspace.breadcrumb")}
             >
               <Link
-                to={coordinatorRoutes.programs}
+                to={routes.programs}
                 className="hover:text-brand-600"
               >
                 {t("academic:programs.title")}
               </Link>
               <ChevronRight size={10} className="text-ink-muted/50" />
               <Link
-                to={coordinatorRoutes.program(classDetail.programId)}
+                to={routes.program(classDetail.programId)}
                 className="max-w-[150px] truncate hover:text-brand-600"
                 title={classDetail.programName}
               >
@@ -241,7 +242,7 @@ export default function ClassWorkspacePane({
               </Link>
               <ChevronRight size={10} className="text-ink-muted/50" />
               <Link
-                to={coordinatorRoutes.course(classDetail.courseId)}
+                to={routes.course(classDetail.courseId)}
                 className="max-w-[150px] truncate hover:text-brand-600"
                 title={classDetail.courseName}
               >
@@ -531,7 +532,7 @@ export default function ClassWorkspacePane({
           nextScope.set("courseId", String(result.targetCourseId));
           ["search", "status", "page"].forEach((key) => nextScope.delete(key));
           navigate(
-            `${coordinatorRoutes.classSetup(result.createdClassId)}?${nextScope}`,
+            `${routes.classSetup(result.createdClassId)}?${nextScope}`,
             { state: location.state },
           );
         }}

@@ -24,6 +24,9 @@ public class AdminRosterGuardTests
     private SetUserStatusCommandHandler Handler(List<User> users, string actorId)
     {
         _context.Setup(c => c.Users).Returns(users.BuildMockDbSet().Object);
+        _context.Setup(c => c.Classes).Returns(new List<Class>().BuildMockDbSet().Object);
+        _context.Setup(c => c.Sessions).Returns(new List<Session>().BuildMockDbSet().Object);
+        _context.Setup(c => c.Enrollments).Returns(new List<Enrollment>().BuildMockDbSet().Object);
         _context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .Callback(() => _order.Add(_insideLock ? "save:locked" : "save"))
             .ReturnsAsync(1);

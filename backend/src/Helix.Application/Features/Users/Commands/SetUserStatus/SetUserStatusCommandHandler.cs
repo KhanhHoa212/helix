@@ -47,8 +47,10 @@ public class SetUserStatusCommandHandler : IRequestHandler<SetUserStatusCommand,
         {
             throw new ConflictException(request.Status == UserStatus.Inactive
                 ? "You cannot deactivate your own account."
-                : "You cannot change your own account status.");
+                : "You cannot change your own account status.", UserConflictCodes.SelfStatusChange);
         }
+
+        await UserAdminGuards.EnsureStatusChangeKeepsAcademicLinksAsync(_context, user, request.Status, cancellationToken);
 
         // Any account without a password or Google identity cannot sign in. Activating it
         // manually would also clear the activation token and leave it unrecoverable.

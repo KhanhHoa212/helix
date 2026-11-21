@@ -16,6 +16,7 @@ namespace Helix.Application.Features.Assignments.Commands.ChangeAssignmentStatus
 public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssignmentStatusCommand, AssignmentDto>
 {
     private readonly IApplicationDbContext _context;
+    private readonly IAuditScope? _auditScope;
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
     private readonly IMediator _mediator;
@@ -28,9 +29,11 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
         IDateTimeService clock,
         IMediator mediator,
         IAppNotificationPublisher publisher,
-        IFileStorageService storage)
+        IFileStorageService storage,
+        IAuditScope? auditScope = null)
     {
         _context = context;
+        _auditScope = auditScope;
         _currentUser = currentUser;
         _clock = clock;
         _mediator = mediator;
@@ -135,6 +138,8 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
         }
         if (request.Status == AssignmentStatus.Published) AssignmentPublicationReadiness.Require(assignment, now);
         AssignmentPublicationReadiness.ClearSchedule(assignment);
+        _auditScope?.Enrich(assignment.ClassId.ToString(),
+            $"Assignment #{assignment.Id} \"{assignment.Title}\": {assignment.Status} -> {request.Status}");
         assignment.Status = request.Status;
 
         if (request.Status == AssignmentStatus.Published)

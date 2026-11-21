@@ -46,8 +46,10 @@ public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, UserD
         // Guard role changes
         if (user.Role != request.Role && isSelf)
         {
-            throw new ConflictException("You cannot change your own role.");
+            throw new ConflictException("You cannot change your own role.", UserConflictCodes.SelfRoleChange);
         }
+
+        await UserAdminGuards.EnsureRoleChangeKeepsAcademicLinksAsync(_context, user, request.Role, cancellationToken);
 
         // Guard status changes. Status is part of account access, so the edit form
         // must enforce the same rules as the dedicated status endpoint.
@@ -57,8 +59,10 @@ public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, UserD
             {
                 throw new ConflictException(request.Status == UserStatus.Inactive
                     ? "You cannot deactivate your own account."
-                    : "You cannot change your own account status.");
+                    : "You cannot change your own account status.", UserConflictCodes.SelfStatusChange);
             }
+
+            await UserAdminGuards.EnsureStatusChangeKeepsAcademicLinksAsync(_context, user, request.Status, cancellationToken);
 
             // Any account without a password or Google identity cannot sign in. Activating it
             // manually would also clear the activation token and leave it unrecoverable.

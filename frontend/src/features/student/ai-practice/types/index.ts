@@ -35,6 +35,25 @@ export interface StudentAiContextSummary {
   placementLevel?: string | null;
   /** True while a lower newest result waits for a second one before the level comes down. */
   placementLevelHolding?: boolean;
+  /**
+   * What is known about each skill, read from the student's skill state. Null or absent means the student has no such
+   * state yet, so every level is unknown (not a failure).
+   */
+  skillLevels?: StudentSkillLevel[] | null;
+}
+
+/** One skill of the student: the level measured for it (null when none) and how much to trust it. Mirrors StudentSkillLevelDto. */
+export interface StudentSkillLevel {
+  skill: string;
+  /** The confirmed question level (PreA1 to C2) a Final measurement supports. Null when the skill was never measured. */
+  level: string | null;
+  /** A lower level the newest measurement showed, which waits for a second one before it replaces `level`. */
+  heldLevel: string | null;
+  status: "NoData" | "Emerging" | "Developing" | "Solid";
+  score: number | null;
+  confidence: number;
+  source: string | null;
+  measuredAt: string | null;
 }
 
 export interface PlacementEvidenceSummary {

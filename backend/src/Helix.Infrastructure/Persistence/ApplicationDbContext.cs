@@ -59,11 +59,14 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<AttendanceExport> AttendanceExports => Set<AttendanceExport>();
     public async Task ExecuteAttendanceExportAsync(long ownerId, Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default)
     {
-        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
-        var key = FormattableString.Invariant($"attendance-export:{ownerId}");
-        await Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken);
-        await operation(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        await Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+            var key = FormattableString.Invariant($"attendance-export:{ownerId}");
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken);
+            await operation(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
     }
 
     // Module 4: Materials
@@ -77,12 +80,15 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     {
         // All library mutations use the same transaction-scoped lock, including
         // folder moves and attachment snapshots. Do not automatically replay cloud uploads.
-        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
-        var lockKey = FormattableString.Invariant($"material-library:{ownerId}");
-        await Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", cancellationToken);
-        await operation(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        await Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+            var lockKey = FormattableString.Invariant($"material-library:{ownerId}");
+            await Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", cancellationToken);
+            await operation(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
     }
 
     // Module 5: Assignments & Grading
@@ -966,18 +972,22 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             await operation(cancellationToken);
             return;
         }
-        // Do not replay a tracked mutation after a failed commit.
-        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
-        try
+
+        await Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
-            await operation(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        }
-        catch (Exception exception) when (exception.GetBaseException() is PostgresException
-        { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure })
-        {
-            throw new ConflictException("The academic data changed concurrently. Refresh and try again.", exception);
-        }
+            // Do not replay a tracked mutation after a failed commit.
+            await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+            try
+            {
+                await operation(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
+            catch (Exception exception) when (exception.GetBaseException() is PostgresException
+            { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure })
+            {
+                throw new ConflictException("The academic data changed concurrently. Refresh and try again.", exception);
+            }
+        });
     }
 
     public Task ExecuteTimetableConfigurationAsync(Func<CancellationToken, Task> operation,

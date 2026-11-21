@@ -130,7 +130,7 @@ public static class DependencyInjection
             (sp, client) =>
             {
                 var opts = sp.GetRequiredService<IOptions<PronunciationServiceOptions>>().Value;
-                client.BaseAddress = opts.ResolveBaseAddress();
+                opts.ConfigureClient(client);
                 client.Timeout = TimeSpan.FromSeconds(opts.TimeoutSeconds);
             })
             .ConfigurePrimaryHttpMessageHandler(sp => new SocketsHttpHandler
@@ -146,7 +146,7 @@ public static class DependencyInjection
             (sp, client) =>
             {
                 var opts = sp.GetRequiredService<IOptions<PronunciationServiceOptions>>().Value;
-                client.BaseAddress = opts.ResolveBaseAddress();
+                opts.ConfigureClient(client);
                 // Time to the first audio byte only: the body is streamed after the headers arrive.
                 client.Timeout = TimeSpan.FromSeconds(Math.Max(5, opts.TimeoutSeconds));
             })

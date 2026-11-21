@@ -15,6 +15,11 @@ import { useTranslation } from "@/shared/i18n";
 import { useState, useId } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  patchCachedLists,
+  removeItem,
+  replaceItem,
+} from "@/shared/api/optimistic";
+import {
   Upload,
   Download,
   ExternalLink,
@@ -68,7 +73,6 @@ export function ClassMaterialsView({
   const [archivingMaterial, setArchivingMaterial] = useState<Material | null>(
     null,
   );
-  const [archivingBusy, setArchivingBusy] = useState(false);
   const [archiveError, setArchiveError] = useState("");
   const queryClient = useQueryClient();
   const titleInputId = useId();
@@ -90,7 +94,6 @@ export function ClassMaterialsView({
   const [deletingMaterial, setDeletingMaterial] = useState<Material | null>(
     null,
   );
-  const [deletingBusy, setDeletingBusy] = useState(false);
   const [accessingId, setAccessingId] = useState<number | null>(null);
   const [previewingId, setPreviewingId] = useState<number | null>(null);
 
@@ -195,35 +198,37 @@ export function ClassMaterialsView({
 
   // Handle Delete
   const handleDeleteConfirm = async () => {
-    if (!deletingMaterial || deletingBusy) return;
-    setDeletingBusy(true);
+    if (!deletingMaterial) return;
+    const material = deletingMaterial;
+    const detach = material.isAttachedToClass;
+    setDeletingMaterial(null);
+    // Hide the row at once; the server confirms in the background.
+    const undo = patchCachedLists<Material>(
+      queryClient,
+      ["class-materials", currentClass.id],
+      removeItem(material.id),
+    );
+    toast.success(
+      <MentorNotice
+        message={mentorMessage(
+          detach
+            ? "removedFromThisClassTheOriginalFileIsUnchanged"
+            : "materialDeletedSuccessfully",
+        )}
+      />,
+    );
+    if (materials.length === 1 && page > 1) setPage(page - 1);
     try {
-      if (deletingMaterial.isAttachedToClass) {
-        await materialsApi.detachClass(currentClass.id, deletingMaterial.id);
-        toast.success(
-          <MentorNotice
-            message={mentorMessage(
-              "removedFromThisClassTheOriginalFileIsUnchanged",
-            )}
-          />,
-        );
-      } else {
-        await materialsApi.delete(deletingMaterial.id);
-        toast.success(
-          <MentorNotice
-            message={mentorMessage("materialDeletedSuccessfully")}
-          />,
-        );
-      }
-      if (materials.length === 1 && page > 1) setPage(page - 1);
-      await queryClient.invalidateQueries({
+      if (detach) await materialsApi.detachClass(currentClass.id, material.id);
+      else await materialsApi.delete(material.id);
+      void queryClient.invalidateQueries({
         queryKey: ["class-materials", currentClass.id],
       });
       void queryClient.invalidateQueries({
         queryKey: ["class-material-count", currentClass.id],
       });
-      setDeletingMaterial(null);
     } catch (err) {
+      undo();
       toast.error(
         <MentorNotice
           message={normalizeUiError(
@@ -232,8 +237,6 @@ export function ClassMaterialsView({
           )}
         />,
       );
-    } finally {
-      setDeletingBusy(false);
     }
   };
 
@@ -791,21 +794,26 @@ export function ClassMaterialsView({
             ? "materials:restore"
             : "materials:archive",
         )}
-        busy={archivingBusy}
+        busy={false}
         error={archiveError}
         onCancel={() => setArchivingMaterial(null)}
         onConfirm={() => {
-          if (!archivingMaterial?.updatedAt || archivingBusy) return;
-          setArchivingBusy(true);
+          if (!archivingMaterial?.updatedAt) return;
+          const material = archivingMaterial;
+          const archived = !material.isArchived;
+          setArchivingMaterial(null);
           setArchiveError("");
+          const undo = patchCachedLists<Material>(
+            queryClient,
+            ["class-materials"],
+            replaceItem(material.id, (row) => ({
+              ...row,
+              isArchived: archived,
+            })),
+          );
           void materialsApi
-            .archive(
-              archivingMaterial.id,
-              !archivingMaterial.isArchived,
-              archivingMaterial.updatedAt,
-            )
+            .archive(material.id, archived, material.updatedAt!)
             .then(() => {
-              setArchivingMaterial(null);
               void queryClient.invalidateQueries({
                 queryKey: ["class-materials"],
               });
@@ -816,10 +824,14 @@ export function ClassMaterialsView({
                 queryKey: ["session-materials"],
               });
             })
-            .catch((err) =>
-              setArchiveError(getErrorMessage(normalizeApiError(err))),
-            )
-            .finally(() => setArchivingBusy(false));
+            .catch((err) => {
+              undo();
+              toast.error(
+                <MentorNotice
+                  message={getErrorMessage(normalizeApiError(err))}
+                />,
+              );
+            });
         }}
       />
       {/* Delete Confirmation */}
@@ -844,8 +856,8 @@ export function ClassMaterialsView({
             : mentorText("delete")
         }
         tone="danger"
-        busy={deletingBusy}
-        onConfirm={handleDeleteConfirm}
+        busy={false}
+        onConfirm={() => void handleDeleteConfirm()}
         onCancel={() => setDeletingMaterial(null)}
       />
     </div>

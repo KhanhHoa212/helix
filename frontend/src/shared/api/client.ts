@@ -6,6 +6,7 @@ import axios, {
 
 import type { RefreshSession, UserRole } from "@/features/auth/types";
 import { normalizeApiError } from "@/shared/api/apiError";
+import { retryReadOnce, shouldRetryRead } from "@/shared/api/readRetry";
 
 interface RetriableRequestConfig extends InternalAxiosRequestConfig {
   __retriedAfterRefresh?: boolean;
@@ -262,6 +263,9 @@ client.interceptors.request.use((config) => {
 client.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
+    // A read that failed in transit gets one retry; writes are never replayed (see readRetry.ts).
+    if (shouldRetryRead(error))
+      return retryReadOnce((config) => client(config), error);
     const request = error.config as RetriableRequestConfig | undefined;
     if (
       error.response?.status === 401 &&

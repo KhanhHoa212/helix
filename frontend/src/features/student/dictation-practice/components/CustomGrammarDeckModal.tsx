@@ -1,17 +1,17 @@
 import { useId, useMemo, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "@/shared/i18n";
 import { Button } from "@/components/ui";
+import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
+import { toast } from "@/shared/utils/toast";
 import { BookOpen, Check, Shuffle, Sparkles, X } from "lucide-react";
-import {
-  type MockShooterDeck,
-  registerCustomShooterDeck,
-} from "../utils/mockShooterDecks";
-import type { PracticeItem } from "../types";
+import { dictationPracticeApi } from "../api/dictationPracticeApi";
+import type { PracticeStageDetail } from "../types";
 
 interface CustomGrammarDeckModalProps {
   open: boolean;
   onClose: () => void;
-  onCreated: (deck: MockShooterDeck) => void;
+  onCreated: (deck: PracticeStageDetail) => void;
 }
 
 const CEFR_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
@@ -113,49 +113,52 @@ export function CustomGrammarDeckModal({
     };
   }, [rawText]);
 
+  const createMutation = useMutation({
+    mutationFn: () => {
+      const fallbackTag = new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+      const finalTitle =
+        title.trim() || `${t("dictation.customModal.title")} (${fallbackTag})`;
+
+      return dictationPracticeApi.createCustomDeck({
+        title: finalTitle,
+        cefrLevel,
+        items: parsedData.items.slice(0, 100).map((line) => ({
+          englishText: line.englishText,
+          vietnameseMeaning: line.vietnameseMeaning,
+          focusWords: line.focusWords.map((w) => ({
+            word: w,
+            meaningVi: line.vietnameseMeaning,
+          })),
+        })),
+      });
+    },
+    onSuccess: (deck) => {
+      toast.success(t("dictation.aiModal.successToast", { title: deck.title }));
+      setTitle("");
+      setRawText("");
+      setErrorMsg(null);
+      onCreated(deck);
+    },
+    onError: (err) => {
+      const msg = getApiErrorMessage(err, t("dictation.aiModal.errorToast"));
+      setErrorMsg(msg);
+      toast.error(msg);
+    },
+  });
+
   if (!open) return null;
 
   const handleCreate = () => {
-    if (parsedData.items.length === 0) {
-      setErrorMsg(t("dictation.customModal.emptyAlert"));
+    if (parsedData.items.length === 0 || createMutation.isPending) {
+      if (parsedData.items.length === 0) {
+        setErrorMsg(t("dictation.customModal.emptyAlert"));
+      }
       return;
     }
-
-    const deckId = Date.now();
-    const finalTitle =
-      title.trim() ||
-      `${t("dictation.customModal.title")} #${String(deckId).slice(-4)}`;
-
-    const items: PracticeItem[] = parsedData.items.map((line, idx) => ({
-      id: deckId * 100 + (idx + 1),
-      orderIndex: idx + 1,
-      englishText: line.englishText,
-      vietnameseMeaning: line.vietnameseMeaning,
-      defaultVoiceName: "en-US-JennyNeural",
-      difficultyRank: 2,
-      focusWords: line.focusWords.map((w) => ({
-        word: w,
-        meaningVi: line.vietnameseMeaning,
-      })),
-    }));
-
-    const newDeck: MockShooterDeck = {
-      id: deckId,
-      slug: `custom-deck-${deckId}`,
-      title: finalTitle,
-      titleVi: finalTitle,
-      description: `${parsedData.items.length} ${t("dictation.customModal.title")}`,
-      icon: "✨",
-      category: "CustomGrammar",
-      cefrLevel,
-      topicTag: "Custom",
-      estimatedMinutes: Math.max(1, Math.ceil(parsedData.items.length * 0.7)),
-      items,
-      isCustom: true,
-    };
-
-    registerCustomShooterDeck(newDeck);
-    onCreated(newDeck);
+    createMutation.mutate();
   };
 
   return (
@@ -166,23 +169,23 @@ export function CustomGrammarDeckModal({
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
     >
       <div
-        className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs transition-opacity"
-        onClick={onClose}
+        className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm transition-opacity"
+        onClick={createMutation.isPending ? undefined : onClose}
         aria-hidden="true"
       />
 
-      <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-slate-700 bg-slate-900 p-6 text-white shadow-2xl">
+      <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+        <div className="flex items-center justify-between border-b border-slate-200 pb-4">
           <div className="flex items-center gap-3">
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-indigo-500 to-brand-600 shadow-md">
+            <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-600 shadow-xs">
               <BookOpen size={20} className="text-white" />
             </div>
             <div>
-              <h2 id={titleId} className="text-lg font-black text-white m-0">
+              <h2 id={titleId} className="text-lg font-bold text-slate-900 m-0">
                 {t("dictation.customModal.title")}
               </h2>
-              <p className="text-xs text-slate-400 mt-0.5 m-0">
+              <p className="text-xs text-slate-500 mt-0.5 m-0">
                 {t("dictation.customModal.description")}
               </p>
             </div>
@@ -191,7 +194,8 @@ export function CustomGrammarDeckModal({
           <button
             type="button"
             onClick={onClose}
-            className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+            disabled={createMutation.isPending}
+            className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer disabled:opacity-50"
             aria-label={t("dictation.customModal.cancelBtn")}
           >
             <X size={18} />
@@ -203,29 +207,30 @@ export function CustomGrammarDeckModal({
           {/* Deck Title & CEFR row */}
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="sm:col-span-2 space-y-1.5">
-              <label className="text-xs font-bold text-slate-300">
+              <label className="text-xs font-bold text-slate-700">
                 {t("dictation.customModal.deckTitleLabel")}
               </label>
               <input
                 type="text"
                 value={title}
+                maxLength={200}
                 onChange={(e) => {
                   setTitle(e.target.value);
                   setErrorMsg(null);
                 }}
                 placeholder={t("dictation.customModal.deckTitlePlaceholder")}
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-brand-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:bg-white focus:outline-none"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-300">
+              <label className="text-xs font-bold text-slate-700">
                 {t("dictation.customModal.cefrLabel")}
               </label>
               <select
                 value={cefrLevel}
                 onChange={(e) => setCefrLevel(e.target.value)}
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-xs text-white focus:border-brand-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-900 focus:border-brand-500 focus:bg-white focus:outline-none"
               >
                 {CEFR_LEVELS.map((lvl) => (
                   <option key={lvl} value={lvl}>
@@ -239,10 +244,10 @@ export function CustomGrammarDeckModal({
           {/* Textarea for Grammar Sentences / Vocab */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-slate-300">
+              <label className="text-xs font-bold text-slate-700">
                 {t("dictation.customModal.contentLabel")}
               </label>
-              <span className="text-[11px] font-extrabold text-amber-400">
+              <span className="text-[11px] font-bold text-brand-700">
                 {t("dictation.customModal.parsedCount", {
                   sentences: parsedData.items.length,
                   words: parsedData.uniqueWords.length,
@@ -258,26 +263,26 @@ export function CustomGrammarDeckModal({
                 setErrorMsg(null);
               }}
               placeholder={t("dictation.customModal.contentPlaceholder")}
-              className="w-full rounded-2xl border border-slate-700 bg-slate-950 p-3.5 font-mono text-xs text-slate-200 placeholder-slate-600 focus:border-brand-500 focus:outline-none"
+              className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3.5 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:bg-white focus:outline-none"
             />
-            <p className="text-[11px] text-slate-400 m-0">
+            <p className="text-[11px] text-slate-500 m-0">
               {t("dictation.customModal.formatHint")}
             </p>
           </div>
 
           {/* Preview of Extracted Target Words */}
           {parsedData.uniqueWords.length > 0 && (
-            <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 space-y-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 {t("dictation.customModal.previewLabel")}
               </span>
               <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
                 {parsedData.uniqueWords.map((w) => (
                   <span
                     key={w}
-                    className="inline-flex items-center gap-1 rounded-lg bg-indigo-500/20 border border-indigo-400/30 px-2 py-0.5 text-[11px] font-bold text-indigo-300"
+                    className="inline-flex items-center gap-1 rounded-lg bg-brand-50 border border-brand-200 px-2 py-0.5 text-[11px] font-semibold text-brand-700"
                   >
-                    <Check size={10} className="text-emerald-400" />
+                    <Check size={10} className="text-emerald-600" />
                     {w}
                   </span>
                 ))}
@@ -286,16 +291,16 @@ export function CustomGrammarDeckModal({
           )}
 
           {errorMsg && (
-            <div className="rounded-xl border border-rose-500/40 bg-rose-950/50 p-3 text-xs text-rose-300">
+            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
               {errorMsg}
             </div>
           )}
         </div>
 
         {/* Footer Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-800 pt-4 mt-4">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-300/90">
-            <Shuffle size={12} className="text-amber-400" />
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-200 pt-4 mt-4">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+            <Shuffle size={12} className="text-amber-600" />
             {t("dictation.shooter.shuffleSupportedBadge")}
           </span>
 
@@ -303,7 +308,8 @@ export function CustomGrammarDeckModal({
             <Button
               variant="ghost"
               onClick={onClose}
-              className="text-xs font-bold text-slate-400 hover:text-white"
+              disabled={createMutation.isPending}
+              className="text-xs font-bold text-slate-600 hover:text-slate-900"
             >
               {t("dictation.customModal.cancelBtn")}
             </Button>
@@ -311,8 +317,11 @@ export function CustomGrammarDeckModal({
             <Button
               icon={Sparkles}
               onClick={handleCreate}
-              disabled={parsedData.items.length === 0}
-              className="bg-gradient-to-r from-brand-600 to-indigo-600 text-xs font-black shadow-md shadow-brand-600/30 cursor-pointer"
+              isLoading={createMutation.isPending}
+              disabled={
+                parsedData.items.length === 0 || createMutation.isPending
+              }
+              className="text-xs font-bold shadow-xs cursor-pointer"
             >
               {t("dictation.customModal.createAndPlayBtn")}
             </Button>

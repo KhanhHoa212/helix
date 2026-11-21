@@ -5,6 +5,7 @@ interface SpeakOptions {
   rate?: string;
   cefrLevel?: string;
   isElementary?: boolean;
+  speedMultiplier?: number;
 }
 
 export function getSpeedByCefrLevel(
@@ -32,6 +33,7 @@ export function getSpeedByCefrLevel(
 }
 
 const STORAGE_KEY = "helix-ai-auto-speech";
+const SPEED_STORAGE_KEY = "helix-ai-speaking-speed";
 
 /**
  * Said only when a reply is slow, so a long wait isn't dead silence. They are "please wait"
@@ -45,10 +47,30 @@ export const FILLER_PHRASES = [
   "Let me think...",
 ] as const;
 
+/**
+ * The neural voice: Edge TTS in pronunciation-service, reached through the backend (`/api/tts`) so it
+ * works on the deployed origin too. When it fails, the browser's own speechSynthesis voice speaks.
+ */
 function ttsUrl(text: string, voice: string, rate: string): string {
-  return `/ai-voice/api/v1/tts/synthesize?text=${encodeURIComponent(
+  return `/api/tts/synthesize?text=${encodeURIComponent(
     text,
   )}&voice=${encodeURIComponent(voice)}&rate=${encodeURIComponent(rate)}`;
+}
+
+/** A reply whose neural audio has not started by then is spoken by the browser instead. */
+const NEURAL_START_TIMEOUT_MS = 8000;
+/** After a neural failure, speak with the browser voice for this long before trying again. */
+const NEURAL_RETRY_AFTER_MS = 60_000;
+
+// Shared by every useAiSpeech() so one failure is not paid again by each sentence or component.
+let neuralDownUntil = 0;
+
+function neuralAvailable(): boolean {
+  return Date.now() >= neuralDownUntil;
+}
+
+function markNeuralDown() {
+  neuralDownUntil = Date.now() + NEURAL_RETRY_AFTER_MS;
 }
 
 function resolveVoice(options: SpeakOptions) {
@@ -56,10 +78,19 @@ function resolveVoice(options: SpeakOptions) {
     options.cefrLevel,
     options.isElementary,
   );
+
+  const speed = options.speedMultiplier ?? 1.0;
+  let effectiveRate = options.rate || neuralRate;
+  if (speed === 0.8) {
+    effectiveRate = "-18%";
+  } else if (speed === 1.2) {
+    effectiveRate = "+12%";
+  }
+
   return {
     voice: options.voiceName || "en-US-AvaMultilingualNeural",
-    rate: options.rate || neuralRate,
-    browserRate,
+    rate: effectiveRate,
+    browserRate: browserRate * speed,
   };
 }
 
@@ -71,6 +102,27 @@ export function useAiSpeech() {
     const saved = sessionStorage.getItem(STORAGE_KEY);
     return saved !== null ? saved === "true" : true;
   });
+
+  const [playbackSpeed, setPlaybackSpeedState] = useState<number>(() => {
+    if (typeof window === "undefined") return 1.0;
+    try {
+      const saved = sessionStorage.getItem(SPEED_STORAGE_KEY);
+      const val = saved ? parseFloat(saved) : 1.0;
+      return val === 0.8 || val === 1.2 ? val : 1.0;
+    } catch {
+      return 1.0;
+    }
+  });
+
+  const setPlaybackSpeed = useCallback((speed: number) => {
+    const valid = speed === 0.8 || speed === 1.2 ? speed : 1.0;
+    setPlaybackSpeedState(valid);
+    try {
+      sessionStorage.setItem(SPEED_STORAGE_KEY, String(valid));
+    } catch {
+      // private browsing / storage error
+    }
+  }, []);
 
   const activeAudioRef = useRef<HTMLAudioElement | null>(null);
   const fillerAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -107,6 +159,10 @@ export function useAiSpeech() {
 
   // Cleanup on unmount
   useEffect(() => {
+    // Chrome loads its voice list lazily; ask now so a fallback can pick a natural voice at once.
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.getVoices();
+    }
     return () => {
       fillerAudioRef.current?.pause();
       if (activeAudioRef.current) {
@@ -171,31 +227,64 @@ export function useAiSpeech() {
       const fillerPlaying = filler !== null && !filler.paused && !filler.ended;
       if (!fillerPlaying) stop();
 
-      const { voice, rate, browserRate } = resolveVoice(options);
+      const effectiveOptions: SpeakOptions = {
+        speedMultiplier: options.speedMultiplier ?? playbackSpeed,
+        ...options,
+      };
+
+      const { voice, rate, browserRate } = resolveVoice(effectiveOptions);
+
+      // The neural voice failed a moment ago: don't make every sentence wait for it to fail again.
+      if (!neuralAvailable()) {
+        if (fillerPlaying) stop();
+        fallbackSpeak(clean, browserRate);
+        return;
+      }
+
       const audio = new Audio(ttsUrl(clean, voice, rate));
       activeAudioRef.current = audio;
       setIsPlaying(true);
       setCurrentText(clean);
+      let startTimer: ReturnType<typeof setTimeout> | undefined;
+
+      /** Neural audio failed or stalled: speak the sentence with the browser voice instead. */
+      const switchToBrowserVoice = (serviceFailed: boolean) => {
+        clearTimeout(startTimer);
+        // A newer speak() or stop() since then wins.
+        if (activeAudioRef.current !== audio) return;
+        activeAudioRef.current = null;
+        audio.onerror = null;
+        audio.pause();
+        if (serviceFailed) markNeuralDown();
+        fallbackSpeak(clean, browserRate);
+      };
+
+      audio.onplaying = () => clearTimeout(startTimer);
 
       audio.onended = () => {
+        clearTimeout(startTimer);
+        if (activeAudioRef.current !== audio) return;
         setIsPlaying(false);
         setCurrentText(null);
         activeAudioRef.current = null;
       };
 
-      audio.onerror = () => {
-        // Fallback to browser Web Speech API
-        activeAudioRef.current = null;
-        fallbackSpeak(clean, browserRate);
-      };
+      // 503/502 from the backend, a broken stream or an unplayable response.
+      audio.onerror = () => switchToBrowserVoice(true);
 
       const start = () => {
         // A newer speak() or stop() since then wins.
         if (activeAudioRef.current !== audio) return;
-        audio.play().catch(() => {
-          // Autoplay rejection or network failure -> fallback
-          activeAudioRef.current = null;
-          fallbackSpeak(clean, browserRate);
+        startTimer = setTimeout(
+          () => switchToBrowserVoice(true),
+          NEURAL_START_TIMEOUT_MS,
+        );
+        audio.play().catch((error: unknown) => {
+          // Autoplay was refused: the service is fine, only this play() was blocked.
+          const blocked =
+            error instanceof DOMException && error.name === "NotAllowedError";
+          // AbortError = stop() paused it on purpose; switchToBrowserVoice ignores a stopped audio.
+          switchToBrowserVoice(!blocked);
         });
       };
 
@@ -208,24 +297,29 @@ export function useAiSpeech() {
         start();
       }
     },
-    [fallbackSpeak, stop],
+    [fallbackSpeak, stop, playbackSpeed],
   );
 
   /** Pre-synthesizes the filler phrases for a voice so they play instantly later. */
   const warmFillers = useCallback((options: SpeakOptions = {}) => {
     const { voice, rate } = resolveVoice(options);
     const key = `${voice}|${rate}`;
-    if (warmedVoicesRef.current.has(key)) return;
+    if (warmedVoicesRef.current.has(key) || !neuralAvailable()) return;
     warmedVoicesRef.current.add(key);
 
-    fetch("/ai-voice/api/v1/tts/warmup", {
+    fetch("/api/tts/warmup", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         items: FILLER_PHRASES.map((text) => ({ text, voice, rate })),
       }),
     })
-      .then(() => {
+      .then((response) => {
+        if (!response.ok) {
+          // 503 = the voice service is down: the first reply goes straight to the browser voice.
+          if (response.status >= 500) markNeuralDown();
+          throw new Error(`TTS warmup failed: ${response.status}`);
+        }
         // Pull the files into the browser cache too (the endpoint sends long-lived cache headers).
         FILLER_PHRASES.forEach((text) => {
           fetch(ttsUrl(text, voice, rate)).catch(() => {});
@@ -243,6 +337,8 @@ export function useAiSpeech() {
   const playFiller = useCallback(
     (options: SpeakOptions = {}) => {
       stopFiller();
+      // Fillers are neural-only (see FILLER_PHRASES): while the voice is down, the wait stays quiet.
+      if (!neuralAvailable()) return;
       const { voice, rate } = resolveVoice(options);
       const choices = FILLER_PHRASES.filter((p) => p !== lastFillerRef.current);
       const text = choices[Math.floor(Math.random() * choices.length)];
@@ -265,6 +361,8 @@ export function useAiSpeech() {
     isPlaying,
     currentText,
     autoSpeechEnabled,
+    playbackSpeed,
+    setPlaybackSpeed,
     speak,
     stop,
     toggleAutoSpeech,

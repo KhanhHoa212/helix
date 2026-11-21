@@ -50,6 +50,11 @@ export function MaterialTypeIcon({ type }: { type: FileType }) {
   );
 }
 
+/** Keeps an empty action slot so the icons of every row stay in the same columns. */
+export function ActionSlot() {
+  return <span aria-hidden className="hidden size-9 shrink-0 xl:block" />;
+}
+
 /** A table on wide workspaces; labeled rows on narrow workspaces, without hiding actions. */
 export function MaterialTable({
   materials,

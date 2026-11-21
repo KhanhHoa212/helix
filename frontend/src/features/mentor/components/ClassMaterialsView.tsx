@@ -15,6 +15,11 @@ import { useTranslation } from "@/shared/i18n";
 import { useState, useId } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  patchCachedLists,
+  removeItem,
+  replaceItem,
+} from "@/shared/api/optimistic";
+import {
   Upload,
   Download,
   ExternalLink,
@@ -26,7 +31,10 @@ import {
   Eye,
 } from "lucide-react";
 import { materialsApi } from "@/features/materials/api/materialsApi";
-import { MaterialTable } from "@/features/materials/components/MaterialTable";
+import {
+  ActionSlot,
+  MaterialTable,
+} from "@/features/materials/components/MaterialTable";
 import { MaterialEditDialog } from "@/features/materials/components/MaterialEditDialog";
 import { useAuth } from "@/features/auth/AuthContext";
 import { openMaterialPreview } from "@/features/materials/utils/openMaterialPreview";
@@ -68,7 +76,6 @@ export function ClassMaterialsView({
   const [archivingMaterial, setArchivingMaterial] = useState<Material | null>(
     null,
   );
-  const [archivingBusy, setArchivingBusy] = useState(false);
   const [archiveError, setArchiveError] = useState("");
   const queryClient = useQueryClient();
   const titleInputId = useId();
@@ -90,7 +97,6 @@ export function ClassMaterialsView({
   const [deletingMaterial, setDeletingMaterial] = useState<Material | null>(
     null,
   );
-  const [deletingBusy, setDeletingBusy] = useState(false);
   const [accessingId, setAccessingId] = useState<number | null>(null);
   const [previewingId, setPreviewingId] = useState<number | null>(null);
 
@@ -194,36 +200,46 @@ export function ClassMaterialsView({
   };
 
   // Handle Delete
+  // The mentor's own files are deleted everywhere; shared files are only removed from this class.
+  const removesFromClass = (material: Material) =>
+    !(
+      material.classId === currentClass.id ||
+      (!material.isShared && material.uploadedBy === user?.id)
+    );
+
   const handleDeleteConfirm = async () => {
-    if (!deletingMaterial || deletingBusy) return;
-    setDeletingBusy(true);
+    if (!deletingMaterial) return;
+    const material = deletingMaterial;
+    const detach = removesFromClass(material);
+    setDeletingMaterial(null);
+    // Hide the row at once; the server confirms in the background.
+    const undo = patchCachedLists<Material>(
+      queryClient,
+      ["class-materials", currentClass.id],
+      removeItem(material.id),
+    );
+    toast.success(
+      <MentorNotice
+        message={mentorMessage(
+          detach
+            ? "removedFromThisClassTheOriginalFileIsUnchanged"
+            : "materialDeletedSuccessfully",
+        )}
+      />,
+    );
+    if (materials.length === 1 && page > 1) setPage(page - 1);
     try {
-      if (deletingMaterial.isAttachedToClass) {
-        await materialsApi.detachClass(currentClass.id, deletingMaterial.id);
-        toast.success(
-          <MentorNotice
-            message={mentorMessage(
-              "removedFromThisClassTheOriginalFileIsUnchanged",
-            )}
-          />,
-        );
-      } else {
-        await materialsApi.delete(deletingMaterial.id);
-        toast.success(
-          <MentorNotice
-            message={mentorMessage("materialDeletedSuccessfully")}
-          />,
-        );
-      }
-      if (materials.length === 1 && page > 1) setPage(page - 1);
-      await queryClient.invalidateQueries({
+      if (detach) await materialsApi.detachClass(currentClass.id, material.id);
+      else await materialsApi.delete(material.id);
+      void queryClient.invalidateQueries({
         queryKey: ["class-materials", currentClass.id],
       });
       void queryClient.invalidateQueries({
         queryKey: ["class-material-count", currentClass.id],
       });
-      setDeletingMaterial(null);
+      void queryClient.invalidateQueries({ queryKey: ["session-materials"] });
     } catch (err) {
+      undo();
       toast.error(
         <MentorNotice
           message={normalizeUiError(
@@ -232,8 +248,6 @@ export function ClassMaterialsView({
           )}
         />,
       );
-    } finally {
-      setDeletingBusy(false);
     }
   };
 
@@ -428,13 +442,94 @@ export function ClassMaterialsView({
         ) : (
           <MaterialTable
             materials={materials}
-            actions={(m) => (
-              <>
-                {isMentor &&
-                  !m.isShared &&
-                  m.updatedAt &&
-                  (m.uploadedBy === user?.id ||
-                    m.classId === currentClass.id) && (
+            actions={(m) => {
+              const canManage =
+                isMentor &&
+                !m.isShared &&
+                !!m.updatedAt &&
+                (m.uploadedBy === user?.id || m.classId === currentClass.id);
+              const canDelete = isMentor;
+              const canPreview =
+                m.fileType !== "Audio" &&
+                m.fileType !== "Docx" &&
+                m.fileType !== "Link";
+              return (
+                <>
+                  {m.fileType === "Audio" ? (
+                    <MaterialAudioButton material={m} />
+                  ) : canPreview ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="size-9 min-h-9 shrink-0 p-0"
+                      title={mentorText("previewMaterial", { title: m.title })}
+                      aria-label={mentorText("previewMaterialFile", {
+                        title: m.title,
+                      })}
+                      onClick={() => void handlePreview(m)}
+                      disabled={previewingId !== null}
+                    >
+                      {previewingId === m.id ? (
+                        <Loader2 className="size-4 animate-spin" aria-hidden />
+                      ) : (
+                        <Eye className="size-4" aria-hidden />
+                      )}
+                    </Button>
+                  ) : (
+                    <ActionSlot />
+                  )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="size-9 min-h-9 shrink-0 p-0"
+                    title={
+                      m.fileType === "Link"
+                        ? mentorText("openLink")
+                        : mentorText("download")
+                    }
+                    aria-label={`${
+                      m.fileType === "Link"
+                        ? mentorText("openLink")
+                        : mentorText("download")
+                    } ${m.title}`}
+                    onClick={() => void handleAccess(m)}
+                    disabled={accessingId !== null}
+                  >
+                    {accessingId === m.id ? (
+                      <Loader2 className="size-4 animate-spin" aria-hidden />
+                    ) : m.fileType === "Link" ? (
+                      <ExternalLink className="size-4" aria-hidden />
+                    ) : (
+                      <Download className="size-4" aria-hidden />
+                    )}
+                  </Button>
+                  {canDelete ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="size-9 min-h-9 shrink-0 border-transparent bg-rose-500/10 p-0 text-rose-700 hover:bg-rose-500/15 hover:text-rose-700"
+                      onClick={() => setDeletingMaterial(m)}
+                      title={
+                        removesFromClass(m)
+                          ? mentorText("removeFromClass")
+                          : mentorText("deleteMaterial")
+                      }
+                      aria-label={
+                        removesFromClass(m)
+                          ? mentorText("removeMaterialFromClass", {
+                              title: m.title,
+                            })
+                          : mentorText("deleteMaterialNamed", {
+                              title: m.title,
+                            })
+                      }
+                    >
+                      <Trash2 className="size-4" aria-hidden />
+                    </Button>
+                  ) : (
+                    <ActionSlot />
+                  )}
+                  {canManage ? (
                     <ActionMenu
                       label={t("materials:actionsFor", { name: m.title })}
                       items={[
@@ -457,71 +552,12 @@ export function ClassMaterialsView({
                         },
                       ]}
                     />
+                  ) : (
+                    <ActionSlot />
                   )}
-                {m.fileType === "Audio" && <MaterialAudioButton material={m} />}
-                {m.fileType !== "Audio" &&
-                  m.fileType !== "Docx" &&
-                  m.fileType !== "Link" && (
-                    <Button
-                      variant="light"
-                      size="sm"
-                      className="min-h-9 text-xs text-brand-700"
-                      title={mentorText("previewMaterial", { title: m.title })}
-                      aria-label={mentorText("previewMaterialFile", {
-                        title: m.title,
-                      })}
-                      icon={previewingId === m.id ? Loader2 : Eye}
-                      onClick={() => void handlePreview(m)}
-                      disabled={previewingId !== null}
-                    >
-                      {mentorText("preview")}
-                    </Button>
-                  )}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="min-h-9 text-xs"
-                  icon={
-                    accessingId === m.id
-                      ? Loader2
-                      : m.fileType === "Link"
-                        ? ExternalLink
-                        : Download
-                  }
-                  onClick={() => void handleAccess(m)}
-                  disabled={accessingId !== null}
-                >
-                  {m.fileType === "Link"
-                    ? mentorText("openLink")
-                    : mentorText("download")}
-                </Button>
-                {isMentor &&
-                  (m.isAttachedToClass || m.classId === currentClass.id) && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="size-9 min-h-9 shrink-0 border-transparent bg-rose-500/10 p-0 text-rose-700 hover:bg-rose-500/15 hover:text-rose-700"
-                      onClick={() => setDeletingMaterial(m)}
-                      title={
-                        m.isAttachedToClass
-                          ? mentorText("removeFromClass")
-                          : mentorText("deleteMaterial")
-                      }
-                      aria-label={
-                        m.isAttachedToClass
-                          ? mentorText("removeMaterialFromClass", {
-                              title: m.title,
-                            })
-                          : mentorText("deleteMaterialNamed", {
-                              title: m.title,
-                            })
-                      }
-                    >
-                      <Trash2 className="size-4" aria-hidden />
-                    </Button>
-                  )}
-              </>
-            )}
+                </>
+              );
+            }}
           />
         )}
 
@@ -791,21 +827,26 @@ export function ClassMaterialsView({
             ? "materials:restore"
             : "materials:archive",
         )}
-        busy={archivingBusy}
+        busy={false}
         error={archiveError}
         onCancel={() => setArchivingMaterial(null)}
         onConfirm={() => {
-          if (!archivingMaterial?.updatedAt || archivingBusy) return;
-          setArchivingBusy(true);
+          if (!archivingMaterial?.updatedAt) return;
+          const material = archivingMaterial;
+          const archived = !material.isArchived;
+          setArchivingMaterial(null);
           setArchiveError("");
+          const undo = patchCachedLists<Material>(
+            queryClient,
+            ["class-materials"],
+            replaceItem(material.id, (row) => ({
+              ...row,
+              isArchived: archived,
+            })),
+          );
           void materialsApi
-            .archive(
-              archivingMaterial.id,
-              !archivingMaterial.isArchived,
-              archivingMaterial.updatedAt,
-            )
+            .archive(material.id, archived, material.updatedAt!)
             .then(() => {
-              setArchivingMaterial(null);
               void queryClient.invalidateQueries({
                 queryKey: ["class-materials"],
               });
@@ -816,36 +857,40 @@ export function ClassMaterialsView({
                 queryKey: ["session-materials"],
               });
             })
-            .catch((err) =>
-              setArchiveError(getErrorMessage(normalizeApiError(err))),
-            )
-            .finally(() => setArchivingBusy(false));
+            .catch((err) => {
+              undo();
+              toast.error(
+                <MentorNotice
+                  message={getErrorMessage(normalizeApiError(err))}
+                />,
+              );
+            });
         }}
       />
       {/* Delete Confirmation */}
       <ConfirmDialog
         open={!!deletingMaterial}
         title={
-          deletingMaterial?.isAttachedToClass
+          deletingMaterial && removesFromClass(deletingMaterial)
             ? mentorText("removeFromClass2")
             : mentorText("deleteMaterial2")
         }
         description={deletingMaterial?.title}
         helpText={
-          deletingMaterial?.isAttachedToClass
+          deletingMaterial && removesFromClass(deletingMaterial)
             ? mentorText(
                 "onlyThisClassLinkWillBeRemovedTheOriginalFileAndSession",
               )
             : mentorText("thisCannotBeUndone")
         }
         confirmLabel={
-          deletingMaterial?.isAttachedToClass
+          deletingMaterial && removesFromClass(deletingMaterial)
             ? mentorText("remove")
             : mentorText("delete")
         }
         tone="danger"
-        busy={deletingBusy}
-        onConfirm={handleDeleteConfirm}
+        busy={false}
+        onConfirm={() => void handleDeleteConfirm()}
         onCancel={() => setDeletingMaterial(null)}
       />
     </div>

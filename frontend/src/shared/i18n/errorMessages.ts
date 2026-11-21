@@ -59,6 +59,19 @@ const errorKeys = {
   ASSESSMENT_DRAFT_ONLY: "errors:assessmentDraftOnly",
   ASSESSMENT_QUESTION_VERSION_MISSING: "errors:questionReload",
   ASSESSMENT_QUESTION_MISSING: "assessments:noQuestionSelected",
+  EXERCISE_LEGACY_WORD: "mentor:exerciseErrorLegacyWord",
+  EXERCISE_AI_NOT_CONFIGURED: "mentor:exerciseAiNotConfigured",
+  EXERCISE_DOCUMENT_SIZE: "mentor:exerciseErrorDocumentSize",
+  EXERCISE_DOCUMENT_NO_TEXT: "mentor:exerciseErrorNoText",
+  EXERCISE_DOCUMENT_SCANNED: "mentor:exerciseErrorScanned",
+  EXERCISE_DOCUMENT_TOO_LONG: "mentor:exerciseErrorTooLong",
+  EXERCISE_DOCUMENT_INVALID: "mentor:exerciseErrorInvalid",
+  EXERCISE_DOCUMENT_FORMAT: "mentor:exerciseErrorInvalid",
+  EXERCISE_EXTRACTION_RUNNING: "mentor:exerciseErrorRunning",
+  EXERCISE_AI_TIMEOUT: "mentor:exerciseErrorAiTimeout",
+  EXERCISE_AI_RATE_LIMITED: "mentor:exerciseErrorAiBusy",
+  EXERCISE_AI_INVALID_OUTPUT: "mentor:exerciseErrorAiInvalid",
+  EXERCISE_AI_UNAVAILABLE: "mentor:exerciseErrorAiUnavailable",
 } as const;
 
 const validationFields = {

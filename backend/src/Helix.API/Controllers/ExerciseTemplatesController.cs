@@ -1,8 +1,6 @@
 using Helix.Application.Features.ExerciseTemplates.Commands.AssignTemplateToSession;
 using Helix.Application.Features.ExerciseTemplates.Commands.CreateExerciseTemplate;
 using Helix.Application.Features.ExerciseTemplates.Commands.DeleteExerciseTemplate;
-using Helix.Application.Features.ExerciseTemplates.Commands.ImportExerciseTemplate;
-using Helix.Application.Features.ExerciseTemplates.Commands.RetryExerciseTemplate;
 using Helix.Application.Features.ExerciseTemplates.Commands.SaveTemplateFromAssignment;
 using Helix.Application.Features.ExerciseTemplates.Commands.UpdateExerciseTemplate;
 using Helix.Application.Features.ExerciseTemplates.Queries.GetExerciseTemplateById;
@@ -44,23 +42,6 @@ public class ExerciseTemplatesController : BaseApiController
         CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(command, cancellationToken));
 
-    [HttpPost("import")]
-    [Consumes("multipart/form-data")]
-    [RequestSizeLimit(12_582_912)]
-    public async Task<IActionResult> Import(
-        [FromForm] ImportExerciseTemplateRequest request,
-        CancellationToken cancellationToken)
-    {
-        await using var stream = request.File.OpenReadStream();
-        var command = new ImportExerciseTemplateCommand(
-            request.Title,
-            request.SkillAreaId,
-            request.File.FileName,
-            request.File.ContentType,
-            request.File.Length,
-            stream);
-        return Ok(await _mediator.Send(command, cancellationToken));
-    }
 
     [HttpPut("{id:long}")]
     public async Task<IActionResult> Update(
@@ -80,11 +61,6 @@ public class ExerciseTemplatesController : BaseApiController
         return NoContent();
     }
 
-    [HttpPost("{id:long}/retry")]
-    public async Task<IActionResult> Retry(
-        long id,
-        CancellationToken cancellationToken) =>
-        Ok(await _mediator.Send(new RetryExerciseTemplateCommand(id), cancellationToken));
 
     [HttpPost("from-assignment/{assignmentId:long}")]
     public async Task<IActionResult> FromAssignment(
@@ -124,9 +100,3 @@ public record AssignTemplateRequest(
     DateTimeOffset Deadline,
     string IdempotencyKey);
 
-public class ImportExerciseTemplateRequest
-{
-    public string Title { get; set; } = string.Empty;
-    public int SkillAreaId { get; set; }
-    public IFormFile File { get; set; } = null!;
-}

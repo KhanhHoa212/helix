@@ -12,12 +12,13 @@ public record ExerciseQuestionDto(
     IReadOnlyList<ExerciseOptionDto> Options, IReadOnlyList<string> AcceptedAnswers,
     decimal Points, int SourcePage, bool Reviewed = false,
     SourceRegionDto? Image = null, string? Explanation = null, string? SourceAnswerEvidence = null,
-    ExerciseAudioDto? Audio = null);
+    ExerciseAudioDto? Audio = null, string? AnswerOrigin = null);
 // Retained for existing saved JSON compatibility; these review fields no longer gate publication.
 public record ExerciseDraftDto(
     IReadOnlyList<ExerciseQuestionDto> Questions,
     IReadOnlyList<int>? ReviewedPages = null,
-    string? CoverageNotes = null);
+    string? CoverageNotes = null,
+    int? ExtractedBatches = null);
 
 // Deliberately separate public contract: no answer keys, explanations or raw OCR/source URLs during active test.
 public record StudentExerciseQuestionDto(

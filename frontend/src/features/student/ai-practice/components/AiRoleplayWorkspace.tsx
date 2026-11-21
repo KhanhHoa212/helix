@@ -238,7 +238,8 @@ export function AiRoleplayWorkspace({
     onSend: async ({ audioBlob, fileName }) => {
       await onSendTurn({ audioBlob, fileName });
     },
-    maxDurationSeconds: 120,
+    // Matches pronunciation-service MAX_AUDIO_SECONDS: a longer turn could not be scored.
+    maxDurationSeconds: 60,
     handsFree:
       mode === "handsFree"
         ? {

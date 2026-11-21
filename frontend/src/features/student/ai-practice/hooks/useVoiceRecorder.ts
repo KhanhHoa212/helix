@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
+  adaptiveSilenceMs,
   createVoiceActivityDetector,
   type VoicePhase,
 } from "./voiceActivity";
+
+/** Mid-sentence pauses remembered across turns to fit the hands-free wait to the learner. */
+const MAX_REMEMBERED_PAUSES = 30;
+
+/** Live values are rounded to this step so a steady signal does not re-render the call 10×/s. */
+const roundStep = (value: number, step = 0.05) => Math.round(value / step) * step;
 
 export type RecorderStatus =
   | "idle"
@@ -36,7 +43,7 @@ const ANALYSER_TICK_MS = 100;
 
 export function useVoiceRecorder({
   onSend,
-  maxDurationSeconds = 120,
+  maxDurationSeconds = 60,
   handsFree = null,
 }: UseVoiceRecorderOptions) {
   const [status, setStatus] = useState<RecorderStatus>(() => {
@@ -77,6 +84,7 @@ export function useVoiceRecorder({
   const statusRef = useRef<RecorderStatus>(status);
   const onSendRef = useRef(onSend);
   const handsFreeRef = useRef(handsFree);
+  const pausesRef = useRef<number[]>([]);
 
   // Latest values for async callbacks (MediaRecorder / analyser timers outlive renders).
   useLayoutEffect(() => {
@@ -256,7 +264,7 @@ export function useVoiceRecorder({
     const config = handsFreeRef.current;
     const detector = config
       ? createVoiceActivityDetector({
-          silenceMs: config.silenceMs,
+          silenceMs: adaptiveSilenceMs(config.silenceMs, pausesRef.current),
           noSpeechTimeoutMs: config.noSpeechTimeoutMs,
         })
       : null;
@@ -268,7 +276,7 @@ export function useVoiceRecorder({
       for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
       const avg = sum / dataArray.length;
       if (avg > maxVolumeRef.current) maxVolumeRef.current = avg;
-      setLevel(Math.min(1, avg / 48));
+      setLevel(roundStep(Math.min(1, avg / 48)));
 
       if (!detector) return;
       const wasCalibrating = detector.phase === "calibrating";
@@ -277,10 +285,11 @@ export function useVoiceRecorder({
         setNoiseFloor(detector.noiseFloor);
       }
       setVoicePhase(detector.phase);
-      setSilenceProgress(detector.silenceProgress);
+      setSilenceProgress(roundStep(detector.silenceProgress));
       setWaitingSeconds(Math.floor(detector.waitingMs / 1000));
 
       if (event === "end") {
+        pausesRef.current = [...pausesRef.current, ...detector.pauses].slice(-MAX_REMEMBERED_PAUSES);
         stopRecording();
       } else if (event === "timeout") {
         cancelRecording();

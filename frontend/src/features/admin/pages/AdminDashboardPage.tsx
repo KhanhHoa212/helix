@@ -64,7 +64,10 @@ export default function AdminDashboardPage() {
   const liveRoleMix = [
     { label: t("dashboard.roleStudents"), value: summary?.studentCount },
     { label: t("dashboard.roleMentors"), value: summary?.mentorCount },
-    { label: t("dashboard.roleCoordinators"), value: summary?.coordinatorCount },
+    {
+      label: t("dashboard.roleCoordinators"),
+      value: summary?.coordinatorCount,
+    },
     {
       label: t("dashboard.roleHopeSchoolReps"),
       value: summary?.hopeSchoolRepresentativeCount,

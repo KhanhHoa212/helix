@@ -1,11 +1,11 @@
-import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
-import { auditApi } from '../api/auditApi'
-import type { AuditAction, GetAuditLogsParams } from '../types'
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
+import { auditApi } from "../api/auditApi";
+import type { AuditAction, GetAuditLogsParams } from "../types";
 
-export const ADMIN_AUDIT_LOGS_QUERY_KEY = 'admin-audit-logs' as const
+export const ADMIN_AUDIT_LOGS_QUERY_KEY = "admin-audit-logs" as const;
 
 interface UseAuditLogsOptions extends GetAuditLogsParams {
-  enabled?: boolean
+  enabled?: boolean;
 }
 
 /**
@@ -23,17 +23,17 @@ export function useAuditLogs(options: UseAuditLogsOptions = {}) {
     searchTerm,
     pageNumber = 1,
     pageSize = 20,
-  } = options
+  } = options;
 
   return useQuery({
     queryKey: [
       ADMIN_AUDIT_LOGS_QUERY_KEY,
-      actorUserId ?? 'All',
-      action?.trim() ?? '',
-      entityType?.trim() ?? '',
-      from ?? '',
-      to ?? '',
-      searchTerm?.trim() ?? '',
+      actorUserId ?? "All",
+      action?.trim() ?? "",
+      entityType?.trim() ?? "",
+      from ?? "",
+      to ?? "",
+      searchTerm?.trim() ?? "",
       pageNumber,
       pageSize,
     ],
@@ -51,7 +51,7 @@ export function useAuditLogs(options: UseAuditLogsOptions = {}) {
     enabled,
     placeholderData: keepPreviousData,
     staleTime: 30_000,
-  })
+  });
 }
 
 /**
@@ -60,22 +60,22 @@ export function useAuditLogs(options: UseAuditLogsOptions = {}) {
  */
 export function useAuditActionStats() {
   const actions: AuditAction[] = [
-    'User.RoleChanged',
-    'User.StatusChanged',
-    'User.Created',
-    'User.Updated',
-  ]
+    "User.RoleChanged",
+    "User.StatusChanged",
+    "User.Created",
+    "User.Updated",
+  ];
 
   return useQueries({
     queries: actions.map((action) => ({
       queryKey: [
         ADMIN_AUDIT_LOGS_QUERY_KEY,
-        'All',
+        "All",
         action,
-        '',
-        '',
-        '',
-        '',
+        "",
+        "",
+        "",
+        "",
         1,
         1,
       ],
@@ -87,5 +87,5 @@ export function useAuditActionStats() {
         }),
       staleTime: 60_000,
     })),
-  })
+  });
 }

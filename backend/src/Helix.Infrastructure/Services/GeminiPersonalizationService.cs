@@ -9,6 +9,7 @@ using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiFeedback.DTOs;
 using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Application.Features.DictationPractice.DTOs;
 using Helix.Application.Features.Exercises.DTOs;
 using Helix.Infrastructure.Options;
 using Microsoft.Extensions.Logging;
@@ -16,7 +17,7 @@ using Microsoft.Extensions.Options;
 
 namespace Helix.Infrastructure.Services;
 
-public sealed class GeminiPersonalizationService : IAiPersonalizationService, IAiFeedbackService
+public sealed class GeminiPersonalizationService : IAiPersonalizationService, IAiFeedbackService, IPracticeQuestionGenerator
 {
     private readonly HttpClient _httpClient;
     private readonly GeminiOptions _options;
@@ -230,21 +231,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
         string targetSkillName,
         CancellationToken cancellationToken = default)
     {
-        var systemPrompt = $"""
-            You are an English assessment designer for Hope School (HELIX platform).
-            Create 5 single-choice practice questions tailored to this student:
-            - Student level: {StudentLevelWording.Describe(context.EffectiveCefrLevel, context.EffectiveCourseLevel)}
-            - Provisional placement evidence: {AdaptivePlacementPracticeContext(context)}
-            Use placement evidence only for the skills it covers. Do not infer Speaking/Writing ability,
-            convert raw scores directly to CEFR, or treat this evidence as a certified overall level.
-            - Target Weak Skill: {targetSkillName}
-            - Student Interests/Goals: {string.Join(", ", context.LearningGoals)}
-            - Recurring Mistakes to target: {string.Join("; ", context.ActiveWeaknesses)}
-
-            Rules:
-            - Each question must have 4 options with IDs "A", "B", "C", "D" and 1 correct answer in 'acceptedAnswers'.
-            - 'explanation' must be written in clear, encouraging English explaining why the answer is correct.
-            """;
+        var systemPrompt = PracticePrompts.SkillWorkout(context, targetSkillName);
 
         var userParts = new List<object>
         {
@@ -406,40 +393,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
         IReadOnlyList<AiRecordedMistakeItem> targetMistakes,
         CancellationToken cancellationToken = default)
     {
-        var mistakesContext = targetMistakes.Select(m =>
-            $"- [ID: {m.Id}] Rule: {m.GrammarRuleTag} ({m.MistakeType}). Student said: \"{m.OriginalExcerpt}\" -> Correct: \"{m.CorrectedExcerpt}\". Note: {m.Explanation}");
-
-        var modeInstruction = mode switch
-        {
-            "direct_errors" => "Create questions directly testing the student's ability to spot and fix their exact past mistakes.",
-            "similar_patterns" => "Create fresh, new questions that test the same grammar/vocabulary rules (grammarRuleTag) in new everyday contexts.",
-            _ => "Combine both: 2-3 questions directly reviewing the student's mistakes and 2-3 questions testing similar patterns in new situations."
-        };
-
-        var systemPrompt = $"""
-            You are an English assessment designer for Hope School (HELIX platform).
-            Generate exactly 5 multiple-choice workout questions targeted at these student mistakes:
-            - Student level: {StudentLevelWording.Describe(context.EffectiveCefrLevel, context.EffectiveCourseLevel)}
-            - Provisional placement evidence: {AdaptivePlacementPracticeContext(context)}
-            Use placement evidence only for the skills it covers. Do not infer Speaking/Writing ability,
-            convert raw scores directly to CEFR, or treat this evidence as a certified overall level.
-            - Practice Mode: {mode} ({modeInstruction})
-            - Target Mistakes to address:
-            {(targetMistakes.Count > 0 ? string.Join("\n", mistakesContext) : "No previous mistakes recorded yet. Target general weaknesses: " + string.Join("; ", context.ActiveWeaknesses))}
-
-            Rules:
-            1. Return exactly 5 questions.
-            2. Each question has:
-               - id: a unique string like "q_1", "q_2", etc.
-               - mistakeId: the exact [ID: ...] from the target mistake this question addresses (or null if it's a general question).
-               - grammarRuleTag: the relevant rule slug (e.g. "past-simple-irregular").
-               - skillAreaName: e.g. "Grammar" or "Vocabulary" or "Speaking".
-               - type: "SingleChoice".
-               - prompt: the question prompt (e.g. "Choose the correct sentence to complete the sentence: ...").
-               - options: array of 4 options with id "A", "B", "C", "D" and content string.
-               - acceptedAnswers: array with the 1 correct option id like ["A"].
-               - explanation: a warm, clear explanation of why the correct option is right.
-            """;
+        var systemPrompt = PracticePrompts.MistakeWorkout(context, mode, targetMistakes);
 
         var userParts = new List<object>
         {
@@ -1403,15 +1357,84 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
                 retryDelay);
         }
     }
-    internal static string AdaptivePlacementPracticeContext(StudentAiContextSummaryDto context)
+    public async Task<GeneratedDictationDeckResult> GenerateDictationDeckAsync(
+        StudentAiContextSummaryDto context,
+        string topic,
+        string cefrLevel,
+        int sentenceCount,
+        CancellationToken cancellationToken = default)
     {
-        var evidence=context.PlacementEvidence;
-        if(evidence?.Skills is null) return "No structured adaptive-placement evidence is available.";
-        return JsonSerializer.Serialize(new { evidence.EstimationStatus, evidence.MethodVersion,
-            meaning="Provisional question-level evidence; never reuse protected Placement content for practice.",
-            // The student's level across their tests: when the newest result is lower than this it is not yet confirmed, so do not assume lower.
-            currentLevel=context.PlacementLevel,newestResultNotYetConfirmed=context.PlacementLevelHolding,
-            skills=evidence.Skills.Select(s=>new {s.SkillCode,s.Count,s.SupportedQuestionLevel,s.Bands}) });
+        var clampedCount = Math.Clamp(sentenceCount, 4, 10);
+        var systemPrompt = $"""
+            You are an expert English curriculum designer for Vietnamese learners on HELIX (Hope School).
+            Generate a fun, practical bilingual dictation and meaning-recall mini-game deck about: "{topic}".
+            Target CEFR Level: {cefrLevel} (Student current setting: {context.EffectiveCefrLevel}, {context.EffectiveCourseLevel}).
+            Target Weak Skill: {context.WeakestSkill?.Name ?? "General Fluency"}.
+            Active weaknesses to naturally reinforce: {(context.ActiveWeaknesses.Count > 0 ? string.Join("; ", context.ActiveWeaknesses) : "Everyday collocations and sentence rhythm")}.
+
+            Strict Rules:
+            1. Produce exactly {clampedCount} everyday English sentences calibrated to CEFR {cefrLevel} (7 to 15 words each, clear punctuation, no weird symbols).
+            2. Provide natural, fluent Vietnamese translations ('vietnameseMeaning') that accurately convey the full meaning without sounding robotic.
+            3. Provide a clean US-English IPA transcription ('ipaTranscription') wrapped in /.../ slashes.
+            4. Provide a concise, encouraging 1-sentence grammar or pronunciation tip ('grammarNote') tailored for Vietnamese learners.
+            5. For each sentence, include 2 to 3 important content vocabulary words in 'focusWords' where each 'word' matches an exact standalone word from 'englishText' (lowercase/no punctuation), with its 'ipa' and short Vietnamese meaning 'meaningVi'.
+            """;
+
+        var userParts = new List<object>
+        {
+            new { text = $"Create a {clampedCount}-sentence {cefrLevel} learning quest deck on the topic '{topic}'." }
+        };
+
+        var responseSchema = new
+        {
+            type = "OBJECT",
+            properties = new
+            {
+                title = new { type = "STRING" },
+                description = new { type = "STRING" },
+                topicTag = new { type = "STRING" },
+                items = new
+                {
+                    type = "ARRAY",
+                    items = new
+                    {
+                        type = "OBJECT",
+                        properties = new
+                        {
+                            englishText = new { type = "STRING" },
+                            vietnameseMeaning = new { type = "STRING" },
+                            ipaTranscription = new { type = "STRING" },
+                            grammarNote = new { type = "STRING" },
+                            focusWords = new
+                            {
+                                type = "ARRAY",
+                                items = new
+                                {
+                                    type = "OBJECT",
+                                    properties = new
+                                    {
+                                        word = new { type = "STRING" },
+                                        ipa = new { type = "STRING" },
+                                        meaningVi = new { type = "STRING" }
+                                    },
+                                    required = new[] { "word", "ipa", "meaningVi" }
+                                }
+                            }
+                        },
+                        required = new[] { "englishText", "vietnameseMeaning", "ipaTranscription", "grammarNote", "focusWords" }
+                    }
+                }
+            },
+            required = new[] { "title", "description", "topicTag", "items" }
+        };
+
+        // Whole-deck generation is an analysis-sized call (full timeout), not a live turn.
+        return await SendGeminiStructuredRequestAsync<GeneratedDictationDeckResult>(
+            GeminiCallKind.Analysis,
+            systemPrompt,
+            userParts,
+            responseSchema,
+            cancellationToken);
     }
 
 }

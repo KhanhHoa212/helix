@@ -27,17 +27,17 @@ export function WorkspaceBackLink({ className }: { className?: string } = {}) {
       : null;
   const isOverview =
     typeof backTo === "string" &&
-    /^\/coordinator(\?[^#]*)?(#action-center)?$/.test(backTo);
+    /^\/(coordinator|admin\/academic)(\?[^#]*)?(#action-center)?$/.test(backTo);
   const isMonitoring =
     typeof backTo === "string" &&
-    /^\/coordinator\/monitoring(\/(operations|learning|students))?(\?[^#]*)?(#[a-z-]+)?$/.test(
+    /^\/(coordinator|admin\/academic)\/monitoring(\/(operations|learning|students))?(\?[^#]*)?(#[a-z-]+)?$/.test(
       backTo,
     );
   if (
     typeof backTo !== "string" ||
     (!isOverview &&
       !isMonitoring &&
-      !/^\/coordinator\/(programs|courses|classes)(\/\d+(\/(settings|setup|sessions|schedule|mentor|students))?)?(\?[^#]*)?(#[a-z-]+)?$/.test(
+      !/^\/(coordinator|admin\/academic)\/(programs|courses|classes)(\/\d+(\/(settings|setup|sessions|schedule|mentor|students))?)?(\?[^#]*)?(#[a-z-]+)?$/.test(
         backTo,
       ))
   )
@@ -48,9 +48,9 @@ export function WorkspaceBackLink({ className }: { className?: string } = {}) {
     ? t("academic:navigation.overview")
     : isMonitoring
       ? t("academic:navigation.monitoring")
-      : /^\/coordinator\/programs\/\d+$/.test(pathname)
+      : /^\/(coordinator|admin\/academic)\/programs\/\d+$/.test(pathname)
         ? t("academic:navigation.program")
-        : /^\/coordinator\/courses\/\d+$/.test(pathname)
+        : /^\/(coordinator|admin\/academic)\/courses\/\d+$/.test(pathname)
           ? t("academic:navigation.course")
           : t("academic:navigation.results");
   return (

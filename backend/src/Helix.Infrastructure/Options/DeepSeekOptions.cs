@@ -47,6 +47,8 @@ public sealed class DeepSeekOptions
 
     public bool ReviewThinking { get; set; } = false;
     public bool FeedbackThinking { get; set; } = false;
+    /// <summary>Thinking for the AI practice questions. Off: a student is waiting for five short questions.</summary>
+    public bool PracticeThinking { get; set; } = false;
 
     /// <summary>
     /// Writing a listening quiz. Off by default: the student is waiting for the video to start, and the questions are

@@ -134,7 +134,7 @@ export default function DictationGameArenaPage() {
   const stage = stageQuery.data;
 
   const handleExitToMap = () => {
-    navigate("/student/ai?category=dictation-game");
+    navigate("/student/games");
   };
 
   const handleSwitchSubMode = (next: ShooterSubMode) => {

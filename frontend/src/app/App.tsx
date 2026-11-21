@@ -17,7 +17,6 @@ import {
 } from "@/components/common/AsyncStates";
 import type { AuthSession, UserRole } from "@/features/auth/types";
 import AiPracticePage from "@/features/student/ai-practice/pages/AiPracticePage";
-import DictationQuestLobbyPage from "@/features/student/dictation-practice/pages/DictationQuestLobbyPage";
 import DictationGameArenaPage from "@/features/student/dictation-practice/pages/DictationGameArenaPage";
 import ScrollToHash from "@/components/common/ScrollToHash";
 import StudentPondGate from "@/features/student/pond/StudentPondGate";
@@ -925,11 +924,7 @@ function AppRoutes() {
       />
       <Route
         path="/student/ai/dictation"
-        element={
-          <Guarded allow={roles.student} view="student-dictation-practice">
-            <DictationQuestLobbyPage />
-          </Guarded>
-        }
+        element={<Navigate to="/student/games" replace />}
       />
       <Route
         path="/student/ai/dictation/:deckId"
@@ -941,11 +936,7 @@ function AppRoutes() {
       />
       <Route
         path="/student/learning/dictation"
-        element={
-          <Guarded allow={roles.student} view="student-dictation-practice">
-            <DictationQuestLobbyPage />
-          </Guarded>
-        }
+        element={<Navigate to="/student/games" replace />}
       />
       <Route
         path="/student/learning/dictation/:deckId"

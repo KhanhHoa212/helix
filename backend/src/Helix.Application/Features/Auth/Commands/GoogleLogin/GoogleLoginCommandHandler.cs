@@ -1,3 +1,4 @@
+using Helix.Application.Features.Account;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
@@ -117,7 +118,10 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
             throw new UnauthorizedAccessException(SignInUnavailableMessage);
         }
 
-        if (!string.IsNullOrEmpty(googleUser.AvatarUrl) && user.AvatarUrl != googleUser.AvatarUrl)
+        // A picture the user uploaded on the profile page wins over the Google account picture.
+        if (!string.IsNullOrEmpty(googleUser.AvatarUrl)
+            && !AccountAvatar.IsUploaded(user.AvatarUrl)
+            && user.AvatarUrl != googleUser.AvatarUrl)
         {
             user.AvatarUrl = googleUser.AvatarUrl;
             isModified = true;

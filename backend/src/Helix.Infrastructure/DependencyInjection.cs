@@ -199,6 +199,7 @@ public static class DependencyInjection
         services.AddScoped<IFileStorageService>(provider => provider.GetRequiredService<CloudflareR2StorageService>());
         services.AddScoped<ICatalogDocumentStorage>(provider=>provider.GetRequiredService<CloudflareR2StorageService>());
         services.AddScoped<IExerciseSourceStorage>(provider => provider.GetRequiredService<CloudflareR2StorageService>());
+        services.AddScoped<IProfileAvatarStorage>(provider => provider.GetRequiredService<CloudflareR2StorageService>());
         services.Configure<LocalOcrOptions>(configuration.GetSection("LocalOcr"));
         services.AddScoped<IExercisePdfService, LocalExercisePdfService>();
         services.AddScoped<IExerciseWordService, LocalExerciseWordService>();

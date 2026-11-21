@@ -1,21 +1,25 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Captions,
+  CheckCircle2,
+  Gauge,
+  History,
   Lightbulb,
   Loader2,
-  MessageSquare,
   Mic,
   PhoneOff,
   Play,
+  Sparkles,
   Square,
+  Target,
   Volume2,
-  type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
 import { getScenarioPersona } from "../data/scenarios";
 import type {
   AiCallState,
   AiConversationTurn,
+  AiObjective,
   AiScenarioPreset,
 } from "../types";
 import { DolphinSpinner } from "@/components/common/DolphinMascot";
@@ -63,7 +67,7 @@ interface AiVoiceCallViewProps {
   onStartCall: () => void;
   /** Pause/resume (hands-free) or start/stop recording (tap). */
   onPrimary: () => void;
-  /** Tap on the avatar: interrupt the AI, or send now while talking. */
+  /** Tap on the voice core: interrupt the AI, or send now while talking. */
   onAvatarTap: () => void;
   onEndCall?: () => void;
   onSpeak: (text: string) => void;
@@ -78,26 +82,26 @@ interface AiVoiceCallViewProps {
   isExtending?: boolean;
   /** Guided (beginner) mode: show the Vietnamese meaning under the subtitle. */
   showVietnamese?: boolean;
+  /** Playback speed (0.8x, 1.0x, 1.2x) */
+  speechSpeed?: number;
+  onChangeSpeechSpeed?: (speed: number) => void;
 }
 
 const STATUS_TEXT: Record<
   CallStatus,
   (name: string, mode: SpeakingMode) => string
 > = {
-  aiSpeaking: (name) => `${name} is talking…`,
+  aiSpeaking: (name) => `${name} is speaking…`,
   yourTurn: (_, mode) =>
-    mode === "handsFree" ? "Your turn" : "Tap the mic and talk",
+    mode === "handsFree" ? "Your turn to speak" : "Tap the mic and speak",
   listening: (_, mode) =>
-    mode === "handsFree" ? "Listening…" : "Listening… tap ■ when you're done",
-  finishing: () => "Got it…",
+    mode === "handsFree" ? "Listening to your voice…" : "Listening… tap ■ to send",
+  finishing: () => "Processing your response…",
   thinking: (name) => `${name} is thinking…`,
-  paused: () => "Paused — tap ▶ to continue",
-  completing: () => "Wrapping up your call…",
-  ended: () => "Call finished",
+  paused: () => "Paused · tap ▶ to resume",
+  completing: () => "Analyzing your conversation…",
+  ended: () => "Call completed",
 };
-
-const AVATAR_RING_RADIUS = 47;
-const AVATAR_RING_CIRCUMFERENCE = 2 * Math.PI * AVATAR_RING_RADIUS;
 
 export function AiVoiceCallView({
   scenario,
@@ -122,9 +126,11 @@ export function AiVoiceCallView({
   onExtend,
   isExtending = false,
   showVietnamese = false,
+  speechSpeed = 1.0,
+  onChangeSpeechSpeed,
 }: AiVoiceCallViewProps) {
   const persona = getScenarioPersona(scenario);
-  const [imgError, setImgError] = useState(false);
+  const [isConfirmEndOpen, setIsConfirmEndOpen] = useState(false);
 
   const lastAiTurn = [...turns].reverse().find((t) => t.role === "assistant");
   const subtitle =
@@ -138,15 +144,14 @@ export function AiVoiceCallView({
   const isWaitingForAi = status === "thinking" || status === "completing";
   const isEnded = status === "ended";
   const objectives = callState?.objectives ?? [];
-  const avatarScale = isUserTalking ? 1 + Math.min(micLevel, 1) * 0.08 : 1;
 
-  const avatarHint = isAiSpeaking
+  const waveActionHint = isAiSpeaking
     ? `Tap to interrupt ${persona.name}`
     : isUserTalking
       ? "Tap when you're done"
       : undefined;
 
-  // Space: same as tapping the avatar while someone is talking, otherwise the main button.
+  // Spacebar hotkey
   useEffect(() => {
     if (showIntro || isEnded) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -175,199 +180,217 @@ export function AiVoiceCallView({
     onPrimary,
   ]);
 
+  const handleNextSpeed = () => {
+    if (!onChangeSpeechSpeed) return;
+    if (speechSpeed === 1.0) onChangeSpeechSpeed(0.8);
+    else if (speechSpeed === 0.8) onChangeSpeechSpeed(1.2);
+    else onChangeSpeechSpeed(1.0);
+  };
+
   return (
-    <div className="flex h-full select-none flex-col items-center">
+    <div className="relative flex h-full select-none flex-col items-center justify-between overflow-hidden bg-white text-slate-900">
+      {/* 1. Subtle, gentle stage lighting */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[580px] h-[400px] bg-gradient-to-b from-sky-100/40 via-indigo-50/20 to-transparent rounded-full blur-[90px]"
+      />
+
+      {/* 2. Top Header: Mission Progress */}
       {objectives.length > 0 && !showIntro && (
-        <GoalStepper objectives={objectives} callState={callState} />
+        <div className="relative z-10 w-full shrink-0 pt-2 pb-1">
+          <GoalStepper objectives={objectives} callState={callState} />
+        </div>
       )}
 
-      {/* `my-auto` (not justify-center) centres the content when there is room and lets it scroll
-          from the top when there is not (small phones, landscape). */}
-      <div className="flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto px-4 py-2 text-center [mask-image:linear-gradient(to_bottom,#000_calc(100%-20px),transparent)]">
-        {/* A phone held sideways (short screen) puts the portrait beside the text instead of above it. */}
-        <div className="my-auto flex w-full flex-col items-center [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:justify-center [@media(max-height:500px)]:gap-6">
-          <div className="flex shrink-0 flex-col items-center">
-            {/* Two thin rings around the portrait (sized as a share of it); the portrait's own ring shows who is talking */}
-            <div className="relative m-[clamp(1.5rem,5vh,2.5rem)] [@media(max-height:500px)]:m-4">
-              <span
-                aria-hidden
-                className="pointer-events-none absolute -inset-[10%] rounded-full border border-brand-200"
-              />
-              <span
-                aria-hidden
-                className="pointer-events-none absolute -inset-[20%] rounded-full border border-brand-100 [@media(max-height:500px)]:hidden"
+      {/* 3. Center Stage: Volumetric Voice Core + Dialogue */}
+      <div className="relative z-10 flex min-h-0 w-full flex-1 flex-col items-center justify-center px-4 py-2 text-center">
+        <div className="flex w-full max-w-2xl flex-col items-center justify-center">
+
+          {/* Volumetric Fluid Voice Core (ChatGPT Voice / Siri Orb Style) */}
+          <div className="relative my-2 flex items-center justify-center">
+            <button
+              type="button"
+              onClick={waveActionHint ? onAvatarTap : undefined}
+              disabled={!waveActionHint}
+              aria-label={waveActionHint ?? `${persona.name} voice orb`}
+              title={waveActionHint}
+              className={cn(
+                "group relative size-56 sm:size-64 md:size-72 flex items-center justify-center p-0 border-0 bg-transparent outline-none transition-transform duration-200 focus-visible:ring-2 focus-visible:ring-sky-400 active:scale-95",
+                waveActionHint ? "cursor-pointer" : "cursor-default",
+              )}
+            >
+              <VolumetricVoiceOrb
+                status={status}
+                isAiSpeaking={isAiSpeaking}
+                isUserTalking={isUserTalking}
+                isWaitingForAi={isWaitingForAi}
+                micLevel={micLevel}
               />
 
-              <button
-                type="button"
-                onClick={avatarHint ? onAvatarTap : undefined}
-                disabled={!avatarHint}
-                aria-label={avatarHint ?? persona.name}
-                title={avatarHint}
-                className={cn(
-                  "relative grid place-items-center rounded-full outline-none focus-visible:ring-4 focus-visible:ring-brand-300",
-                  avatarHint ? "cursor-pointer" : "cursor-default",
-                )}
-              >
-                {/* Halo: pulses while the AI talks, follows your voice while you talk */}
-                <span
-                  aria-hidden
-                  className={cn(
-                    "absolute inset-0 rounded-full transition-all duration-150",
-                    isAiSpeaking &&
-                      "animate-pulse bg-brand-300/30 ring-8 ring-brand-200/60",
-                    isUserTalking && "bg-brand-200/50",
-                  )}
-                  style={
-                    isUserTalking
-                      ? { transform: `scale(${1.08 + micLevel * 0.25})` }
-                      : undefined
-                  }
-                />
+              {/* Tap to interrupt hint tooltip */}
+              {isAiSpeaking && (
+                <span className="absolute -top-2 left-1/2 -translate-x-1/2 rounded-full bg-slate-900/80 px-2.5 py-0.5 text-[10px] font-semibold text-white shadow-2xs backdrop-blur-xs transition group-hover:scale-105 pointer-events-none">
+                  Tap to interrupt
+                </span>
+              )}
 
-                <div
-                  className={cn(
-                    "relative z-10 size-[clamp(6rem,24vh,12rem)] overflow-hidden rounded-full border-4 transition-all duration-150",
-                    isAiSpeaking
-                      ? "border-brand-500"
-                      : isUserTalking
-                        ? "border-brand-600"
-                        : "border-brand-300",
-                    status === "paused" && "opacity-70",
-                  )}
-                  style={{ transform: `scale(${avatarScale})` }}
-                >
-                  {!imgError ? (
-                    <img
-                      src={persona.avatarUrl}
-                      alt=""
-                      onError={() => setImgError(true)}
-                      className="h-full w-full object-cover"
+              {/* Hands-free silence countdown badge */}
+              {status === "finishing" && mode === "handsFree" && (
+                <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-[11px] font-semibold text-white shadow-md animate-pulse pointer-events-none">
+                  <span>Sending…</span>
+                  <div className="h-1.5 w-10 rounded-full bg-emerald-800/60 overflow-hidden">
+                    <div
+                      className="h-full bg-white transition-all duration-100"
+                      style={{ width: `${silenceProgress * 100}%` }}
                     />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center bg-brand-100 text-5xl font-semibold text-brand-800">
-                      {persona.name.charAt(0)}
-                    </div>
+                  </div>
+                </div>
+              )}
+            </button>
+          </div>
+
+          {/* 4. Anchored Dialogue Stage (Zero-Void) */}
+          <div className="mt-3 flex min-h-[110px] w-full flex-col items-center justify-center px-4">
+            {showSubtitles && subtitle ? (
+              <div className="animate-in fade-in-50 duration-200 flex flex-col items-center max-w-xl">
+                <div className="flex items-center justify-center gap-2">
+                  <p
+                    className={cn(
+                      "text-lg sm:text-2xl font-bold tracking-tight leading-relaxed transition-colors",
+                      isAiSpeaking ? "text-slate-900" : "text-slate-700",
+                    )}
+                  >
+                    &ldquo;{subtitle}&rdquo;
+                  </p>
+                  {isAiSpeaking && (
+                    <button
+                      type="button"
+                      onClick={() => onSpeak(subtitle)}
+                      aria-label="Replay sentence"
+                      title="Replay sentence"
+                      className="grid size-7 shrink-0 place-items-center rounded-full text-brand-600 transition hover:bg-brand-50 hover:text-brand-800 cursor-pointer"
+                    >
+                      <Volume2 size={16} />
+                    </button>
                   )}
                 </div>
 
-                {/* Countdown before a hands-free turn is sent */}
-                {status === "finishing" && mode === "handsFree" && (
-                  <svg
-                    aria-hidden
-                    viewBox="0 0 100 100"
-                    className="absolute z-20 h-[calc(100%+16px)] w-[calc(100%+16px)] -rotate-90"
-                  >
-                    <circle
-                      cx="50"
-                      cy="50"
-                      r={AVATAR_RING_RADIUS}
-                      fill="none"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      className="stroke-brand-600 transition-[stroke-dashoffset] duration-100"
-                      strokeDasharray={AVATAR_RING_CIRCUMFERENCE}
-                      strokeDashoffset={
-                        AVATAR_RING_CIRCUMFERENCE * (1 - silenceProgress)
-                      }
-                    />
-                  </svg>
+                {showVietnamese &&
+                  lastAiTurn?.contentVi &&
+                  subtitle === lastAiTurn.content && (
+                    <p
+                      lang="vi"
+                      className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-slate-100 border border-slate-200/80 px-3.5 py-0.5 text-xs sm:text-sm font-medium text-slate-700 shadow-2xs"
+                    >
+                      <span className="text-xs">🇻🇳</span>
+                      <span>{lastAiTurn.contentVi}</span>
+                    </p>
+                  )}
+              </div>
+            ) : (
+              /* When subtitles are off: Reassuring status with voice bars so screen is NEVER a blank void */
+              <div className="flex flex-col items-center gap-2">
+                <div className="inline-flex items-center gap-2 rounded-full bg-slate-50 border border-slate-200/80 px-4 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs">
+                  <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>{STATUS_TEXT[status](persona.name, mode)}</span>
+                </div>
+                {!showSubtitles && (
+                  <p className="text-[11px] text-slate-400">
+                    Captions hidden · Open menu to enable
+                  </p>
                 )}
-
-                {isWaitingForAi && (
-                  <span
-                    aria-hidden
-                    className="absolute z-20 h-[calc(100%+16px)] w-[calc(100%+16px)] animate-spin rounded-full border-2 border-dashed border-brand-400 [animation-duration:3s]"
-                  />
-                )}
-              </button>
-            </div>
-
-            <h2 className="text-xl font-semibold tracking-tight text-ink">
-              {persona.name}
-            </h2>
-            <p className="text-sm text-ink-muted">{persona.role}</p>
-          </div>
-
-          <div className="flex min-w-0 flex-col items-center [@media(max-height:500px)]:max-w-md [@media(max-height:500px)]:items-start [@media(max-height:500px)]:text-left">
-            {/* Subtitle: only the line being said (or the last one, for reference) */}
-            {showSubtitles && subtitle && (
-              <p
-                className={cn(
-                  "mt-4 max-w-2xl text-[clamp(1.25rem,3.2vh,1.875rem)] font-medium leading-snug transition-colors duration-300 [@media(max-height:500px)]:mt-0",
-                  isAiSpeaking ? "text-ink" : "text-ink/85",
-                )}
-              >
-                {subtitle}
-              </p>
+              </div>
             )}
-            {showSubtitles &&
-              showVietnamese &&
-              lastAiTurn?.contentVi &&
-              subtitle === lastAiTurn.content && (
-                <p
-                  lang="vi"
-                  className="mt-2 max-w-2xl text-base text-brand-800"
-                >
-                  {lastAiTurn.contentVi}
-                </p>
-              )}
 
+            {/* Contextual Single Hint (Clean, no duplicates, neutral harmony) */}
             {!showIntro && !isEnded && (
-              <div className="mt-4">
-                <StatusLine
-                  text={STATUS_TEXT[status](persona.name, mode)}
-                  helper={helper}
-                  showLevel={isUserTalking}
-                  showDot={status === "yourTurn"}
-                  micLevel={micLevel}
-                  onSpeak={onSpeak}
-                />
+              <div className="mt-3">
+                {helper ? (
+                  helper.onAction ? (
+                    <button
+                      type="button"
+                      onClick={helper.onAction}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/95 px-3.5 py-1 text-xs font-medium text-slate-700 hover:text-slate-900 hover:border-slate-300 shadow-2xs transition cursor-pointer"
+                    >
+                      <Lightbulb size={13} className="shrink-0 text-amber-500" />
+                      <span>{helper.text}</span>
+                    </button>
+                  ) : (
+                    <div className="inline-flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/95 px-3.5 py-1.5 text-xs font-medium text-slate-800 shadow-2xs">
+                      <Lightbulb size={13} className="shrink-0 text-amber-500" />
+                      <span>{helper.text}</span>
+                      {helper.speakText && onSpeak && (
+                        <button
+                          type="button"
+                          onClick={() => onSpeak(helper.speakText!)}
+                          aria-label="Listen to hint"
+                          className="text-slate-500 hover:text-slate-900 cursor-pointer ml-1"
+                        >
+                          <Volume2 size={13} />
+                        </button>
+                      )}
+                    </div>
+                  )
+                ) : onHint && status === "yourTurn" ? (
+                  <button
+                    type="button"
+                    onClick={onHint}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/90 px-3 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:border-slate-300 shadow-2xs transition cursor-pointer"
+                  >
+                    <Lightbulb size={13} className="text-amber-500" />
+                    <span>Need a hint?</span>
+                  </button>
+                ) : null}
               </div>
             )}
           </div>
         </div>
       </div>
 
-      <div className="flex w-full shrink-0 flex-col items-center px-4 pb-4 sm:pb-8 [@media(max-height:500px)]:pb-2">
+      {/* 5. Unified 3-Block Dock (No redundant stacked bars) */}
+      <div className="relative z-10 flex w-full shrink-0 flex-col items-center px-4 pb-5 sm:pb-7">
         {showIntro ? (
-          <div className="w-full max-w-md rounded-2xl border border-line bg-white p-5 text-center">
-            <p className="text-base font-semibold text-ink">
-              Talk like a phone call
-            </p>
-            <p className="mt-1 text-sm text-ink-muted">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 text-center shadow-lg">
+            <div className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-brand-50 text-brand-700">
+              <Mic size={24} />
+            </div>
+            <h3 className="text-base sm:text-lg font-bold text-slate-900">
+              Ready to practice speaking?
+            </h3>
+            <p className="mt-1 text-xs sm:text-sm text-slate-600 leading-relaxed">
               {mode === "handsFree"
-                ? `Just speak when it's your turn. ${persona.name} listens and replies when you finish.`
-                : "Tap the mic, talk, then tap again to send."}
+                ? `Talk naturally. ${persona.name} will listen and respond smoothly as you speak.`
+                : "Tap the microphone, speak your response, then tap again to send."}
             </p>
+
             {objectives.length > 0 && (
-              <div className="mt-4 rounded-xl bg-brand-50 px-4 py-3 text-left">
-                <p className="text-[13px] font-semibold text-ink-muted">
-                  In this call, try to
+              <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                  Mission Goals
                 </p>
                 <ul className="mt-2 space-y-1.5">
-                  {objectives.map((goal) => (
+                  {objectives.map((goal, idx) => (
                     <li
                       key={goal.text}
-                      className="flex items-start gap-2 text-sm text-ink"
+                      className="flex items-start gap-2 text-xs sm:text-sm text-slate-700"
                     >
-                      <span
-                        aria-hidden
-                        className="mt-1.5 size-2 shrink-0 rounded-full bg-brand-500"
-                      />
-                      {goal.text}
+                      <span className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full bg-brand-600 text-white text-[10px] font-bold">
+                        {idx + 1}
+                      </span>
+                      <span>{goal.text}</span>
                     </li>
                   ))}
                 </ul>
               </div>
             )}
+
             <button
               type="button"
               onClick={onStartCall}
-              className="mt-4 inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-full bg-brand-600 px-6 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
+              className="mt-5 inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 text-sm font-bold text-white shadow-md transition hover:bg-brand-700 active:scale-[0.98]"
             >
-              <Mic size={16} />
-              Start call
+              <Mic size={17} />
+              Start speaking session
             </button>
           </div>
         ) : isEnded ? (
@@ -379,327 +402,587 @@ export function AiVoiceCallView({
             onExtend={callState?.canExtend ? onExtend : undefined}
           />
         ) : (
-          <div className="flex items-center justify-center gap-3 rounded-full border border-line bg-brand-50 px-4 py-3 sm:gap-6 sm:px-7 [@media(max-height:500px)]:py-2">
-            <DockButton
-              icon={Lightbulb}
-              label="Hint"
-              onClick={onHint}
-              disabled={!onHint}
-            />
-            <DockButton
-              icon={Captions}
-              label="Subtitles"
-              pressed={showSubtitles}
-              onClick={onToggleSubtitles}
-              disabled={!onToggleSubtitles}
-            />
+          /* The Single, Unified 5-Block Ergonomic Dock */
+          <div className="flex items-center justify-center gap-3 sm:gap-6 rounded-full border border-slate-200/90 bg-white/95 px-4 sm:px-7 py-2.5 sm:py-3 shadow-xl backdrop-blur-md">
+            {/* 1. Speaking Pace Button (Outermost Left) */}
+            <button
+              type="button"
+              onClick={handleNextSpeed}
+              title={`Pace: ${speechSpeed}x (tap to change)`}
+              aria-label={`Pace: ${speechSpeed}x`}
+              className="flex cursor-pointer flex-col items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-800 transition outline-none"
+            >
+              <span className="relative grid size-11 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-2xs hover:bg-slate-50 transition active:scale-95">
+                <Gauge size={18} />
+                <span className="absolute -top-1 -right-1 rounded-full bg-brand-600 px-1 py-0.2 text-[9px] font-bold text-white shadow-2xs">
+                  {speechSpeed}x
+                </span>
+              </span>
+              <span className="text-[10px]">Pace</span>
+            </button>
+
+            {/* 2. Subtitles / CC Button (Inner Left) */}
+            {onToggleSubtitles && (
+              <button
+                type="button"
+                onClick={onToggleSubtitles}
+                title={showSubtitles ? "Hide subtitles (CC)" : "Show subtitles (CC)"}
+                aria-label={showSubtitles ? "Hide subtitles" : "Show subtitles"}
+                aria-pressed={showSubtitles}
+                className={cn(
+                  "flex cursor-pointer flex-col items-center gap-1 text-[11px] font-bold transition outline-none",
+                  showSubtitles
+                    ? "text-brand-700"
+                    : "text-slate-500 hover:text-slate-800",
+                )}
+              >
+                <span
+                  className={cn(
+                    "grid size-11 place-items-center rounded-full border transition active:scale-95 shadow-2xs",
+                    showSubtitles
+                      ? "border-brand-300 bg-brand-50 text-brand-600 shadow-brand-100"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50",
+                  )}
+                >
+                  <Captions size={18} />
+                </span>
+                <span className="text-[10px]">CC</span>
+              </button>
+            )}
+
+            {/* 3. Hero Glowing Microphone Button (Center) */}
             <PrimaryButton
               status={status}
               mode={mode}
               isRecordingTap={isRecordingTap}
               onClick={onPrimary}
             />
-            <DockButton
-              icon={MessageSquare}
-              label="Transcript"
-              onClick={onOpenTranscript}
-              disabled={!onOpenTranscript}
-            />
+
+            {/* 4. History / Transcript Drawer Button (Inner Right - Replacing Pace) */}
+            {onOpenTranscript && (
+              <button
+                type="button"
+                onClick={onOpenTranscript}
+                title="View conversation history & feedback"
+                aria-label="Conversation history"
+                className="flex cursor-pointer flex-col items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-800 transition outline-none"
+              >
+                <span className="grid size-11 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-2xs hover:bg-slate-50 transition active:scale-95">
+                  <History size={18} />
+                </span>
+                <span className="text-[10px]">History</span>
+              </button>
+            )}
+
+            {/* 5. Safe End Button (Outermost Right) */}
             {onEndCall && (
-              <DockButton
-                icon={status === "completing" ? Loader2 : PhoneOff}
-                spin={status === "completing"}
-                label="End call"
-                title="End call and see your feedback"
-                tone="danger"
-                onClick={onEndCall}
+              <button
+                type="button"
+                onClick={() => setIsConfirmEndOpen(true)}
                 disabled={status === "completing"}
-              />
+                title="Finish session and get evaluation"
+                aria-label="Finish session"
+                className="flex cursor-pointer flex-col items-center gap-1 text-[11px] font-bold text-rose-600 hover:text-rose-700 transition outline-none disabled:opacity-40"
+              >
+                <span className="grid size-11 place-items-center rounded-full border border-rose-200 bg-rose-50 text-rose-600 shadow-2xs hover:bg-rose-100 transition active:scale-95">
+                  {status === "completing" ? (
+                    <Loader2 size={18} className="animate-spin" />
+                  ) : (
+                    <PhoneOff size={18} />
+                  )}
+                </span>
+                <span className="text-[10px] text-rose-500">End</span>
+              </button>
             )}
           </div>
         )}
       </div>
+
+      {/* Confirmation Dialog before manual ending */}
+      {isConfirmEndOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl space-y-3">
+            <h4 className="text-base font-bold text-slate-900">
+              Finish this speaking session?
+            </h4>
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              We&rsquo;ll analyze your turns and create your personalized pronunciation
+              &amp; coaching report.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsConfirmEndOpen(false)}
+                className="rounded-lg px-3.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                Continue speaking
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsConfirmEndOpen(false);
+                  onEndCall?.();
+                }}
+                className="rounded-lg bg-rose-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-rose-700 shadow-sm cursor-pointer"
+              >
+                End &amp; Review
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 /**
- * Goals as a short row of dots under the title: filled = done, ringed = the one to work on now.
- * The line below names it; goals that have not opened yet are shown as "Coming up".
+ * Volumetric 3D Voice Sphere (Gentle, Pastel, Organic)
+ * Renders a soothing, serene 3D glowing pearl sphere with gentle pastel tones,
+ * calm breathing physics, soft satin specular shine, and subtle ethereal acoustic shockwaves.
  */
+function VolumetricVoiceOrb({
+  status,
+  isAiSpeaking,
+  isUserTalking,
+  isWaitingForAi,
+  micLevel,
+}: {
+  status: CallStatus;
+  isAiSpeaking: boolean;
+  isUserTalking: boolean;
+  isWaitingForAi: boolean;
+  micLevel: number;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const animFrameRef = useRef<number | 0>(0);
+  const phaseRef = useRef<number>(0);
+  const rippleCooldownRef = useRef<number>(0);
+  const shockwavesRef = useRef<
+    Array<{ r: number; opacity: number; speed: number; color: string }>
+  >([]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let dpr = window.devicePixelRatio || 1;
+
+    const updateSize = () => {
+      dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const targetW = Math.round(rect.width * dpr);
+      const targetH = Math.round(rect.height * dpr);
+      if (targetW > 0 && targetH > 0) {
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+      }
+    };
+
+    updateSize();
+    window.addEventListener("resize", updateSize);
+
+    const render = () => {
+      updateSize();
+      const width = canvas.width;
+      const height = canvas.height;
+      if (width === 0 || height === 0) {
+        animFrameRef.current = requestAnimationFrame(render);
+        return;
+      }
+      const cx = width / 2;
+      const cy = height / 2;
+
+      ctx.clearRect(0, 0, width, height);
+
+      // Phase & time physics — Slow, gentle, zen breathing pace (~3x slower than before)
+      const speed = isAiSpeaking ? 0.015 : isUserTalking ? 0.012 : 0.008;
+      phaseRef.current += speed;
+      const phase = phaseRef.current;
+
+      // Base radius (sleek proportion of the viewport)
+      const baseR = Math.min(width, height) * 0.32;
+
+      // Dynamic surface amplitude — Ultra-subtle, serene breathing (1.2px - 3.5px max)
+      let dynamicAmp = 1.2 * dpr;
+      if (isAiSpeaking) {
+        dynamicAmp = (1.8 + Math.sin(phase * 0.9) * 1.0) * dpr;
+      } else if (isUserTalking) {
+        const energy = Math.max(0.05, Math.min(micLevel * 1.2, 0.8));
+        dynamicAmp = (1.5 + energy * 2.5) * dpr;
+      } else if (isWaitingForAi) {
+        dynamicAmp = (1.0 + Math.sin(phase * 1.1) * 0.8) * dpr;
+      } else if (status === "paused") {
+        dynamicAmp = 0.8 * dpr;
+      }
+
+      // 1. Subtle, Ethereal Acoustic Shockwaves (Gentle, rare, slow-moving)
+      rippleCooldownRef.current += 1;
+      const shockwaves = shockwavesRef.current;
+      const cooldownThreshold = isAiSpeaking ? 160 : isUserTalking ? 130 : 260;
+
+      if (rippleCooldownRef.current > cooldownThreshold && shockwaves.length < 2) {
+        rippleCooldownRef.current = 0;
+        shockwaves.push({
+          r: baseR * 0.95,
+          opacity: 0.28,
+          speed: 0.38 * dpr, // Very slow, graceful expansion
+          color: isUserTalking
+            ? "rgba(52, 211, 153,"
+            : isWaitingForAi
+              ? "rgba(167, 139, 250,"
+              : "rgba(56, 189, 248,",
+        });
+      }
+
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const sw = shockwaves[i];
+        sw.r += sw.speed;
+        sw.opacity -= 0.0035; // Gentle, lingering fadeout
+
+        if (sw.opacity <= 0 || sw.r > baseR * 1.55) {
+          shockwaves.splice(i, 1);
+          continue;
+        }
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, sw.r, 0, Math.PI * 2);
+        ctx.strokeStyle = `${sw.color}${sw.opacity})`;
+        ctx.lineWidth = 1.2 * dpr;
+        ctx.stroke();
+      }
+
+      // 2. Soft Ambient Bloom Aura (Delicate, low-contrast pastel glow)
+      const glowGrad = ctx.createRadialGradient(
+        cx,
+        cy,
+        baseR * 0.4,
+        cx,
+        cy,
+        baseR * 1.5,
+      );
+      if (isUserTalking) {
+        glowGrad.addColorStop(0, "rgba(52, 211, 153, 0.22)");
+        glowGrad.addColorStop(0.5, "rgba(45, 212, 191, 0.1)");
+        glowGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      } else if (isWaitingForAi) {
+        glowGrad.addColorStop(0, "rgba(167, 139, 250, 0.2)");
+        glowGrad.addColorStop(0.5, "rgba(129, 140, 248, 0.09)");
+        glowGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      } else {
+        glowGrad.addColorStop(0, "rgba(56, 189, 248, 0.22)");
+        glowGrad.addColorStop(0.5, "rgba(129, 140, 248, 0.11)");
+        glowGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      }
+      ctx.fillStyle = glowGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, baseR * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 3. Fluid Organic Sphere Outline (Gentle harmonic surface, retains full sphere shape)
+      ctx.save();
+      ctx.beginPath();
+      const numPoints = 120;
+      for (let i = 0; i <= numPoints; i++) {
+        const theta = (i / numPoints) * Math.PI * 2;
+        // Calm organic surface wave: small harmonic perturbation
+        const surfaceWave =
+          Math.sin(theta + phase * 1.1) * (dynamicAmp * 0.5) +
+          Math.cos(theta * 2 - phase * 0.7) * (dynamicAmp * 0.35) +
+          Math.sin(theta * 3 + phase * 1.3) * (dynamicAmp * 0.15);
+        const r = baseR + surfaceWave;
+        const x = cx + Math.cos(theta) * r;
+        const y = cy + Math.sin(theta) * r;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+
+      // Clip inside the organic sphere for layered 3D volumetric rendering
+      ctx.clip();
+
+      // 4. Internal Luminous White Core & Prismatic Translucent Rim
+      // Core radial gradient (65% Pure Luminous White light at center!)
+      const coreGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, baseR * 1.05);
+      coreGrad.addColorStop(0, "rgba(255, 255, 255, 0.98)");
+      coreGrad.addColorStop(0.35, "rgba(255, 255, 255, 0.92)");
+      coreGrad.addColorStop(0.6, "rgba(244, 248, 255, 0.75)");
+      if (isUserTalking) {
+        coreGrad.addColorStop(0.85, "rgba(209, 250, 229, 0.45)");
+        coreGrad.addColorStop(1, "rgba(110, 231, 183, 0.28)");
+      } else if (isWaitingForAi) {
+        coreGrad.addColorStop(0.85, "rgba(238, 242, 255, 0.45)");
+        coreGrad.addColorStop(1, "rgba(196, 181, 253, 0.28)");
+      } else {
+        coreGrad.addColorStop(0.85, "rgba(224, 242, 254, 0.45)");
+        coreGrad.addColorStop(1, "rgba(186, 230, 253, 0.28)");
+      }
+      ctx.fillStyle = coreGrad;
+      ctx.fillRect(
+        cx - baseR * 1.2,
+        cy - baseR * 1.2,
+        baseR * 2.4,
+        baseR * 2.4,
+      );
+
+      // Swirling delicate rim energy pool 1 (Rotates smoothly clockwise)
+      const swirl1X = cx + Math.cos(phase * 0.6) * (baseR * 0.45);
+      const swirl1Y = cy + Math.sin(phase * 0.6) * (baseR * 0.45);
+      const swirl1Grad = ctx.createRadialGradient(
+        swirl1X,
+        swirl1Y,
+        0,
+        swirl1X,
+        swirl1Y,
+        baseR * 0.75,
+      );
+      if (isUserTalking) {
+        swirl1Grad.addColorStop(0, "rgba(52, 211, 153, 0.4)");
+        swirl1Grad.addColorStop(0.55, "rgba(45, 212, 191, 0.15)");
+        swirl1Grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      } else if (isWaitingForAi) {
+        swirl1Grad.addColorStop(0, "rgba(167, 139, 250, 0.38)");
+        swirl1Grad.addColorStop(0.55, "rgba(196, 181, 253, 0.15)");
+        swirl1Grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      } else {
+        swirl1Grad.addColorStop(0, "rgba(56, 189, 248, 0.38)");
+        swirl1Grad.addColorStop(0.55, "rgba(129, 140, 248, 0.14)");
+        swirl1Grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      }
+      ctx.fillStyle = swirl1Grad;
+      ctx.fillRect(
+        cx - baseR * 1.2,
+        cy - baseR * 1.2,
+        baseR * 2.4,
+        baseR * 2.4,
+      );
+
+      // Swirling delicate rim energy pool 2 (Rotates smoothly counter-clockwise)
+      const swirl2X = cx + Math.cos(-phase * 0.75) * (baseR * 0.48);
+      const swirl2Y = cy + Math.sin(-phase * 0.75) * (baseR * 0.48);
+      const swirl2Grad = ctx.createRadialGradient(
+        swirl2X,
+        swirl2Y,
+        0,
+        swirl2X,
+        swirl2Y,
+        baseR * 0.7,
+      );
+      if (isUserTalking) {
+        swirl2Grad.addColorStop(0, "rgba(45, 212, 191, 0.35)");
+        swirl2Grad.addColorStop(0.6, "rgba(56, 189, 248, 0.12)");
+        swirl2Grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      } else if (isWaitingForAi) {
+        swirl2Grad.addColorStop(0, "rgba(196, 181, 253, 0.35)");
+        swirl2Grad.addColorStop(0.6, "rgba(129, 140, 248, 0.12)");
+        swirl2Grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      } else {
+        swirl2Grad.addColorStop(0, "rgba(167, 139, 250, 0.35)");
+        swirl2Grad.addColorStop(0.6, "rgba(56, 189, 248, 0.12)");
+        swirl2Grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      }
+      ctx.fillStyle = swirl2Grad;
+      ctx.fillRect(
+        cx - baseR * 1.2,
+        cy - baseR * 1.2,
+        baseR * 2.4,
+        baseR * 2.4,
+      );
+
+      // 5. 3D Glass Fresnel Rim (Refraction edge effect, gentle and soft)
+      const rimGrad = ctx.createRadialGradient(
+        cx,
+        cy,
+        baseR * 0.7,
+        cx,
+        cy,
+        baseR * 1.01,
+      );
+      rimGrad.addColorStop(0, "rgba(255, 255, 255, 0)");
+      rimGrad.addColorStop(0.7, "rgba(255, 255, 255, 0.2)");
+      rimGrad.addColorStop(1, "rgba(255, 255, 255, 0.92)");
+      ctx.fillStyle = rimGrad;
+      ctx.fillRect(
+        cx - baseR * 1.2,
+        cy - baseR * 1.2,
+        baseR * 2.4,
+        baseR * 2.4,
+      );
+
+      // 6. Satin Specular Highlight (Soft, luminous pearl shine at upper-left)
+      const specX = cx - baseR * 0.32;
+      const specY = cy - baseR * 0.32;
+      const specGrad = ctx.createRadialGradient(
+        specX,
+        specY,
+        0,
+        specX,
+        specY,
+        baseR * 0.52,
+      );
+      specGrad.addColorStop(0, "rgba(255, 255, 255, 0.95)");
+      specGrad.addColorStop(0.4, "rgba(255, 255, 255, 0.48)");
+      specGrad.addColorStop(0.75, "rgba(255, 255, 255, 0.08)");
+      specGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = specGrad;
+      ctx.beginPath();
+      ctx.arc(specX, specY, baseR * 0.52, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Gentle secondary bounce light (Bottom-right soft reflection)
+      const bounceX = cx + baseR * 0.36;
+      const bounceY = cy + baseR * 0.36;
+      const bounceGrad = ctx.createRadialGradient(
+        bounceX,
+        bounceY,
+        0,
+        bounceX,
+        bounceY,
+        baseR * 0.38,
+      );
+      bounceGrad.addColorStop(0, "rgba(255, 255, 255, 0.3)");
+      bounceGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = bounceGrad;
+      ctx.beginPath();
+      ctx.arc(bounceX, bounceY, baseR * 0.38, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore(); // Exit clip
+
+      // 7. Slender Hairline Glass Rim (Delicate, clean boundary)
+      ctx.beginPath();
+      for (let i = 0; i <= numPoints; i++) {
+        const theta = (i / numPoints) * Math.PI * 2;
+        const surfaceWave =
+          Math.sin(theta + phase * 1.1) * (dynamicAmp * 0.5) +
+          Math.cos(theta * 2 - phase * 0.7) * (dynamicAmp * 0.35) +
+          Math.sin(theta * 3 + phase * 1.3) * (dynamicAmp * 0.15);
+        const r = baseR + surfaceWave;
+        const x = cx + Math.cos(theta) * r;
+        const y = cy + Math.sin(theta) * r;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.75)";
+      ctx.lineWidth = 1.0 * dpr;
+      ctx.stroke();
+
+      animFrameRef.current = requestAnimationFrame(render);
+    };
+
+    render();
+
+    return () => {
+      window.removeEventListener("resize", updateSize);
+      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+    };
+  }, [status, isAiSpeaking, isUserTalking, isWaitingForAi, micLevel]);
+
+  return (
+    <div className="relative size-full flex items-center justify-center">
+      {/* Background breathing aura (Soft, delicate, low opacity) */}
+      <div
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute inset-0 m-auto size-48 sm:size-56 rounded-full blur-3xl transition-all duration-1000",
+          isAiSpeaking
+            ? "bg-sky-400/20 scale-105"
+            : isUserTalking
+              ? "bg-emerald-400/20 scale-110"
+              : isWaitingForAi
+                ? "bg-indigo-400/15 scale-95 animate-pulse"
+                : "bg-sky-200/15 scale-95",
+        )}
+      />
+
+      <canvas
+        ref={canvasRef}
+        className="relative z-10 size-full block cursor-pointer"
+        style={{ width: "100%", height: "100%" }}
+      />
+    </div>
+  );
+}
+
+/** Compact, goal stepper with current/upcoming task prompt */
 function GoalStepper({
   objectives,
   callState,
 }: {
-  objectives: AiCallState["objectives"];
+  objectives: AiObjective[];
   callState?: AiCallState | null;
 }) {
-  const nextTurn = (callState?.userTurnCount ?? 0) + 1;
-  const done = objectives.filter((goal) => goal.completed).length;
-  const currentIndex = objectives.findIndex((goal) => !goal.completed);
-  const current = currentIndex >= 0 ? objectives[currentIndex] : null;
-  const upcoming = !!current && (current.unlockTurn ?? 1) > nextTurn;
-  const maxTurns = callState?.maxUserTurns ?? 0;
-  const turn = Math.min(callState?.userTurnCount ?? 0, maxTurns);
+  const done = objectives.filter((g) => g.completed).length;
+  const turnsLeft =
+    callState && callState.maxUserTurns > 0
+      ? Math.max(0, callState.maxUserTurns - callState.userTurnCount)
+      : null;
+
+  const currentIdx = objectives.findIndex((g) => !g.completed);
+  const currentGoal = currentIdx !== -1 ? objectives[currentIdx] : null;
 
   return (
-    <div className="flex shrink-0 flex-col items-center gap-2.5 px-4 pt-1">
-      <ol
-        aria-label={`Goals: ${done} of ${objectives.length} done`}
-        className="flex items-center"
+    <div className="mx-auto flex max-w-xl flex-col items-center gap-1.5">
+      {/* 1. Progress Bar Pill */}
+      <div
+        role="region"
+        aria-label={`Mission goals: ${done} of ${objectives.length} completed`}
+        className="flex w-full items-center justify-between gap-3 px-4 py-1.5 rounded-full bg-slate-50/80 border border-slate-200/70 text-xs shadow-2xs backdrop-blur-xs"
       >
-        {objectives.map((goal, index) => {
-          const isCurrent = index === currentIndex && !upcoming;
-          return (
-            <li key={goal.text} className="flex items-center">
-              {index > 0 && (
-                <span
-                  aria-hidden
-                  className={cn(
-                    "h-0.5 w-10 transition-colors duration-500 sm:w-14",
-                    objectives[index - 1].completed
-                      ? "bg-brand-600"
-                      : "bg-slate-200",
-                  )}
-                />
+        <div className="flex items-center gap-1.5 text-slate-700 font-semibold shrink-0">
+          <Sparkles size={14} className="text-amber-500" />
+          <span>Mission Goals:</span>
+          <span className="text-brand-700 font-bold">
+            {done}/{objectives.length}
+          </span>
+        </div>
+
+        <div className="flex flex-1 items-center gap-1.5 max-w-xs">
+          {objectives.map((obj, i) => (
+            <div
+              key={i}
+              title={obj.text}
+              className={cn(
+                "h-1.5 flex-1 rounded-full transition-all duration-300",
+                obj.completed ? "bg-emerald-500 shadow-xs" : "bg-slate-200",
               )}
-              <span
-                aria-hidden
-                className={cn(
-                  "size-3.5 rounded-full border-2 transition-all duration-500",
-                  goal.completed
-                    ? "border-brand-600 bg-brand-600"
-                    : isCurrent
-                      ? "border-brand-600 bg-white ring-4 ring-brand-100"
-                      : "border-slate-300 bg-white",
-                )}
-              />
-              <span className="sr-only">
-                {goal.text}
-                {goal.completed ? " (done)" : isCurrent ? " (now)" : ""}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-      <p className="text-sm text-ink-muted">
-        {current ? (
-          <>
-            {upcoming
-              ? "Coming up"
-              : `Goal ${currentIndex + 1} of ${objectives.length}`}
-            {" · "}
-            <span className="font-semibold text-ink">{current.text}</span>
-          </>
-        ) : (
-          <span className="font-semibold text-ink">All goals done</span>
-        )}
-        {maxTurns > 0 && (
-          <span className="hidden sm:inline">
-            {" · "}Turn {turn} of {maxTurns}
+            />
+          ))}
+        </div>
+
+        {turnsLeft != null && (
+          <span className="text-[11px] font-medium text-slate-500 shrink-0">
+            {turnsLeft} turns left
           </span>
         )}
-      </p>
-    </div>
-  );
-}
-
-function EndCard({
-  personaName,
-  callState,
-  isExtending,
-  onSeeFeedback,
-  onExtend,
-}: {
-  personaName: string;
-  callState: AiCallState | null;
-  isExtending: boolean;
-  onSeeFeedback?: () => void;
-  onExtend?: () => void;
-}) {
-  const objectives = callState?.objectives ?? [];
-  const done = objectives.filter((goal) => goal.completed).length;
-  const allDone = objectives.length > 0 && done === objectives.length;
-
-  const title = allDone ? "Mission complete!" : "Nice talking!";
-  const detail =
-    objectives.length > 0
-      ? `You reached ${done} of ${objectives.length} goals with ${personaName}.`
-      : `You finished your call with ${personaName}.`;
-
-  return (
-    <div
-      role="status"
-      className="w-full max-w-md rounded-2xl border border-line bg-white p-5 text-center"
-    >
-      <p className="text-base font-semibold text-ink">{title}</p>
-      <p className="mt-1 text-sm text-ink-muted">{detail}</p>
-      <div className="mt-4 flex flex-col items-center gap-2">
-        {onSeeFeedback && (
-          <button
-            type="button"
-            onClick={onSeeFeedback}
-            className="inline-flex h-11 cursor-pointer items-center justify-center rounded-full bg-brand-600 px-6 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
-          >
-            See my feedback
-          </button>
-        )}
-        {onExtend && (
-          <button
-            type="button"
-            onClick={onExtend}
-            disabled={isExtending}
-            className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 disabled:opacity-60"
-          >
-            {isExtending && <DolphinSpinner size={14} />}
-            Keep talking
-          </button>
-        )}
       </div>
+
+      {/* 2. Upcoming / Current Mission Goal Under the Bar */}
+      {currentGoal ? (
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/95 border border-slate-200/80 text-xs text-slate-700 shadow-2xs backdrop-blur-xs max-w-lg transition-all animate-in fade-in-50 duration-200">
+          <Target size={13} className="text-brand-600 shrink-0" />
+          <span className="font-bold text-slate-800 shrink-0">
+            Goal {currentIdx + 1}:
+          </span>
+          <span className="font-medium text-slate-600 truncate" title={currentGoal.text}>
+            {currentGoal.text}
+          </span>
+        </div>
+      ) : done > 0 && done === objectives.length ? (
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50/90 border border-emerald-200/80 text-xs font-semibold text-emerald-700 shadow-2xs backdrop-blur-xs animate-in fade-in-50 duration-200">
+          <CheckCircle2 size={13} className="text-emerald-600 shrink-0" />
+          <span>All {objectives.length} mission goals completed! 🎉</span>
+        </div>
+      ) : null}
     </div>
   );
 }
 
-function StatusLine({
-  text,
-  helper,
-  showLevel,
-  showDot,
-  micLevel,
-  onSpeak,
-}: {
-  text: string;
-  helper: CallHelper | null;
-  showLevel: boolean;
-  showDot: boolean;
-  micLevel: number;
-  onSpeak: (text: string) => void;
-}) {
-  if (helper) {
-    return (
-      <div
-        role="status"
-        className={cn(
-          "flex min-h-11 max-w-full items-center gap-2 rounded-full px-4 py-2 text-sm",
-          helper.tone === "warning"
-            ? "border border-amber-200 bg-amber-50 text-amber-950"
-            : "border border-line bg-white text-ink",
-        )}
-      >
-        {helper.tone !== "warning" && (
-          <Lightbulb size={15} className="shrink-0 text-accent-600" />
-        )}
-        <span className="flex min-w-0 flex-col text-left">
-          <span className="line-clamp-2">{helper.text}</span>
-          {helper.textVi && (
-            <span lang="vi" className="line-clamp-1 text-[13px] text-ink-muted">
-              {helper.textVi}
-            </span>
-          )}
-        </span>
-        {helper.actionLabel && helper.onAction && (
-          <button
-            type="button"
-            onClick={helper.onAction}
-            className="shrink-0 cursor-pointer rounded-full bg-brand-600 px-3.5 py-1.5 text-[13px] font-semibold text-white transition-colors hover:bg-brand-700"
-          >
-            {helper.actionLabel}
-          </button>
-        )}
-        {helper.speakText && (
-          <button
-            type="button"
-            onClick={() => onSpeak(helper.speakText!)}
-            aria-label="Hear this sentence"
-            className="shrink-0 cursor-pointer rounded-full p-1.5 text-brand-700 hover:bg-brand-50"
-          >
-            <Volume2 size={16} />
-          </button>
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <div
-      role="status"
-      className="flex min-h-11 items-center gap-2.5 text-[15px] font-medium text-brand-800"
-    >
-      {showLevel && <LevelBars level={micLevel} />}
-      {showDot && (
-        <span aria-hidden className="size-2 rounded-full bg-accent-600" />
-      )}
-      <span>{text}</span>
-    </div>
-  );
-}
-
-function LevelBars({ level }: { level: number }) {
-  const weights = [0.5, 0.8, 1, 0.8, 0.5];
-  return (
-    <span aria-hidden className="flex h-5 items-center gap-0.5">
-      {weights.map((w, i) => (
-        <span
-          key={i}
-          className="w-1 rounded-full bg-brand-600 transition-[height] duration-100"
-          style={{
-            height: `${Math.max(4, Math.min(20, 4 + level * w * 22))}px`,
-          }}
-        />
-      ))}
-    </span>
-  );
-}
-
-/** A small round button with its label underneath (the label hides on phones to keep the dock narrow). */
-function DockButton({
-  icon: Icon,
-  label,
-  title,
-  pressed,
-  tone = "neutral",
-  spin = false,
-  onClick,
-  disabled,
-}: {
-  icon: LucideIcon;
-  label: string;
-  title?: string;
-  pressed?: boolean;
-  tone?: "neutral" | "danger";
-  spin?: boolean;
-  onClick?: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={title ?? label}
-      aria-pressed={pressed}
-      title={title ?? label}
-      className="group flex cursor-pointer flex-col items-center gap-1.5 text-[13px] font-medium text-ink-muted outline-none disabled:cursor-not-allowed disabled:opacity-50"
-    >
-      <span
-        className={cn(
-          "grid size-11 place-items-center rounded-full border transition-colors group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-offset-2 sm:size-12 [@media(max-height:500px)]:size-10",
-          tone === "danger"
-            ? "border-transparent bg-rose-600 text-white group-hover:bg-rose-700"
-            : pressed
-              ? "border-brand-600 bg-brand-100 text-brand-800"
-              : "border-line-dark bg-white text-ink-muted group-hover:bg-surface-muted group-hover:text-ink",
-        )}
-      >
-        <Icon size={20} className={spin ? "animate-spin" : undefined} />
-      </span>
-      <span className="hidden sm:block [@media(max-height:500px)]:hidden">
-        {label}
-      </span>
-    </button>
-  );
-}
-
+/** Ergonomic Primary Microphone Button (Tactile white button, does not clash with the Orb) */
 function PrimaryButton({
   status,
   mode,
@@ -713,39 +996,91 @@ function PrimaryButton({
 }) {
   const isBusy = status === "thinking" || status === "completing";
 
-  // Hands-free: the mic is live while the call runs; tapping it pauses, and ▶ resumes.
-  let icon = <Mic size={28} />;
-  let label = "Pause call";
+  let icon = <Mic size={26} className="text-brand-600 transition group-hover:scale-105" />;
+  let label = "Pause speaking";
   if (mode === "handsFree") {
     if (status === "paused") {
-      icon = <Play size={26} className="translate-x-0.5 fill-current" />;
-      label = "Continue call";
+      icon = <Play size={24} className="translate-x-0.5 fill-brand-600 text-brand-600" />;
+      label = "Resume speaking";
     }
   } else if (isRecordingTap) {
-    icon = <Square size={22} className="fill-current" />;
-    label = "Send what you said";
+    icon = <Square size={20} className="fill-current text-white" />;
+    label = "Finish speaking";
   } else if (isBusy) {
-    icon = <DolphinSpinner size={26} />;
-    label = "Waiting for reply";
+    icon = <DolphinSpinner size={24} />;
+    label = "Waiting for response";
   } else {
     label = "Start talking";
   }
-
-  const disabled = status === "completing" || (mode === "tap" && isBusy);
 
   return (
     <button
       type="button"
       onClick={onClick}
-      disabled={disabled}
+      disabled={isBusy}
       aria-label={label}
       title={label}
       className={cn(
-        "grid size-[72px] [@media(max-height:500px)]:size-14 cursor-pointer place-items-center rounded-full bg-brand-600 text-white transition-all duration-150 hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-300 disabled:cursor-not-allowed disabled:opacity-60 active:scale-95",
-        isRecordingTap && "ring-4 ring-brand-300/60",
+        "group relative grid size-15 sm:size-16 cursor-pointer place-items-center rounded-full transition-all duration-200 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50",
+        isRecordingTap
+          ? "bg-rose-600 hover:bg-rose-700 text-white shadow-md ring-4 ring-rose-100"
+          : mode === "handsFree" && status !== "paused"
+            ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-2 border-emerald-300 shadow-xs ring-4 ring-emerald-50"
+            : "bg-white hover:bg-slate-50 border border-slate-200/90 shadow-md hover:border-brand-300 hover:shadow-lg ring-4 ring-slate-100/80",
       )}
     >
       {icon}
     </button>
+  );
+}
+
+/** End of call card */
+function EndCard({
+  personaName,
+  callState: _callState,
+  isExtending,
+  onSeeFeedback,
+  onExtend,
+}: {
+  personaName: string;
+  callState?: AiCallState | null;
+  isExtending?: boolean;
+  onSeeFeedback?: () => void;
+  onExtend?: () => void;
+}) {
+  return (
+    <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 text-center shadow-xl">
+      <div className="mx-auto mb-2 grid size-12 place-items-center rounded-2xl bg-emerald-50 text-emerald-600">
+        <CheckCircle2 size={26} />
+      </div>
+      <h3 className="text-lg font-bold text-slate-900">Great session!</h3>
+      <p className="mt-1 text-xs sm:text-sm text-slate-600 leading-relaxed">
+        You had an engaging conversation with {personaName}. Ready to see your
+        evaluation?
+      </p>
+
+      <div className="mt-5 flex flex-col gap-2.5">
+        <button
+          type="button"
+          onClick={onSeeFeedback}
+          className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 text-sm font-bold text-white shadow-md transition hover:bg-brand-700 active:scale-[0.98]"
+        >
+          <Sparkles size={16} />
+          View pronunciation &amp; feedback report
+        </button>
+
+        {onExtend && (
+          <button
+            type="button"
+            onClick={onExtend}
+            disabled={isExtending}
+            className="inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition"
+          >
+            {isExtending ? <Loader2 size={13} className="animate-spin" /> : null}
+            Continue talking (extend session)
+          </button>
+        )}
+      </div>
+    </div>
   );
 }

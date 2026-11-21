@@ -636,6 +636,11 @@ try {
     0,
     "a confirmed level is not marked provisional",
   );
+  assert.equal(
+    await count(await tr("assessments:adaptive.notEnoughEvidenceShort")),
+    0,
+    "a level that is set is not also called 'not enough evidence'",
+  );
   note(
     "a level backed by Final evidence for every measured skill is not marked provisional",
   );

@@ -19,6 +19,7 @@ from app.config import (
     TORCH_NUM_THREADS,
     CALIBRATION_PATH,
     GOP_CALIBRATION_ENABLED,
+    MAX_AUDIO_SECONDS,
 )
 from app.services.calibration import FINAL_CODA_CONSONANTS, Calibration, formula_word_score
 
@@ -101,6 +102,33 @@ def _phone_class(phone: str) -> str:
 def _status_for(score: float) -> str:
     """Cùng ngưỡng với backend (PronunciationFeedbackMerger) và frontend (PronunciationHeatmap)."""
     return "correct" if score >= GOOD_SCORE else ("fair" if score >= FAIR_SCORE else "poor")
+
+
+def trim_silence(
+    samples: np.ndarray,
+    sample_rate: int = 16000,
+    pad_seconds: float = 0.25,
+    relative_threshold: float = 0.05,
+    min_threshold: float = 0.003,
+) -> np.ndarray:
+    """
+    Cắt im lặng đầu/cuối (chế độ rảnh tay ghi cả lúc học sinh đang nghĩ, có khi 10-20 s).
+    Thận trọng: một khung 20 ms là "có tiếng" khi năng lượng >= 5% khung to nhất, và giữ lại 0.25 s
+    mỗi đầu để không mất phụ âm nhẹ (/h/, /f/, /s/). Phòng ồn đến mức không phân biệt được thì giữ nguyên.
+    """
+    frame = int(sample_rate * 0.02)
+    n_frames = samples.size // frame
+    if n_frames < 3:
+        return samples
+    rms = np.sqrt(np.mean(samples[: n_frames * frame].reshape(n_frames, frame) ** 2, axis=1))
+    threshold = max(float(rms.max()) * relative_threshold, min_threshold)
+    voiced = np.flatnonzero(rms >= threshold)
+    if voiced.size == 0:
+        return samples
+    pad = int(pad_seconds * sample_rate)
+    start = max(0, int(voiced[0]) * frame - pad)
+    end = min(samples.size, (int(voiced[-1]) + 1) * frame + pad)
+    return samples[start:end]
 
 
 class PronunciationScorer:
@@ -239,8 +267,14 @@ class PronunciationScorer:
         if not np.isfinite(samples).all():
             raise ValueError("Âm thanh chứa giá trị NaN hoặc Infinity.")
 
+        samples = np.ascontiguousarray(trim_silence(samples))
+        duration_sec = samples.size / 16000.0
+        if duration_sec > MAX_AUDIO_SECONDS:
+            raise ValueError(
+                f"Bản ghi dài {duration_sec:.0f} s, vượt giới hạn chấm phát âm {MAX_AUDIO_SECONDS:.0f} s."
+            )
+
         waveform = torch.from_numpy(samples)
-        duration_sec = waveform.numel() / 16000.0
         return waveform, duration_sec
 
     def _align_ctc_phonemes(

@@ -30,12 +30,20 @@ public sealed record StartAiPracticeSessionCommand(
 
 public sealed class StartAiPracticeSessionCommandValidator : AbstractValidator<StartAiPracticeSessionCommand>
 {
+    private static readonly HashSet<string> AllowedLevels = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "A1", "A2", "B1", "B2", "C1", "C2"
+    };
+
     public StartAiPracticeSessionCommandValidator()
     {
         RuleFor(x => x.ScenarioId).NotEmpty().MaximumLength(100);
         RuleFor(x => x.ScenarioTitle).NotEmpty().MaximumLength(200);
         RuleFor(x => x.AiRole).NotEmpty().MaximumLength(100);
-        RuleFor(x => x.CefrLevel).NotEmpty().MaximumLength(10);
+        RuleFor(x => x.CefrLevel)
+            .NotEmpty()
+            .Must(level => AllowedLevels.Contains(level?.Trim() ?? string.Empty))
+            .WithMessage("CefrLevel must be one of A1, A2, B1, B2, C1, C2.");
         RuleFor(x => x.OpeningPrompt).NotEmpty().MaximumLength(1000);
         RuleFor(x => x.TargetSkillName).MaximumLength(100);
         RuleFor(x => x.Objectives)

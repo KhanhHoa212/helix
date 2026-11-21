@@ -129,7 +129,10 @@ public sealed record FixItItemDto(
 /// <summary>A minimal pair: the word with the sound vs. the word it is often confused with.</summary>
 public sealed record FixItPairDto(string Target, string Contrast);
 
-/// <summary>Result of one spoken "Fix it" attempt, scored against the exact target text.</summary>
+/// <summary>
+/// Result of one spoken "Fix it" attempt, scored against the exact target text.
+/// <paramref name="SaidOriginal"/>: the recording fits the learner's old (wrong) sentence clearly better.
+/// </summary>
 public sealed record FixItAttemptResultDto(
     string MistakeId,
     string TargetText,
@@ -138,7 +141,8 @@ public sealed record FixItAttemptResultDto(
     bool IsFinal,
     IReadOnlyList<AiWordPronunciationDto> Words,
     AiPronunciationScoresDto Scores,
-    string MasteryStatus);
+    string MasteryStatus,
+    bool SaidOriginal = false);
 
 /// <summary>
 /// A mission goal of the call and whether the learner has done it. <paramref name="UnlockTurn"/> is the
@@ -196,7 +200,9 @@ public sealed record AiRoleplayPromptContext(
     int? TurnsLeftAfterThis = null,
     bool CloseWhenGoalsDone = true,
     bool IsGuided = false,
-    int? CurrentTurn = null);
+    int? CurrentTurn = null,
+    // Call report only: the measured scores, so the feedback text agrees with the numbers shown.
+    Common.SessionScores? MeasuredScores = null);
 
 public sealed record GeminiRoleplayEvaluationResult(
     string StudentTranscript,
@@ -223,6 +229,9 @@ public sealed class AiRecordedMistakeItem
     public int ConsecutiveCorrectCount { get; set; } = 0;
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? LastPracticedAt { get; set; }
+
+    /// <summary>When the last correct result was recorded: two correct results only count in a row on different days.</summary>
+    public DateTimeOffset? LastCorrectAt { get; set; }
 }
 
 public sealed class LearningMemoryPayload
@@ -232,12 +241,21 @@ public sealed class LearningMemoryPayload
     public List<AiRecordedMistakeItem> RecordedMistakes { get; set; } = [];
 }
 
+/// <summary>
+/// The stored report of a call (<c>SummaryFeedbackJson</c>). Gemini writes only the feedback text and
+/// the mistakes; the scores are computed by <see cref="Common.SessionScoreCalculator"/> from measured
+/// data, and the pronunciation summary is frozen here so the report reads the same every time.
+/// Reports from before that change carry the scores Gemini guessed and no pronunciation part.
+/// </summary>
 public sealed record GeminiSessionSummaryResult(
     int OverallScore,
-    int FluencyScore,
-    int AccuracyScore,
+    int? FluencyScore,
+    int? AccuracyScore,
     string EncouragingFeedback,
-    IReadOnlyList<GeminiExtractedMistake> ExtractedMistakes);
+    IReadOnlyList<GeminiExtractedMistake> ExtractedMistakes,
+    int? GoalsScore = null,
+    AiSessionPronunciationDto? Pronunciation = null,
+    bool ScoresMeasured = false);
 
 public sealed record GeminiExtractedMistake(
     string MistakeType,
@@ -246,17 +264,24 @@ public sealed record GeminiExtractedMistake(
     string Explanation,
     string GrammarRuleTag);
 
+/// <summary>
+/// A call report. <paramref name="FluencyScore"/> (measured speech fluency), <paramref name="AccuracyScore"/>
+/// (share of English sentences that needed no correction) and <paramref name="GoalsScore"/> are null when
+/// the call gave nothing to measure them on.
+/// </summary>
 public sealed record AiSessionSummaryDto(
     long SessionId,
     bool IsAbandoned,
     int OverallScore,
-    int FluencyScore,
-    int AccuracyScore,
+    int? FluencyScore,
+    int? AccuracyScore,
     string EncouragingFeedback,
     IReadOnlyList<AiRecordedMistakeItem> NewMistakes,
     IReadOnlyList<AiRecordedMistakeItem> AllUnmasteredMistakes,
     AiSessionPronunciationDto? Pronunciation = null,
-    IReadOnlyList<AiObjectiveDto>? Objectives = null);
+    IReadOnlyList<AiObjectiveDto>? Objectives = null,
+    int? GoalsScore = null,
+    bool ScoresMeasured = false);
 
 /// <summary>A sound that was weak several times during one session (from GOP phone scores).</summary>
 public sealed record AiWeakSoundDto(

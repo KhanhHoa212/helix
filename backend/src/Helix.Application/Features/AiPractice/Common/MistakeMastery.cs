@@ -3,12 +3,18 @@ using Helix.Application.Features.AiPractice.DTOs;
 namespace Helix.Application.Features.AiPractice.Common;
 
 /// <summary>
-/// Spaced-practice state of a recorded mistake: two correct results in a row = Mastered,
-/// a wrong result sends it back to Reviewing. Shared by quiz workouts and spoken "Fix it" drills.
+/// Spaced-practice state of a recorded mistake: correct results on two different days in a row =
+/// Mastered, a wrong result sends it back to Reviewing. Shared by quiz workouts and spoken "Fix it"
+/// sound drills.
 /// </summary>
 public static class MistakeMastery
 {
     public const int CorrectInARowToMaster = 2;
+
+    /// <summary>Study days follow Vietnam time (UTC+7), so "tomorrow" starts at local midnight.</summary>
+    private static readonly TimeSpan StudyDayOffset = TimeSpan.FromHours(7);
+
+    private static DateOnly StudyDay(DateTimeOffset at) => DateOnly.FromDateTime(at.ToOffset(StudyDayOffset).DateTime);
 
     /// <summary>Applies one practice result. Returns true when this result newly masters the mistake.</summary>
     public static bool Apply(AiRecordedMistakeItem mistake, bool isCorrect, DateTimeOffset now)
@@ -21,7 +27,14 @@ public static class MistakeMastery
         if (isCorrect)
         {
             mistake.CorrectCount++;
-            mistake.ConsecutiveCorrectCount++;
+            // Two drills a minute apart prove short-term memory only: a second correct result on the
+            // same day keeps the streak where it is.
+            var correctEarlierToday = mistake.ConsecutiveCorrectCount > 0
+                && mistake.LastCorrectAt is { } last
+                && StudyDay(last) == StudyDay(now);
+            if (!correctEarlierToday)
+                mistake.ConsecutiveCorrectCount++;
+            mistake.LastCorrectAt = now;
             mistake.MasteryStatus = mistake.ConsecutiveCorrectCount >= CorrectInARowToMaster ? "Mastered" : "Reviewing";
         }
         else
@@ -31,6 +44,16 @@ public static class MistakeMastery
         }
 
         return !wasMastered && mistake.MasteryStatus == "Mastered";
+    }
+
+    /// <summary>
+    /// A practice that cannot prove the mistake is fixed (a spoken grammar drill: the acoustic check
+    /// does not hear a missing -s, -ed or "a"): counted as practice, mastery unchanged.
+    /// </summary>
+    public static void RecordPractice(AiRecordedMistakeItem mistake, DateTimeOffset now)
+    {
+        mistake.PracticeCount++;
+        mistake.LastPracticedAt = now;
     }
 
     /// <summary>Most weaknesses kept in memory (and sent to Gemini as "recurring mistakes").</summary>

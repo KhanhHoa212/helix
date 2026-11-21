@@ -32,14 +32,11 @@ public static class DependencyInjection
         // Database
         var connectionString = ApplyPoolLimits(configuration.GetConnectionString("DefaultConnection"), configuration);
 
+        // No automatic retry: EnableRetryOnFailure rejects the transactions ExecuteLockedAsync opens, and replaying
+        // a locked unit of work could write twice. Stale pooled connections, the usual cause of transient Supabase
+        // errors, are prevented instead by TCP keepalive and a short idle lifetime (see ApplyPoolLimits).
         services.AddDbContext<ApplicationDbContext>(options =>
-            options.UseNpgsql(connectionString, npgsqlOptions =>
-            {
-                npgsqlOptions.EnableRetryOnFailure(
-                    maxRetryCount: 3,
-                    maxRetryDelay: TimeSpan.FromSeconds(5),
-                    errorCodesToAdd: null);
-            }));
+            options.UseNpgsql(connectionString));
 
         services.AddScoped<IApplicationDbContext>(provider =>
             provider.GetRequiredService<ApplicationDbContext>());
@@ -138,7 +135,7 @@ public static class DependencyInjection
             (sp, client) =>
             {
                 var opts = sp.GetRequiredService<IOptions<PronunciationServiceOptions>>().Value;
-                client.BaseAddress = new Uri(opts.BaseUrl.TrimEnd('/') + "/");
+                opts.ConfigureClient(client);
                 client.Timeout = TimeSpan.FromSeconds(opts.TimeoutSeconds);
             })
             .ConfigurePrimaryHttpMessageHandler(sp => new SocketsHttpHandler
@@ -149,6 +146,20 @@ public static class DependencyInjection
             });
         // Shared health state, so every scoring call backs off together while the service is down.
         services.AddSingleton<PronunciationServiceCircuit>();
+        // The same service also speaks the AI Speaking replies (Edge TTS); the backend passes the audio through.
+        services.AddHttpClient<ISpeechSynthesisService, PronunciationSpeechSynthesisService>(
+            (sp, client) =>
+            {
+                var opts = sp.GetRequiredService<IOptions<PronunciationServiceOptions>>().Value;
+                opts.ConfigureClient(client);
+                // Time to the first audio byte only: the body is streamed after the headers arrive.
+                client.Timeout = TimeSpan.FromSeconds(Math.Max(5, opts.TimeoutSeconds));
+            })
+            .ConfigurePrimaryHttpMessageHandler(sp => new SocketsHttpHandler
+            {
+                ConnectTimeout = TimeSpan.FromSeconds(
+                    Math.Max(1, sp.GetRequiredService<IOptions<PronunciationServiceOptions>>().Value.ConnectTimeoutSeconds))
+            });
 
         // Listening practice: the curated videos with their transcripts, and DeepSeek to write each level's questions
         // (whatever Ai:Provider says; DeepSeekOptions are bound by AiTextProviderRegistration).
@@ -265,7 +276,9 @@ public static class DependencyInjection
         if (string.IsNullOrWhiteSpace(connectionString)) return connectionString;
         var maxPoolSize = configuration.GetValue<int?>("Database:MaxPoolSize");
         var idleLifetime = configuration.GetValue<int?>("Database:ConnectionIdleLifetimeSeconds");
-        if (maxPoolSize is not > 0 && idleLifetime is not > 0) return connectionString;
+        // TCP keepalive stops the pooler and NAT routers from silently dropping an idle pooled connection.
+        var keepAlive = configuration.GetValue<int?>("Database:KeepAliveSeconds");
+        if (maxPoolSize is not > 0 && idleLifetime is not > 0 && keepAlive is not > 0) return connectionString;
         try
         {
             var written = new DbConnectionStringBuilder { ConnectionString = connectionString };
@@ -274,6 +287,8 @@ public static class DependencyInjection
                 builder.MaxPoolSize = maxPoolSize.Value;
             if (idleLifetime is > 0 && !written.ContainsKey("Connection Idle Lifetime") && !written.ContainsKey("ConnectionIdleLifetime"))
                 builder.ConnectionIdleLifetime = idleLifetime.Value;
+            if (keepAlive is > 0 && !written.ContainsKey("Keepalive") && !written.ContainsKey("Keep Alive") && !written.ContainsKey("KeepAlive"))
+                builder.KeepAlive = keepAlive.Value;
             return builder.ConnectionString;
         }
         catch (ArgumentException)

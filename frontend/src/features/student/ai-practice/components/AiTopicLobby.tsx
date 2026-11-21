@@ -1,6 +1,23 @@
 import { useId, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, ArrowRight, Loader2, Mic, Search, X } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowRight,
+  Briefcase,
+  CheckCircle2,
+  Clock,
+  Coffee,
+  Globe,
+  GraduationCap,
+  Loader2,
+  Mic,
+  Plane,
+  RotateCcw,
+  Search,
+  Users,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui";
 import { cn } from "@/shared/utils/cn";
 import { aiPracticeApi } from "../api/aiPracticeApi";
@@ -32,13 +49,13 @@ interface AiTopicLobbyProps {
   onCancelChange?: () => void;
 }
 
-const CATEGORIES: { id: AiTopicCategory; label: string }[] = [
-  { id: "All", label: "All" },
-  { id: "Daily Life", label: "Daily life" },
-  { id: "Travel", label: "Travel" },
-  { id: "Workplace", label: "Work" },
-  { id: "Academic", label: "Study" },
-  { id: "Social", label: "Social" },
+const CATEGORIES: { id: AiTopicCategory; label: string; icon: LucideIcon }[] = [
+  { id: "All", label: "All Topics", icon: Globe },
+  { id: "Daily Life", label: "Daily Life", icon: Coffee },
+  { id: "Travel", label: "Travel & Hospitality", icon: Plane },
+  { id: "Workplace", label: "Workplace & Career", icon: Briefcase },
+  { id: "Academic", label: "Academic & Study", icon: GraduationCap },
+  { id: "Social", label: "Social & Friends", icon: Users },
 ];
 
 /** What the learner has already done with one topic, from the latest of their calls. */
@@ -50,7 +67,6 @@ interface TopicProgress {
 function buildProgress(
   sessions: StudentAiPracticeSessionSummary[],
 ): Map<string, TopicProgress> {
-  // Newest first: the first completed call is the latest score; any active call wins.
   const map = new Map<string, TopicProgress>();
   for (const s of sessions) {
     const current = map.get(s.scenarioId);
@@ -67,73 +83,38 @@ function buildProgress(
   return map;
 }
 
-function Portrait({
-  scenario,
+function CategoryGlyph({
+  category,
+  size = 18,
   className,
 }: {
-  scenario: AiScenarioPreset;
-  className: string;
+  category?: string;
+  size?: number;
+  className?: string;
 }) {
-  const name = scenario.characterName || scenario.aiRole;
-  return scenario.avatarUrl ? (
-    <img
-      src={scenario.avatarUrl}
-      alt=""
-      className={cn("shrink-0 object-cover", className)}
-    />
-  ) : (
-    <span
-      aria-hidden
-      className={cn(
-        "grid shrink-0 place-items-center bg-brand-100 font-semibold text-brand-800",
-        className,
-      )}
-    >
-      {name.charAt(0)}
-    </span>
-  );
+  if (category === "Travel") return <Plane size={size} className={className} />;
+  if (category === "Workplace") return <Briefcase size={size} className={className} />;
+  if (category === "Academic") return <GraduationCap size={size} className={className} />;
+  if (category === "Social") return <Users size={size} className={className} />;
+  return <Coffee size={size} className={className} />;
 }
 
-function LevelChip({ level }: { level: string }) {
-  return (
-    <span className="rounded-lg border border-brand-200 bg-brand-50 px-2 py-0.5 text-[13px] font-semibold text-brand-800">
-      {level}
-    </span>
-  );
-}
-
-function StatusText({ progress }: { progress?: TopicProgress }) {
-  switch (progress?.state) {
-    case "active":
-      return (
-        <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-accent-800">
-          <span className="size-1.5 rounded-full bg-accent-600" aria-hidden />
-          In progress
-        </span>
-      );
-    case "done":
-      return (
-        <span className="text-[13px] font-medium text-emerald-700">
-          Done{progress.score != null ? ` · ${progress.score}` : ""}
-        </span>
-      );
-    case "tried":
-      return (
-        <span className="text-[13px] font-medium text-ink-muted">
-          Tried once
-        </span>
-      );
-    default:
-      return (
-        <span className="text-[13px] font-medium text-brand-700">New</span>
-      );
+function getVoiceAccentBadge(voiceName?: string) {
+  if (!voiceName) return { flag: "🇺🇸", label: "US Accent" };
+  if (voiceName.includes("GB") || voiceName.includes("UnitedKingdom")) {
+    return { flag: "🇬🇧", label: "UK Accent" };
   }
+  if (voiceName.includes("AU") || voiceName.includes("Australia")) {
+    return { flag: "🇦🇺", label: "AU Accent" };
+  }
+  return { flag: "🇺🇸", label: "US Accent" };
 }
 
 function personaLine(scenario: AiScenarioPreset) {
-  return scenario.characterName
-    ? `with ${scenario.characterName} · ${scenario.aiRole}`
-    : `with ${scenario.aiRole}`;
+  const name = scenario.characterName || scenario.aiRole;
+  return name === scenario.aiRole
+    ? scenario.aiRole
+    : `${name} · ${scenario.aiRole}`;
 }
 
 export function AiTopicLobby({
@@ -142,7 +123,7 @@ export function AiTopicLobby({
   currentScenarioId,
   hasUserTurns = false,
   isLoadingSession = false,
-  errorMessage,
+  errorMessage = null,
   onStartSession,
   onNavigateToWorkout,
   onCancelChange,
@@ -154,7 +135,6 @@ export function AiTopicLobby({
     useState<AiTopicCategory>("All");
   const [selectedCefr, setSelectedCefr] = useState<string>("All");
 
-  // Confirmation state when switching topic mid-session
   const [pendingScenario, setPendingScenario] =
     useState<AiScenarioPreset | null>(null);
 
@@ -173,7 +153,6 @@ export function AiTopicLobby({
   );
   const progress = useMemo(() => buildProgress(sessions), [sessions]);
 
-  // The call the learner can pick up again (only on the main screen, not while a call is open).
   const unfinished = useMemo(() => {
     if (currentScenarioId) return null;
     const session = sessions.find(
@@ -189,33 +168,30 @@ export function AiTopicLobby({
 
   const filteredScenarios = useMemo(() => {
     const query = searchQuery.toLowerCase().trim();
-    return (
-      scenarios
-        .filter((s) => {
-          if (selectedCategory !== "All" && s.category !== selectedCategory) {
-            return false;
-          }
-          if (selectedCefr !== "All" && s.cefrLevel !== selectedCefr) {
-            return false;
-          }
-          if (!query) return true;
-          return (
-            s.title.toLowerCase().includes(query) ||
-            s.aiRole.toLowerCase().includes(query) ||
-            (s.description?.toLowerCase().includes(query) ?? false) ||
-            (s.focusTags?.some((t) => t.toLowerCase().includes(query)) ?? false)
-          );
-        })
-        // CEFR ladder: the learner's own level first, then the nearest levels (stable within a level).
-        .map((scenario, order) => ({ scenario, order }))
-        .sort(
-          (a, b) =>
-            cefrDistance(context?.effectiveCefrLevel, a.scenario.cefrLevel) -
-              cefrDistance(context?.effectiveCefrLevel, b.scenario.cefrLevel) ||
-            a.order - b.order,
-        )
-        .map(({ scenario }) => scenario)
-    );
+    return scenarios
+      .filter((s) => {
+        if (selectedCategory !== "All" && s.category !== selectedCategory) {
+          return false;
+        }
+        if (selectedCefr !== "All" && s.cefrLevel !== selectedCefr) {
+          return false;
+        }
+        if (!query) return true;
+        return (
+          s.title.toLowerCase().includes(query) ||
+          s.aiRole.toLowerCase().includes(query) ||
+          (s.description?.toLowerCase().includes(query) ?? false) ||
+          (s.focusTags?.some((t) => t.toLowerCase().includes(query)) ?? false)
+        );
+      })
+      .map((scenario, order) => ({ scenario, order }))
+      .sort(
+        (a, b) =>
+          cefrDistance(context?.effectiveCefrLevel, a.scenario.cefrLevel) -
+          cefrDistance(context?.effectiveCefrLevel, b.scenario.cefrLevel) ||
+          a.order - b.order,
+      )
+      .map(({ scenario }) => scenario);
   }, [
     scenarios,
     selectedCategory,
@@ -259,31 +235,32 @@ export function AiTopicLobby({
     !unfinished || unfinished.scenario.id !== recommended.id;
 
   return (
-    <div className="h-full overflow-y-auto px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-      <div className="mx-auto max-w-6xl space-y-8 pb-12">
-        <header className="relative flex flex-wrap items-end justify-between gap-4">
+    <div className="h-full overflow-y-auto px-4 py-6 sm:px-6 sm:py-8 lg:px-8 bg-slate-50/40">
+      <div className="mx-auto max-w-6xl space-y-6 pb-12">
+        {/* Header: Title and Primary Navigation */}
+        <header className="relative flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5">
           <div>
             <h1
               id={titleId}
-              className="text-3xl font-bold tracking-tight text-ink"
+              className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900"
             >
-              Speaking
+              Speaking Practice
             </h1>
-            <p className="mt-1 max-w-xl text-[15px] text-ink-muted">
-              Talk with an AI partner in real situations and get feedback on
-              grammar and pronunciation.
+            <p className="mt-1 max-w-xl text-sm text-slate-600 leading-relaxed">
+              Practice realistic English conversations with AI partners and receive
+              structured pronunciation and grammar coaching.
             </p>
           </div>
 
           <div
             role="tablist"
-            aria-label="Speaking"
-            className="flex w-full gap-0.5 rounded-xl border border-line bg-white p-1 sm:w-auto"
+            aria-label="Speaking sections"
+            className="flex w-full gap-1 rounded-lg border border-slate-200 bg-slate-100/70 p-1 sm:w-auto"
           >
             {(
               [
-                ["topics", "Topics", scenarios.length],
-                ["history", "History", undefined],
+                ["topics", "Roleplay Scenarios", scenarios.length],
+                ["history", "Practice History", undefined],
               ] as const
             ).map(([id, label, count]) => (
               <button
@@ -293,15 +270,15 @@ export function AiTopicLobby({
                 aria-selected={activeTab === id}
                 onClick={() => setActiveTab(id)}
                 className={cn(
-                  "flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors sm:flex-initial",
+                  "flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors sm:flex-initial",
                   activeTab === id
-                    ? "bg-brand-50 text-brand-800 ring-1 ring-inset ring-brand-200"
-                    : "text-ink-muted hover:text-ink",
+                    ? "bg-white text-slate-900 shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900",
                 )}
               >
-                {label}
+                <span>{label}</span>
                 {count !== undefined && (
-                  <span className="rounded-full bg-slate-100 px-2 text-[13px] text-ink-muted">
+                  <span className="rounded bg-slate-200/70 px-1.5 py-0.2 text-[11px] font-medium text-slate-600">
                     {count}
                   </span>
                 )}
@@ -314,17 +291,17 @@ export function AiTopicLobby({
               type="button"
               onClick={onCancelChange}
               disabled={isLoadingSession}
-              className="absolute -top-2 right-0 grid size-10 cursor-pointer place-items-center rounded-xl text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink"
+              className="absolute -top-1 right-0 grid size-8 cursor-pointer place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
               aria-label="Close"
             >
-              <X size={20} />
+              <X size={18} />
             </button>
           )}
         </header>
 
         {errorMessage && (
           <div
-            className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900"
+            className="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900 shadow-2xs"
             role="alert"
           >
             <AlertCircle className="mt-0.5 size-4 shrink-0 text-rose-600" />
@@ -333,10 +310,11 @@ export function AiTopicLobby({
         )}
 
         {activeTab === "topics" && (
-          <div className="space-y-8">
+          <div className="space-y-6">
+            {/* Featured Showcase: Recommended or In-Progress Session */}
             {showHero && (
               <section
-                aria-label="Start here"
+                aria-label="Featured practice"
                 className={cn(
                   "grid gap-4",
                   unfinished && showRecommended && "lg:grid-cols-[1.25fr_1fr]",
@@ -356,7 +334,7 @@ export function AiTopicLobby({
                   />
                 )}
                 {showRecommended && (
-                  <RecommendedCard
+                  <RecommendedHeroCard
                     scenario={recommended}
                     reason={recommendation.reason}
                     isLoading={isLoadingSession}
@@ -366,55 +344,64 @@ export function AiTopicLobby({
               </section>
             )}
 
-            <section aria-label="All topics" className="space-y-4">
-              <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+            {/* Filter and Browse Section */}
+            <section aria-label="Browse all topics" className="space-y-4">
+              {/* Search Bar & Level Selector */}
+              <div className="flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-center">
                 <div className="relative flex-1">
                   <Search
-                    size={18}
-                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-subtle"
+                    size={16}
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
                     aria-hidden
                   />
                   <label htmlFor={`${titleId}-search`} className="sr-only">
-                    Search topics
+                    Search scenarios
                   </label>
                   <input
                     id={`${titleId}-search`}
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search topics, roles or keywords"
-                    className="h-11 w-full rounded-xl border border-line-dark bg-white pl-11 pr-10 text-sm text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/25"
+                    placeholder="Search by topic, AI role, or keywords…"
+                    className="h-9 sm:h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-8 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 shadow-2xs transition"
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery("")}
                       aria-label="Clear search"
-                      className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 cursor-pointer place-items-center rounded-lg text-ink-muted hover:bg-surface-muted hover:text-ink"
+                      className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 cursor-pointer place-items-center rounded text-slate-400 hover:text-slate-700"
                     >
-                      <X size={16} />
+                      <X size={14} />
                     </button>
                   )}
                 </div>
 
-                <label className="sr-only" htmlFor={`${titleId}-level`}>
-                  Level
-                </label>
-                <select
-                  id={`${titleId}-level`}
-                  value={selectedCefr}
-                  onChange={(e) => setSelectedCefr(e.target.value)}
-                  className="h-11 cursor-pointer rounded-xl border border-line-dark bg-white px-3 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/25"
-                >
-                  <option value="All">All levels</option>
-                  <option value="A1">A1 · Beginner</option>
-                  <option value="A2">A2 · Elementary</option>
-                  <option value="B1">B1 · Intermediate</option>
-                  <option value="B2">B2 · Upper intermediate</option>
-                </select>
+                {/* Level selector */}
+                <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100/70 p-1">
+                  {["All", "A1", "A2", "B1", "B2"].map((lvl) => {
+                    const active = selectedCefr === lvl;
+                    return (
+                      <button
+                        key={lvl}
+                        type="button"
+                        onClick={() => setSelectedCefr(lvl)}
+                        className={cn(
+                          "h-7 sm:h-8 px-2.5 rounded-md text-xs font-medium transition cursor-pointer whitespace-nowrap",
+                          active
+                            ? "bg-white text-slate-900 shadow-2xs font-semibold"
+                            : "text-slate-600 hover:text-slate-900",
+                        )}
+                      >
+                        {lvl === "All" ? "All Levels" : lvl}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              <div className="flex items-center gap-2 overflow-x-auto pb-1">
+              {/* Category Filter Tabs */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
                 {CATEGORIES.map((cat) => {
                   const active = selectedCategory === cat.id;
                   return (
@@ -424,36 +411,45 @@ export function AiTopicLobby({
                       aria-pressed={active}
                       onClick={() => setSelectedCategory(cat.id)}
                       className={cn(
-                        "min-h-9 cursor-pointer whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors",
+                        "flex items-center gap-1.5 min-h-8 cursor-pointer whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
                         active
-                          ? "border-brand-800 bg-brand-800 text-white"
-                          : "border-line bg-white text-ink-muted hover:border-brand-300 hover:text-ink",
+                          ? "border border-brand-300 bg-brand-50 text-brand-700 shadow-2xs"
+                          : "border border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900",
                       )}
                     >
-                      {cat.label}
+                      <CategoryGlyph
+                        category={cat.id}
+                        size={13}
+                        className={active ? "text-brand-600" : "text-slate-400"}
+                      />
+                      <span>{cat.label}</span>
                     </button>
                   );
                 })}
               </div>
 
-              <p className="text-[13px] font-semibold text-ink-muted">
-                {filteredScenarios.length}{" "}
-                {filteredScenarios.length === 1
-                  ? "conversation"
-                  : "conversations"}
-                {statedLevel(context)
-                  ? ` · ${statedLevel(context)} first`
-                  : ""}
-              </p>
+              <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
+                <span>
+                  Showing {filteredScenarios.length} {filteredScenarios.length === 1 ? "scenario" : "scenarios"}
+                </span>
+                {statedLevel(context) && (
+                  <span className="text-slate-600">
+                    Target level: <strong className="font-semibold text-slate-900">{statedLevel(context)}</strong>
+                  </span>
+                )}
+              </div>
 
+              {/* Scenario Cards Grid */}
               {filteredScenarios.length === 0 ? (
-                <div className="space-y-2 rounded-2xl border border-dashed border-line-dark bg-white/70 p-12 text-center">
-                  <Search size={28} className="mx-auto text-ink-subtle" />
-                  <p className="text-base font-semibold text-ink">
-                    No matching topics
+                <div className="space-y-2.5 rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center shadow-2xs">
+                  <div className="mx-auto grid size-10 place-items-center rounded-lg bg-slate-100 text-slate-400">
+                    <Search size={18} />
+                  </div>
+                  <p className="text-sm font-semibold text-slate-900">
+                    No matching scenarios found
                   </p>
-                  <p className="text-sm text-ink-muted">
-                    Try different words or clear the level filter.
+                  <p className="text-xs text-slate-500">
+                    Try different keywords or clear your level and category filters.
                   </p>
                   <Button
                     variant="outline"
@@ -463,9 +459,9 @@ export function AiTopicLobby({
                       setSelectedCategory("All");
                       setSelectedCefr("All");
                     }}
-                    className="mt-2"
+                    className="mt-1 text-xs"
                   >
-                    Reset filters
+                    Reset all filters
                   </Button>
                 </div>
               ) : (
@@ -501,30 +497,32 @@ export function AiTopicLobby({
         )}
       </div>
 
+      {/* Confirmation Dialog on switching scenario */}
       {pendingScenario && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/40 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby={`${titleId}-switch`}
-            className="w-full max-w-[440px] space-y-4 rounded-2xl border border-line bg-white p-6 shadow-md"
+            className="w-full max-w-[420px] space-y-3.5 rounded-xl border border-slate-200 bg-white p-5 shadow-xl"
           >
             <h2
               id={`${titleId}-switch`}
-              className="text-lg font-semibold text-ink"
+              className="text-base font-bold text-slate-900"
             >
               Switch to &ldquo;{pendingScenario.title}&rdquo;?
             </h2>
-            <p className="text-sm leading-relaxed text-ink-muted">
-              Your current call ends here. What you said so far stays in your
-              history.
+            <p className="text-xs sm:text-sm leading-relaxed text-slate-600">
+              Your active speaking session will end. All your turns and evaluated
+              pronunciation scores are safely stored in your history.
             </p>
-            <div className="flex items-center justify-end gap-2.5 border-t border-line pt-4">
+            <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-3.5">
               <Button
                 variant="secondary"
                 size="sm"
                 onClick={() => setPendingScenario(null)}
                 disabled={isLoadingSession}
+                className="text-xs"
               >
                 Cancel
               </Button>
@@ -533,8 +531,9 @@ export function AiTopicLobby({
                 size="sm"
                 onClick={handleConfirmStart}
                 disabled={isLoadingSession}
+                className="text-xs font-semibold"
               >
-                {isLoadingSession ? "Connecting…" : "Switch topic"}
+                {isLoadingSession ? "Connecting…" : "Switch scenario"}
               </Button>
             </div>
           </div>
@@ -544,6 +543,76 @@ export function AiTopicLobby({
   );
 }
 
+/** Featured Hero Recommendation Card */
+function RecommendedHeroCard({
+  scenario,
+  reason,
+  isLoading,
+  onStart,
+}: {
+  scenario: AiScenarioPreset;
+  reason?: string;
+  isLoading: boolean;
+  onStart: () => void;
+}) {
+  const accent = getVoiceAccentBadge(scenario.voiceName);
+
+  return (
+    <article className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xs">
+      <div className="flex flex-col justify-between h-full gap-4">
+        <div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs font-semibold uppercase tracking-wider text-brand-700">
+              Recommended for you
+            </span>
+            <span className="text-xs text-slate-500">
+              Level {scenario.cefrLevel} · {accent.flag} {accent.label}
+            </span>
+          </div>
+
+          <div className="mt-3 flex items-start gap-3.5">
+            <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-700">
+              <CategoryGlyph category={scenario.category} size={20} />
+            </div>
+            <div>
+              <h2 className="text-lg sm:text-xl font-semibold text-slate-900 tracking-tight">
+                {scenario.title}
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Roleplay with {personaLine(scenario)}
+              </p>
+            </div>
+          </div>
+
+          <p className="mt-2.5 text-sm text-slate-600 leading-relaxed">
+            {reason || scenario.description}
+          </p>
+        </div>
+
+        <div className="flex items-center justify-between gap-4 border-t border-slate-100 pt-3.5">
+          <div className="flex items-center gap-2 text-xs text-slate-500">
+            <Clock size={13} className="text-slate-400" />
+            <span>{scenario.estimatedMinutes ?? 5} min</span>
+            <span>·</span>
+            <span>{scenario.category}</span>
+          </div>
+
+          <Button
+            variant="primary"
+            icon={isLoading ? Loader2 : ArrowRight}
+            disabled={isLoading}
+            onClick={onStart}
+            className="rounded-lg text-xs font-semibold px-4 py-2"
+          >
+            {isLoading ? "Starting…" : "Start Roleplay"}
+          </Button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+/** In-progress call resume card */
 function ContinueCard({
   scenario,
   session,
@@ -558,64 +627,77 @@ function ContinueCard({
   onStartOver: () => void;
 }) {
   const max = session.maxUserTurns ?? 0;
-  // The opening line is the AI's; after that each of the learner's turns adds two lines.
   const turns = Math.min(max || Infinity, Math.floor(session.turnsCount / 2));
   const goalsTotal = session.goalsTotal ?? 0;
+  const accent = getVoiceAccentBadge(scenario.voiceName);
 
   return (
-    <article className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-white p-5 sm:flex-row sm:items-center sm:gap-5">
-      <Portrait
-        scenario={scenario}
-        className="size-20 rounded-2xl sm:size-24"
-      />
-      <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-2 text-[13px] font-semibold text-ink-muted">
-          <span className="size-2 rounded-full bg-accent-600" aria-hidden />
-          Continue your call
-        </p>
-        <h2 className="mt-1 truncate text-xl font-semibold text-ink">
-          {scenario.title}
-        </h2>
-        <p className="truncate text-sm text-ink-muted">
-          {personaLine(scenario)}
-        </p>
-        {max > 0 && (
-          <>
-            <div
-              role="progressbar"
-              aria-label="Turns used"
-              aria-valuenow={turns}
-              aria-valuemin={0}
-              aria-valuemax={max}
-              className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100"
-            >
-              <div
-                className="h-full rounded-full bg-brand-600"
-                style={{ width: `${Math.min(100, (turns / max) * 100)}%` }}
-              />
+    <article className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xs">
+      <div className="flex flex-col justify-between h-full gap-4">
+        <div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+              <span className="size-2 rounded-full bg-emerald-500" />
+              <span>Session in progress</span>
+            </span>
+            <span className="text-xs text-slate-500">
+              Level {scenario.cefrLevel} · {accent.flag} {accent.label}
+            </span>
+          </div>
+
+          <div className="mt-3 flex items-start gap-3.5">
+            <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700">
+              <CategoryGlyph category={scenario.category} size={20} />
             </div>
-            <p className="mt-1.5 flex justify-between text-[13px] text-ink-muted">
-              <span>
-                Turn {turns} of {max}
-              </span>
-              {goalsTotal > 0 && (
+            <div>
+              <h2 className="text-lg sm:text-xl font-semibold text-slate-900 tracking-tight">
+                {scenario.title}
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                With {personaLine(scenario)}
+              </p>
+            </div>
+          </div>
+
+          {max > 0 && (
+            <div className="mt-3.5 space-y-1.5">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-emerald-600 transition-all duration-300"
+                  style={{ width: `${Math.min(100, (turns / max) * 100)}%` }}
+                />
+              </div>
+              <div className="flex justify-between text-xs text-slate-600">
                 <span>
-                  {session.goalsDone ?? 0} of {goalsTotal} goals
+                  Turn {turns} of {max}
                 </span>
-              )}
-            </p>
-          </>
-        )}
-        <div className="mt-4 flex flex-wrap gap-2">
+                {goalsTotal > 0 && (
+                  <span className="text-emerald-700 font-medium">
+                    {session.goalsDone ?? 0}/{goalsTotal} goals done
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2.5 border-t border-slate-100 pt-3.5">
           <Button
             variant="primary"
             icon={Mic}
             disabled={disabled}
             onClick={onContinue}
+            className="rounded-lg text-xs font-semibold px-4 py-2"
           >
-            Continue call
+            Resume Speaking
           </Button>
-          <Button variant="ghost" disabled={disabled} onClick={onStartOver}>
+          <Button
+            variant="ghost"
+            icon={RotateCcw}
+            disabled={disabled}
+            onClick={onStartOver}
+            className="rounded-lg text-xs text-slate-500 hover:text-slate-800"
+          >
             Start over
           </Button>
         </div>
@@ -624,48 +706,7 @@ function ContinueCard({
   );
 }
 
-function RecommendedCard({
-  scenario,
-  reason,
-  isLoading,
-  onStart,
-}: {
-  scenario: AiScenarioPreset;
-  reason?: string;
-  isLoading: boolean;
-  onStart: () => void;
-}) {
-  return (
-    <article className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-line bg-white p-5">
-      <div className="flex items-center gap-4">
-        <Portrait scenario={scenario} className="size-16 rounded-2xl" />
-        <div className="min-w-0">
-          <p className="text-[13px] font-semibold text-ink-muted">
-            Recommended for you
-          </p>
-          <h2 className="truncate text-lg font-semibold text-ink">
-            {scenario.title}
-          </h2>
-          <p className="truncate text-sm text-ink-muted">
-            {personaLine(scenario)}
-          </p>
-        </div>
-      </div>
-      <p className="text-sm text-ink-muted">{reason || scenario.description}</p>
-      <div>
-        <Button
-          variant="outline"
-          icon={isLoading ? Loader2 : ArrowRight}
-          disabled={isLoading}
-          onClick={onStart}
-        >
-          {isLoading ? "Connecting…" : "Start call"}
-        </Button>
-      </div>
-    </article>
-  );
-}
-
+/** Refined Scenario Card following Professional Minimalism */
 function ScenarioCard({
   scenario,
   progress,
@@ -679,57 +720,85 @@ function ScenarioCard({
   disabled: boolean;
   onSelect: () => void;
 }) {
-  const label = isCurrent
-    ? "Back to call"
-    : progress?.state === "active"
-      ? "Continue"
-      : progress?.state === "done"
-        ? "Again"
-        : "Start";
+  const accent = getVoiceAccentBadge(scenario.voiceName);
+  const isCompleted = progress?.state === "done";
+  const score = progress?.score;
 
   return (
     <article
       className={cn(
-        "relative flex min-w-0 flex-col gap-3 rounded-2xl border bg-white p-4 transition-colors hover:border-brand-300",
-        isCurrent ? "border-brand-600 ring-2 ring-brand-600/20" : "border-line",
+        "group relative flex flex-col justify-between rounded-xl border bg-white p-5 transition-colors shadow-2xs",
+        isCurrent
+          ? "border-brand-500 ring-1 ring-brand-500"
+          : "border-slate-200 hover:border-slate-300",
       )}
     >
-      <div className="flex items-center gap-3.5">
-        <Portrait scenario={scenario} className="size-14 rounded-2xl" />
-        <div className="min-w-0">
-          <h3 className="truncate text-[17px] font-semibold leading-6 text-ink">
-            {scenario.title}
-          </h3>
-          <p className="truncate text-sm text-ink-muted">
-            {personaLine(scenario)}
-          </p>
-        </div>
-      </div>
-
-      <p className="line-clamp-2 min-h-10 text-sm text-ink-muted">
-        {scenario.description}
-      </p>
-
-      <div className="mt-auto flex items-center justify-between gap-2 border-t border-line pt-3">
-        <span className="flex min-w-0 items-center gap-2">
-          <LevelChip level={scenario.cefrLevel} />
-          <StatusText progress={progress} />
-          {scenario.estimatedMinutes && (
-            <span className="text-[13px] text-ink-muted">
-              · {scenario.estimatedMinutes} min
+      <div>
+        {/* Top Metadata Row: clean inline metadata without excessive pills */}
+        <div className="flex items-center justify-between text-xs text-slate-500">
+          <span>
+            Level {scenario.cefrLevel} · {accent.flag} {accent.label}
+          </span>
+          {isCompleted && (
+            <span className="flex items-center gap-1 font-medium text-emerald-700">
+              <CheckCircle2 size={13} />
+              <span>{score != null ? `${score} pts` : "Completed"}</span>
             </span>
           )}
+        </div>
+
+        {/* Title & AI Role */}
+        <div className="mt-3">
+          <h3 className="text-base font-semibold text-slate-900 group-hover:text-brand-700 transition-colors">
+            {scenario.title}
+          </h3>
+          <p className="text-xs text-slate-500 font-normal mt-0.5">
+            With {personaLine(scenario)}
+          </p>
+        </div>
+
+        {/* Description */}
+        <p className="mt-2 text-sm text-slate-600 leading-normal line-clamp-2 min-h-[40px]">
+          {scenario.description}
+        </p>
+
+        {/* Focus tags: subtle and unobtrusive */}
+        {scenario.focusTags && scenario.focusTags.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {scenario.focusTags.slice(0, 3).map((tag) => (
+              <span
+                key={tag}
+                className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200/70 px-1.5 py-0.5 rounded"
+              >
+                #{tag}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Card Footer */}
+      <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+        <span className="text-xs text-slate-400 font-normal">
+          {scenario.estimatedMinutes ?? 5} min
         </span>
-        <Button
-          variant={isCurrent ? "primary" : "outline"}
-          size="sm"
+
+        <button
+          type="button"
           disabled={disabled}
           onClick={onSelect}
-          aria-label={`${label}: ${scenario.title}`}
-          className="shrink-0 after:absolute after:inset-0 after:rounded-2xl after:content-['']"
+          className={cn(
+            "inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer",
+            isCurrent
+              ? "bg-brand-600 text-white hover:bg-brand-700"
+              : isCompleted
+                ? "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                : "bg-white border border-slate-200 text-slate-700 hover:border-brand-500 hover:text-brand-700",
+          )}
         >
-          {label}
-        </Button>
+          <span>{isCurrent ? "Resume" : isCompleted ? "Practice again" : "Start"}</span>
+          <ArrowRight size={13} className="text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+        </button>
       </div>
     </article>
   );

@@ -61,3 +61,27 @@ export function minutesLeft(
     ? Math.ceil(remaining / 60000)
     : null;
 }
+
+/** A wait, split for display. At most two parts are shown: the largest unit and the next one down. */
+export interface WaitParts {
+  days: number;
+  hours: number;
+  minutes: number;
+}
+
+/**
+ * The time until `availableAt` as days, hours and minutes, rounded up to the minute so "0 minutes" is never shown while
+ * time remains. Null when the time is unknown or already over: the wait has ended.
+ */
+export function waitParts(
+  availableAt: string | null | undefined,
+  now: number,
+): WaitParts | null {
+  const total = minutesLeft(availableAt, now);
+  if (total === null) return null;
+  return {
+    days: Math.floor(total / 1440),
+    hours: Math.floor((total % 1440) / 60),
+    minutes: total % 60,
+  };
+}

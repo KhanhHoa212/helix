@@ -19,13 +19,13 @@ public sealed class GenerateMistakeWorkoutCommandHandler
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
-    private readonly IAiPersonalizationService _aiService;
+    private readonly IPracticeQuestionGenerator _aiService;
     private readonly ISender _sender;
 
     public GenerateMistakeWorkoutCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
-        IAiPersonalizationService aiService,
+        IPracticeQuestionGenerator aiService,
         ISender sender)
     {
         _context = context;

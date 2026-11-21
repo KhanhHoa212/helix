@@ -57,6 +57,11 @@ public sealed class GetStudentAiContextQueryHandler
         var memoryData = DeserializeSafe<MemoryPayload>(memory?.LearningMemoryJson ?? string.Empty) ?? new MemoryPayload();
         var profileData = DeserializeSafe<CoreProfilePayload>(memory?.CoreProfileJson ?? string.Empty) ?? new CoreProfilePayload();
         var masteryData = DeserializeSafe<SkillMasteryPayload>(memory?.SkillMasteryJson ?? string.Empty) ?? new SkillMasteryPayload();
+        // The same row, read once: the per-skill levels come from the state the ledger built, not from a second query.
+        var skillLevels = LearningStateReader.Read(memory?.SkillMasteryJson)?.Skills
+            .Select(s => new StudentSkillLevelDto(s.Skill, s.Measured?.Band, s.Measured?.HeldBand, s.Status.ToString(), s.Score, s.Confidence,
+                s.Measured?.Source, s.Measured?.At))
+            .ToList();
 
         // 2. Streak and this week's active days come from speaking sessions, counted by Vietnam calendar day
         // (UTC+7), so a session at 00:30 Vietnam time counts for that day and not the day before.
@@ -139,7 +144,8 @@ public sealed class GetStudentAiContextQueryHandler
             WeeklyActiveDays: weeklyActiveDays,
             PlacementEvidence: placementEvidence,
             PlacementLevel: placementLevel.Confirmed,
-            PlacementLevelHolding: placementLevel.Holding);
+            PlacementLevelHolding: placementLevel.Holding,
+            SkillLevels: skillLevels);
     }
 
     private static T? DeserializeSafe<T>(string json) where T : class

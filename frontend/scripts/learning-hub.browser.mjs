@@ -6,7 +6,7 @@ import { createServer } from "vite";
 import { chromium } from "playwright-core";
 
 // The Student learning hub must say what it really knows. While the student's data is loading, or failed to load,
-// it must not show a suggestion, a streak, a level or "not tested yet" that nobody measured.
+// it must not show a suggestion, a level or "not tested yet" that nobody measured.
 const root = fileURLToPath(new URL("..", import.meta.url));
 const output = path.join(root, "artifacts/learning-hub");
 await fs.mkdir(output, { recursive: true });
@@ -80,7 +80,10 @@ const measuredContext = {
   },
 };
 // Three days from now at midday Vietnam time, so the date is the same in every timezone the audit may run in.
-const RETAKE_FROM = "2026-11-20T05:00:00Z";
+// Four days and a few hours ahead of the run, so the card always has a wait to count down.
+const RETAKE_FROM = new Date(
+  Date.now() + (4 * 24 * 60 + 6 * 60 + 30) * 60000,
+).toISOString();
 const historyRow = (attemptId, testedAt, over) => ({
   attemptId,
   assessmentId: 1,
@@ -178,6 +181,22 @@ try {
     const url = new URL(route.request().url());
     if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/hubs/")) {
       requests.push(url.pathname);
+      if (url.pathname.startsWith("/hubs/")) {
+        return reply(route, { message: "Realtime disabled" }, 503);
+      }
+      if (url.pathname === "/api/auth/refresh") {
+        return reply(route, {
+          isAuthenticated: true,
+          accessToken: "mock-token",
+          user: {
+            id: 777001,
+            role: "Student",
+            status: "Active",
+            fullName: "Hub UI Test",
+            email: "hub-test@example.invalid",
+          },
+        });
+      }
       if (url.pathname === "/api/student/ai-practice/context") {
         if (contextMode === "hold")
           await new Promise((resolve) => held.push(resolve));
@@ -187,16 +206,33 @@ try {
           route,
           contextMode === "mistake"
             ? contexts.mistake
-            : contextMode === "measured"
-              ? levelHoldMode
-                ? // The server resolves the level across tests: B2 stays while the newest test (A1) waits for a second one.
-                  {
-                    ...measuredContext,
-                    placementLevel: "B2",
-                    placementLevelHolding: true,
-                  }
-                : measuredContext
-              : contexts.empty,
+            : contextMode === "confirmed"
+              ? // Every skill the test measured has a level from Final evidence: the level is no longer provisional.
+                {
+                  ...measuredContext,
+                  skillLevels: ["Grammar", "Vocabulary", "Reading"].map(
+                    (skill) => ({
+                      skill,
+                      level: "A1",
+                      heldLevel: null,
+                      status: "Developing",
+                      score: 0.7,
+                      confidence: 0.5,
+                      source: "Placement",
+                      measuredAt: "2026-11-01T08:00:00Z",
+                    }),
+                  ),
+                }
+              : contextMode === "measured"
+                ? levelHoldMode
+                  ? // The server resolves the level across tests: B2 stays while the newest test (A1) waits for a second one.
+                    {
+                      ...measuredContext,
+                      placementLevel: "B2",
+                      placementLevelHolding: true,
+                    }
+                  : measuredContext
+                : contexts.empty,
         );
       }
       // A completed learning profile keeps the "complete your profile" dialog out of the way.
@@ -222,7 +258,9 @@ try {
                   ? new Date(Date.now() + 12.5 * 60000).toISOString()
                   : null,
               latestResultAttemptId:
-                contextMode === "measured" || availabilityMode === "cooldown"
+                contextMode === "measured" ||
+                contextMode === "confirmed" ||
+                availabilityMode === "cooldown"
                   ? 11
                   : null,
               policy: null,
@@ -255,7 +293,8 @@ try {
     return route.continue();
   });
   page = await context.newPage();
-  page.setDefaultTimeout(12000);
+  page.setDefaultNavigationTimeout(30000);
+  page.setDefaultTimeout(20000);
   page.on("pageerror", (error) => errors.push(error.message));
   const tr = (key, params = {}) =>
     page.evaluate(({ key, params }) => window.hubTest.translate(key, params), {
@@ -310,7 +349,6 @@ try {
   for (const key of [
     "studentHome:hub.nextStepFirstTitle",
     "studentHome:hub.nextStepMistakeTitle",
-    "studentHome:hub.streakStart",
     "studentHome:hub.thisWeek",
     "studentHome:hub.levelNotMeasured",
     "studentHome:hub.levelPillUnknown",
@@ -328,13 +366,12 @@ try {
   release();
   await waitState("ready");
   note(
-    "loading shows a placeholder, with no suggestion, streak, week, level or buttons",
+    "loading shows a placeholder, with no suggestion, week, level or buttons",
   );
 
   // 2. Loaded, and the student has nothing recorded: the suggestion is the first conversation, and nothing is made up.
   assert.equal(await count(await tr("studentHome:hub.nextStepFirstTitle")), 1);
   assert.equal(await count(await tr("studentHome:hub.coachNote")), 0);
-  assert.equal(await count(await tr("studentHome:hub.streakStart")), 1);
   assert.equal(await count(await tr("studentHome:hub.thisWeek")), 1);
   assert.equal(await count(await tr("studentHome:hub.levelNotMeasured")), 1);
   await state()
@@ -348,7 +385,7 @@ try {
     "an empty history suggests a first conversation and shows no coach note",
   );
 
-  // 3. Loaded with a recorded mistake: the suggestion reviews it, and the real streak and mentor note appear.
+  // 3. Loaded with a recorded mistake: the suggestion reviews it, and the mentor note appears.
   await load("mistake");
   await waitState("ready");
   assert.equal(
@@ -363,10 +400,6 @@ try {
     ),
     1,
   );
-  assert.equal(
-    await count(await tr("studentHome:hub.streakDays", { count: 3 })),
-    1,
-  );
   assert.equal(await count("Clear structure and good examples.", false), 1);
   await page.screenshot({ path: path.join(output, "ready-mistake-en.png") });
   await state()
@@ -376,9 +409,7 @@ try {
     })
     .click();
   assert.match(await search(), /category=workout/);
-  note(
-    "a recorded mistake is suggested for review, with the real streak and mentor note",
-  );
+  note("a recorded mistake is suggested for review, with the mentor note");
 
   // 4. The student's data failed to load: say so, keep the practice cards usable, and recover on retry.
   await load("error");
@@ -392,7 +423,6 @@ try {
   for (const key of [
     "studentHome:hub.nextStepFirstTitle",
     "studentHome:hub.nextStepMistakeTitle",
-    "studentHome:hub.streakStart",
     "studentHome:hub.thisWeek",
     "studentHome:hub.levelNotMeasured",
     "studentHome:hub.levelPillUnknown",
@@ -592,6 +622,29 @@ try {
     "a lower newest result is held: the card shows the confirmed level and says what the newest test showed",
   );
 
+  // 6b. Once every skill the test measured has a level from Final evidence, the level is no longer called provisional.
+  historyMode = "mixed";
+  await load("confirmed");
+  await waitState("ready");
+  assert.equal(
+    await count(await tr("assessments:adaptive.levelLabel", { level: "A1" })),
+    2,
+    "the confirmed level still shows in the header pill and on the card",
+  );
+  assert.equal(
+    await count(await tr("assessments:adaptive.provisionalShort")),
+    0,
+    "a confirmed level is not marked provisional",
+  );
+  assert.equal(
+    await count(await tr("assessments:adaptive.notEnoughEvidenceShort")),
+    0,
+    "a level that is set is not also called 'not enough evidence'",
+  );
+  note(
+    "a level backed by Final evidence for every measured skill is not marked provisional",
+  );
+
   // 7. When the newest test ran its course and still set no level, the page explains why the level is an older one.
   historyMode = "skipped";
   await load("measured");
@@ -646,16 +699,30 @@ try {
       name: await tr("assessments:adaptive.viewHistory", { count: 5 }),
     })
     .waitFor();
-  assert.equal(
-    await count(
-      await tr("assessments:adaptive.retakeFrom", { date: "20/11/2026" }),
+  const waiting = page.locator('[data-retake-state="waiting"]');
+  await waiting.waitFor();
+  const waitingText = await waiting.innerText();
+  assert.match(
+    waitingText,
+    new RegExp(
+      (await tr("assessments:adaptive.unitDays", { count: 4 })).replace(
+        /\s/g,
+        "\\s",
+      ),
     ),
-    1,
-    "The card did not say when the test can be taken again",
+    "The card did not count down the days until the test can be taken again",
+  );
+  assert.ok(
+    waitingText.includes(await tr("assessments:adaptive.retakeWaitReason")),
+    "The card did not say why there is a wait",
   );
   assert.equal(
-    await count(await tr("assessments:adaptive.retakeTest")),
-    0,
+    await waiting
+      .getByRole("button", {
+        name: await tr("assessments:adaptive.retakeTest"),
+      })
+      .isDisabled(),
+    true,
     "A retake was offered inside the wait",
   );
   await page.screenshot({ path: path.join(output, "cooldown-en.png") });

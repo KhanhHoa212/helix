@@ -1,7 +1,9 @@
-// Mirrors ImportExerciseCommandValidator and ExerciseRules.MaxPdfBytes.
-// These limits apply to source documents, not question audio attachments.
+// Mirrors ImportExerciseCommandValidator and ExerciseRules.MaxSourceBytes.
+// .doc is accepted here so the server can explain how to convert it to .docx.
 export const MIN_EXERCISE_IMPORT_BYTES = 5;
-export const MAX_EXERCISE_IMPORT_BYTES = 50 * 1024 * 1024;
+export const MAX_EXERCISE_IMPORT_MB = 20;
+export const MAX_EXERCISE_IMPORT_BYTES = MAX_EXERCISE_IMPORT_MB * 1024 * 1024;
+export const EXERCISE_IMPORT_ACCEPT = ".docx,.pdf,.doc";
 
 export function isValidExerciseImportFile(
   file: Pick<File, "name" | "size">,

@@ -694,12 +694,15 @@ function ExerciseForm({
               <>
                 <div className="flex items-center justify-between text-sm">
                   <span>
-                    {studentText("answered2")} {answered}/{data.questions.length}{" "}
-                    {studentText("questions")}
+                    {studentText("answered2")} {answered}/
+                    {data.questions.length} {studentText("questions")}
                   </span>
                   {starredCount > 0 && (
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800">
-                      <Star size={12} className="fill-amber-400 text-amber-500" />{" "}
+                      <Star
+                        size={12}
+                        className="fill-amber-400 text-amber-500"
+                      />{" "}
                       {starredCount} {studentText("review2")}
                     </span>
                   )}
@@ -850,7 +853,7 @@ function ExerciseForm({
                   >
                     ✓
                   </span>{" "}
-                  Correct
+                  {studentText("exerciseLegendCorrect")}
                 </span>
                 <span className="inline-flex items-center gap-1 font-medium text-rose-800">
                   <span
@@ -859,7 +862,7 @@ function ExerciseForm({
                   >
                     ✕
                   </span>{" "}
-                  Incorrect
+                  {studentText("exerciseLegendIncorrect")}
                 </span>
                 <span className="inline-flex items-center gap-1 font-medium text-blue-800">
                   <span
@@ -868,7 +871,7 @@ function ExerciseForm({
                   >
                     ⏳
                   </span>{" "}
-                  Pending
+                  {studentText("exerciseLegendPending")}
                 </span>
               </div>
             ) : (
@@ -878,7 +881,7 @@ function ExerciseForm({
                     className="inline-block h-3 w-3 rounded bg-brand-700"
                     aria-hidden="true"
                   />{" "}
-                  Current
+                  {studentText("exerciseLegendCurrent")}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span
@@ -887,7 +890,7 @@ function ExerciseForm({
                   >
                     ✓
                   </span>{" "}
-                  Answered
+                  {studentText("exerciseLegendAnswered")}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Star
@@ -895,14 +898,14 @@ function ExerciseForm({
                     className="fill-amber-400 text-amber-500"
                     aria-hidden="true"
                   />{" "}
-                  Review
+                  {studentText("exerciseLegendReview")}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span
                     className="inline-block h-3 w-3 rounded border border-line bg-surface"
                     aria-hidden="true"
                   />{" "}
-                  Unanswered
+                  {studentText("exerciseLegendUnanswered")}
                 </span>
               </div>
             )}
@@ -932,16 +935,16 @@ function ExerciseForm({
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                        Submission Status:
+                        {studentText("exerciseSubmissionStatus")}
                       </span>
                       <Badge tone="warning" className="text-xs font-bold">
-                        PENDING MENTOR REVIEW
+                        {studentText("exercisePendingMentorReview")}
                       </Badge>
                     </div>
                     <p className="text-xs text-ink-muted leading-relaxed">
                       {scoreVisible
-                        ? "Your essay responses are awaiting mentor grading."
-                        : "Your answers are saved. Scores, answer keys, and detailed feedback will be released once your mentor grades and returns this assignment."}
+                        ? studentText("exerciseEssayAwaitingGrading")
+                        : studentText("exerciseResultsReleasedLater")}
                     </p>
                   </div>
                 </div>
@@ -951,11 +954,14 @@ function ExerciseForm({
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-bold uppercase tracking-wider text-ink-muted">
                         {review.requiresManualGrading
-                          ? "Auto-graded Score:"
-                          : "Submission Score:"}
+                          ? studentText("exerciseAutoGradedScore")
+                          : studentText("exerciseSubmissionScore")}
                       </span>
                       <strong className="text-base font-extrabold text-brand-900">
-                        {review.earnedPoints} / {autoGradedPossiblePoints} pts
+                        {studentText("exercisePointsOf", {
+                          earned: review.earnedPoints,
+                          possible: autoGradedPossiblePoints,
+                        })}
                       </strong>
                       {autoGradedPossiblePoints > 0 && (
                         <span className="text-xs font-bold text-brand-700 bg-brand-50 px-2 py-0.5 rounded-md border border-brand-200">
@@ -970,33 +976,32 @@ function ExerciseForm({
                     <p className="text-xs text-ink-muted mt-1 flex items-center gap-2">
                       <span className="text-emerald-700 font-semibold">
                         ✓{" "}
-                        {
-                          review.questions.filter((q) => q.isCorrect === true)
-                            .length
-                        }{" "}
-                        Correct
+                        {studentText("exerciseCorrectCount", {
+                          count: review.questions.filter(
+                            (q) => q.isCorrect === true,
+                          ).length,
+                        })}
                       </span>
                       <span>·</span>
                       <span className="text-rose-700 font-semibold">
                         ✕{" "}
-                        {
-                          review.questions.filter((q) => q.isCorrect === false)
-                            .length
-                        }{" "}
-                        Incorrect
+                        {studentText("exerciseIncorrectCount", {
+                          count: review.questions.filter(
+                            (q) => q.isCorrect === false,
+                          ).length,
+                        })}
                       </span>
                       {review.requiresManualGrading && (
                         <>
                           <span>·</span>
                           <span className="text-blue-700 font-semibold">
                             ⏳{" "}
-                            {
-                              review.questions.filter(
+                            {studentText("exercisePendingCount", {
+                              count: review.questions.filter(
                                 (q) =>
                                   q.kind === "Essay" || q.isCorrect === null,
-                              ).length
-                            }{" "}
-                            Essay(s) pending review
+                              ).length,
+                            })}
                           </span>
                         </>
                       )}
@@ -1006,7 +1011,7 @@ function ExerciseForm({
                   <div className="flex flex-wrap items-center gap-2">
                     {review.requiresManualGrading && (
                       <Badge tone="warning" className="text-xs font-bold">
-                        MANUAL GRADING REQUIRED
+                        {studentText("exerciseManualGrading")}
                       </Badge>
                     )}
                     {feedbackVisible &&
@@ -1027,14 +1032,16 @@ function ExerciseForm({
                                 className="text-amber-600 shrink-0"
                               />
                               <span>
-                                AI analysis is taking longer than expected.
-                                Refresh later.
+                                {studentText("exerciseAiTakingLongerRefresh")}
                               </span>
                             </>
                           ) : (
                             <>
-                              <DolphinSpinner size={13} className="text-blue-600 shrink-0" />
-                              <span>AI analyzing Essay questions...</span>
+                              <DolphinSpinner
+                                size={13}
+                                className="text-blue-600 shrink-0"
+                              />
+                              <span>{studentText("exerciseAiAnalyzing")}</span>
                             </>
                           )}
                         </div>
@@ -1058,6 +1065,21 @@ function ExerciseForm({
               key={question.id}
               {...question}
               number={data.questions.indexOf(question) + 1}
+              contextLabel={(() => {
+                // Name the questions that share this passage so students know when it changes.
+                if (!question.context.trim()) return undefined;
+                const numbers = data.questions
+                  .map((q, index) =>
+                    q.context === question.context ? index + 1 : 0,
+                  )
+                  .filter(Boolean);
+                return numbers.length > 1
+                  ? studentText("exercisePassageFor", {
+                      from: numbers[0],
+                      to: numbers[numbers.length - 1],
+                    })
+                  : undefined;
+              })()}
               multiline={question.kind === "Essay"}
               fillBlank={question.kind === "FillBlank"}
               multipleChoice={question.kind === "MultipleChoice"}
@@ -1098,6 +1120,9 @@ function ExerciseForm({
               aiFeedback={aiFeedback}
               hideOverviewBanner={true}
               pollExhausted={pollExhausted}
+              hasQuestionExplanation={Boolean(
+                question.explanation?.trim() && scoreVisible,
+              )}
             />
           )}
         </section>

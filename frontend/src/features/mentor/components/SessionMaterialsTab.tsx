@@ -11,31 +11,25 @@ import React, { useState } from "react";
 import {
   FileText,
   Plus,
-  Search,
   Download,
   Trash2,
   FolderPlus,
   Eye,
   ExternalLink,
 } from "lucide-react";
-import { Button, Modal, Toast } from "@/components/ui";
+import { Button, Toast } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { SkeletonState, ErrorState } from "@/components/common/AsyncStates";
-import Pagination from "@/components/common/Pagination";
-import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { materialsApi } from "@/features/materials/api/materialsApi";
-import {
-  MaterialTable,
-  MaterialTypeBadge,
-  MaterialTypeIcon,
-} from "@/features/materials/components/MaterialTable";
+import { MaterialTable } from "@/features/materials/components/MaterialTable";
 import { openMaterialPreview } from "@/features/materials/utils/openMaterialPreview";
 import {
   downloadMaterial,
   materialDownloadName,
 } from "@/features/materials/utils/downloadMaterial";
 import { MaterialLibraryPicker } from "@/features/materials/components/MaterialLibraryPicker";
+import { MaterialLibraryUploadDialog } from "@/features/materials/components/MaterialLibraryUploadDialog";
 import ActionMenu from "@/components/common/ActionMenu";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
@@ -56,63 +50,19 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
 }) => {
   const { t } = useTranslation();
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
-  const [showAttachModal, setShowAttachModal] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [unlinkingMaterial, setUnlinkingMaterial] = useState<Material | null>(
     null,
   );
-  const [busy, setBusy] = useState(false);
   const [accessingId, setAccessingId] = useState<number | null>(null);
   const [previewingId, setPreviewingId] = useState<number | null>(null);
-  const [pickerSearch, setPickerSearch] = useState("");
-  const [pickerPage, setPickerPage] = useState(1);
 
   const attached = useApiResource(
     (signal) => sessionsApi.materials(sessionId, { signal }),
     [sessionId],
     { queryKey: ["session-materials", sessionId] },
   );
-
-  const classMaterials = useApiResource(
-    (signal) =>
-      showAttachModal
-        ? materialsApi.list(
-            classId,
-            {
-              pageNumber: pickerPage,
-              pageSize: DEFAULT_PAGE_SIZE,
-              search: pickerSearch.trim() || undefined,
-            },
-            { signal },
-          )
-        : Promise.resolve({
-            items: [],
-            pageNumber: 1,
-            pageSize: DEFAULT_PAGE_SIZE,
-            totalCount: 0,
-            totalPages: 1,
-          }),
-    [showAttachModal, classId, pickerPage, pickerSearch],
-  );
-
-  const handleAttach = async (materialId: number) => {
-    if (busy) return;
-    setBusy(true);
-    setFeedback(null);
-    try {
-      await sessionsApi.attachMaterial(sessionId, materialId);
-      setFeedback({
-        tone: "success",
-        text: mentorMessage("materialAttachedToSession"),
-      });
-      void attached.reload();
-      setShowAttachModal(false);
-    } catch (err) {
-      setFeedback({ tone: "danger", text: normalizeApiError(err) });
-    } finally {
-      setBusy(false);
-    }
-  };
 
   // Show a change to the attached list at once; put it back if the server refuses.
   type AttachedList = NonNullable<typeof attached.data>;
@@ -182,11 +132,6 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
   };
 
   const attachedItems = attached.data || [];
-  const attachedIds = new Set(attachedItems.map((m) => m.material.id));
-
-  const availableToAttach = (classMaterials.data?.items || []).filter(
-    (m) => !attachedIds.has(m.id) && !m.isArchived,
-  );
 
   return (
     <div className="space-y-4">
@@ -219,12 +164,8 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
             >
               {mentorText("fromLibrary")}{" "}
             </Button>
-            <Button
-              size="sm"
-              icon={Plus}
-              onClick={() => setShowAttachModal(true)}
-            >
-              {mentorText("attachMaterial")}{" "}
+            <Button size="sm" icon={Plus} onClick={() => setUploadOpen(true)}>
+              {mentorText("attachMaterial")}
             </Button>
           </div>
         )}
@@ -340,7 +281,22 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
         />
       )}
 
-      {/* Attach Picker Modal */}
+      {uploadOpen && (
+        <MaterialLibraryUploadDialog
+          classId={classId}
+          onClose={() => setUploadOpen(false)}
+          onUploaded={async (material) => {
+            await sessionsApi.attachMaterial(sessionId, material.id);
+            setUploadOpen(false);
+            attached.reload();
+            setFeedback({
+              tone: "success",
+              text: mentorMessage("materialAttachedToSession"),
+            });
+          }}
+        />
+      )}
+
       {libraryOpen && (
         <MaterialLibraryPicker
           key={`${classId}-${sessionId}`}
@@ -358,113 +314,6 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
             });
           }}
         />
-      )}
-
-      {showAttachModal && (
-        <Modal
-          open={showAttachModal}
-          title={mentorText("attachClassMaterial")}
-          description={mentorText(
-            "selectAMaterialFromThisClassToLinkToTheSession",
-          )}
-          size="sm"
-          onClose={busy ? undefined : () => setShowAttachModal(false)}
-          closeOnBackdrop={false}
-          contentClassName="p-0"
-        >
-          <div className="p-3 border-b border-slate-100 bg-slate-50/70 shrink-0">
-            <div className="relative">
-              <Search className="w-4 h-4 text-ink-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={pickerSearch}
-                onChange={(e) => {
-                  setPickerSearch(e.target.value);
-                  setPickerPage(1);
-                }}
-                maxLength={255}
-                aria-label={mentorText("searchClassMaterials")}
-                placeholder={mentorText("searchMaterialsByTitle3")}
-                className="h-10 w-full text-base md:text-sm placeholder:text-ink-muted pl-8 pr-3 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 bg-white"
-              />
-            </div>
-          </div>
-
-          <div className="max-h-[50dvh] overflow-y-auto p-3 divide-y divide-slate-100 min-h-0">
-            {classMaterials.loading ? (
-              <SkeletonState />
-            ) : classMaterials.error ? (
-              <ErrorState
-                error={classMaterials.error}
-                onRetry={classMaterials.reload}
-              />
-            ) : availableToAttach.length === 0 ? (
-              <div className="text-center py-8 text-xs text-ink-muted">
-                {mentorText("noAdditionalMaterialsAvailableToAttach")}{" "}
-              </div>
-            ) : (
-              availableToAttach.map((mat) => {
-                return (
-                  <div
-                    key={mat.id}
-                    className="py-2.5 px-2 flex items-center justify-between gap-3 hover:bg-slate-50 rounded-lg transition-colors group"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <MaterialTypeIcon type={mat.fileType} />
-                      <div className="min-w-0">
-                        <div className="break-words text-sm font-medium text-ink [overflow-wrap:anywhere]">
-                          {mat.title}
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-                          <MaterialTypeBadge type={mat.fileType} />
-                          <span>•</span>
-                          <span>
-                            {mat.skillAreaName || mentorText("general")}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="shrink-0 min-h-9"
-                      onClick={() => void handleAttach(mat.id)}
-                      disabled={busy}
-                    >
-                      {mentorText("attach")}{" "}
-                    </Button>
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          {classMaterials.data && classMaterials.data.totalPages > 1 && (
-            <div className="p-2 border-t border-slate-100 bg-slate-50/50 shrink-0">
-              <Pagination
-                page={pickerPage}
-                pageSize={DEFAULT_PAGE_SIZE}
-                totalPages={classMaterials.data.totalPages}
-                totalCount={classMaterials.data.totalCount}
-                disabled={classMaterials.loading || classMaterials.refreshing}
-                onChange={setPickerPage}
-                hideOnSinglePage
-              />
-            </div>
-          )}
-
-          <div className="p-3 border-t border-slate-100 flex justify-end bg-slate-50 shrink-0">
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={busy}
-              onClick={() => setShowAttachModal(false)}
-            >
-              {mentorText("close")}{" "}
-            </Button>
-          </div>
-        </Modal>
       )}
 
       {/* Detach Confirm Dialog */}

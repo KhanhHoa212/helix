@@ -15,4 +15,6 @@ public class ResponseEvaluation : BaseEntity
     public string FeedbackJson { get; set; } = "{}";
     public long? EvaluatedBy { get; set; }
     public bool IsCurrent { get; set; } = true;
+    /// <summary>Lets an answer and its grade be saved in one round trip; null when only the id is known.</summary>
+    public virtual DeliveryResponse? Response { get; set; }
 }

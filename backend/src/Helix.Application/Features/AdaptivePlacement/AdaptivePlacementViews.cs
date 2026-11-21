@@ -1,4 +1,4 @@
-using Helix.Application.Common.Exceptions;
+﻿using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
@@ -39,6 +39,37 @@ internal static class AdaptivePlacementViews
         AdaptivePlacementSession.Context? known=null)
     {
         var context=known ?? await new AdaptivePlacementSession(db).OwnedAsync(attempt,student,ct,false);
+        PlacementBlock? view=null;
+        if(context.Attempt.Status==AttemptStatus.InProgress)
+        {
+            // One read for the whole open block (it was about ten). Listening blocks, and attempts that still grade whole blocks, keep the
+            // older reads: they also need the audio grants or every question of the block.
+            if(context.PerItem)
+            {
+                var rows=await PlacementBundle.LoadAsync(db,attempt,null,false,ct);
+                if(rows.Count>0 && rows[0].StimulusKind!="Listening")
+                    view=ViewOf(context,rows,rows.Where(r=>r.Presentation is not null && !r.Responded).ToList());
+                else if(rows.Count>0) view=await LegacyViewAsync(db,context,attempt,ct);
+            }
+            else view=await LegacyViewAsync(db,context,attempt,ct);
+        }
+        // Both progress counters in one round-trip (they were two separate queries).
+        var counts = context.PerItem
+            ? await db.AssessmentAttempts.AsNoTracking().Where(a => a.Id == attempt).Select(a => new Counts(
+                db.DeliveryResponses.Count(r => db.DeliveryItems.Any(i => i.Id == r.DeliveryItemId &&
+                    db.DeliveryBlocks.Any(b => b.Id == i.BlockId && b.AssessmentAttemptId == attempt))),
+                db.PlacementItemPresentations.Count(p => db.DeliveryItems.Any(i => i.Id == p.DeliveryItemId &&
+                    db.DeliveryBlocks.Any(b => b.Id == i.BlockId && b.AssessmentAttemptId == attempt))))).SingleAsync(ct)
+            : await db.AssessmentAttempts.AsNoTracking().Where(a => a.Id == attempt).Select(a => new Counts(
+                db.DeliveryResponses.Count(r => db.DeliveryItems.Any(i => i.Id == r.DeliveryItemId &&
+                    db.DeliveryBlocks.Any(b => b.Id == i.BlockId && b.AssessmentAttemptId == attempt))),
+                db.DeliveryItems.Count(i => db.DeliveryBlocks.Any(b => b.Id == i.BlockId && b.AssessmentAttemptId == attempt)))).SingleAsync(ct);
+        var submitted = counts.Submitted;
+        var delivered = counts.Delivered;
+        return Compose(context,attempt,view,submitted,delivered);
+    }
+    private static async Task<PlacementBlock?> LegacyViewAsync(IApplicationDbContext db,AdaptivePlacementSession.Context context,long attempt,CancellationToken ct)
+    {
         var current=await db.DeliveryBlocks.AsNoTracking().SingleOrDefaultAsync(b=>b.AssessmentAttemptId==attempt && b.Status=="Delivered",ct);
         PlacementBlock? view=null;
         if(current is not null && context.Attempt.Status==AttemptStatus.InProgress)
@@ -70,21 +101,25 @@ internal static class AdaptivePlacementViews
                         drafts.TryGetValue(item.Id,out var d)?Read<AdaptivePlacementSession.SavedAnswer>(d.ResponseJson).SelectedKeys:[]);
                 }).ToArray(),audioKey);
         }
-        // Both progress counters in one round-trip (they were two separate queries).
-        var counts = context.PerItem
-            ? await db.AssessmentAttempts.AsNoTracking().Where(a => a.Id == attempt).Select(a => new Counts(
-                db.DeliveryResponses.Count(r => db.DeliveryItems.Any(i => i.Id == r.DeliveryItemId &&
-                    db.DeliveryBlocks.Any(b => b.Id == i.BlockId && b.AssessmentAttemptId == attempt))),
-                db.PlacementItemPresentations.Count(p => db.DeliveryItems.Any(i => i.Id == p.DeliveryItemId &&
-                    db.DeliveryBlocks.Any(b => b.Id == i.BlockId && b.AssessmentAttemptId == attempt))))).SingleAsync(ct)
-            : await db.AssessmentAttempts.AsNoTracking().Where(a => a.Id == attempt).Select(a => new Counts(
-                db.DeliveryResponses.Count(r => db.DeliveryItems.Any(i => i.Id == r.DeliveryItemId &&
-                    db.DeliveryBlocks.Any(b => b.Id == i.BlockId && b.AssessmentAttemptId == attempt))),
-                db.DeliveryItems.Count(i => db.DeliveryBlocks.Any(b => b.Id == i.BlockId && b.AssessmentAttemptId == attempt)))).SingleAsync(ct);
-        var submitted = counts.Submitted;
-        var delivered = counts.Delivered;
-        return new(attempt,StatusOf(context.Attempt.Status),
+        return view;
+    }
+    /// <summary>The state a client receives, from a block view and the two progress counters.</summary>
+    internal static AdaptivePlacementState Compose(AdaptivePlacementSession.Context context,long attempt,PlacementBlock? view,int submitted,int delivered)=>
+        new(attempt,StatusOf(context.Attempt.Status),
             context.Snapshot.ProgressRevision,DateTimeOffset.UtcNow,context.Attempt.StartedAt.AddMinutes(context.Policy.Minutes),submitted,delivered,Summary(context.Policy),view,context.PerItem);
+    /// <summary>The screen of an open block: the passage, and the questions that are on show (<paramref name="shown"/>).</summary>
+    internal static PlacementBlock? ViewOf(AdaptivePlacementSession.Context context,IReadOnlyList<BundleItem> rows,IReadOnlyList<BundleItem> shown)
+    {
+        if(shown.Count==0) return null;
+        var first=rows[0];var listening=first.StimulusKind=="Listening";
+        return new(first.Block.Id,first.Block.SequenceNo,first.SkillName,first.StimulusKind=="Reading"?first.StimulusText:null,listening,
+            0,context.Policy.AudioGrants,shown.Select(Question).ToArray(),null);
+    }
+    internal static PlacementQuestion Question(BundleItem row)
+    {
+        var keys=Read<string[]>(row.Item.OptionOrderJson);
+        return new(row.Item.Id,row.Type,row.Prompt,keys.Select(k=>new PlacementOption(k,row.Options.Single(o=>o.OptionKey==k).Content)).ToArray(),
+            row.Draft is null?[]:Read<AdaptivePlacementSession.SavedAnswer>(row.Draft).SelectedKeys);
     }
     internal static async Task<AdaptivePlacementResult> ResultAsync(IApplicationDbContext db,long attempt,CancellationToken ct)
     {

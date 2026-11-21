@@ -78,13 +78,14 @@ public static class LearningStateWriter
         if (totalRows == 0) return LearningStateOutcome.NoEvidence;
 
         var cutoff = now.AddDays(-WindowDays);
-        var recent = await db.LearningEvidenceLedger.AsNoTracking()
-            .Where(e => e.StudentId == studentId && e.OccurredAt >= cutoff)
+        // The recent rows, and (few rows ever carry a level, so reading all the old ones that do is cheap) the old measured ones, in one read;
+        // only the latest old one per skill is kept.
+        var rows = await db.LearningEvidenceLedger.AsNoTracking()
+            .Where(e => e.StudentId == studentId && (e.OccurredAt >= cutoff ||
+                e.Finality == nameof(EvidenceFinality.Final) && e.CefrBand != null))
             .OrderBy(e => e.Id).ToListAsync(ct);
-        // Few rows ever carry a level, so reading all the old ones that do is cheap; only the latest per skill is kept.
-        var olderMeasured = (await db.LearningEvidenceLedger.AsNoTracking()
-                .Where(e => e.StudentId == studentId && e.OccurredAt < cutoff && e.Finality == nameof(EvidenceFinality.Final) && e.CefrBand != null)
-                .ToListAsync(ct))
+        var recent = rows.Where(e => e.OccurredAt >= cutoff).ToList();
+        var olderMeasured = rows.Where(e => e.OccurredAt < cutoff)
             .GroupBy(e => e.Skill)
             .Select(g => g.OrderByDescending(e => e.OccurredAt).ThenByDescending(e => e.Id).First());
 

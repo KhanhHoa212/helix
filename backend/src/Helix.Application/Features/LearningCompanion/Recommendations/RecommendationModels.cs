@@ -1,0 +1,85 @@
+namespace Helix.Application.Features.LearningCompanion.Recommendations;
+
+public enum RecommendationKind
+{
+    /// <summary>Take (or continue) the placement test.</summary>
+    Placement,
+
+    /// <summary>A self-study session on one skill.</summary>
+    Practice,
+
+    /// <summary>An easy first session for a student with no history yet.</summary>
+    Warmup,
+}
+
+/// <summary>Why a recommendation was made. The screens translate these codes; the planner never writes prose.</summary>
+public enum RecommendationReason
+{
+    PlacementInProgress,
+    PlacementNeeded,
+    WeakestSkill,
+    LowestLevel,
+    SkillIdle,
+    PlacementRecheck,
+    PlacementStale,
+    FirstSteps,
+    KeepSharp,
+}
+
+/// <param name="Skill">The companion skill to work on. Null for a placement, which measures several.</param>
+/// <param name="DetailTag">A specific point inside the skill (a grammar rule) when the evidence names one that is weak.</param>
+public sealed record Recommendation(RecommendationKind Kind, RecommendationReason Reason, string? Skill, string? DetailTag, int Minutes);
+
+/// <summary>A point inside a skill (a grammar rule, a sound) the student answered, with how well.</summary>
+public sealed record WeakDetail(string Skill, string Tag, decimal Ratio, int Answers);
+
+/// <summary>Everything the planner looks at. Built by <see cref="RecommendationInputReader"/>; the planner itself touches nothing else.</summary>
+/// <param name="HasPlacementResult">At least one placement test finished with a saved result (a quit or cancelled test does not count).</param>
+/// <param name="PlacementInProgress">A placement test is open and can be continued.</param>
+/// <param name="PlacementCoolingDown">The wait after the last saved result has not passed, so a new test cannot start yet.</param>
+/// <param name="TargetSkills">The skills the student chose in their profile, as companion skills.</param>
+/// <param name="StudiableSkills">Skills that have enough approved questions in the self-study bank for a session.</param>
+/// <param name="WeakDetails">Weak points by skill. Empty until a source records them.</param>
+public sealed record RecommendationInput(
+    CompanionState State,
+    bool HasPlacementResult,
+    bool PlacementInProgress,
+    bool PlacementCoolingDown,
+    IReadOnlyCollection<string> TargetSkills,
+    IReadOnlyCollection<string> StudiableSkills,
+    IReadOnlyCollection<WeakDetail> WeakDetails,
+    DateTimeOffset Now);
+
+/// <summary>
+/// Every number behind the recommendations, in one place. They are a rule-based starting point nobody has calibrated against real
+/// students yet; change them here once there is data.
+/// </summary>
+public sealed record RecommendationPolicy
+{
+    public static RecommendationPolicy Default { get; } = new();
+
+    /// <summary>One main recommendation and two others.</summary>
+    public int MaxItems { get; init; } = 3;
+
+    /// <summary>A skill the student chose as a goal and has not touched for this many days is "idle".</summary>
+    public int SkillIdleDays { get; init; } = 7;
+
+    /// <summary>The newest measured level of the placement skills is stale after this many days.</summary>
+    public int PlacementStaleDays { get; init; } = 14;
+
+    /// <summary>A skill needs at least this many approved question sets in the self-study bank to be offered.</summary>
+    public int MinStudiableSets { get; init; } = 3;
+
+    /// <summary>A weak point counts when the student answered at least this many questions on it, and got less than <see cref="WeakDetailRatio"/>.</summary>
+    public int MinDetailAnswers { get; init; } = 3;
+    public decimal WeakDetailRatio { get; init; } = 0.6m;
+
+    public int PracticeMinutes { get; init; } = 10;
+    public int WarmupMinutes { get; init; } = 5;
+
+    /// <summary>A guess: the first real test took about seven minutes, the time limit is thirty.</summary>
+    public int PlacementMinutes { get; init; } = 20;
+
+    /// <summary>The ranking confidence the skill state itself uses to name a weakest skill.</summary>
+    public decimal RankingConfidence { get; init; } = CompanionEvidencePolicy.Default.RankingConfidence;
+}

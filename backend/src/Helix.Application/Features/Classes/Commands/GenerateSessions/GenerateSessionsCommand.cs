@@ -1,3 +1,4 @@
+using Helix.Application.Common.Security;
 using Helix.Application.Features.Classes.DTOs;
 using MediatR;
 
@@ -14,4 +15,9 @@ public record GenerateSessionsCommand(
     string? Notes = null,
     List<ClassScheduleSlotDto>? Slots = null,
     DateTimeOffset ExpectedClassUpdatedAt = default
-) : IRequest<IReadOnlyList<SessionSummaryDto>>;
+) : IRequest<IReadOnlyList<SessionSummaryDto>>, IAuditableCommand
+{
+    public string AuditAction => "Class.SessionsGenerated";
+    public string AuditEntityType => "Class";
+    public string AuditEntityId => ClassId.ToString();
+}

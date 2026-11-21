@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   minutesLeft,
+  waitParts,
   placementAttemptKind,
   shouldExplainSkippedResult,
 } from "../src/features/student/placement/placementAttemptLabels.ts";
@@ -89,4 +90,29 @@ test("minutes left rounds up while time remains and is unknown once it is over",
   assert.equal(minutesLeft(null, now), null);
   assert.equal(minutesLeft(undefined, now), null);
   assert.equal(minutesLeft("not a date", now), null);
+});
+
+test("a wait is split into days, hours and minutes, rounded up, and is null once it is over", () => {
+  const now = Date.parse("2026-11-17T10:00:00Z");
+  const at = (ms) => new Date(now + ms).toISOString();
+  const minute = 60000;
+  assert.deepEqual(waitParts(at((4 * 1440 + 6 * 60 + 30) * minute), now), {
+    days: 4,
+    hours: 6,
+    minutes: 30,
+  });
+  assert.deepEqual(waitParts(at(5 * 1440 * minute), now), {
+    days: 5,
+    hours: 0,
+    minutes: 0,
+  });
+  assert.deepEqual(waitParts(at(59 * minute + 1), now), {
+    days: 0,
+    hours: 1,
+    minutes: 0,
+  });
+  assert.deepEqual(waitParts(at(1), now), { days: 0, hours: 0, minutes: 1 });
+  assert.equal(waitParts(at(0), now), null);
+  assert.equal(waitParts(at(-1000), now), null);
+  assert.equal(waitParts(null, now), null);
 });

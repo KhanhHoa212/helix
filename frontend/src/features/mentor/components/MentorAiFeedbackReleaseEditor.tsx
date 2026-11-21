@@ -1,6 +1,6 @@
 import React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { CheckCircle, EyeOff, Send } from "lucide-react";
 import { Badge, Button, Field, InlineNotice } from "@/components/ui";
 import AutoGrowTextarea from "@/components/ui/AutoGrowTextarea";

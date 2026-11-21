@@ -1,3 +1,4 @@
+using Helix.Application.Common.Security;
 using Helix.Application.Features.Assignments.DTOs;
 using MediatR;
 
@@ -17,4 +18,10 @@ public record CreateAssignmentCommand(
     short MaxSubmissionFiles,
     long? SessionId = null,
     bool ShowScoreImmediately = true,
-    bool ShowFeedbackImmediately = true) : IRequest<AssignmentDto>;
+    bool ShowFeedbackImmediately = true) : IRequest<AssignmentDto>, IAuditableCommand
+{
+    public string AuditAction => "Assignment.Created";
+    public string AuditEntityType => "Class";
+    public string AuditEntityId => ClassId.ToString();
+    public string AuditDetails => $"Title: {Title}\nDeadline: {Deadline:yyyy-MM-dd HH:mm} UTC\nMax score: {MaxScore}";
+}

@@ -11,6 +11,12 @@ namespace Helix.Application.Common.Security;
 /// </summary>
 public static class OneTimeToken
 {
+    /// <summary>
+    /// BR-03: how long an account-activation link stays valid. Every issuer uses this value, and
+    /// the resend cooldown derives the issue time from it (expiry minus lifetime).
+    /// </summary>
+    public static readonly TimeSpan ActivationLifetime = TimeSpan.FromHours(72);
+
     /// <summary>A new URL-safe token (48 random bytes, 64 characters) and the hash to store.</summary>
     public static (string Raw, string Hash) Create()
     {

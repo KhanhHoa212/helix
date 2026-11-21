@@ -53,7 +53,7 @@ public class SmtpEmailService : IEmailService
             await client.ConnectAsync(
                 _options.Host,
                 _options.Port,
-                _options.EnableSsl ? SecureSocketOptions.Auto : SecureSocketOptions.None,
+                SecurityFor(_options.EnableSsl, _options.Port),
                 cancellationToken);
 
             if (!string.IsNullOrWhiteSpace(_options.Username))
@@ -72,6 +72,18 @@ public class SmtpEmailService : IEmailService
             throw;
         }
     }
+
+    /// <summary>
+    /// TLS is mandatory whenever <c>EnableSsl</c> is on. <see cref="SecureSocketOptions.Auto"/> was used
+    /// before, but on any port other than 465 it means STARTTLS *when available*: an attacker on the path
+    /// can strip the STARTTLS offer and receive the SMTP password and the activation/reset links in
+    /// plain text. Port 465 is TLS from the first byte; every other port must upgrade with STARTTLS or
+    /// the send fails.
+    /// </summary>
+    internal static SecureSocketOptions SecurityFor(bool enableSsl, int port) =>
+        !enableSsl ? SecureSocketOptions.None
+        : port == 465 ? SecureSocketOptions.SslOnConnect
+        : SecureSocketOptions.StartTls;
 
     /// <summary>
     /// Builds the full MIME message without touching the network — the unit-test
@@ -100,8 +112,9 @@ public class SmtpEmailService : IEmailService
         message.Headers.Add("Auto-Submitted", "auto-generated");
         message.Headers.Add("X-Mailer", "HELIX Platform");
         message.Headers.Add("X-Auto-Response-Suppress", "All");
-        message.Headers.Add("List-Unsubscribe", $"<mailto:support@{senderDomain}>");
-        message.Headers.Add("List-Unsubscribe-Post", "List-Unsubscribe=One-Click");
+        // No List-Unsubscribe: these are transactional messages (activation, password reset), not a list
+        // one can leave. The header used to point at support@<sender domain> (support@gmail.com with a
+        // Gmail sender) and announced one-click unsubscribe without the HTTPS URL RFC 8058 requires.
 
         return message;
     }

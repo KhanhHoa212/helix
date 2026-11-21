@@ -14,6 +14,7 @@ import {
   FolderOpen,
   FileCheck2,
   FileSpreadsheet,
+  UserCheck,
   UserRound,
   Menu,
   X,
@@ -91,6 +92,41 @@ function buildNavigation(
         ],
       },
       {
+        to: "/admin/academic/programs",
+        label: t("academic"),
+        icon: GraduationCap,
+        children: [
+          {
+            to: "/admin/academic/programs",
+            label: t("programs"),
+            icon: Layers3,
+            description: t("adminProgramsDescription"),
+            accent: "sky",
+          },
+          {
+            to: "/admin/academic/courses",
+            label: t("courses"),
+            icon: BookOpen,
+            description: t("adminCoursesDescription"),
+            accent: "teal",
+          },
+          {
+            to: "/admin/academic/classes",
+            label: t("classes"),
+            icon: School,
+            description: t("adminClassesDescription"),
+            accent: "indigo",
+          },
+          {
+            to: "/admin/academic/enrollment",
+            label: t("enrollment"),
+            icon: UserCheck,
+            description: t("adminEnrollmentDescription"),
+            accent: "purple",
+          },
+        ],
+      },
+      {
         to: "/admin/audit",
         label: t("systemAudit"),
         icon: Settings,
@@ -115,13 +151,6 @@ function buildNavigation(
             icon: CalendarDays,
             description: t("scheduleDescription"),
             accent: "indigo",
-          },
-          {
-            to: "/admin/config",
-            label: t("systemSettings"),
-            icon: Settings,
-            description: t("settingsDescription"),
-            accent: "amber",
           },
         ],
       },
@@ -316,6 +345,11 @@ function buildNavigation(
             accent: "emerald",
           },
         ],
+      },
+      {
+        to: "/student/ai",
+        label: t("aiPractice"),
+        icon: Sparkles,
       },
       {
         to: "/student/learning-profile",
@@ -1249,7 +1283,11 @@ export default function AppShell({
         </div>
       </header>
 
-      <div className={containedContent ? "min-h-0 flex-1 flex flex-col" : "min-h-screen"}>
+      <div
+        className={
+          containedContent ? "min-h-0 flex-1 flex flex-col" : "min-h-screen"
+        }
+      >
         <main
           className={
             containedContent

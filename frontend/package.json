@@ -22,6 +22,7 @@
     "format": "prettier --write \"src/**/*.{js,jsx,ts,tsx,css}\" \"scripts/**/*.mjs\" \"*.{js,ts,json,md}\" \"tsconfig.json\"",
     "format:check": "prettier --check \"src/**/*.{js,jsx,ts,tsx,css}\" \"scripts/**/*.mjs\" \"*.{js,ts,json,md}\" \"tsconfig.json\"",
     "test:routes": "node scripts/render-previews.mjs",
+    "test:proficiency": "node --experimental-strip-types --test scripts/proficiency-model.unit.test.mjs && node scripts/proficiency.browser.mjs",
     "test:learning-hub": "node --experimental-strip-types --test scripts/placement-attempt-labels.unit.test.mjs && node scripts/learning-hub.browser.mjs",
     "test:attendance": "node scripts/attendance.browser.mjs && node scripts/attendance-workspace.browser.mjs",
     "test:timetable": "node --test scripts/timetable-model.unit.test.mjs && node scripts/timetable-configuration.browser.mjs && node scripts/timetable-assignment.browser.mjs && node scripts/cancelled-timetable.browser.mjs",

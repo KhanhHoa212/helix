@@ -129,6 +129,51 @@ public class EnrollBatchStudentsCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_WithEmailServices_EmailsOnlyActiveStudentsAfterCommit()
+    {
+        // Arrange: one active account (needs the class email) and one pending account
+        // (already has its activation email, so no second email).
+        _users.AddRange([
+            new User { Id = 101, FullName = "Active One", Email = "one@test.com", Role = UserRole.Student, Status = UserStatus.Active },
+            new User { Id = 102, FullName = "Pending Two", Email = "two@test.com", Role = UserRole.Student, Status = UserStatus.Pending },
+        ]);
+        var testClass = new Class { Id = 5, Name = "ENG101-01", CourseId = _course.Id, Course = _course, Capacity = 30, Status = ClassStatus.Upcoming };
+        _classes.Add(testClass);
+        _batches.Add(new ImportBatch
+        {
+            Id = 1,
+            Status = ImportBatchStatus.Approved,
+            TotalRecords = 2,
+            Rows =
+            [
+                new ImportBatchRow { Id = 1, ImportBatchId = 1, Email = "one@test.com", CreatedUserId = 101 },
+                new ImportBatchRow { Id = 2, ImportBatchId = 1, Email = "two@test.com", CreatedUserId = 102 },
+            ],
+        });
+        var outbox = new List<OutboxEmailJob>();
+        _context.Setup(c => c.OutboxEmailJobs).Returns(MockDbSetFactory.Create(outbox).Object);
+        var url = new Mock<IAppUrlService>();
+        url.Setup(u => u.GetLoginUrl()).Returns("https://helix.test/login");
+        var processor = new Mock<IOutboxEmailProcessor>();
+        var handler = new EnrollBatchStudentsCommandHandler(
+            _context.Object, _currentUser.Object, _clock.Object, _auditScope,
+            new Helix.Application.Common.Notifications.AppNotificationPublisher(
+                _context.Object, _clock.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<Helix.Application.Common.Notifications.AppNotificationPublisher>.Instance),
+            url.Object, processor.Object);
+
+        // Act
+        await handler.Handle(new EnrollBatchStudentsCommand(1, testClass.Id), CancellationToken.None);
+
+        // Assert
+        var job = Assert.Single(outbox);
+        Assert.Equal("one@test.com", job.ToEmail);
+        Assert.Contains("ENG101-01", job.Subject);
+        Assert.Contains("https://helix.test/login", job.Body);
+        Assert.All(_notifications, n => Assert.StartsWith("Đã xếp vào lớp", n.Title));
+        processor.Verify(p => p.Trigger(), Times.Once);
+    }
+
+    [Fact]
     public async Task Handle_NotCoordinatorOrAdmin_ThrowsForbiddenAccessException()
     {
         _coordinator.Role = UserRole.Student;

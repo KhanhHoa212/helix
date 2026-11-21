@@ -13,6 +13,7 @@ public class GetSessionsQueryHandlerTests
 {
     [Theory]
     [InlineData(UserRole.Coordinator)]
+    [InlineData(UserRole.Admin)]
     [InlineData(UserRole.Mentor)]
     [InlineData(UserRole.Student)]
     public async Task ClassSessionNumber_UsesWholeClassHistoryAcrossWeekStatusMentorAndPageFilters(UserRole role)
@@ -158,6 +159,55 @@ public class GetSessionsQueryHandlerTests
         var currentUser = new Mock<ICurrentUserService>();
         currentUser.SetupGet(item => item.IsAuthenticated).Returns(true);
         currentUser.SetupGet(item => item.UserId).Returns(coordinator.Id.ToString());
+        var clock = new Mock<IDateTimeService>();
+        var handler = new GetSessionsQueryHandler(
+            context.Object,
+            currentUser.Object,
+            clock.Object);
+
+        // Act
+        var result = await handler.Handle(new GetSessionsQuery(), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(2, result.TotalCount);
+        Assert.Collection(
+            result.Items,
+            item => Assert.Equal(firstClass.Id, item.ClassId),
+            item => Assert.Equal(secondClass.Id, item.ClassId));
+    }
+
+    [Fact]
+    public async Task GetSessions_WhenActorIsAdmin_ReturnsAllSessions()
+    {
+        // Arrange
+        var admin = new User
+        {
+            Id = 88,
+            Role = UserRole.Admin,
+            Status = UserStatus.Active
+        };
+        var mentor = new User
+        {
+            Id = 2,
+            FullName = "Mentor A",
+            Role = UserRole.Mentor,
+            Status = UserStatus.Active
+        };
+        var firstClass = CreateClass(10, "Class A", programCoordinatorId: 1);
+        var secondClass = CreateClass(20, "Class B", programCoordinatorId: 2);
+        var sessions = new List<Session>
+        {
+            CreateSession(100, firstClass, mentor, new DateOnly(2026, 9, 15)),
+            CreateSession(200, secondClass, mentor, new DateOnly(2026, 9, 16))
+        };
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(item => item.Users)
+            .Returns(MockDbSetFactory.Create(new List<User> { admin }).Object);
+        context.SetupGet(item => item.Sessions)
+            .Returns(MockDbSetFactory.Create(sessions).Object);
+        var currentUser = new Mock<ICurrentUserService>();
+        currentUser.SetupGet(item => item.IsAuthenticated).Returns(true);
+        currentUser.SetupGet(item => item.UserId).Returns(admin.Id.ToString());
         var clock = new Mock<IDateTimeService>();
         var handler = new GetSessionsQueryHandler(
             context.Object,

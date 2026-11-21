@@ -158,7 +158,7 @@ public class AssignMentorToClassCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenClassHasCompletedSession_RejectsBulkMentorChange()
+    public async Task Handle_WhenClassHasCompletedSession_ReassignsClassAndOnlyUpcomingSessions()
     {
         // Arrange
         var course = new Course { Id = 1, Name = "Course 1", Program = new Program { Id = 1, Name = "Program" } };
@@ -216,13 +216,13 @@ public class AssignMentorToClassCommandHandlerTests
         var command = new AssignMentorToClassCommand(10, 50);
 
         // Act
-        await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(command, CancellationToken.None));
+        await handler.Handle(command, CancellationToken.None);
 
-        // Delivery history must not be changed by a class-level reassignment.
-        Assert.Equal(30, targetClass.MentorId);
-        Assert.Equal(30, upcomingSession.MentorId);
+        // Assert: the class changes hands mid-course; delivered sessions keep their mentor (history).
+        Assert.Equal(50, targetClass.MentorId);
+        Assert.Equal(50, upcomingSession.MentorId);
         Assert.Equal(30, completedSession.MentorId);
-        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

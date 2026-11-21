@@ -3,6 +3,7 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Users.Commands.SetUserStatus;
+using Helix.Application.Features.Users;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MockQueryable.Moq;
@@ -29,8 +30,19 @@ public class SetUserStatusCommandHandlerTests
             _clockMock.Object);
     }
 
+    private void SetupAcademicLinks(
+        List<Class>? classes = null,
+        List<Session>? sessions = null,
+        List<Enrollment>? enrollments = null)
+    {
+        _contextMock.Setup(c => c.Classes).Returns((classes ?? []).BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.Sessions).Returns((sessions ?? []).BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.Enrollments).Returns((enrollments ?? []).BuildMockDbSet().Object);
+    }
+
     private void SetupUsers(List<User> users)
     {
+        SetupAcademicLinks();
         _contextMock.Setup(c => c.Users).Returns(users.BuildMockDbSet().Object);
         _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         // The admin-roster lock runs the guarded save inline in unit tests (no database).
@@ -278,5 +290,87 @@ public class SetUserStatusCommandHandlerTests
 
         Assert.Equal(UserStatus.Active, result.Status);
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    private User ArrangeTarget(UserRole role, UserStatus status = UserStatus.Active)
+    {
+        var target = new User { Id = 2, FullName = "Target", Email = "t@helix.com", Role = role, Status = status, PasswordHash = "x" };
+        SetupUsers(new List<User>
+        {
+            new() { Id = 1, FullName = "Admin", Email = "a@helix.com", Role = UserRole.Admin, Status = UserStatus.Active },
+            target,
+        });
+        return target;
+    }
+
+    [Fact]
+    public async Task Handle_DeactivatingMentorWithActiveClass_ThrowsConflictAndKeepsSessions()
+    {
+        // Arrange
+        var target = ArrangeTarget(UserRole.Mentor);
+        SetupAcademicLinks(classes: [new Class { Id = 21, MentorId = 2, Status = ClassStatus.InProgress }]);
+        var handler = CreateHandler(currentUserId: "1");
+
+        // Act
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            handler.Handle(new SetUserStatusCommand(2, UserStatus.Inactive), CancellationToken.None));
+
+        // Assert
+        Assert.StartsWith("Cannot deactivate a mentor who is still teaching", ex.Message);
+        Assert.Equal(UserConflictCodes.MentorStillTeaching, ex.Code);
+        Assert.Equal(UserStatus.Active, target.Status);
+        _contextMock.Verify(c => c.RevokeUserRefreshTokensAsync(
+            It.IsAny<long>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Never);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(UserStatus.Active)]
+    [InlineData(UserStatus.Pending)]
+    public async Task Handle_DeactivatingStudentWithActiveEnrollment_ThrowsConflict(UserStatus currentStatus)
+    {
+        // Arrange
+        ArrangeTarget(UserRole.Student, currentStatus);
+        SetupAcademicLinks(enrollments: [new Enrollment { Id = 7, StudentId = 2, Status = EnrollmentStatus.Active, Class = new Class { Status = ClassStatus.InProgress } }]);
+        var handler = CreateHandler(currentUserId: "1");
+
+        // Act
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            handler.Handle(new SetUserStatusCommand(2, UserStatus.Inactive), CancellationToken.None));
+
+        // Assert
+        Assert.StartsWith("Cannot deactivate a student with 1 active class enrollment(s)", ex.Message);
+    }
+
+    [Fact]
+    public async Task Handle_ReactivatingStudentWithActiveEnrollment_IsNotBlocked()
+    {
+        // Arrange
+        var target = ArrangeTarget(UserRole.Student, UserStatus.Inactive);
+        SetupAcademicLinks(enrollments: [new Enrollment { Id = 7, StudentId = 2, Status = EnrollmentStatus.Active, Class = new Class { Status = ClassStatus.InProgress } }]);
+        var handler = CreateHandler(currentUserId: "1");
+
+        // Act
+        await handler.Handle(new SetUserStatusCommand(2, UserStatus.Active), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(UserStatus.Active, target.Status);
+    }
+
+    [Fact]
+    public async Task Handle_DeactivatingMentorWithOnlyFinishedWork_Succeeds()
+    {
+        // Arrange
+        var target = ArrangeTarget(UserRole.Mentor);
+        SetupAcademicLinks(
+            classes: [new Class { Id = 21, MentorId = 2, Status = ClassStatus.Completed }],
+            sessions: [new Session { Id = 5, MentorId = 2, Status = SessionStatus.Done }]);
+        var handler = CreateHandler(currentUserId: "1");
+
+        // Act
+        await handler.Handle(new SetUserStatusCommand(2, UserStatus.Inactive), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(UserStatus.Inactive, target.Status);
     }
 }

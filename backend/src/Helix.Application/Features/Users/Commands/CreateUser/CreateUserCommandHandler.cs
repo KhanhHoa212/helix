@@ -52,7 +52,7 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
             .AnyAsync(u => u.Email.ToLower() == email, cancellationToken);
         if (emailExists)
         {
-            throw new ConflictException($"Email '{email}' is already registered.");
+            throw new ConflictException($"Email '{email}' is already registered.", UserConflictCodes.EmailExists);
         }
 
         var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
@@ -65,7 +65,7 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
         if (isInvite)
         {
             (activationToken, activationTokenHash) = OneTimeToken.Create();
-            activationTokenExpiresAt = now.AddHours(72);
+            activationTokenExpiresAt = now.Add(OneTimeToken.ActivationLifetime);
         }
         else
         {

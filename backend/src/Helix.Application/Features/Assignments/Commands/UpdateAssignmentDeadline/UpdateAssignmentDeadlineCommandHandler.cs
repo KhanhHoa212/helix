@@ -13,15 +13,18 @@ namespace Helix.Application.Features.Assignments.Commands.UpdateAssignmentDeadli
 public class UpdateAssignmentDeadlineCommandHandler : IRequestHandler<UpdateAssignmentDeadlineCommand, AssignmentDto>
 {
     private readonly IApplicationDbContext _context;
+    private readonly IAuditScope? _auditScope;
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
 
     public UpdateAssignmentDeadlineCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
-        IDateTimeService clock)
+        IDateTimeService clock,
+        IAuditScope? auditScope = null)
     {
         _context = context;
+        _auditScope = auditScope;
         _currentUser = currentUser;
         _clock = clock;
     }
@@ -61,6 +64,8 @@ public class UpdateAssignmentDeadlineCommandHandler : IRequestHandler<UpdateAssi
             throw new ConflictException("The new deadline must be in the future.");
         }
 
+        _auditScope?.Enrich(assignment.ClassId.ToString(),
+            $"Assignment #{assignment.Id} \"{assignment.Title}\": deadline {assignment.Deadline:yyyy-MM-dd HH:mm} -> {newDeadlineUtc:yyyy-MM-dd HH:mm} UTC");
         assignment.Deadline = newDeadlineUtc;
 
         try

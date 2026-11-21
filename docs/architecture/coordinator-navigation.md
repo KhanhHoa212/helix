@@ -38,8 +38,10 @@ this migration does not add phone-specific navigation, sheets or workflows.
   the current workspace. Successful mutations invalidate affected entity and
   ancestor aggregates without routing through a global directory.
 - The three global directories use the same reusable editors. Legacy `create`,
-  `edit` and `returnTo` query parameters remain supported without retaining a
-  second form implementation inside the page components.
+  `edit` and `returnTo` query parameters remain supported on the Programs and
+  Courses directories without retaining a second form implementation inside the
+  page components. The Classes workspace does not read `create`/`edit`; class
+  create/edit open from the Course inspector and the class workspace.
 - Directory empty states keep one primary create action instead of duplicating
   the page-header action. Placeholder Program taxonomy labels that were not backed
   by the API/domain have been removed.
@@ -58,6 +60,13 @@ this migration does not add phone-specific navigation, sheets or workflows.
 The old explorer page and prototype-only components were removed after the
 compatibility resolver replaced them. They are not part of the supported
 navigation architecture or production bundle.
+
+## Multi-role Academic Workspace Reuse (Admin & Coordinator)
+
+In 2026-11, the academic workspace was generalized for multi-role reuse between Coordinator (`/coordinator/*`) and Administrator (`/admin/academic/*`):
+- `AcademicRoutesContext`: Encapsulates dynamic base path resolution (`/coordinator` or `/admin/academic`) using `useAcademicRoutes()`.
+- Shared Page & Component hierarchy: `ProgramsPage`, `CoursesPage`, `ClassesPage`, `EnrollmentPage`, and inspectors render seamlessly under both base routes without duplicating code.
+- Legacy Admin route compatibility: `/admin/classes/:classId` transparently redirects to `/admin/academic/classes/:classId/students`.
 
 ## Remaining migration work
 

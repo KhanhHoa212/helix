@@ -44,7 +44,7 @@ The backend `UserRole` enum and frontend `UserRole` union use the same five valu
 
 | Actor | Contract value | Current responsibility |
 |---|---|---|
-| Admin | `Admin` | Users, account status/role, audit access |
+| Admin | `Admin` | Users, account status/role, audit access, academic structure management (programs, courses, classes, sessions, enrollments) |
 | Coordinator | `Coordinator` | Programs, courses, classes, mentors, sessions |
 | Mentor | `Mentor` | Assigned classes, sessions, attendance, materials, assignments, grading |
 | Student | `Student` | Learning profile, sessions, assignments, submissions, grades |
@@ -297,6 +297,9 @@ Known implementation gaps that require explicit attention:
 - Risk, class-health, and matching models do not exist yet; placement/assessment
   workflows are implemented as a separate module.
 - Material deletion currently removes the database row and R2 object.
+- Decided exception to "business data is not hard-deleted": only an Admin may permanently
+  delete a Program/Course/Class, and only while it is unused (guards in
+  `AcademicDeletionPolicy` and the delete handlers). Coordinators archive instead.
 
 Do not silently resolve these gaps while working on an unrelated task.
 

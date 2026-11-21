@@ -1,3 +1,4 @@
+import { useCanHardDeleteAcademic } from "@/features/coordinator/hooks/useCanHardDeleteAcademic";
 import { academicLevel } from "@/features/coordinator/utils/academicMessage";
 import { formatPercent, formatNumber } from "@/shared/i18n/formatting";
 import { translate } from "@/shared/i18n/config";
@@ -63,7 +64,7 @@ import {
 } from "@/features/coordinator/utils/academicMessage";
 import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import type { ApiError } from "@/shared/api/apiError";
-import { coordinatorRoutes } from "@/features/coordinator/routes";
+import { useAcademicRoutes } from "@/features/coordinator/AcademicRoutesContext";
 import {
   coordinatorQueryKeys,
   invalidateAcademicOperations,
@@ -103,6 +104,8 @@ function positiveId(raw: string | null | undefined) {
 
 export default function CoursesPage() {
   const { t } = useTranslation();
+  const routes = useAcademicRoutes();
+  const canHardDelete = useCanHardDeleteAcademic();
   const courseStatuses = getCourseStatuses();
   const courseLevelOptions = getCourseLevelOptions();
   const queryClient = useQueryClient();
@@ -145,7 +148,7 @@ export default function CoursesPage() {
     workspaceParams.delete(key),
   );
   const workspaceSearch = workspaceParams.size ? `?${workspaceParams}` : "";
-  const directoryUrl = coordinatorRoutes.courses + workspaceSearch;
+  const directoryUrl = routes.courses + workspaceSearch;
 
   const setFilters = (updater: (current: CourseFilters) => CourseFilters) => {
     const next = updater(filters);
@@ -158,7 +161,7 @@ export default function CoursesPage() {
       params.set("page", String(next.pageNumber));
     if (next.pageSize && next.pageSize !== DEFAULT_PAGE_SIZE)
       params.set("pageSize", String(next.pageSize));
-    navigate(`${coordinatorRoutes.courses}${params.size ? `?${params}` : ""}`, {
+    navigate(`${routes.courses}${params.size ? `?${params}` : ""}`, {
       replace: true,
       state: location.state,
     });
@@ -237,7 +240,7 @@ export default function CoursesPage() {
       location.state && typeof location.state === "object"
         ? location.state
         : {};
-    navigate(`${coordinatorRoutes.course(id)}${workspaceSearch}`, {
+    navigate(`${routes.course(id)}${workspaceSearch}`, {
       replace: isInspectorOpen,
       state: {
         ...currentState,
@@ -256,7 +259,7 @@ export default function CoursesPage() {
 
   useEffect(() => {
     if (returningToDirectory.current) {
-      if (location.pathname !== coordinatorRoutes.courses) return;
+      if (location.pathname !== routes.courses) return;
       returningToDirectory.current = false;
     }
     if (
@@ -308,7 +311,7 @@ export default function CoursesPage() {
   const closeForm = () => {
     setEditing(null);
     const returnTo = searchParams.get("returnTo");
-    if (returnTo?.startsWith("/coordinator/")) {
+    if (returnTo?.startsWith(`${routes.base}/`)) {
       navigate(returnTo);
       return;
     }
@@ -734,7 +737,7 @@ export default function CoursesPage() {
                               setLifecycleAction({ course, type: "restore" }),
                           },
                         ]),
-                    ...(course.classesCount === 0
+                    ...(canHardDelete && course.classesCount === 0
                       ? [
                           {
                             label: t("academic:actions.delete"),
@@ -827,7 +830,7 @@ export default function CoursesPage() {
                               <div className="text-xs">
                                 {readiness.hasGaps ? (
                                   <Link
-                                    to={`${coordinatorRoutes.classes}?courseId=${course.id}${readiness.preparing ? "" : "&setupIssue=All"}`}
+                                    to={`${routes.classes}?courseId=${course.id}${readiness.preparing ? "" : "&setupIssue=All"}`}
                                     onClick={(e) => e.stopPropagation()}
                                     title={
                                       readiness.preparing
@@ -953,7 +956,7 @@ export default function CoursesPage() {
                                 <span className="text-slate-300">·</span>
                                 {readiness.hasGaps ? (
                                   <Link
-                                    to={`${coordinatorRoutes.classes}?courseId=${course.id}${readiness.preparing ? "" : "&setupIssue=All"}`}
+                                    to={`${routes.classes}?courseId=${course.id}${readiness.preparing ? "" : "&setupIssue=All"}`}
                                     onClick={(e) => e.stopPropagation()}
                                     title={
                                       readiness.preparing
@@ -1226,7 +1229,7 @@ export default function CoursesPage() {
               courseId: String(saved.courseId),
               programId: String(creatingClassCourse.programId),
             });
-            navigate(`${coordinatorRoutes.classSetup(saved.id)}?${params}`, {
+            navigate(`${routes.classSetup(saved.id)}?${params}`, {
               state: {
                 backTo: location.pathname + location.search + location.hash,
               },

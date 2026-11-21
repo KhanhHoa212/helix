@@ -1,4 +1,5 @@
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Classes.Common;
@@ -17,15 +18,18 @@ public class DuplicateProgramCommandHandler
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUserService;
     private readonly IFileStorageService _storage;
+    private readonly IAuditScope? _auditScope;
 
     public DuplicateProgramCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUserService,
-        IFileStorageService storage)
+        IFileStorageService storage,
+        IAuditScope? auditScope = null)
     {
         _context = context;
         _currentUserService = currentUserService;
         _storage = storage;
+        _auditScope = auditScope;
     }
 
     public async Task<DuplicateProgramResult> Handle(
@@ -133,6 +137,20 @@ public class DuplicateProgramCommandHandler
                 if (assignmentsCopiedCount > 0 || materialsCopiedCount > 0)
                 {
                     await _context.SaveChangesAsync(transactionCancellationToken);
+                }
+
+                if (_auditScope?.Current is not null)
+                {
+                    // Entity is the new copy (what was created); the source id stays in the details.
+                    _auditScope.Enrich(duplicatedProgram.Id.ToString(), $"Source #{request.SourceProgramId} → Program #{duplicatedProgram.Id} \"{request.NewName}\". Courses={request.CopyCourses}, Classes={request.CopyClassTemplates}, Schedules={request.CopyWeeklySchedules}, Assignments={request.CopyAssignments}, Materials={request.CopyMaterials}");
+                    try
+                    {
+                        await _context.SaveChangesAsync(transactionCancellationToken);
+                    }
+                    catch
+                    {
+                        // Best-effort audit enrichment
+                    }
                 }
             }, cancellationToken);
         }

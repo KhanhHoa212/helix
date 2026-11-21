@@ -38,7 +38,8 @@ function getValueStyle(field: string, value: string): string {
     return "bg-teal-100 text-teal-800 border-teal-200";
   }
   if (f === "status") {
-    if (v === "active") return "bg-emerald-100 text-emerald-800 border-emerald-200";
+    if (v === "active")
+      return "bg-emerald-100 text-emerald-800 border-emerald-200";
     if (v === "inactive") return "bg-rose-100 text-rose-800 border-rose-200";
     return "bg-amber-100 text-amber-800 border-amber-200";
   }
@@ -54,8 +55,16 @@ export const AuditFormattedDetails = memo(function AuditFormattedDetails({
   const { t } = useTranslation("admin");
   const lines = splitAuditDetails(details);
 
-  if (!details || lines.length === 0 || (lines.length === 1 && lines[0] === "—")) {
-    return <span className="text-xs text-ink-subtle italic">{t("audit.noChangeDetails")}</span>;
+  if (
+    !details ||
+    lines.length === 0 ||
+    (lines.length === 1 && lines[0] === "—")
+  ) {
+    return (
+      <span className="text-xs text-ink-subtle italic">
+        {t("audit.noChangeDetails")}
+      </span>
+    );
   }
 
   const visibleLines = compact ? lines.slice(0, maxLines) : lines;
@@ -79,7 +88,10 @@ export const AuditFormattedDetails = memo(function AuditFormattedDetails({
               <span className="line-through text-slate-400 text-[11px] font-mono px-1">
                 {oldVal || "None"}
               </span>
-              <ArrowRight className="w-3 h-3 text-brand-600 shrink-0" aria-hidden="true" />
+              <ArrowRight
+                className="w-3 h-3 text-brand-600 shrink-0"
+                aria-hidden="true"
+              />
               <span
                 className={cn(
                   "font-semibold text-[11px] px-1.5 py-0.5 rounded border",

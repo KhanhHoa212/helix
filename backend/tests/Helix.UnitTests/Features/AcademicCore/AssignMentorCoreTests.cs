@@ -81,18 +81,17 @@ public class AssignMentorCoreTests
     }
 
     [Fact]
-    public async Task Reassign_AtFirstSessionStart_RejectsAndPreservesMentor()
+    public async Task Reassign_AfterFirstSessionStart_MovesClassAndUpcomingSession()
     {
         var f = new AcademicCoreFixture();
         var target = f.AddClass();
         target.MentorId = 4;
         f.AddMentor();
         var session = f.AddSession(target, new(2026, 10, 6));
-        var error = await Assert.ThrowsAsync<ConflictException>(() => Handler(f).Handle(new(target.Id, 9), default));
-        Assert.Contains("delivery has already started", error.Message);
-        Assert.Equal(4, target.MentorId);
-        Assert.Equal(4, session.MentorId);
-        f.NotSaved();
+        await Handler(f).Handle(new(target.Id, 9), default);
+        Assert.Equal(9, target.MentorId);
+        Assert.Equal(9, session.MentorId);
+        f.SavedOnce();
     }
 
     [Fact]

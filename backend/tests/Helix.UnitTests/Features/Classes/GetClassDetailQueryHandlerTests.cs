@@ -89,8 +89,10 @@ public class GetClassDetailQueryHandlerTests
         Assert.False(result.CanDeletePermanently);
     }
 
-    [Fact]
-    public async Task Handle_WhenUpcomingClassHasNoHistory_MarksClassAsPermanentlyDeletable()
+    [Theory]
+    [InlineData(UserRole.Admin, true)]
+    [InlineData(UserRole.Coordinator, false)] // Coordinators archive; hard delete is Admin-only.
+    public async Task Handle_WhenUpcomingClassHasNoHistory_OffersPermanentDeleteOnlyToAdmin(UserRole role, bool expected)
     {
         var program = new Program { Id = 1, Name = "Hope English" };
         var course = new Course
@@ -126,11 +128,11 @@ public class GetClassDetailQueryHandlerTests
             .Returns(new List<Enrollment>().BuildMockDbSet().Object);
         context.SetupGet(item => item.Sessions).Returns(new List<Session>().BuildMockDbSet().Object);
         context.SetupGet(item => item.Materials).Returns(new List<Material>().BuildMockDbSet().Object);
-        var handler = new GetClassDetailQueryHandler(context.Object, new FrozenClock(), Helix.UnitTests.TestSupport.ClassReadTestActor.Configure(context));
+        var handler = new GetClassDetailQueryHandler(context.Object, new FrozenClock(), Helix.UnitTests.TestSupport.ClassReadTestActor.Configure(context, role));
 
         var result = await handler.Handle(new GetClassDetailQuery(targetClass.Id), CancellationToken.None);
 
-        Assert.True(result.CanDeletePermanently);
+        Assert.Equal(expected, result.CanDeletePermanently);
     }
 
     private static Session CreateSession(long id, DateOnly date, SessionStatus status) => new()

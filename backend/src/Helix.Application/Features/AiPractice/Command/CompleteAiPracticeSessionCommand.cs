@@ -94,8 +94,8 @@ public sealed class CompleteAiPracticeSessionCommandHandler
 
         // Acoustic (GOP) stats come straight from the stored turn feedback.
         var allTurns = session.Turns.Select(t => (t.Role, t.Content, Feedback: AiPracticeJson.Read<AiTurnFeedbackDto>(t.FeedbackJson))).ToList();
-        var pronunciation = PronunciationSessionStats.Build(
-            allTurns.Where(t => t.Role == "user").Select(t => t.Feedback));
+        var userTurns = allTurns.Where(t => t.Role == "user").ToList();
+        var pronunciation = PronunciationSessionStats.Build(userTurns.Select(t => t.Feedback));
 
         // Idempotent: return stored report if already completed.
         if (string.Equals(session.Status, "Completed", StringComparison.OrdinalIgnoreCase)
@@ -117,13 +117,16 @@ public sealed class CompleteAiPracticeSessionCommandHandler
                 EncouragingFeedback: existingSummary.EncouragingFeedback,
                 NewMistakes: stored.Where(m => m.SessionId == session.Id).ToList(),
                 AllUnmasteredMistakes: stored.Where(m => !MistakeMastery.IsMastered(m)).ToList(),
-                Pronunciation: pronunciation,
-                Objectives: AiCallPlan.ObjectiveDtos(session.ObjectivesJson));
+                // Frozen at completion (late GOP results must not change a finished report).
+                Pronunciation: existingSummary.Pronunciation ?? pronunciation,
+                Objectives: AiCallPlan.ObjectiveDtos(session.ObjectivesJson),
+                GoalsScore: existingSummary.GoalsScore,
+                ScoresMeasured: existingSummary.ScoresMeasured);
         }
 
-        // Mark empty session (0 user turns) as Abandoned without calling AI
-        var userTurns = session.Turns.Where(t => t.Role == "user").ToList();
-        if (userTurns.Count == 0)
+        // A call without one heard turn ("[No speech detected]" only) is Abandoned without calling AI:
+        // a report would grade nothing.
+        if (AiCallPlan.CountUserTurns(session.Turns) == 0)
         {
             session.Status = "Abandoned";
             session.CompletedAt = now;
@@ -134,12 +137,18 @@ public sealed class CompleteAiPracticeSessionCommandHandler
                 SessionId: session.Id,
                 IsAbandoned: true,
                 OverallScore: 0,
-                FluencyScore: 0,
-                AccuracyScore: 0,
-                EncouragingFeedback: "Session ended without any spoken turns.",
+                FluencyScore: null,
+                AccuracyScore: null,
+                EncouragingFeedback: "Cuộc gọi kết thúc mà chưa có lượt nói nào được nghe rõ.",
                 NewMistakes: [],
                 AllUnmasteredMistakes: []);
         }
+
+        // Scores are computed here from measured data; Gemini only writes the feedback and the mistakes.
+        var scores = SessionScoreCalculator.Compute(
+            pronunciation,
+            userTurns.Select(t => (t.Content, t.Feedback)),
+            AiCallPlan.ParseObjectives(session.ObjectivesJson));
 
         var studentContext = await _sender.Send(new GetStudentAiContextQuery(), cancellationToken);
         var promptContext = new AiRoleplayPromptContext(
@@ -149,22 +158,26 @@ public sealed class CompleteAiPracticeSessionCommandHandler
             WeakSkillName: studentContext.WeakestSkill?.Name ?? "Speaking",
             LearningGoals: studentContext.LearningGoals,
             ActiveWeaknesses: studentContext.ActiveWeaknesses,
-            RecentTurns: allTurns.TakeLast(8).Select(t => (t.Role, t.Content)).ToList());
+            RecentTurns: allTurns.TakeLast(8).Select(t => (t.Role, t.Content)).ToList(),
+            MeasuredScores: scores);
 
         var summaryResult = await _aiService.AnalyzeSessionSummaryAsync(promptContext, allTurns, cancellationToken);
 
-        // Pronunciation mistakes come from measured GOP scores, not from the LLM guessing from a
-        // transcript. When acoustic stats exist they replace the LLM's pronunciation mistakes.
-        if (pronunciation is not null)
+        // Pronunciation mistakes come only from measured GOP scores: a transcript says nothing about
+        // how a word sounded, so any the LLM still returns are dropped, scored or not.
+        summaryResult = summaryResult with
         {
-            summaryResult = summaryResult with
-            {
-                ExtractedMistakes = summaryResult.ExtractedMistakes
-                    .Where(m => !string.Equals(m.MistakeType, "Pronunciation", StringComparison.OrdinalIgnoreCase))
-                    .Concat(PronunciationSessionStats.ToMistakes(pronunciation))
-                    .ToList()
-            };
-        }
+            OverallScore = scores.Overall,
+            FluencyScore = scores.Fluency,
+            AccuracyScore = scores.Grammar,
+            GoalsScore = scores.Goals,
+            Pronunciation = pronunciation,
+            ScoresMeasured = true,
+            ExtractedMistakes = summaryResult.ExtractedMistakes
+                .Where(m => !string.Equals(m.MistakeType, "Pronunciation", StringComparison.OrdinalIgnoreCase))
+                .Concat(pronunciation is not null ? PronunciationSessionStats.ToMistakes(pronunciation) : [])
+                .ToList()
+        };
 
         // The memory row is created here when the student has none yet (reading the context no longer creates it).
         var memory = await StudentAiMemoryStore.GetOrCreateAsync(_context, studentId, now, cancellationToken);
@@ -200,7 +213,9 @@ public sealed class CompleteAiPracticeSessionCommandHandler
             NewMistakes: newlyAddedMistakes,
             AllUnmasteredMistakes: allUnmasteredMistakes,
             Pronunciation: pronunciation,
-            Objectives: AiCallPlan.ObjectiveDtos(session.ObjectivesJson));
+            Objectives: AiCallPlan.ObjectiveDtos(session.ObjectivesJson),
+            GoalsScore: scores.Goals,
+            ScoresMeasured: true);
     }
 
     /// <summary>

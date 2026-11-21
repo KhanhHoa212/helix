@@ -24,6 +24,11 @@ public static partial class PronunciationFeedbackMerger
             || string.Equals(language, "mixed", StringComparison.OrdinalIgnoreCase))
             return false;
 
+        // Part of the transcript is a guess ("a y place" for "eight white plates"): scoring the audio
+        // against words the learner never meant would report made-up sound errors.
+        if (!string.IsNullOrWhiteSpace(evaluation.Feedback?.UnclearPhrase))
+            return false;
+
         var transcript = evaluation.StudentTranscript?.Trim();
         return !string.IsNullOrEmpty(transcript)
                && !transcript.StartsWith('[')
@@ -54,12 +59,13 @@ public static partial class PronunciationFeedbackMerger
                 .Select(p => new AiPhonePronunciationDto(p.Phone, ToScore(p.AccuracyScore), ToUiStatus(ToScore(p.AccuracyScore))))
                 .ToList();
 
+            // Name a sound only when the scorer is reliable for it with Vietnamese speakers.
             string? issue = null;
-            if (status != "good" && phones.Count > 0)
-            {
-                var weakest = phones.MinBy(p => p.Score)!;
-                issue = $"Weakest sound: /{weakest.Phone}/ ({weakest.Score}/100).";
-            }
+            var weakest = phones
+                .Where(p => p.Score < WarningThreshold && PronunciationSessionStats.ReliablePhones.Contains(p.Phone))
+                .MinBy(p => p.Score);
+            if (status != "good" && weakest is not null)
+                issue = $"Âm /{weakest.Phone}/ trong từ này chưa rõ.";
 
             words.Add(new AiWordPronunciationDto(
                 display,

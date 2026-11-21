@@ -12,10 +12,10 @@ using Microsoft.EntityFrameworkCore;
 namespace Helix.Application.Features.AiPractice.Commands.SubmitFixItAttempt;
 
 /// <summary>
-/// "Fix it" after the report: the learner says the corrected sentence (or the example words of a
-/// weak sound) and pronunciation-service scores it against that exact text. Unlike free
-/// conversation, the reference is known, so word and phone scores are precise.
-/// No LLM is involved.
+/// "Fix it" after the report: the learner says the corrected sentence from memory (the app hides it
+/// until the first try) or the example words of a weak sound, and pronunciation-service scores it
+/// against that exact text. A sentence is also scored against the old wording to catch a repeated
+/// mistake. Only sound drills change mastery. No LLM is involved.
 /// </summary>
 public sealed record SubmitFixItAttemptCommand(
     string MistakeId,
@@ -49,6 +49,15 @@ public static class FixItRules
 
     public static bool Passed(AiPronunciationScoresDto scores) =>
         scores.OverallScore >= PassOverallScore && scores.CompletenessScore >= PassCompletenessScore;
+
+    /// <summary>
+    /// The recording matches the learner's old sentence better than the corrected one by this much
+    /// (overall GOP points): they most likely repeated the mistake. In a TTS check (10 typical
+    /// Vietnamese-learner errors x 2 voices) this caught 11 of 20 repeated mistakes, the ones that
+    /// drop or add a whole word ("to", "some", "doesn't"), with 1 false alarm on 20 correct readings.
+    /// It cannot hear a missing -s, -ed or "a", so a spoken sentence drill never masters a grammar mistake.
+    /// </summary>
+    public const double SaidOriginalMargin = 2.0;
 }
 
 public sealed class SubmitFixItAttemptCommandHandler
@@ -92,13 +101,22 @@ public sealed class SubmitFixItAttemptCommandHandler
 
         using var buffer = new MemoryStream();
         await request.AudioStream!.CopyToAsync(buffer, cancellationToken);
+        var audio = buffer.ToArray();
+        var fileName = request.AudioFileName ?? "speech.webm";
+        var contentType = request.AudioContentType ?? "audio/webm";
 
-        var assessment = await _pronunciation.AssessAsync(
-            buffer.ToArray(),
-            request.AudioFileName ?? "speech.webm",
-            request.AudioContentType ?? "audio/webm",
-            target,
-            cancellationToken);
+        // A sentence drill also scores the recording against the learner's old wording, in parallel:
+        // whichever fits better tells whether the fix was said (see FixItRules.SaidOriginalMargin).
+        var isSound = MistakeMastery.IsSound(mistake);
+        var original = mistake.OriginalExcerpt?.Trim();
+        var compareOriginal = !isSound && !string.IsNullOrWhiteSpace(original) && !SameWords(original, target);
+
+        var assessmentTask = _pronunciation.AssessAsync(audio, fileName, contentType, target, cancellationToken);
+        var originalTask = compareOriginal
+            ? _pronunciation.AssessAsync(audio, fileName, contentType, original!, cancellationToken)
+            : Task.FromResult<PronunciationAssessmentResult?>(null);
+        var assessment = await assessmentTask;
+        var originalAssessment = await originalTask;
 
         if (assessment is null)
         {
@@ -114,11 +132,15 @@ public sealed class SubmitFixItAttemptCommandHandler
         // Merge leaves scores out when GOP aligned no words (e.g. silence); score that as 0.
         var scores = feedback.PronunciationScores ?? new AiPronunciationScoresDto(
             0, 0, 0, assessment.SpeechRateSps, assessment.DurationSeconds, target);
-        var passed = FixItRules.Passed(scores);
+        var saidOriginal = originalAssessment is not null
+            && assessment.Words.Count > 0
+            && originalAssessment.OverallScore - assessment.OverallScore >= FixItRules.SaidOriginalMargin;
+        var passed = FixItRules.Passed(scores) && !saidOriginal;
         var isFinal = passed || request.AttemptNumber >= FixItRules.MaxAttempts;
 
-        // One mastery result per item (its final attempt), so retries inside one drill don't
-        // count as several failures.
+        // One result per item (its final attempt), so retries inside one drill don't count as several
+        // failures. Only a sound drill can prove the fix (GOP measures sounds); a sentence drill is
+        // recorded as practice and its grammar is mastered through the quiz workout.
         if (isFinal)
         {
             var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
@@ -128,7 +150,9 @@ public sealed class SubmitFixItAttemptCommandHandler
                 mistake = payload.RecordedMistakes
                     .FirstOrDefault(m => string.Equals(m.Id, request.MistakeId, StringComparison.OrdinalIgnoreCase))
                     ?? throw new NotFoundException("Practice item not found.");
-                if (MistakeMastery.Apply(mistake, passed, now))
+                if (!isSound)
+                    MistakeMastery.RecordPractice(mistake, now);
+                else if (MistakeMastery.Apply(mistake, passed, now))
                     MistakeMastery.ForgetWeaknesses(payload.ActiveWeaknesses, [mistake.GrammarRuleTag]);
 
                 row.LearningMemoryJson = JsonSerializer.Serialize(payload);
@@ -146,6 +170,14 @@ public sealed class SubmitFixItAttemptCommandHandler
             isFinal,
             feedback.Words ?? [],
             scores,
-            mistake.MasteryStatus);
+            mistake.MasteryStatus,
+            SaidOriginal: saidOriginal);
     }
+
+    private static bool SameWords(string a, string b) =>
+        Words(a).SequenceEqual(Words(b));
+
+    private static IEnumerable<string> Words(string text) =>
+        text.Split((char[])[' ', ',', '.', '!', '?', ';', ':', '"'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(w => w.ToLowerInvariant());
 }

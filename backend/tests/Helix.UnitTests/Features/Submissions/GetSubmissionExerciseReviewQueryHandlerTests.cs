@@ -247,13 +247,10 @@ public class GetSubmissionExerciseReviewQueryHandlerTests
         Assert.False(result.ScoreVisible);
         Assert.False(result.FeedbackVisible);
         Assert.Null(result.EarnedPoints);
-        Assert.All(result.Questions, q =>
-        {
-            Assert.Null(q.EarnedPoints);
-            Assert.Null(q.IsCorrect);
-            Assert.Equal("PendingMentor", q.Status);
-            Assert.Null(q.Feedback);
-        });
+        Assert.Null(result.OfficialScore);
+        Assert.Null(result.MentorFeedback);
+        // No review while the score is hidden: not even the student's own answers come back.
+        Assert.Empty(result.Questions);
     }
 
     [Fact]

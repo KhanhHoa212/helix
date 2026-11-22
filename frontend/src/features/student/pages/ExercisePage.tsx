@@ -84,7 +84,12 @@ export default function ExercisePage({
         onRetry={() => void query.refetch()}
       />
     );
-  if (mode === "review" && !query.data.submissionId) {
+  // The review is only open once the score is (same rule as the server): while it is hidden the
+  // student stays on the summary, which says the results come after the mentor returns the work.
+  const scoreHidden =
+    query.data.showScoreImmediately === false &&
+    query.data.submissionStatus !== "Returned";
+  if (mode === "review" && (!query.data.submissionId || scoreHidden)) {
     return <Navigate to={`/student/assignments/${id}/exercise`} replace />;
   }
   return (
@@ -720,21 +725,23 @@ function ExerciseForm({
               </div>
             )}
 
-            <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-              <span className="text-xs text-slate-600">
-                {studentText("reviewSubmissionHint")}
-              </span>
-              <Button
-                icon={Eye}
-                onClick={() =>
-                  navigate(
-                    `/student/assignments/${data.assignmentId}/exercise/review`,
-                  )
-                }
-              >
-                {studentText("reviewSubmissionBtn")}
-              </Button>
-            </div>
+            {scoreVisible && (
+              <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs text-slate-600">
+                  {studentText("reviewSubmissionHint")}
+                </span>
+                <Button
+                  icon={Eye}
+                  onClick={() =>
+                    navigate(
+                      `/student/assignments/${data.assignmentId}/exercise/review`,
+                    )
+                  }
+                >
+                  {studentText("reviewSubmissionBtn")}
+                </Button>
+              </div>
+            )}
           </div>
         </section>
       )}

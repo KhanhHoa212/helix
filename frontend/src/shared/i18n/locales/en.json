@@ -5035,6 +5035,8 @@
     "unassignedCardAction": "View students"
   },
   "mentor": {
+    "instructionsRequired": "Instructions",
+    "pleaseEnterAssignmentInstructions": "Enter instructions so students know what to submit.",
     "exerciseTemplateDownload": "Download sample Word file",
     "exerciseTemplateHelp": "shows how to write each question type, including 2–3 correct answers",
     "exerciseUploadAgain": "Upload the exercise file again so AI can read it.",

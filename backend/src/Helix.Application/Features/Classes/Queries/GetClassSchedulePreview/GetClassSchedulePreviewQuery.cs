@@ -1,3 +1,4 @@
+using Helix.Application.Features.Sessions;
 using FluentValidation;
 using Helix.Application.Features.Classes.DTOs;
 using MediatR;
@@ -13,8 +14,7 @@ public class GetClassSchedulePreviewQueryValidator : AbstractValidator<GetClassS
     {
         RuleFor(x => x.ClassId).GreaterThan(0);
         When(x => x.Schedule is not null, () => RuleFor(x => x.Schedule!).SetValidator(new ClassScheduleConfigurationValidator()));
-        RuleFor(x => x.MeetingLink).MaximumLength(500).Must(link => string.IsNullOrWhiteSpace(link)
-            || Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
-            .WithMessage("Meeting link must be a valid HTTPS URL.");
+        RuleFor(x => x.MeetingLink).MaximumLength(500).Must(MeetingLinks.IsValidOrEmpty)
+            .WithMessage(MeetingLinks.InvalidMessage);
     }
 }

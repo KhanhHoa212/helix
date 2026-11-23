@@ -769,6 +769,80 @@
       "actionsFor": "Actions for {{name}}",
       "viewGaps": "View {{text}} in Classes workspace"
     },
+    "deleteAll": {
+      "menu": {
+        "program": "Delete with all content",
+        "course": "Delete with all content",
+        "class": "Delete with all content"
+      },
+      "title": {
+        "program": "Delete program and all its content?",
+        "course": "Delete course and all its content?",
+        "class": "Delete class and all its content?"
+      },
+      "intro": {
+        "program": "“{{name}}” will be permanently deleted together with everything listed below. This cannot be undone.",
+        "course": "“{{name}}” will be permanently deleted together with everything listed below. This cannot be undone.",
+        "class": "“{{name}}” will be permanently deleted together with everything listed below. This cannot be undone."
+      },
+      "removedHeading": "Permanently deleted",
+      "keptHeading": {
+        "program": "Kept, no longer linked to this program",
+        "course": "Kept, no longer linked to this course’s classes",
+        "class": "Kept, no longer linked to this class"
+      },
+      "inUseTitle": "This is still running",
+      "inUseHelp": "Deleting now takes it away from students and mentors straight away and cannot be undone. Once it has finished, archiving keeps its history instead.",
+      "operationalClasses_one": "{{count}} class upcoming or in progress",
+      "operationalClasses_other": "{{count}} classes upcoming or in progress",
+      "upcomingSessions_one": "{{count}} session still to come",
+      "upcomingSessions_other": "{{count}} sessions still to come",
+      "activeEnrollments_one": "{{count}} active enrollment",
+      "activeEnrollments_other": "{{count}} active enrollments",
+      "courses": "Courses",
+      "classes": "Classes",
+      "enrolledStudents": "Students enrolled",
+      "sessions": "Sessions",
+      "attendanceRecords": "Attendance records",
+      "assignments": "Assignments",
+      "submissions": "Submissions and grades",
+      "submissionsNote": "{{count}} with student work",
+      "assessments": "Assessments",
+      "questionBanks": "Question banks",
+      "materials": "Library materials",
+      "keptHelp": "Assessments and question banks are kept, together with students' answers and results, because the question catalog and test history cannot be deleted. Library materials stay in the library.",
+      "typeLabel": "Type “{{name}}” to confirm",
+      "typeHint": {
+        "program": "Enter the program name exactly as shown.",
+        "course": "Enter the course name exactly as shown.",
+        "class": "Enter the class name exactly as shown."
+      },
+      "confirm": "Delete permanently",
+      "deleting": "Deleting…",
+      "failed": {
+        "program": "The program was not deleted",
+        "course": "The course was not deleted",
+        "class": "The class was not deleted"
+      },
+      "deleted": {
+        "program": "Program “{{name}}” and its content were permanently deleted.",
+        "course": "Course “{{name}}” and its content were permanently deleted.",
+        "class": "Class “{{name}}” and its content were permanently deleted."
+      },
+      "errors": {
+        "ACADEMIC_DELETE_CONFIRMATION_MISMATCH": {
+          "program": "The typed name does not match the program name.",
+          "course": "The typed name does not match the course name.",
+          "class": "The typed name does not match the class name."
+        },
+        "ACADEMIC_DELETE_EXERCISE_PROCESSING": "An assignment file is still being converted. Wait for it to finish, then try again.",
+        "ACADEMIC_DELETE_CHANGED": {
+          "program": "The program changed while it was being deleted. Nothing was removed. Reopen this dialog to see the current numbers and try again.",
+          "course": "The course changed while it was being deleted. Nothing was removed. Reopen this dialog to see the current numbers and try again.",
+          "class": "The class changed while it was being deleted. Nothing was removed. Reopen this dialog to see the current numbers and try again."
+        }
+      }
+    },
     "status": {
       "Draft": "Draft",
       "Active": "Active",

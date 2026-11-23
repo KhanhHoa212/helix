@@ -30,6 +30,10 @@ import { ProgramStatusBadge } from "@/features/coordinator/components/ProgramSta
 import AcademicPeriodHint from "@/features/coordinator/components/AcademicPeriodHint";
 import { useWorkspaceSection } from "@/features/coordinator/hooks/useWorkspaceSection";
 import type { ProgramDetail } from "@/features/coordinator/types";
+import {
+  offersDeleteWithContents,
+  useCanDeleteWithContents,
+} from "@/features/coordinator/hooks/useCanDeleteWithContents";
 import { useLocation } from "react-router-dom";
 
 export interface ProgramInspectorProps {
@@ -40,6 +44,7 @@ export interface ProgramInspectorProps {
   onArchive: (program: ProgramDetail) => void;
   onRestore: (program: ProgramDetail) => void;
   onDelete: (program: ProgramDetail) => void;
+  onDeleteWithContents: (program: ProgramDetail) => void;
   onAddCourse: (program: ProgramDetail) => void;
   className?: string;
 }
@@ -85,12 +90,14 @@ export default function ProgramInspector({
   onArchive,
   onRestore,
   onDelete,
+  onDeleteWithContents,
   onAddCourse,
   className,
 }: ProgramInspectorProps) {
   const { t } = useTranslation();
   const routes = useAcademicRoutes();
   const canHardDelete = useCanHardDeleteAcademic();
+  const canDeleteWithContents = useCanDeleteWithContents();
   const location = useLocation();
   const resource = useApiResource(
     (signal) => programsApi.get(programId, { signal }),
@@ -189,6 +196,20 @@ export default function ProgramInspector({
             icon: Trash2,
             tone: "danger" as const,
             onSelect: () => onDelete(program),
+          },
+        ]
+      : []),
+    ...(offersDeleteWithContents(
+      canDeleteWithContents,
+      canHardDelete,
+      (program.coursesCount ?? program.courses.length) > 0,
+    )
+      ? [
+          {
+            label: t("academic:deleteAll.menu.program"),
+            icon: Trash2,
+            tone: "danger" as const,
+            onSelect: () => onDeleteWithContents(program),
           },
         ]
       : []),
@@ -452,7 +473,8 @@ export default function ProgramInspector({
               return (
                 <AcademicEntityLink
                   key={course.id}
-                  to={routes.course(course.id)}
+                  // Keep the program scope: the course page lists only this program's courses.
+                  to={`${routes.course(course.id)}?programId=${program.id}`}
                   className="group flex items-center justify-between py-2.5 transition-all hover:pl-1"
                 >
                   <div className="min-w-0 pr-3">

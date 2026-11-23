@@ -300,6 +300,19 @@ Known implementation gaps that require explicit attention:
 - Decided exception to "business data is not hard-deleted": only an Admin may permanently
   delete a Program/Course/Class, and only while it is unused (guards in
   `AcademicDeletionPolicy` and the delete handlers). Coordinators archive instead.
+- Second decided exception (2026-11-22, extended to Course and Class 2026-11-23): Admin
+  **and** Coordinator may delete a Program, a Course or a Class together with its contents
+  (`POST /api/{programs|courses|classes}/{id}/delete-with-contents`, typed record name required
+  and checked server-side, preview at `GET .../deletion-impact`). A Coordinator may delete any
+  of them, not only the ones they run. It removes the courses and classes under the root,
+  sessions, enrollments, attendance, assignments, submissions, grades and their storage files
+  (queued in `assignment_file_deletions` in the same Serializable transaction), but **keeps**
+  assessments, question banks, library materials and Hope School import batches, only unlinking
+  them: a Program root clears `program_id` and `class_id`, a Course or Class root clears only
+  `class_id`. The question catalog and students' answers, results and learning plans are
+  protected by database triggers that refuse DELETE, so do not disable those triggers to extend
+  this delete. Archive stays the normal path for finished records; a record that is still
+  running gets a warning in the dialog, not a block.
 
 Do not silently resolve these gaps while working on an unrelated task.
 

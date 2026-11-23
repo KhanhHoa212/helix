@@ -825,7 +825,7 @@ export function Modal({
       if (event.key === "Escape") {
         if (
           document.querySelector(
-            `[role="menu"][data-dialog-owner="${headingId}"]`,
+            `[data-dialog-owner="${headingId}"]`,
           )
         )
           return;
@@ -839,7 +839,7 @@ export function Modal({
           'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])',
         ) ?? []),
         ...document.querySelectorAll<HTMLElement>(
-          `[role="menu"][data-dialog-owner="${headingId}"] button:not(:disabled)`,
+          `[data-dialog-owner="${headingId}"] button:not(:disabled)`,
         ),
       ].filter(
         (element) =>

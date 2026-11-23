@@ -1,3 +1,4 @@
+using Helix.Application.Features.Academic.Deletion;
 using Helix.Application.Features.Classes.Commands.AssignMentor;
 using Helix.Application.Features.Classes.Commands.ArchiveClass;
 using Helix.Application.Features.Classes.Commands.CreateClass;
@@ -130,6 +131,24 @@ public class ClassesController : BaseApiController
         var command = new DeleteClassCommand(id);
         var result = await _mediator.Send(command, cancellationToken);
         return Ok(new { success = result, message = "Lớp học chưa sử dụng đã được xóa vĩnh viễn." });
+    }
+
+    /// <summary>What deleting the class together with its contents would remove, for the confirmation dialog.</summary>
+    [HttpGet("{id:long}/deletion-impact")]
+    [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator}")]
+    public async Task<IActionResult> GetClassDeletionImpact(long id, CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(new GetDeletionImpactQuery(AcademicDeletionKind.Class, id), cancellationToken));
+
+    // Deletes the class with its sessions, enrollments, attendance, assignments and grades. Assessments, question banks
+    // and library materials are unlinked, not deleted. The typed class name is checked server-side.
+    [HttpPost("{id:long}/delete-with-contents")]
+    [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator}")]
+    public async Task<IActionResult> DeleteClassWithContents(
+        long id, [FromBody] DeleteWithContentsRequest request, CancellationToken cancellationToken)
+    {
+        var impact = await _mediator.Send(
+            new DeleteWithContentsCommand(AcademicDeletionKind.Class, id, request.ConfirmName), cancellationToken);
+        return Ok(new { success = true, message = "Class and its contents permanently deleted.", impact });
     }
 
     [HttpPost("{id:long}/archive")]

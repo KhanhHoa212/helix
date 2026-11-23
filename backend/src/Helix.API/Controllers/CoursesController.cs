@@ -1,3 +1,4 @@
+using Helix.Application.Features.Academic.Deletion;
 using Helix.Application.Features.Courses.Commands.ArchiveCourse;
 using Helix.Application.Features.Courses.Commands.CreateCourse;
 using Helix.Application.Features.Courses.Commands.DeleteCourse;
@@ -101,6 +102,24 @@ public class CoursesController : BaseApiController
         var command = new DeleteCourseCommand(id);
         var result = await _mediator.Send(command, cancellationToken);
         return Ok(new { success = result, message = "Khóa học chưa sử dụng đã được xóa vĩnh viễn." });
+    }
+
+    /// <summary>What deleting the course together with its contents would remove, for the confirmation dialog.</summary>
+    [HttpGet("{id:long}/deletion-impact")]
+    [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator}")]
+    public async Task<IActionResult> GetCourseDeletionImpact(long id, CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(new GetDeletionImpactQuery(AcademicDeletionKind.Course, id), cancellationToken));
+
+    // Deletes the course with its classes, enrollments, attendance, assignments and grades. Assessments, question banks
+    // and library materials are unlinked, not deleted. The typed course name is checked server-side.
+    [HttpPost("{id:long}/delete-with-contents")]
+    [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator}")]
+    public async Task<IActionResult> DeleteCourseWithContents(
+        long id, [FromBody] DeleteWithContentsRequest request, CancellationToken cancellationToken)
+    {
+        var impact = await _mediator.Send(
+            new DeleteWithContentsCommand(AcademicDeletionKind.Course, id, request.ConfirmName), cancellationToken);
+        return Ok(new { success = true, message = "Course and its contents permanently deleted.", impact });
     }
 
     [HttpPost("{id:long}/archive")]

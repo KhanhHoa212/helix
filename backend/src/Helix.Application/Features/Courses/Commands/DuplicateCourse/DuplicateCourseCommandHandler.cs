@@ -1,4 +1,5 @@
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Classes.Common;
@@ -9,6 +10,7 @@ using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Helix.Application.Features.Courses.Commands.DuplicateCourse;
 
@@ -17,13 +19,19 @@ public class DuplicateCourseCommandHandler
 {
     private readonly IApplicationDbContext _context;
     private readonly IFileStorageService _storage;
+    private readonly IAuditScope? _auditScope;
+    private readonly ILogger<DuplicateCourseCommandHandler>? _logger;
 
     public DuplicateCourseCommandHandler(
         IApplicationDbContext context,
-        IFileStorageService storage)
+        IFileStorageService storage,
+        IAuditScope? auditScope = null,
+        ILogger<DuplicateCourseCommandHandler>? logger = null)
     {
         _context = context;
         _storage = storage;
+        _auditScope = auditScope;
+        _logger = logger;
     }
 
     public async Task<DuplicateCourseResult> Handle(
@@ -105,6 +113,20 @@ public class DuplicateCourseCommandHandler
                 if (assignmentsCopiedCount > 0 || materialsCopiedCount > 0)
                 {
                     await _context.SaveChangesAsync(transactionCancellationToken);
+                }
+
+                if (_auditScope?.Current is not null)
+                {
+                    // Entity is the new copy (what was created); the source id stays in the details.
+                    _auditScope.Enrich(duplicatedCourse.Id.ToString(), $"Source #{request.SourceCourseId} → program #{request.TargetProgramId} \"{request.NewName}\". New course #{duplicatedCourse.Id}. Classes={request.CopyClassTemplates}, Schedules={request.CopyWeeklySchedules}, Assignments={request.CopyAssignments}, Materials={request.CopyMaterials}");
+                    try
+                    {
+                        await _context.SaveChangesAsync(transactionCancellationToken);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.LogWarning(ex, "Audit enrichment failed for duplicated course {CourseId}.", duplicatedCourse.Id);
+                    }
                 }
             }, cancellationToken);
         }

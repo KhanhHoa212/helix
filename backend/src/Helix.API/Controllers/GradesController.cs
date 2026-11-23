@@ -5,6 +5,7 @@ using Helix.Application.Features.Grades.Commands.ReturnGrade;
 using Helix.Application.Features.Grades.Queries.GetGradeHistory;
 using Helix.Shared.Constants;
 using MediatR;
+using Helix.Application.Features.Grades.Comments;
 
 namespace Helix.API.Controllers;
 
@@ -17,6 +18,17 @@ public class GradesController : BaseApiController
     {
         _mediator = mediator;
     }
+
+    [HttpGet("submissions/{submissionId:long}/comments")]
+    [Authorize(Roles = Roles.Mentor + "," + Roles.Student)]
+    public async Task<IActionResult> Comments(long submissionId, [FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 10,
+        CancellationToken cancellationToken = default) =>
+        Ok(await _mediator.Send(new GetSubmissionCommentsQuery(submissionId, pageNumber, pageSize), cancellationToken));
+
+    [HttpPost("submissions/{submissionId:long}/comments")]
+    [Authorize(Roles = Roles.Mentor + "," + Roles.Student)]
+    public async Task<IActionResult> Comment(long submissionId, [FromBody] SubmissionCommentRequest request, CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(new PostSubmissionCommentCommand(submissionId, request.Text), cancellationToken));
 
     [HttpGet("submissions/{submissionId:long}/history")]
     [Authorize(Roles = Roles.Mentor)]
@@ -54,3 +66,4 @@ public record GradeSubmissionRequest(
     DateTimeOffset ExpectedSubmissionUpdatedAt);
 
 public record ReturnGradeRequest(DateTimeOffset ExpectedSubmissionUpdatedAt);
+public record SubmissionCommentRequest(string Text);

@@ -34,8 +34,32 @@ public class LoginCommandHandlerTests
             Mock.Of<ILogger<LoginCommandHandler>>());
     }
 
+    private void SetupAtomicFailedLogin(User user)
+    {
+        DateTimeOffset? lockoutUntil = null;
+        _contextMock
+            .Setup(c => c.RegisterFailedLoginAttemptAsync(
+                user.Id,
+                LoginCommandHandler.MaxFailedAccessAttempts,
+                It.IsAny<DateTimeOffset>(),
+                It.IsAny<DateTimeOffset>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<long, int, DateTimeOffset, DateTimeOffset, CancellationToken>(
+                (_, _, until, _, _) => lockoutUntil = until)
+            .ReturnsAsync(() =>
+            {
+                user.FailedLoginAttempts++;
+                if (user.FailedLoginAttempts >= LoginCommandHandler.MaxFailedAccessAttempts)
+                {
+                    user.LockoutEnd = lockoutUntil;
+                }
+
+                return new FailedLoginAttemptState(user.FailedLoginAttempts, user.LockoutEnd);
+            });
+    }
+
     [Fact]
-    public async Task Handle_WhenUserNotFound_ThrowsGenericUnauthorizedAccessException()
+    public async Task Handle_WhenUserNotFound_SpendsDummyHashWorkAndThrowsGenericUnauthorizedAccessException()
     {
         // Arrange
         var users = new List<User>().BuildMockDbSet();
@@ -48,6 +72,8 @@ public class LoginCommandHandlerTests
         var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
             () => handler.Handle(command, CancellationToken.None));
         Assert.Equal("Invalid email or password.", ex.Message);
+        // BR-04: an unknown email must cost the same BCrypt work as a wrong password.
+        _identityServiceMock.Verify(s => s.SimulatePasswordVerification("Password123!"), Times.Once);
     }
 
     [Fact]
@@ -72,6 +98,7 @@ public class LoginCommandHandlerTests
         var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
             () => handler.Handle(command, CancellationToken.None));
         Assert.Equal("Invalid email or password.", ex.Message);
+        _identityServiceMock.Verify(s => s.SimulatePasswordVerification("Password123!"), Times.Once);
     }
 
     [Theory]
@@ -94,6 +121,7 @@ public class LoginCommandHandlerTests
         _identityServiceMock
             .Setup(s => s.VerifyPassword("valid-hash", "wrong-password"))
             .Returns(false);
+        SetupAtomicFailedLogin(user);
 
         var handler = CreateHandler();
         var command = new LoginCommand("victim@helix.com", "wrong-password");
@@ -125,6 +153,7 @@ public class LoginCommandHandlerTests
         _identityServiceMock
             .Setup(s => s.VerifyPassword("valid-hash", "wrong-password"))
             .Returns(false);
+        SetupAtomicFailedLogin(user);
 
         var handler = CreateHandler();
         var command = new LoginCommand("active@helix.com", "wrong-password");
@@ -135,7 +164,7 @@ public class LoginCommandHandlerTests
         Assert.Equal("Invalid email or password.", ex.Message);
         Assert.Equal(3, user.FailedLoginAttempts);
         Assert.Null(user.LockoutEnd);
-        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -160,6 +189,7 @@ public class LoginCommandHandlerTests
         _identityServiceMock
             .Setup(s => s.VerifyPassword("target-hash", "wrong-password"))
             .Returns(false);
+        SetupAtomicFailedLogin(user);
 
         var handler = CreateHandler();
         var command = new LoginCommand("brute-target@helix.com", "wrong-password");
@@ -171,7 +201,7 @@ public class LoginCommandHandlerTests
         Assert.Equal("Invalid email or password.", ex.Message);
         Assert.Equal(5, user.FailedLoginAttempts);
         Assert.Equal(new DateTimeOffset(now).AddMinutes(30), user.LockoutEnd);
-        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -202,8 +232,10 @@ public class LoginCommandHandlerTests
 
         Assert.Equal("Invalid email or password.", ex.Message);
 
-        // Security check: verify password was NEVER checked (saving BCrypt CPU cycles during attack)
+        // The real hash is never checked while locked, but the dummy check keeps the timing
+        // identical to a wrong password (BR-04).
         _identityServiceMock.Verify(s => s.VerifyPassword(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        _identityServiceMock.Verify(s => s.SimulatePasswordVerification("correct-password"), Times.Once);
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -226,7 +258,7 @@ public class LoginCommandHandlerTests
         _identityServiceMock
             .Setup(s => s.VerifyPassword("valid-hash", "correct-password"))
             .Returns(true);
-        _tokenServiceMock.Setup(s => s.GenerateAccessToken(user.Id, user.Email, "Student")).Returns("access");
+        _tokenServiceMock.Setup(s => s.GenerateAccessToken(user.Id, user.Email, "Student", user.SecurityVersion)).Returns("access");
         _tokenServiceMock.Setup(s => s.GenerateRefreshToken()).Returns("refresh");
 
         var handler = CreateHandler();
@@ -345,7 +377,7 @@ public class LoginCommandHandlerTests
             .Setup(s => s.VerifyPassword("valid-hash", "correct-password"))
             .Returns(true);
         _tokenServiceMock
-            .Setup(s => s.GenerateAccessToken(user.Id, user.Email, "Student"))
+            .Setup(s => s.GenerateAccessToken(user.Id, user.Email, "Student", user.SecurityVersion))
             .Returns("access-token-123");
         _tokenServiceMock
             .Setup(s => s.GenerateRefreshToken())
@@ -367,10 +399,10 @@ public class LoginCommandHandlerTests
     [Theory]
     [InlineData(UserStatus.Inactive)]
     [InlineData(UserStatus.Pending)]
-    public async Task Handle_WhenPasswordValidForInactiveUser_ThrowsAccountInactiveException(UserStatus status)
+    public async Task Handle_WhenPasswordValidForInactiveUser_AnswersLikeAWrongPassword(UserStatus status)
     {
-        // Arrange — When the legitimate user provides the correct password, it is safe to inform them
-        // that their account is not active.
+        // Arrange — BR-04: even with the correct password, the public answer must not reveal the
+        // account state; the reason is only logged.
         var user = new User
         {
             Id = 4,
@@ -391,7 +423,8 @@ public class LoginCommandHandlerTests
         // Act & Assert
         var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
             () => handler.Handle(command, CancellationToken.None));
-        Assert.Equal("Your account is currently inactive.", ex.Message);
+        Assert.Equal("Invalid email or password.", ex.Message);
+        _tokenServiceMock.Verify(s => s.GenerateRefreshToken(), Times.Never);
     }
 
     [Fact]
@@ -421,7 +454,7 @@ public class LoginCommandHandlerTests
             .Returns(true);
 
         _tokenServiceMock
-            .Setup(s => s.GenerateAccessToken(user.Id, user.Email, "Admin"))
+            .Setup(s => s.GenerateAccessToken(user.Id, user.Email, "Admin", user.SecurityVersion))
             .Returns("access-token-admin-123");
         _tokenServiceMock
             .Setup(s => s.GenerateRefreshToken())

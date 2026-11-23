@@ -1,0 +1,752 @@
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
+import { chromium } from "playwright-core";
+
+// The Student learning hub must say what it really knows. While the student's data is loading, or failed to load,
+// it must not show a suggestion, a level or "not tested yet" that nobody measured.
+const root = fileURLToPath(new URL("..", import.meta.url));
+const output = path.join(root, "artifacts/learning-hub");
+await fs.mkdir(output, { recursive: true });
+const shell = `import React from 'react';import{createRoot}from'react-dom/client';import{createMemoryRouter,RouterProvider}from'react-router-dom';import App from'/src/app/App.tsx';import{changeLanguage,translate}from'/src/shared/i18n/config.ts';import'@fontsource/inter/400.css';import'@fontsource/inter/600.css';import'/src/index.css';const router=createMemoryRouter([{path:'*',element:React.createElement(App,{initialSession:{user:{id:777001,email:'hub-test@example.invalid',fullName:'Hub UI Test',role:'Student',status:'Active'}},restore:false})}],{initialEntries:['/student/learning']});window.hubTest={changeLanguage,translate,router};createRoot(document.getElementById('root')).render(React.createElement(RouterProvider,{router}));`;
+const html =
+  '<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/@learning-hub-test.js"></script></body></html>';
+const vite = await createServer({
+  root,
+  cacheDir: "artifacts/learning-hub/.vite",
+  server: { host: "127.0.0.1", port: 0, hmr: false },
+  plugins: [
+    {
+      name: "learning-hub-isolated",
+      enforce: "pre",
+      resolveId(id) {
+        if (id === "/@learning-hub-test.js") return "\0learning-hub-test.js";
+      },
+      load(id) {
+        if (id === "\0learning-hub-test.js") return shell;
+      },
+      configureServer(server) {
+        server.middlewares.use(async (req, res, next) => {
+          if (req.url !== "/__learning-hub-test") return next();
+          res.setHeader("Content-Type", "text/html");
+          res.end(
+            await server.transformIndexHtml("/__learning-hub-test", html),
+          );
+        });
+      },
+    },
+  ],
+});
+
+const baseContext = {
+  effectiveCefrLevel: "A1",
+  effectiveCourseLevel: "Beginner",
+  learningGoals: [],
+  deviceAvailability: [],
+  activeWeaknesses: [],
+  lastMentorFeedback: null,
+  streakDays: 0,
+  weeklyActiveDays: [],
+  placementEvidence: null,
+  strongestSkill: null,
+  weakestSkill: null,
+};
+const contexts = {
+  empty: baseContext,
+  mistake: {
+    ...baseContext,
+    activeWeaknesses: ["past_simple"],
+    lastMentorFeedback: "Clear structure and good examples.",
+    streakDays: 3,
+    weeklyActiveDays: [0, 1, 2],
+  },
+};
+// A measured level (attempt 11, level A1), and the test history that goes with it. Newest first. Attempts 14, 13 and
+// 12 ended without a level for three different reasons; only attempt 11 set one.
+const measuredContext = {
+  ...baseContext,
+  placementEvidence: {
+    attemptId: 11,
+    completedAt: "2026-11-01T08:00:00Z",
+    estimationStatus: "Provisional",
+    estimatedCefr: "A1",
+    skills: [
+      { skillCode: "Grammar", count: 10, supportedQuestionLevel: "A1" },
+      { skillCode: "Vocabulary", count: 10, supportedQuestionLevel: "A2" },
+      { skillCode: "Reading", count: 10, supportedQuestionLevel: "A1" },
+    ],
+  },
+};
+// Three days from now at midday Vietnam time, so the date is the same in every timezone the audit may run in.
+// Four days and a few hours ahead of the run, so the card always has a wait to count down.
+const RETAKE_FROM = new Date(
+  Date.now() + (4 * 24 * 60 + 6 * 60 + 30) * 60000,
+).toISOString();
+const historyRow = (attemptId, testedAt, over) => ({
+  attemptId,
+  assessmentId: 1,
+  assessmentTitle: "Placement test",
+  percent: 0,
+  testedAt,
+  estimatedCefr: null,
+  estimationStatus: "InsufficientEvidence",
+  ...over,
+});
+const timeExpired = historyRow(14, "2026-11-15T08:00:00Z", {
+  totalScore: 3,
+  maxScore: 12,
+  completionReason: "TimeExpired",
+  answeredItems: 12,
+});
+// Enough answered, yet no level held up: "not yet at A1", not "not enough evidence".
+const notReached = historyRow(15, "2026-11-14T08:00:00Z", {
+  totalScore: 9,
+  maxScore: 28,
+  completionReason: "StudentFinished",
+  answeredItems: 28,
+  notReachedLevel: "A1",
+});
+const endedEarly = historyRow(13, "2026-11-12T08:00:00Z", {
+  totalScore: 2,
+  maxScore: 6,
+  completionReason: "StudentFinished",
+  answeredItems: 6,
+});
+const ranItsCourse = historyRow(12, "2026-11-10T08:00:00Z", {
+  totalScore: 9,
+  maxScore: 40,
+  completionReason: "MaximumItems",
+  answeredItems: 40,
+});
+const withLevel = historyRow(11, "2026-11-01T08:00:00Z", {
+  totalScore: 20,
+  maxScore: 30,
+  estimatedCefr: "A1",
+  estimationStatus: "Provisional",
+  completionReason: "StableEvidence",
+  answeredItems: 30,
+});
+const histories = {
+  empty: [],
+  // The newest test ran out of time: it never had a fair chance, so no "level comes from an older test" note.
+  mixed: [timeExpired, notReached, endedEarly, ranItsCourse, withLevel],
+  // The newest test ran its course and still found too little evidence: that is worth explaining.
+  skipped: [ranItsCourse, withLevel],
+  // The newest test answered enough and still reached no level: that, too, is worth explaining.
+  belowRange: [notReached, withLevel],
+};
+let contextMode = "empty"; // hold | error | empty | mistake | measured
+let availabilityMode = "ok"; // ok | error | resume | cooldown
+let historyMode = "empty"; // empty | mixed | skipped | belowRange
+let levelHoldMode = false; // the newest result is lower than the confirmed level and waits for a second one
+const held = [];
+const release = () => {
+  while (held.length) held.shift()();
+};
+const requests = [],
+  errors = [],
+  checks = [];
+let browser, page;
+function note(text) {
+  checks.push(text);
+  console.log("PASS " + text);
+}
+const reply = (route, data, status = 200) =>
+  route.fulfill({
+    status,
+    contentType: "application/json",
+    body: JSON.stringify(data),
+  });
+try {
+  await vite.listen();
+  browser = await chromium.launch({
+    headless: true,
+    executablePath:
+      process.env.CHROME_PATH ??
+      (process.platform === "win32"
+        ? "C:/Program Files/Google/Chrome/Application/chrome.exe"
+        : "/usr/bin/chromium"),
+  });
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+    locale: "en-US",
+    reducedMotion: "reduce",
+  });
+  await context.addInitScript(() =>
+    localStorage.setItem("helix.ui.language.v1", "en"),
+  );
+  await context.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/hubs/")) {
+      requests.push(url.pathname);
+      if (url.pathname.startsWith("/hubs/")) {
+        return reply(route, { message: "Realtime disabled" }, 503);
+      }
+      if (url.pathname === "/api/auth/refresh") {
+        return reply(route, {
+          isAuthenticated: true,
+          accessToken: "mock-token",
+          user: {
+            id: 777001,
+            role: "Student",
+            status: "Active",
+            fullName: "Hub UI Test",
+            email: "hub-test@example.invalid",
+          },
+        });
+      }
+      if (url.pathname === "/api/student/ai-practice/context") {
+        if (contextMode === "hold")
+          await new Promise((resolve) => held.push(resolve));
+        if (contextMode === "error")
+          return reply(route, { message: "Temporary service error" }, 500);
+        return reply(
+          route,
+          contextMode === "mistake"
+            ? contexts.mistake
+            : contextMode === "confirmed"
+              ? // Every skill the test measured has a level from Final evidence: the level is no longer provisional.
+                {
+                  ...measuredContext,
+                  skillLevels: ["Grammar", "Vocabulary", "Reading"].map(
+                    (skill) => ({
+                      skill,
+                      level: "A1",
+                      heldLevel: null,
+                      status: "Developing",
+                      score: 0.7,
+                      confidence: 0.5,
+                      source: "Placement",
+                      measuredAt: "2026-11-01T08:00:00Z",
+                    }),
+                  ),
+                }
+              : contextMode === "measured"
+                ? levelHoldMode
+                  ? // The server resolves the level across tests: B2 stays while the newest test (A1) waits for a second one.
+                    {
+                      ...measuredContext,
+                      placementLevel: "B2",
+                      placementLevelHolding: true,
+                    }
+                  : measuredContext
+                : contexts.empty,
+        );
+      }
+      // A completed learning profile keeps the "complete your profile" dialog out of the way.
+      if (url.pathname.toLowerCase() === "/api/learningprofiles/me")
+        return reply(route, { id: 1, studentId: 777001, isCompleted: true });
+      if (url.pathname === "/api/AdaptivePlacement/availability")
+        return availabilityMode === "error"
+          ? reply(route, { message: "Temporary service error" }, 500)
+          : reply(route, {
+              // The wait after a saved result: no new test until the date shown.
+              available: availabilityMode !== "cooldown",
+              isLive: true,
+              reason:
+                availabilityMode === "cooldown"
+                  ? "ADAPTIVE_RETAKE_COOLDOWN"
+                  : null,
+              retakeAvailableAt:
+                availabilityMode === "cooldown" ? RETAKE_FROM : null,
+              resumeAttemptId: availabilityMode === "resume" ? 99 : null,
+              // Twelve and a half minutes: shown rounded up, whatever the few seconds the page took to load.
+              resumeExpiresAt:
+                availabilityMode === "resume"
+                  ? new Date(Date.now() + 12.5 * 60000).toISOString()
+                  : null,
+              latestResultAttemptId:
+                contextMode === "measured" ||
+                contextMode === "confirmed" ||
+                availabilityMode === "cooldown"
+                  ? 11
+                  : null,
+              policy: null,
+              ...(levelHoldMode
+                ? { currentLevel: "B2", latestLevel: "A1", levelHolding: true }
+                : {}),
+            });
+      if (url.pathname.endsWith("/history")) {
+        const items = histories[historyMode];
+        return reply(route, {
+          items,
+          pageNumber: 1,
+          pageSize: 10,
+          totalCount: items.length,
+          totalPages: items.length ? 1 : 0,
+        });
+      }
+      if (url.pathname === "/api/skillareas")
+        return reply(route, [
+          { id: 1, name: "Grammar" },
+          { id: 2, name: "Vocabulary" },
+        ]);
+      return reply(route, {}, 404);
+    }
+    if (
+      url.hostname !== "127.0.0.1" &&
+      !["blob:", "data:"].includes(url.protocol)
+    )
+      return route.abort();
+    return route.continue();
+  });
+  page = await context.newPage();
+  page.setDefaultNavigationTimeout(30000);
+  page.setDefaultTimeout(20000);
+  page.on("pageerror", (error) => errors.push(error.message));
+  const tr = (key, params = {}) =>
+    page.evaluate(({ key, params }) => window.hubTest.translate(key, params), {
+      key,
+      params,
+    });
+  const url = `http://127.0.0.1:${vite.httpServer.address().port}/__learning-hub-test`;
+  const state = () => page.locator("[data-hub-context]");
+  const waitState = (value) =>
+    page.locator(`[data-hub-context="${value}"]`).waitFor();
+  const count = async (text, exact = true) =>
+    page.getByText(text, { exact }).count();
+  const search = () =>
+    page.evaluate(() => window.hubTest.router.state.location.search);
+  // The hub sits in its own scroll area, so the page width alone proves nothing: its section must fit the viewport.
+  const noSideOverflow = async (label) => {
+    const width = await page.evaluate(() => window.innerWidth);
+    const box = await state().boundingBox();
+    assert.ok(
+      box && box.x >= 0 && box.x + box.width <= width + 1,
+      `${label}: the hub card is wider than the screen`,
+    );
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+      ),
+      `${label}: the page scrolls sideways`,
+    );
+  };
+  // The same screen in Vietnamese: the text comes from the locale file and differs from English.
+  const checkVietnamese = async () => {
+    await page.evaluate(() => window.hubTest.changeLanguage("vi"));
+    const vi = await tr("studentHome:hub.contextErrorTitle");
+    await page.getByText(vi, { exact: true }).waitFor();
+    await page.screenshot({ path: path.join(output, "error-vi.png") });
+    await page.evaluate(() => window.hubTest.changeLanguage("en"));
+    const en = await tr("studentHome:hub.contextErrorTitle");
+    assert.notEqual(vi, en);
+    await page.getByText(en, { exact: true }).waitFor();
+  };
+  const load = async (contextState, availability = "ok") => {
+    contextMode = contextState;
+    availabilityMode = availability;
+    await page.goto(url);
+  };
+
+  // 1. While the student's data is still on its way, nothing about the student is claimed.
+  await load("hold");
+  await waitState("loading");
+  assert.equal(await state().getAttribute("aria-busy"), "true");
+  assert.equal(await state().locator("button").count(), 0);
+  for (const key of [
+    "studentHome:hub.nextStepFirstTitle",
+    "studentHome:hub.nextStepMistakeTitle",
+    "studentHome:hub.thisWeek",
+    "studentHome:hub.levelNotMeasured",
+    "studentHome:hub.levelPillUnknown",
+  ])
+    assert.equal(
+      await count(await tr(key)),
+      0,
+      `${key} was shown while the data was loading`,
+    );
+  await page.screenshot({ path: path.join(output, "loading-en.png") });
+  await page.setViewportSize({ width: 390, height: 900 });
+  await noSideOverflow("loading on mobile");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  contextMode = "empty";
+  release();
+  await waitState("ready");
+  note(
+    "loading shows a placeholder, with no suggestion, week, level or buttons",
+  );
+
+  // 2. Loaded, and the student has nothing recorded: the suggestion is the first conversation, and nothing is made up.
+  assert.equal(await count(await tr("studentHome:hub.nextStepFirstTitle")), 1);
+  assert.equal(await count(await tr("studentHome:hub.coachNote")), 0);
+  assert.equal(await count(await tr("studentHome:hub.thisWeek")), 1);
+  assert.equal(await count(await tr("studentHome:hub.levelNotMeasured")), 1);
+  await state()
+    .getByRole("button", {
+      name: await tr("studentHome:hub.start"),
+      exact: true,
+    })
+    .click();
+  assert.match(await search(), /category=roleplay/);
+  note(
+    "an empty history suggests a first conversation and shows no coach note",
+  );
+
+  // 3. Loaded with a recorded mistake: the suggestion reviews it, and the mentor note appears.
+  await load("mistake");
+  await waitState("ready");
+  assert.equal(
+    await count(await tr("studentHome:hub.nextStepMistakeTitle")),
+    1,
+  );
+  assert.equal(
+    await count(
+      await tr("studentHome:hub.nextStepMistakeBody", {
+        mistake: "Past simple",
+      }),
+    ),
+    1,
+  );
+  assert.equal(await count("Clear structure and good examples.", false), 1);
+  await page.screenshot({ path: path.join(output, "ready-mistake-en.png") });
+  await state()
+    .getByRole("button", {
+      name: await tr("studentHome:hub.start"),
+      exact: true,
+    })
+    .click();
+  assert.match(await search(), /category=workout/);
+  note("a recorded mistake is suggested for review, with the mentor note");
+
+  // 4. The student's data failed to load: say so, keep the practice cards usable, and recover on retry.
+  await load("error");
+  await waitState("error");
+  assert.equal(
+    await state().getByRole("alert").count(),
+    1,
+    "the error is announced",
+  );
+  assert.equal(await count(await tr("studentHome:hub.contextErrorTitle")), 1);
+  for (const key of [
+    "studentHome:hub.nextStepFirstTitle",
+    "studentHome:hub.nextStepMistakeTitle",
+    "studentHome:hub.thisWeek",
+    "studentHome:hub.levelNotMeasured",
+    "studentHome:hub.levelPillUnknown",
+    "studentHome:hub.coachNote",
+  ])
+    assert.equal(
+      await count(await tr(key)),
+      0,
+      `${key} was shown although the data failed to load`,
+    );
+  assert.equal(await count(await tr("studentHome:hub.levelUnavailable")), 1);
+  assert.ok(
+    (await page
+      .getByRole("button", {
+        name: new RegExp(await tr("studentHome:hub.speakingTitle")),
+      })
+      .count()) >= 1,
+    "the practice cards stay usable",
+  );
+  await page.screenshot({ path: path.join(output, "error-en.png") });
+  await checkVietnamese();
+  await page.setViewportSize({ width: 390, height: 900 });
+  await noSideOverflow("error on mobile");
+  await page.screenshot({ path: path.join(output, "error-en-mobile.png") });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const before = requests.filter((r) =>
+    r.endsWith("/ai-practice/context"),
+  ).length;
+  contextMode = "mistake";
+  await state()
+    .getByRole("button", {
+      name: await tr("common:actions.retry"),
+      exact: true,
+    })
+    .click();
+  await waitState("ready");
+  assert.equal(
+    await count(await tr("studentHome:hub.nextStepMistakeTitle")),
+    1,
+  );
+  assert.equal(
+    requests.filter((r) => r.endsWith("/ai-practice/context")).length,
+    before + 1,
+    "retry asks for the data once",
+  );
+  note(
+    "a failed load is announced, nothing about the student is claimed, the cards still work, and retry recovers",
+  );
+
+  // 5. The placement status failed to load: do not claim the student has not been tested.
+  await load("empty", "error");
+  await waitState("ready");
+  assert.equal(
+    await count(await tr("studentHome:hub.placementUnavailable")),
+    1,
+  );
+  assert.equal(await count(await tr("assessments:adaptive.takeTestPrompt")), 0);
+  availabilityMode = "ok";
+  await page
+    .getByRole("button", {
+      name: await tr("common:actions.retry"),
+      exact: true,
+    })
+    .click();
+  await page
+    .getByText(await tr("assessments:adaptive.takeTestPrompt"))
+    .waitFor();
+  assert.equal(
+    await count(await tr("studentHome:hub.placementUnavailable")),
+    0,
+  );
+  note(
+    "an unknown placement status is not shown as 'not tested yet', and retry recovers",
+  );
+
+  // 6. A measured level is a provisional question level, not a verified CEFR result, and every past test says what
+  // came of it: a level, or why there is none.
+  historyMode = "mixed";
+  await load("measured");
+  await waitState("ready");
+  const level = () => tr("assessments:adaptive.levelLabel", { level: "A1" });
+  const levelLabel = await level();
+  const provisional = await tr("assessments:adaptive.provisionalShort");
+  assert.equal(
+    await count(levelLabel),
+    2,
+    "the level shows in the header pill and on the card",
+  );
+  assert.equal(await count(provisional), 2, "both mark it as provisional");
+  assert.equal(await count("CEFR A1", false), 0, "it is not called CEFR");
+  assert.equal(await count("Adaptive Test", false), 0, "no verified badge");
+  // Opening the history waits for it to load, so the checks below see the real rows.
+  const historyButton = page.getByRole("button", {
+    name: await tr("assessments:adaptive.viewHistory", { count: 5 }),
+  });
+  await historyButton.click();
+  const chips = page.locator("[data-attempt-status]");
+  await chips.first().waitFor();
+  assert.deepEqual(
+    await chips.evaluateAll((els) =>
+      els.map((el) => el.getAttribute("data-attempt-status")),
+    ),
+    ["timeExpired", "belowRange", "endedEarly", "noLevel", "level"],
+  );
+  const chipLabels = [
+    await tr("assessments:adaptive.historyTimeExpired"),
+    await tr("assessments:adaptive.notReachedShort", { level: "A1" }),
+    await tr("assessments:adaptive.historyEndedEarly"),
+    await tr("assessments:adaptive.historyNoLevel"),
+    levelLabel,
+  ];
+  assert.deepEqual(await chips.allTextContents(), chipLabels);
+  for (const [answered, earned, max] of [
+    [12, 3, 12],
+    [28, 9, 28],
+    [6, 2, 6],
+    [40, 9, 40],
+    [30, 20, 30],
+  ]) {
+    assert.equal(
+      await count(
+        await tr("assessments:adaptive.historyAnswered", { count: answered }),
+      ),
+      1,
+      `${answered} answered questions`,
+    );
+    assert.equal(
+      await count(
+        await tr("assessments:adaptive.historyScore", { earned, max }),
+      ),
+      1,
+      `${earned}/${max} points`,
+    );
+  }
+  assert.equal(await count("Under evaluation", false), 0);
+  assert.equal(
+    await page.locator('p[role="note"]').count(),
+    0,
+    "a newest test that ran out of time needs no 'level comes from an older test' note",
+  );
+  await page.screenshot({ path: path.join(output, "history-en.png") });
+  await page.evaluate(() => window.hubTest.changeLanguage("vi"));
+  const viLabels = [
+    await tr("assessments:adaptive.historyTimeExpired"),
+    await tr("assessments:adaptive.notReachedShort", { level: "A1" }),
+    await tr("assessments:adaptive.historyEndedEarly"),
+    await tr("assessments:adaptive.historyNoLevel"),
+    await level(),
+  ];
+  assert.notDeepEqual(viLabels, chipLabels);
+  await page.waitForFunction(
+    (expected) =>
+      [...document.querySelectorAll("[data-attempt-status]")]
+        .map((el) => el.textContent)
+        .join("|") === expected.join("|"),
+    viLabels,
+  );
+  await page.screenshot({ path: path.join(output, "history-vi.png") });
+  await page.evaluate(() => window.hubTest.changeLanguage("en"));
+  await page.setViewportSize({ width: 390, height: 900 });
+  const lastChip = await chips.last().boundingBox();
+  assert.ok(
+    lastChip && lastChip.x >= 0 && lastChip.x + lastChip.width <= 391,
+    "the history rows fit a phone screen",
+  );
+  await page.screenshot({ path: path.join(output, "history-en-mobile.png") });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  note(
+    "a measured level is a provisional question level, and each past test says what came of it",
+  );
+
+  // 6b. A lower newest result is held until a second one confirms it: the card shows the confirmed level and says what the newest test showed.
+  levelHoldMode = true;
+  await load("measured");
+  await waitState("ready");
+  await page.locator("[data-level-holding]").waitFor();
+  assert.equal(
+    await count(await tr("assessments:adaptive.levelLabel", { level: "B2" })),
+    2,
+    "the confirmed level shows in the header pill and on the card",
+  );
+  assert.equal(
+    await count(await tr("assessments:adaptive.levelLabel", { level: "A1" })),
+    0,
+    "the lower newest level is not shown as the level",
+  );
+  assert.ok(
+    (await page.locator("[data-level-holding]").innerText()).includes(
+      await tr("assessments:adaptive.levelHolding", {
+        level: "B2",
+        latest: "A1",
+      }),
+    ),
+  );
+  levelHoldMode = false;
+  note(
+    "a lower newest result is held: the card shows the confirmed level and says what the newest test showed",
+  );
+
+  // 6b. Once every skill the test measured has a level from Final evidence, the level is no longer called provisional.
+  historyMode = "mixed";
+  await load("confirmed");
+  await waitState("ready");
+  assert.equal(
+    await count(await tr("assessments:adaptive.levelLabel", { level: "A1" })),
+    2,
+    "the confirmed level still shows in the header pill and on the card",
+  );
+  assert.equal(
+    await count(await tr("assessments:adaptive.provisionalShort")),
+    0,
+    "a confirmed level is not marked provisional",
+  );
+  assert.equal(
+    await count(await tr("assessments:adaptive.notEnoughEvidenceShort")),
+    0,
+    "a level that is set is not also called 'not enough evidence'",
+  );
+  note(
+    "a level backed by Final evidence for every measured skill is not marked provisional",
+  );
+
+  // 7. When the newest test ran its course and still set no level, the page explains why the level is an older one.
+  historyMode = "skipped";
+  await load("measured");
+  await waitState("ready");
+  await page
+    .getByRole("button", {
+      name: await tr("assessments:adaptive.viewHistory", { count: 2 }),
+    })
+    .waitFor();
+  assert.equal(await page.locator('p[role="note"]').count(), 1);
+  note(
+    "a completed newest test with no level explains where the shown level comes from",
+  );
+
+  // 8. A newest test that answered enough and reached no level is explained too, and says which level was not reached.
+  historyMode = "belowRange";
+  await load("measured");
+  await waitState("ready");
+  await page
+    .getByRole("button", {
+      name: await tr("assessments:adaptive.viewHistory", { count: 2 }),
+    })
+    .waitFor();
+  assert.equal(await page.locator('p[role="note"]').count(), 1);
+  note(
+    "a newest test that answered enough but reached no level is explained like any other completed test",
+  );
+
+  // 9. A test with time left is offered for resuming and says how long is left.
+  historyMode = "empty";
+  await load("empty", "resume");
+  await waitState("ready");
+  await page
+    .getByRole("button", {
+      name: await tr("assessments:adaptive.resumeTestButton"),
+      exact: true,
+    })
+    .waitFor();
+  assert.equal(
+    await count(await tr("assessments:adaptive.resumeTimeLeft", { count: 13 })),
+    1,
+  );
+  assert.equal(await count(await tr("assessments:adaptive.takeTestPrompt")), 0);
+  note("a test with time left can be resumed and says how many minutes remain");
+
+  // 10. After a saved result the retake is closed until a date, and the card says which.
+  historyMode = "mixed";
+  await load("measured", "cooldown");
+  await waitState("ready");
+  await page
+    .getByRole("button", {
+      name: await tr("assessments:adaptive.viewHistory", { count: 5 }),
+    })
+    .waitFor();
+  const waiting = page.locator('[data-retake-state="waiting"]');
+  await waiting.waitFor();
+  const waitingText = await waiting.innerText();
+  assert.match(
+    waitingText,
+    new RegExp(
+      (await tr("assessments:adaptive.unitDays", { count: 4 })).replace(
+        /\s/g,
+        "\\s",
+      ),
+    ),
+    "The card did not count down the days until the test can be taken again",
+  );
+  assert.ok(
+    waitingText.includes(await tr("assessments:adaptive.retakeWaitReason")),
+    "The card did not say why there is a wait",
+  );
+  assert.equal(
+    await waiting
+      .getByRole("button", {
+        name: await tr("assessments:adaptive.retakeTest"),
+      })
+      .isDisabled(),
+    true,
+    "A retake was offered inside the wait",
+  );
+  await page.screenshot({ path: path.join(output, "cooldown-en.png") });
+  await page.setViewportSize({ width: 390, height: 900 });
+  await noSideOverflow("cooldown on mobile");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  note("the retake is closed until the date shown after a saved result");
+
+  assert.deepEqual(errors, []);
+  await fs.rm(path.join(output, "failure.json"), { force: true });
+  await fs.writeFile(
+    path.join(output, "results.json"),
+    JSON.stringify({ checks, errors, requestCount: requests.length }, null, 2),
+  );
+} catch (error) {
+  await page
+    ?.screenshot({ path: path.join(output, "failure.png"), fullPage: true })
+    .catch(() => {});
+  await fs.writeFile(
+    path.join(output, "failure.json"),
+    JSON.stringify({ error: error.stack, checks, errors, requests }, null, 2),
+  );
+  throw error;
+} finally {
+  await browser?.close();
+  await vite.close();
+}

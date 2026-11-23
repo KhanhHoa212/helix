@@ -124,5 +124,6 @@ public class DeleteClassCommandHandlerTests
         _context.SetupGet(item => item.Materials)
             .Returns((materials ?? []).AsQueryable().BuildMockDbSet().Object);
         _context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        AcademicTestData.ConfigureScheduleLock(_context);
     }
 }

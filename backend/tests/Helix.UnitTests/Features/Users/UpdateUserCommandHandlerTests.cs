@@ -14,13 +14,26 @@ public class UpdateUserCommandHandlerTests
 {
     private readonly Mock<IApplicationDbContext> _contextMock = new();
     private readonly Mock<ICurrentUserService> _currentUserMock = new();
+    private readonly Mock<IDateTimeService> _clockMock = new();
+
+    public UpdateUserCommandHandlerTests()
+    {
+        _clockMock.Setup(c => c.UtcNow).Returns(new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc));
+        _contextMock.Setup(c => c.Classes).Returns(new List<Class>().BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.Sessions).Returns(new List<Session>().BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.Enrollments).Returns(new List<Enrollment>().BuildMockDbSet().Object);
+        // The admin-roster lock runs the guarded save inline in unit tests (no database).
+        _contextMock.Setup(c => c.ExecuteWithAdminRosterLockAsync(
+                It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns<Func<CancellationToken, Task>, CancellationToken>((operation, token) => operation(token));
+    }
 
     [Fact]
     public async Task Handle_WhenUserDoesNotExist_ThrowsNotFoundException()
     {
         // Arrange
         _contextMock.Setup(c => c.Users).Returns(new List<User>().BuildMockDbSet().Object);
-        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, Mock.Of<IAuditScope>());
+        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, Mock.Of<IAuditScope>(), _clockMock.Object);
 
         // Act & Assert
         await Assert.ThrowsAsync<NotFoundException>(() =>
@@ -34,7 +47,7 @@ public class UpdateUserCommandHandlerTests
         var user = new User { Id = 1, FullName = "Admin", Role = UserRole.Admin, Status = UserStatus.Active };
         _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
         _currentUserMock.Setup(c => c.UserId).Returns("1");
-        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, Mock.Of<IAuditScope>());
+        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, Mock.Of<IAuditScope>(), _clockMock.Object);
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<ConflictException>(() =>
@@ -49,7 +62,7 @@ public class UpdateUserCommandHandlerTests
         var user = new User { Id = 1, FullName = "Admin", Role = UserRole.Admin, Status = UserStatus.Active };
         _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
         _currentUserMock.Setup(c => c.UserId).Returns("1");
-        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, Mock.Of<IAuditScope>());
+        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, Mock.Of<IAuditScope>(), _clockMock.Object);
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<ConflictException>(() =>
@@ -64,7 +77,7 @@ public class UpdateUserCommandHandlerTests
         var user = new User { Id = 2, FullName = "Old Name", Phone = "0123", Role = UserRole.Student, Status = UserStatus.Active };
         _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
         _currentUserMock.Setup(c => c.UserId).Returns("1");
-        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, Mock.Of<IAuditScope>());
+        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, Mock.Of<IAuditScope>(), _clockMock.Object);
 
         // Act
         var result = await handler.Handle(
@@ -86,7 +99,7 @@ public class UpdateUserCommandHandlerTests
         _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
         _currentUserMock.Setup(c => c.UserId).Returns("1");
         var scope = new AuditScope { Current = new AuditLog() };
-        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, scope);
+        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, scope, _clockMock.Object);
 
         // Act
         await handler.Handle(
@@ -99,5 +112,181 @@ public class UpdateUserCommandHandlerTests
         Assert.Contains("Phone: '0123' -> '0999888777'", scope.Current.Details);
         Assert.Contains("Role: Student -> Mentor", scope.Current.Details);
         Assert.Contains("Status: Active -> Inactive", scope.Current.Details);
+    }
+
+    [Fact]
+    public async Task Handle_WhenChangingOwnStatusToPending_ThrowsConflictException()
+    {
+        var user = new User { Id = 1, FullName = "Admin", Role = UserRole.Admin, Status = UserStatus.Active };
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _currentUserMock.Setup(c => c.UserId).Returns("1");
+        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, Mock.Of<IAuditScope>(), _clockMock.Object);
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            handler.Handle(new UpdateUserCommand(1, "Admin", null, UserRole.Admin, UserStatus.Pending), CancellationToken.None));
+
+        Assert.Equal("You cannot change your own account status.", ex.Message);
+    }
+
+    [Theory]
+    [InlineData(UserStatus.Inactive)]
+    [InlineData(UserStatus.Pending)]
+    public async Task Handle_WhenChangingAnotherActiveAdminToNonActive_ThrowsConflictException(UserStatus status)
+    {
+        var user = new User { Id = 2, FullName = "Only Admin", Role = UserRole.Admin, Status = UserStatus.Active };
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _currentUserMock.Setup(c => c.UserId).Returns("1");
+        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, Mock.Of<IAuditScope>(), _clockMock.Object);
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            handler.Handle(new UpdateUserCommand(2, "Only Admin", null, UserRole.Admin, status), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Handle_WhenActivatingPendingAccountWithoutPassword_ThrowsConflictException()
+    {
+        var user = new User
+        {
+            Id = 2,
+            FullName = "Invited Student",
+            Role = UserRole.Student,
+            Status = UserStatus.Pending,
+            PasswordHash = null,
+            GoogleId = null
+        };
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _currentUserMock.Setup(c => c.UserId).Returns("1");
+        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, Mock.Of<IAuditScope>(), _clockMock.Object);
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            handler.Handle(new UpdateUserCommand(2, "Invited Student", null, UserRole.Student, UserStatus.Active), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Handle_WhenActivatingInactiveAccountWithoutCredentials_ThrowsConflictException()
+    {
+        var user = new User
+        {
+            Id = 2,
+            FullName = "Invited Student",
+            Role = UserRole.Student,
+            Status = UserStatus.Inactive,
+            PasswordHash = null,
+            GoogleId = null,
+            ActivationToken = "existing-token",
+            ActivationTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
+        };
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _currentUserMock.Setup(c => c.UserId).Returns("1");
+        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, Mock.Of<IAuditScope>(), _clockMock.Object);
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            handler.Handle(new UpdateUserCommand(2, "Invited Student", null, UserRole.Student, UserStatus.Active), CancellationToken.None));
+
+        Assert.Equal(UserStatus.Inactive, user.Status);
+        Assert.Equal("existing-token", user.ActivationToken);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenActivatingInactiveGoogleAccountWithoutPassword_Succeeds()
+    {
+        var user = new User
+        {
+            Id = 2,
+            FullName = "Google Student",
+            Role = UserRole.Student,
+            Status = UserStatus.Inactive,
+            GoogleId = "google-sub-123"
+        };
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _currentUserMock.Setup(c => c.UserId).Returns("1");
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, Mock.Of<IAuditScope>(), _clockMock.Object);
+
+        var result = await handler.Handle(
+            new UpdateUserCommand(2, "Google Student", null, UserRole.Student, UserStatus.Active),
+            CancellationToken.None);
+
+        Assert.Equal(UserStatus.Active, result.Status);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _contextMock.Verify(c => c.RevokeUserRefreshTokensAsync(
+            It.IsAny<long>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenDeactivatingActiveUser_RevokesRefreshTokens()
+    {
+        var user = new User
+        {
+            Id = 2,
+            FullName = "Mentor",
+            Role = UserRole.Mentor,
+            Status = UserStatus.Active,
+            PasswordHash = "hashed-password"
+        };
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _currentUserMock.Setup(c => c.UserId).Returns("1");
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _contextMock.Setup(c => c.RevokeUserRefreshTokensAsync(
+                It.IsAny<long>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1);
+        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, Mock.Of<IAuditScope>(), _clockMock.Object);
+
+        var result = await handler.Handle(
+            new UpdateUserCommand(2, "Mentor", null, UserRole.Mentor, UserStatus.Inactive),
+            CancellationToken.None);
+
+        Assert.Equal(UserStatus.Inactive, result.Status);
+        _contextMock.Verify(c => c.RevokeUserRefreshTokensAsync(
+            2, "compromised", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WhenStudentWithActiveEnrollmentChangesRole_ThrowsConflictAndSavesNothing()
+    {
+        // Arrange
+        var user = new User { Id = 2, FullName = "Enrolled", Role = UserRole.Student, Status = UserStatus.Active };
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.Enrollments).Returns(new List<Enrollment>
+        {
+            new() { Id = 7, StudentId = 2, Status = EnrollmentStatus.Active, Class = new Class { Status = ClassStatus.InProgress } },
+        }.BuildMockDbSet().Object);
+        _currentUserMock.Setup(c => c.UserId).Returns("1");
+        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, Mock.Of<IAuditScope>(), _clockMock.Object);
+
+        // Act
+        var ex = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(
+            new UpdateUserCommand(2, "Enrolled", null, UserRole.Mentor, UserStatus.Active),
+            CancellationToken.None));
+
+        // Assert
+        Assert.Contains("active class enrollment", ex.Message);
+        Assert.Equal(UserRole.Student, user.Role);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenDeactivatingMentorWithUpcomingSession_ThrowsConflictAndSavesNothing()
+    {
+        // Arrange
+        var user = new User { Id = 2, FullName = "Teaching", Role = UserRole.Mentor, Status = UserStatus.Active, PasswordHash = "x" };
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.Sessions).Returns(new List<Session>
+        {
+            new() { Id = 5, MentorId = 2, Status = SessionStatus.Upcoming },
+        }.BuildMockDbSet().Object);
+        _currentUserMock.Setup(c => c.UserId).Returns("1");
+        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, Mock.Of<IAuditScope>(), _clockMock.Object);
+
+        // Act
+        var ex = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(
+            new UpdateUserCommand(2, "Teaching", null, UserRole.Mentor, UserStatus.Inactive),
+            CancellationToken.None));
+
+        // Assert
+        Assert.StartsWith("Cannot deactivate a mentor who is still teaching", ex.Message);
+        Assert.Equal(UserStatus.Active, user.Status);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 }

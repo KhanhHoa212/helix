@@ -1,16 +1,28 @@
-import { useState, useId, useMemo } from "react";
+import { readHopeStudentFilters, updateHopeFilters } from "../filterState";
+import { normalizeApiError } from "@/shared/api/apiError";
+import { formatDate } from "@/shared/utils/date";
+import { hopeAccountStatus, hopeProgramStatus } from "../display";
+import { useTranslation } from "@/shared/i18n";
+import { getLanguage, translate as tr } from "@/shared/i18n/config";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import { toast } from "@/shared/utils/toast";
+import { useEffect, useId, useState } from "react";
+import { formatNumber } from "@/shared/i18n/formatting";
+import StudentAvatar from "../components/StudentAvatar";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useSearchParams, useNavigate } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Search,
   CheckCircle2,
   Clock,
-  BookOpen,
+  GraduationCap,
   FileSpreadsheet,
   X,
   ExternalLink,
   ChevronDown,
+  ChevronRight,
   RotateCcw,
+  Download,
 } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext";
 import { useDebounce } from "@/shared/hooks/useDebounce";
@@ -22,66 +34,77 @@ import {
   EmptyState,
 } from "@/components/common/AsyncStates";
 import Pagination from "@/components/common/Pagination";
+import StudentDetailModal from "../components/StudentDetailModal";
+import { downloadBlob } from "@/shared/utils/downloadFile";
+
+/** Classes listed per row; the rest are one click away in the student detail. */
+const PLACEMENT_PREVIEW_LIMIT = 2;
+/** Mirrors ExportHopeSchoolStudentsQueryHandler.MaxRows on the server. */
+const STUDENT_EXPORT_LIMIT = 5000;
 
 export default function HopeSchoolStudentsPage() {
+  useTranslation("hopeRep");
   const { user } = useAuth();
-  const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const courseParam = searchParams.get("courseId");
-  const statusParam = searchParams.get("status");
-
-  // Local state initialized and synced with URL
-  const [placementStatus, setPlacementStatus] = useState<string>(() => {
-    return statusParam && ["Placed", "Unassigned"].includes(statusParam)
-      ? statusParam
-      : "All";
-  });
-  const [prevStatusParam, setPrevStatusParam] = useState(statusParam);
-  if (statusParam !== prevStatusParam) {
-    setPrevStatusParam(statusParam);
-    setPlacementStatus(
-      statusParam && ["Placed", "Unassigned"].includes(statusParam)
-        ? statusParam
-        : "All",
-    );
-  }
-
-  const [courseId, setCourseId] = useState<number | undefined>(() => {
-    return courseParam ? Number(courseParam) : undefined;
-  });
-  const [prevCourseParam, setPrevCourseParam] = useState(courseParam);
-  if (courseParam !== prevCourseParam) {
-    setPrevCourseParam(courseParam);
-    setCourseId(courseParam ? Number(courseParam) : undefined);
-  }
-
-  const [searchTerm, setSearchTerm] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filters = readHopeStudentFilters(searchParams);
+  const [selectedStudentId, setSelectedStudentId] = useState<number | null>(
+    null,
+  );
+  const searchTerm = filters.search;
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
-
-  const [programId, setProgramId] = useState<number | undefined>(undefined);
-  const [pageNumber, setPageNumber] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
-
-  const searchInputId = useId();
-  const placementFilterId = useId();
-  const programFilterId = useId();
-  const courseFilterId = useId();
-
-  // Load programs & courses for filter dropdown via lightweight lookup endpoint.
-  // Near-static reference data: cache 5 minutes to avoid refetch on tab switches.
-  const { data: programs = [] } = useQuery({
-    queryKey: ["hope-school", user?.id, "programs", "lookup"],
-    queryFn: ({ signal }) => hopeSchoolApi.getProgramsLookup(signal),
+  const placementStatus = filters.status;
+  const courseId = filters.courseId;
+  const pageNumber = filters.page;
+  const pageSize = filters.pageSize;
+  const enrollmentFiltersDisabled = placementStatus === "Unassigned";
+  const searchInputId = useId(),
+    programFilterId = useId(),
+    courseFilterId = useId();
+  // Same cache entry as the dashboard; supplies the placement tab counts.
+  const { data: summary } = useQuery({
+    queryKey: ["hope-school", user?.id, "summary"],
+    queryFn: ({ signal }) => hopeSchoolApi.getSummary(signal),
+    staleTime: 60 * 1000,
+  });
+  const {
+    data: programs = [],
+    isLoading: lookupLoading,
+    isError: lookupError,
+    refetch: refetchLookup,
+  } = useQuery({
+    // Filters include Completed programs; the import picker's lookup does not.
+    queryKey: ["hope-school", user?.id, "programs", "filter-options"],
+    queryFn: ({ signal }) => hopeSchoolApi.getFilterOptions(signal),
     staleTime: 5 * 60 * 1000,
   });
-
-  const selectedProgram = useMemo(
-    () => programs.find((p) => p.id === programId),
-    [programs, programId],
-  );
+  const courseProgram = courseId
+    ? programs.find((program) =>
+        program.courses.some((course) => course.id === courseId),
+      )
+    : undefined;
+  const programId = courseId ? courseProgram?.id : filters.programId;
+  const selectedProgram = programs.find((program) => program.id === programId);
   const availableCourses = selectedProgram?.courses ?? [];
-
-  // Load students tracking query
+  const selectedCourseName = courseProgram?.courses.find(
+    (course) => course.id === courseId,
+  )?.name;
+  const changeFilters = (
+    patch: Record<string, string | null>,
+    resetPage = true,
+  ) =>
+    setSearchParams((current) => updateHopeFilters(current, patch, resetPage), {
+      replace: true,
+      preventScrollReset: true,
+    });
+  // A URL copied before normalization must not issue an impossible enrollment query.
+  useEffect(() => {
+    if (!filters.scopeConflict) return;
+    setSearchParams(
+      (current) =>
+        updateHopeFilters(current, { programId: null, courseId: null }),
+      { replace: true, preventScrollReset: true },
+    );
+  }, [filters.scopeConflict, setSearchParams]);
   const {
     data: studentsData,
     isLoading,
@@ -103,7 +126,8 @@ export default function HopeSchoolStudentsPage() {
       hopeSchoolApi.getStudents(
         {
           searchTerm: debouncedSearchTerm.trim() || undefined,
-          placementStatus: placementStatus === "All" ? undefined : placementStatus,
+          placementStatus:
+            placementStatus === "All" ? undefined : placementStatus,
           programId,
           courseId,
           pageNumber,
@@ -112,65 +136,100 @@ export default function HopeSchoolStudentsPage() {
         signal,
       ),
   });
-
-  const handleSearchChange = (val: string) => {
-    setSearchTerm(val);
-    setPageNumber(1);
-  };
-
-  const handlePlacementChange = (val: string) => {
-    setPlacementStatus(val);
-    const next = new URLSearchParams(searchParams);
-    if (val === "All") {
-      next.delete("status");
-    } else {
-      next.set("status", val);
-    }
-    const query = next.toString();
-    navigate(query ? `/hope-school-rep/students?${query}` : "/hope-school-rep/students", {
-      replace: true,
+  const handleSearchChange = (value: string) =>
+    changeFilters({ search: value });
+  const handlePlacementChange = (value: string) =>
+    changeFilters({ status: value === "All" ? null : value });
+  const handleProgramChange = (value: string) =>
+    changeFilters({ programId: value || null, courseId: null });
+  const handleCourseChange = (value: string) =>
+    changeFilters({
+      courseId: value || null,
+      programId: programId ? String(programId) : null,
     });
-    setPageNumber(1);
-  };
-
-  const handleProgramChange = (val: string) => {
-    const nextProgramId = val ? Number(val) : undefined;
-    setProgramId(nextProgramId);
-    setCourseId(undefined);
-    if (searchParams.has("courseId")) {
-      const next = new URLSearchParams(searchParams);
-      next.delete("courseId");
-      const query = next.toString();
-      navigate(query ? `/hope-school-rep/students?${query}` : "/hope-school-rep/students", {
-        replace: true,
-      });
-    }
-    setPageNumber(1);
-  };
-
-  const handleCourseChange = (val: string) => {
-    const nextCourseId = val ? Number(val) : undefined;
-    setCourseId(nextCourseId);
-    setPageNumber(1);
-  };
-
-  const handleClearFilters = () => {
-    setSearchTerm("");
-    setPlacementStatus("All");
-    setProgramId(undefined);
-    setCourseId(undefined);
-    navigate("/hope-school-rep/students", { replace: true });
-    setPageNumber(1);
-  };
-
+  const handleClearFilters = () =>
+    changeFilters({
+      search: null,
+      status: null,
+      programId: null,
+      courseId: null,
+    });
+  const setPageNumber = (value: number) =>
+    changeFilters({ page: String(value) }, false);
+  const setPageSize = (value: number) =>
+    changeFilters({ pageSize: String(value) });
   const hasActiveFilters =
     Boolean(searchTerm.trim()) ||
     placementStatus !== "All" ||
     programId !== undefined ||
     courseId !== undefined;
+  // Summary counts describe the whole Hope dataset, so they only match an unnarrowed list.
+  const showTabCounts =
+    summary !== undefined &&
+    !searchTerm.trim() &&
+    programId === undefined &&
+    courseId === undefined;
+  const placementTabs: { value: string; label: string; count?: number }[] = [
+    {
+      value: "All",
+      label: tr("hopeRep:allPlacement"),
+      count: showTabCounts ? summary.totalStudentsImported : undefined,
+    },
+    {
+      value: "Placed",
+      label: tr("hopeRep:placedOption"),
+      count: showTabCounts ? summary.assignedStudentsCount : undefined,
+    },
+    {
+      value: "Unassigned",
+      label: tr("hopeRep:awaitingOption"),
+      count: showTabCounts ? summary.unassignedStudentsCount : undefined,
+    },
+    { value: "Moved", label: tr("hopeRep:movedOption") },
+  ];
+
+  const [exporting, setExporting] = useState(false);
+  async function exportStudents() {
+    if (exporting) return;
+    // The server refuses (409) rather than truncating; say so before downloading anything.
+    if ((studentsData?.totalCount ?? 0) > STUDENT_EXPORT_LIMIT) {
+      toast.error(
+        tr("hopeRep:exportTooLarge", { limit: STUDENT_EXPORT_LIMIT }),
+      );
+      return;
+    }
+    setExporting(true);
+    try {
+      // Same filters as the list on screen; the server returns every matching student.
+      const blob = await hopeSchoolApi.exportStudents({
+        searchTerm: debouncedSearchTerm.trim() || undefined,
+        placementStatus:
+          placementStatus === "All" ? undefined : placementStatus,
+        programId,
+        courseId,
+        language: getLanguage(),
+      });
+      downloadBlob(blob, "hope_school_students.xlsx");
+      toast.success(tr("hopeRep:exportDone"));
+    } catch (cause) {
+      toast.error(getErrorMessage(normalizeApiError(cause)));
+    } finally {
+      setExporting(false);
+    }
+  }
 
   const totalCount = studentsData?.totalCount ?? 0;
   const totalPages = studentsData?.totalPages ?? 1;
+  // A copied URL or a shrinking result set can leave the page past the end.
+  const lastPage = studentsData ? Math.max(1, studentsData.totalPages) : null;
+  useEffect(() => {
+    if (lastPage === null || pageNumber <= lastPage) return;
+    setSearchParams(
+      (current) =>
+        updateHopeFilters(current, { page: String(lastPage) }, false),
+      { replace: true, preventScrollReset: true },
+    );
+  }, [lastPage, pageNumber, setSearchParams]);
 
   return (
     <div className="space-y-6">
@@ -181,35 +240,47 @@ export default function HopeSchoolStudentsPage() {
             to="/hope-school-rep"
             className="hover:text-brand-700 transition-colors"
           >
-            Overview
+            {tr("hopeRep:overview")}
           </Link>
           <span>/</span>
-          <span className="text-brand-700">Student Tracking</span>
+          <span className="text-brand-700">{tr("hopeRep:tracking")}</span>
         </div>
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
+        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+          <div className="min-w-0">
             <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-              Student Tracking & Placements
+              {tr("hopeRep:trackingTitle")}
             </h1>
-            <p className="mt-1 text-sm text-ink-muted">
-              Monitor student enrollment and class placement status for all students
-              imported through Hope School batches.
+            <p className="mt-1 max-w-3xl text-sm text-ink-muted">
+              {tr("hopeRep:trackingIntro")}
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          {/* One row of actions on wide screens; the primary action sits last. */}
+          <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:flex-nowrap">
+            <button
+              type="button"
+              onClick={() => void exportStudents()}
+              disabled={exporting || totalCount === 0}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 py-2 text-xs font-semibold text-ink shadow-2xs transition-all hover:bg-slate-50 hover:border-slate-300 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Download size={15} className="text-brand-600" />
+              {exporting
+                ? tr("hopeRep:exporting")
+                : tr("hopeRep:exportStudents")}
+            </button>
+            <Link
+              to="/hope-school-rep/classes"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 py-2 text-xs font-semibold text-ink shadow-2xs transition-all hover:bg-slate-50 hover:border-slate-300"
+            >
+              <GraduationCap size={15} className="text-brand-600" />
+              {tr("hopeRep:viewHopeClasses")}
+            </Link>
+            {/* Submitting a list is the main action of this workspace. */}
             <Link
               to="/hope-school-rep/import"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 py-2 text-xs font-semibold text-ink shadow-2xs transition-all hover:bg-slate-50 hover:border-slate-300"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-brand-800"
             >
-              <FileSpreadsheet size={15} className="text-emerald-600" />
-              Import Students
-            </Link>
-            <Link
-              to="/hope-school-rep/programs"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 py-2 text-xs font-semibold text-ink shadow-2xs transition-all hover:bg-slate-50 hover:border-slate-300"
-            >
-              <BookOpen size={15} className="text-brand-600" />
-              View Programs
+              <FileSpreadsheet size={15} />
+              {tr("hopeRep:importStudents")}
             </Link>
           </div>
         </div>
@@ -221,7 +292,7 @@ export default function HopeSchoolStudentsPage() {
           {/* Search input */}
           <div className="relative flex-1 min-w-[240px]">
             <label htmlFor={searchInputId} className="sr-only">
-              Search by student name or email
+              {tr("hopeRep:searchStudents")}
             </label>
             <Search
               size={15}
@@ -230,7 +301,7 @@ export default function HopeSchoolStudentsPage() {
             <input
               id={searchInputId}
               type="text"
-              placeholder="Search by student name or email..."
+              placeholder={tr("hopeRep:searchStudentsPlaceholder")}
               value={searchTerm}
               onChange={(e) => handleSearchChange(e.target.value)}
               className="h-10 w-full rounded-xl border border-line bg-slate-50/70 pl-9 pr-8 text-xs font-medium text-ink placeholder:text-ink-subtle shadow-2xs transition-all hover:bg-slate-100/70 hover:border-slate-300 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100"
@@ -240,51 +311,39 @@ export default function HopeSchoolStudentsPage() {
                 type="button"
                 onClick={() => handleSearchChange("")}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-ink-subtle hover:bg-slate-200 hover:text-ink transition-colors"
-                aria-label="Clear search text"
+                aria-label={tr("hopeRep:clearSearch")}
               >
                 <X size={13} />
               </button>
             )}
           </div>
 
-          {/* Placement Status Filter */}
-          <div className="relative w-full sm:w-52">
-            <label htmlFor={placementFilterId} className="sr-only">
-              Filter by placement status
-            </label>
-            <select
-              id={placementFilterId}
-              value={placementStatus}
-              onChange={(e) => handlePlacementChange(e.target.value)}
-              aria-label="Filter by placement status"
-              className="h-10 w-full appearance-none rounded-xl border border-line bg-slate-50/70 pl-3.5 pr-9 text-xs font-semibold text-ink shadow-2xs transition-all hover:bg-slate-100/70 hover:border-slate-300 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100 cursor-pointer"
-            >
-              <option value="All">All Placement Statuses</option>
-              <option value="Placed">Placed in Class</option>
-              <option value="Unassigned">Awaiting Placement</option>
-            </select>
-            <ChevronDown
-              size={14}
-              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted"
-            />
-          </div>
-
           {/* Program Filter */}
           <div className="relative w-full sm:w-52">
             <label htmlFor={programFilterId} className="sr-only">
-              Filter by program
+              {tr("hopeRep:filterProgram")}
             </label>
             <select
               id={programFilterId}
               value={programId ?? ""}
+              disabled={
+                enrollmentFiltersDisabled || lookupLoading || lookupError
+              }
               onChange={(e) => handleProgramChange(e.target.value)}
-              aria-label="Filter by program"
+              aria-label={tr("hopeRep:filterProgram")}
               className="h-10 w-full appearance-none rounded-xl border border-line bg-slate-50/70 pl-3.5 pr-9 text-xs font-semibold text-ink shadow-2xs transition-all hover:bg-slate-100/70 hover:border-slate-300 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100 cursor-pointer"
             >
-              <option value="">All Programs</option>
+              <option value="">{tr("hopeRep:allPrograms")}</option>
+              {programId && !selectedProgram && (
+                <option value={programId}>
+                  {tr("hopeRep:programId", { id: programId })}
+                </option>
+              )}
               {programs.map((prog) => (
                 <option key={prog.id} value={prog.id}>
-                  {prog.name}
+                  {prog.status === "Completed"
+                    ? `${prog.name} (${hopeProgramStatus(prog.status)})`
+                    : prog.name}
                 </option>
               ))}
             </select>
@@ -297,18 +356,26 @@ export default function HopeSchoolStudentsPage() {
           {/* Course Filter */}
           <div className="relative w-full sm:w-52">
             <label htmlFor={courseFilterId} className="sr-only">
-              Filter by course
+              {tr("hopeRep:filterCourse")}
             </label>
             <select
               id={courseFilterId}
               value={courseId ?? ""}
               onChange={(e) => handleCourseChange(e.target.value)}
-              disabled={!programId || availableCourses.length === 0}
-              aria-label="Filter by course"
+              disabled={
+                enrollmentFiltersDisabled ||
+                lookupLoading ||
+                lookupError ||
+                !programId ||
+                availableCourses.length === 0
+              }
+              aria-label={tr("hopeRep:filterCourse")}
               className="h-10 w-full appearance-none rounded-xl border border-line bg-slate-50/70 pl-3.5 pr-9 text-xs font-semibold text-ink shadow-2xs transition-all hover:bg-slate-100/70 hover:border-slate-300 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100 disabled:bg-slate-100/50 disabled:text-ink-subtle cursor-pointer disabled:cursor-not-allowed"
             >
               <option value="">
-                {programId ? "All Courses in Program" : "Select program first"}
+                {programId
+                  ? tr("hopeRep:allCourses")
+                  : tr("hopeRep:selectProgramFirst")}
               </option>
               {availableCourses.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -328,34 +395,50 @@ export default function HopeSchoolStudentsPage() {
               type="button"
               onClick={handleClearFilters}
               className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/80 px-3.5 text-xs font-semibold text-rose-700 shadow-2xs transition-all hover:border-rose-300 hover:bg-rose-100 hover:text-rose-800 active:scale-95 shrink-0"
-              title="Clear all active filters"
+              title={tr("hopeRep:clearActiveFilters")}
             >
               <RotateCcw size={13} className="shrink-0" />
-              <span>Reset</span>
+              <span>{tr("hopeRep:reset")}</span>
             </button>
           )}
         </div>
 
-        {/* Active Course Filter Pill (when set from URL/course click) */}
-        {courseId && !programId && (
-          <div className="flex items-center gap-2 pt-1 border-t border-line-light">
-            <span className="text-xs text-ink-muted">Active course filter:</span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 border border-brand-200 px-3 py-1 text-xs font-semibold text-brand-800">
-              <span>Course #{courseId}</span>
+        {lookupLoading && (
+          <p role="status" className="text-xs text-ink-muted">
+            {tr("hopeRep:lookupLoading")}
+          </p>
+        )}
+        {lookupError && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs"
+          >
+            <span>{tr("hopeRep:lookupFailed")}</span>
+            <button
+              type="button"
+              className="font-semibold text-brand-700 underline"
+              onClick={() => void refetchLookup()}
+            >
+              {tr("hopeRep:lookupRetry")}
+            </button>
+          </div>
+        )}
+        {enrollmentFiltersDisabled && (
+          <p role="status" className="text-xs leading-relaxed text-ink-muted">
+            {tr("hopeRep:unassignedFilterHelp")}
+          </p>
+        )}
+        {courseId && (
+          <div className="flex flex-wrap items-center gap-2 border-t border-line-light pt-2 text-xs text-ink-muted">
+            <span>{tr("hopeRep:activeCourseFilter")}</span>
+            <span className="inline-flex min-w-0 max-w-full items-center gap-2 rounded-full border border-brand-200 bg-brand-50 px-3 py-1 font-semibold text-brand-800">
+              <span className="break-words">
+                {selectedCourseName ?? tr("hopeRep:courseId", { id: courseId })}
+              </span>
               <button
                 type="button"
-                onClick={() => {
-                  setCourseId(undefined);
-                  const next = new URLSearchParams(searchParams);
-                  next.delete("courseId");
-                  const query = next.toString();
-                  navigate(query ? `/hope-school-rep/students?${query}` : "/hope-school-rep/students", {
-                    replace: true,
-                  });
-                  setPageNumber(1);
-                }}
-                className="hover:text-brand-900 transition-colors"
-                aria-label="Remove course filter"
+                aria-label={tr("hopeRep:removeCourseFilter")}
+                onClick={() => changeFilters({ courseId: null })}
               >
                 <X size={13} />
               </button>
@@ -364,34 +447,86 @@ export default function HopeSchoolStudentsPage() {
         )}
       </div>
 
+      {/* Placement tabs replace the old status dropdown: one click, and the counts show
+          where attention is needed. Counts come from the summary, so they are shown only
+          while no search or program filter narrows the list. */}
+      <div className="-mb-2 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div
+          role="group"
+          aria-label={tr("hopeRep:filterPlacement")}
+          className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1"
+        >
+          {placementTabs.map((tab) => {
+            const active = placementStatus === tab.value;
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handlePlacementChange(tab.value)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
+                  active
+                    ? "bg-brand-700 text-white shadow-2xs"
+                    : "border border-line bg-white text-ink-muted hover:border-slate-300 hover:text-ink"
+                }`}
+              >
+                {tab.label}
+                {tab.count !== undefined && (
+                  <span
+                    className={`rounded-full px-1.5 text-[10px] tabular-nums ${
+                      active
+                        ? "bg-white/20 text-white"
+                        : tab.value === "Unassigned" && tab.count > 0
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-slate-100 text-ink-muted"
+                    }`}
+                  >
+                    {formatNumber(tab.count)}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        {!isLoading && !error && (
+          <p
+            role="status"
+            className="shrink-0 text-xs font-semibold text-ink-muted"
+          >
+            {tr("hopeRep:studentsFound", { count: totalCount })}
+          </p>
+        )}
+      </div>
+
       {/* Main Table Card */}
       <div className="overflow-hidden rounded-xl border border-line bg-white shadow-sm">
         {isLoading && (
           <div className="py-12">
-            <LoadingState label="Loading students tracking data..." />
+            <LoadingState label={tr("hopeRep:loadingStudents")} />
           </div>
         )}
 
         {error && !isLoading && (
           <div className="py-12">
             <ErrorState
-              error={{
-                message:
-                  "Could not load student tracking records. Please try again.",
-              }}
+              error={normalizeApiError(error)}
               onRetry={() => refetch()}
             />
           </div>
         )}
 
-        {!isLoading && !error && studentsData?.items && studentsData.items.length === 0 && (
+        {!isLoading && !error && totalCount === 0 && (
           <div className="py-12">
             <EmptyState
-              title={hasActiveFilters ? "No matching students" : "No students imported yet"}
+              title={
+                hasActiveFilters
+                  ? tr("hopeRep:noMatchingStudents")
+                  : tr("hopeRep:noStudents")
+              }
               description={
                 hasActiveFilters
-                  ? "Try adjusting your search criteria or resetting filters."
-                  : "Submit your first student batch from the Import page to start tracking."
+                  ? tr("hopeRep:adjustFilters")
+                  : tr("hopeRep:noStudentsHelp")
               }
               action={
                 hasActiveFilters ? (
@@ -401,7 +536,7 @@ export default function HopeSchoolStudentsPage() {
                     className="mt-3.5 inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-4 py-2 text-xs font-semibold text-ink shadow-2xs transition-all hover:bg-slate-50 hover:border-slate-300"
                   >
                     <RotateCcw size={13} className="text-ink-muted" />
-                    <span>Reset all filters</span>
+                    <span>{tr("hopeRep:resetFilters")}</span>
                   </button>
                 ) : (
                   <Link
@@ -409,7 +544,7 @@ export default function HopeSchoolStudentsPage() {
                     className="mt-3.5 inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-brand-800"
                   >
                     <FileSpreadsheet size={15} />
-                    Import Students
+                    {tr("hopeRep:importStudents")}
                   </Link>
                 )
               }
@@ -417,97 +552,145 @@ export default function HopeSchoolStudentsPage() {
           </div>
         )}
 
-        {!isLoading && !error && studentsData?.items && studentsData.items.length > 0 && (
-          <>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-line bg-slate-50/75 text-xs font-semibold uppercase tracking-wider text-ink-subtle">
+        {!isLoading &&
+          !error &&
+          studentsData?.items &&
+          studentsData.items.length > 0 && (
+            // `relative` keeps absolutely positioned content (sr-only labels) inside the
+            // scroll box, so the wide table never widens the page on phones.
+            <div className="relative overflow-x-auto">
+              <table className="w-full min-w-[820px] table-fixed text-left text-sm">
+                <colgroup>
+                  <col className="w-[34%]" />
+                  <col className="w-[38%]" />
+                  <col className="w-[16%]" />
+                  <col className="w-[12%]" />
+                </colgroup>
+                <thead className="border-b border-line bg-slate-50/75 text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
                   <tr>
-                    <th scope="col" className="px-5 py-3.5">
-                      Student
+                    <th scope="col" className="px-5 py-3">
+                      {tr("hopeRep:student")}
                     </th>
-                    <th scope="col" className="px-5 py-3.5">
-                      Account Status
+                    <th scope="col" className="px-5 py-3">
+                      {tr("hopeRep:currentClasses")}
                     </th>
-                    <th scope="col" className="px-5 py-3.5">
-                      Placement Status
+                    <th scope="col" className="px-5 py-3">
+                      {tr("hopeRep:importBatch")}
                     </th>
-                    <th scope="col" className="px-5 py-3.5">
-                      Program & Course
-                    </th>
-                    <th scope="col" className="px-5 py-3.5">
-                      Import Batch
+                    <th scope="col" className="px-5 py-3">
+                      <span className="sr-only">
+                        {tr("hopeRep:viewDetails")}
+                      </span>
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
                   {studentsData.items.map((student) => {
-                    const hasPlacements = student.placements && student.placements.length > 0;
+                    const hasPlacements =
+                      student.placements && student.placements.length > 0;
 
                     return (
                       <tr
                         key={student.studentId}
                         className="transition-colors hover:bg-slate-50/60"
                       >
-                        {/* Student Name & Contact */}
-                        <td className="px-5 py-4 max-w-[220px]">
-                          <div className="font-semibold text-ink truncate" title={student.fullName}>
-                            {student.fullName}
-                          </div>
-                          <div className="text-xs text-ink-muted truncate" title={student.email}>
-                            {student.email}
-                          </div>
-                          {student.phone && (
-                            <div className="mt-0.5 text-xs text-ink-subtle truncate" title={student.phone}>
-                              {student.phone}
-                            </div>
-                          )}
-                        </td>
-
-                        {/* Account Status Badge */}
-                        <td className="px-5 py-4 shrink-0">
-                          <Badge tone={statusTone(student.accountStatus)}>
-                            {student.accountStatus}
-                          </Badge>
-                        </td>
-
-                        {/* Placement Status */}
-                        <td className="px-5 py-4 max-w-[220px]">
-                          {hasPlacements ? (
-                            <div className="flex flex-wrap gap-1.5 max-w-full">
-                              {student.placements.map((p) => (
-                                <span
-                                  key={p.classId}
-                                  className="inline-flex max-w-[190px] items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200"
-                                  title={`Class: ${p.className} · Enrolled: ${new Date(p.enrolledAt).toLocaleDateString()}`}
+                        {/* Student: name and account status together, contact underneath. */}
+                        <td className="px-5 py-4">
+                          <div className="flex min-w-0 items-start gap-3">
+                            <StudentAvatar name={student.fullName} />
+                            <div className="min-w-0">
+                              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSelectedStudentId(student.studentId)
+                                  }
+                                  className="max-w-full truncate text-left font-semibold text-ink underline-offset-2 hover:text-brand-700 hover:underline"
+                                  title={tr("hopeRep:openStudentDetail", {
+                                    name: student.fullName,
+                                  })}
                                 >
-                                  <CheckCircle2 size={12} className="shrink-0" />
-                                  <span className="truncate">{p.className}</span>
-                                </span>
-                              ))}
+                                  {student.fullName}
+                                </button>
+                                <Badge
+                                  tone={statusTone(student.accountStatus)}
+                                  className="shrink-0"
+                                >
+                                  {hopeAccountStatus(student.accountStatus)}
+                                </Badge>
+                              </div>
+                              <div
+                                className="mt-0.5 truncate text-xs text-ink-muted"
+                                title={student.email}
+                              >
+                                {student.email}
+                              </div>
+                              {student.phone && (
+                                <div className="truncate text-xs text-ink-subtle">
+                                  {student.phone}
+                                </div>
+                              )}
                             </div>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 border border-amber-200">
-                              <Clock size={12} className="shrink-0" />
-                              Awaiting Placement
-                            </span>
-                          )}
+                          </div>
                         </td>
 
-                        {/* Program & Course */}
-                        <td className="px-5 py-4 max-w-[240px]">
+                        {/* Current classes: class name with its course and program underneath,
+                            so the two facts about one enrollment stay on one line pair. */}
+                        <td className="px-5 py-4 max-w-[380px]">
                           {hasPlacements ? (
-                            <div className="space-y-1.5 max-w-full">
-                              {student.placements.map((p) => (
-                                <div key={p.classId} className="text-xs truncate" title={`${p.courseName} · ${p.programName}`}>
-                                  <span className="font-semibold text-ink">{p.courseName}</span>
-                                  <span className="text-ink-subtle"> · {p.programName}</span>
-                                </div>
-                              ))}
-                            </div>
+                            <ul className="space-y-2">
+                              {student.placements
+                                .slice(0, PLACEMENT_PREVIEW_LIMIT)
+                                .map((p) => (
+                                  <li
+                                    key={p.classId}
+                                    className="min-w-0 text-xs"
+                                    title={tr("hopeRep:enrollmentTooltip", {
+                                      name: p.className,
+                                      date: formatDate(p.enrolledAt),
+                                    })}
+                                  >
+                                    <span className="flex min-w-0 items-center gap-1.5 font-semibold text-ink">
+                                      <CheckCircle2
+                                        size={13}
+                                        className="shrink-0 text-emerald-600"
+                                      />
+                                      {/* The class opens its read-only workspace. */}
+                                      <Link
+                                        to={`/hope-school-rep/classes/${p.classId}`}
+                                        className="truncate hover:text-brand-700 hover:underline"
+                                      >
+                                        {p.className}
+                                      </Link>
+                                    </span>
+                                    <span className="block truncate pl-[19px] text-ink-muted">
+                                      {p.courseName} · {p.programName}
+                                    </span>
+                                  </li>
+                                ))}
+                              {student.placements.length >
+                                PLACEMENT_PREVIEW_LIMIT && (
+                                <li>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setSelectedStudentId(student.studentId)
+                                    }
+                                    className="pl-[19px] text-xs font-semibold text-brand-700 hover:underline"
+                                  >
+                                    {tr("hopeRep:moreClasses", {
+                                      count:
+                                        student.placements.length -
+                                        PLACEMENT_PREVIEW_LIMIT,
+                                    })}
+                                  </button>
+                                </li>
+                              )}
+                            </ul>
                           ) : (
-                            <span className="text-xs text-ink-subtle italic">
-                              Not assigned to course
+                            <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">
+                              <Clock size={12} className="shrink-0" />
+                              {tr("hopeRep:noCurrentClass")}
                             </span>
                           )}
                         </td>
@@ -518,12 +701,32 @@ export default function HopeSchoolStudentsPage() {
                             to={`/hope-school-rep/import/history/${student.importBatchId}`}
                             className="inline-flex items-center gap-1 font-medium text-brand-700 hover:text-brand-800 hover:underline text-xs"
                           >
-                            <span>Batch #{student.importBatchId}</span>
+                            <span>
+                              {tr("hopeRep:batchId", {
+                                id: student.importBatchId,
+                              })}
+                            </span>
                             <ExternalLink size={12} />
                           </Link>
                           <div className="mt-0.5 text-xs text-ink-subtle">
-                            {new Date(student.importedAt).toLocaleDateString()}
+                            {formatDate(student.importedAt)}
                           </div>
+                        </td>
+
+                        <td className="px-5 py-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedStudentId(student.studentId)
+                            }
+                            aria-label={tr("hopeRep:openStudentDetail", {
+                              name: student.fullName,
+                            })}
+                            className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-semibold text-ink-muted transition-colors hover:border-brand-200 hover:text-brand-700"
+                          >
+                            {tr("hopeRep:viewDetails")}
+                            <ChevronRight size={13} />
+                          </button>
                         </td>
                       </tr>
                     );
@@ -531,22 +734,23 @@ export default function HopeSchoolStudentsPage() {
                 </tbody>
               </table>
             </div>
-
-            {/* Pagination Controls */}
-            <Pagination
-              page={pageNumber}
-              totalPages={totalPages}
-              totalCount={totalCount}
-              pageSize={pageSize}
-              onChange={setPageNumber}
-              onPageSizeChange={(newSize) => {
-                setPageSize(newSize);
-                setPageNumber(1);
-              }}
-            />
-          </>
+          )}
+        {!isLoading && !error && totalCount > 0 && (
+          <Pagination
+            page={pageNumber}
+            totalPages={totalPages}
+            totalCount={totalCount}
+            pageSize={pageSize}
+            onChange={setPageNumber}
+            onPageSizeChange={setPageSize}
+          />
         )}
       </div>
+
+      <StudentDetailModal
+        studentId={selectedStudentId}
+        onClose={() => setSelectedStudentId(null)}
+      />
     </div>
   );
 }

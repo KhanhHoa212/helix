@@ -17,5 +17,9 @@ public class RebuildSessionsCommandValidator : AbstractValidator<RebuildSessions
             .Must(link => string.IsNullOrWhiteSpace(link)
                 || Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
             .WithMessage("Meeting link must be a valid HTTPS URL.");
+        RuleFor(command => command.ExpectedSessionsVersion).NotEmpty().Length(64)
+            .WithMessage("Review the current session plan before rebuilding.");
+        When(x => x.Schedule is not null, () =>
+            RuleFor(x => x.Schedule!).SetValidator(new Helix.Application.Features.Classes.DTOs.ClassScheduleConfigurationValidator()));
     }
 }

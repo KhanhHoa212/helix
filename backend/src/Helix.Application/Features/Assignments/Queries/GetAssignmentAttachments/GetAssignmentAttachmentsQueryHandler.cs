@@ -37,8 +37,9 @@ public class GetAssignmentAttachmentsQueryHandler : IRequestHandler<GetAssignmen
             throw new NotFoundException(nameof(Assignment), request.AssignmentId);
         }
 
-        var canRead = actor.Role == UserRole.Mentor && assignment.MentorId == actor.Id
-            || actor.Role == UserRole.Student && assignment.Status != AssignmentStatus.Draft && assignment.IsEnrolled;
+        var canRead = actor.Role is UserRole.Coordinator or UserRole.Admin
+            || (actor.Role == UserRole.Mentor && assignment.MentorId == actor.Id)
+            || (actor.Role == UserRole.Student && assignment.Status != AssignmentStatus.Draft && assignment.IsEnrolled);
         if (!canRead)
         {
             throw new ForbiddenAccessException("You cannot access these assignment attachments.");

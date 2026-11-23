@@ -23,6 +23,14 @@ public class UpdateClassCommandHandler : IRequestHandler<UpdateClassCommand, Cla
 
     public async Task<ClassDto> Handle(UpdateClassCommand request, CancellationToken cancellationToken)
     {
+        ClassDto result = null!;
+        await _context.ExecuteClassScheduleAsync(request.Id, async token =>
+            result = await UpdateLockedAsync(request, token), cancellationToken);
+        return result;
+    }
+
+    private async Task<ClassDto> UpdateLockedAsync(UpdateClassCommand request, CancellationToken cancellationToken)
+    {
         var targetClass = await _context.Classes
             .Include(c => c.Course)
                 .ThenInclude(co => co.Program)
@@ -42,6 +50,36 @@ public class UpdateClassCommandHandler : IRequestHandler<UpdateClassCommand, Cla
             throw new ConflictException("Use the archive action; archived classes cannot be changed through general update.");
         if (request.MentorId != targetClass.MentorId)
             AcademicDeliveryPolicy.RequireBeforeDelivery(targetClass, _clock.UtcNow);
+
+        var started = AcademicDeliveryPolicy.HasDeliveryStarted(targetClass, _clock.UtcNow);
+        var slotsChanged = request.ScheduleSlots is not null && !request.ScheduleSlots
+            .Select(s => (s.DayOfWeek, s.StartTime, s.EndTime)).OrderBy(s => s)
+            .SequenceEqual((targetClass.ScheduleSlots ?? []).Select(s => (s.DayOfWeek, s.StartTime, s.EndTime)).OrderBy(s => s));
+        var patternChanged = request.SchedulePattern is not null
+            && request.SchedulePattern.Trim() != (targetClass.SchedulePattern ?? "").Trim();
+        var periodChanged = request.StartDate != targetClass.StartDate || request.EndDate != targetClass.EndDate;
+        if (periodChanged)
+            AcademicPeriodPolicy.RequireClassPeriod(targetClass, request.StartDate, request.EndDate);
+        if (request.Status == ClassStatus.Completed && targetClass.Status != ClassStatus.Completed)
+        {
+            var (today, time) = AcademicDeliveryPolicy.LocalTime(_clock.UtcNow);
+            if (targetClass.Sessions.Any(s => s.Status != SessionStatus.Cancelled
+                && (s.SessionDate > today || s.SessionDate == today && s.EndTime > time)))
+                throw new ConflictException("Cannot complete this class while ongoing or future sessions remain. Resolve these sessions first; no sessions will be cancelled automatically.");
+        }
+        if (targetClass.Status == ClassStatus.Completed && request.Status != ClassStatus.Completed)
+            throw new ConflictException("A completed class cannot be reopened through general update. Duplicate its structure for a new delivery.");
+        if (started)
+        {
+            if (slotsChanged || patternChanged || targetClass.StartDate.HasValue && request.StartDate != targetClass.StartDate
+                || request.EndDate is null && targetClass.EndDate.HasValue
+                || request.EndDate < targetClass.EndDate
+                || targetClass.Status != ClassStatus.Upcoming && request.Status == ClassStatus.Upcoming)
+                throw new ConflictException("Delivery has started. The weekly template, start date and delivery history are locked. Extend the end date if needed, then manage future sessions individually.");
+        }
+        else if (targetClass.Sessions.Any(s => s.Status != SessionStatus.Cancelled)
+            && (slotsChanged || patternChanged || periodChanged))
+            throw new ConflictException("A timetable already exists. Use Review and replace timetable to update its period and weekly schedule together before teaching starts.");
 
         var activeEnrollmentsCount = targetClass.Enrollments.Count(e => e.Status == EnrollmentStatus.Active);
         if (request.Capacity < activeEnrollmentsCount)
@@ -156,6 +194,7 @@ public class UpdateClassCommandHandler : IRequestHandler<UpdateClassCommand, Cla
                 }
             }
 
+            await Sessions.Timetable.TimetableSlotPolicy.RequireAsync(_context, domainSlots, cancellationToken);
             targetClass.ScheduleSlots = domainSlots;
         }
 

@@ -52,7 +52,14 @@ public class GetSessionByIdQueryHandler : IRequestHandler<GetSessionByIdQuery, S
                     item.Notes,
                     item.CreatedAt,
                     item.UpdatedAt,
-                    item.Title),
+                    item.Title,
+                    item.SessionMaterials.Count,
+                    item.Assignments.Count(a => actor.Role != UserRole.Student || a.Status != AssignmentStatus.Draft),
+                    item.Status == SessionStatus.Cancelled ? null : _context.Sessions.Count(previous =>
+                        previous.ClassId == item.ClassId && previous.Status != SessionStatus.Cancelled
+                        && (previous.SessionDate < item.SessionDate
+                            || previous.SessionDate == item.SessionDate && previous.StartTime < item.StartTime
+                            || previous.SessionDate == item.SessionDate && previous.StartTime == item.StartTime && previous.Id <= item.Id))),
                 item.MentorId
             })
             .SingleOrDefaultAsync(cancellationToken);
@@ -64,7 +71,7 @@ public class GetSessionByIdQueryHandler : IRequestHandler<GetSessionByIdQuery, S
 
         var canView = actor.Role switch
         {
-            UserRole.Coordinator => true,
+            UserRole.Coordinator or UserRole.Admin => true,
             UserRole.Mentor => session.MentorId == actor.Id,
             UserRole.Student => await _context.Enrollments.AsNoTracking().AnyAsync(
                 enrollment => enrollment.ClassId == session.Dto.ClassId

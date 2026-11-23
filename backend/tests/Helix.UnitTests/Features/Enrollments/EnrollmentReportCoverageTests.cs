@@ -165,12 +165,14 @@ public class EnrollmentReportCoverageTests
                 Assert.NotNull(f.Audit.Current!.Details);
                 transactionCompleted = true;
             });
-        f.Realtime.Setup(r => r.PushNotificationsAsync(It.IsAny<IEnumerable<long>>(),
+        f.Realtime.Setup(r => r.PushNotificationAsync(It.IsAny<long>(),
             It.IsAny<NotificationDto>(), It.IsAny<CancellationToken>()))
             .Callback(() => Assert.True(transactionCompleted)).Returns(Task.CompletedTask);
         await f.Handle();
-        f.Realtime.Verify(r => r.PushNotificationsAsync(It.Is<IEnumerable<long>>(ids => ids.Order().SequenceEqual(new long[] { 101, 102 })),
-            It.Is<NotificationDto>(n => n.Type == NotificationType.Enrollment), It.IsAny<CancellationToken>()), Times.Once);
+        f.Realtime.Verify(r => r.PushNotificationAsync(101L,
+            It.Is<NotificationDto>(n => n.Id > 0 && n.Type == NotificationType.Enrollment), It.IsAny<CancellationToken>()), Times.Once);
+        f.Realtime.Verify(r => r.PushNotificationAsync(102L,
+            It.Is<NotificationDto>(n => n.Id > 0 && n.Type == NotificationType.Enrollment), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -179,7 +181,7 @@ public class EnrollmentReportCoverageTests
         var f = new Fixture();
         f.Db.Setup(d => d.SaveChangesAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new DbUpdateException("Injected failure"));
         await Assert.ThrowsAsync<DbUpdateException>(() => f.Handle());
-        f.Realtime.Verify(r => r.PushNotificationsAsync(It.IsAny<IEnumerable<long>>(),
+        f.Realtime.Verify(r => r.PushNotificationAsync(It.IsAny<long>(),
             It.IsAny<NotificationDto>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -215,7 +217,7 @@ public class EnrollmentReportCoverageTests
         public Class Target { get; } = new()
         {
             Id = 5, Name = "Class A", Capacity = 30, Status = ClassStatus.Upcoming,
-            CourseId = 1, Course = new Course { Id = 1, Name = "English" }
+            CourseId = 1, Course = new Course { Id = 1, Name = "English", Program = new Helix.Domain.Entities.Program { Status = ProgramStatus.Active } }
         };
         public ImportBatch Batch { get; } = new()
         {
@@ -234,7 +236,16 @@ public class EnrollmentReportCoverageTests
             Db.SetupGet(d => d.ImportBatches).Returns(MockDbSetFactory.Create(Batches).Object);
             Db.SetupGet(d => d.Enrollments).Returns(MockDbSetFactory.Create(Enrollments).Object);
             Db.SetupGet(d => d.Notifications).Returns(MockDbSetFactory.Create(Notifications).Object);
-            Db.Setup(d => d.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+            long nextId = 1;
+            Db.Setup(d => d.SaveChangesAsync(It.IsAny<CancellationToken>()))
+                .Callback(() =>
+                {
+                    foreach (var n in Notifications.Where(x => x.Id == 0))
+                    {
+                        n.Id = nextId++;
+                    }
+                })
+                .ReturnsAsync(1);
             Db.Setup(d => d.ExecuteClassEnrollmentAsync(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(),
                 It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
                 .Returns((long _, long _, long _, Func<CancellationToken, Task> operation, CancellationToken ct) => operation(ct));
@@ -246,7 +257,8 @@ public class EnrollmentReportCoverageTests
         }
 
         public Task<Helix.Application.Features.Enrollments.DTOs.BatchEnrollmentResultDto> Handle(IReadOnlyList<long>? subset = null)
-            => new EnrollBatchStudentsCommandHandler(Db.Object, Current.Object, Clock.Object, Audit, Realtime.Object)
+            => new EnrollBatchStudentsCommandHandler(Db.Object, Current.Object, Clock.Object, Audit,
+                new Helix.Application.Common.Notifications.AppNotificationPublisher(Db.Object, Clock.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<Helix.Application.Common.Notifications.AppNotificationPublisher>.Instance, Realtime.Object))
                 .Handle(new(1, 5, subset), CancellationToken.None);
 
         public void AddActiveEnrollment(long studentId)

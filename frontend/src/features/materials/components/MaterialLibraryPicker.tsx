@@ -1,3 +1,7 @@
+import type { ApiError } from "@/shared/api/apiError";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import { formatNumber } from "@/shared/i18n/formatting";
+import { useTranslation } from "@/shared/i18n";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button, Modal } from "@/components/ui";
@@ -20,6 +24,7 @@ export function MaterialLibraryPicker({
   onClose: () => void;
   onAttached: (count: number) => void;
 }) {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [shared, setShared] = useState(false);
@@ -28,12 +33,12 @@ export function MaterialLibraryPicker({
     folderIds: [],
   });
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<ApiError | null>(null);
   const count = selection.folderIds.length + selection.materialIds.length;
   const attach = async () => {
     if (!count || busy) return;
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       const result = await materialsApi.attachLibrary({
         classId,
@@ -51,7 +56,7 @@ export function MaterialLibraryPicker({
       ]);
       onAttached(result.added);
     } catch (cause) {
-      setError(normalizeApiError(cause).message);
+      setError(normalizeApiError(cause));
     } finally {
       setBusy(false);
     }
@@ -59,26 +64,28 @@ export function MaterialLibraryPicker({
   return (
     <Modal
       open
-      title={
-        sessionId
-          ? "Add materials to this session"
-          : "Add materials to this class"
-      }
+      title={sessionId ? t("materials:addSession") : t("materials:addClass")}
       size="lg"
       onClose={busy ? undefined : onClose}
       footer={
         <>
           <Button variant="secondary" disabled={busy} onClick={onClose}>
-            Cancel
+            {t("common:actions.cancel")}
           </Button>
           <Button disabled={busy || !count} onClick={() => void attach()}>
-            {busy ? "Adding…" : `Add selected${count ? ` (${count})` : ""}`}
+            {busy
+              ? t("materials:adding")
+              : count
+                ? t("materials:addSelectedCount", {
+                    count: formatNumber(count),
+                  })
+                : t("materials:addSelected")}
           </Button>
         </>
       }
     >
       <fieldset disabled={busy} className="min-w-0 space-y-4">
-        <div className="flex gap-2" aria-label="Library scope">
+        <div className="flex flex-wrap gap-2" aria-label={t("materials:scope")}>
           {[false, true].map((value) => (
             <Button
               key={String(value)}
@@ -87,19 +94,17 @@ export function MaterialLibraryPicker({
               onClick={() => {
                 setShared(value);
                 setSelection({ materialIds: [], folderIds: [] });
-                setError("");
+                setError(null);
               }}
             >
-              {value ? "Shared library" : "My library"}
+              {value ? t("materials:shared") : t("materials:personal")}
             </Button>
           ))}
         </div>
-        <p className="text-sm text-ink-muted">
-          Select files or folders. Folders include their current contents.
-        </p>
+        <p className="text-sm text-ink-muted">{t("materials:selectionHelp")}</p>
         {error && (
           <p role="alert" className="text-sm text-red-700">
-            {error}
+            {getErrorMessage(error)}
           </p>
         )}
         <MaterialLibraryBrowser

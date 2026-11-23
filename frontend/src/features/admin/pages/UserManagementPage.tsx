@@ -1,6 +1,15 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Calendar, FileSpreadsheet, Mail, Pencil, UserPlus } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  FileSpreadsheet,
+  Mail,
+  Menu as MenuIcon,
+  Pencil,
+  UserCheck,
+  UserPlus,
+  UserX,
+} from "lucide-react";
 import {
   Button,
   DataTable,
@@ -10,6 +19,9 @@ import {
   Toast,
   type DataTableColumn,
 } from "@/components/ui";
+import ActionMenu, {
+  type ActionMenuItem,
+} from "@/components/common/ActionMenu";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import Pagination from "@/components/common/Pagination";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
@@ -27,7 +39,10 @@ import {
 } from "@/features/admin/components/UserBadges";
 import { RoleFilterDropdown } from "@/features/admin/components/RoleFilterDropdown";
 import { StatusFilterDropdown } from "@/features/admin/components/StatusFilterDropdown";
+import { DateRangePicker } from "@/features/admin/components/DateRangePicker";
+import { usersApi } from "@/features/admin/api/usersApi";
 import {
+  ADMIN_USERS_QUERY_KEY,
   getAdminApiErrorMessage,
   useCreateUser,
   useResendActivationEmail,
@@ -37,46 +52,88 @@ import {
 } from "@/features/admin/hooks/useUsers";
 import {
   type UserDto,
-  type UserListParams,
   type UserRole,
   type UserStatus,
 } from "@/features/admin/types";
 import { useAuth } from "@/features/auth/AuthContext";
-import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
+import {
+  oneOf,
+  text,
+  useUrlListState,
+} from "@/features/admin/hooks/useUrlListState";
+import { useDebounce } from "@/shared/hooks/useDebounce";
 import { pageCount, pageItems } from "@/shared/hooks/useApiResource";
 import { formatDate } from "@/shared/utils/date";
 import type { FeedbackMessage } from "@/shared/types/api";
+import { useTranslation } from "@/shared/i18n";
 
-function toDayStartIso(date: string): string | undefined {
-  if (!date) return undefined;
-  return `${date}T00:00:00.000Z`;
-}
+const USER_ROLES: readonly UserRole[] = [
+  "Admin",
+  "Coordinator",
+  "Mentor",
+  "Student",
+  "HopeSchoolRepresentative",
+];
+const USER_STATUSES: readonly UserStatus[] = ["Active", "Pending", "Inactive"];
+const isoDate = (raw: string | null) =>
+  raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : "";
 
-function toDayEndIso(date: string): string | undefined {
-  if (!date) return undefined;
-  return `${date}T23:59:59.999Z`;
+type UserFilters = {
+  searchTerm: string;
+  role: UserRole | "";
+  status: UserStatus | "";
+  createdFrom: string;
+  createdTo: string;
+};
+const USER_FILTER_PARSERS = {
+  searchTerm: text,
+  role: oneOf(USER_ROLES),
+  status: oneOf(USER_STATUSES),
+  createdFrom: isoDate,
+  createdTo: isoDate,
+};
+const USER_FILTER_DEFAULTS: UserFilters = {
+  searchTerm: "",
+  role: "",
+  status: "",
+  createdFrom: "",
+  createdTo: "",
+};
+
+function toVietnamDayBoundaryUtc(
+  date: string,
+  endOfDay = false,
+): string | undefined {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!match) return undefined;
+
+  const [, year, month, day] = match;
+  const parsed = new Date(Number(year), Number(month) - 1, Number(day));
+  if (
+    parsed.getFullYear() !== Number(year) ||
+    parsed.getMonth() !== Number(month) - 1 ||
+    parsed.getDate() !== Number(day)
+  ) {
+    return undefined;
+  }
+
+  // Calendar dates are Vietnam-local, but PostgreSQL timestamptz parameters
+  // must be sent as UTC DateTimeOffset values by Npgsql.
+  const localTime = endOfDay ? "23:59:59" : "00:00:00";
+  const utcBoundary = new Date(`${date}T${localTime}+07:00`).toISOString();
+
+  // PostgreSQL stores microseconds; use its final representable instant for
+  // the inclusive end-of-day filter.
+  return endOfDay ? utcBoundary.replace(".000Z", ".999999Z") : utcBoundary;
 }
 
 export default function UserManagementPage() {
   const navigate = useNavigate();
+  const { t } = useTranslation("admin");
   const { user: authUser } = useAuth();
-  const [filters, setFilters] = useState<
-    UserListParams & {
-      searchTerm: string;
-      role: UserRole | "";
-      status: UserStatus | "";
-      createdFrom: string;
-      createdTo: string;
-    }
-  >({
-    searchTerm: "",
-    role: "",
-    status: "",
-    createdFrom: "",
-    createdTo: "",
-    pageNumber: 1,
-    pageSize: DEFAULT_PAGE_SIZE,
-  });
+  const list = useUrlListState(USER_FILTER_PARSERS, USER_FILTER_DEFAULTS);
+  const { filters } = list;
+  const debouncedSearchTerm = useDebounce(filters.searchTerm, 300);
   const [searchParams, setSearchParams] = useSearchParams();
   const [showCreate, setShowCreate] = useState(false);
   const isCreateOpen = showCreate || searchParams.get("create") === "true";
@@ -85,12 +142,42 @@ export default function UserManagementPage() {
   const [resendingUser, setResendingUser] = useState<UserDto | null>(null);
   const [notice, setNotice] = useState<FeedbackMessage | null>(null);
 
+  // Deep link /admin/users?edit=<id> (old /admin/users/:id/edit URLs redirect here).
+  // The modal target is derived from the URL rather than copied into state, so the
+  // link stays shareable while open and closing the modal simply drops the param.
+  const hasEditLink = searchParams.has("edit");
+  const requestedEditId = Number(searchParams.get("edit"));
+  const editLinkId =
+    hasEditLink && Number.isSafeInteger(requestedEditId) && requestedEditId > 0
+      ? requestedEditId
+      : null;
+  const editLinkTarget = useQuery({
+    queryKey: [ADMIN_USERS_QUERY_KEY, "edit-link", editLinkId],
+    queryFn: ({ signal }) => usersApi.get(editLinkId as number, { signal }),
+    enabled: editLinkId !== null,
+    retry: false,
+  });
+  const editTarget =
+    editingUser ?? (editLinkId !== null ? (editLinkTarget.data ?? null) : null);
+  const editLinkFailed =
+    hasEditLink && (editLinkId === null || editLinkTarget.isError);
+  const clearEditLink = () => {
+    if (!searchParams.has("edit")) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete("edit");
+    setSearchParams(next, { replace: true, preventScrollReset: true });
+  };
+  const closeEdit = () => {
+    setEditingUser(null);
+    clearEditLink();
+  };
+
   const closeCreate = () => {
     setShowCreate(false);
     if (searchParams.get("create")) {
       const next = new URLSearchParams(searchParams);
       next.delete("create");
-      setSearchParams(next, { replace: true });
+      setSearchParams(next, { replace: true, preventScrollReset: true });
     }
   };
 
@@ -102,37 +189,29 @@ export default function UserManagementPage() {
   const usersQuery = useUsers({
     role: filters.role || undefined,
     status: filters.status || undefined,
-    searchTerm: filters.searchTerm.trim() || undefined,
-    createdFrom: toDayStartIso(filters.createdFrom),
+    searchTerm: debouncedSearchTerm.trim() || undefined,
+    createdFrom: toVietnamDayBoundaryUtc(filters.createdFrom),
     createdTo: dateRangeInvalid
       ? undefined
-      : toDayEndIso(filters.createdTo),
-    pageNumber: filters.pageNumber,
-    pageSize: filters.pageSize,
+      : toVietnamDayBoundaryUtc(filters.createdTo, true),
+    pageNumber: list.pageNumber,
+    pageSize: list.pageSize,
   });
   const createUser = useCreateUser();
   const updateUser = useUpdateUser();
   const setUserStatus = useSetUserStatus();
   const resendActivation = useResendActivationEmail();
 
-  const changeFilter = <K extends keyof typeof filters>(
+  const changeFilter = <K extends keyof UserFilters>(
     key: K,
-    value: (typeof filters)[K],
-  ) => setFilters((current) => ({ ...current, [key]: value, pageNumber: 1 }));
-  const resetFilters = () =>
-    setFilters((current) => ({
-      ...current,
-      searchTerm: "",
-      role: "",
-      status: "",
-      createdFrom: "",
-      createdTo: "",
-      pageNumber: 1,
-    }));
+    value: UserFilters[K],
+  ) => list.setFilters({ [key]: value } as Partial<UserFilters>);
+  const resetFilters = list.resetFilters;
 
   const handleCreate = async (data: CreateUserFormData) => {
     try {
-      const hasManualPassword = data.provisionMethod === "manual" && Boolean(data.password?.trim());
+      const hasManualPassword =
+        data.provisionMethod === "manual" && Boolean(data.password?.trim());
       await createUser.mutateAsync({
         fullName: data.fullName,
         email: data.email,
@@ -144,22 +223,22 @@ export default function UserManagementPage() {
       setNotice({
         tone: "success",
         text: hasManualPassword
-          ? "User created with active status."
-          : `User created. Activation email sent to ${data.email} with password setup link (valid for 72 hours).`,
+          ? t("users.noticeCreatedActive")
+          : t("users.noticeCreatedQueued", { email: data.email }),
       });
     } catch (error) {
       setNotice({
         tone: "danger",
-        text: getAdminApiErrorMessage(error, "Could not create user."),
+        text: getAdminApiErrorMessage(error, t("users.noticeCreateFailed")),
       });
     }
   };
 
   const handleUpdate = async (data: UpdateUserFormData) => {
-    if (!editingUser) return;
+    if (!editTarget) return;
     try {
       await updateUser.mutateAsync({
-        id: editingUser.id,
+        id: editTarget.id,
         payload: {
           fullName: data.fullName,
           phone: data.phone || null,
@@ -167,12 +246,12 @@ export default function UserManagementPage() {
           status: data.status,
         },
       });
-      setEditingUser(null);
-      setNotice({ tone: "success", text: "User updated." });
+      closeEdit();
+      setNotice({ tone: "success", text: t("users.noticeUpdated") });
     } catch (error) {
       setNotice({
         tone: "danger",
-        text: getAdminApiErrorMessage(error, "Could not update user."),
+        text: getAdminApiErrorMessage(error, t("users.noticeUpdateFailed")),
       });
     }
   };
@@ -184,12 +263,15 @@ export default function UserManagementPage() {
         id: target.id,
         status: target.status === "Active" ? "Inactive" : "Active",
       });
-      setNotice({ tone: "success", text: "User status updated." });
+      setNotice({ tone: "success", text: t("users.noticeStatusUpdated") });
       setTarget(null);
     } catch (error) {
       setNotice({
         tone: "danger",
-        text: getAdminApiErrorMessage(error, "Could not update user status."),
+        text: getAdminApiErrorMessage(
+          error,
+          t("users.noticeStatusUpdateFailed"),
+        ),
       });
     }
   };
@@ -202,18 +284,22 @@ export default function UserManagementPage() {
         result.emailSent
           ? {
               tone: "success",
-              text: `Activation email resent to ${resendingUser.email}. Valid for 72 hours.`,
+              text: t("users.noticeResentSuccess", {
+                email: resendingUser.email,
+              }),
             }
           : {
               tone: "warning",
-              text: `New activation link created for ${resendingUser.email}, but the email could not be delivered. Check the mail server and try resending.`,
+              text: t("users.noticeResentUndelivered", {
+                email: resendingUser.email,
+              }),
             },
       );
       setResendingUser(null);
     } catch (error) {
       setNotice({
         tone: "danger",
-        text: getAdminApiErrorMessage(error, "Could not resend activation email."),
+        text: getAdminApiErrorMessage(error, t("users.noticeResendFailed")),
       });
     }
   };
@@ -221,36 +307,42 @@ export default function UserManagementPage() {
   const columns: DataTableColumn<UserDto>[] = [
     {
       key: "id",
-      label: "ID",
+      label: t("users.columnId"),
       width: "60px",
       render: (row) => (
-        <span className="font-mono text-xs text-ink-subtle font-medium">#{row.id}</span>
+        <span className="font-mono text-xs text-ink-subtle font-medium">
+          #{row.id}
+        </span>
       ),
     },
     {
       key: "fullName",
-      label: "User",
+      label: t("users.columnUser"),
       width: "26%",
       render: (row) => {
         const isCurrent = authUser?.id === row.id;
         return (
           <div className="grid gap-0.5 min-w-0 pr-2">
             <div className="flex items-center gap-1.5">
-              <strong className="text-[13px] text-ink truncate font-semibold">{row.fullName}</strong>
+              <strong className="text-[13px] text-ink truncate font-semibold">
+                {row.fullName}
+              </strong>
               {isCurrent && (
                 <span className="text-[10px] font-bold uppercase tracking-wider bg-brand-50 text-brand-700 px-1.5 py-0.5 rounded border border-brand-200 shrink-0">
-                  You
+                  {t("users.youTag")}
                 </span>
               )}
             </div>
-            <small className="text-[11px] text-ink-muted truncate">{row.email}</small>
+            <small className="text-[11px] text-ink-muted truncate">
+              {row.email}
+            </small>
           </div>
         );
       },
     },
     {
       key: "role",
-      label: "Role",
+      label: t("users.columnRole"),
       width: "15%",
       align: "center",
       render: (row) => (
@@ -261,7 +353,7 @@ export default function UserManagementPage() {
     },
     {
       key: "status",
-      label: "Status",
+      label: t("users.columnStatus"),
       width: "12%",
       align: "center",
       render: (row) => (
@@ -272,7 +364,7 @@ export default function UserManagementPage() {
     },
     {
       key: "phone",
-      label: "Phone",
+      label: t("users.columnPhone"),
       width: "13%",
       align: "center",
       render: (row) => (
@@ -283,7 +375,7 @@ export default function UserManagementPage() {
     },
     {
       key: "createdAt",
-      label: "Joined",
+      label: t("users.columnJoined"),
       width: "12%",
       align: "center",
       render: (row) => (
@@ -294,44 +386,61 @@ export default function UserManagementPage() {
     },
     {
       key: "actions",
-      label: "Actions",
-      width: "22%",
+      label: t("users.columnActions"),
+      width: "96px",
       align: "center",
       render: (row) => {
         const isSelf = authUser?.id === row.id;
+        const items: ActionMenuItem[] = [
+          {
+            label: t("users.editUser"),
+            icon: Pencil,
+            onSelect: () => setEditingUser(row),
+          },
+          ...(row.status === "Pending"
+            ? [
+                {
+                  label: t("users.resendActivation"),
+                  icon: Mail,
+                  onSelect: () => setResendingUser(row),
+                },
+              ]
+            : []),
+          ...(row.status === "Active"
+            ? [
+                {
+                  label: t("users.deactivateUser"),
+                  icon: UserX,
+                  tone: "danger" as const,
+                  disabled: isSelf,
+                  title: isSelf ? t("users.selfStatusDisabled") : undefined,
+                  divider: true,
+                  onSelect: () => setTarget(row),
+                },
+              ]
+            : row.status === "Inactive"
+              ? [
+                  {
+                    label: t("users.activateUser"),
+                    icon: UserCheck,
+                    disabled: isSelf,
+                    title: isSelf ? t("users.selfStatusDisabled") : undefined,
+                    divider: true,
+                    onSelect: () => setTarget(row),
+                  },
+                ]
+              : []),
+        ];
+
         return (
-          <div className="flex items-center justify-center gap-1.5">
-            <Button
+          <div className="flex justify-center">
+            <ActionMenu
+              label={t("users.actionsFor", { name: row.fullName })}
+              items={items}
               size="sm"
-              variant="ghost"
-              icon={Pencil}
-              onClick={() => setEditingUser(row)}
-              className="text-xs h-8 px-2.5"
-            >
-              Edit
-            </Button>
-            {row.status === "Pending" && (
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={Mail}
-                onClick={() => setResendingUser(row)}
-                title="Resend account activation link"
-                className="text-xs h-8 px-2.5 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border-indigo-200"
-              >
-                Resend
-              </Button>
-            )}
-            <Button
-              size="sm"
-              variant={row.status === "Active" ? "secondary" : "primary"}
-              disabled={isSelf}
-              title={isSelf ? "You cannot deactivate your own account" : undefined}
-              onClick={() => setTarget(row)}
-              className="text-xs h-8 px-2.5"
-            >
-              {row.status === "Active" ? "Deactivate" : "Activate"}
-            </Button>
+              triggerIcon={MenuIcon}
+              triggerClassName="border-line bg-white text-ink-muted shadow-2xs hover:border-brand-300 hover:bg-brand-50 hover:text-brand-800"
+            />
           </div>
         );
       },
@@ -341,9 +450,9 @@ export default function UserManagementPage() {
   return (
     <>
       <PageHeader
-        eyebrow="ADMIN"
-        title="User management"
-        description="Create accounts, assign roles, and manage account status."
+        eyebrow={t("users.eyebrow")}
+        title={t("users.title")}
+        description={t("users.description")}
         actions={
           <div className="flex items-center gap-2.5">
             <Button
@@ -351,10 +460,10 @@ export default function UserManagementPage() {
               icon={FileSpreadsheet}
               onClick={() => navigate("/admin/users/import")}
             >
-              Import students
+              {t("users.importStudents")}
             </Button>
             <Button icon={UserPlus} onClick={() => setShowCreate(true)}>
-              Create user
+              {t("users.createUser")}
             </Button>
           </div>
         }
@@ -362,9 +471,10 @@ export default function UserManagementPage() {
       <Section>
         <div className="mb-[18px] flex flex-wrap items-center gap-2.5 max-sm:[&>*]:w-full">
           <SearchField
+            size="sm"
             value={filters.searchTerm}
             onChange={(value) => changeFilter("searchTerm", value)}
-            placeholder="Search by name or email…"
+            placeholder={t("users.searchPlaceholder")}
           />
           <RoleFilterDropdown
             value={filters.role}
@@ -375,35 +485,26 @@ export default function UserManagementPage() {
             onChange={(status) => changeFilter("status", status)}
           />
 
-          <div className="flex items-center gap-1.5 rounded-md border border-line bg-white px-2.5 h-[38px] text-xs shadow-2xs">
-            <Calendar size={14} className="text-ink-subtle shrink-0" />
-            <span className="text-[11px] font-semibold text-ink-muted uppercase tracking-wider">From:</span>
-            <input
-              type="date"
-              className="bg-transparent border-0 text-xs text-ink focus:outline-none p-0 cursor-pointer"
-              aria-label="Filter by created from date"
-              value={filters.createdFrom}
-              max={filters.createdTo || undefined}
-              onChange={(event) => changeFilter("createdFrom", event.target.value)}
-            />
-          </div>
+          <DateRangePicker
+            from={filters.createdFrom}
+            to={filters.createdTo}
+            onChange={({ from, to }) =>
+              list.setFilters({ createdFrom: from, createdTo: to })
+            }
+          />
 
-          <div className="flex items-center gap-1.5 rounded-md border border-line bg-white px-2.5 h-[38px] text-xs shadow-2xs">
-            <Calendar size={14} className="text-ink-subtle shrink-0" />
-            <span className="text-[11px] font-semibold text-ink-muted uppercase tracking-wider">To:</span>
-            <input
-              type="date"
-              className="bg-transparent border-0 text-xs text-ink focus:outline-none p-0 cursor-pointer"
-              aria-label="Filter by created to date"
-              value={filters.createdTo}
-              min={filters.createdFrom || undefined}
-              onChange={(event) => changeFilter("createdTo", event.target.value)}
-            />
-          </div>
-
-          {(filters.searchTerm || filters.role || filters.status || filters.createdFrom || filters.createdTo) && (
-            <Button size="sm" variant="ghost" onClick={resetFilters}>
-              Clear filters
+          {(filters.searchTerm ||
+            filters.role ||
+            filters.status ||
+            filters.createdFrom ||
+            filters.createdTo) && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={resetFilters}
+              className="h-[38px] text-xs font-semibold"
+            >
+              {t("users.clearFilters")}
             </Button>
           )}
         </div>
@@ -412,8 +513,7 @@ export default function UserManagementPage() {
             className="mb-3 text-xs font-medium text-[var(--red-700)]"
             role="alert"
           >
-            End date must be on or after the start date. The end date filter
-            is ignored until the range is valid.
+            {t("users.dateRangeInvalid")}
           </p>
         ) : null}
         {usersQuery.isPending ? (
@@ -428,49 +528,49 @@ export default function UserManagementPage() {
             <DataTable
               columns={columns}
               rows={pageItems(usersQuery.data)}
-              emptyTitle="No users found"
-              emptyText="Try changing the current filters."
+              emptyTitle={t("users.emptyTitle")}
+              emptyText={t("users.emptyText")}
               tableLayout="fixed"
             />
             <Pagination
-              page={filters.pageNumber}
+              page={list.pageNumber}
               totalPages={pageCount(usersQuery.data)}
               totalCount={usersQuery.data?.totalCount}
-              pageSize={filters.pageSize}
-              onChange={(pageNumber) =>
-                setFilters((current) => ({ ...current, pageNumber }))
-              }
-              onPageSizeChange={(pageSize) =>
-                setFilters((current) => ({
-                  ...current,
-                  pageSize,
-                  pageNumber: 1,
-                }))
-              }
+              pageSize={list.pageSize}
+              onChange={list.setPageNumber}
+              onPageSizeChange={list.setPageSize}
             />
           </>
         )}
       </Section>
-      <UserFormModal
-        isOpen={isCreateOpen}
-        isSubmitting={createUser.isPending}
-        onClose={closeCreate}
-        onSubmit={handleCreate}
-      />
+      {isCreateOpen && (
+        <UserFormModal
+          isOpen
+          isSubmitting={createUser.isPending}
+          onClose={closeCreate}
+          onSubmit={handleCreate}
+        />
+      )}
       <EditUserModal
-        isOpen={Boolean(editingUser)}
+        isOpen={Boolean(editTarget)}
         isSubmitting={updateUser.isPending}
-        user={editingUser}
-        isSelf={authUser?.id === editingUser?.id}
-        onClose={() => setEditingUser(null)}
+        user={editTarget}
+        isSelf={authUser?.id === editTarget?.id}
+        onClose={closeEdit}
         onSubmit={handleUpdate}
       />
       <ConfirmDialog
         open={Boolean(target)}
-        title={`${target?.status === "Active" ? "Deactivate" : "Activate"} user?`}
-        description="The account access status will change immediately."
+        title={
+          target?.status === "Active"
+            ? t("users.deactivateConfirmTitle")
+            : t("users.activateConfirmTitle")
+        }
+        description={t("users.statusChangeConfirmDesc")}
         confirmLabel={
-          target?.status === "Active" ? "Deactivate user" : "Activate user"
+          target?.status === "Active"
+            ? t("users.deactivateUser")
+            : t("users.activateUser")
         }
         busy={setUserStatus.isPending}
         onCancel={() => setTarget(null)}
@@ -478,13 +578,16 @@ export default function UserManagementPage() {
       />
       <ConfirmDialog
         open={Boolean(resendingUser)}
-        title="Resend activation email?"
+        title={t("users.resendConfirmTitle")}
         description={
           resendingUser
-            ? `Resend the activation email to ${resendingUser.fullName} (${resendingUser.email})? The previous link will be invalidated and the new link expires in 72 hours.`
+            ? t("users.resendConfirmDesc", {
+                name: resendingUser.fullName,
+                email: resendingUser.email,
+              })
             : ""
         }
-        confirmLabel="Resend email"
+        confirmLabel={t("users.resendConfirmAction")}
         tone="primary"
         busy={resendActivation.isPending}
         onCancel={() => setResendingUser(null)}
@@ -493,6 +596,13 @@ export default function UserManagementPage() {
       {notice ? (
         <Toast tone={notice.tone} onClose={() => setNotice(null)}>
           {notice.text}
+        </Toast>
+      ) : editLinkFailed ? (
+        <Toast tone="danger" onClose={clearEditLink}>
+          {getAdminApiErrorMessage(
+            editLinkTarget.error,
+            t("users.editLinkUnavailable"),
+          )}
         </Toast>
       ) : null}
     </>

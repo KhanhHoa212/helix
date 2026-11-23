@@ -8,9 +8,11 @@ import React, {
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
+  type RefObject,
   type SVGProps,
 } from "react";
 import { createPortal } from "react-dom";
+import { i18n, useTranslation } from "@/shared/i18n";
 import {
   X,
   Search,
@@ -21,25 +23,28 @@ import {
   ChevronRight,
   UploadCloud,
   Loader2,
+  LoaderCircle,
 } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
 import AutoGrowTextarea from "@/components/ui/AutoGrowTextarea";
+import { toast as notify } from "@/shared/utils/toast";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 const buttonBaseClasses =
-  "inline-flex min-h-[42px] items-center justify-center gap-2 whitespace-nowrap rounded-[5px] border border-solid border-transparent px-4 py-[9px] text-[14px] font-[760] no-underline transition-[background,border-color,transform,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 active:enabled:translate-y-px disabled:cursor-not-allowed disabled:opacity-[0.48]";
+  "inline-flex min-h-11 max-w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-solid border-transparent px-4 py-2 text-center text-sm font-semibold leading-5 no-underline transition-colors duration-150 md:min-h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
 const buttonVariantClasses: Record<string, string> = {
   primary:
-    "border-accent-600 bg-accent-600 text-primary-foreground shadow-[0_2px_0_rgba(157,67,17,0.14)] hover:enabled:border-accent-500 hover:enabled:bg-accent-500",
-  secondary: "border-brand-700 bg-white text-brand-800 hover:bg-brand-50",
+    "border-brand-600 bg-brand-600 text-white hover:enabled:border-brand-700 hover:enabled:bg-brand-700",
+  secondary: "border-line-dark bg-white text-ink hover:bg-slate-100",
   outline: "border-line-dark bg-white text-brand-800 hover:bg-brand-50",
   ghost:
     "border-transparent bg-transparent px-2 text-brand-800 hover:bg-brand-50",
-  light: "border-[rgba(255,255,255,0.55)] bg-white text-brand-900",
+  light: "border-line bg-white text-brand-700 hover:bg-brand-50",
   danger:
     "border-[var(--red-700)] bg-[var(--red-700)] text-white hover:enabled:brightness-90",
 };
 const buttonSizeClasses: Record<string, string> = {
-  sm: "min-h-[34px] px-[11px] py-1.5 text-[12px]",
+  sm: "min-h-9 px-3 py-1.5 text-xs md:min-h-9",
   md: "",
   lg: "min-h-12 px-5 py-[11px]",
 };
@@ -58,12 +63,6 @@ const noticeToneClasses: Record<string, string> = {
     "border-[#cbe8d7] border-l-[var(--green-700)] bg-[#f2fbf6] text-[var(--green-700)]",
   warning:
     "border-[#f1dea7] border-l-[#d18b00] bg-[#fffaf0] text-[var(--yellow-800)]",
-};
-const toastToneClasses: Record<Exclude<Tone, "neutral">, string> = {
-  success: "border-l-[var(--green-700)] text-[var(--green-700)]",
-  danger: "border-l-[var(--red-700)] text-[var(--red-700)]",
-  warning: "border-l-[#d18b00] text-[var(--yellow-800)]",
-  info: "border-l-brand-700 text-brand-900",
 };
 const statusValuesByTone = {
   success: new Set([
@@ -150,12 +149,19 @@ export function Button({
       {...props}
       disabled={isLoading || props.disabled}
     >
-      {isLoading ? (
-        <Loader2 size={17} className="animate-spin" aria-hidden="true" />
+      {isLoading ? <DolphinSpinner size={17} /> : null}
+      {!isLoading && Icon ? (
+        // Callers pass Loader2 as the busy icon; show the mascot instead.
+        Icon === Loader2 || Icon === LoaderCircle ? (
+          <DolphinSpinner size={17} />
+        ) : (
+          <Icon size={17} aria-hidden="true" />
+        )
       ) : null}
-      {!isLoading && Icon ? <Icon size={17} aria-hidden="true" /> : null}
       {!isLoading && leadingIcon ? leadingIcon : null}
-      <span>{children}</span>
+      <span className="inline-flex min-w-0 items-center justify-center gap-2 [&>svg]:shrink-0">
+        {children}
+      </span>
       {!isLoading && trailingIcon ? trailingIcon : null}
     </button>
   );
@@ -197,7 +203,30 @@ export function statusTone(status: unknown = ""): Tone {
 
 export function formatStatusLabel(status: unknown = ""): string {
   const value = String(status).trim();
-  if (!value) return "Unknown";
+  const keys = {
+    Active: "status.active",
+    Inactive: "status.inactive",
+    Pending: "status.pending",
+    Draft: "status.draft",
+    Archived: "status.archived",
+    Completed: "status.completed",
+    Done: "status.done",
+    Cancelled: "status.cancelled",
+    Upcoming: "status.upcoming",
+    InProgress: "status.inProgress",
+    Published: "status.published",
+    Closed: "status.closed",
+    Submitted: "status.submitted",
+    Returned: "status.returned",
+    Transferred: "status.transferred",
+    Present: "status.present",
+    Absent: "status.absent",
+    Late: "status.late",
+    Excused: "status.excused",
+  } as const;
+  const key = keys[value as keyof typeof keys];
+  if (key) return i18n.t(key);
+  if (!value) return i18n.t("status.unknown");
   return value
     .replace(/[_-]+/g, " ")
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
@@ -219,6 +248,7 @@ export function StatusBadge({
   status: unknown;
   variant?: "pill" | "dot";
 }) {
+  useTranslation();
   const tone = statusTone(status);
   const label = formatStatusLabel(status);
 
@@ -266,7 +296,7 @@ export function PageHeader({
       className={cn(
         "relative mb-7 flex items-start justify-between gap-8 overflow-hidden",
         variant === "welcome" &&
-          "min-h-[220px] items-center border-y border-line bg-[linear-gradient(105deg,#073b66_0%,#0b4f85_70%,#1683d2_100%)] px-8 py-9 text-white",
+          "hero-blue min-h-[220px] items-center border-y border-line px-8 py-9 text-white",
       )}
     >
       <div className="relative z-[1] min-w-0">
@@ -277,7 +307,7 @@ export function PageHeader({
           <div
             className={cn(
               "text-[10px] font-extrabold uppercase tracking-[0.12em] text-brand-700",
-              variant === "welcome" && "text-blue-100",
+              variant === "welcome" && "text-white",
             )}
           >
             {eyebrow}
@@ -298,7 +328,7 @@ export function PageHeader({
           <p
             className={cn(
               "m-0 max-w-[760px] leading-relaxed text-ink-muted",
-              variant === "welcome" && "text-white/80",
+              variant === "welcome" && "text-white",
             )}
           >
             {description}
@@ -420,6 +450,7 @@ export function Progress({
   label?: string;
   compact?: boolean;
 }) {
+  const { t } = useTranslation();
   const safeValue = Math.min(100, Math.max(0, value));
   return (
     <div className="min-w-[120px]">
@@ -435,7 +466,7 @@ export function Progress({
           compact && "h-[5px]",
         )}
         role="progressbar"
-        aria-label={label || "Progress"}
+        aria-label={label || t("states.progress")}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={safeValue}
@@ -451,26 +482,65 @@ export function Progress({
 export function SearchField({
   value,
   onChange,
-  placeholder = "Search…",
+  placeholder,
+  className,
+  inputClassName,
+  size = "default",
+  onClear,
 }: {
   value: string;
   onChange?: (value: string) => void;
   placeholder?: string;
+  className?: string;
+  inputClassName?: string;
+  size?: "default" | "sm";
+  onClear?: () => void;
 }) {
+  const { t } = useTranslation();
+  const isSm = size === "sm";
+
   return (
-    <label className="relative flex min-w-[min(320px,100%)] flex-[1_1_520px] items-center">
+    <label
+      className={cn(
+        "relative flex min-w-[min(260px,100%)] flex-[1_1_320px] items-center",
+        isSm && "h-[38px]",
+        className,
+      )}
+    >
       <Search
-        className="absolute left-3 text-ink-subtle"
-        size={18}
+        className={cn(
+          "absolute left-3 text-ink-subtle pointer-events-none transition-colors",
+          isSm ? "w-4 h-4 text-slate-400" : "size-[18px]",
+        )}
         aria-hidden="true"
       />
       <input
-        className={`${fieldControlClassName} pl-10`}
+        className={cn(
+          isSm
+            ? "h-[38px] w-full rounded-md border border-line bg-white pl-9 text-xs font-medium text-ink placeholder:text-ink-subtle transition-colors shadow-2xs hover:border-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/15 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-ink-subtle"
+            : `${fieldControlClassName} pl-10`,
+          value && isSm && "pr-8",
+          inputClassName,
+        )}
         value={value}
         onChange={(e) => onChange?.(e.target.value)}
-        placeholder={placeholder}
-        aria-label={placeholder}
+        placeholder={placeholder ?? t("actions.searchPlaceholder")}
+        aria-label={placeholder ?? t("actions.searchPlaceholder")}
       />
+      {value && isSm && (
+        <button
+          type="button"
+          onClick={() => {
+            onChange?.("");
+            onClear?.();
+          }}
+          className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+          aria-label={t("actions.clearSearch", { defaultValue: "Clear search" })}
+          title={t("actions.clearSearch", { defaultValue: "Clear search" })}
+        >
+          <X className="w-3.5 h-3.5 stroke-[2.5]" />
+        </button>
+      )}
     </label>
   );
 }
@@ -683,6 +753,24 @@ interface ModalProps {
   hideHeader?: boolean;
   contentClassName?: string;
   closeOnBackdrop?: boolean;
+  compact?: boolean;
+  overlayClassName?: string;
+  dialogClassName?: string;
+  initialFocusRef?: RefObject<HTMLElement | null>;
+}
+
+const mountedDialogs = new Set<HTMLElement>();
+let modalScrollStyles: {
+  bodyOverflow: string;
+  rootOverflow: string;
+  rootOverscroll: string;
+  rootGutter: string;
+} | null = null;
+
+function topModal() {
+  return [...document.querySelectorAll<HTMLElement>("[data-modal-dialog]")].at(
+    -1,
+  );
 }
 
 export function Modal({
@@ -697,7 +785,12 @@ export function Modal({
   hideHeader = false,
   contentClassName,
   closeOnBackdrop = true,
+  compact = false,
+  overlayClassName,
+  dialogClassName,
+  initialFocusRef,
 }: ModalProps) {
+  const { t } = useTranslation();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
   const descriptionId = useId();
@@ -709,10 +802,26 @@ export function Modal({
   }, [onClose]);
   useEffect(() => {
     if (!open) return undefined;
+    const dialog = dialogRef.current;
+    if (!dialog) return undefined;
     returnFocusRef.current = document.activeElement as HTMLElement | null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const root = document.documentElement;
+    if (mountedDialogs.size === 0) {
+      modalScrollStyles = {
+        bodyOverflow: document.body.style.overflow,
+        rootOverflow: root.style.overflow,
+        rootOverscroll: root.style.overscrollBehavior,
+        rootGutter: root.style.scrollbarGutter,
+      };
+      if (root.scrollHeight > root.clientHeight)
+        root.style.scrollbarGutter = "stable";
+      document.body.style.overflow = "hidden";
+      root.style.overflow = "hidden";
+      root.style.overscrollBehavior = "none";
+    }
+    mountedDialogs.add(dialog);
     const handler = (event: globalThis.KeyboardEvent) => {
+      if (topModal() !== dialog) return;
       if (event.key === "Escape") {
         if (
           document.querySelector(
@@ -732,46 +841,79 @@ export function Modal({
         ...document.querySelectorAll<HTMLElement>(
           `[role="menu"][data-dialog-owner="${headingId}"] button:not(:disabled)`,
         ),
-      ];
+      ].filter(
+        (element) =>
+          element.tabIndex >= 0 &&
+          !element.matches(":disabled") &&
+          !element.closest("[inert]") &&
+          element.getClientRects().length > 0 &&
+          getComputedStyle(element).visibility !== "hidden",
+      );
       if (!focusable.length) {
         event.preventDefault();
-        headingRef.current?.focus();
+        headingRef.current?.focus({ preventScroll: true });
         return;
       }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
+      if (
+        event.shiftKey &&
+        (document.activeElement === first ||
+          !focusable.includes(document.activeElement as HTMLElement))
+      ) {
         event.preventDefault();
-        last.focus();
+        last.focus({ preventScroll: true });
       }
-      if (!event.shiftKey && document.activeElement === last) {
+      if (
+        !event.shiftKey &&
+        (document.activeElement === last ||
+          (!dialog.contains(document.activeElement) &&
+            !focusable.includes(document.activeElement as HTMLElement)))
+      ) {
         event.preventDefault();
-        first.focus();
+        first.focus({ preventScroll: true });
       }
     };
     window.addEventListener("keydown", handler);
-    headingRef.current?.focus();
+    (initialFocusRef?.current ?? headingRef.current)?.focus({
+      preventScroll: true,
+    });
     return () => {
       window.removeEventListener("keydown", handler);
-      document.body.style.overflow = previousOverflow;
+      mountedDialogs.delete(dialog);
+      if (mountedDialogs.size === 0 && modalScrollStyles) {
+        document.body.style.overflow = modalScrollStyles.bodyOverflow;
+        root.style.overflow = modalScrollStyles.rootOverflow;
+        root.style.overscrollBehavior = modalScrollStyles.rootOverscroll;
+        root.style.scrollbarGutter = modalScrollStyles.rootGutter;
+        modalScrollStyles = null;
+      }
       const trigger = returnFocusRef.current;
-      if (trigger?.isConnected) trigger.focus();
+      const remaining = topModal();
+      if (remaining && (!trigger?.isConnected || !remaining.contains(trigger)))
+        remaining
+          .querySelector<HTMLElement>(
+            "h2[tabindex], button:not(:disabled), [tabindex='0']",
+          )
+          ?.focus({ preventScroll: true });
+      else if (trigger?.isConnected) trigger.focus({ preventScroll: true });
       else
         document
           .querySelector<HTMLElement>(
             'main button:not(:disabled), main a[href], main [tabindex="0"]',
           )
-          ?.focus();
+          ?.focus({ preventScroll: true });
     };
-  }, [open, headingId]);
+  }, [open, headingId, initialFocusRef]);
   if (!open) return null;
   const content = (
     <div
       className={cn(
-        "fixed inset-0 z-[9999] overflow-y-auto bg-slate-950/60 backdrop-blur-sm",
+        "fixed inset-0 z-[9999] flex overflow-hidden overscroll-none bg-slate-950/60 backdrop-blur-sm",
         presentation === "sheet"
           ? "flex items-end justify-center p-0 sm:p-4"
-          : "grid place-items-center p-4 md:p-6",
+          : "items-center justify-center p-4 md:p-6",
+        overlayClassName,
       )}
       role="presentation"
       onMouseDown={(e) =>
@@ -780,11 +922,13 @@ export function Modal({
     >
       <div
         ref={dialogRef}
+        data-modal-dialog
         className={cn(
-          "overflow-auto bg-white shadow-2xl border border-line",
+          "relative flex min-h-0 min-w-0 max-w-full flex-col overflow-hidden bg-white shadow-2xl border border-line",
           presentation === "sheet"
-            ? "max-h-[90dvh] w-full max-w-[580px] rounded-t-2xl sm:rounded-2xl"
-            : `my-auto max-h-[min(840px,calc(100vh-48px))] rounded-xl ${size === "lg" ? "w-[min(860px,100%)]" : size === "sm" ? "w-[min(440px,100%)]" : "w-[min(580px,100%)]"}`,
+            ? "max-h-[90dvh] w-full max-w-[580px] rounded-t-2xl sm:max-h-[min(90dvh,calc(100dvh-32px))] sm:rounded-2xl"
+            : `max-h-[min(840px,calc(100dvh-32px))] rounded-xl md:max-h-[min(840px,calc(100dvh-48px))] ${size === "lg" ? "w-[min(860px,100%)]" : size === "sm" ? "w-[min(440px,100%)]" : "w-[min(580px,100%)]"}`,
+          dialogClassName,
         )}
         role="dialog"
         aria-modal="true"
@@ -796,7 +940,12 @@ export function Modal({
             {title}
           </h2>
         ) : (
-          <div className="sticky top-0 z-[2] flex items-start justify-between gap-4 rounded-t-xl border-b border-solid border-line bg-white/95 px-[22px] py-5 backdrop-blur-sm">
+          <div
+            className={cn(
+              "z-[2] flex shrink-0 items-start justify-between gap-4 rounded-t-xl border-b border-solid border-line bg-white/95 px-[22px] py-5 backdrop-blur-sm",
+              compact && "items-center px-4 py-3 sm:px-5",
+            )}
+          >
             <div className="min-w-0 flex-1">
               <h2
                 className="m-0 text-[20px] font-bold text-ink break-words [overflow-wrap:anywhere]"
@@ -820,15 +969,28 @@ export function Modal({
               className="inline-grid h-[38px] w-[38px] place-items-center rounded-sm border border-transparent bg-transparent p-0 text-ink-muted hover:bg-brand-50 hover:text-brand-800"
               onClick={onClose}
               disabled={!onClose}
-              aria-label="Close dialog"
+              aria-label={t("actions.closeDialog")}
             >
               <X size={20} aria-hidden="true" />
             </button>
           </div>
         )}
-        <div className={cn("p-[22px]", contentClassName)}>{children}</div>
+        <div
+          data-modal-body
+          className={cn(
+            "min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-contain p-[22px]",
+            contentClassName,
+          )}
+        >
+          {children}
+        </div>
         {footer ? (
-          <div className="sticky bottom-0 flex justify-end gap-[9px] rounded-b-xl border-t border-solid border-line bg-white px-[22px] py-[15px]">
+          <div
+            className={cn(
+              "flex shrink-0 flex-wrap justify-end gap-[9px] rounded-b-xl border-t border-solid border-line bg-white px-[22px] py-[15px]",
+              compact && "px-4 py-3 sm:px-5",
+            )}
+          >
             {footer}
           </div>
         ) : null}
@@ -852,54 +1014,34 @@ export function Toast({
   onClose?: () => void;
   duration?: number;
 }) {
-  const onCloseRef = useRef<(() => void) | undefined>(onClose);
+  const onCloseRef = useRef(onClose);
+  const delivered = useRef<{
+    children: ReactNode;
+    tone: string;
+    duration: number;
+  } | null>(null);
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
   useEffect(() => {
-    if (!duration || !onCloseRef.current) return undefined;
-    const timeoutId = window.setTimeout(() => onCloseRef.current?.(), duration);
-    return () => window.clearTimeout(timeoutId);
+    const previous = delivered.current;
+    if (
+      previous &&
+      previous.children === children &&
+      previous.tone === tone &&
+      previous.duration === duration
+    )
+      return;
+    delivered.current = { children, tone, duration };
+    notify[tone === "danger" ? "error" : tone](children, {
+      duration: duration > 0 ? duration : Infinity,
+    });
+    // Consume the legacy single-message state immediately. The global toaster
+    // now owns its lifetime, including after navigation; an old timer must never
+    // clear a newer message. The ref also prevents StrictMode double delivery.
+    onCloseRef.current?.();
   }, [children, duration, tone]);
-  const Icon =
-    tone === "success"
-      ? CheckCircle2
-      : tone === "danger" || tone === "warning"
-        ? AlertTriangle
-        : Info;
-  const toast = (
-    <div
-      className={cn(
-        "fixed right-6 top-[86px] z-[10050] grid min-w-[310px] max-w-[440px] grid-cols-[auto_1fr_auto] items-center gap-[10px] overflow-hidden rounded-sm border border-solid border-line border-l-4 bg-white px-[14px] pb-[17px] pt-[13px] text-[13px] font-[650] shadow-md max-sm:inset-x-4 max-sm:right-auto max-sm:min-w-0",
-        toastToneClasses[tone],
-      )}
-      role={tone === "danger" ? "alert" : "status"}
-      aria-live={tone === "danger" ? "assertive" : "polite"}
-    >
-      <Icon size={19} aria-hidden="true" />
-      <span>{children}</span>
-      {onClose ? (
-        <button
-          className="border-0 bg-transparent p-[3px]"
-          type="button"
-          onClick={onClose}
-          aria-label="Close notification"
-        >
-          <X size={16} aria-hidden="true" />
-        </button>
-      ) : null}
-      {duration > 0 && onClose ? (
-        <span
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-1 origin-left animate-[toast-progress_linear_forwards] bg-current motion-reduce:hidden"
-          style={{ animationDuration: `${duration}ms` }}
-          aria-hidden="true"
-        />
-      ) : null}
-    </div>
-  );
-  return typeof document === "undefined"
-    ? toast
-    : createPortal(toast, document.body);
+  return null;
 }
 type FieldElementProps = {
   children?: ReactNode;
@@ -957,6 +1099,7 @@ function labelFieldControls(
 
 export function Field({
   label,
+  labelSuffix,
   required = false,
   error = "",
   hint = "",
@@ -964,6 +1107,7 @@ export function Field({
   children,
 }: {
   label: ReactNode;
+  labelSuffix?: ReactNode;
   required?: boolean;
   error?: string;
   hint?: string;
@@ -972,20 +1116,32 @@ export function Field({
 }) {
   const labelId = useId();
   const messageId = useId();
+  const suffixId = useId();
   const hasMessage = Boolean(error || hint);
+  const describedBy =
+    [labelSuffix ? suffixId : undefined, hasMessage ? messageId : undefined]
+      .filter(Boolean)
+      .join(" ") || undefined;
   return (
-    <div className={cn("grid min-w-0 gap-[7px]", className)}>
-      <span id={labelId} className="text-[13px] font-[720] text-ink">
-        {label}
-        {required ? (
-          <b className="text-[var(--red-700)]" aria-hidden="true">
-            {" "}
-            *
-          </b>
+    <div className={cn("grid min-w-0 content-start gap-[7px]", className)}>
+      <div className="flex items-baseline justify-between gap-2">
+        <span id={labelId} className="text-[13px] font-[720] text-ink">
+          {label}
+          {required ? (
+            <b className="text-[var(--red-700)]" aria-hidden="true">
+              {" "}
+              *
+            </b>
+          ) : null}
+        </span>
+        {labelSuffix ? (
+          <span id={suffixId} className="text-[11px] text-ink-subtle">
+            {labelSuffix}
+          </span>
         ) : null}
-      </span>
+      </div>
       {React.Children.map(children, (child) =>
-        labelFieldControls(child, labelId, hasMessage ? messageId : undefined),
+        labelFieldControls(child, labelId, describedBy),
       )}
       {error ? (
         <span
@@ -1008,23 +1164,33 @@ export function Field({
 }
 
 export function UploadZone({
-  title = "Drop a file here",
-  description = "Or choose a file from your device",
+  title,
+  description,
   accept = ".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.txt,.mp4,.png,.jpg,.jpeg",
   maxSizeMb = 10,
+  compact = false,
+  disabled = false,
+  className,
   onChange,
 }: {
   title?: string;
   description?: string;
   accept?: string;
   maxSizeMb?: number;
+  compact?: boolean;
+  disabled?: boolean;
+  className?: string;
   onChange?: (file: File | null) => void;
 }) {
-  const [error, setError] = useState("");
+  const { t } = useTranslation();
+  const [error, setError] = useState<{
+    kind: "empty" | "types" | "size";
+    value?: string | number;
+  } | null>(null);
   const [selected, setSelected] = useState<File | null>(null);
-  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
+  const [isDragging, setIsDragging] = useState(false);
+
+  const processFile = (file: File) => {
     const extensions = accept
       .split(",")
       .map((value) => value.trim().toLowerCase())
@@ -1033,48 +1199,111 @@ export function UploadZone({
       ? `.${file.name.split(".").pop()?.toLowerCase()}`
       : "";
     if (!file.size) {
-      setError("Choose a file that is not empty.");
+      setError({ kind: "empty" });
       setSelected(null);
       onChange?.(null);
-      event.target.value = "";
       return;
     }
     if (extensions.length && !extensions.includes(extension)) {
-      setError(`Choose one of these file types: ${extensions.join(", ")}.`);
+      setError({ kind: "types", value: extensions.join(", ") });
       setSelected(null);
       onChange?.(null);
-      event.target.value = "";
       return;
     }
     if (file.size > maxSizeMb * 1024 * 1024) {
-      setError(`File must be ${maxSizeMb} MB or smaller.`);
+      setError({ kind: "size", value: maxSizeMb });
       setSelected(null);
       onChange?.(null);
-      event.target.value = "";
       return;
     }
-    setError("");
+    setError(null);
     setSelected(file);
     onChange?.(file);
   };
+
+  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    processFile(file);
+    event.target.value = "";
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!disabled) setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    if (disabled) return;
+    const file = e.dataTransfer.files?.[0];
+    if (file) processFile(file);
+  };
+
   return (
-    <label className="flex min-h-[190px] cursor-pointer flex-col items-center justify-center gap-[7px] rounded-sm border border-dashed border-[#aebdc5] bg-surface-muted p-7 text-center text-brand-700 hover:border-brand-600 hover:bg-brand-50">
-      <UploadCloud size={28} />
-      <strong className="text-ink">{title}</strong>
-      <span className="text-ink-subtle">{description}</span>
-      <small className="text-ink-subtle">
-        Supported formats: {accept} · Max {maxSizeMb} MB
+    <label
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className={cn(
+        "relative flex min-h-[190px] cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-6 text-center transition-all duration-150",
+        isDragging
+          ? "border-brand-600 bg-brand-50/80 scale-[1.01]"
+          : "border-brand-200/90 bg-surface-muted/60 hover:border-brand-500 hover:bg-brand-50/40",
+        disabled && "opacity-50 cursor-not-allowed",
+        "focus-within:ring-2 focus-within:ring-brand-600 focus-within:ring-offset-2",
+        compact && "min-h-[110px] scale-100 gap-1 p-3 transition-colors",
+        className,
+      )}
+    >
+      <div
+        className={cn(
+          "flex h-11 w-11 items-center justify-center rounded-xl bg-brand-100/70 text-brand-700 mb-1 transition-transform",
+          compact && "mb-0 h-8 w-8 rounded-lg",
+        )}
+      >
+        <UploadCloud size={compact ? 20 : 24} />
+      </div>
+      <strong className="text-sm font-bold text-ink">
+        {title ?? t("common:upload.title")}
+      </strong>
+      <span className="text-xs text-ink-muted">
+        {description ?? t("common:upload.description")}
+      </span>
+      <small className="text-[11px] text-ink-subtle">
+        {t("common:upload.supported", { formats: accept, size: maxSizeMb })}
       </small>
       <input
         className="pointer-events-none absolute opacity-0"
         type="file"
         accept={accept}
+        disabled={disabled}
         onChange={handleChange}
       />
-      {selected ? <small role="status">Selected: {selected.name}</small> : null}
+      {selected ? (
+        <div
+          className="mt-1 inline-flex max-w-full items-center gap-1.5 break-all rounded-lg bg-brand-100/70 px-2.5 py-1 text-xs font-semibold text-brand-900"
+          role="status"
+        >
+          {t("common:upload.selected", { name: selected.name })}
+        </div>
+      ) : null}
       {error ? (
-        <small className="text-[var(--red-700)]" role="alert">
-          {error}
+        <small className="text-xs font-medium text-red-700" role="alert">
+          {error.kind === "empty"
+            ? t("common:upload.empty")
+            : error.kind === "types"
+              ? t("common:upload.types", { types: error.value })
+              : t("common:upload.size", { size: error.value })}
         </small>
       ) : null}
     </label>
@@ -1200,8 +1429,8 @@ export function ConfirmDialog({
   isOpen,
   title,
   description,
-  confirmLabel = "Confirm",
-  cancelLabel = "Cancel",
+  confirmLabel,
+  cancelLabel,
   isPending = false,
   onConfirm,
   onClose,
@@ -1216,6 +1445,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <Modal
       open={isOpen}
@@ -1225,15 +1455,15 @@ export function ConfirmDialog({
       footer={
         <>
           <Button variant="outline" disabled={isPending} onClick={onClose}>
-            {cancelLabel}
+            {cancelLabel ?? t("common:actions.cancel")}
           </Button>
           <Button variant="danger" isLoading={isPending} onClick={onConfirm}>
-            {confirmLabel}
+            {confirmLabel ?? t("common:actions.confirm")}
           </Button>
         </>
       }
     >
-      <span className="sr-only">Confirmation required</span>
+      <span className="sr-only">{t("common:confirmation.required")}</span>
     </Modal>
   );
 }

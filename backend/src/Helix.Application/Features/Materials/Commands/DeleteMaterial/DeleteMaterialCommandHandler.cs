@@ -12,13 +12,16 @@ namespace Helix.Application.Features.Materials.Commands.DeleteMaterial;
 public class DeleteMaterialCommandHandler : IRequestHandler<DeleteMaterialCommand>
 {
     private readonly IApplicationDbContext _context;
+    private readonly IAuditScope? _auditScope;
     private readonly ICurrentUserService _currentUser;
 
     public DeleteMaterialCommandHandler(
         IApplicationDbContext context,
-        ICurrentUserService currentUser)
+        ICurrentUserService currentUser,
+        IAuditScope? auditScope = null)
     {
         _context = context;
+        _auditScope = auditScope;
         _currentUser = currentUser;
     }
 
@@ -40,15 +43,17 @@ public class DeleteMaterialCommandHandler : IRequestHandler<DeleteMaterialComman
             var owner = MaterialLibraryAccess.Owner(actor, material.LibraryOwnerId == 0, write: true);
             if (owner != material.LibraryOwnerId)
                 throw new NotFoundException(nameof(Material), request.MaterialId);
-            // Preserve any resource already used by a class/session. Detach is a separate operation.
+            // The owner may delete the file outright: its class and session links go with it.
             await _context.ExecuteMaterialLibraryAsync(owner, async token =>
             {
-                if (await _context.SessionMaterials.AnyAsync(x => x.MaterialId == material.Id, token)
-                    || await _context.ClassMaterials.AnyAsync(x => x.MaterialId == material.Id, token))
-                    throw new ConflictException("This file is used by a class or session. Remove its links before deleting it.");
+                _context.SessionMaterials.RemoveRange(await _context.SessionMaterials
+                    .Where(x => x.MaterialId == material.Id).ToListAsync(token));
+                _context.ClassMaterials.RemoveRange(await _context.ClassMaterials
+                    .Where(x => x.MaterialId == material.Id).ToListAsync(token));
                 if (material.FileType != FileType.Link)
                     _context.AssignmentFileDeletions.Add(new AssignmentFileDeletion
-                        { StorageKey = material.FileUrl, RetryAt = DateTimeOffset.UtcNow });
+                    { StorageKey = material.FileUrl, RetryAt = DateTimeOffset.UtcNow });
+                _auditScope?.Enrich(null, $"Library material \"{material.Title}\" ({material.FileType}) deleted with its stored file.");
                 _context.Materials.Remove(material);
                 await _context.SaveChangesAsync(token);
             }, cancellationToken);
@@ -63,12 +68,18 @@ public class DeleteMaterialCommandHandler : IRequestHandler<DeleteMaterialComman
 
         // Persist cleanup and metadata deletion atomically. Never delete the object
         // before the database confirms the material removal.
+        // The class mentor may delete a class file outright: its session and class links go with it.
+        _context.SessionMaterials.RemoveRange(await _context.SessionMaterials
+            .Where(link => link.MaterialId == material.Id).ToListAsync(cancellationToken));
+        _context.ClassMaterials.RemoveRange(await _context.ClassMaterials
+            .Where(link => link.MaterialId == material.Id).ToListAsync(cancellationToken));
         if (material.FileType != FileType.Link)
         {
             _context.AssignmentFileDeletions.Add(new AssignmentFileDeletion
-                { StorageKey = material.FileUrl, RetryAt = DateTimeOffset.UtcNow });
+            { StorageKey = material.FileUrl, RetryAt = DateTimeOffset.UtcNow });
         }
 
+        _auditScope?.Enrich(null, $"Material \"{material.Title}\" ({material.FileType}) of class #{material.ClassId} deleted with its stored file.");
         _context.Materials.Remove(material);
         await _context.SaveChangesAsync(cancellationToken);
     }

@@ -9,7 +9,7 @@ namespace Helix.UnitTests.Features.AcademicCore;
 [Trait("Report", "UT-ACAD-09")]
 public class AssignMentorCoreTests
 {
-    private static AssignMentorToClassCommandHandler Handler(AcademicCoreFixture f) => new(f.Db.Object, f.Realtime.Object, f.Clock);
+    private static AssignMentorToClassCommandHandler Handler(AcademicCoreFixture f) => new(f.Db.Object, f.Publisher, f.Clock);
 
     [Fact]
     public async Task Assign_WithActiveMentor_AssignsAndNotifiesMentor()
@@ -22,6 +22,7 @@ public class AssignMentorCoreTests
         Assert.Equal(mentor.Id, result.MentorId);
         var notification = Assert.Single(f.Notifications);
         Assert.Equal(mentor.Id, notification.UserId);
+        Assert.Equal(NotificationType.MentorAssigned, notification.Type);
         Assert.Equal("/mentor/classes/3", notification.LinkUrl);
         f.SavedOnce();
         f.Realtime.Verify(r => r.PushNotificationAsync(mentor.Id, It.Is<NotificationDto>(n => n.LinkUrl == notification.LinkUrl),
@@ -80,18 +81,17 @@ public class AssignMentorCoreTests
     }
 
     [Fact]
-    public async Task Reassign_AtFirstSessionStart_RejectsAndPreservesMentor()
+    public async Task Reassign_AfterFirstSessionStart_MovesClassAndUpcomingSession()
     {
         var f = new AcademicCoreFixture();
         var target = f.AddClass();
         target.MentorId = 4;
         f.AddMentor();
         var session = f.AddSession(target, new(2026, 10, 6));
-        var error = await Assert.ThrowsAsync<ConflictException>(() => Handler(f).Handle(new(target.Id, 9), default));
-        Assert.Contains("delivery has already started", error.Message);
-        Assert.Equal(4, target.MentorId);
-        Assert.Equal(4, session.MentorId);
-        f.NotSaved();
+        await Handler(f).Handle(new(target.Id, 9), default);
+        Assert.Equal(9, target.MentorId);
+        Assert.Equal(9, session.MentorId);
+        f.SavedOnce();
     }
 
     [Fact]

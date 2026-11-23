@@ -11,7 +11,9 @@ using Helix.Application.Features.Classes.DTOs;
 using Helix.Application.Features.Classes.Common;
 using Helix.Application.Features.Classes.Queries.GetAvailableMentors;
 using Helix.Application.Features.Classes.Queries.GetClassDetail;
+using Helix.Application.Features.Classes.Queries.GetClassLookup;
 using Helix.Application.Features.Classes.Queries.GetClasses;
+using Helix.Application.Features.Classes.Queries.GetClassSchedulePreview;
 using Helix.Domain.Enums;
 using Helix.Shared.Constants;
 using MediatR;
@@ -46,6 +48,15 @@ public class ClassesController : BaseApiController
         var result = await _mediator.Send(query, cancellationToken);
         return Ok(result);
     }
+
+    /// <summary>
+    /// Program → Course → Class options for admin admission flows.
+    /// Only open/upcoming classes are returned, evaluated in Vietnam-local time.
+    /// </summary>
+    [HttpGet("lookup")]
+    [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator}")]
+    public async Task<IActionResult> GetClassLookup(CancellationToken cancellationToken)
+        => Ok(await _mediator.Send(new GetClassLookupQuery(), cancellationToken));
 
     [HttpGet("{id:long}")]
     public async Task<IActionResult> GetClassById(long id, CancellationToken cancellationToken)
@@ -110,8 +121,10 @@ public class ClassesController : BaseApiController
         return Ok(result);
     }
 
+    // Permanent deletion of an unused record is an Admin-only exception to "business data is
+    // not hard-deleted"; Coordinators archive instead. The handler still refuses used records.
     [HttpDelete("{id:long}")]
-    [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator}")]
+    [Authorize(Policy = Policies.AdminOnly)]
     public async Task<IActionResult> DeleteClass(long id, CancellationToken cancellationToken)
     {
         var command = new DeleteClassCommand(id);
@@ -156,22 +169,33 @@ public class ClassesController : BaseApiController
         [FromBody] GenerateSessionsRequest request,
         CancellationToken cancellationToken)
     {
-        var daysOfWeek = request.DaysOfWeek ?? request.Slots?.Select(s => s.DayOfWeek).Distinct().ToList() ?? new List<DayOfWeek>();
         var command = new GenerateSessionsCommand(
             id,
             request.StartDate,
             request.EndDate,
-            daysOfWeek,
+            request.DaysOfWeek,
             request.StartTime,
             request.EndTime,
             request.MeetingLink,
             request.Notes,
-            request.Slots
+            request.Slots,
+            request.ExpectedClassUpdatedAt
         );
 
         var result = await _mediator.Send(command, cancellationToken);
         return Ok(result);
     }
+
+    [HttpGet("{id:long}/schedule-preview")]
+    [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator}")]
+    public async Task<IActionResult> GetSchedulePreview(long id, CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(new GetClassSchedulePreviewQuery(id), cancellationToken));
+
+    [HttpPost("{id:long}/schedule-preview")]
+    [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator}")]
+    public async Task<IActionResult> PreviewSchedule(long id, [FromBody] ClassSchedulePreviewRequest request,
+        CancellationToken cancellationToken) => Ok(await _mediator.Send(
+            new GetClassSchedulePreviewQuery(id, request.Schedule, request.MeetingLink, request.Notes), cancellationToken));
 
     [HttpPost("{id:long}/rebuild-sessions")]
     [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator}")]
@@ -184,7 +208,9 @@ public class ClassesController : BaseApiController
             id,
             request.ExpectedClassUpdatedAt,
             request.MeetingLink,
-            request.Notes);
+            request.Notes,
+            request.ExpectedSessionsVersion,
+            request.Schedule);
         return Ok(await _mediator.Send(command, cancellationToken));
     }
 }
@@ -200,18 +226,25 @@ public record DuplicateClassRequest(
 );
 
 public record GenerateSessionsRequest(
-    DateOnly StartDate,
-    DateOnly EndDate,
+    DateOnly? StartDate = null,
+    DateOnly? EndDate = null,
     List<DayOfWeek>? DaysOfWeek = null,
     TimeOnly? StartTime = null,
     TimeOnly? EndTime = null,
     string? MeetingLink = null,
     string? Notes = null,
-    List<ClassScheduleSlotDto>? Slots = null
+    List<ClassScheduleSlotDto>? Slots = null,
+    DateTimeOffset ExpectedClassUpdatedAt = default
 );
 
 public record RebuildSessionsRequest(
     DateTimeOffset ExpectedClassUpdatedAt,
     string? MeetingLink = null,
-    string? Notes = null
+    string? Notes = null,
+    string? ExpectedSessionsVersion = null,
+    Helix.Application.Features.Classes.DTOs.ClassScheduleConfigurationDto? Schedule = null
 );
+
+public record ClassSchedulePreviewRequest(
+    Helix.Application.Features.Classes.DTOs.ClassScheduleConfigurationDto? Schedule = null,
+    string? MeetingLink = null, string? Notes = null);

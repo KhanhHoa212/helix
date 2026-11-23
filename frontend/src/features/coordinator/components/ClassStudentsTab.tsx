@@ -1,18 +1,29 @@
-import { useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import {
+  enrollmentLabel,
+  studentAccountLabel,
+} from "@/features/coordinator/utils/classMessages";
+import { formatPercent, formatPercentageValue } from "@/shared/i18n/formatting";
+import { useTranslation } from "@/shared/i18n";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Search, UserPlus } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import ConfirmDialog from "@/components/common/ConfirmDialog";
+import { invalidateAcademicOperations } from "@/features/coordinator/queryKeys";
+import { normalizeApiError } from "@/shared/api/apiError";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import { toast } from "@/shared/utils/toast";
+import { Info, Search, UserPlus } from "lucide-react";
 import {
   Badge,
   Button,
+  buttonClassName,
   DataTable,
-  Field,
-  Modal,
-  fieldControlClassName,
+  Tabs,
 } from "@/components/ui";
-import { classesApi } from "@/features/coordinator/api/classesApi";
-import { normalizeApiError } from "@/shared/api/apiError";
-import { toast } from "sonner";
+import TransferStudentDialog, {
+  classTransferUnavailableReason,
+  transferUnavailableReason,
+} from "@/features/coordinator/components/TransferStudentDialog";
 import {
   EmptyState,
   ErrorState,
@@ -20,9 +31,15 @@ import {
 } from "@/components/common/AsyncStates";
 import Pagination from "@/components/common/Pagination";
 import { enrollmentsApi } from "@/features/enrollments/api/enrollmentsApi";
-import type { ClassEnrollment } from "@/features/enrollments/types";
+import type {
+  ClassEnrollment,
+  EnrollmentStatus,
+} from "@/features/enrollments/types";
 import type { ClassDetail } from "@/features/coordinator/types";
+import { getClassWorkspaceState } from "@/features/coordinator/utils/classWorkspaceState";
+import { useAcademicRoutes } from "@/features/coordinator/AcademicRoutesContext";
 import { useApiResource } from "@/shared/hooks/useApiResource";
+import { useDebounce } from "@/shared/hooks/useDebounce";
 import { formatDate } from "@/shared/utils/date";
 
 interface ClassStudentsTabProps {
@@ -32,55 +49,45 @@ interface ClassStudentsTabProps {
 export default function ClassStudentsTab({
   classDetail,
 }: ClassStudentsTabProps) {
+  const { t } = useTranslation();
+  const routes = useAcademicRoutes();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
-  const queryClient = useQueryClient();
+  const debouncedSearch = useDebounce(search, 300);
+  const [statusFilter, setStatusFilter] = useState<
+    "Active" | "All" | "Transferred"
+  >("Active");
   const [transferRow, setTransferRow] = useState<ClassEnrollment | null>(null);
-  const [targetId, setTargetId] = useState("");
-  const [targetPage, setTargetPage] = useState(1);
-  const [transferBusy, setTransferBusy] = useState(false);
-  const [transferError, setTransferError] = useState("");
-  const transferPending = useRef(false);
-  const targets = useApiResource(
-    (signal) =>
-      classesApi.list(
-        {
-          courseId: classDetail.courseId,
-          pageNumber: targetPage,
-          pageSize: 20,
-        },
-        { signal },
-      ),
-    [classDetail.courseId, targetPage],
-    { enabled: transferRow !== null },
-  );
-  const transfer = async () => {
-    if (!transferRow || !targetId || transferPending.current) return;
-    transferPending.current = true;
-    setTransferBusy(true);
-    setTransferError("");
+  const [dropRow, setDropRow] = useState<ClassEnrollment | null>(null);
+  const [dropping, setDropping] = useState(false);
+  const [dropError, setDropError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const classTransferBlock = classTransferUnavailableReason(classDetail);
+  const closed = getClassWorkspaceState(classDetail).closed;
+
+  const confirmDrop = async () => {
+    if (!dropRow || dropping) return;
+    setDropping(true);
+    setDropError(null);
     try {
-      await enrollmentsApi.transfer(
-        transferRow.studentId,
-        classDetail.id,
-        Number(targetId),
-      );
-      setTransferRow(null);
-      toast.success("Student transferred successfully.");
-      await queryClient.invalidateQueries({
-        predicate: (query) =>
-          query.queryKey.some(
-            (key) =>
-              typeof key === "string" &&
-              (key.includes("class") || key.includes("enrollment")),
-          ),
-      });
-    } catch (error) {
-      setTransferError(normalizeApiError(error).message);
-    } finally {
-      transferPending.current = false;
-      setTransferBusy(false);
+      await enrollmentsApi.drop(dropRow.studentId, classDetail.id);
+    } catch (cause) {
+      setDropError(getErrorMessage(normalizeApiError(cause)));
+      setDropping(false);
+      return;
     }
+    // The removal has succeeded; a cache refresh must never turn it into a failure.
+    toast.success(
+      t("academic:classStudents.dropSuccess", { student: dropRow.studentName }),
+    );
+    setDropRow(null);
+    setDropping(false);
+    void Promise.all([
+      invalidateAcademicOperations(queryClient),
+      queryClient.invalidateQueries({ queryKey: ["class-enrollments"] }),
+      queryClient.invalidateQueries({ queryKey: ["enrollments"] }),
+      queryClient.invalidateQueries({ queryKey: ["hope-school"] }),
+    ]);
   };
 
   const resource = useApiResource(
@@ -88,15 +95,25 @@ export default function ClassStudentsTab({
       enrollmentsApi.getEnrollments(
         {
           classId: classDetail.id,
+          status:
+            statusFilter === "All"
+              ? undefined
+              : (statusFilter as EnrollmentStatus),
           pageNumber: page,
           pageSize: 20,
-          search: search.trim() || undefined,
+          search: debouncedSearch.trim() || undefined,
         },
         { signal },
       ),
-    [classDetail.id, page, search],
+    [classDetail.id, statusFilter, page, debouncedSearch],
     {
-      queryKey: ["class-enrollments", classDetail.id, page, search],
+      queryKey: [
+        "class-enrollments",
+        classDetail.id,
+        statusFilter,
+        page,
+        debouncedSearch.trim(),
+      ],
     },
   );
 
@@ -114,80 +131,127 @@ export default function ClassStudentsTab({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* ─── Capacity & Occupancy Banner ─── */}
-      <div className="rounded-xl border border-line bg-white p-5 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h3 className="text-base font-bold text-ink">Class roster</h3>
-            <p className="text-sm text-ink-muted">
-              {classDetail.activeEnrollmentsCount} active student
-              {classDetail.activeEnrollmentsCount === 1 ? "" : "s"} enrolled out
-              of {classDetail.capacity} capacity (
-              {classDetail.capacity - classDetail.activeEnrollmentsCount} seats
-              remaining)
-            </p>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-white px-4 py-3 shadow-xs">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-bold text-ink">
+              {t("academic:classStudents.roster")}
+            </span>
+            <span className="text-xs text-ink-muted">·</span>
+            <span className="text-xs font-semibold text-ink-dark">
+              {t("academic:classStudents.ratio", {
+                enrolled: classDetail.activeEnrollmentsCount,
+                capacity: classDetail.capacity,
+              })}
+            </span>
+            <span className="text-xs text-ink-muted">
+              {t("academic:classStudents.remaining", {
+                count:
+                  classDetail.capacity - classDetail.activeEnrollmentsCount,
+              })}
+            </span>
           </div>
-          <Link to="/coordinator/import-reviews">
-            <Button variant="secondary" size="sm">
-              <UserPlus className="mr-1.5 h-4 w-4" />
-              Enroll from import batch
-            </Button>
-          </Link>
+
+          <div className="flex items-center gap-2 min-w-[120px] sm:w-36">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  occupancyPercent >= 100
+                    ? "bg-destructive"
+                    : occupancyPercent >= 80
+                      ? "bg-amber-500"
+                      : "bg-brand-700"
+                }`}
+                style={{ width: `${occupancyPercent}%` }}
+              />
+            </div>
+            <span className="text-[11px] font-semibold text-ink-muted shrink-0">
+              {occupancyPercent}%
+            </span>
+          </div>
         </div>
 
-        {/* Progress bar */}
-        <div className="mt-4">
-          <div className="mb-1 flex justify-between text-xs font-semibold text-ink-muted">
-            <span>Occupancy</span>
-            <span>{occupancyPercent}%</span>
-          </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-surface-muted">
-            <div
-              className={`h-full rounded-full transition-all duration-300 ${
-                occupancyPercent >= 100
-                  ? "bg-destructive"
-                  : occupancyPercent >= 80
-                    ? "bg-amber-500"
-                    : "bg-brand-700"
-              }`}
-              style={{ width: `${occupancyPercent}%` }}
-            />
-          </div>
-        </div>
+        {!closed && (
+          <Link
+            to={`${routes.importReviews}?classId=${classDetail.id}`}
+            className={buttonClassName({ variant: "secondary", size: "sm" })}
+          >
+            <UserPlus className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+            {t("academic:classStudents.enrollImport")}
+          </Link>
+        )}
       </div>
 
-      {/* ─── Search Bar ─── */}
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1">
+      {/* ─── Filter Tabs & Search Bar ─── */}
+      {classTransferBlock && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3.5 py-2 text-xs text-amber-900"
+        >
+          <Info
+            className="h-4 w-4 shrink-0 text-amber-600"
+            aria-hidden="true"
+          />
+          <span>{classTransferBlock}</span>
+        </div>
+      )}
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <Tabs
+          label={t("academic:classStudents.filter")}
+          items={[
+            {
+              key: "Active",
+              label: t("academic:classStudents.activeTab", {
+                count: classDetail.activeEnrollmentsCount,
+              }),
+            },
+            { key: "All", label: t("academic:classStudents.all") },
+            {
+              key: "Transferred",
+              label: t("academic:classStudents.transferred"),
+            },
+          ]}
+          active={statusFilter}
+          onChange={(next) => {
+            setStatusFilter(next as "Active" | "All" | "Transferred");
+            setPage(1);
+          }}
+        />
+
+        <div className="relative min-w-[260px] sm:w-72">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
           <input
             type="text"
-            placeholder="Search by student name, email, or phone…"
+            placeholder={t("academic:classStudents.search")}
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
               setPage(1);
             }}
-            className="w-full rounded-md border border-line bg-white py-2 pl-9 pr-3 text-base md:text-sm text-ink placeholder:text-ink-muted focus:border-brand-700 focus:outline-none"
+            className="w-full rounded-md border border-line bg-white py-1.5 pl-9 pr-3 text-sm text-ink placeholder:text-ink-muted focus:border-brand-700 focus:outline-none"
           />
         </div>
       </div>
 
       {/* ─── Enrolled Students Table ─── */}
       {resource.loading ? (
-        <LoadingState label="Loading enrolled students…" />
+        <LoadingState label={t("academic:classStudents.loading")} />
       ) : resource.error ? (
         <ErrorState error={resource.error} onRetry={resource.reload} />
       ) : items.length === 0 ? (
         <EmptyState
           title={
-            search ? "No matching students found" : "No students enrolled yet"
+            search
+              ? t("academic:classStudents.noMatch")
+              : t("academic:classStudents.none")
           }
           description={
             search
-              ? "Try adjusting your search criteria."
-              : "Students can be enrolled into this class from approved Hope School representative import batches."
+              ? t("academic:classStudents.noMatchHint")
+              : t("academic:classStudents.noneHint")
           }
         />
       ) : (
@@ -197,157 +261,253 @@ export default function ClassStudentsTab({
             rowKey="id"
             columns={[
               {
-                key: "actions",
-                label: "Actions",
-                render: (row: ClassEnrollment) =>
-                  row.status === "Active" ? (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => {
-                        setTransferRow(row);
-                        setTargetId("");
-                        setTargetPage(1);
-                        setTransferError("");
-                      }}
-                    >
-                      Transfer
-                    </Button>
-                  ) : null,
-              },
-              {
                 key: "studentName",
-                label: "Student name",
+                label: t("academic:classStudents.student"),
                 render: (row: ClassEnrollment) => (
-                  <span className="font-semibold text-ink">
-                    {row.studentName}
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700">
+                      {row.studentName
+                        .trim()
+                        .split(/\s+/)
+                        .slice(-2)
+                        .map((p) => p[0])
+                        .join("")
+                        .toUpperCase()}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-semibold text-brand-950">
+                        {row.studentName}
+                      </div>
+                      <div className="text-xs text-ink-muted">
+                        {row.studentEmail}
+                        {row.studentPhone && ` · ${row.studentPhone}`}
+                      </div>
+                    </div>
+                  </div>
                 ),
               },
               {
-                key: "studentEmail",
-                label: "Email",
-                render: (row: ClassEnrollment) => (
-                  <span className="text-ink-muted">{row.studentEmail}</span>
-                ),
+                key: "attendance",
+                label: t("academic:classStudents.attendance"),
+                render: (row: ClassEnrollment) => {
+                  const total = row.totalRecordedSessionsCount ?? 0;
+                  const attended = row.attendedSessionsCount ?? 0;
+                  const unrecorded = row.unrecordedSessionsCount ?? 0;
+                  const legacy = row.legacyAttendanceRecordsCount ?? 0;
+                  return (
+                    <div className="flex flex-col items-start gap-1">
+                      {total > 0 ? (
+                        <>
+                          <span className="text-xs font-semibold text-ink-dark">
+                            {formatPercent(attended / total)}
+                          </span>
+                          <span className="text-[11px] text-ink-muted">
+                            {t("academic:classStudents.attendanceRatio", {
+                              attended,
+                              total,
+                            })}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-xs text-ink-muted">
+                          {t("academic:classStudents.noAttendance")}
+                        </span>
+                      )}
+                      {unrecorded > 0 && (
+                        <span className="text-[11px] text-ink-muted">
+                          {t("academic:classStudents.unrecorded", {
+                            count: unrecorded,
+                          })}
+                          {legacy > 0
+                            ? t("academic:classStudents.legacy", {
+                                count: legacy,
+                              })
+                            : ""}
+                        </span>
+                      )}
+                    </div>
+                  );
+                },
               },
               {
-                key: "studentPhone",
-                label: "Phone",
-                render: (row: ClassEnrollment) => (
-                  <span className="text-ink-muted">
-                    {row.studentPhone || "—"}
-                  </span>
-                ),
+                key: "assignments",
+                label: t("academic:classStudents.assignments"),
+                render: (row: ClassEnrollment) => {
+                  const total = row.totalClassAssignmentsCount ?? 0;
+                  const submitted = row.submittedAssignmentsCount ?? 0;
+                  if (total === 0) {
+                    return (
+                      <span className="text-xs text-ink-muted">
+                        {t("academic:classStudents.noAssignments")}
+                      </span>
+                    );
+                  }
+                  return (
+                    <div className="flex flex-col items-start gap-1">
+                      <span
+                        className="text-xs font-medium text-ink-dark"
+                        title={t("academic:classStudents.assignmentHint")}
+                      >
+                        {t("academic:classStudents.submittedRatio", {
+                          submitted,
+                          total,
+                        })}
+                      </span>
+                      {(row.missingAssignmentsCount ?? 0) > 0 && (
+                        <span className="text-[11px] text-amber-800">
+                          {t("academic:classStudents.missing", {
+                            count: row.missingAssignmentsCount,
+                          })}
+                        </span>
+                      )}
+                      {(row.upcomingAssignmentsCount ?? 0) > 0 && (
+                        <span className="text-[11px] text-ink-muted">
+                          {t("academic:classStudents.notDue", {
+                            count: row.upcomingAssignmentsCount,
+                          })}
+                        </span>
+                      )}
+                      {row.averageScore !== null &&
+                        row.averageScore !== undefined && (
+                          <span className="text-[11px] text-ink-muted">
+                            {t("academic:classStudents.returnedGrades")}{" "}
+                            <strong className="text-brand-950 font-semibold">
+                              {formatPercentageValue(row.averageScore)}
+                            </strong>
+                            {t("academic:classStudents.gradedCount", {
+                              count: row.returnedAssignmentsCount ?? 0,
+                            })}
+                          </span>
+                        )}
+                    </div>
+                  );
+                },
               },
               {
                 key: "status",
-                label: "Enrollment status",
+                label: t("academic:classStudents.enrollment"),
                 render: (row: ClassEnrollment) => (
-                  <Badge tone={row.status === "Active" ? "success" : "neutral"}>
-                    {row.status}
+                  <div className="flex flex-col items-start gap-0.5">
+                    <Badge
+                      tone={
+                        row.status === "Active"
+                          ? "success"
+                          : row.status === "Transferred"
+                            ? "warning"
+                            : "neutral"
+                      }
+                    >
+                      {enrollmentLabel(row.status)}
+                    </Badge>
+                    {row.transferredToClassName && (
+                      <span className="text-[11px] text-ink-muted">
+                        {t("academic:classStudents.transferredTo", {
+                          name: row.transferredToClassName,
+                        })}
+                      </span>
+                    )}
+                  </div>
+                ),
+              },
+              {
+                key: "studentStatus",
+                label: t("academic:classStudents.account"),
+                render: (row: ClassEnrollment) => (
+                  <Badge
+                    tone={
+                      row.studentStatus === "Active" ? "success" : "neutral"
+                    }
+                  >
+                    {studentAccountLabel(row.studentStatus)}
                   </Badge>
                 ),
               },
               {
                 key: "enrolledAt",
-                label: "Enrolled date",
+                label: t("academic:classStudents.enrolledDate"),
                 render: (row: ClassEnrollment) => (
                   <span className="text-xs text-ink-muted">
                     {formatDate(row.enrolledAt, "DD MMM YYYY")}
                   </span>
                 ),
               },
+              {
+                key: "actions",
+                label: t("academic:classStudents.actions"),
+                render: (row: ClassEnrollment) => {
+                  const reason = transferUnavailableReason(classDetail, row);
+                  return row.status === "Active" ? (
+                    <span
+                      title={reason || undefined}
+                      className="inline-flex flex-col items-start gap-1"
+                    >
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={!!reason}
+                        onClick={() => setTransferRow(row)}
+                      >
+                        {t("academic:classStudents.transfer")}
+                      </Button>
+                      {reason && !classTransferBlock && (
+                        <span className="max-w-44 text-[11px] text-ink-muted">
+                          {reason}
+                        </span>
+                      )}
+                      {!closed && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setDropError(null);
+                            setDropRow(row);
+                          }}
+                        >
+                          {t("academic:classStudents.drop")}
+                        </Button>
+                      )}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-ink-muted italic">—</span>
+                  );
+                },
+              },
             ]}
           />
-
-          {totalPages > 1 && (
-            <Pagination
-              page={page}
-              totalPages={totalPages}
-              totalCount={totalCount}
-              pageSize={20}
-              onChange={setPage}
-            />
-          )}
         </div>
       )}
-      {transferRow && (
-        <Modal
-          open
-          title={`Transfer ${transferRow.studentName}`}
-          description="Transfers close when the first session of either class starts."
-          onClose={() => {
-            if (!transferPending.current) setTransferRow(null);
-          }}
-          footer={
-            <>
-              <Button
-                variant="secondary"
-                disabled={transferBusy}
-                onClick={() => setTransferRow(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                disabled={
-                  transferBusy ||
-                  !targetId ||
-                  targets.loading ||
-                  !!targets.error
-                }
-                onClick={() => void transfer()}
-              >
-                Transfer student
-              </Button>
-            </>
-          }
-        >
-          {targets.error ? (
-            <ErrorState error={targets.error} onRetry={targets.reload} />
-          ) : (
-            <Field label="Target class">
-              <select
-                className={fieldControlClassName}
-                value={targetId}
-                disabled={transferBusy || targets.loading}
-                onChange={(event) => setTargetId(event.target.value)}
-              >
-                <option value="">Select a class</option>
-                {(targets.data?.items ?? [])
-                  .filter(
-                    (item) =>
-                      item.id !== classDetail.id &&
-                      item.status !== "Completed" &&
-                      item.status !== "Archived",
-                  )
-                  .map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-              </select>
-            </Field>
-          )}
-          {targets.data && (
-            <Pagination
-              page={targetPage}
-              totalPages={targets.data.totalPages}
-              totalCount={targets.data.totalCount}
-              pageSize={20}
-              onChange={(value) => {
-                setTargetPage(value);
-                setTargetId("");
-              }}
-            />
-          )}
-          {transferError && (
-            <p role="alert" className="text-danger">
-              {transferError}
-            </p>
-          )}
-        </Modal>
+      {data && !resource.error && (
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          totalCount={totalCount}
+          pageSize={20}
+          onChange={setPage}
+          disabled={resource.refreshing}
+          hideOnSinglePage
+        />
       )}
+      {transferRow && (
+        <TransferStudentDialog
+          key={`${classDetail.id}-${transferRow.id}`}
+          classDetail={classDetail}
+          student={transferRow}
+          onClose={() => setTransferRow(null)}
+        />
+      )}
+      <ConfirmDialog
+        open={dropRow !== null}
+        title={t("academic:classStudents.dropTitle", {
+          student: dropRow?.studentName ?? "",
+        })}
+        description={t("academic:classStudents.dropHint")}
+        confirmLabel={t("academic:classStudents.drop")}
+        tone="danger"
+        busy={dropping}
+        error={dropError}
+        onCancel={() => setDropRow(null)}
+        onConfirm={() => void confirmDrop()}
+      />
     </div>
   );
 }

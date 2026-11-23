@@ -2,14 +2,24 @@ import client from "@/shared/api/client";
 import type { ApiRequestConfig, PagedResponse } from "@/shared/types/api";
 import type {
   ClassEnrollment,
-  BatchEnrollmentResult,
-  EnrollBatchRequest,
   GetEnrollmentsParams,
+  TransferTarget,
+  TransferTargetsParams,
 } from "@/features/enrollments/types";
 
 const root = "/enrollments";
 
 export const enrollmentsApi = {
+  transferTargets: async (
+    params: TransferTargetsParams,
+    config: ApiRequestConfig = {},
+  ): Promise<PagedResponse<TransferTarget>> =>
+    (
+      await client.get<PagedResponse<TransferTarget>>(
+        `${root}/transfer-targets`,
+        { ...config, params },
+      )
+    ).data,
   transfer: async (
     studentId: number,
     sourceClassId: number,
@@ -21,6 +31,18 @@ export const enrollmentsApi = {
       targetClassId,
     });
   },
+  /** Removes a student from a class; the enrollment becomes Dropped and history is kept. */
+  drop: async (
+    studentId: number,
+    classId: number,
+    reason?: string,
+  ): Promise<void> => {
+    await client.post(`${root}/drop`, {
+      studentId,
+      classId,
+      reason: reason?.trim() || undefined,
+    });
+  },
   getEnrollments: async (
     params: GetEnrollmentsParams,
     config: ApiRequestConfig = {},
@@ -30,16 +52,5 @@ export const enrollmentsApi = {
         ...config,
         params,
       })
-    ).data,
-
-  enrollBatchStudents: async (
-    batchId: number,
-    data: EnrollBatchRequest,
-  ): Promise<BatchEnrollmentResult> =>
-    (
-      await client.post<BatchEnrollmentResult>(
-        `/student-imports/${batchId}/enroll`,
-        data,
-      )
     ).data,
 };

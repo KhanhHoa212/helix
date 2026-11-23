@@ -13,6 +13,32 @@ namespace Helix.UnitTests.Features.Sessions;
 public class CreateSessionCommandHandlerTests
 {
     [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
+    public async Task CreateSession_OccupiedTime_OnlyAllowsAnotherClassAndAnotherMentor(bool sameClass, bool sameMentor, bool allowed)
+    {
+        var fixture = CreateFixture();
+        var group = sameClass ? fixture.TargetClass : CreateClass(20, 3, 1);
+        var existing = ExistingSession(group, new(19, 0), new(20, 0));
+        existing.MentorId = sameMentor ? fixture.Mentor.Id : 3;
+        fixture.Sessions.Add(existing);
+        if (allowed)
+        {
+            var result = await fixture.CreateHandler().Handle(ValidCommand(), default);
+            Assert.Equal(fixture.TargetClass.Id, result.ClassId);
+            Assert.Equal(2, fixture.Sessions.Count);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<ConflictException>(() => fixture.CreateHandler().Handle(ValidCommand(), default));
+            Assert.Single(fixture.Sessions);
+            fixture.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+    }
+
+    [Theory]
     [InlineData(ProgramStatus.Completed)]
     [InlineData(ProgramStatus.Archived)]
     public async Task CreateSession_ClosedParentProgram_RejectsNewDelivery(ProgramStatus status)
@@ -36,6 +62,23 @@ public class CreateSessionCommandHandlerTests
 
         // Assert
         Assert.Equal(SessionStatus.Upcoming, result.Status);
+        Assert.Equal(fixture.TargetClass.Id, result.ClassId);
+        Assert.Single(fixture.Sessions);
+        fixture.Context.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreateSession_WhenActorIsAdmin_CreatesSession()
+    {
+        // Arrange
+        var fixture = CreateFixture(actorRole: UserRole.Admin);
+        var handler = fixture.CreateHandler();
+
+        // Act
+        var result = await handler.Handle(ValidCommand(), CancellationToken.None);
+
+        // Assert
+        Assert.NotNull(result);
         Assert.Equal(fixture.TargetClass.Id, result.ClassId);
         Assert.Single(fixture.Sessions);
         fixture.Context.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
@@ -233,7 +276,7 @@ public class CreateSessionCommandHandlerTests
         var classes = new List<Class> { targetClass };
         var sessions = new List<Session>();
 
-        var context = new Mock<IApplicationDbContext>();
+        var context = Helix.UnitTests.TestSupport.MockDbSetFactory.CreateContext();
         context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(users).Object);
         context.SetupGet(item => item.Classes).Returns(MockDbSetFactory.Create(classes).Object);
         context.SetupGet(item => item.Sessions).Returns(MockDbSetFactory.Create(sessions).Object);
@@ -298,6 +341,23 @@ public class CreateSessionCommandHandlerTests
         "https://meet.example.com/room",
         "Lesson 1");
 
+    [Theory]
+    [InlineData(-1, true)]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    public async Task CreateSession_StartBoundary_OnlyAllowsFutureSlots(int seconds, bool allowed)
+    {
+        var f = CreateFixture();
+        var now = new DateTime(2026, 9, 15, 12, 0, 0, DateTimeKind.Utc).AddSeconds(seconds);
+        if (allowed) Assert.Equal(SessionStatus.Upcoming, (await f.CreateHandler(now).Handle(ValidCommand(), default)).Status);
+        else
+        {
+            await Assert.ThrowsAsync<ConflictException>(() => f.CreateHandler(now).Handle(ValidCommand(), default));
+            Assert.Empty(f.Sessions);
+            f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+    }
+
     private sealed record Fixture(
         Mock<IApplicationDbContext> Context,
         Mock<ICurrentUserService> CurrentUser,
@@ -306,6 +366,11 @@ public class CreateSessionCommandHandlerTests
         Class TargetClass,
         IList<Session> Sessions)
     {
-        public CreateSessionCommandHandler CreateHandler() => new(Context.Object, CurrentUser.Object);
+        public CreateSessionCommandHandler CreateHandler(DateTime? now = null)
+        {
+            Classes.AcademicTestData.Prepare(Context);
+            var clock = now.HasValue ? Mock.Of<IDateTimeService>(c => c.UtcNow == now.Value) : Classes.AcademicTestData.Clock;
+            return new(Context.Object, CurrentUser.Object, clock);
+        }
     }
 }

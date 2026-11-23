@@ -1,7 +1,6 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Features.StudentImports.Commands.CancelImportBatch;
 using Helix.Domain.Enums;
-using Microsoft.EntityFrameworkCore;
 using Moq;
 
 namespace Helix.UnitTests.Features.StudentImports;
@@ -48,16 +47,16 @@ public class CancelImportBatchTests
     }
 
     [Fact]
-    public async Task Handle_DifferentRepresentative_RejectsWithForbidden()
+    public async Task Handle_Representative_CanCancelBatchSubmittedByAnotherRepresentative()
     {
+        // Shared Hope School dataset: any representative may withdraw any pending batch.
         var fixture = new StudentImportTestFixture(UserRole.HopeSchoolRepresentative);
         var batch = fixture.AddBatch(ownerId: 999); // Submitted by another representative
 
-        await Assert.ThrowsAsync<ForbiddenAccessException>(() => Handler(fixture).Handle(
-            new(batch.Id, batch.UpdatedAt), CancellationToken.None));
+        await Handler(fixture).Handle(new(batch.Id, batch.UpdatedAt), CancellationToken.None);
 
-        Assert.Equal(ImportBatchStatus.Pending, batch.Status);
-        fixture.VerifyNoSave();
+        Assert.Equal(ImportBatchStatus.Cancelled, batch.Status);
+        Assert.Null(batch.Rows.Single().PendingEmail);
     }
 
     [Theory]
@@ -101,6 +100,49 @@ public class CancelImportBatchTests
         fixture.VerifyNoSave();
     }
 
+    [Fact]
+    public async Task Handle_CancelPendingBatch_NotifiesActiveCoordinatorsAfterSave()
+    {
+        // Arrange
+        var fixture = new StudentImportTestFixture(UserRole.HopeSchoolRepresentative);
+        var batch = fixture.AddBatch(ownerId: fixture.Actor.Id);
+        fixture.Users.Add(new Helix.Domain.Entities.User { Id = 50, FullName = "Coordinator A", Email = "a@helix.test", Role = UserRole.Coordinator, Status = UserStatus.Active });
+        fixture.Users.Add(new Helix.Domain.Entities.User { Id = 52, FullName = "Coordinator C", Email = "c@helix.test", Role = UserRole.Coordinator, Status = UserStatus.Inactive });
+        IEnumerable<long> recipients = [];
+        fixture.Publisher.Setup(p => p.EnqueueMany(It.IsAny<IEnumerable<long>>(), It.IsAny<NotificationType>(),
+                It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .Callback<IEnumerable<long>, NotificationType, string, string?, string?>((ids, _, _, _, _) => recipients = ids.ToList());
+
+        // Act
+        await Handler(fixture).Handle(new(batch.Id, batch.UpdatedAt), CancellationToken.None);
+
+        // Assert
+        Assert.Equal([50L], recipients);
+        fixture.Publisher.Verify(p => p.EnqueueMany(
+            It.IsAny<IEnumerable<long>>(),
+            NotificationType.Enrollment,
+            "Danh sách học viên đã bị huỷ",
+            It.Is<string?>(content => content != null && content.Contains($"#{batch.Id}")),
+            "/coordinator/import-reviews"), Times.Once);
+        fixture.Publisher.Verify(p => p.DispatchQueuedRealtimeAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_StaleBatch_DoesNotNotifyCoordinators()
+    {
+        // Arrange
+        var fixture = new StudentImportTestFixture(UserRole.HopeSchoolRepresentative);
+        var batch = fixture.AddBatch(ownerId: fixture.Actor.Id);
+
+        // Act
+        await Assert.ThrowsAsync<ConflictException>(() => Handler(fixture).Handle(
+            new(batch.Id, batch.UpdatedAt.AddMinutes(-1)), CancellationToken.None));
+
+        // Assert
+        fixture.Publisher.Verify(p => p.EnqueueMany(It.IsAny<IEnumerable<long>>(), It.IsAny<NotificationType>(),
+            It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>()), Times.Never);
+    }
+
     private static CancelImportBatchCommandHandler Handler(StudentImportTestFixture fixture)
-        => new(fixture.Context.Object, fixture.CurrentUser.Object, fixture.AuditScope);
+        => new(fixture.Context.Object, fixture.CurrentUser.Object, fixture.AuditScope, fixture.Publisher.Object);
 }

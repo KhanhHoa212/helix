@@ -103,6 +103,10 @@ public class TransferStudentTests
     [InlineData("completed-source")]
     [InlineData("archived-target")]
     [InlineData("same-class")]
+    [InlineData("closed-program")]
+    [InlineData("archived-course")]
+    [InlineData("in-progress-source")]
+    [InlineData("attendance-target")]
     public async Task Transfer_InvalidState_DoesNotMutateEnrollment(string state)
     {
         var fixture = new Fixture();
@@ -115,6 +119,11 @@ public class TransferStudentTests
             case "different-course": fixture.Classes[1].CourseId = 99; break;
             case "completed-source": fixture.Classes[0].Status = ClassStatus.Completed; break;
             case "archived-target": fixture.Classes[1].Status = ClassStatus.Archived; break;
+            case "closed-program": fixture.Classes[0].Course.Program.Status = ProgramStatus.Completed; break;
+            case "archived-course": fixture.Classes[0].Course.Status = CourseStatus.Archived; break;
+            case "in-progress-source": fixture.Classes[0].Status = ClassStatus.InProgress; break;
+            case "attendance-target": fixture.Sessions.Add(new Session { ClassId = 2, Status = SessionStatus.Cancelled,
+                AttendanceRecords = new List<AttendanceRecord> { new() { StudentId = 3 } } }); break;
         }
         var previousStatus = fixture.Enrollments[0].Status;
 
@@ -168,6 +177,21 @@ public class TransferStudentTests
         fixture.AssertNotSaved();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Transfer_TargetFillsOrParentClosesWhileWaiting_DoesNotMoveStudent(bool fills)
+    {
+        var fixture = new Fixture();
+        fixture.BeforeLock = () =>
+        {
+            if (fills) fixture.Classes[1].Capacity = 0;
+            else fixture.Classes[0].Course.Program.Status = ProgramStatus.Completed;
+        };
+        await Assert.ThrowsAsync<ConflictException>(fixture.Transfer);
+        fixture.AssertNotSaved();
+    }
+
     private sealed class Fixture
     {
         public Mock<IApplicationDbContext> Context { get; } = new();
@@ -182,6 +206,9 @@ public class TransferStudentTests
 
         public Fixture()
         {
+            var program = new Helix.Domain.Entities.Program { Id = 5, Status = ProgramStatus.Active };
+            var course = new Course { Id = 9, Program = program, ProgramId = program.Id, Status = CourseStatus.Active };
+            foreach (var item in Classes) item.Course = course;
             _currentUser.SetupGet(user => user.IsAuthenticated).Returns(true);
             _currentUser.SetupGet(user => user.UserId).Returns("10");
             Clock.SetupGet(clock => clock.UtcNow).Returns(new DateTime(2026, 10, 7, 2, 0, 0, DateTimeKind.Utc));

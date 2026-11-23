@@ -1,412 +1,737 @@
-import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { PlacementResultDetails } from "@/features/assessments/components/PlacementResultDetails";
+import { AdaptivePlacementResult } from "@/features/assessments/components/AdaptivePlacementResult";
+import { adaptivePlacementApi } from "@/features/assessments/api/adaptivePlacementApi";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
 import {
-  Award,
-  AlertCircle,
+  ArrowUpRight,
+  CheckCircle2,
+  Layers,
   RotateCcw,
   Search,
-  Eye,
-  BarChart3,
-  Users,
-  TrendingUp,
-  History,
-} from 'lucide-react'
-import { Button, Card, Input, SlidePanel } from '@/components/ui'
-import { assessmentAdminApi } from '../api/assessmentAdminApi'
-import { programsApi } from '@/features/coordinator/api/programsApi'
-import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
-import { formatDate } from '@/shared/utils/date'
-import { cn } from '@/shared/utils/cn'
-import type { PlacementOverviewRow, PlacementProgressStatus } from '../types'
+  X,
+} from "lucide-react";
+import { Button, Modal, buttonClassName } from "@/components/ui";
+import Pagination from "@/components/common/Pagination";
+import { useTranslation } from "@/shared/i18n";
+import { formatUiMessage, normalizeUiError } from "@/shared/i18n/message";
+import { formatNumber, formatPercentageValue } from "@/shared/i18n/formatting";
+import { formatDate, formatDateTime } from "@/shared/utils/date";
+import { useProgramOptions } from "@/features/coordinator/hooks/useProgramOptions";
+import { assessmentAdminApi } from "../api/assessmentAdminApi";
+import {
+  isResultNumber,
+  parsePlacementSkills,
+  RESULT_SKILLS,
+  type PlacementSkillScore,
+} from "../placementResultsModel";
+import type { PlacementOverviewRow, PlacementProgressStatus } from "../types";
+
+type ResultView = "HasResult" | "All" | PlacementProgressStatus;
+
+function Score({
+  row,
+}: {
+  row: Pick<
+    PlacementOverviewRow,
+    | "hasResult"
+    | "percent"
+    | "totalScore"
+    | "maxScore"
+    | "estimatedCefr"
+    | "currentCefr"
+    | "levelHolding"
+  >;
+}) {
+  const { t } = useTranslation();
+  if (!row.hasResult || !isResultNumber(row.percent))
+    return (
+      <span className="text-sm text-slate-500">
+        {t("assessments:resultsView.noScore")}
+      </span>
+    );
+  const raw =
+    isResultNumber(row.totalScore) &&
+    isResultNumber(row.maxScore) &&
+    row.maxScore > 0;
+  return (
+    <div className="space-y-1">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 tabular-nums">
+        <strong className="text-base text-slate-900">
+          {raw
+            ? `${formatNumber(row.totalScore!)} / ${formatNumber(row.maxScore!)}`
+            : formatPercentageValue(row.percent)}
+        </strong>
+        {raw && (
+          <span className="text-xs text-slate-500">
+            {formatPercentageValue(row.percent)}
+          </span>
+        )}
+      </div>
+      {(row.currentCefr ?? row.estimatedCefr) && (
+        <span className="inline-flex rounded-md bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800">
+          {t("assessments:adaptive.provisionalBand", {
+            level: row.currentCefr ?? row.estimatedCefr,
+          })}
+        </span>
+      )}
+      {row.levelHolding && row.estimatedCefr && (
+        <span data-level-holding className="text-xs text-amber-800">
+          {t("assessments:adaptive.overviewHolding", {
+            latest: row.estimatedCefr,
+          })}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function Skills({
+  scores,
+  compact = false,
+  lookupState = "ready",
+}: {
+  scores: PlacementSkillScore[];
+  compact?: boolean;
+  lookupState?: "loading" | "error" | "ready";
+}) {
+  const { t } = useTranslation();
+  if (lookupState !== "ready")
+    return (
+      <p className="text-xs text-slate-500">
+        {t(
+          lookupState === "loading"
+            ? "assessments:resultsView.skillsLoading"
+            : "assessments:resultsView.skillsUnavailable",
+        )}
+      </p>
+    );
+  const common = RESULT_SKILLS.map((code) => ({
+    code,
+    score: scores.find((s) => s.code === code),
+  }));
+  return (
+    <div
+      className={
+        compact
+          ? "grid grid-cols-2 gap-x-4 gap-y-3"
+          : "grid gap-4 sm:grid-cols-2"
+      }
+    >
+      {common.map(({ code, score }) => (
+        <div
+          key={code}
+          className="min-w-0"
+          title={
+            score?.percent != null
+              ? `${formatNumber(score.earned!)} / ${formatNumber(score.max!)}`
+              : undefined
+          }
+        >
+          <div className="mb-1 flex items-baseline justify-between gap-2 text-xs">
+            <span className="text-slate-600">
+              {t(`assessments:catalog.shortSkillName.${code}`)}
+            </span>
+            <span className="shrink-0 font-semibold tabular-nums text-slate-800">
+              {score?.percent != null
+                ? formatPercentageValue(score.percent)
+                : "—"}
+            </span>
+          </div>
+          {score?.percent != null ? (
+            <>
+              <div
+                aria-hidden="true"
+                className="h-1.5 overflow-hidden rounded-full bg-slate-100"
+              >
+                <div
+                  className="h-full rounded-full bg-brand-500"
+                  style={{ width: `${score.percent}%` }}
+                />
+              </div>
+              {!compact && (
+                <p className="mt-1 text-xs tabular-nums text-slate-500">
+                  {formatNumber(score.earned!)} / {formatNumber(score.max!)}
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="text-xs text-slate-400">
+              {t("assessments:resultsView.notAssessed")}
+            </p>
+          )}
+        </div>
+      ))}
+      {!compact &&
+        scores
+          .filter((s) => !s.code)
+          .map((s) => (
+            <div key={s.id} className="text-sm text-slate-700">
+              <span>{s.name ?? t("assessments:resultsView.unknownSkill")}</span>
+              <p className="mt-1 tabular-nums">
+                {s.percent != null
+                  ? `${formatNumber(s.earned!)} / ${formatNumber(s.max!)} · ${formatPercentageValue(s.percent)}`
+                  : t("assessments:resultsView.notAssessed")}
+              </p>
+            </div>
+          ))}
+    </div>
+  );
+}
+
+function RetryNotice({ text, retry }: { text: string; retry: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+    >
+      <p className="min-w-0 flex-1 break-words">{text}</p>
+      <Button variant="outline" size="sm" onClick={retry}>
+        {t("common:actions.retry")}
+      </Button>
+    </div>
+  );
+}
 
 export function PlacementResultsPage() {
-  const [status, setStatus] = useState<PlacementProgressStatus | 'All'>('All')
-  const [programId, setProgramId] = useState<number | 'All'>('All')
-  const [search, setSearch] = useState('')
-  const [appliedSearch, setAppliedSearch] = useState('')
-  const [page, setPage] = useState(1)
-  const [selected, setSelected] = useState<PlacementOverviewRow | null>(null)
-
-  const programsQuery = useQuery({
-    queryKey: ['coordinator-programs-list'],
-    queryFn: () => programsApi.list({ pageNumber: 1, pageSize: 100 }),
-    staleTime: 5 * 60 * 1000,
-  })
-
+  const { t } = useTranslation();
+  const [view, setView] = useState<ResultView>("HasResult");
+  const [programId, setProgramId] = useState<number | "All">("All");
+  const [search, setSearch] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<PlacementOverviewRow | null>(null);
+  const [attemptId, setAttemptId] = useState<number | null>(null);
+  const programsQuery = useProgramOptions();
+  useEffect(() => {
+    if (search.trim() === appliedSearch) return;
+    const timer = setTimeout(() => {
+      setPage(1);
+      setAppliedSearch(search.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search, appliedSearch]);
   const overviewQuery = useQuery({
-    queryKey: ['coord-placement-overview', status, appliedSearch, programId, page],
+    queryKey: [
+      "coord-placement-overview",
+      view,
+      appliedSearch,
+      programId,
+      page,
+    ],
     queryFn: () =>
       assessmentAdminApi.getPlacementOverview({
-        status: status === 'All' ? undefined : status,
+        hasResult: view === "HasResult" ? true : undefined,
+        status: view === "HasResult" || view === "All" ? undefined : view,
         search: appliedSearch || undefined,
-        programId: programId === 'All' ? undefined : programId,
+        programId: programId === "All" ? undefined : programId,
         pageNumber: page,
-        pageSize: 20,
+        pageSize: 10,
       }),
-  })
-
-  const detailQuery = useQuery({
-    queryKey: ['coord-placement-detail', selected?.studentId, selected?.attemptId],
-    queryFn: () => assessmentAdminApi.getStudentLatestResult(selected!.studentId, selected!.attemptId),
-    enabled: selected !== null && selected.attemptId !== null && selected.status !== 'InProgress' && selected.status !== 'NotStarted',
-  })
-
-  const { data: skillAreas } = useQuery({
-    queryKey: ['skill-areas'],
+  });
+  const areasQuery = useQuery({
+    queryKey: ["skill-areas"],
     queryFn: assessmentAdminApi.getSkillAreas,
     staleTime: 10 * 60 * 1000,
-    enabled: selected !== null,
-  })
-
-  const skillName = (id: string) =>
-    skillAreas?.find((s) => String(s.id) === String(id))?.name ?? `Skill ${id}`
-
-  const historyQuery = useQuery({
-    queryKey: ['coord-placement-history', selected?.studentId],
-    queryFn: () => assessmentAdminApi.getStudentPlacementHistory(selected!.studentId),
-    enabled: selected !== null,
-  })
-
-  const summary = overviewQuery.data?.summary
-  const items = overviewQuery.data?.items ?? []
-  const totalPages = overviewQuery.data?.totalPages ?? 0
-
-  const statusLabel: Record<PlacementProgressStatus, string> = {
-    NotStarted: 'Not started',
-    InProgress: 'In progress',
-    Completed: 'Completed',
-    Expired: 'Expired',
-  }
-
-  const statusStyle: Record<PlacementProgressStatus, string> = {
-    NotStarted: 'bg-slate-100 text-slate-600 border-slate-200',
-    InProgress: 'bg-amber-50 text-amber-700 border-amber-200',
-    Completed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    Expired: 'bg-red-50 text-red-700 border-red-200',
-  }
-
-  const applySearch = () => {
-    setPage(1)
-    setAppliedSearch(search.trim())
-  }
-
-  return (
-    <div className="space-y-6 animate-in fade-in duration-200 text-left">
-      <div className="rounded-3xl bg-white border border-slate-200/90 p-6 sm:p-8 shadow-2xs space-y-1">
-        <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-600 block">
-          Proficiency Placement
-        </span>
-        <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
-          <Award className="w-7 h-7 text-sky-600" /> Placement Results
-        </h1>
-        <p className="text-sm text-slate-500">
-          Overview of all students who have completed initial evaluations — click on any student to view detailed breakdown.
-        </p>
-      </div>
-
-      {/* Overview stats */}
-      {overviewQuery.isLoading ? (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-24 bg-slate-200 rounded-2xl animate-pulse" />
-          ))}
-        </div>
-      ) : (
-        summary && (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <Card className="p-4">
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide inline-flex items-center gap-1">
-                <Users className="w-3.5 h-3.5" /> Total Students
-              </p>
-              <p className="text-2xl font-black text-slate-900 tabular-nums">{summary.totalStudents}</p>
-            </Card>
-            <Card className="p-4">
-              <p className="text-xs font-semibold text-emerald-600 uppercase tracking-wide">Completed</p>
-              <p className="text-2xl font-black text-emerald-700 tabular-nums">{summary.completedCount}</p>
-            </Card>
-            <Card className="p-4">
-              <p className="text-xs font-semibold text-amber-600 uppercase tracking-wide">In Progress</p>
-              <p className="text-2xl font-black text-amber-700 tabular-nums">{summary.inProgressCount + summary.notStartedCount}</p>
-              <p className="text-[11px] text-slate-400">{summary.inProgressCount} taking · {summary.notStartedCount} pending</p>
-            </Card>
-            <Card className="p-4">
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide inline-flex items-center gap-1">
-                <TrendingUp className="w-3.5 h-3.5" /> Average Score
-              </p>
-              <p className="text-2xl font-black text-slate-900 tabular-nums">{summary.averagePercent}%</p>
-            </Card>
-          </div>
-        )
-      )}
-
-      {/* Filters */}
-      <div className="flex flex-col sm:flex-row flex-wrap gap-2 items-stretch sm:items-center">
-        <div className="flex gap-2 flex-1 min-w-[240px]">
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && applySearch()}
-            placeholder="Search student by name or email…"
-          />
-          <Button leadingIcon={<Search className="w-4 h-4" />} onClick={applySearch}>
-            Search
-          </Button>
-        </div>
-        <div className="flex items-center">
+  });
+  const historyQuery = useInfiniteQuery({
+    queryKey: ["coord-placement-history", selected?.studentId, programId],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
+      adaptivePlacementApi.history(
+        selected!.studentId,
+        programId === "All" ? undefined : programId,
+        pageParam,
+      ),
+    getNextPageParam: (last) =>
+      last.hasNextPage ? last.pageNumber + 1 : undefined,
+    enabled: selected?.hasResult === true,
+  });
+  const historyItems = historyQuery.data?.pages.flatMap((page) => page.items);
+  const adaptiveDetail = useQuery({
+    queryKey: ["coord-adaptive-result", attemptId],
+    queryFn: () => adaptivePlacementApi.result(attemptId!),
+    enabled: selected?.hasResult === true && attemptId !== null,
+  });
+  const historyControl =
+    (historyItems?.length ?? 0) > 1 || historyQuery.hasNextPage ? (
+      <div className="space-y-2">
+        <label className="block">
+          <span className="mb-2 block text-sm font-medium text-slate-700">
+            {t("assessments:resultsView.attempt")}
+          </span>
           <select
-            value={programId}
-            onChange={(e) => {
-              setProgramId(e.target.value === 'All' ? 'All' : Number(e.target.value))
-              setPage(1)
-            }}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+            className="h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm"
+            value={attemptId ?? ""}
+            onChange={(e) => setAttemptId(Number(e.target.value))}
           >
-            <option value="All">All Programs (Tất cả khóa)</option>
-            {(programsQuery.data?.items ?? []).map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
+            {historyItems?.map((item) => (
+              <option key={item.attemptId} value={item.attemptId}>
+                {formatDateTime(item.testedAt)} · {item.assessmentTitle} ·{" "}
+                {item.estimatedCefr ??
+                  t("assessments:adaptive.notEnoughEvidence")}
               </option>
             ))}
           </select>
-        </div>
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {(['All', 'NotStarted', 'InProgress', 'Completed', 'Expired'] as const).map((value) => (
-            <button
-              key={value}
-              onClick={() => { setStatus(value); setPage(1) }}
-              className={cn(
-                'px-3 py-1.5 rounded-full text-xs font-semibold border whitespace-nowrap',
-                status === value
-                  ? 'bg-slate-800 text-white border-slate-800'
-                  : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300',
-              )}
+        </label>
+        {historyQuery.hasNextPage && (
+          <Button
+            variant="outline"
+            isLoading={historyQuery.isFetchingNextPage}
+            onClick={() => void historyQuery.fetchNextPage()}
+          >
+            {t("assessments:adaptive.moreHistory")}
+          </Button>
+        )}
+      </div>
+    ) : null;
+  const data = overviewQuery.data;
+  const summary = !overviewQuery.isError ? data?.summary : undefined;
+  const items = data?.items ?? [];
+  const hasFilters =
+    view !== "HasResult" || programId !== "All" || Boolean(search);
+  useEffect(() => {
+    if (!data || page <= Math.max(1, data.totalPages)) return;
+    const nextPage = Math.max(1, data.totalPages);
+    const frame = requestAnimationFrame(() => setPage(nextPage));
+    return () => cancelAnimationFrame(frame);
+  }, [data, page]);
+  function openResult(row: PlacementOverviewRow) {
+    setSelected(row);
+    setAttemptId(row.hasResult ? row.attemptId : null);
+  }
+  function statusText(row: PlacementOverviewRow) {
+    if (row.hasResult && row.status === "InProgress")
+      return t("assessments:resultsView.retaking");
+    if (row.hasResult && row.status === "Expired")
+      return t("assessments:resultsView.timedResult");
+    if (row.hasResult) return t("assessments:progress.Completed");
+    if (row.status === "Completed")
+      return t("assessments:resultsView.resultPending");
+    return t(`assessments:progress.${row.status}`);
+  }
+  const metric = (key: "resultCount" | "inProgressCount" | "totalStudents") => {
+    const value = summary?.[key];
+    return isResultNumber(value) ? formatNumber(value) : "—";
+  };
+  return (
+    <div className="space-y-4" data-placement-results>
+      <header className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              {t("assessments:resultsTitle")}
+            </h1>
+            <p className="mt-1 text-sm leading-6 text-slate-500">
+              {t("assessments:resultsView.intro")}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to="/coordinator/assessments"
+              className={buttonClassName({ variant: "outline", size: "sm" })}
             >
-              {value === 'All' ? 'All statuses' : statusLabel[value]}
-            </button>
+              <Layers size={15} />
+              {t("assessments:catalog.results.openQuestionBankBtn")}
+            </Link>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={overviewQuery.isFetching}
+              onClick={() => void overviewQuery.refetch()}
+            >
+              <RotateCcw
+                size={15}
+                className={
+                  overviewQuery.isFetching ? "animate-spin" : undefined
+                }
+              />
+              {t("common:actions.refresh")}
+            </Button>
+          </div>
+        </div>
+        <div
+          className="mt-4 grid grid-cols-3 gap-2 sm:gap-3"
+          aria-busy={overviewQuery.isLoading}
+        >
+          {(
+            [
+              ["resultCount", "resultsCount"],
+              ["inProgressCount", "takingCount"],
+              ["totalStudents", "scopeStudents"],
+            ] as const
+          ).map(([key, label]) => (
+            <div
+              key={key}
+              data-placement-metric={key}
+              className="min-w-0 rounded-xl bg-slate-50 px-3 py-3 sm:px-4"
+            >
+              <p className="min-h-10 text-xs font-medium leading-5 text-slate-600 sm:min-h-0 sm:text-sm">
+                {t(`assessments:resultsView.${label}`)}
+              </p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
+                {overviewQuery.isLoading ? (
+                  <span className="inline-block h-7 w-12 animate-pulse rounded bg-slate-200" />
+                ) : (
+                  metric(key)
+                )}
+              </p>
+            </div>
           ))}
         </div>
+        <p className="mt-3 text-xs leading-5 text-slate-500">
+          {t("assessments:resultsView.summaryHelp")}
+        </p>
+        {(summary?.resultCount ?? 0) > 0 && (
+          <p className="mt-2 text-xs leading-5 text-sky-800">
+            {t("assessments:adaptive.scoreLimit")}
+          </p>
+        )}
+      </header>
+
+      <div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4">
+        <div className="flex flex-col gap-3 md:flex-row md:items-end">
+          <label className="min-w-0 flex-1">
+            <span className="sr-only">{t("assessments:searchStudent")}</span>
+            <div className="relative">
+              <Search
+                size={17}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={t("assessments:searchStudent")}
+                className="h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white pl-10 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+            </div>
+          </label>
+          <label className="min-w-0 md:w-60">
+            <span className="sr-only">{t("assessments:programCohort")}</span>
+            <select
+              value={programId}
+              disabled={programsQuery.loading}
+              onChange={(e) => {
+                setPage(1);
+                setProgramId(
+                  e.target.value === "All" ? "All" : Number(e.target.value),
+                );
+              }}
+              className="h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm"
+            >
+              <option value="All">{t("assessments:allPrograms")}</option>
+              {programsQuery.data?.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="min-w-0 md:w-48">
+            <span className="sr-only">{t("assessments:resultsView.show")}</span>
+            <select
+              value={view}
+              onChange={(e) => {
+                setPage(1);
+                setView(e.target.value as ResultView);
+              }}
+              className="h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm"
+            >
+              <option value="HasResult">
+                {t("assessments:resultsView.withResults")}
+              </option>
+              <option value="InProgress">
+                {t("assessments:progress.InProgress")}
+              </option>
+              <option value="NotStarted">
+                {t("assessments:progress.NotStarted")}
+              </option>
+              <option value="Expired">
+                {t("assessments:progress.Expired")}
+              </option>
+              <option value="All">{t("assessments:allStatuses")}</option>
+            </select>
+          </label>
+          {hasFilters && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setSearch("");
+                setAppliedSearch("");
+                setPage(1);
+                setProgramId("All");
+                setView("HasResult");
+              }}
+            >
+              <X size={14} />
+              {t("assessments:resultsView.reset")}
+            </Button>
+          )}
+        </div>
+        {programsQuery.error && (
+          <p role="alert" className="mt-3 text-sm text-red-700">
+            {t("assessments:resultsView.programError")}{" "}
+            <button
+              type="button"
+              className="underline"
+              onClick={() => void programsQuery.reload()}
+            >
+              {t("common:actions.retry")}
+            </button>
+          </p>
+        )}
       </div>
 
-      {/* Table */}
       {overviewQuery.isLoading ? (
-        <div className="h-64 bg-slate-200 rounded-3xl animate-pulse" />
+        <div
+          aria-label={t("common:states.loading")}
+          className="h-64 animate-pulse rounded-2xl bg-slate-100"
+        />
       ) : overviewQuery.isError ? (
-        <div className="rounded-3xl bg-white border border-red-200 p-8 text-center space-y-4">
-          <AlertCircle className="w-10 h-10 text-red-500 mx-auto" />
-          <p className="font-semibold text-slate-900">
-            {getApiErrorMessage(overviewQuery.error, 'Failed to load placement overview.')}
+        <RetryNotice
+          text={formatUiMessage(
+            normalizeUiError(overviewQuery.error, {
+              key: "assessments:overviewFailed",
+            }),
+          )}
+          retry={() => void overviewQuery.refetch()}
+        />
+      ) : !items.length ? (
+        <div className="rounded-2xl border border-slate-200 bg-white px-5 py-14 text-center">
+          <CheckCircle2 size={30} className="mx-auto mb-3 text-slate-400" />
+          <h2 className="font-semibold text-slate-900">
+            {t(
+              appliedSearch || programId !== "All" || view !== "HasResult"
+                ? view === "HasResult"
+                  ? "assessments:resultsView.filteredResultsEmpty"
+                  : "assessments:resultsView.filteredEmpty"
+                : "assessments:resultsView.emptyTitle",
+            )}
+          </h2>
+          <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-500">
+            {t(
+              appliedSearch || programId !== "All" || view !== "HasResult"
+                ? "assessments:resultsView.filteredHelp"
+                : "assessments:resultsView.emptyHelp",
+            )}
           </p>
-          <Button variant="outline" onClick={() => overviewQuery.refetch()}>
-            <RotateCcw className="w-4 h-4" /> Try again
-          </Button>
-        </div>
-      ) : items.length === 0 ? (
-        <div className="rounded-3xl bg-white border border-slate-200 p-10 text-center">
-          <p className="font-semibold text-slate-900">No student placement records found</p>
-          <p className="text-sm text-slate-500 mt-1">Publish placement tests to allow students to take their assessment.</p>
         </div>
       ) : (
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-sm">
-            <thead>
-              <tr className="text-left text-xs uppercase tracking-wide text-slate-400 border-b border-slate-100">
-                <th className="px-4 py-3 font-semibold">Student</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3 font-semibold">Latest Test</th>
-                <th className="px-4 py-3 font-semibold">Score</th>
-                <th className="px-4 py-3 font-semibold">Date</th>
-                <th className="px-4 py-3 font-semibold text-right">Details</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((row) => (
-                <tr
-                  key={row.studentId}
-                  role="button"
-                  tabIndex={0}
-                  className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60 cursor-pointer"
-                  onClick={() => setSelected(row)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault()
-                      setSelected(row)
-                    }
-                  }}
-                >
-                  <td className="px-4 py-3">
-                    <p className="font-semibold text-slate-900">{row.fullName}</p>
-                    <p className="text-xs text-slate-400">{row.email}</p>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className={cn('text-[11px] font-bold px-2.5 py-0.5 rounded-full border', statusStyle[row.status])}>
-                      {statusLabel[row.status]}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-600 max-w-[220px] truncate">{row.assessmentTitle ?? 'No attempt'}</td>
-                  <td className="px-4 py-3">
-                    {row.percent !== null ? (
-                      <span className="tabular-nums font-bold text-slate-900">{row.percent}%</span>
-                    ) : (
-                      <span className="text-slate-400">—</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-slate-500 text-xs">{row.testedAt ? formatDate(row.testedAt) : '—'}</td>
-                  <td className="px-4 py-3 text-right">
-                    <Button size="sm" variant="ghost" title="View details">
-                      <Eye className="w-4 h-4" />
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <section
+          className="overflow-hidden rounded-2xl border border-slate-200 bg-white"
+          aria-label={t("assessments:resultsTitle")}
+        >
+          <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
+            <p className="text-sm font-semibold text-slate-800">
+              {t("assessments:resultsView.listCount", {
+                count: data!.totalCount,
+              })}
+            </p>
+            <span className="text-xs text-slate-500">
+              {t("assessments:vietnamTime")}
+            </span>
           </div>
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between px-4 py-3 border-t border-slate-100 text-sm">
-              <span className="text-slate-500">
-                Page {overviewQuery.data?.pageNumber}/{totalPages} · {overviewQuery.data?.totalCount} students
-              </span>
-              <div className="flex gap-2">
-                <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                  Previous
-                </Button>
-                <Button size="sm" variant="outline" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
-                  Next
-                </Button>
-              </div>
-            </div>
-          )}
-        </Card>
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full min-w-[620px] text-left text-sm lg:min-w-[900px]">
+              <thead className="border-b border-slate-100 bg-slate-50/70 text-xs text-slate-500">
+                <tr>
+                  <th className="px-4 py-3 font-medium">
+                    {t("assessments:student")}
+                  </th>
+                  <th className="px-4 py-3 font-medium">
+                    {t("assessments:resultsView.score")}
+                  </th>
+                  <th className="hidden w-72 px-4 py-3 font-medium lg:table-cell">
+                    {t("assessments:resultsView.skills")}
+                  </th>
+                  <th className="px-4 py-3 font-medium">
+                    {t("assessments:resultsView.completedAt")}
+                  </th>
+                  <th className="px-4 py-3">
+                    <span className="sr-only">{t("assessments:details")}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {items.map((row) => (
+                  <tr
+                    key={row.studentId}
+                    data-placement-student={row.studentId}
+                    className="hover:bg-slate-50/50"
+                  >
+                    <td className="px-4 py-4">
+                      <p className="max-w-60 break-words font-semibold text-slate-900">
+                        {row.fullName}
+                      </p>
+                      <p className="mt-0.5 max-w-60 break-all text-xs text-slate-500">
+                        {row.email}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {statusText(row)}
+                      </p>
+                    </td>
+                    <td className="px-4 py-4">
+                      <Score row={row} />
+                    </td>
+                    <td className="hidden px-4 py-4 lg:table-cell">
+                      {row.hasResult ? (
+                        <Skills
+                          lookupState={
+                            areasQuery.isLoading
+                              ? "loading"
+                              : areasQuery.isError
+                                ? "error"
+                                : "ready"
+                          }
+                          compact
+                          scores={parsePlacementSkills(
+                            row.skillScores,
+                            areasQuery.data,
+                          )}
+                        />
+                      ) : (
+                        <span className="text-xs text-slate-400">
+                          {t("assessments:resultsView.notAssessed")}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-4 text-xs tabular-nums text-slate-600">
+                      {row.testedAt ? formatDate(row.testedAt) : "—"}
+                    </td>
+                    <td className="px-4 py-4 text-right">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => openResult(row)}
+                        aria-label={t("assessments:resultsView.openFor", {
+                          name: row.fullName,
+                        })}
+                      >
+                        {t(
+                          row.hasResult
+                            ? "assessments:resultsView.open"
+                            : "assessments:viewDetails",
+                        )}
+                        <ArrowUpRight size={14} />
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="divide-y divide-slate-100 md:hidden">
+            {items.map((row) => (
+              <article
+                key={row.studentId}
+                data-placement-mobile-student={row.studentId}
+                className="space-y-3 p-4"
+              >
+                <div>
+                  <h2 className="break-words font-semibold text-slate-900">
+                    {row.fullName}
+                  </h2>
+                  <p className="mt-0.5 break-all text-xs text-slate-500">
+                    {row.email}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <Score row={row} />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openResult(row)}
+                    aria-label={t("assessments:resultsView.openFor", {
+                      name: row.fullName,
+                    })}
+                  >
+                    {t(
+                      row.hasResult
+                        ? "assessments:resultsView.open"
+                        : "assessments:viewDetails",
+                    )}
+                  </Button>
+                </div>
+                <p className="text-xs text-slate-500">
+                  {statusText(row)}
+                  {row.testedAt ? ` · ${formatDate(row.testedAt)}` : ""}
+                </p>
+              </article>
+            ))}
+          </div>
+          <div className="border-t border-slate-100 p-3">
+            <Pagination
+              page={data!.pageNumber}
+              totalPages={data!.totalPages}
+              pageSize={data!.pageSize}
+              totalCount={data!.totalCount}
+              onChange={setPage}
+            />
+          </div>
+        </section>
       )}
 
-      {/* Detail slide-over */}
-      <SlidePanel
-        isOpen={selected !== null}
+      <Modal
+        open={selected !== null}
         onClose={() => setSelected(null)}
-        title={selected ? `${selected.fullName} — Placement Details` : ''}
-        width="max-w-md md:max-w-2xl"
+        title={selected?.fullName ?? t("assessments:resultsTitle")}
+        description={selected?.email}
+        size="lg"
       >
         {selected && (
-          <div className="p-5 space-y-5">
-            {selected.status === 'NotStarted' || selected.status === 'InProgress' ? (
-              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-5 text-center space-y-2">
-                <p className="font-bold text-slate-900">{statusLabel[selected.status]}</p>
-                <p className="text-sm text-slate-500">
-                  {selected.status === 'NotStarted'
-                    ? 'Student has not started the latest placement assessment.'
-                    : 'Student has started but not completed the placement assessment yet.'}
+          <div className="space-y-5">
+            {!selected.hasResult ? (
+              <div className="rounded-xl bg-slate-50 p-5">
+                <h2 className="font-semibold text-slate-900">
+                  {statusText(selected)}
+                </h2>
+                <p className="mt-2 text-sm leading-6 text-slate-600">
+                  {t(
+                    selected.status === "NotStarted"
+                      ? "assessments:resultsView.optionalHelp"
+                      : "assessments:resultsView.waitingHelp",
+                  )}
                 </p>
-                {selected.assessmentTitle && <p className="text-xs text-slate-400">{selected.assessmentTitle}</p>}
+                {selected.startedAt && (
+                  <p className="mt-3 text-xs text-slate-500">
+                    {t("assessments:resultsView.startedAt")}:{" "}
+                    {formatDateTime(selected.startedAt)}
+                  </p>
+                )}
               </div>
-            ) : detailQuery.isLoading ? (
-              <div className="h-40 bg-slate-200 rounded-2xl animate-pulse" />
-            ) : detailQuery.data ? (
-              <>
-                <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-2xs space-y-3">
-                  <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                    <div className="min-w-0">
-                      <h3 className="font-bold text-slate-900 text-base truncate">{selected.fullName}</h3>
-                      <p className="text-xs text-slate-500 truncate">{selected.email}</p>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <p className="text-2xl font-black text-slate-900 tabular-nums">
-                        {detailQuery.data.totalScore}
-                        <span className="text-sm font-semibold text-slate-400">/{detailQuery.data.maxScore}</span>
-                      </p>
-                      <p className="text-xs font-semibold text-sky-700">
-                        {detailQuery.data.percent}% total score
-                      </p>
-                    </div>
-                  </div>
-
-                  {(() => {
-                    const entries = Object.entries(detailQuery.data.skillScores)
-                    const sorted = [...entries].sort((a, b) => b[1].percent - a[1].percent)
-                    const top = sorted.length > 0 && sorted[0][1].percent >= 60 ? sorted[0] : null
-                    const weak =
-                      sorted.length > 0 && sorted[sorted.length - 1][1].percent < 60
-                        ? sorted[sorted.length - 1]
-                        : null
-                    if (!top && !weak) return null
-                    return (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs pt-1">
-                        {top && (
-                          <div className="rounded-xl bg-emerald-50/80 p-2.5 text-emerald-800 border border-emerald-100">
-                            💪 <strong>Strongest:</strong> {skillName(top[0])} ({top[1].percent}%)
-                          </div>
-                        )}
-                        {weak && (
-                          <div className="rounded-xl bg-amber-50/80 p-2.5 text-amber-800 border border-amber-100">
-                            🎯 <strong>Focus area:</strong> {skillName(weak[0])} ({weak[1].percent}%)
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })()}
-                </div>
-                <div className="space-y-3 rounded-2xl bg-white border border-slate-200 p-4 shadow-2xs">
-                  <h4 className="font-bold text-slate-900 text-sm inline-flex items-center gap-1.5">
-                    <BarChart3 className="w-4 h-4 text-sky-600" /> Skill Breakdown
-                  </h4>
-                  {Object.entries(detailQuery.data.skillScores).map(([skillId, s]) => (
-                    <div key={skillId} className="space-y-1 min-w-0">
-                      <div className="flex justify-between items-center gap-2 text-xs">
-                        <span className="font-semibold text-slate-700 break-words min-w-0">{skillName(skillId)}</span>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <span
-                            className={cn(
-                              'text-[10px] font-bold px-1.5 py-0.5 rounded border',
-                              s.percent >= 70
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : s.percent >= 50
-                                  ? 'bg-sky-50 text-sky-700 border-sky-200'
-                                  : 'bg-amber-50 text-amber-700 border-amber-200',
-                            )}
-                          >
-                            {s.percent >= 70 ? 'Solid' : s.percent >= 50 ? 'Developing' : 'Needs support'}
-                          </span>
-                          <span className="tabular-nums text-slate-500 font-medium">
-                            {s.earned}/{s.max} ({s.percent}%)
-                          </span>
-                        </div>
-                      </div>
-                      <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                        <div
-                          className={cn(
-                            'h-full rounded-full transition-all',
-                            s.percent >= 70 ? 'bg-emerald-500' : s.percent >= 50 ? 'bg-sky-500' : 'bg-amber-500',
-                          )}
-                          style={{ width: `${Math.min(100, s.percent)}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </>
             ) : (
-              <p className="text-sm text-slate-500">Failed to load details.</p>
-            )}
-
-            {historyQuery.data && historyQuery.data.length > 1 && (
-              <div className="space-y-2 rounded-2xl bg-white border border-slate-200 p-4 shadow-2xs">
-                <h4 className="font-bold text-slate-900 text-sm inline-flex items-center gap-1.5">
-                  <History className="w-4 h-4 text-sky-600" /> Assessment History ({historyQuery.data.length})
-                </h4>
-                {historyQuery.data.map((h) => (
-                  <div key={h.attemptId} className="flex items-center justify-between gap-2 text-xs rounded-xl border border-slate-200 px-3 py-2 min-w-0">
-                    <span className="font-medium text-slate-700 break-words min-w-0">{h.assessmentTitle}</span>
-                    <span className="tabular-nums text-slate-500 shrink-0">
-                      {h.percent}% · {formatDate(h.testedAt)}
-                    </span>
-                  </div>
-                ))}
+              <div className="space-y-4">
+                {historyControl}
+                {historyQuery.isError && (
+                  <RetryNotice
+                    text={t("assessments:resultsView.historyError")}
+                    retry={() => void historyQuery.refetch()}
+                  />
+                )}
+                {adaptiveDetail.data ? (
+                  <>
+                    <AdaptivePlacementResult result={adaptiveDetail.data} />
+                    <PlacementResultDetails
+                      attemptId={adaptiveDetail.data.attemptId}
+                    />
+                  </>
+                ) : adaptiveDetail.isError ? (
+                  <RetryNotice
+                    text={t("assessments:resultsDetailFailed")}
+                    retry={() => void adaptiveDetail.refetch()}
+                  />
+                ) : (
+                  <p role="status">{t("assessments:adaptive.loading")}</p>
+                )}
               </div>
             )}
-
           </div>
         )}
-      </SlidePanel>
+      </Modal>
     </div>
-  )
+  );
 }

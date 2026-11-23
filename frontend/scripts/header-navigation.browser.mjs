@@ -44,16 +44,20 @@ try {
     headless: true,
   });
   for (const [role, path] of [
-    ["Mentor", "/mentor/exercise-library"],
+    ["Mentor", "/mentor/assignments"],
     ["Admin", "/admin/users"],
     ["Coordinator", "/coordinator/programs"],
     ["HopeSchoolRepresentative", "/hope-school-rep/import/history"],
     ["Student", "/student/courses"],
   ]) {
     const page = await browser.newPage({
+      locale: "en-GB",
       viewport: { width: 1440, height: 900 },
     });
     const errors = [];
+    await page.addInitScript(() => {
+      window.localStorage.setItem("helix.ui.language.v1", "en");
+    });
     page.on("pageerror", (e) => errors.push(e.message));
     const bootstrap = `
       import React from '/node_modules/.vite/deps/react.js?v=${browserHash}';
@@ -76,7 +80,7 @@ try {
     await page.route("**/*microsoft_signalr*.js*", (r) =>
       r.fulfill({
         contentType: "text/javascript",
-        body: "export const LogLevel={Warning:3}; export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {on(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
+        body: "export const LogLevel={Warning:3}; export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {on(){},onreconnected(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
       }),
     );
     await page.route("**/api/**", (r) => {
@@ -141,8 +145,8 @@ try {
         const chevron = trigger.locator("svg.lucide-chevron-down");
         assert.equal(
           await chevron.evaluate((n) => getComputedStyle(n).transform),
-          "none",
-          "Open navigation chevron must point down",
+          "matrix(-1, 0, 0, -1, 0, 0)",
+          "Open navigation chevron must point up",
         );
         const panel = page.locator(
           `#${await trigger.getAttribute("aria-controls")}`,
@@ -158,10 +162,10 @@ try {
         assert.equal(
           await chevron.evaluate((n) => {
             const matrix = new DOMMatrixReadOnly(getComputedStyle(n).transform);
-            return matrix.a < -0.99 && matrix.d < -0.99;
+            return matrix.a > 0.99 && matrix.d > 0.99;
           }),
           true,
-          "Closed navigation chevron must point up",
+          "Closed navigation chevron must point down",
         );
         await page.mouse.move(5, 400);
         await trigger.focus();
@@ -179,8 +183,8 @@ try {
             .evaluate((n) => n === document.activeElement),
           true,
         );
-        await page.keyboard.press("Tab");
-        if ((await panel.locator("a").count()) > 1)
+        if ((await panel.locator("a").count()) > 1) {
+          await page.keyboard.press("Tab");
           assert.equal(
             await panel
               .locator("a")
@@ -188,6 +192,7 @@ try {
               .evaluate((n) => n === document.activeElement),
             true,
           );
+        }
         await page.keyboard.press("Escape");
         assert.equal(
           await trigger.evaluate((n) => n === document.activeElement),
@@ -220,6 +225,31 @@ try {
         false,
         `${role}: header overflow at ${width}`,
       );
+      const layout = await page
+        .locator("header.sticky > div")
+        .first()
+        .evaluate((n) => {
+          const bounds = n.getBoundingClientRect();
+          const first = n.firstElementChild.getBoundingClientRect();
+          const last = n.lastElementChild.getBoundingClientRect();
+          return {
+            width: bounds.width,
+            leftInset: first.left - bounds.left,
+            rightInset: bounds.right - last.right,
+          };
+        });
+      const inset = width >= 1024 ? 32 : width >= 640 ? 24 : 16;
+      assert.equal(
+        layout.width,
+        width,
+        `${role}: full-width header at ${width}`,
+      );
+      assert.equal(layout.leftInset, inset, `${role}: left gutter at ${width}`);
+      assert.equal(
+        layout.rightInset,
+        inset,
+        `${role}: right gutter at ${width}`,
+      );
       const toggle = page.getByRole("button", {
         name: "Open navigation",
         exact: true,
@@ -232,7 +262,7 @@ try {
         await page.keyboard.press("Escape");
         assert.equal(await toggle.getAttribute("aria-expanded"), "false");
       }
-      if (width === 375 || width === 1440)
+      if (width === 375 || width === 1440 || width === 1920)
         await page.locator("header.sticky").screenshot({
           path: join(tmpdir(), `helix-header-fixed-${role}-${width}.png`),
         });

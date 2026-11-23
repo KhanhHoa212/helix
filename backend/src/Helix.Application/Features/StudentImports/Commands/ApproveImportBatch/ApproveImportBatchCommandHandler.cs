@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
@@ -10,7 +9,6 @@ using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Helix.Application.Features.StudentImports.Commands.ApproveImportBatch;
 
@@ -42,11 +40,13 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         StudentImportAccess.RequireReviewer(actor);
-        var batch = await _context.ImportBatches.Include(item => item.Rows)
+        var batch = await _context.ImportBatches
+            .Include(item => item.Rows)
+            .Include(item => item.Class)
             .SingleOrDefaultAsync(item => item.Id == request.BatchId, cancellationToken)
-            ?? throw new NotFoundException(nameof(ImportBatch), request.BatchId);
+            ?? throw new NotFoundException(nameof(ImportBatch), request.BatchId, "IMPORT_BATCH_NOT_FOUND");
         if (batch.Status != ImportBatchStatus.Pending || batch.UpdatedAt != request.ExpectedUpdatedAt)
-            throw new ConflictException("The batch has already been reviewed or changed. Refresh and try again.");
+            throw new ConflictException("The batch has already been reviewed or changed. Refresh and try again.", "IMPORT_CHANGED");
 
         var emails = batch.Rows.Select(row => row.Email.ToLower()).ToList();
         var existingUsersQuery = _context.Users
@@ -60,15 +60,28 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
 
         var now = new DateTimeOffset(_clock.UtcNow);
         var users = new List<User>(batch.Rows.Count);
+        var outboxJobs = new List<OutboxEmailJob>(batch.Rows.Count);
         var updatedCount = 0;
+
         foreach (var row in batch.Rows)
         {
             row.PendingEmail = null;
+            if (row.ReviewStatus == ImportRowReviewStatus.Pending)
+            {
+                row.ReviewStatus = ImportRowReviewStatus.Accepted;
+                row.ReviewedById = actor.Id;
+                row.ReviewedAt = now;
+            }
+
             if (existingUserMap.TryGetValue(row.Email, out var existingUser))
             {
                 row.CreatedUser = null;
                 row.CreatedUserId = null;
-                if (request.UpdateExistingProfiles)
+                if (row.MatchedUserId == null)
+                {
+                    row.MatchedUserId = existingUser.Id;
+                }
+                if (request.UpdateExistingProfiles && existingUser.Role == UserRole.Student)
                 {
                     if (!string.IsNullOrWhiteSpace(row.FullName)) existingUser.FullName = row.FullName;
                     if (!string.IsNullOrWhiteSpace(row.Phone)) existingUser.Phone = row.Phone;
@@ -78,29 +91,30 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
                 continue;
             }
 
+            var (activationToken, activationTokenHash) = OneTimeToken.Create();
             var user = new User
             {
                 FullName = row.FullName, Email = row.Email, Phone = row.Phone,
                 Role = UserRole.Student, Status = UserStatus.Pending, PasswordHash = null,
-                ActivationToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48))
-                    .Replace('+', '-').Replace('/', '_').TrimEnd('='),
-                ActivationTokenExpiresAt = now.AddHours(72)
+                ActivationToken = activationTokenHash,
+                ActivationTokenExpiresAt = now.Add(OneTimeToken.ActivationLifetime),
+                CreatedAt = now,
+                UpdatedAt = now
             };
             users.Add(user);
             row.CreatedUser = user;
-        }
 
-        var outboxJobs = new List<OutboxEmailJob>(users.Count);
-        foreach (var user in users)
-        {
-            var (subject, body) = EmailTemplates.AccountActivation(
-                user.FullName, user.Email, _urlService.GetActivationUrl(user.ActivationToken!));
+            // This flow creates Pending accounts, which cannot sign in (Google included) until the
+            // link activates them, so it sends the invitation, not the "account ready" email.
+            var (userSubject, userBody) = EmailTemplates.AccountActivation(
+                user.FullName, user.Email, _urlService.GetActivationUrl(activationToken));
 
             outboxJobs.Add(new OutboxEmailJob
             {
                 ToEmail = user.Email,
-                Subject = subject,
-                Body = body,
+                Subject = userSubject,
+                Body = userBody,
+                ExpiresAt = user.ActivationTokenExpiresAt, // the link is useless afterwards
                 Status = OutboxEmailStatus.Pending,
                 CreatedAt = now,
                 UpdatedAt = now
@@ -120,6 +134,9 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
                 if (users.Count > 0)
                 {
                     _context.Users.AddRange(users);
+                }
+                if (outboxJobs.Count > 0)
+                {
                     _context.OutboxEmailJobs.AddRange(outboxJobs);
                 }
                 await _context.SaveChangesAsync(transactionToken);
@@ -127,7 +144,7 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
         }
         catch (DbUpdateConcurrencyException exception)
         {
-            throw new ConflictException("The batch was reviewed by another request. Refresh and try again.", exception);
+            throw new ConflictException("The batch was reviewed by another request. Refresh and try again.", exception, "IMPORT_CHANGED");
         }
 
         if (outboxJobs.Count > 0)

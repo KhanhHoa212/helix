@@ -7,11 +7,43 @@ import type {
   AssignmentInput,
   AssignmentListParams,
   AssignmentOptions,
+  AssignmentAnalytics,
 } from "@/features/assignments/types";
 
 export const assignmentsApi = {
-  delete: async (id: number, expectedUpdatedAt: string): Promise<void> => {
-    await client.delete(`/assignments/${id}`, { data: { expectedUpdatedAt } });
+  schedule: async (
+    id: number,
+    publishAt: string | null,
+    expectedUpdatedAt: string,
+  ): Promise<Assignment> =>
+    (
+      await client.put<Assignment>(`/assignments/${id}/schedule`, {
+        publishAt,
+        expectedUpdatedAt,
+      })
+    ).data,
+  analytics: async (
+    id: number,
+    config: ApiRequestConfig = {},
+  ): Promise<AssignmentAnalytics> =>
+    (
+      await client.get<AssignmentAnalytics>(
+        `/assignments/${id}/analytics`,
+        config,
+      )
+    ).data,
+  /**
+   * Deleting also erases submitted work and grades. Once anyone has submitted, pass the
+   * number of students the mentor confirmed; the server refuses a stale count.
+   */
+  delete: async (
+    id: number,
+    expectedUpdatedAt: string,
+    acknowledgedSubmittedStudents?: number,
+  ): Promise<void> => {
+    await client.delete(`/assignments/${id}`, {
+      data: { expectedUpdatedAt, acknowledgedSubmittedStudents },
+    });
   },
   list: async (
     params: AssignmentListParams = {},
@@ -44,6 +76,18 @@ export const assignmentsApi = {
     (
       await client.post<Assignment>(
         `/assignments/${id}/publish`,
+        { expectedUpdatedAt },
+        config,
+      )
+    ).data,
+  unpublish: async (
+    id: number,
+    expectedUpdatedAt: string,
+    config: ApiRequestConfig = {},
+  ): Promise<Assignment> =>
+    (
+      await client.post<Assignment>(
+        `/assignments/${id}/unpublish`,
         { expectedUpdatedAt },
         config,
       )
@@ -131,6 +175,20 @@ export const assignmentsApi = {
       await client.get<string>(
         `/assignments/${id}/attachments/${attachmentId}/access-url`,
         config,
+      )
+    ).data,
+  attachmentDownload: async (
+    id: number,
+    attachmentId: number,
+    config: ApiRequestConfig = {},
+  ): Promise<string> =>
+    (
+      await client.get<string>(
+        `/assignments/${id}/attachments/${attachmentId}/access-url`,
+        {
+          ...config,
+          params: { ...config.params, download: true },
+        },
       )
     ).data,
 };

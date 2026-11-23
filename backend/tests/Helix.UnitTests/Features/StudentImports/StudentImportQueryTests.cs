@@ -9,8 +9,10 @@ namespace Helix.UnitTests.Features.StudentImports;
 public class StudentImportQueryTests
 {
     [Fact]
-    public async Task List_Representative_ReturnsOnlyOwnBatchesAcrossStatuses()
+    public async Task List_Representative_ReturnsBatchesFromAllRepresentatives()
     {
+        // Hope School is one organization: every representative account shares the
+        // same batch history, regardless of who submitted each batch.
         var fixture = new StudentImportTestFixture();
         fixture.AddBatch(10);
         fixture.AddBatch(11, status: ImportBatchStatus.Approved);
@@ -18,9 +20,9 @@ public class StudentImportQueryTests
 
         var result = await ListHandler(fixture).Handle(new(), CancellationToken.None);
 
-        Assert.Equal(2, result.TotalCount);
-        Assert.Equal([11L, 10L], result.Items.Select(batch => batch.Id));
-        Assert.All(result.Items, batch => Assert.Equal(fixture.Actor.Id, batch.SubmittedById));
+        Assert.Equal(3, result.TotalCount);
+        Assert.Equal([12L, 11L, 10L], result.Items.Select(batch => batch.Id));
+        Assert.Contains(result.Items, batch => batch.SubmittedById == 42);
         fixture.VerifyNoSave();
     }
 
@@ -52,8 +54,10 @@ public class StudentImportQueryTests
         var result = await ListHandler(fixture).Handle(
             new(Status: ImportBatchStatus.Pending, SearchTerm: " AUTUMN ", PageNumber: 2, PageSize: 1), CancellationToken.None);
 
-        Assert.Equal(2, result.TotalCount);
-        Assert.Equal(10, Assert.Single(result.Items).Id);
+        // Matches batches 10, 11 and the other representative's 14; ordered by Id desc
+        // (equal timestamps), so page 2 of size 1 is batch 11.
+        Assert.Equal(3, result.TotalCount);
+        Assert.Equal(11, Assert.Single(result.Items).Id);
         Assert.Equal(2, result.PageNumber);
         Assert.Equal(1, result.PageSize);
     }
@@ -111,13 +115,17 @@ public class StudentImportQueryTests
     }
 
     [Fact]
-    public async Task Detail_OtherRepresentativesBatch_ReturnsNotFoundWithoutDisclosingExistence()
+    public async Task Detail_Representative_CanReadBatchSubmittedByAnotherRepresentative()
     {
+        // Shared Hope School dataset: representatives can open any Hope School batch.
         var fixture = new StudentImportTestFixture();
         var batch = fixture.AddBatch(ownerId: 42);
 
-        await Assert.ThrowsAsync<NotFoundException>(() => DetailHandler(fixture).Handle(new(batch.Id), CancellationToken.None));
+        var result = await DetailHandler(fixture).Handle(new(batch.Id), CancellationToken.None);
 
+        Assert.Equal(batch.Id, result.Id);
+        Assert.Equal(42, result.SubmittedById);
+        Assert.Single(result.Rows);
         fixture.VerifyNoSave();
     }
 

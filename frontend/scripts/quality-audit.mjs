@@ -65,8 +65,94 @@ const generalRules = [
   },
 ];
 
+// Auth session metadata (user id + role, never tokens) and UI-only preferences
+// are cross-tab/layout state, never business data.
+const sessionTransportFiles = new Set([
+  "features/auth/sessionChannel.ts",
+  "shared/i18n/preferences.ts",
+  "shared/ui/layoutPreferences.ts",
+]);
+
 for (const file of [...sourceFiles, ...documentationFiles]) {
-  scan(file, await fs.readFile(file, "utf8"), generalRules);
+  const relative = path.relative(sourceRoot, file).replaceAll("\\", "/");
+  scan(
+    file,
+    await fs.readFile(file, "utf8"),
+    generalRules.filter(
+      (rule) =>
+        !(
+          rule.name === "business-local-storage" &&
+          (sessionTransportFiles.has(relative) ||
+            relative ===
+              "features/student/ai-practice/components/AiRoleplayWorkspace.tsx" ||
+            // An unfinished listening quiz is kept only in the student's browser so they can continue it; quizzes
+            // are written fresh per start and never saved on the server, and grading uses the server's answer key.
+            relative ===
+              "features/student/ai-practice/components/listening/listeningProgress.ts")
+        ) &&
+        // Language autonyms and bilingual educational practice data are intentionally invariant; all other rules still apply.
+        !(
+          rule.name === "vietnamese-copy" &&
+          (relative === "components/common/LanguageSelector.tsx" ||
+            relative ===
+              "features/student/ai-practice/data/listeningLessons.ts")
+        ),
+    ),
+  );
+}
+
+// Untranslated English sitting in JSX text. These files already carry some and are
+// grandfathered so the build stays green; the rule still blocks it anywhere else, so the
+// backlog can only shrink. Delete a path here once its copy moves into the locale files.
+const untranslatedCopyBacklog = new Set([
+  "components/common/AnswerQuestion.tsx",
+  "components/common/ImportWizard/ImportDropZone.tsx",
+  "components/common/PrivateAudioPlayer.tsx",
+  "features/auth/AuthContext.tsx",
+  "features/auth/pages/LoginPage.tsx",
+  "features/coordinator/assessments/components/CatalogEntryPreview.tsx",
+  "features/coordinator/assessments/components/CatalogEntryRow.tsx",
+  "features/coordinator/assessments/components/InlineDetailLabelEditor.tsx",
+  "features/coordinator/assessments/components/ItemAndSetEditorDrawer.tsx",
+  "features/coordinator/assessments/components/StimulusAndQuestionViewer.tsx",
+  "features/coordinator/assessments/editor/CatalogAuthoringForm.tsx",
+  "features/exercises/components/AiFeedbackPanel.tsx",
+  "features/exercises/components/EditFeedbackModal.tsx",
+  "features/exercises/components/FeedbackHistoryModal.tsx",
+  "features/mentor/components/ExerciseAudioControl.tsx",
+  "features/mentor/components/MentorEssayGradingPanel.tsx",
+  "features/mentor/pages/ExerciseEditorPage.tsx",
+  "features/notifications/components/NotificationDetailModal.tsx",
+  "features/student/ai-practice/components/AiRoleplayWorkspace.tsx",
+  "features/student/ai-practice/components/AiSessionDetailModal.tsx",
+  "features/student/ai-practice/components/AiSessionHistoryView.tsx",
+  "features/student/ai-practice/components/AiSessionReportView.tsx",
+  "features/student/ai-practice/components/AiSkillDrillView.tsx",
+  "features/student/ai-practice/components/AiSkillWorkoutView.tsx",
+  "features/student/ai-practice/components/AiSpeakingHeader.tsx",
+  "features/student/ai-practice/components/AiTopicLobby.tsx",
+  "features/student/ai-practice/components/AiVoiceCallView.tsx",
+  "features/student/components/PostSubmissionFeedback.tsx",
+  "features/student/components/StudentAttendanceReport.tsx",
+  "features/student/pages/AssignmentDetailPage.tsx",
+  "features/student/pages/ExercisePage.tsx",
+  "features/student/pages/GradeFeedbackPage.tsx",
+  "features/student/pages/MyCoursesPage.tsx",
+  "features/student/pages/StudentGradesPage.tsx",
+  "features/student/pond/PondPanels.tsx",
+]);
+const untranslatedCopyRule = {
+  name: "untranslated-copy",
+  pattern: />\s*[A-Z][A-Za-z][A-Za-z ,.'&:?!/-]{4,}\s*</,
+};
+for (const file of sourceFiles.filter((file) => file.endsWith(".tsx"))) {
+  const relative = path.relative(sourceRoot, file).replaceAll("\\", "/");
+  if (untranslatedCopyBacklog.has(relative)) continue;
+  const content = (await fs.readFile(file, "utf8"))
+    .split(/\r?\n/)
+    .filter((line) => !line.includes("className"))
+    .join("\n");
+  scan(file, content, [untranslatedCopyRule]);
 }
 
 const userInterfaceRules = [
@@ -112,6 +198,7 @@ if (findings.length) {
           "Vietnamese and mojibake text",
           "infrastructure terminology in user-facing files",
           "direct Axios usage outside the shared API client",
+          "untranslated English copy in new files",
         ],
       },
       null,

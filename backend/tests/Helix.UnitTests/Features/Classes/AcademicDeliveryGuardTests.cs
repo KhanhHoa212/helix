@@ -55,6 +55,7 @@ public class AcademicDeliveryGuardTests
         mock.SetupGet(c => c.Sessions).Returns(target.Sessions.ToList().BuildMockDbSet().Object);
         mock.SetupGet(c => c.AttendanceRecords).Returns(new List<AttendanceRecord>().BuildMockDbSet().Object);
         mock.SetupGet(c => c.Enrollments).Returns(new List<Enrollment>().BuildMockDbSet().Object);
+        AcademicTestData.ConfigureScheduleLock(mock);
         return mock;
     }
 
@@ -71,7 +72,6 @@ public class AcademicDeliveryGuardTests
     }
 
     [Theory]
-    [InlineData("assign")]
     [InlineData("generate")]
     [InlineData("rebuild")]
     [InlineData("update-mentor")]
@@ -82,8 +82,6 @@ public class AcademicDeliveryGuardTests
         var mock = Context(target);
         Func<Task> act = operation switch
         {
-            "assign" => async () => { await new AssignMentorToClassCommandHandler(mock.Object, Mock.Of<INotificationRealtimeService>(), _clock).Handle(new(1, 5), default); }
-            ,
             "generate" => async () => { await new GenerateSessionsCommandHandler(mock.Object, _clock).Handle(new(1, target.StartDate!.Value, target.EndDate!.Value, [], Slots: [new ClassScheduleSlotDto(DayOfWeek.Tuesday, new(19, 0), new(20, 0))]), default); }
             ,
             "rebuild" => async () => { await new RebuildSessionsCommandHandler(mock.Object, _clock).Handle(new(1, target.UpdatedAt, null, null), default); }
@@ -125,8 +123,9 @@ public class AcademicDeliveryGuardTests
         var mock = Context(target);
         var result = await new GetClassDetailQueryHandler(mock.Object, _clock, Helix.UnitTests.TestSupport.ClassReadTestActor.Configure(mock)).Handle(new(1), default);
         Assert.Equal(status, result.ProgramStatus);
-        Assert.Equal(canConfigure, result.CanReassignMentor);
-        Assert.Equal(canConfigure, result.CanGenerateSessions);
+        // Reassigning the mentor stays open after delivery starts; only a closed program blocks it.
+        Assert.Equal(status is ProgramStatus.Active or ProgramStatus.Draft, result.CanReassignMentor);
+        Assert.False(result.CanGenerateSessions); // Existing timetable must use replacement, not append generation.
         Assert.Equal(canConfigure, result.CanRebuildSessions);
         Assert.Equal(minute == 0, result.HasDeliveryStarted);
     }
@@ -171,8 +170,11 @@ public class AcademicDeliveryGuardTests
         other.ScheduleSlots = [new(DayOfWeek.Thursday, new(19, 0), new(20, 0))];
         var mock = Context(target);
         mock.SetupGet(c => c.Classes).Returns(new List<Class> { target, other }.BuildMockDbSet().Object);
+        target.StartDate = new(2026, 10, 7);
+        target.EndDate = new(2026, 10, 8);
+        target.ScheduleSlots = [new(DayOfWeek.Thursday, new(19, 0), new(20, 0))];
         var command = new GenerateSessionsCommand(1, new(2026, 10, 7), new(2026, 10, 8), [],
-            Slots: [new ClassScheduleSlotDto(DayOfWeek.Thursday, new(19, 0), new(20, 0))]);
+            Slots: [new ClassScheduleSlotDto(DayOfWeek.Thursday, new(19, 0), new(20, 0))], ExpectedClassUpdatedAt: target.UpdatedAt);
         var error = await Assert.ThrowsAsync<ConflictException>(() => new GenerateSessionsCommandHandler(mock.Object, _clock).Handle(command, default));
         Assert.Contains("recurring schedule", error.Message);
         mock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
@@ -193,5 +195,48 @@ public class AcademicDeliveryGuardTests
             .Handle(new(program.Id, "Program", null, ProgramStatus.Active, null, null, null), default));
         Assert.Equal(ProgramStatus.Draft, program.Status);
         mock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task AssignMentor_AfterDeliveryStarted_MovesOnlyUpcomingSessionsToNewMentor()
+    {
+        // Arrange: one delivered session and one future session, class already running.
+        var target = CreateClass();
+        target.Status = ClassStatus.InProgress;
+        var delivered = FirstSession(0, SessionStatus.Done);
+        var future = FirstSession(0);
+        future.Id = 11;
+        future.SessionDate = new(2026, 10, 13);
+        target.Sessions.Add(delivered);
+        target.Sessions.Add(future);
+        var mock = Context(target);
+        mock.SetupGet(c => c.Users).Returns(new List<User>
+        {
+            new() { Id = 5, FullName = "New mentor", Role = UserRole.Mentor, Status = UserStatus.Active },
+        }.BuildMockDbSet().Object);
+        var handler = new AssignMentorToClassCommandHandler(mock.Object, Mock.Of<IAppNotificationPublisher>(), _clock);
+
+        // Act
+        await handler.Handle(new(1, 5), default);
+
+        // Assert
+        Assert.Equal(5, target.MentorId);
+        Assert.Equal(4, delivered.MentorId);
+        Assert.Equal(5, future.MentorId);
+        mock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task AssignMentor_WhenClassCompleted_ThrowsConflict()
+    {
+        var target = CreateClass();
+        target.Status = ClassStatus.Completed;
+        var mock = Context(target);
+        var handler = new AssignMentorToClassCommandHandler(mock.Object, Mock.Of<IAppNotificationPublisher>(), _clock);
+
+        var exception = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(new(1, 5), default));
+
+        Assert.Contains("completed class", exception.Message);
+        Assert.Equal(4, target.MentorId);
     }
 }

@@ -52,11 +52,20 @@ public class GetClassDetailQueryHandlerTests
             }
         };
 
+        targetClass.Mentor = new User { Id = 7, FullName = "Default mentor" };
+        targetClass.MentorId = 7;
+        var nextSession = targetClass.Sessions.Single(s => s.Id == 2);
+        nextSession.MentorId = 8;
+        nextSession.Mentor = new User { Id = 8, FullName = "Covering mentor" };
+        nextSession.Title = "Reading strategies";
+
         var context = new Mock<IApplicationDbContext>();
         context.SetupGet(item => item.Classes)
             .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
         context.SetupGet(item => item.Enrollments)
             .Returns(new List<Enrollment>().BuildMockDbSet().Object);
+        context.SetupGet(item => item.Sessions).Returns(targetClass.Sessions.BuildMockDbSet().Object);
+        context.SetupGet(item => item.Materials).Returns(new List<Material>().BuildMockDbSet().Object);
         var handler = new GetClassDetailQueryHandler(context.Object, new FrozenClock(), Helix.UnitTests.TestSupport.ClassReadTestActor.Configure(context));
 
         // Act
@@ -70,14 +79,20 @@ public class GetClassDetailQueryHandlerTests
         Assert.Equal(1, result.CancelledSessionsCount);
         Assert.Equal(5, result.NonCancelledSessionsCount);
         Assert.Equal(new long[] { 2, 4, 3 }, result.UpcomingSessions.Select(session => session.Id));
+        Assert.Equal("Default mentor", result.Mentor!.FullName);
+        Assert.Equal(8, result.UpcomingSessions[0].MentorId);
+        Assert.Equal("Covering mentor", result.UpcomingSessions[0].MentorName);
+        Assert.Equal("Reading strategies", result.UpcomingSessions[0].Title);
         Assert.NotNull(result.ScheduleSlots);
         Assert.Equal(2, result.ScheduleSlots!.Count);
         Assert.Equal(DayOfWeek.Monday, result.ScheduleSlots[0].DayOfWeek);
         Assert.False(result.CanDeletePermanently);
     }
 
-    [Fact]
-    public async Task Handle_WhenUpcomingClassHasNoHistory_MarksClassAsPermanentlyDeletable()
+    [Theory]
+    [InlineData(UserRole.Admin, true)]
+    [InlineData(UserRole.Coordinator, false)] // Coordinators archive; hard delete is Admin-only.
+    public async Task Handle_WhenUpcomingClassHasNoHistory_OffersPermanentDeleteOnlyToAdmin(UserRole role, bool expected)
     {
         var program = new Program { Id = 1, Name = "Hope English" };
         var course = new Course
@@ -111,11 +126,13 @@ public class GetClassDetailQueryHandlerTests
             .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
         context.SetupGet(item => item.Enrollments)
             .Returns(new List<Enrollment>().BuildMockDbSet().Object);
-        var handler = new GetClassDetailQueryHandler(context.Object, new FrozenClock(), Helix.UnitTests.TestSupport.ClassReadTestActor.Configure(context));
+        context.SetupGet(item => item.Sessions).Returns(new List<Session>().BuildMockDbSet().Object);
+        context.SetupGet(item => item.Materials).Returns(new List<Material>().BuildMockDbSet().Object);
+        var handler = new GetClassDetailQueryHandler(context.Object, new FrozenClock(), Helix.UnitTests.TestSupport.ClassReadTestActor.Configure(context, role));
 
         var result = await handler.Handle(new GetClassDetailQuery(targetClass.Id), CancellationToken.None);
 
-        Assert.True(result.CanDeletePermanently);
+        Assert.Equal(expected, result.CanDeletePermanently);
     }
 
     private static Session CreateSession(long id, DateOnly date, SessionStatus status) => new()

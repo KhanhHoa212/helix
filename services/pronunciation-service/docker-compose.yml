@@ -1,0 +1,16 @@
+services:
+  pronunciation-service:
+    build: .
+    container_name: helix-pronunciation-service
+    restart: unless-stopped
+    ports:
+      - "5051:5051"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=5051
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - GEMINI_MODEL=gemini-2.5-flash
+      - GOP_SIGMOID_THETA=-1.5
+      - GOP_SIGMOID_K=1.2
+    volumes:
+      - ./cache:/app/cache

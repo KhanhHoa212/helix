@@ -27,25 +27,37 @@ public static class ForwardedHeadersExtensions
             ?? Array.Empty<string>();
         var knownProxies = configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>()
             ?? Array.Empty<string>();
+        var azureAppServiceDefaults = configuration.GetValue<bool>("ForwardedHeaders:UseAzureAppServiceDefaults");
 
         services.Configure<ForwardedHeadersOptions>(options =>
         {
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            options.ForwardLimit = 1;
+
+            // Explicit App Service-only opt-in. Keep loopback defaults and never trust the public Internet.
+            // Include IPv4-mapped IPv6 because Kestrel may report the platform proxy in either form.
+            if (azureAppServiceDefaults)
+            {
+                foreach (var network in new[]
+                {
+                    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
+                    "::ffff:10.0.0.0/104", "::ffff:172.16.0.0/108", "::ffff:192.168.0.0/112"
+                })
+                    options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+            }
 
             foreach (var network in knownNetworks)
             {
-                if (System.Net.IPNetwork.TryParse(network, out var parsed))
-                {
-                    options.KnownIPNetworks.Add(parsed);
-                }
+                if (!System.Net.IPNetwork.TryParse(network, out var parsed) || parsed.PrefixLength == 0)
+                    throw new InvalidOperationException("ForwardedHeaders:KnownNetworks must contain valid, bounded CIDR ranges.");
+                options.KnownIPNetworks.Add(parsed);
             }
 
             foreach (var proxy in knownProxies)
             {
-                if (IPAddress.TryParse(proxy, out var address))
-                {
-                    options.KnownProxies.Add(address);
-                }
+                if (!IPAddress.TryParse(proxy, out var address) || address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any))
+                    throw new InvalidOperationException("ForwardedHeaders:KnownProxies must contain valid, specific IP addresses.");
+                options.KnownProxies.Add(address);
             }
         });
 

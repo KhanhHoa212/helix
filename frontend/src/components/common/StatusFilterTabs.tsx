@@ -1,9 +1,13 @@
 import type { KeyboardEvent } from "react";
+import { useTranslation } from "@/shared/i18n";
+import { formatNumber } from "@/shared/i18n/formatting";
+import { cn } from "@/shared/utils/cn";
 
 export interface StatusFilterItem {
   label: string;
   value: string;
   count?: number;
+  badgeClassName?: string;
 }
 
 interface StatusFilterTabsProps {
@@ -18,9 +22,10 @@ export default function StatusFilterTabs({
   items,
   value,
   onChange,
-  label = "Filter by status",
+  label,
   disabled = false,
 }: StatusFilterTabsProps) {
+  const { t } = useTranslation();
   const moveFocus = (
     event: KeyboardEvent<HTMLButtonElement>,
     index: number,
@@ -47,7 +52,7 @@ export default function StatusFilterTabs({
     <div
       className="flex min-h-12 items-end gap-1 overflow-x-auto border-b border-line px-1"
       role="group"
-      aria-label={label}
+      aria-label={label ?? t("academic:fields.filterStatus")}
     >
       {items.map((item, index) => {
         const selected = item.value === value;
@@ -68,13 +73,14 @@ export default function StatusFilterTabs({
             <span>{item.label}</span>
             {typeof item.count === "number" ? (
               <span
-                className={`min-w-6 rounded-full px-1.5 py-0.5 text-[11px] ${
+                className={cn(
+                  "min-w-6 rounded-full px-1.5 py-0.5 text-[11px] font-bold transition-colors",
                   selected
                     ? "bg-brand-100 text-brand-800"
-                    : "bg-surface-muted text-ink-muted"
-                }`}
+                    : item.badgeClassName ?? "bg-surface-muted text-ink-muted",
+                )}
               >
-                {item.count}
+                {formatNumber(item.count)}
               </span>
             ) : null}
           </button>

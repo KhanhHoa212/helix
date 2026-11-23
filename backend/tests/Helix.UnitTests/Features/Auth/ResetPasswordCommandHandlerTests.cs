@@ -1,3 +1,4 @@
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
@@ -43,35 +44,16 @@ public class ResetPasswordCommandHandlerTests
             Email = "student@helix.local",
             PasswordHash = "OLD_HASH",
             Status = UserStatus.Active,
-            PasswordResetToken = "valid_reset_token",
+            PasswordResetToken = OneTimeToken.Hash("valid_reset_token"),
             PasswordResetTokenExpiresAt = DateTimeOffset.UtcNow.AddMinutes(10),
             FailedLoginAttempts = 3,
             LockoutEnd = null
         };
 
-        var refreshToken1 = new RefreshToken
-        {
-            Id = 1,
-            UserId = 20,
-            Token = "rt-active",
-            IsRevoked = false
-        };
-
-        var refreshToken2 = new RefreshToken
-        {
-            Id = 2,
-            UserId = 20,
-            Token = "rt-already-revoked",
-            IsRevoked = true
-        };
-
         _contextMock.Setup(c => c.Users)
             .Returns(new List<User> { user }.BuildMockDbSet().Object);
-        _contextMock.Setup(c => c.RefreshTokens)
-            .Returns(new List<RefreshToken> { refreshToken1, refreshToken2 }.BuildMockDbSet().Object);
-        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         _contextMock.Setup(c => c.ConsumePasswordResetTokenAsync(
-                "valid_reset_token", "NEW_HASHED_PW", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+                OneTimeToken.Hash("valid_reset_token"), "NEW_HASHED_PW", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var command = new ResetPasswordCommand("valid_reset_token", "BrandNewPass123!");
@@ -84,15 +66,13 @@ public class ResetPasswordCommandHandlerTests
         Assert.True(result.Success);
         Assert.Contains("reset successfully", result.Message);
         _contextMock.Verify(c => c.ConsumePasswordResetTokenAsync(
-            "valid_reset_token", "NEW_HASHED_PW", new DateTimeOffset(now), It.IsAny<CancellationToken>()), Times.Once);
+            OneTimeToken.Hash("valid_reset_token"), "NEW_HASHED_PW", new DateTimeOffset(now), It.IsAny<CancellationToken>()), Times.Once);
 
-        // Session revocation check (reason must stay inside
-        // ck_refresh_tokens_revoked_reason + MaxLength(20)).
-        Assert.True(refreshToken1.IsRevoked);
-        Assert.Equal("compromised", refreshToken1.RevokedReason);
-        Assert.Equal(new DateTimeOffset(now), refreshToken1.RevokedAt);
-
-        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        // AUTH-03: ending the sessions happens inside the same statement as the password change
+        // (ConsumePasswordResetTokenAsync), never as a separate step that could fail on its own.
+        _contextMock.Verify(c => c.RevokeUserRefreshTokensAsync(
+            It.IsAny<long>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Never);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -106,15 +86,8 @@ public class ResetPasswordCommandHandlerTests
             Email = "raced@helix.local",
             PasswordHash = "OLD_HASH",
             Status = UserStatus.Active,
-            PasswordResetToken = "raced_token",
+            PasswordResetToken = OneTimeToken.Hash("raced_token"),
             PasswordResetTokenExpiresAt = DateTimeOffset.UtcNow.AddMinutes(10)
-        };
-        var activeSession = new RefreshToken
-        {
-            Id = 9,
-            UserId = 30,
-            Token = "rt-still-active",
-            IsRevoked = false
         };
         _contextMock.Setup(c => c.Users)
             .Returns(new List<User> { user }.BuildMockDbSet().Object);
@@ -127,10 +100,11 @@ public class ResetPasswordCommandHandlerTests
         // Act
         var result = await _handler.Handle(command, CancellationToken.None);
 
-        // Assert
+        // Assert — the loser must not revoke the winner's fresh session.
         Assert.False(result.Success);
         Assert.Contains("Invalid or expired", result.Message);
-        Assert.False(activeSession.IsRevoked);
+        _contextMock.Verify(c => c.RevokeUserRefreshTokensAsync(
+            It.IsAny<long>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Never);
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -155,6 +129,35 @@ public class ResetPasswordCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_WhenTokenHasNoExpiry_RejectsAndClearsToken()
+    {
+        var user = new User
+        {
+            Id = 23,
+            Email = "no-expiry@helix.local",
+            PasswordHash = "OLD_HASH",
+            Status = UserStatus.Active,
+            PasswordResetToken = OneTimeToken.Hash("no_expiry_token"),
+            PasswordResetTokenExpiresAt = null
+        };
+
+        _contextMock.Setup(c => c.Users)
+            .Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var result = await _handler.Handle(
+            new ResetPasswordCommand("no_expiry_token", "BrandNewPass123!"),
+            CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Null(user.PasswordResetToken);
+        Assert.Null(user.PasswordResetTokenExpiresAt);
+        Assert.Equal("OLD_HASH", user.PasswordHash);
+        _contextMock.Verify(c => c.ConsumePasswordResetTokenAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task Handle_WhenTokenExpired_ClearsTokenAndReturnsFailure()
     {
         // Arrange — Token expired 2 minutes ago
@@ -164,7 +167,7 @@ public class ResetPasswordCommandHandlerTests
             Email = "expired@helix.local",
             PasswordHash = "OLD_HASH",
             Status = UserStatus.Active,
-            PasswordResetToken = "expired_token",
+            PasswordResetToken = OneTimeToken.Hash("expired_token"),
             PasswordResetTokenExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-2)
         };
 
@@ -199,7 +202,7 @@ public class ResetPasswordCommandHandlerTests
             Email = "locked-student@helix.local",
             PasswordHash = "OLD_HASH",
             Status = UserStatus.Active,
-            PasswordResetToken = "reset_token_lockout",
+            PasswordResetToken = OneTimeToken.Hash("reset_token_lockout"),
             PasswordResetTokenExpiresAt = DateTimeOffset.UtcNow.AddMinutes(12),
             FailedLoginAttempts = 5,
             LockoutEnd = DateTimeOffset.UtcNow.AddMinutes(20)
@@ -207,11 +210,8 @@ public class ResetPasswordCommandHandlerTests
 
         _contextMock.Setup(c => c.Users)
             .Returns(new List<User> { user }.BuildMockDbSet().Object);
-        _contextMock.Setup(c => c.RefreshTokens)
-            .Returns(new List<RefreshToken>().BuildMockDbSet().Object);
-        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         _contextMock.Setup(c => c.ConsumePasswordResetTokenAsync(
-                "reset_token_lockout", "NEW_HASHED_PW", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+                OneTimeToken.Hash("reset_token_lockout"), "NEW_HASHED_PW", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var command = new ResetPasswordCommand("reset_token_lockout", "BrandNewPass123!");
@@ -222,7 +222,9 @@ public class ResetPasswordCommandHandlerTests
         // Assert
         Assert.True(result.Success);
         _contextMock.Verify(c => c.ConsumePasswordResetTokenAsync(
-            "reset_token_lockout", "NEW_HASHED_PW", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Once);
-        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+            OneTimeToken.Hash("reset_token_lockout"), "NEW_HASHED_PW", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Once);
+        _contextMock.Verify(c => c.RevokeUserRefreshTokensAsync(
+            It.IsAny<long>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Never);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 }

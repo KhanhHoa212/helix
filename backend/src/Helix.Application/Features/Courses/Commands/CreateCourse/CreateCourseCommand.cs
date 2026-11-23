@@ -1,3 +1,4 @@
+using Helix.Application.Common.Security;
 using Helix.Application.Features.Courses.DTOs;
 using Helix.Domain.Enums;
 using MediatR;
@@ -10,4 +11,10 @@ public record CreateCourseCommand(
     CourseLevel Level,
     string? Goal,
     string? Description
-) : IRequest<CourseDto>;
+) : IRequest<CourseDto>, IAuditableCommand
+{
+    public string AuditAction => "Course.Created";
+    public string AuditEntityType => "Course";
+    public string? AuditEntityId => null;
+    public string AuditDetails => $"Program #{ProgramId}\nName: {Name}\nLevel: {Level}";
+}

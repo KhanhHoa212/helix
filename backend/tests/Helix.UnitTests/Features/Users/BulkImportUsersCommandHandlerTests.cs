@@ -48,6 +48,14 @@ public class BulkImportUsersCommandHandlerTests
                 It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
             .Returns<Func<CancellationToken, Task>, CancellationToken>((operation, token) => operation(token));
 
+        // The class lock helper also owns the transaction boundary; execute the
+        // operation inline for handler-level tests.
+        _contextMock.Setup(c => c.ExecuteClassEnrollmentAsync(
+                It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(),
+                It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns<long, long, long, Func<CancellationToken, Task>, CancellationToken>(
+                (_, _, _, operation, token) => operation(token));
+
         var clockMock = new Mock<IDateTimeService>();
         clockMock.Setup(c => c.UtcNow).Returns(DateTime.UtcNow);
 
@@ -67,7 +75,7 @@ public class BulkImportUsersCommandHandlerTests
     };
 
     [Fact]
-    public async Task Handle_WithValidRows_CreatesUsersInPendingStatusAndQueuesOutboxJobs()
+    public async Task Handle_WithValidRows_CreatesUsersInActiveStatusAndQueuesOutboxJobs()
     {
         // Arrange
         _contextMock.Setup(c => c.Users).Returns(UsersWithAdmin().BuildMockDbSet().Object);
@@ -87,7 +95,7 @@ public class BulkImportUsersCommandHandlerTests
         Assert.Equal(2, result.CreatedCount);
         Assert.Equal(0, result.SkippedCount);
         Assert.Equal(2, result.CreatedUsers.Count);
-        _contextMock.Verify(c => c.Users.AddRange(It.Is<IEnumerable<User>>(u => u.Count() == 2)), Times.Once);
+        _contextMock.Verify(c => c.Users.AddRange(It.Is<IEnumerable<User>>(u => u.Count() == 2 && u.All(x => x.Status == UserStatus.Active))), Times.Once);
         Assert.Equal(2, _outboxJobs.Count);
         Assert.Contains(_outboxJobs, j => j.ToEmail == "a@helix.local" && j.Body.Contains("/auth/setup-password?token="));
         Assert.Contains(_outboxJobs, j => j.ToEmail == "b@helix.local" && j.Body.Contains("/auth/setup-password?token="));
@@ -118,7 +126,7 @@ public class BulkImportUsersCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WithFileName_EnrichesAuditScopeWithFileNameAndAccountsCount()
+    public async Task Handle_WithFileName_AuditsCountsAndRequestId_WithoutStudentEmails()
     {
         // Arrange
         var auditLog = new AuditLog();
@@ -133,7 +141,10 @@ public class BulkImportUsersCommandHandlerTests
             Mock.Of<ILogger<BulkImportUsersCommandHandler>>());
 
         _contextMock.Setup(c => c.Users).Returns(UsersWithAdmin().BuildMockDbSet().Object);
-        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        // The database assigns the request id on the first save; the audit row is written with the second.
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => _importRequests.ForEach(r => r.Id = r.Id == 0 ? 77 : r.Id))
+            .ReturnsAsync(1);
 
         var rows = new List<BulkImportUserRow>
         {
@@ -147,11 +158,15 @@ public class BulkImportUsersCommandHandlerTests
 
         // Assert
         Assert.Equal(2, result.CreatedCount);
-        Assert.Equal("students_k18.xlsx", auditLog.EntityId);
+        Assert.Equal("77", auditLog.EntityId);
+        Assert.Equal("BulkImportRequest", command.AuditEntityType);
         Assert.NotNull(auditLog.Details);
         Assert.Contains("Accounts: 2 student accounts added", auditLog.Details);
         Assert.Contains("File: students_k18.xlsx", auditLog.Details);
-        Assert.Contains("Status: Pending", auditLog.Details);
+        Assert.Contains("Status: Active", auditLog.Details);
+        // REV-02: the trail is readable and exportable from the Admin area; no student PII in it.
+        Assert.DoesNotContain("@helix.local", auditLog.Details);
+        Assert.DoesNotContain("Nguyen Van A", auditLog.Details);
         _outboxProcessorMock.Verify(p => p.Trigger(), Times.Once);
     }
 
@@ -202,6 +217,365 @@ public class BulkImportUsersCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_WithClassIdAndAvailableCapacity_CreatesUsersAndActiveEnrollments()
+    {
+        // Arrange
+        var addedUsers = new List<User>();
+        var usersDbSet = UsersWithAdmin().BuildMockDbSet();
+        usersDbSet.Setup(d => d.AddRange(It.IsAny<IEnumerable<User>>()))
+            .Callback<IEnumerable<User>>(items => addedUsers.AddRange(items));
+        _contextMock.Setup(c => c.Users).Returns(usersDbSet.Object);
+
+        var targetClass = new Class
+        {
+            Id = 20,
+            Name = "IELTS K18",
+            Capacity = 5,
+            Status = ClassStatus.Upcoming,
+            EndDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30)),
+            Enrollments = new List<Enrollment>
+            {
+                new() { StudentId = 1, Status = EnrollmentStatus.Active },
+                new() { StudentId = 2, Status = EnrollmentStatus.Active }
+            }
+        };
+        _contextMock.Setup(c => c.Classes)
+            .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
+
+        var addedEnrollments = new List<Enrollment>();
+        var enrollmentsDbSet = new List<Enrollment>().BuildMockDbSet();
+        enrollmentsDbSet.Setup(d => d.AddRange(It.IsAny<IEnumerable<Enrollment>>()))
+            .Callback<IEnumerable<Enrollment>>(items => addedEnrollments.AddRange(items));
+        _contextMock.Setup(c => c.Enrollments).Returns(enrollmentsDbSet.Object);
+
+        var nextId = 100L;
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1)
+            .Callback(() =>
+            {
+                foreach (var user in addedUsers.Where(user => user.Id == 0))
+                {
+                    user.Id = nextId++;
+                }
+            });
+
+        var auditLog = new AuditLog();
+        var handler = new BulkImportUsersCommandHandler(
+            _contextMock.Object,
+            _currentUserMock.Object,
+            _outboxProcessorMock.Object,
+            new AuditScope { Current = auditLog },
+            _urlMock.Object,
+            BuildClock(),
+            Mock.Of<ILogger<BulkImportUsersCommandHandler>>());
+
+        var rows = new List<BulkImportUserRow>
+        {
+            new("Nguyen Van A", "a@helix.local", "0901234567"),
+            new("Tran Thi B", "b@helix.local", null)
+        };
+
+        // Act
+        var result = await handler.Handle(
+            new BulkImportUsersCommand(Guid.NewGuid(), rows, "students_k18.xlsx", targetClass.Id),
+            CancellationToken.None);
+
+        // Assert
+        Assert.Equal(2, result.CreatedCount);
+        Assert.Equal(targetClass.Id, result.ClassId);
+        Assert.Equal(targetClass.Name, result.ClassName);
+        Assert.Equal(4, result.EnrolledCount);
+        Assert.Equal(targetClass.Capacity, result.ClassCapacity);
+        Assert.Equal(2, addedUsers.Count);
+        Assert.Equal(2, addedEnrollments.Count);
+        Assert.All(addedEnrollments, enrollment =>
+        {
+            Assert.Equal(targetClass.Id, enrollment.ClassId);
+            Assert.Equal(EnrollmentStatus.Active, enrollment.Status);
+        });
+        Assert.Contains("Class: IELTS K18 (ID: 20)", auditLog.Details);
+        Assert.Contains(
+            "Enrollments: 2 students added; class now has 4 active enrollments",
+            auditLog.Details);
+        _contextMock.Verify(c => c.ExecuteClassEnrollmentAsync(
+            ActorId, targetClass.Id, targetClass.Id,
+            It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()), Times.Once);
+        _outboxProcessorMock.Verify(p => p.Trigger(), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WhenClassCapacityWouldBeExceeded_ThrowsValidationExceptionWithCapacityCode()
+    {
+        // Arrange
+        _contextMock.Setup(c => c.Users).Returns(UsersWithAdmin().BuildMockDbSet().Object);
+
+        var targetClass = new Class
+        {
+            Id = 21,
+            Name = "IELTS K19",
+            Capacity = 3,
+            Status = ClassStatus.Upcoming,
+            EndDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30)),
+            Enrollments = new List<Enrollment>
+            {
+                new() { StudentId = 1, Status = EnrollmentStatus.Active },
+                new() { StudentId = 2, Status = EnrollmentStatus.Active }
+            }
+        };
+        _contextMock.Setup(c => c.Classes)
+            .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.Enrollments)
+            .Returns(new List<Enrollment>().BuildMockDbSet().Object);
+
+        var rows = new List<BulkImportUserRow>
+        {
+            new("Nguyen Van A", "a@helix.local", null),
+            new("Tran Thi B", "b@helix.local", null)
+        };
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ValidationException>(() => _handler.Handle(
+            new BulkImportUsersCommand(Guid.NewGuid(), rows, null, targetClass.Id),
+            CancellationToken.None));
+
+        // Assert
+        Assert.Contains(exception.Issues, issue => issue.Code == "CLASS_CAPACITY_EXCEEDED");
+        _contextMock.Verify(c => c.Users.AddRange(It.IsAny<IEnumerable<User>>()), Times.Never);
+        _contextMock.Verify(c => c.Enrollments.AddRange(It.IsAny<IEnumerable<Enrollment>>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenClassEndDateIsInThePast_ThrowsValidationExceptionWithEndedCode()
+    {
+        // Arrange
+        _contextMock.Setup(c => c.Users).Returns(UsersWithAdmin().BuildMockDbSet().Object);
+
+        var targetClass = new Class
+        {
+            Id = 22,
+            Name = "IELTS K17",
+            Capacity = 30,
+            Status = ClassStatus.InProgress,
+            EndDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)),
+            Enrollments = new List<Enrollment>()
+        };
+        _contextMock.Setup(c => c.Classes)
+            .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.Enrollments)
+            .Returns(new List<Enrollment>().BuildMockDbSet().Object);
+
+        var rows = new List<BulkImportUserRow>
+        {
+            new("Nguyen Van A", "a@helix.local", null)
+        };
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ValidationException>(() => _handler.Handle(
+            new BulkImportUsersCommand(Guid.NewGuid(), rows, null, targetClass.Id),
+            CancellationToken.None));
+
+        // Assert
+        Assert.Contains(exception.Issues, issue => issue.Code == "CLASS_ENDED");
+        _contextMock.Verify(c => c.Users.AddRange(It.IsAny<IEnumerable<User>>()), Times.Never);
+        _contextMock.Verify(c => c.Enrollments.AddRange(It.IsAny<IEnumerable<Enrollment>>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenCapacityIsExactlyFilled_EnrollsAllStudents()
+    {
+        // Arrange
+        var addedUsers = new List<User>();
+        var usersDbSet = UsersWithAdmin().BuildMockDbSet();
+        usersDbSet.Setup(d => d.AddRange(It.IsAny<IEnumerable<User>>()))
+            .Callback<IEnumerable<User>>(items => addedUsers.AddRange(items));
+        _contextMock.Setup(c => c.Users).Returns(usersDbSet.Object);
+
+        var targetClass = new Class
+        {
+            Id = 23,
+            Name = "IELTS K20",
+            Capacity = 3,
+            Status = ClassStatus.Upcoming,
+            EndDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30)),
+            Enrollments = new List<Enrollment>
+            {
+                new() { StudentId = 1, Status = EnrollmentStatus.Active }
+            }
+        };
+        _contextMock.Setup(c => c.Classes)
+            .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
+
+        var addedEnrollments = new List<Enrollment>();
+        var enrollmentsDbSet = new List<Enrollment>().BuildMockDbSet();
+        enrollmentsDbSet.Setup(d => d.AddRange(It.IsAny<IEnumerable<Enrollment>>()))
+            .Callback<IEnumerable<Enrollment>>(items => addedEnrollments.AddRange(items));
+        _contextMock.Setup(c => c.Enrollments).Returns(enrollmentsDbSet.Object);
+
+        var nextId = 200L;
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1)
+            .Callback(() =>
+            {
+                foreach (var user in addedUsers.Where(user => user.Id == 0))
+                {
+                    user.Id = nextId++;
+                }
+            });
+
+        var rows = new List<BulkImportUserRow>
+        {
+            new("Nguyen Van A", "a@helix.local", null),
+            new("Tran Thi B", "b@helix.local", null)
+        };
+
+        // Act
+        var result = await _handler.Handle(
+            new BulkImportUsersCommand(Guid.NewGuid(), rows, null, targetClass.Id),
+            CancellationToken.None);
+
+        // Assert — active(1) + incoming(2) == capacity(3) must be allowed.
+        Assert.Equal(2, result.CreatedCount);
+        Assert.Equal(3, result.EnrolledCount);
+        Assert.Equal(2, addedEnrollments.Count);
+        Assert.All(addedEnrollments, enrollment =>
+            Assert.Equal(EnrollmentStatus.Active, enrollment.Status));
+    }
+
+    [Fact]
+    public async Task Handle_WhenClassIsNotOpen_ThrowsConflictExceptionWithNotOpenCode()
+    {
+        // Arrange
+        _contextMock.Setup(c => c.Users).Returns(UsersWithAdmin().BuildMockDbSet().Object);
+
+        var targetClass = new Class
+        {
+            Id = 24,
+            Name = "IELTS K16",
+            Capacity = 30,
+            Status = ClassStatus.Completed,
+            EndDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30)),
+            Enrollments = new List<Enrollment>()
+        };
+        _contextMock.Setup(c => c.Classes)
+            .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.Enrollments)
+            .Returns(new List<Enrollment>().BuildMockDbSet().Object);
+
+        var rows = new List<BulkImportUserRow> { new("Nguyen Van A", "a@helix.local", null) };
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ConflictException>(() => _handler.Handle(
+            new BulkImportUsersCommand(Guid.NewGuid(), rows, null, targetClass.Id),
+            CancellationToken.None));
+
+        // Assert
+        Assert.Equal("CLASS_NOT_OPEN", exception.Code);
+        _contextMock.Verify(c => c.Users.AddRange(It.IsAny<IEnumerable<User>>()), Times.Never);
+        _contextMock.Verify(c => c.Enrollments.AddRange(It.IsAny<IEnumerable<Enrollment>>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenClassDoesNotExist_ThrowsNotFoundExceptionWithNotFoundCode()
+    {
+        // Arrange
+        _contextMock.Setup(c => c.Users).Returns(UsersWithAdmin().BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.Classes)
+            .Returns(new List<Class>().BuildMockDbSet().Object);
+
+        var rows = new List<BulkImportUserRow> { new("Nguyen Van A", "a@helix.local", null) };
+
+        // Act
+        var exception = await Assert.ThrowsAsync<NotFoundException>(() => _handler.Handle(
+            new BulkImportUsersCommand(Guid.NewGuid(), rows, null, 999),
+            CancellationToken.None));
+
+        // Assert
+        Assert.Equal("CLASS_NOT_FOUND", exception.Code);
+        _contextMock.Verify(c => c.Users.AddRange(It.IsAny<IEnumerable<User>>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenClassImportIsReplayed_ReturnsClassContextWithoutDuplicateEnrollments()
+    {
+        // Arrange
+        var addedUsers = new List<User>();
+        var usersDbSet = UsersWithAdmin().BuildMockDbSet();
+        usersDbSet.Setup(d => d.AddRange(It.IsAny<IEnumerable<User>>()))
+            .Callback<IEnumerable<User>>(items => addedUsers.AddRange(items));
+        _contextMock.Setup(c => c.Users).Returns(usersDbSet.Object);
+
+        var targetClass = new Class
+        {
+            Id = 25,
+            Name = "IELTS K21",
+            Capacity = 5,
+            Status = ClassStatus.Upcoming,
+            EndDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30)),
+            Enrollments = new List<Enrollment>
+            {
+                new() { StudentId = 1, Status = EnrollmentStatus.Active },
+                new() { StudentId = 2, Status = EnrollmentStatus.Active }
+            }
+        };
+        _contextMock.Setup(c => c.Classes)
+            .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
+
+        var addedEnrollments = new List<Enrollment>();
+        var enrollmentsDbSet = new List<Enrollment>().BuildMockDbSet();
+        enrollmentsDbSet.Setup(d => d.AddRange(It.IsAny<IEnumerable<Enrollment>>()))
+            .Callback<IEnumerable<Enrollment>>(items =>
+            {
+                addedEnrollments.AddRange(items);
+                foreach (var enrollment in items)
+                {
+                    targetClass.Enrollments.Add(enrollment);
+                }
+            });
+        _contextMock.Setup(c => c.Enrollments).Returns(enrollmentsDbSet.Object);
+
+        var nextId = 300L;
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1)
+            .Callback(() =>
+            {
+                foreach (var user in addedUsers.Where(user => user.Id == 0))
+                {
+                    user.Id = nextId++;
+                }
+            });
+
+        var requestId = Guid.NewGuid();
+        var rows = new List<BulkImportUserRow> { new("Nguyen Van A", "a@helix.local", null) };
+
+        var first = await _handler.Handle(
+            new BulkImportUsersCommand(requestId, rows, "retry-class.xlsx", targetClass.Id),
+            CancellationToken.None);
+
+        // Act
+        var replay = await _handler.Handle(
+            new BulkImportUsersCommand(requestId, rows, "retry-class.xlsx", targetClass.Id),
+            CancellationToken.None);
+
+        // Assert
+        Assert.Equal(first.CreatedCount, replay.CreatedCount);
+        Assert.Equal(targetClass.Id, replay.ClassId);
+        Assert.Equal(targetClass.Name, replay.ClassName);
+        Assert.Equal(3, replay.EnrolledCount);
+        Assert.Equal(targetClass.Capacity, replay.ClassCapacity);
+        Assert.Single(replay.CreatedUsers);
+        _contextMock.Verify(c => c.Users.AddRange(It.IsAny<IEnumerable<User>>()), Times.Once);
+        _contextMock.Verify(c => c.Enrollments.AddRange(It.IsAny<IEnumerable<Enrollment>>()), Times.Once);
+        _outboxProcessorMock.Verify(p => p.Trigger(), Times.Exactly(2));
+    }
+
+    private static IDateTimeService BuildClock()
+    {
+        var clockMock = new Mock<IDateTimeService>();
+        clockMock.Setup(c => c.UtcNow).Returns(DateTime.UtcNow);
+        return clockMock.Object;
+    }
+
+    [Fact]
     public void Validate_WhenClientRequestIdIsEmpty_FailsValidation()
     {
         // Arrange
@@ -216,5 +590,25 @@ public class BulkImportUsersCommandHandlerTests
         // Assert
         Assert.False(result.IsValid);
         Assert.Contains(result.Errors, e => e.PropertyName == nameof(BulkImportUsersCommand.ClientRequestId));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Validate_WhenClassIdIsNotPositive_FailsValidation(long classId)
+    {
+        // Arrange
+        var validator = new BulkImportUsersCommandValidator();
+        var command = new BulkImportUsersCommand(
+            Guid.NewGuid(),
+            new List<BulkImportUserRow> { new("Nguyen Van A", "a@helix.local", null) },
+            ClassId: classId);
+
+        // Act
+        var result = validator.Validate(command);
+
+        // Assert
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.PropertyName == nameof(BulkImportUsersCommand.ClassId));
     }
 }

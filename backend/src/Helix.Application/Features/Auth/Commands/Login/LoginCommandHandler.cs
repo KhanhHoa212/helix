@@ -1,3 +1,4 @@
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
@@ -47,6 +48,9 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
 
         if (user == null || string.IsNullOrEmpty(user.PasswordHash))
         {
+            // BR-04: spend the same BCrypt work as a real check, otherwise the response time
+            // tells an attacker which emails have an account.
+            _identityService.SimulatePasswordVerification(request.Password);
             throw new UnauthorizedAccessException("Invalid email or password.");
         }
 
@@ -61,6 +65,8 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
                     "Login rejected for {Email}: account is locked until {LockoutEnd}.",
                     normalizedEmail, user.LockoutEnd);
 
+                // Same timing as any failed login; the real hash is never checked while locked.
+                _identityService.SimulatePasswordVerification(request.Password);
                 throw new UnauthorizedAccessException("Invalid email or password.");
             }
 
@@ -72,22 +78,23 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
         var isPasswordValid = _identityService.VerifyPassword(user.PasswordHash, request.Password);
         if (!isPasswordValid)
         {
-            user.FailedLoginAttempts++;
+            // Atomic counter + threshold: parallel wrong-password requests cannot each
+            // overwrite the same pre-increment value and bypass the lockout (BR-01).
+            var attempt = await _context.RegisterFailedLoginAttemptAsync(
+                user.Id,
+                MaxFailedAccessAttempts,
+                now.AddMinutes(LockoutDurationMinutes),
+                now,
+                cancellationToken);
 
-            if (user.FailedLoginAttempts >= MaxFailedAccessAttempts)
+            if (attempt is { LockoutEnd: { } lockoutEnd } && lockoutEnd > now)
             {
-                user.LockoutEnd = now.AddMinutes(LockoutDurationMinutes);
-                await _context.SaveChangesAsync(cancellationToken);
-
                 _logger.LogWarning(
                     "User account {UserId} ({Email}) has been locked out until {LockoutEnd} due to {Count} consecutive failed attempts.",
-                    user.Id, user.Email, user.LockoutEnd, user.FailedLoginAttempts);
-
-                // BR-04: generic message — announcing the fresh lockout would confirm the account exists.
-                throw new UnauthorizedAccessException("Invalid email or password.");
+                    user.Id, user.Email, lockoutEnd, attempt.FailedLoginAttempts);
             }
 
-            await _context.SaveChangesAsync(cancellationToken);
+            // BR-04: generic message — announcing a fresh lockout would confirm the account exists.
             throw new UnauthorizedAccessException("Invalid email or password.");
         }
 
@@ -100,7 +107,10 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
                 await _context.SaveChangesAsync(cancellationToken);
             }
 
-            throw new UnauthorizedAccessException("Your account is currently inactive.");
+            // BR-04: same public answer as a wrong password; the real reason stays in the log.
+            _logger.LogWarning(
+                "Login rejected for user {UserId}: account status is {Status}.", user.Id, user.Status);
+            throw new UnauthorizedAccessException("Invalid email or password.");
         }
 
         // Successful authentication: reset failed attempts and lockout
@@ -112,15 +122,17 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
 
         // Canonical PascalCase — must match Roles.* (policies), frontend ROLES and AuthUserDto. Do NOT lowercase.
         var roleString = user.Role.ToString();
-        var accessToken = _tokenService.GenerateAccessToken(user.Id, user.Email, roleString);
+        var accessToken = _tokenService.GenerateAccessToken(user.Id, user.Email, roleString, user.SecurityVersion);
         var refreshTokenString = _tokenService.GenerateRefreshToken();
-        var expiresAt = now.AddDays(7);
+        var sessionExpiresAt = AuthSessionPolicy.SessionEnd(now);
+        var expiresAt = AuthSessionPolicy.TokenExpiry(now, sessionExpiresAt);
 
         var refreshToken = new RefreshToken
         {
             UserId = user.Id,
             Token = _tokenService.HashRefreshToken(refreshTokenString),
             ExpiresAt = expiresAt,
+            SessionExpiresAt = sessionExpiresAt,
             IsRevoked = false,
             IpAddress = request.IpAddress,
             UserAgent = request.UserAgent,

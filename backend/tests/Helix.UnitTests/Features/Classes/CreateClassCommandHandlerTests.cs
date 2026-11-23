@@ -12,7 +12,13 @@ using Program = Helix.Domain.Entities.Program;
 
 public class CreateClassCommandHandlerTests
 {
-    private readonly Mock<IApplicationDbContext> _contextMock = new();
+    public CreateClassCommandHandlerTests()
+    {
+        _contextMock.Setup(c => c.ExecuteProgramConfigurationAsync(It.IsAny<long>(), It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns<long, Func<CancellationToken, Task>, CancellationToken>((_, operation, token) => operation(token));
+    }
+
+    private readonly Mock<IApplicationDbContext> _contextMock = Helix.UnitTests.TestSupport.MockDbSetFactory.CreateContext();
 
     [Fact]
     public async Task Handle_WithValidCommand_CreatesAndReturnsClassDto()
@@ -23,7 +29,7 @@ public class CreateClassCommandHandlerTests
             Id = 1,
             Name = "English A1",
             ProgramId = 10,
-            Program = new Program { Id = 10, Name = "Hope Program" },
+            Program = new Program { Id = 10, Name = "Hope Program", StartDate = new(2026, 9, 1), EndDate = new(2026, 12, 31) },
             Status = CourseStatus.Active
         };
 
@@ -131,5 +137,59 @@ public class CreateClassCommandHandlerTests
 
         // Act & Assert
         await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(command, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Handle_WhenAuditScopeActive_EnrichesCreatedClassId()
+    {
+        // Arrange
+        var course = new Course
+        {
+            Id = 1,
+            Name = "English A1",
+            ProgramId = 10,
+            Program = new Program { Id = 10, Name = "Hope Program", StartDate = new(2026, 9, 1), EndDate = new(2026, 12, 31) },
+            Status = CourseStatus.Active
+        };
+
+        var coursesMock = new List<Course> { course }.BuildMockDbSet();
+        var usersMock = new List<User>().BuildMockDbSet();
+        var classes = new List<Class>();
+        var classesMock = classes.BuildMockDbSet();
+
+        _contextMock.Setup(c => c.Courses).Returns(coursesMock.Object);
+        _contextMock.Setup(c => c.Users).Returns(usersMock.Object);
+        _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
+        _contextMock.Setup(c => c.Classes.Add(It.IsAny<Class>()))
+            .Callback<Class>(cl =>
+            {
+                cl.Id = 99;
+                classes.Add(cl);
+            });
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1);
+
+        var auditScope = new Helix.Application.Common.Security.AuditScope
+        {
+            Current = new AuditLog { Action = "Class.Created" }
+        };
+
+        var handler = new CreateClassCommandHandler(_contextMock.Object, auditScope);
+        var command = new CreateClassCommand(
+            1,
+            "Class 99",
+            25,
+            new DateOnly(2026, 9, 15),
+            new DateOnly(2026, 12, 15)
+        );
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Equal(99, result.Id);
+        Assert.Equal("99", auditScope.Current.EntityId);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 }

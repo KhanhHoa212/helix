@@ -1,6 +1,6 @@
 using Helix.Application.Features.Exercises.Commands.ImportExercise;
 using Helix.Application.Features.Exercises.Commands.SaveExercise;
-using Helix.Application.Features.Exercises.Commands.RetryExercise;
+using Helix.Application.Features.Exercises.Commands.ExtractExercise;
 using Helix.Application.Features.Exercises.DTOs;
 using Helix.Application.Features.Exercises.Queries.GetExerciseReview;
 using Helix.Shared.Constants;
@@ -20,13 +20,12 @@ public class ExercisesController(IMediator mediator) : BaseApiController
 
     [HttpPost("import")]
     [Consumes("multipart/form-data")]
-    [RequestSizeLimit(54 * 1024 * 1024)]
-    [RequestFormLimits(MultipartBodyLengthLimit = 54 * 1024 * 1024)]
+    [RequestSizeLimit(22 * 1024 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 22 * 1024 * 1024)]
     public async Task<IActionResult> Import(long assignmentId, [FromForm] ImportExerciseFileRequest request, CancellationToken cancellationToken)
     {
         await using var stream = request.File.OpenReadStream();
-        await mediator.Send(new ImportExerciseCommand(assignmentId, request.File.FileName, request.File.Length, stream, request.ExpectedUpdatedAt), cancellationToken);
-        return Accepted();
+        return Ok(await mediator.Send(new ImportExerciseCommand(assignmentId, request.File.FileName, request.File.Length, stream, request.ExpectedUpdatedAt), cancellationToken));
     }
 
     [HttpPut("draft")]
@@ -37,12 +36,14 @@ public class ExercisesController(IMediator mediator) : BaseApiController
         return NoContent();
     }
 
-    [HttpPost("retry")]
-    public async Task<IActionResult> Retry(long assignmentId, [FromBody] AssignmentStatusRequest request, CancellationToken cancellationToken)
-    {
-        await mediator.Send(new RetryExerciseCommand(assignmentId, request.ExpectedUpdatedAt), cancellationToken);
-        return Accepted();
-    }
+    // One AI batch per request, sent in order by the client; a request stays below the browser and proxy time limits.
+    [HttpPost("extract/{batch:int}")]
+    public async Task<IActionResult> Extract(long assignmentId, int batch, CancellationToken cancellationToken) =>
+        Ok(await mediator.Send(new ExtractExerciseBatchCommand(assignmentId, batch), cancellationToken));
+
+    [HttpPost("extract/finish")]
+    public async Task<IActionResult> FinishExtraction(long assignmentId, CancellationToken cancellationToken) =>
+        Ok(await mediator.Send(new FinishExerciseExtractionCommand(assignmentId), cancellationToken));
 }
 public record SaveExerciseRequest(DateTimeOffset ExpectedUpdatedAt, ExerciseDraftDto Draft, bool Approve);
 

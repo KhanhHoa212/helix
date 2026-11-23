@@ -79,12 +79,13 @@ export const sessionsApi = {
   cancel: async (
     id: number,
     expectedUpdatedAt: string,
+    reason: string,
     config: ApiRequestConfig = {},
   ): Promise<Session> =>
     (
       await client.post<Session>(
         `/sessions/${id}/cancel`,
-        { expectedUpdatedAt },
+        { expectedUpdatedAt, reason },
         config,
       )
     ).data,
@@ -125,5 +126,16 @@ export const sessionsApi = {
     config: ApiRequestConfig = {},
   ): Promise<void> => {
     await client.delete(`/sessions/${id}/materials/${materialId}`, config);
+  },
+  setMaterialPlacement: async (
+    id: number,
+    materialId: number,
+    isPostSession: boolean,
+    expectedIsPostSession: boolean,
+  ): Promise<void> => {
+    await client.patch(`/sessions/${id}/materials/${materialId}/placement`, {
+      isPostSession,
+      expectedIsPostSession,
+    });
   },
 };

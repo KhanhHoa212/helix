@@ -1,22 +1,18 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { createServer } from "vite";
 import path from "node:path";
 import { chromium } from "playwright-core";
 
 const root = path.resolve(import.meta.dirname, "..");
 const origin = "http://127.0.0.1:4197";
-const server = spawn(
-  process.execPath,
-  [
-    "node_modules/vite/bin/vite.js",
-    "--host",
-    "127.0.0.1",
-    "--port",
-    "4197",
-    "--strictPort",
-  ],
-  { cwd: root, stdio: "ignore", windowsHide: true },
-);
+const server = await createServer({
+  root: root,
+  configLoader: "runner",
+  cacheDir: "artifacts/course-workspace/.vite",
+  define: { "import.meta.env.VITE_GOOGLE_CLIENT_ID": JSON.stringify("") },
+  server: { host: "127.0.0.1", port: 4197, strictPort: true, hmr: false },
+});
+await server.listen();
 const checks = [],
   errors = [],
   requests = [];
@@ -83,6 +79,8 @@ const makeCourse = (
   programId,
   programName: "Program " + programId,
   programStatus,
+  programStartDate: "2026-01-01",
+  programEndDate: "2027-12-31",
   level: "Beginner",
   goal: "Learn to communicate clearly",
   description: "Reusable curriculum description",
@@ -124,8 +122,12 @@ const paged = (items, url) => {
 };
 async function open(routePath, width = 1440) {
   const page = await browser.newPage({
+    locale: "en-GB",
     viewport: { width, height: 1000 },
     reducedMotion: "reduce",
+  });
+  await page.addInitScript(() => {
+    window.localStorage.setItem("helix.ui.language.v1", "en");
   });
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route("**/hubs/**", (r) => r.abort());
@@ -270,6 +272,38 @@ try {
       "C:/Program Files/Google/Chrome/Application/chrome.exe",
     headless: true,
   });
+  courses.set(90, {
+    ...makeCourse(90, "Description regression"),
+    description: "First line\nSecond line\nThird line\nFourth line",
+  });
+  for (const width of [390, 1280]) {
+    const regression = await open(
+      "/coordinator/courses/90?search=Description",
+      width,
+    );
+    await inspector(regression).waitFor();
+    await inspector(regression)
+      .getByRole("button", { name: "Show more", exact: true })
+      .click();
+    assert.equal(
+      await inspector(regression)
+        .getByRole("button", { name: "Show less", exact: true })
+        .getAttribute("aria-expanded"),
+      "true",
+    );
+    await inspector(regression)
+      .getByRole("button", { name: "Close inspector panel", exact: true })
+      .click();
+    await inspector(regression).waitFor({ state: "hidden" });
+    await regression.waitForFunction(
+      () => document.activeElement?.getAttribute("data-course-id") === "90",
+    );
+    await regression.close();
+  }
+  courses.delete(90);
+  check(
+    "Multiline descriptions expand and closing restores visible row focus on desktop/mobile",
+  );
   const page = await open(
     "/coordinator/courses?programId=1&search=Alpha&status=Active",
   );
@@ -286,11 +320,20 @@ try {
   );
   check("Keyboard selection preserves filters and mounts one inspector");
   await inspector(page)
-    .getByText(
-      "Showing 4 of 6 classes. Open the class workspace for the full list.",
-      { exact: true },
-    )
+    .getByText("Showing 4 of 6 classes.", { exact: true })
     .waitFor();
+  assert.equal(
+    await inspector(page)
+      .getByRole("link", { name: "View all 6 classes", exact: true })
+      .getAttribute("href"),
+    "/coordinator/classes?courseId=1",
+  );
+  assert.doesNotMatch(
+    await page
+      .locator('header[aria-labelledby="courses-page-heading"]')
+      .innerText(),
+    /All ready|setup gaps|\d+ Active/,
+  );
   await inspector(page)
     .getByText("Learn to communicate clearly", { exact: true })
     .waitFor();
@@ -410,16 +453,27 @@ try {
     .getByRole("button", { name: "Create class", exact: true })
     .click();
   await page.getByRole("textbox", { name: /^Class name/ }).fill("New class");
-  await page.getByRole("button", { name: "Save class", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByLabel(/^Start date/)
+    .fill("2026-11-01");
+  await page
+    .getByRole("dialog")
+    .getByLabel(/^End date/)
+    .fill("2026-12-31");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Create class", exact: true })
+    .click();
   await page.waitForURL(
     (url) =>
-      url.pathname === "/coordinator/classes/50/setup" &&
+      url.pathname === "/coordinator/classes/50/settings" &&
       url.searchParams.get("courseId") === "11",
   );
   await page
     .getByRole("link", { name: "Back to course", exact: true })
     .waitFor();
-  check("Create Class proceeds to Setup with a contextual return link");
+  check("Create Class proceeds to Settings with a contextual return link");
   await page.close();
 
   const invalid = await open("/coordinator/courses/not-an-id");
@@ -466,6 +520,17 @@ try {
   );
   await draft.close();
   check("Closed delivery is locked and Draft uses preparation context");
+  const preparationDirectory = await open("/coordinator/courses");
+  assert.equal(
+    await preparationDirectory
+      .getByRole("link", { name: /^Preparation:/ })
+      .getAttribute("href"),
+    "/coordinator/classes?courseId=4",
+  );
+  await preparationDirectory.close();
+  check(
+    "Draft directory warnings do not apply the operational-only setup filter",
+  );
   const sheet = await open("/coordinator/courses/1", 1100);
   await sheet.getByRole("dialog").waitFor();
   await inspector(sheet).waitFor();
@@ -495,8 +560,19 @@ try {
     await inspector(lifecycle)
       .getByRole("button", { name: "Edit course", exact: true })
       .count(),
-    0,
+    1,
   );
+  await inspector(lifecycle)
+    .getByRole("button", { name: "Edit course", exact: true })
+    .click();
+  assert.equal(
+    await lifecycle
+      .getByRole("dialog")
+      .getByRole("combobox", { name: /Level/ })
+      .isDisabled(),
+    true,
+  );
+  await lifecycle.getByRole("button", { name: "Cancel", exact: true }).click();
   await inspector(lifecycle)
     .getByRole("button", { name: "Actions for Archived course", exact: true })
     .click();
@@ -548,7 +624,7 @@ try {
   courses.clear();
   for (let id = 101; id <= 121; id++)
     courses.set(id, makeCourse(id, "Course " + id));
-  const last = await open("/coordinator/courses/101?page=2");
+  const last = await open("/coordinator/courses/101?page=2&pageSize=20");
   await inspector(last).waitFor();
   await inspector(last)
     .getByRole("button", { name: "Actions for Course 101" })
@@ -592,5 +668,5 @@ try {
   console.log(JSON.stringify({ checks, requests: requests.length }, null, 2));
 } finally {
   await browser?.close();
-  server.kill();
+  await server.close();
 }

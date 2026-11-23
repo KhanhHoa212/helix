@@ -7,12 +7,118 @@ using Helix.Domain.Enums;
 using Helix.UnitTests.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Moq;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Helix.UnitTests.Features.Submissions;
 
 public class CreateSubmissionTests
 {
     private static readonly Guid RequestKey = Guid.Parse("11111111-1111-1111-1111-111111111111");
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Handle_TextContainsFileFingerprint_DoesNotReplayDifferentPayload(bool legacy, bool fileFirst)
+    {
+        var fixture = CreateFixture();
+        byte[] bytes = [1, 2, 3];
+        var filePart = $"answer.pdf|application/pdf|3|{Convert.ToHexString(SHA256.HashData(bytes))}";
+        var textOnly = new CreateSubmissionCommand(1, $"Answer\n{filePart}", [], RequestKey);
+        var withFile = new CreateSubmissionCommand(1, "Answer",
+            [new(new MemoryStream(bytes), "answer.pdf", "application/pdf", bytes.Length)], RequestKey);
+        var first = fileFirst ? withFile : textOnly;
+        var different = fileFirst ? textOnly : withFile;
+        var validator = new CreateSubmissionCommandValidator();
+        Assert.True(validator.Validate(first).IsValid);
+        Assert.True(validator.Validate(different).IsValid);
+        await fixture.CreateHandler().Handle(first, CancellationToken.None);
+        var saved = Assert.Single(fixture.Submissions);
+        if (legacy) saved.RequestFingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"Answer\n{filePart}")));
+
+        await Assert.ThrowsAsync<ConflictException>(() => fixture.CreateHandler().Handle(different, CancellationToken.None));
+
+        Assert.Single(fixture.Submissions);
+        Assert.Equal(first.TextResponse, saved.TextResponse);
+        Assert.Equal(fileFirst ? 1 : 0, saved.Files.Count);
+        fixture.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        fixture.Storage.Verify(s => s.UploadFileAsync(It.IsAny<Stream>(), It.IsAny<string>(),
+            It.IsAny<string>(), It.IsAny<CancellationToken>()), fileFirst ? Times.Once() : Times.Never());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Handle_AmbiguousFileMetadata_DoesNotReplayDifferentFile(bool legacy)
+    {
+        var fixture = CreateFixture();
+        var first = new CreateSubmissionCommand(1, null,
+            [new(new MemoryStream([1]), "part.pdf|second.pdf", "application/pdf", 1)], RequestKey);
+        var different = new CreateSubmissionCommand(1, null,
+            [new(new MemoryStream([1]), "part.pdf", "second.pdf|application/pdf", 1)], RequestKey);
+        await fixture.CreateHandler().Handle(first, CancellationToken.None);
+        if (legacy) fixture.Submissions.Single().RequestFingerprint = Convert.ToHexString(SHA256.HashData(
+            Encoding.UTF8.GetBytes($"\npart.pdf|second.pdf|application/pdf|1|{Convert.ToHexString(SHA256.HashData(new byte[] { 1 }))}")));
+
+        await Assert.ThrowsAsync<ConflictException>(() => fixture.CreateHandler().Handle(different, CancellationToken.None));
+
+        fixture.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Handle_LegacySamePayload_ReturnsExistingAttemptWithoutUpload(bool withFile)
+    {
+        var fixture = CreateFixture();
+        byte[] bytes = [1, 2, 3];
+        var command = new CreateSubmissionCommand(1, " Answer\nwith lines ",
+            withFile ? [new(new MemoryStream(bytes), "answer.pdf", "application/pdf", bytes.Length)] : [], RequestKey);
+        var first = await fixture.CreateHandler().Handle(command, CancellationToken.None);
+        var legacySource = "Answer\nwith lines" + (withFile
+            ? $"\nanswer.pdf|application/pdf|3|{Convert.ToHexString(SHA256.HashData(bytes))}" : "");
+        fixture.Submissions.Single().RequestFingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(legacySource)));
+
+        var replay = await fixture.CreateHandler().Handle(command, CancellationToken.None);
+
+        Assert.Equal(first.Id, replay.Id);
+        Assert.Equal(first.TextResponse, replay.TextResponse);
+        Assert.Equal(withFile ? 1 : 0, replay.Files.Count);
+        Assert.Single(fixture.Submissions);
+        fixture.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        fixture.Storage.Verify(s => s.UploadFileAsync(It.IsAny<Stream>(), It.IsAny<string>(),
+            It.IsAny<string>(), It.IsAny<CancellationToken>()), withFile ? Times.Once() : Times.Never());
+    }
+
+    [Fact]
+    public async Task Handle_SameFileRetry_PreservesStreamAndDoesNotUploadTwice()
+    {
+        var fixture = CreateFixture();
+        byte[] bytes = [1, 2, 3];
+        fixture.Storage.Setup(s => s.UploadFileAsync(It.IsAny<Stream>(), It.IsAny<string>(),
+                It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns((Stream stream, string _, string _, CancellationToken _) =>
+            {
+                Assert.Equal(0, stream.Position);
+                using var uploaded = new MemoryStream();
+                stream.CopyTo(uploaded);
+                Assert.Equal(bytes, uploaded.ToArray());
+                return Task.FromResult("submissions/file.pdf");
+            });
+        CreateSubmissionCommand Command() => new(1, "Answer",
+            [new(new MemoryStream(bytes), "answer.pdf", "application/pdf", bytes.Length)], RequestKey);
+        var first = await fixture.CreateHandler().Handle(Command(), CancellationToken.None);
+
+        var replay = await fixture.CreateHandler().Handle(Command(), CancellationToken.None);
+
+        Assert.Equal(first.Id, replay.Id);
+        Assert.Single(replay.Files);
+        Assert.InRange(fixture.Submissions.Single().RequestFingerprint!.Length, 1, 64);
+        fixture.Storage.Verify(s => s.UploadFileAsync(It.IsAny<Stream>(), It.IsAny<string>(),
+            It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
 
     [Theory]
     [InlineData("closed")]
@@ -295,7 +401,24 @@ public class CreateSubmissionTests
         Mock<IFileStorageService> Storage,
         IList<Submission> Submissions)
     {
-        public CreateSubmissionCommandHandler CreateHandler() =>
-            new(Context.Object, CurrentUser.Object, Clock.Object, Storage.Object);
+        public CreateSubmissionCommandHandler CreateHandler(IAppNotificationPublisher? publisher = null) =>
+            new(Context.Object, CurrentUser.Object, Clock.Object, Storage.Object, publisher ?? Mock.Of<IAppNotificationPublisher>());
+    }
+
+    [Fact]
+    public async Task Handle_ValidSubmission_EnqueuesSubmissionReceivedNotificationForMentor()
+    {
+        var fixture = CreateFixture();
+        var publisher = new Mock<IAppNotificationPublisher>();
+        var handler = fixture.CreateHandler(publisher.Object);
+        byte[] bytes = [1, 2, 3];
+
+        var result = await handler.Handle(
+            new CreateSubmissionCommand(1, "My response", [new(new MemoryStream(bytes), "essay.pdf", "application/pdf", bytes.Length)], RequestKey),
+            CancellationToken.None);
+
+        Assert.NotNull(result);
+        publisher.Verify(p => p.Enqueue(2, NotificationType.SubmissionReceived, It.IsAny<string>(), It.IsAny<string>(), "/mentor/grading?assignmentId=1"), Times.Once);
+        publisher.Verify(p => p.DispatchQueuedRealtimeAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 }

@@ -26,6 +26,11 @@ PARAGRAPHS = [
     "A. Water", "B. A book", "C. A bag", "D. A pencil",
     "Đáp án: A",
     "Giải Thích: Giáo viên thay nội dung mẫu và kiểm tra lại mọi đáp án trước khi duyệt.",
+    "SECTION 3: Multiple Choice — câu hỏi có nhiều đáp án đúng.",
+    "Question 5: Which of the following are domestic pets? (Chọn tất cả đáp án đúng)",
+    "A. Cat", "B. Tiger", "C. Dog", "D. Crocodile",
+    "Đáp án: A, C",
+    "Giải Thích: Cat và Dog là thú nuôi trong gia đình. Cả A và C đều là đáp án đúng.",
 ]
 
 def build():

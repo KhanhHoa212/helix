@@ -10,7 +10,64 @@ namespace Helix.UnitTests.Features.StudentImports;
 public class SubmitImportBatchTests
 {
     [Fact]
-    public async Task Handle_ValidStudents_CreatesOwnedPendingSnapshotWithoutAccounts()
+    public void Command_DeserializesFromFrontendRequestBody()
+    {
+        // Same shape the import page posts to /api/student-imports/submit (camelCase, web defaults).
+        const string body = """
+            {
+              "clientRequestId": "6f9619ff-8b86-d011-b42d-00c04fc964ff",
+              "fileName": "student_import_template.xlsx",
+              "classId": 7,
+              "rows": [
+                { "sourceRowNumber": 2, "fullName": "Nguyen Van A", "email": "nguyenvana@example.com", "phone": "0901234567" }
+              ]
+            }
+            """;
+
+        var command = System.Text.Json.JsonSerializer.Deserialize<SubmitImportBatchCommand>(
+            body, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+
+        Assert.NotNull(command);
+        Assert.Equal(7, command!.ClassId);
+        Assert.Equal("student_import_template.xlsx", command.FileName);
+        var row = Assert.Single(command.Rows);
+        Assert.Equal("nguyenvana@example.com", row.Email);
+    }
+
+    [Fact]
+    public async Task Handle_EmailOfNonStudentAccount_RejectsWithoutWriting()
+    {
+        var fixture = new StudentImportTestFixture();
+        fixture.Users.Add(new User { Id = 93, Email = "mentor@example.com", Status = UserStatus.Active, Role = UserRole.Mentor });
+        var command = StudentImportTestFixture.ValidSubmit() with
+        {
+            Rows = [new(2, "Mentor Account", "mentor@example.com", null)]
+        };
+
+        var ex = await Assert.ThrowsAsync<ValidationException>(() => Handler(fixture).Handle(command, CancellationToken.None));
+
+        Assert.Contains("non-student", ex.Message + string.Join(" ", ex.Errors.SelectMany(e => e.Value)));
+        Assert.Empty(fixture.Batches);
+        fixture.VerifyNoSave();
+    }
+
+    [Fact]
+    public async Task Handle_TargetClassInDraftProgram_RejectsWithoutWriting()
+    {
+        var fixture = new StudentImportTestFixture();
+        var targetClass = Assert.Single(fixture.Classes, c => c.Id == 1);
+        targetClass.Course.Program.Status = ProgramStatus.Draft;
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() => Handler(fixture).Handle(
+            StudentImportTestFixture.ValidSubmit(targetClass.Id), CancellationToken.None));
+
+        Assert.Equal("IMPORT_PROGRAM_NOT_PUBLISHED", ex.Code);
+        Assert.Empty(fixture.Batches);
+        fixture.VerifyNoSave();
+    }
+
+    [Fact]
+    public async Task Handle_ValidStudents_CreatesOwnedPendingSnapshotWithPendingAccounts()
     {
         var fixture = new StudentImportTestFixture();
         var command = StudentImportTestFixture.ValidSubmit() with
@@ -38,10 +95,17 @@ public class SubmitImportBatchTests
         Assert.All(rows, row =>
         {
             Assert.Equal(row.Email, row.PendingEmail);
-            Assert.Null(row.CreatedUserId);
+            Assert.NotNull(row.CreatedUserId);
+            Assert.Equal(ImportRowReviewStatus.Pending, row.ReviewStatus);
         });
         Assert.Equal(ImportBatchStatus.Pending, result.Status);
-        Assert.Single(fixture.Users);
+        Assert.Equal(3, fixture.Users.Count);
+        var newStudents = fixture.Users.Where(u => u.Id != fixture.Actor.Id).ToList();
+        Assert.All(newStudents, student =>
+        {
+            Assert.Equal(UserRole.Student, student.Role);
+            Assert.Equal(UserStatus.Pending, student.Status);
+        });
         fixture.Context.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.AtLeastOnce);
     }
 
@@ -102,21 +166,46 @@ public class SubmitImportBatchTests
 
     [Theory]
     [InlineData(UserStatus.Active)]
-    [InlineData(UserStatus.Inactive)]
     [InlineData(UserStatus.Pending)]
-    public async Task Handle_EmailAlreadyBelongsToAnyAccount_RejectsWholeBatch(UserStatus status)
+    public async Task Handle_EmailBelongsToActiveOrPendingAccount_ReusesAccountAndSetsReviewStatusPending(UserStatus status)
     {
         var fixture = new StudentImportTestFixture();
-        fixture.Users.Add(new User { Id = 90, Email = "AN@example.com", Role = UserRole.Mentor, Status = status });
+        fixture.Users.Add(new User { Id = 90, Email = "an@example.com", FullName = "Existing Student", Role = UserRole.Student, Status = status });
         var command = StudentImportTestFixture.ValidSubmit() with
         {
-            Rows = [new(2, "Available Student", "available@example.com", null), new(3, "An", " an@example.com ", null)]
+            Rows = [new(2, "New Student", "available@example.com", null), new(3, "An", " an@example.com ", null)]
         };
 
-        await Assert.ThrowsAsync<ConflictException>(() => Handler(fixture).Handle(command, CancellationToken.None));
+        var result = await Handler(fixture).Handle(command, CancellationToken.None);
 
-        Assert.Empty(fixture.Batches);
-        fixture.VerifyNoSave();
+        Assert.Equal(ImportBatchStatus.Pending, result.Status);
+        var batch = Assert.Single(fixture.Batches);
+        var reusedRow = Assert.Single(batch.Rows, r => r.Email == "an@example.com");
+        Assert.Equal(90, reusedRow.MatchedUserId);
+        Assert.Null(reusedRow.CreatedUserId);
+        Assert.Equal(ImportRowReviewStatus.Pending, reusedRow.ReviewStatus);
+        fixture.Context.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.AtLeastOnce);
+    }
+
+    [Fact]
+    public async Task Handle_EmailBelongsToInactiveAccount_ReusesAccountAndMarksRowSkipped()
+    {
+        var fixture = new StudentImportTestFixture();
+        fixture.Users.Add(new User { Id = 90, Email = "an@example.com", FullName = "Inactive Student", Role = UserRole.Student, Status = UserStatus.Inactive });
+        var command = StudentImportTestFixture.ValidSubmit() with
+        {
+            Rows = [new(2, "New Student", "available@example.com", null), new(3, "An", " an@example.com ", null)]
+        };
+
+        var result = await Handler(fixture).Handle(command, CancellationToken.None);
+
+        Assert.Equal(ImportBatchStatus.Pending, result.Status);
+        var batch = Assert.Single(fixture.Batches);
+        var inactiveRow = Assert.Single(batch.Rows, r => r.Email == "an@example.com");
+        Assert.Equal(90, inactiveRow.MatchedUserId);
+        Assert.Null(inactiveRow.CreatedUserId);
+        Assert.Equal(ImportRowReviewStatus.Skipped, inactiveRow.ReviewStatus);
+        fixture.Context.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.AtLeastOnce);
     }
 
     [Fact]
@@ -186,17 +275,25 @@ public class SubmitImportBatchTests
     }
 
     [Fact]
-    public async Task Handle_SubmitSuccess_EnrichesAuditBeforeCommit()
+    public async Task Handle_SubmitSuccess_EnrichesAuditWithGeneratedBatchIdAfterSave()
     {
         var fixture = new StudentImportTestFixture();
-        string? detailsAtSave = null;
         fixture.Context.Setup(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()))
-            .Callback(() => detailsAtSave = fixture.AuditScope.Current!.Details)
+            .Callback(() =>
+            {
+                var batch = fixture.Batches.LastOrDefault();
+                if (batch != null && batch.Id == 0)
+                {
+                    batch.Id = 777;
+                }
+            })
             .ReturnsAsync(1);
 
         await Handler(fixture).Handle(StudentImportTestFixture.ValidSubmit(), CancellationToken.None);
 
-        Assert.False(string.IsNullOrWhiteSpace(detailsAtSave));
+        Assert.Equal("777", fixture.AuditScope.Current?.EntityId);
+        Assert.Contains("777", fixture.AuditScope.Current?.EntityId ?? "");
+        Assert.False(string.IsNullOrWhiteSpace(fixture.AuditScope.Current?.Details));
     }
 
     [Fact]
@@ -241,6 +338,89 @@ public class SubmitImportBatchTests
         fixture.VerifyNoSave();
     }
 
+    [Fact]
+    public async Task Handle_ValidSubmission_NotifiesActiveCoordinatorsAndDispatchesAfterSave()
+    {
+        // Arrange: only active Coordinators review lists; inactive ones and Admins are left out.
+        var fixture = new StudentImportTestFixture();
+        fixture.Users.Add(new User { Id = 50, FullName = "Coordinator A", Email = "a@helix.test", Role = UserRole.Coordinator, Status = UserStatus.Active });
+        fixture.Users.Add(new User { Id = 51, FullName = "Coordinator B", Email = "b@helix.test", Role = UserRole.Coordinator, Status = UserStatus.Active });
+        fixture.Users.Add(new User { Id = 52, FullName = "Coordinator C", Email = "c@helix.test", Role = UserRole.Coordinator, Status = UserStatus.Inactive });
+        fixture.Users.Add(new User { Id = 53, FullName = "Admin", Email = "admin@helix.test", Role = UserRole.Admin, Status = UserStatus.Active });
+        var order = new List<string>();
+        IEnumerable<long> recipients = [];
+        fixture.Publisher.Setup(p => p.EnqueueMany(It.IsAny<IEnumerable<long>>(), It.IsAny<NotificationType>(),
+                It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .Callback<IEnumerable<long>, NotificationType, string, string?, string?>((ids, _, _, _, _) =>
+            {
+                recipients = ids.ToList();
+                order.Add("enqueue");
+            });
+        fixture.Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => order.Add("save"))
+            .ReturnsAsync(1);
+        fixture.Publisher.Setup(p => p.DispatchQueuedRealtimeAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => order.Add("dispatch"))
+            .Returns(Task.CompletedTask);
+
+        // Act
+        await Handler(fixture).Handle(StudentImportTestFixture.ValidSubmit(), CancellationToken.None);
+
+        // Assert: one notification per active Coordinator, saved with the batch, pushed only after the save.
+        Assert.Equal([50L, 51L], recipients.Order());
+        fixture.Publisher.Verify(p => p.EnqueueMany(
+            It.IsAny<IEnumerable<long>>(),
+            NotificationType.Enrollment,
+            "Danh sách học viên mới chờ duyệt",
+            "Hope Representative đã gửi danh sách 1 học viên cho lớp ENG101-01.",
+            "/coordinator/import-reviews"), Times.Once);
+        // Two saves in one transaction (batch, then the audit row naming it); push only after both.
+        Assert.Equal(["enqueue", "save", "save", "dispatch"], order);
+    }
+
+    [Fact]
+    public async Task Handle_ValidSubmission_AuditRowIsEnrichedBeforeItIsSaved()
+    {
+        // REV-01: AuditBehavior adds the audit row before the handler runs, so it is written by the
+        // handler's saves. Enrichment after the last save would never reach the database.
+        var fixture = new StudentImportTestFixture();
+        var audit = fixture.AuditScope.Current!;
+        var snapshots = new List<(string? EntityId, string? Details)>();
+        fixture.Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Callback(() =>
+            {
+                snapshots.Add((audit.EntityId, audit.Details));
+                foreach (var batch in fixture.Batches.Where(b => b.Id == 0)) batch.Id = 901;
+            })
+            .ReturnsAsync(1);
+
+        await Handler(fixture).Handle(StudentImportTestFixture.ValidSubmit(), CancellationToken.None);
+
+        Assert.Equal(2, snapshots.Count);
+        // First save (batch insert): details already present; counts only, no student email.
+        Assert.Contains("Rows: 1", snapshots[0].Details);
+        Assert.DoesNotContain("@", snapshots[0].Details);
+        // Second save (same transaction): the audit row names the new batch.
+        Assert.Equal("901", snapshots[1].EntityId);
+        Assert.Contains("Rows: 1", snapshots[1].Details);
+    }
+
+    [Fact]
+    public async Task Handle_RejectedSubmission_DoesNotNotifyCoordinators()
+    {
+        // Arrange
+        var fixture = new StudentImportTestFixture(UserRole.Student);
+
+        // Act
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => Handler(fixture).Handle(
+            StudentImportTestFixture.ValidSubmit(), CancellationToken.None));
+
+        // Assert
+        fixture.Publisher.Verify(p => p.EnqueueMany(It.IsAny<IEnumerable<long>>(), It.IsAny<NotificationType>(),
+            It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>()), Times.Never);
+        fixture.Publisher.Verify(p => p.DispatchQueuedRealtimeAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     private static SubmitImportBatchCommandHandler Handler(StudentImportTestFixture fixture) => new(
-        fixture.Context.Object, fixture.CurrentUser.Object, fixture.AuditScope);
+        fixture.Context.Object, fixture.CurrentUser.Object, fixture.AuditScope, fixture.Publisher.Object);
 }

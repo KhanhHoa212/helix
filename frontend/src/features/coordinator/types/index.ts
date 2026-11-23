@@ -10,8 +10,14 @@ export type ProgramStatus = "Draft" | "Active" | "Completed" | "Archived";
 export type CourseStatus = "Active" | "Archived";
 export type CourseLevel = "Beginner" | "Elementary" | "Intermediate";
 export type ClassStatus = "Upcoming" | "InProgress" | "Completed" | "Archived";
+export type AcademicTimeProgress =
+  | "NotScheduled"
+  | "BeforeStart"
+  | "WithinPeriod"
+  | "PeriodEnded";
 
 export interface Program {
+  timeProgress?: AcademicTimeProgress;
   id: number;
   name: string;
   description?: string | null;
@@ -52,6 +58,8 @@ export interface DuplicateProgramResult {
 }
 
 export interface Course {
+  programStartDate?: string | null;
+  programEndDate?: string | null;
   id: number;
   programId: number;
   programStatus: ProgramStatus;
@@ -101,6 +109,9 @@ export interface ClassScheduleSlot {
 }
 
 export interface ClassRecord {
+  /** Server-defined operational gaps; absent data is not a readiness guarantee. */
+  setupIssues?: Array<"Mentor" | "Period" | "Schedule"> | null;
+  timeProgress?: AcademicTimeProgress;
   id: number;
   courseId: number;
   courseName: string;
@@ -142,13 +153,27 @@ export interface DuplicateClassResult {
 }
 
 export interface RebuildSessionsInput {
+  expectedSessionsVersion: string;
   expectedClassUpdatedAt: string;
+  meetingLink?: string | null;
+  notes?: string | null;
+  schedule?: ClassScheduleConfiguration;
+}
+
+export interface ClassScheduleConfiguration {
+  startDate: string;
+  endDate: string;
+  slots: ClassScheduleSlot[];
+}
+
+export interface ClassSchedulePreviewInput {
+  schedule: ClassScheduleConfiguration;
   meetingLink?: string | null;
   notes?: string | null;
 }
 
 export interface RebuildSessionsResult {
-  cancelledSessionsCount: number;
+  deletedSessionsCount: number;
   createdSessionsCount: number;
 }
 
@@ -191,6 +216,8 @@ export interface ProgramReadinessIssue {
 }
 
 export interface ProgramDetail {
+  coursesCount?: number;
+  timeProgress?: AcademicTimeProgress;
   id: number;
   name: string;
   description?: string | null;
@@ -241,6 +268,8 @@ export interface CourseReadinessIssue {
 }
 
 export interface CourseDetail {
+  programStartDate?: string | null;
+  programEndDate?: string | null;
   id: number;
   programId: number;
   programStatus: ProgramStatus;
@@ -276,9 +305,17 @@ export interface ClassSessionSummary {
   meetingLink?: string | null;
   recordingLink?: string | null;
   notes?: string | null;
+  title?: string | null;
+  mentorId?: number | null;
+  mentorName?: string | null;
 }
 
 export interface ClassDetail {
+  periodValid?: boolean;
+  programStartDate?: string | null;
+  programEndDate?: string | null;
+  mentorAvailable?: boolean;
+  timeProgress?: AcademicTimeProgress;
   id: number;
   courseId: number;
   courseName: string;
@@ -339,6 +376,7 @@ export interface ClassListParams extends PaginationParams {
 
 export type ProgramInput = Omit<
   Program,
+  | "timeProgress"
   | "id"
   | "coursesCount"
   | "classesCount"
@@ -353,6 +391,8 @@ export type ProgramInput = Omit<
 >;
 export type CourseInput = Omit<
   Course,
+  | "programStartDate"
+  | "programEndDate"
   | "id"
   | "status"
   | "programName"
@@ -372,6 +412,7 @@ export type CourseInput = Omit<
 >;
 export type ClassInput = Omit<
   ClassRecord,
+  | "timeProgress"
   | "id"
   | "courseName"
   | "programId"
@@ -387,12 +428,22 @@ export type ClassInput = Omit<
 >;
 
 export interface RecurringScheduleInput {
-  startDate: string;
-  endDate: string;
-  slots: ClassScheduleSlot[];
-  daysOfWeek?: string[];
-  startTime?: string;
-  endTime?: string;
+  expectedClassUpdatedAt: string;
   meetingLink?: string | null;
   notes?: string | null;
+}
+
+export interface ClassSchedulePreview {
+  preservesSessionIds: boolean;
+  hasChanges: boolean;
+  retainedCancelledSessionsCount: number;
+  expectedSessionsVersion: string;
+  expectedClassUpdatedAt: string;
+  replacedSessionsCount: number;
+  plannedSessionsCount: number;
+  linkedMaterialsCount: number;
+  linkedAssignmentsCount: number;
+  canRebuild: boolean;
+  blockedReason: string | null;
+  firstSessions: ClassSessionSummary[];
 }

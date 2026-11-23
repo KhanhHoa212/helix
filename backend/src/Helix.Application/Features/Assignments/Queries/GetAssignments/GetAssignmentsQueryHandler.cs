@@ -32,12 +32,13 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, A
 
         query = actor.Role switch
         {
+            UserRole.Coordinator or UserRole.Admin => query,
             UserRole.Mentor => query.Where(item => item.Class.MentorId == actor.Id),
             UserRole.Student => query.Where(item =>
                 item.Status != AssignmentStatus.Draft
                 && item.Class.Enrollments.Any(enrollment =>
                     enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active)),
-            _ => throw new ForbiddenAccessException("Only mentors and students may list assignments.")
+            _ => throw new ForbiddenAccessException("Only coordinators, mentors and students may list assignments.")
         };
 
         if (request.ClassId.HasValue)
@@ -107,13 +108,16 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, A
             var all = await query.CountAsync(cancellationToken);
             var assignmentIdQuery = query.Select(a => a.Id);
             var pendingGrading = await _context.Submissions
-                .Where(s => assignmentIdQuery.Contains(s.AssignmentId) && s.Status == SubmissionStatus.Submitted)
+                .Where(s => assignmentIdQuery.Contains(s.AssignmentId) && s.Status != SubmissionStatus.NotSubmitted
+                    && !_context.Submissions.Any(n => n.AssignmentId == s.AssignmentId && n.StudentId == s.StudentId && n.AttemptNumber > s.AttemptNumber) && s.Status == SubmissionStatus.Submitted)
                 .CountAsync(cancellationToken);
             var graded = await _context.Submissions
-                .Where(s => assignmentIdQuery.Contains(s.AssignmentId) && s.Status == SubmissionStatus.Returned)
+                .Where(s => assignmentIdQuery.Contains(s.AssignmentId) && s.Status != SubmissionStatus.NotSubmitted
+                    && !_context.Submissions.Any(n => n.AssignmentId == s.AssignmentId && n.StudentId == s.StudentId && n.AttemptNumber > s.AttemptNumber) && s.Status == SubmissionStatus.Returned)
                 .CountAsync(cancellationToken);
             var submitted = await _context.Submissions
-                .Where(s => assignmentIdQuery.Contains(s.AssignmentId))
+                .Where(s => assignmentIdQuery.Contains(s.AssignmentId) && s.Status != SubmissionStatus.NotSubmitted
+                    && !_context.Submissions.Any(n => n.AssignmentId == s.AssignmentId && n.StudentId == s.StudentId && n.AttemptNumber > s.AttemptNumber))
                 .CountAsync(cancellationToken);
             counts = new(all, pendingGrading, submitted, graded);
         }
@@ -169,7 +173,8 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, A
         {
             var assignmentIds = items.Select(item => item.Id).ToList();
             var submissionStats = await _context.Submissions.AsNoTracking()
-                .Where(item => assignmentIds.Contains(item.AssignmentId))
+                .Where(item => assignmentIds.Contains(item.AssignmentId) && item.Status != SubmissionStatus.NotSubmitted
+                    && !_context.Submissions.Any(n => n.AssignmentId == item.AssignmentId && n.StudentId == item.StudentId && n.AttemptNumber > item.AttemptNumber))
                 .GroupBy(item => item.AssignmentId)
                 .Select(group => new
                 {

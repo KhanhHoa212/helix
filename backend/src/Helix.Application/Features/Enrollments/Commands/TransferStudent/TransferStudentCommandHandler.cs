@@ -2,6 +2,7 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Enrollments.Common;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -29,7 +30,7 @@ public class TransferStudentCommandHandler(
         if (actor.Role is not (UserRole.Coordinator or UserRole.Admin))
             throw new ForbiddenAccessException("Only academic administrators may transfer students.");
 
-        var classes = await context.Classes.AsNoTracking()
+        var classes = await TransferEligibility.States(context, clock.UtcNow)
             .Where(item => item.Id == request.SourceClassId || item.Id == request.TargetClassId)
             .ToListAsync(cancellationToken);
         var source = classes.SingleOrDefault(item => item.Id == request.SourceClassId)
@@ -39,18 +40,9 @@ public class TransferStudentCommandHandler(
         if (source.Id == target.Id) throw new ConflictException("Choose a different target class.");
         if (source.CourseId != target.CourseId)
             throw new ConflictException("Students can only transfer between classes in the same course.");
-        if (classes.Any(item => item.Status is ClassStatus.Completed or ClassStatus.Archived))
-            throw new ConflictException("Transfers are unavailable for completed or archived classes.");
-
-        var sessions = await context.Sessions.AsNoTracking()
-            .Where(item => (item.ClassId == source.Id || item.ClassId == target.Id)
-                && item.Status != SessionStatus.Cancelled)
-            .Select(item => new { item.SessionDate, item.StartTime, item.Status })
-            .ToListAsync(cancellationToken);
+        TransferEligibility.RequireAvailable(source);
+        TransferEligibility.RequireAvailable(target);
         var now = new DateTimeOffset(DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc));
-        if (sessions.Any(item => item.Status == SessionStatus.Done ||
-                new DateTimeOffset(item.SessionDate.ToDateTime(item.StartTime), TimeSpan.FromHours(7)) <= now))
-            throw new ConflictException("Transfers close when the first session of either class starts.");
 
         var enrollment = await context.Enrollments.SingleOrDefaultAsync(item =>
             item.StudentId == request.StudentId && item.ClassId == source.Id

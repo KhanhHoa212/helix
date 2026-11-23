@@ -2,6 +2,8 @@ using Helix.Domain.Enums;
 
 namespace Helix.Application.Features.Attendance.DTOs;
 
+// IsLocked is effective editability for the requesting role, combining any persisted
+// record lock with cancellation/session time rules. It is not the raw database column.
 public record AttendanceDto(
     long? Id,
     long SessionId,

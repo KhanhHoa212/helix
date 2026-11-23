@@ -7,6 +7,7 @@ export interface SourceRegion {
 }
 export type QuestionKind =
   | "SingleChoice"
+  | "MultipleChoice"
   | "TrueFalse"
   | "ShortAnswer"
   | "Essay"
@@ -14,6 +15,10 @@ export type QuestionKind =
 export interface ExerciseOption {
   id: string;
   text: string;
+}
+export interface ExerciseAudio {
+  storageKey: string;
+  fileName: string;
 }
 export interface ExerciseQuestion {
   id: string;
@@ -28,11 +33,28 @@ export interface ExerciseQuestion {
   image: SourceRegion | null;
   explanation: string | null;
   sourceAnswerEvidence?: string | null;
+  audio?: ExerciseAudio | null;
+  /** "source" = key quoted from the file, "ai" = suggested by AI, null = no key. Mentor-only. */
+  answerOrigin?: "source" | "ai" | null;
 }
 export interface ExerciseDraft {
   questions: ExerciseQuestion[];
   reviewedPages: number[];
   coverageNotes: string;
+  extractedBatches?: number | null;
+}
+export interface ExerciseImportResult {
+  updatedAt: string;
+  totalBatches: number;
+  sectionCount: number;
+}
+export interface ExerciseExtractionProgress {
+  status: string;
+  completedBatches: number;
+  totalBatches: number;
+  questionCount: number;
+  needsReviewCount: number;
+  updatedAt: string;
 }
 export interface SourcePage {
   number: number;
@@ -53,6 +75,8 @@ export interface ExerciseReview {
   sourceUrl?: string | null;
   sourceSha256: string | null;
   updatedAt: string | null;
+  assignmentUpdatedAt?: string | null;
+  hasSubmissions?: boolean;
   pages: SourcePage[];
   draft: ExerciseDraft;
 }
@@ -68,6 +92,9 @@ export interface StudentQuestion {
   options: ExerciseOption[];
   points: number;
   hasImage: boolean;
+  hasAudio?: boolean;
+  acceptedAnswers?: string[];
+  explanation?: string | null;
 }
 export interface StudentExercise {
   assignmentId: number;
@@ -84,4 +111,8 @@ export interface StudentExercise {
   submissionUpdatedAt: string | null;
   serverNow: string;
   canWithdraw: boolean;
+  showScoreImmediately?: boolean;
+  showFeedbackImmediately?: boolean;
 }
+
+export * from "./aiFeedback";

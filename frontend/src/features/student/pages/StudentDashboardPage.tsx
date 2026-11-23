@@ -409,7 +409,7 @@ export default function StudentDashboardPage() {
                   tasks={openTasks}
                   today={today}
                   onOpen={openTask}
-                  onViewAll={() => navigate("/student/assignments")}
+                  onViewAll={() => navigate("/student/courses")}
                 />,
               ),
               cell(

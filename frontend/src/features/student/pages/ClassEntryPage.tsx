@@ -1,0 +1,90 @@
+import { Tabs } from "@/components/ui";
+import { Navigate, useParams, useSearchParams } from "react-router-dom";
+import { useApiResource } from "@/shared/hooks/useApiResource";
+import { collectPagedItems } from "@/shared/api/collectPagedItems";
+import { sessionsApi } from "@/features/sessions/api/sessionsApi";
+import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
+import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
+import { ClassCoursework } from "@/features/student/components/ClassCoursework";
+import { sessionInstant } from "@/features/student/home/homeTime";
+import { useTranslation } from "@/shared/i18n";
+
+export default function ClassEntryPage() {
+  const { classId: rawId } = useParams();
+  const [params, setParams] = useSearchParams();
+  const { t } = useTranslation("studentAssignments");
+  const classId = Number(rawId);
+  const valid =
+    /^\d+$/.test(rawId || "") && Number.isSafeInteger(classId) && classId > 0;
+  const resource = useApiResource(
+    async (signal) => {
+      const [slots, tasks] = await Promise.all([
+        collectPagedItems((pageNumber) =>
+          sessionsApi.list(
+            { classId, pageNumber, pageSize: 100, excludeCancelled: true },
+            { signal },
+          ),
+        ),
+        collectPagedItems((pageNumber) =>
+          assignmentsApi.list(
+            { classId, pageNumber, pageSize: 100 },
+            { signal },
+          ),
+        ),
+      ]);
+      const ordered = slots
+        .filter((s) => s.status !== "Cancelled")
+        .sort(
+          (a, b) =>
+            sessionInstant(a, "start") - sessionInstant(b, "start") ||
+            a.id - b.id,
+        );
+      return {
+        target:
+          ordered.find((s) => sessionInstant(s, "end") > Date.now()) ||
+          ordered.at(-1),
+        tasks,
+      };
+    },
+    [classId],
+    { enabled: valid },
+  );
+  if (!valid) return <Navigate to="/student/courses" replace />;
+  if (resource.error)
+    return <ErrorState error={resource.error} onRetry={resource.reload} />;
+  if (!resource.data) return <SkeletonState />;
+  const tab =
+    params.get("tab") === "grades"
+      ? "grades"
+      : params.get("tab") === "tasks"
+        ? "tasks"
+        : "overview";
+  if (resource.data.target)
+    return (
+      <Navigate
+        to={`/student/classes/${classId}/sessions/${resource.data.target.id}?tab=${tab}`}
+        replace
+      />
+    );
+  return (
+    <section className="overflow-hidden rounded-2xl border border-line bg-white">
+      <header className="border-b border-line p-5">
+        <h1 className="text-xl font-semibold">
+          {resource.data.tasks[0]?.className || t("workspaceClasses")}
+        </h1>
+      </header>
+      <div className="px-5 pt-4">
+        <Tabs
+          label={t("classWorkScope")}
+          active={tab === "grades" ? "grades" : "tasks"}
+          items={[
+            { key: "tasks", label: t("workspaceAssignments") },
+            { key: "grades", label: t("workspaceGrades") },
+          ]}
+          onChange={(value) => setParams({ tab: value }, { replace: true })}
+        />
+      </div>
+      <ClassCoursework tasks={resource.data.tasks} grades={tab === "grades"} />
+    </section>
+  );
+}

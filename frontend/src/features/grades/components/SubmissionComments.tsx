@@ -10,10 +10,12 @@ import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { formatDateTime } from "@/shared/utils/date";
 
 export function SubmissionComments({
+  embedded = false,
   submissionId,
   onDirtyChange,
   onBusyChange,
 }: {
+  embedded?: boolean;
   submissionId: number;
   onDirtyChange?: (dirty: boolean) => void;
   onBusyChange?: (busy: boolean) => void;
@@ -60,7 +62,11 @@ export function SubmissionComments({
   return (
     <section
       aria-label={t("common:discussion.title")}
-      className="min-w-0 space-y-4 rounded-xl border border-line bg-surface p-4"
+      className={
+        embedded
+          ? "min-w-0 space-y-4 border-t border-line bg-surface p-4 sm:p-5"
+          : "min-w-0 space-y-4 rounded-xl border border-line bg-surface p-4"
+      }
     >
       <div>
         <h3 className="text-base font-semibold text-ink">

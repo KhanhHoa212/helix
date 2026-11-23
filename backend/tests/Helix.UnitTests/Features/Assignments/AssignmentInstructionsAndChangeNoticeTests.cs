@@ -15,7 +15,7 @@ public class AssignmentInstructionsAndChangeNoticeTests
     private static readonly DateTimeOffset Deadline = new(2026, 10, 1, 0, 0, 0, TimeSpan.Zero);
 
     private static CreateAssignmentCommand Create(string? instructions) =>
-        new(10, "Reading task", instructions, 3, Deadline, 10, false, 0, false, 0, 2);
+        new(10, "Reading task", instructions, 3, Deadline, 10, false, 0, false, 0, 2, SessionId: 100);
 
     [Theory]
     [InlineData("")]

@@ -5,6 +5,7 @@ import {
   Route,
   Routes,
   useParams,
+  useSearchParams,
 } from "react-router-dom";
 import AppShell from "@/layouts/AppShell";
 import { AuthProvider } from "@/features/auth/AuthContext";
@@ -114,6 +115,25 @@ const AssignmentsPage = lazy(
   () => import("@/features/mentor/pages/AssignmentsPage"),
 );
 const GradingPage = lazy(() => import("@/features/mentor/pages/GradingPage"));
+function StudentCourseworkRedirect({ grades = false }: { grades?: boolean }) {
+  const [params] = useSearchParams();
+  const raw = params.get("classId");
+  const id = Number(raw);
+  return (
+    <Navigate
+      to={
+        raw && /^\d+$/.test(raw) && Number.isSafeInteger(id) && id > 0
+          ? `/student/classes/${id}?tab=${grades ? "grades" : "tasks"}`
+          : "/student/courses"
+      }
+      replace
+    />
+  );
+}
+
+const StudentClassEntryPage = lazy(
+  () => import("@/features/student/pages/ClassEntryPage"),
+);
 const StudentSessionWorkspacePage = lazy(
   () => import("@/features/student/pages/SessionWorkspacePage"),
 );
@@ -181,17 +201,11 @@ const AdminImportReviewDetailPage = lazy(
 const MyCoursesPage = lazy(
   () => import("@/features/student/pages/MyCoursesPage"),
 );
-const AssignmentListPage = lazy(
-  () => import("@/features/student/pages/AssignmentListPage"),
-);
 const AssignmentDetailPage = lazy(
   () => import("@/features/student/pages/AssignmentDetailPage"),
 );
 const GradeFeedbackPage = lazy(
   () => import("@/features/student/pages/GradeFeedbackPage"),
-);
-const StudentGradesPage = lazy(
-  () => import("@/features/student/pages/StudentGradesPage"),
 );
 const LearningProfilePage = lazy(
   () => import("@/features/student/pages/LearningProfilePage"),
@@ -1001,6 +1015,14 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/student/classes/:classId"
+        element={
+          <Guarded allow={roles.student} view="student-class-entry">
+            <StudentClassEntryPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/student/classes/:classId/sessions/:sessionId"
         element={
           <Guarded allow={roles.student} view="student-class-workspace">
@@ -1020,7 +1042,7 @@ function AppRoutes() {
         path="/student/assignments"
         element={
           <Guarded allow={roles.student} view="student-assignments">
-            <AssignmentListPage />
+            <StudentCourseworkRedirect />
           </Guarded>
         }
       />
@@ -1036,7 +1058,7 @@ function AppRoutes() {
         path="/student/grades"
         element={
           <Guarded allow={roles.student} view="student-grades">
-            <StudentGradesPage />
+            <StudentCourseworkRedirect grades />
           </Guarded>
         }
       />

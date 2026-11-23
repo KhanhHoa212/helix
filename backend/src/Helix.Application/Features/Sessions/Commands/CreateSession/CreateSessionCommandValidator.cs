@@ -21,14 +21,7 @@ public class CreateSessionCommandValidator : AbstractValidator<CreateSessionComm
 
         RuleFor(x => x.MeetingLink)
             .MaximumLength(500)
-            .Must(BeValidHttpsUrl)
-            .When(x => !string.IsNullOrWhiteSpace(x.MeetingLink))
-            .WithMessage("Meeting link must be a valid HTTPS URL.");
-    }
-
-    private static bool BeValidHttpsUrl(string? value)
-    {
-        return Uri.TryCreate(value, UriKind.Absolute, out var uri)
-            && uri.Scheme == Uri.UriSchemeHttps;
+            .Must(MeetingLinks.IsValidOrEmpty)
+            .WithMessage(MeetingLinks.InvalidMessage);
     }
 }

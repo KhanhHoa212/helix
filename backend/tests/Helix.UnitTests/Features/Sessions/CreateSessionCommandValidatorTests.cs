@@ -33,16 +33,26 @@ public class CreateSessionCommandValidatorTests
     }
 
     [Fact]
-    public async Task CreateSession_WithNonHttpsMeetingLink_FailsValidation()
+    public async Task CreateSession_WithNonWebMeetingLink_FailsValidation()
     {
         // Arrange
-        var command = ValidCommand() with { MeetingLink = "http://meet.example.com/room" };
+        var command = ValidCommand() with { MeetingLink = "ftp://meet.example.com/room" };
 
         // Act
         var result = await _validator.ValidateAsync(command);
 
         // Assert
         Assert.Contains(result.Errors, error => error.PropertyName == nameof(command.MeetingLink));
+    }
+
+    [Fact]
+    public async Task CreateSession_WithHttpMeetingLink_PassesValidation()
+    {
+        var command = ValidCommand() with { MeetingLink = "http://meet.example.com/room" };
+
+        var result = await _validator.ValidateAsync(command);
+
+        Assert.DoesNotContain(result.Errors, error => error.PropertyName == nameof(command.MeetingLink));
     }
 
     [Fact]

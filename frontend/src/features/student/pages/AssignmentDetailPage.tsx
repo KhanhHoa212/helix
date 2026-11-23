@@ -13,27 +13,17 @@ import {
   AlertCircle,
   ArrowLeft,
   Award,
-  Calendar,
-  CheckCircle2,
-  Clock,
   Download,
   Eye,
   FileText,
   Paperclip,
   RotateCcw,
   Send,
-  Sparkles,
   Trash2,
   Upload,
 } from "lucide-react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
-import {
-  Button,
-  InlineNotice,
-  PageHeader,
-  StatusBadge,
-  Toast,
-} from "@/components/ui";
+import { Button, InlineNotice, StatusBadge, Toast } from "@/components/ui";
 
 function getFileExtensionBadge(fileName: string) {
   const ext = fileName.split(".").pop()?.toUpperCase() || "FILE";
@@ -62,7 +52,7 @@ function getFileExtensionBadge(fileName: string) {
     case "RAR":
       return {
         label: "ZIP",
-        style: "bg-purple-50 text-purple-700 border-purple-200",
+        style: "bg-brand-50 text-brand-700 border-brand-200",
       };
     case "PNG":
     case "JPG":
@@ -615,9 +605,8 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
   const { isPastDue, canSubmit, canWithdraw, maxAttempts } = state!;
 
   return (
-    <main className="grid gap-6">
-      {/* Navigation Header */}
-      <div>
+    <main className="min-w-0 overflow-hidden rounded-2xl border border-line bg-surface">
+      <header className="border-b border-line px-4 py-4 sm:px-5">
         <Button
           size="sm"
           variant="ghost"
@@ -625,73 +614,40 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
           onClick={() =>
             navigate(
               assignment.sessionId
-                ? studentSlotPath(assignment.classId, assignment.sessionId)
-                : "/student/assignments",
+                ? `${studentSlotPath(assignment.classId, assignment.sessionId)}?tab=tasks`
+                : `/student/classes/${assignment.classId}?tab=tasks`,
             )
           }
-          className="mb-3 text-ink-muted hover:text-ink"
         >
-          {assignment.sessionId
-            ? studentText("backToSlot")
-            : studentText("backToAssignments")}
+          {studentText("backToSlot")}
         </Button>
-        <PageHeader
-          eyebrow={
-            <span className="text-brand-800">
-              {studentText("student")} {assignment.className?.toUpperCase()}
+        <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="mb-1 text-xs text-ink-muted">
+              {assignment.className}
+            </p>
+            <h1 className="break-words text-xl font-semibold text-ink">
+              {assignment.title}
+            </h1>
+            <p className="mt-1 text-sm text-ink-muted">
+              {studentSkillName(assignment.skillAreaName)} ·{" "}
+              {assignment.maxScore} {studentText("pts")}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge status={assignment.status || "Unknown"} />
+            <span className="text-xs text-ink-muted">
+              {studentText("due")} {formatDateTime(assignment.deadline)}
             </span>
-          }
-          title={assignment.title}
-          description={studentText("skillAreaMaximumScorePts", {
-            skill: studentSkillName(assignment.skillAreaName),
-            score: assignment.maxScore,
-          })}
-          meta={
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge status={assignment.status || "Unknown"} />
-              {assignment.sessionId && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigate(
-                      studentSlotPath(
-                        assignment.classId,
-                        assignment.sessionId!,
-                      ),
-                    )
-                  }
-                  className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2.5 py-1 text-xs font-bold text-purple-800 hover:bg-purple-100 cursor-pointer transition"
-                  title={studentText("openSlotResources")}
-                >
-                  <Calendar size={13} />
-                  <span>
-                    {assignment.sessionTitle ||
-                      studentText("slotNumber", {
-                        number: assignment.sessionId,
-                      })}
-                  </span>
-                </button>
-              )}
-              {isPastDue ? (
-                <span className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-bold text-red-700">
-                  <Clock size={13} /> {studentText("pastDue2")}
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 rounded-md border border-line bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-muted">
-                  <Calendar size={13} /> {studentText("due")}{" "}
-                  {formatDateTime(assignment.deadline)}
-                </span>
-              )}
-            </div>
-          }
-        />
-      </div>
+          </div>
+        </div>
+      </header>
 
       {/* Main Content Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+      <div className="grid min-w-0 grid-cols-1 items-start lg:grid-cols-2 lg:divide-x lg:divide-line">
         {/* Left Column: Instructions and Reference Attachments (2 Cols) */}
-        <div className="lg:col-span-2 space-y-6">
-          <section className="rounded-xl border border-line bg-white p-6 shadow-xs space-y-4">
+        <div className="min-w-0 space-y-0">
+          <section className="bg-surface p-4 sm:p-5 space-y-4">
             <div className="border-b border-line pb-3">
               <h2 className="text-base font-extrabold text-ink">
                 {studentText("assignmentInstructions")}
@@ -782,7 +738,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
           </section>
 
           {/* Submission Guidelines & Policy Card */}
-          <section className="rounded-xl border border-line bg-[#fbfcfd] p-5 text-xs text-ink-muted space-y-2">
+          <section className="border-t border-line bg-surface-muted p-4 sm:p-5 text-xs text-ink-muted space-y-2">
             <h4 className="font-bold text-ink flex items-center gap-2">
               <AlertCircle size={15} className="text-brand-700" />
               {studentText("submissionGuidelines")}
@@ -820,8 +776,8 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
         </div>
 
         {/* Right Column: Submission Status / Submission Action Card (1 Col) */}
-        <div className="space-y-6">
-          <section className="rounded-xl border border-line bg-white p-6 shadow-xs space-y-5">
+        <div className="min-w-0 border-t border-line lg:border-t-0">
+          <section className="bg-surface p-4 sm:p-5 space-y-5">
             <div className="border-b border-line pb-3 flex items-center justify-between gap-2">
               <div className="space-y-0.5">
                 <h2 className="text-base font-extrabold text-ink">
@@ -845,7 +801,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                 <div className="rounded-lg bg-surface-muted p-4 space-y-3 border border-line">
                   <div className="flex items-center justify-between text-xs text-ink-muted">
                     <span>{studentText("status")}</span>
-                    <strong className="text-ink">{current.status}</strong>
+                    <StatusBadge status={current.status} />
                   </div>
                   {current.submittedAt && (
                     <div className="flex items-center justify-between text-xs text-ink-muted">
@@ -971,32 +927,36 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                 )}
 
                 {/* Demo Re-run Helper Card when already submitted */}
-                <div className="rounded-xl border border-brand-200 bg-brand-50/60 p-3.5 space-y-2.5 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-brand-950 flex items-center gap-1.5">
-                      <Sparkles size={14} className="text-brand-600" />
-                      {studentText("demoControlsSubmissionActive")}
-                    </span>
-                    <span className="text-[10px] uppercase font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                      {studentText("liveOnServer")}
-                    </span>
+                <details className="border-t border-line pt-4 text-xs">
+                  <summary className="cursor-pointer font-medium text-ink">
+                    {studentText("demoPreset")}
+                  </summary>
+                  <div className="mt-3 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-brand-950 flex items-center gap-1.5">
+                        {studentText("demoControlsSubmissionActive")}
+                      </span>
+                      <span className="text-[10px] uppercase font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                        {studentText("liveOnServer")}
+                      </span>
+                    </div>
+                    <p className="text-brand-900/80 leading-relaxed text-[11px]">
+                      {studentText("yourWorkIsRecordedOnTheServerAnd")}
+                    </p>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={RotateCcw}
+                      disabled={busy}
+                      onClick={handleResetDemoSubmission}
+                      className="w-full text-brand-700 border-brand-200 hover:bg-brand-100"
+                    >
+                      {busy
+                        ? studentText("resetting")
+                        : studentText("withdrawReloadSampleForDemo")}
+                    </Button>
                   </div>
-                  <p className="text-brand-900/80 leading-relaxed text-[11px]">
-                    {studentText("yourWorkIsRecordedOnTheServerAnd")}
-                  </p>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    icon={RotateCcw}
-                    disabled={busy}
-                    onClick={handleResetDemoSubmission}
-                    className="w-full text-brand-700 border-brand-200 hover:bg-brand-100"
-                  >
-                    {busy
-                      ? studentText("resetting")
-                      : studentText("withdrawReloadSampleForDemo")}
-                  </Button>
-                </div>
+                </details>
 
                 {/* Withdraw Submission Button (Guarded by Deadline) */}
                 {canWithdraw && (
@@ -1019,89 +979,77 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
               /* State 2: Form to Upload & Submit */
               <div className="space-y-4">
                 {/* Demo Presentation Bar */}
-                <div className="rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50/90 via-sky-50/50 to-white p-4 shadow-2xs space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-1.5">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-indigo-600 text-white shadow-2xs">
-                          <Sparkles size={11} /> {studentText("demoPreset")}
-                        </span>
-                        <span className="text-xs font-bold text-slate-800">
-                          {studentText("sampleSubmissionForMentorReview")}
-                        </span>
+                <details className="rounded-xl border border-line bg-surface-muted p-3">
+                  <summary className="cursor-pointer text-sm font-medium text-ink">
+                    {studentText("demoPreset")}
+                  </summary>
+                  <div className="mt-3 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-brand-600 text-white shadow-2xs">
+                            {" "}
+                            {studentText("demoPreset")}
+                          </span>
+                          <span className="text-xs font-bold text-slate-800">
+                            {studentText("sampleSubmissionForMentorReview")}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-600">
+                          {studentText("fillASampleEssayAndAttachADemo")}
+                        </p>
                       </div>
-                      <p className="text-[11px] text-slate-600">
-                        {studentText("fillASampleEssayAndAttachADemo")}
-                      </p>
                     </div>
-                  </div>
 
-                  {/* Action buttons */}
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => handleFillDemo("pdf")}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs cursor-pointer transition active:scale-95 disabled:opacity-50"
-                      title={studentText("fillASampleEssayAndAttachAPdf")}
-                    >
-                      <Sparkles size={13} />
-                      <span>{studentText("fillSampleAttachPdf")}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => handleFillDemo("docx")}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-indigo-700 border border-indigo-200 hover:bg-indigo-50 shadow-2xs cursor-pointer transition active:scale-95 disabled:opacity-50"
-                      title={studentText("fillASampleEssayAndAttachAWord")}
-                    >
-                      <FileText size={13} className="text-indigo-600" />
-                      <span>{studentText("attachWordDocx")}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => handleDownloadSampleFile("pdf")}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 cursor-pointer transition"
-                      title={studentText("downloadASampleFileToTryDragAnd")}
-                    >
-                      <Download size={13} />
-                      <span>{studentText("downloadSampleFile")}</span>
-                    </button>
-
-                    {(textResponse.trim() || files.length > 0) && (
+                    {/* Action buttons */}
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={handleClearDraft}
-                        className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-rose-600 cursor-pointer ml-auto transition"
-                        title={studentText("clearTheDraftToStartAgain")}
+                        onClick={() => handleFillDemo("pdf")}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white hover:bg-brand-700 shadow-xs cursor-pointer transition active:scale-95 disabled:opacity-50"
+                        title={studentText("fillASampleEssayAndAttachAPdf")}
                       >
-                        <RotateCcw size={12} />
-                        <span>{studentText("clearDraft")}</span>
+                        <span>{studentText("fillSampleAttachPdf")}</span>
                       </button>
-                    )}
-                  </div>
 
-                  {/* Status hint if draft loaded */}
-                  {files.length > 0 && (
-                    <div className="flex items-center gap-2 rounded-lg bg-emerald-50 border border-emerald-200 p-2 text-xs text-emerald-800">
-                      <CheckCircle2
-                        size={14}
-                        className="text-emerald-600 shrink-0"
-                      />
-                      <span>
-                        {studentText("loadedDemoFile")}{" "}
-                        <strong>{files[0].name}</strong>
-                        {studentText("click")}{" "}
-                        <strong>{studentText("submitAssignment")}</strong>{" "}
-                        {studentText("belowToTestRealSubmission")}
-                      </span>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleFillDemo("docx")}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-brand-700 border border-brand-200 hover:bg-brand-50 shadow-2xs cursor-pointer transition active:scale-95 disabled:opacity-50"
+                        title={studentText("fillASampleEssayAndAttachAWord")}
+                      >
+                        <FileText size={13} className="text-brand-600" />
+                        <span>{studentText("attachWordDocx")}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleDownloadSampleFile("pdf")}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 cursor-pointer transition"
+                        title={studentText("downloadASampleFileToTryDragAnd")}
+                      >
+                        <Download size={13} />
+                        <span>{studentText("downloadSampleFile")}</span>
+                      </button>
+
+                      {(textResponse.trim() || files.length > 0) && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={handleClearDraft}
+                          className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-rose-600 cursor-pointer ml-auto transition"
+                          title={studentText("clearTheDraftToStartAgain")}
+                        >
+                          <RotateCcw size={12} />
+                          <span>{studentText("clearDraft")}</span>
+                        </button>
+                      )}
                     </div>
-                  )}
-                </div>
+                  </div>
+                </details>
 
                 {/* Text Response Field */}
                 <div>
@@ -1301,6 +1249,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
       {current?.status === "Returned" && (
         <SubmissionComments
           key={current.id}
+          embedded
           submissionId={current.id}
           onDirtyChange={setCommentDirty}
           onBusyChange={setCommentPosting}

@@ -651,6 +651,12 @@ export default function AssignmentFormDialog({
       return;
     }
 
+    // File-submission work needs written instructions; online exercises carry their own.
+    if (isNew && creationMode === "files" && !form.instructions?.trim()) {
+      setFormError(mentorMessage("pleaseEnterAssignmentInstructions"));
+      return;
+    }
+
     saving.current = true;
     setBusy(true);
     setFormError("");
@@ -1469,7 +1475,9 @@ export default function AssignmentFormDialog({
                     <SettingSwitchRow
                       id="assignment-show-score-immediately"
                       label={mentorText("showScoreImmediately")}
-                      description={mentorText("showScoreImmediatelyDescription")}
+                      description={mentorText(
+                        "showScoreImmediatelyDescription",
+                      )}
                       checked={form.showScoreImmediately}
                       onChange={(checked) =>
                         setForm({ ...form, showScoreImmediately: checked })
@@ -1479,7 +1487,9 @@ export default function AssignmentFormDialog({
                     <SettingSwitchRow
                       id="assignment-show-feedback-immediately"
                       label={mentorText("showFeedbackImmediately")}
-                      description={mentorText("showFeedbackImmediatelyDescription")}
+                      description={mentorText(
+                        "showFeedbackImmediatelyDescription",
+                      )}
                       checked={form.showFeedbackImmediately}
                       onChange={(checked) =>
                         setForm({ ...form, showFeedbackImmediately: checked })
@@ -1556,7 +1566,12 @@ export default function AssignmentFormDialog({
                       </div>
 
                       <Field
-                        label={mentorText("instructionsOptional")}
+                        label={
+                          creationMode === "files"
+                            ? mentorText("instructionsRequired")
+                            : mentorText("instructionsOptional")
+                        }
+                        required={creationMode === "files"}
                         hint={mentorText("generalGuidanceOrNotesForStudents")}
                       >
                         <textarea

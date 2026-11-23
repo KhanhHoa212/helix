@@ -1,3 +1,4 @@
+using Helix.Application.Features.Sessions;
 using FluentValidation;
 
 namespace Helix.Application.Features.Classes.Commands.GenerateSessions;
@@ -17,8 +18,7 @@ public class GenerateSessionsCommandValidator : AbstractValidator<GenerateSessio
             slot.RuleFor(x => x.EndTime).GreaterThan(x => x.StartTime);
         });
         RuleFor(x => x.MeetingLink).MaximumLength(500)
-            .Must(link => string.IsNullOrWhiteSpace(link) || Uri.TryCreate(link, UriKind.Absolute, out var uri)
-                && uri.Scheme == Uri.UriSchemeHttps)
-            .WithMessage("Meeting link must be a valid HTTPS URL.");
+            .Must(MeetingLinks.IsValidOrEmpty)
+            .WithMessage(MeetingLinks.InvalidMessage);
     }
 }

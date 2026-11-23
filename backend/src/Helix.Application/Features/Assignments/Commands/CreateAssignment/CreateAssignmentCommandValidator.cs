@@ -8,6 +8,9 @@ public class CreateAssignmentCommandValidator : AbstractValidator<CreateAssignme
     {
         RuleFor(command => command.ClassId).GreaterThan(0);
         RuleFor(command => command.Title).NotEmpty().MaximumLength(255);
+        RuleFor(command => command.Instructions)
+            .Must(text => text is null || !string.IsNullOrWhiteSpace(text))
+            .WithMessage("Instructions cannot be blank.");
         RuleFor(command => command.SkillAreaId).GreaterThan(0);
         RuleFor(command => command.Deadline).NotEqual(default(DateTimeOffset));
         RuleFor(command => command.MaxScore).GreaterThan(0).PrecisionScale(6, 2, false);

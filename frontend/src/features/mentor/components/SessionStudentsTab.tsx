@@ -1,447 +1,348 @@
-import React, { useEffect, useRef, useState } from "react";
-import { Users } from "lucide-react";
-import {
-  Button,
-  Field,
-  Modal,
-  Toast,
-  fieldControlClassName,
-} from "@/components/ui";
-import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
-import Pagination from "@/components/common/Pagination";
-import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
-import { attendanceApi } from "@/features/attendance/api/attendanceApi";
-import {
-  useApiResource,
-  pageItems,
-  pageCount,
-} from "@/shared/hooks/useApiResource";
-import { normalizeApiError } from "@/shared/api/apiError";
-import type { Attendance, AttendanceStatus } from "@/features/attendance/types";
-import type { FeedbackMessage } from "@/shared/types/api";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Button, Field, fieldControlClassName } from "@/components/ui";
+import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
+import ConfirmDialog from "@/components/common/ConfirmDialog";
+import Pagination from "@/components/common/Pagination";
+import { attendanceApi } from "@/features/attendance/api/attendanceApi";
+import type { Attendance } from "@/features/attendance/types";
+import { collectPagedItems } from "@/shared/api/collectPagedItems";
+import { useApiResource } from "@/shared/hooks/useApiResource";
+import { useUnsavedChanges } from "@/shared/hooks/useUnsavedChanges";
+import { normalizeApiError, type ApiError } from "@/shared/api/apiError";
+import { useTranslation } from "@/shared/i18n";
+import { vietnamDate } from "@/shared/utils/vietnamTime";
+import { formatDate } from "@/shared/utils/date";
+import { CheckCircle2 } from "lucide-react";
 import { ClassAttendanceSummary } from "./ClassAttendanceSummary";
 
-interface SessionStudentsTabProps {
-  sessionId: number;
-  classId: number;
-  isSessionMentor: boolean;
+type Props = { sessionId: number; classId: number; isSessionMentor: boolean };
+export function SessionStudentsTab(props: Props) {
+  const [revision, setRevision] = useState(0);
+  const resource = useApiResource(
+    (signal) =>
+      collectPagedItems((pageNumber) =>
+        attendanceApi.list(
+          props.sessionId,
+          { pageNumber, pageSize: 100 },
+          { signal },
+        ),
+      ),
+    [props.sessionId, revision],
+    { refetchOnWindowFocus: false },
+  );
+  if (resource.loading) return <SkeletonState />;
+  if (resource.error && !resource.data)
+    return <ErrorState error={resource.error} onRetry={resource.reload} />;
+  return (
+    <AttendanceSheet
+      key={`${props.sessionId}:${revision}`}
+      {...props}
+      rows={resource.data ?? []}
+      reload={() => setRevision((v) => v + 1)}
+    />
+  );
 }
-
-export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
+function AttendanceSheet({
   sessionId,
   classId,
   isSessionMentor,
-}) => {
-  const queryClient = useQueryClient();
-  const [overview, setOverview] = useState(false);
-  const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
-  const [busyStudentId, setBusyStudentId] = useState<number | null>(null);
-  const saving = useRef(false);
-  const [pageNumber, setPageNumber] = useState(1);
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [expiredUntil, setExpiredUntil] = useState<string | null>(null);
-  const [noteRecord, setNoteRecord] = useState<Attendance | null>(null);
-  const [noteText, setNoteText] = useState("");
-  const [noteConflict, setNoteConflict] = useState(false);
-
-  const resource = useApiResource(
-    (signal) =>
-      attendanceApi.list(sessionId, { pageNumber, pageSize }, { signal }),
-    [sessionId, pageNumber, pageSize],
+  rows: incomingRows,
+  reload,
+}: Props & { rows: Attendance[]; reload: () => void }) {
+  const { t } = useTranslation();
+  const cache = useQueryClient();
+  // Keep the original versions while editing, even if a background refetch finishes.
+  const [rows] = useState(incomingRows);
+  const [marks, setMarks] = useState(() =>
+    rows.map((row) => ({ ...row, status: row.isRecorded ? row.status : null })),
   );
-
-  const records: Attendance[] = pageItems(resource.data);
-  const firstRecord = records[0];
-  const editableUntil = firstRecord?.editableUntil;
-  const editableFrom = firstRecord?.editableFrom;
-  const serverNow = firstRecord?.serverNow;
-  const expired =
-    !!firstRecord?.editableUntil &&
-    (expiredUntil === firstRecord.editableUntil ||
-      Date.parse(firstRecord.serverNow ?? "") >=
-        Date.parse(firstRecord.editableUntil));
-  const reloadRef = useRef(resource.reload);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [page, setPage] = useState(1);
+  const [overview, setOverview] = useState(false);
+  const [discard, setDiscard] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [started] = useState(() => Date.now());
+  const [tick, setTick] = useState(() => Date.now());
+  const lock = useRef(false);
   useEffect(() => {
-    const starts = Date.parse(editableFrom ?? "");
-    const now = Date.parse(serverNow ?? "");
-    const remaining = starts - now;
-    if (
-      !Number.isFinite(remaining) ||
-      remaining <= 0 ||
-      remaining > 2_147_483_647
-    )
-      return;
-    const timer = window.setTimeout(() => reloadRef.current(), remaining);
-    return () => window.clearTimeout(timer);
-  }, [editableFrom, serverNow]);
-  useEffect(() => {
-    reloadRef.current = resource.reload;
-  }, [resource.reload]);
-  useEffect(() => {
-    const until = Date.parse(editableUntil ?? "");
-    const now = Date.parse(serverNow ?? "");
-    if (!Number.isFinite(until) || !Number.isFinite(now)) return;
-    const remaining = until - now;
-    if (remaining <= 0 || remaining > 2_147_483_647) return;
-    const timer = window.setTimeout(
-      () => {
-        setExpiredUntil(editableUntil ?? null);
-        reloadRef.current();
-      },
-      Math.max(0, remaining),
-    );
-    return () => window.clearTimeout(timer);
-  }, [editableUntil, serverNow]);
-  useEffect(() => {
-    const refresh = () => {
-      if (document.visibilityState === "visible") reloadRef.current();
-    };
-    document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("focus", refresh);
-    return () => {
-      document.removeEventListener("visibilitychange", refresh);
-      window.removeEventListener("focus", refresh);
-    };
+    const id = setInterval(() => setTick(Date.now()), 1000);
+    return () => clearInterval(id);
   }, []);
-
-  const handleUpdateStatus = async (
-    record: Attendance,
-    newStatus: "Present" | "Absent",
-    note = record.note,
-    editingNote = false,
-  ) => {
-    if (
-      !isSessionMentor ||
-      record.isLocked ||
-      expired ||
-      saving.current ||
-      (!editingNote && record.isRecorded && record.status === newStatus)
-    )
-      return;
-    saving.current = true;
-    setBusyStudentId(record.studentId);
-    setFeedback(null);
-    try {
-      const updated = await attendanceApi.update(sessionId, record.studentId, {
-        status: newStatus,
-        note,
-        expectedUpdatedAt: record.updatedAt,
-      });
-      const loadedPage = resource.data;
-      if (loadedPage)
-        resource.setData((current) => ({
-          ...(current ?? loadedPage),
-          items: (current ?? loadedPage).items.map((row) =>
-            row.studentId === updated.studentId ? updated : row,
-          ),
-        }));
-      setFeedback({
-        tone: "success",
-        text: `Attendance saved for ${record.studentName}.`,
-      });
-      resource.reload();
-      void queryClient.invalidateQueries({ queryKey: ["attendance-summary"] });
-      if (editingNote) setNoteRecord(null);
-    } catch (err) {
-      const error = normalizeApiError(err);
-      setFeedback({ tone: "danger", text: error.message });
-      if (error.status === 409) {
-        if (editingNote) setNoteConflict(true);
-        resource.reload();
-      }
-    } finally {
-      saving.current = false;
-      setBusyStudentId(null);
+  const first = rows[0];
+  const serverTime = Date.parse(first?.serverNow ?? "") + tick - started;
+  const locked =
+    !isSessionMentor ||
+    rows.some((row) => row.isLocked) ||
+    !Number.isFinite(serverTime) ||
+    serverTime < Date.parse(first?.editableFrom ?? "") ||
+    serverTime >= Date.parse(first?.editableUntil ?? "");
+  const dirty =
+    !saved &&
+    marks.some(
+      (m, i) =>
+        m.status !== (rows[i].isRecorded ? rows[i].status : null) ||
+        (m.note ?? "") !== (rows[i].note ?? ""),
+    );
+  useEffect(() => {
+    const opensAt = Date.parse(first?.editableFrom ?? "");
+    const observedAt = Date.parse(first?.serverNow ?? "");
+    if (observedAt < opensAt) {
+      // Refresh once at opening, independent of the one-second display clock.
+      const remaining = opensAt - observedAt - (Date.now() - started);
+      const timer = setTimeout(
+        reload,
+        Math.min(Math.max(0, remaining) + 50, 2_147_483_647),
+      );
+      return () => clearTimeout(timer);
     }
-  };
-
-  const statusColors: Record<
-    AttendanceStatus,
-    { bg: string; text: string; border: string }
-  > = {
-    Present: {
-      bg: "bg-emerald-50",
-      text: "text-emerald-700",
-      border: "border-emerald-200",
-    },
-    Late: {
-      bg: "bg-amber-50",
-      text: "text-amber-700",
-      border: "border-amber-200",
-    },
-    Absent: {
-      bg: "bg-rose-50",
-      text: "text-rose-700",
-      border: "border-rose-200",
-    },
-    Excused: {
-      bg: "bg-blue-50",
-      text: "text-blue-700",
-      border: "border-blue-200",
-    },
-  };
-
-  const presentCount = records.filter((r) => r.status === "Present").length;
-  const absentCount = records.filter(
-    (r) => r.isRecorded && r.status === "Absent",
-  ).length;
-
+  }, [first?.editableFrom, first?.serverNow, started, reload]);
+  const blocker = useUnsavedChanges(dirty || busy);
+  const complete = marks.every(
+    (m) => m.status === "Present" || m.status === "Absent",
+  );
+  // A completed sheet has one shared, mentor-recorded save timestamp. Automatic
+  // absence records have no recorder and must not be presented as a completed roll call.
+  const completedAt =
+    rows.length > 0 &&
+    rows.every(
+      (row) =>
+        row.isRecorded &&
+        row.recordedBy != null &&
+        row.recordedAt === first?.recordedAt,
+    ) &&
+    Number.isFinite(Date.parse(first?.recordedAt ?? ""))
+      ? first?.recordedAt
+      : null;
+  const completedToday =
+    completedAt &&
+    Number.isFinite(serverTime) &&
+    vietnamDate(new Date(completedAt)) === vietnamDate(new Date(serverTime));
+  // One date order (DD/MM/YYYY, Vietnam time) for every language.
+  const completionDate = completedAt ? formatDate(completedAt) : "";
+  const change = (id: number, patch: Partial<(typeof marks)[number]>) =>
+    setMarks((old) =>
+      old.map((m) => (m.studentId === id ? { ...m, ...patch } : m)),
+    );
+  async function save() {
+    if (lock.current || locked || !complete) return;
+    lock.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      await attendanceApi.saveSheet(
+        sessionId,
+        marks.map((m) => ({
+          studentId: m.studentId,
+          status: m.status as "Present" | "Absent",
+          note: m.note?.trim() || null,
+          expectedUpdatedAt: m.updatedAt,
+        })),
+      );
+      setSaved(true);
+      void cache.invalidateQueries({ queryKey: ["attendance-summary"] });
+      reload();
+    } catch (e) {
+      setError(normalizeApiError(e));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2" aria-label="Attendance view">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="text-base font-semibold text-ink">
+          {t("attendanceSheet:title")}
+        </h3>
         <Button
           variant="secondary"
-          className={
-            !overview ? "bg-brand-700 text-white hover:bg-brand-800" : ""
-          }
-          aria-pressed={!overview}
-          disabled={busyStudentId !== null}
-          onClick={() => setOverview(false)}
+          size="sm"
+          className="rounded-lg font-medium"
+          disabled={busy || dirty}
+          onClick={() => setOverview(!overview)}
         >
-          This session
-        </Button>
-        <Button
-          variant="secondary"
-          className={
-            overview ? "bg-brand-700 text-white hover:bg-brand-800" : ""
-          }
-          aria-pressed={overview}
-          disabled={busyStudentId !== null}
-          onClick={() => setOverview(true)}
-        >
-          Student overview
+          {t(overview ? "attendanceSheet:back" : "attendanceSheet:overview")}
         </Button>
       </div>
       {overview ? (
-        <ClassAttendanceSummary key={classId} classId={classId} />
+        <ClassAttendanceSummary classId={classId} />
       ) : (
         <>
-          {feedback && (
-            <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>
-              {feedback.text}
-            </Toast>
-          )}
-
-          <div className="bg-white p-4 rounded-lg border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">
-                Class Roster & Attendance
-              </h3>
-              <p className="text-xs text-slate-500">
-                {resource.data?.totalCount ?? 0} enrolled students • Counts on
-                this page
+          <div className="space-y-1" aria-live="polite">
+            {completedAt && (
+              <p className="flex items-center gap-2 text-sm font-semibold text-emerald-700">
+                <CheckCircle2 size={17} aria-hidden="true" />
+                {t(
+                  completedToday
+                    ? "attendanceSheet:completedToday"
+                    : "attendanceSheet:completedOn",
+                  { date: completionDate },
+                )}
               </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-              <span className="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
-                {presentCount} Present
-              </span>
-              <span className="px-2.5 py-1 rounded-md bg-rose-50 text-rose-700 border border-rose-200">
-                {absentCount} Absent
-              </span>
-            </div>
+            )}
+            <p className="text-sm text-ink-muted">
+              {t(dirty ? "attendanceSheet:unsaved" : "attendanceSheet:hint")}
+            </p>
           </div>
-
-          {resource.loading ? (
-            <SkeletonState />
-          ) : resource.error ? (
-            <ErrorState error={resource.error} onRetry={resource.reload} />
-          ) : records.length === 0 ? (
-            <div className="bg-white rounded-lg border border-dashed border-slate-300 p-8 text-center">
-              <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-              <p className="text-sm font-medium text-slate-700">
-                No students enrolled yet
-              </p>
-              <p className="text-xs text-slate-500 mt-1">
-                Students enrolled in this class will appear here.
-              </p>
-            </div>
+          {error && (
+            <>
+              <ErrorState error={error} />
+              <Button
+                variant="secondary"
+                size="sm"
+                className="rounded-lg font-medium"
+                disabled={busy}
+                onClick={() => setDiscard(true)}
+              >
+                {t("attendanceSheet:refresh")}
+              </Button>
+            </>
+          )}
+          {!rows.length ? (
+            <p>{t("attendanceSheet:empty")}</p>
           ) : (
-            <div className="bg-white rounded-lg border border-slate-200 overflow-x-auto shadow-sm">
-              <table className="block w-full text-left text-xs sm:table sm:min-w-[640px]">
-                <thead className="hidden bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider text-xs sm:table-header-group">
-                  <tr>
-                    <th className="sticky left-0 z-10 w-28 bg-slate-50 px-3 py-3">
-                      Student Name
-                    </th>
-                    <th className="px-4 py-3">Current Status</th>
-                    <th className="px-4 py-3 text-right">Attendance Action</th>
-                  </tr>
-                </thead>
-                <tbody className="block divide-y divide-slate-100 sm:table-row-group">
-                  {records.map((record) => {
-                    const isBusy = busyStudentId === record.studentId;
-                    return (
-                      <tr
-                        key={record.studentId}
-                        className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 p-4 sm:table-row sm:p-0"
+            <>
+              <div className="overflow-hidden rounded-xl border border-line bg-surface">
+                <ul
+                  className="divide-y divide-line"
+                  aria-label={t("attendanceSheet:title")}
+                >
+                  {marks.slice((page - 1) * 10, page * 10).map((row, index) => (
+                    <li
+                      key={row.studentId}
+                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-2.5 lg:grid-cols-[minmax(0,1fr)_auto_minmax(10rem,16rem)]"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span
+                          className="w-6 shrink-0 text-xs tabular-nums text-ink-muted"
+                          aria-hidden="true"
+                        >
+                          {String((page - 1) * 10 + index + 1).padStart(2, "0")}
+                        </span>
+                        <strong className="min-w-0 break-words text-sm font-medium text-ink">
+                          {row.studentName}
+                        </strong>
+                      </div>
+                      <div
+                        className="inline-flex items-center gap-0.5 rounded-lg border border-line bg-surface-2 p-0.5"
+                        role="group"
+                        aria-label={row.studentName}
                       >
-                        <td className="min-w-0 bg-white font-semibold text-slate-900 sm:sticky sm:left-0 sm:z-10 sm:w-28 sm:px-3 sm:py-3">
-                          <div className="break-words sm:w-24">
-                            {record.studentName}
-                          </div>
-                          {record.note && (
-                            <p className="mt-1 whitespace-pre-wrap break-words text-xs font-normal text-slate-600 sm:w-24">
-                              {record.note}
-                            </p>
-                          )}
-                        </td>
-                        <td className="sm:px-4 sm:py-3">
-                          <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-                              record.isRecorded
-                                ? `${statusColors[record.status].bg} ${statusColors[record.status].text} ${statusColors[record.status].border}`
-                                : "bg-slate-50 text-slate-600 border-slate-200"
+                        {(["Present", "Absent"] as const).map((status) => (
+                          <Button
+                            key={status}
+                            size="sm"
+                            variant="ghost"
+                            className={`min-h-8 rounded-md px-2.5 py-1 text-xs font-medium md:min-h-8 [@media(pointer:coarse)]:min-h-11 ${
+                              row.status === status
+                                ? "bg-brand-100 text-brand-900 hover:bg-brand-100"
+                                : "text-ink-muted hover:bg-white hover:text-ink"
                             }`}
+                            aria-pressed={row.status === status}
+                            disabled={busy || locked}
+                            onClick={() => change(row.studentId, { status })}
                           >
-                            {record.isRecorded ? record.status : "Not recorded"}
+                            {t(
+                              status === "Present"
+                                ? "attendanceSheet:present"
+                                : "attendanceSheet:absent",
+                            )}
+                          </Button>
+                        ))}
+                        {!row.status && (
+                          <span className="sr-only">
+                            {t("attendanceSheet:unmarked")}
                           </span>
-                        </td>
-                        <td className="col-span-2 sm:px-4 sm:py-3 sm:text-right">
-                          {isSessionMentor && !record.isLocked && !expired ? (
-                            <div className="inline-flex items-center gap-2 sm:justify-end">
-                              {(["Present", "Absent"] as const).map((st) => (
-                                <button
-                                  key={st}
-                                  type="button"
-                                  disabled={
-                                    busyStudentId !== null ||
-                                    resource.refreshing ||
-                                    (record.isRecorded && record.status === st)
-                                  }
-                                  aria-label={`Mark ${record.studentName} ${st}`}
-                                  aria-pressed={
-                                    record.isRecorded && record.status === st
-                                  }
-                                  aria-busy={isBusy}
-                                  onClick={() => handleUpdateStatus(record, st)}
-                                  className={`min-h-10 px-3 py-2 rounded text-sm font-medium transition-colors border ${
-                                    record.isRecorded && record.status === st
-                                      ? "bg-slate-900 text-white border-slate-900"
-                                      : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
-                                  } disabled:opacity-50`}
-                                >
-                                  {st}
-                                </button>
-                              ))}
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                disabled={
-                                  !record.isRecorded ||
-                                  (record.status !== "Present" &&
-                                    record.status !== "Absent") ||
-                                  busyStudentId !== null ||
-                                  resource.refreshing
-                                }
-                                title={
-                                  !record.isRecorded
-                                    ? "Record attendance before adding a note"
-                                    : undefined
-                                }
-                                onClick={() => {
-                                  setNoteRecord(record);
-                                  setNoteText(record.note ?? "");
-                                  setNoteConflict(false);
-                                }}
-                              >
-                                Note
-                              </Button>
-                            </div>
-                          ) : (
-                            <span className="text-slate-600 text-xs">
-                              {Date.parse(record.serverNow ?? "") <
-                              Date.parse(record.editableFrom ?? "")
-                                ? "Opens at session start"
-                                : record.isLocked || expired
-                                  ? "Attendance locked"
-                                  : "Read-only"}
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    );
+                        )}
+                      </div>
+                      <div className="col-span-2 min-w-0 pl-9 lg:col-span-1 lg:pl-0">
+                        <Field
+                          label={t("attendanceSheet:note")}
+                          className="gap-0 [&>div:first-child]:sr-only"
+                        >
+                          <input
+                            className={`${fieldControlClassName} h-8 min-h-8 rounded-md border-line bg-surface-2 px-2.5 py-1 text-xs leading-5 placeholder:text-ink-muted focus:border-brand-500 focus:bg-white [@media(pointer:coarse)]:h-11`}
+                            maxLength={255}
+                            placeholder={t("attendanceSheet:note")}
+                            value={row.note ?? ""}
+                            disabled={busy || locked}
+                            onChange={(e) =>
+                              change(row.studentId, { note: e.target.value })
+                            }
+                          />
+                        </Field>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <Pagination
+                page={page}
+                totalPages={Math.ceil(rows.length / 10)}
+                totalCount={rows.length}
+                pageSize={10}
+                onChange={setPage}
+                disabled={busy}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                <p role="status" className="text-sm text-ink-muted">
+                  {t("attendanceSheet:marked", {
+                    count: marks.filter((m) => m.status).length,
+                    total: marks.length,
                   })}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {resource.data && !resource.error && (
-            <Pagination
-              page={pageNumber}
-              totalPages={pageCount(resource.data)}
-              totalCount={resource.data.totalCount}
-              pageSize={pageSize}
-              onChange={setPageNumber}
-              onPageSizeChange={(size) => {
-                setPageSize(size);
-                setPageNumber(1);
-              }}
-            />
-          )}
-          {noteRecord && (
-            <Modal
-              open
-              title={`Note for ${noteRecord.studentName}`}
-              onClose={() => {
-                if (!saving.current) setNoteRecord(null);
-              }}
-              footer={
-                <>
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {dirty && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="rounded-lg font-medium"
+                      disabled={busy}
+                      onClick={() => setDiscard(true)}
+                    >
+                      {t("attendanceSheet:cancel")}
+                    </Button>
+                  )}
                   <Button
-                    variant="secondary"
-                    disabled={busyStudentId !== null}
-                    onClick={() => setNoteRecord(null)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
+                    size="sm"
+                    className="rounded-lg font-medium"
                     disabled={
-                      busyStudentId !== null ||
-                      expired ||
-                      noteConflict ||
-                      noteText.length > 255
+                      busy || locked || !complete || (!dirty && !!completedAt)
                     }
-                    onClick={() => {
-                      if (
-                        noteRecord.status !== "Present" &&
-                        noteRecord.status !== "Absent"
-                      )
-                        return;
-                      void handleUpdateStatus(
-                        noteRecord,
-                        noteRecord.status,
-                        noteText,
-                        true,
-                      );
-                    }}
+                    onClick={() => void save()}
                   >
-                    Save note
+                    {t(
+                      busy ? "attendanceSheet:saving" : "attendanceSheet:save",
+                    )}
                   </Button>
-                </>
-              }
-            >
-              <Field label="Note (optional)">
-                <textarea
-                  className={fieldControlClassName}
-                  maxLength={255}
-                  value={noteText}
-                  disabled={busyStudentId !== null}
-                  onChange={(event) => setNoteText(event.target.value)}
-                />
-              </Field>
-              {noteConflict && (
-                <div role="alert">
-                  This attendance changed. Your note is kept. Close this dialog
-                  and review the latest status before saving again.
                 </div>
+              </div>
+              {locked && (
+                <p className="text-sm text-ink-muted">
+                  {t("attendanceSheet:locked")}
+                </p>
               )}
-            </Modal>
+            </>
           )}
         </>
       )}
+      <ConfirmDialog
+        open={discard || blocker.state === "blocked"}
+        title={t("attendanceSheet:discardTitle")}
+        description={t("attendanceSheet:discardHint")}
+        confirmLabel={t("attendanceSheet:discard")}
+        busy={busy}
+        onConfirm={() => {
+          if (blocker.state === "blocked") blocker.proceed();
+          else reload();
+        }}
+        onCancel={() => {
+          setDiscard(false);
+          if (blocker.state === "blocked") blocker.reset();
+        }}
+      />
     </div>
   );
-};
+}

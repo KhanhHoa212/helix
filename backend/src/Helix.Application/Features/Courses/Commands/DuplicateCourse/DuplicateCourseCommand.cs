@@ -1,3 +1,4 @@
+using Helix.Application.Common.Security;
 using Helix.Application.Features.Courses.DTOs;
 using MediatR;
 
@@ -11,4 +12,10 @@ public record DuplicateCourseCommand(
     bool CopyWeeklySchedules,
     bool CopyAssignments,
     bool CopyMaterials
-) : IRequest<DuplicateCourseResult>;
+) : IRequest<DuplicateCourseResult>, IAuditableCommand
+{
+    public string AuditAction => "Course.Duplicated";
+    public string AuditEntityType => "Course";
+    public string AuditEntityId => SourceCourseId.ToString();
+    public string AuditDetails => $"Source #{SourceCourseId} → program #{TargetProgramId} \"{NewName}\". Classes={CopyClassTemplates}, Schedules={CopyWeeklySchedules}, Assignments={CopyAssignments}, Materials={CopyMaterials}";
+}

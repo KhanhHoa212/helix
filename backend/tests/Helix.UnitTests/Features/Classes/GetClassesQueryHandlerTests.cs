@@ -13,6 +13,35 @@ using Program = Helix.Domain.Entities.Program;
 
 public class GetClassesQueryHandlerTests
 {
+    [Theory]
+    [InlineData(UserRole.Mentor, 2)]
+    [InlineData(UserRole.Student, 2)]
+    [InlineData(UserRole.Coordinator, 3)]
+    public async Task Handle_SessionCount_ExcludesCancelledForTeachingAndRetainsCoordinatorHistory(UserRole role, int expected)
+    {
+        var actor = new User { Id = 99, Role = role, Status = UserStatus.Active };
+        var group = new Class
+        {
+            Id = 10, Name = "Class A", MentorId = 99,
+            Course = new Course { Program = new Program() },
+            Enrollments = [new Enrollment { StudentId = 99, Status = EnrollmentStatus.Active }],
+            Sessions = [new Session { Status = SessionStatus.Upcoming },
+                new Session { Status = SessionStatus.Done }, new Session { Status = SessionStatus.Cancelled }]
+        };
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(c => c.Users).Returns(new List<User> { actor }.BuildMockDbSet().Object);
+        context.SetupGet(c => c.Classes).Returns(new List<Class> { group }.BuildMockDbSet().Object);
+        var current = new Mock<Helix.Application.Contracts.Services.ICurrentUserService>();
+        current.SetupGet(c => c.IsAuthenticated).Returns(true);
+        current.SetupGet(c => c.UserId).Returns("99");
+        var handler = new GetClassesQueryHandler(context.Object, new FrozenClock(), current.Object);
+
+        var result = await handler.Handle(new GetClassesQuery(), default);
+
+        Assert.Equal(expected, Assert.Single(result.Items).SessionsCount);
+        Assert.Equal(3, group.Sessions.Count);
+    }
+
     [Fact]
     public async Task Handle_WithSetupFilter_ExcludesDraftAndHistoricalParentsAndPaginatesFullScope()
     {

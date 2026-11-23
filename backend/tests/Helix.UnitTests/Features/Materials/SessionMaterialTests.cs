@@ -59,6 +59,26 @@ public class SessionMaterialTests
         Assert.Same(failure, error);
     }
 
+    [Fact]
+    public async Task Attach_ValidRequest_EnqueuesMaterialAddedNotificationAndDispatches()
+    {
+        var fixture = CreateFixture(materialClassId: 10);
+        var studentEnrollment = new Enrollment { Id = 101, ClassId = 10, StudentId = 55, Status = EnrollmentStatus.Active };
+        fixture.Context.SetupGet(item => item.Enrollments)
+            .Returns(MockDbSetFactory.Create(new List<Enrollment> { studentEnrollment }).Object);
+
+        await fixture.Handler.Handle(new AttachSessionMaterialCommand(1, 7, 0), CancellationToken.None);
+
+        fixture.Publisher.Verify(p => p.EnqueueMany(
+            It.Is<IEnumerable<long>>(ids => ids.Contains(55)),
+            NotificationType.MaterialAdded,
+            "Tài liệu học tập mới",
+            It.Is<string>(c => c.Contains("Lesson")),
+            "/student/courses"), Times.Once);
+
+        fixture.Publisher.Verify(p => p.DispatchQueuedRealtimeAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     private static Fixture CreateFixture(long materialClassId, long materialOwnerId = 2)
     {
         var mentor = new User { Id = 2, Role = UserRole.Mentor, Status = UserStatus.Active };
@@ -82,16 +102,23 @@ public class SessionMaterialTests
         context.SetupGet(item => item.Sessions).Returns(MockDbSetFactory.Create(new List<Session> { session }).Object);
         context.SetupGet(item => item.Materials).Returns(MockDbSetFactory.Create(new List<Material> { material }).Object);
         context.SetupGet(item => item.SessionMaterials).Returns(MockDbSetFactory.Create(links).Object);
+        context.SetupGet(item => item.Enrollments).Returns(MockDbSetFactory.Create(new List<Enrollment>()).Object);
         context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         var currentUser = new Mock<ICurrentUserService>();
         currentUser.SetupGet(item => item.IsAuthenticated).Returns(true);
         currentUser.SetupGet(item => item.UserId).Returns(mentor.Id.ToString());
+        var publisher = new Mock<IAppNotificationPublisher>();
 
         return new Fixture(
             context,
             links,
-            new AttachSessionMaterialCommandHandler(context.Object, currentUser.Object));
+            publisher,
+            new AttachSessionMaterialCommandHandler(context.Object, currentUser.Object, publisher.Object));
     }
 
-    private sealed record Fixture(Mock<IApplicationDbContext> Context, IList<SessionMaterial> Links, AttachSessionMaterialCommandHandler Handler);
+    private sealed record Fixture(
+        Mock<IApplicationDbContext> Context,
+        IList<SessionMaterial> Links,
+        Mock<IAppNotificationPublisher> Publisher,
+        AttachSessionMaterialCommandHandler Handler);
 }

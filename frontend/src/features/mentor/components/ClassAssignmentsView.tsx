@@ -1,6 +1,30 @@
+import {
+  assignmentDeleteWarning,
+  isSubmissionCountChanged,
+  submittedStudents,
+} from "@/features/mentor/assignmentDeletion";
+import {
+  AssignmentScheduleDialog,
+  ScheduleNotice,
+} from "@/features/assignments/components/AssignmentScheduleDialog";
+import { normalizeUiError } from "@/shared/i18n/message";
+import { formatDateTime } from "@/shared/utils/date";
+import {
+  MentorNotice,
+  mentorMessage,
+  mentorText,
+} from "@/features/mentor/i18n";
+
+import { useTranslation } from "@/shared/i18n";
+
 import { useState, useEffect, useCallback } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  patchCachedLists,
+  removeItem,
+  replaceItem,
+} from "@/shared/api/optimistic";
 import {
   BookOpen,
   Calendar,
@@ -9,30 +33,31 @@ import {
   Trash2,
   Lock,
   RotateCcw,
-  Bookmark,
+  Copy,
   Plus,
   Search,
-  MoreVertical,
   Eye,
   FileCheck,
+  Tv,
 } from "lucide-react";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
-import { exerciseTemplatesApi } from "@/features/exercises/api/exerciseTemplatesApi";
 import type {
   Assignment,
   AssignmentStatus,
 } from "@/features/assignments/types";
 import type { ClassRecord } from "@/features/coordinator/types";
 import { CreateExerciseModal } from "./CreateExerciseModal";
+import AssignmentFormDialog from "@/features/mentor/components/AssignmentFormDialog";
 import { EditDeadlineModal } from "./EditDeadlineModal";
-import { ExerciseLibraryPickerModal } from "./ExerciseLibraryPickerModal";
+import ReuseAssignmentModal from "@/features/mentor/components/ReuseAssignmentModal";
 import { ExercisePreviewModal } from "./ExercisePreviewModal";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { StatusBadge, Button } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
+import ActionMenu from "@/components/common/ActionMenu";
 import { SkeletonState, ErrorState } from "@/components/common/AsyncStates";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { normalizeApiError } from "@/shared/api/apiError";
 
 interface ClassAssignmentsViewProps {
@@ -42,7 +67,10 @@ interface ClassAssignmentsViewProps {
 export function ClassAssignmentsView({
   currentClass,
 }: ClassAssignmentsViewProps) {
+  useTranslation("mentor");
+  const [scheduling, setScheduling] = useState<Assignment | null>(null);
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -54,7 +82,8 @@ export function ClassAssignmentsView({
   const selectedSessionFilter: number | "" = rawSession
     ? Number(rawSession)
     : "";
-  const page = searchParams.get("page") ? Number(searchParams.get("page")) : 1;
+  const rawPage = Number(searchParams.get("page") || 1);
+  const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1;
 
   const updateFilters = useCallback(
     (updates: {
@@ -91,6 +120,7 @@ export function ClassAssignmentsView({
   // Modals state
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [libraryModalOpen, setLibraryModalOpen] = useState(false);
+  const [reuseSource, setReuseSource] = useState<Assignment | null>(null);
   const [previewAssignment, setPreviewAssignment] = useState<Assignment | null>(
     null,
   );
@@ -103,7 +133,6 @@ export function ClassAssignmentsView({
     useState<Assignment | null>(null);
   const [deletingAssignment, setDeletingAssignment] =
     useState<Assignment | null>(null);
-  const [activeMenuId, setActiveMenuId] = useState<number | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
 
   // 1. Fetch Class Sessions for filtering
@@ -200,83 +229,116 @@ export function ClassAssignmentsView({
 
   const assignments = assignmentsPage?.items || [];
   const totalPages = assignmentsPage?.totalPages || 1;
+  useEffect(() => {
+    if (assignmentsPage && page > totalPages)
+      updateFilters({ page: totalPages });
+  }, [assignmentsPage, page, totalPages, updateFilters]);
 
-  // Actions
-  const handlePublish = async (assignment: Assignment) => {
+  // Actions show at once and are confirmed in the background. The server's reply (with its
+  // new version) replaces the optimistic row; a refusal puts the previous list back.
+  const lists = ["class-assignments"] as const;
+  const settle = () => {
+    void queryClient.invalidateQueries({ queryKey: ["class-assignments"] });
+    void queryClient.invalidateQueries({ queryKey: ["assignments"] });
+  };
+  const changeStatus = async (
+    assignment: Assignment,
+    status: Assignment["status"],
+    request: Promise<Assignment>,
+    done: Parameters<typeof mentorMessage>[0],
+    failed: Parameters<typeof mentorMessage>[0],
+  ) => {
+    if (actionLoadingId === assignment.id) return;
     setActionLoadingId(assignment.id);
+    const undo = patchCachedLists<Assignment>(
+      queryClient,
+      lists,
+      replaceItem(assignment.id, (row) => ({ ...row, status })),
+    );
+    toast.success(<MentorNotice message={mentorMessage(done)} />);
     try {
-      await assignmentsApi.open(assignment.id, assignment.updatedAt);
-      toast.success("Assignment published successfully.");
-      void refetch();
-      void queryClient.invalidateQueries({ queryKey: ["class-assignments"] });
+      const saved = await request;
+      patchCachedLists<Assignment>(
+        queryClient,
+        lists,
+        replaceItem(assignment.id, () => saved),
+      );
+      settle();
     } catch (err) {
+      undo();
       toast.error(
-        normalizeApiError(err, "Failed to publish assignment.").message,
+        <MentorNotice message={normalizeUiError(err, mentorMessage(failed))} />,
       );
     } finally {
-      setActionLoadingId(null);
+      setActionLoadingId((current) =>
+        current === assignment.id ? null : current,
+      );
     }
   };
 
-  const handleClose = async () => {
+  const handlePublish = (assignment: Assignment) =>
+    changeStatus(
+      assignment,
+      "Published",
+      assignmentsApi.open(assignment.id, assignment.updatedAt),
+      "assignmentPublishedSuccessfully",
+      "failedToPublishAssignment",
+    );
+
+  const handleClose = () => {
     if (!closingAssignment) return;
-    setActionLoadingId(closingAssignment.id);
-    try {
-      await assignmentsApi.close(
-        closingAssignment.id,
-        closingAssignment.updatedAt,
-      );
-      toast.success("Assignment closed.");
-      setClosingAssignment(null);
-      void refetch();
-      void queryClient.invalidateQueries({ queryKey: ["class-assignments"] });
-    } catch (err) {
-      toast.error(
-        normalizeApiError(err, "Failed to close assignment.").message,
-      );
-    } finally {
-      setActionLoadingId(null);
-    }
+    const assignment = closingAssignment;
+    setClosingAssignment(null);
+    void changeStatus(
+      assignment,
+      "Closed",
+      assignmentsApi.close(assignment.id, assignment.updatedAt),
+      "assignmentClosed",
+      "failedToCloseAssignment",
+    );
   };
+
+  const deleteWarning = deletingAssignment
+    ? assignmentDeleteWarning(deletingAssignment)
+    : null;
 
   const handleDelete = async () => {
     if (!deletingAssignment) return;
-    setActionLoadingId(deletingAssignment.id);
+    const assignment = deletingAssignment;
+    const confirmed = submittedStudents(assignment);
+    setDeletingAssignment(null);
+    const undo = patchCachedLists<Assignment>(
+      queryClient,
+      lists,
+      removeItem(assignment.id),
+    );
+    toast.success(
+      <MentorNotice message={mentorMessage("assignmentDeleted")} />,
+    );
     try {
       await assignmentsApi.delete(
-        deletingAssignment.id,
-        deletingAssignment.updatedAt,
-      );
-      toast.success("Assignment deleted.");
-      setDeletingAssignment(null);
-      void refetch();
-      void queryClient.invalidateQueries({ queryKey: ["class-assignments"] });
-    } catch (err) {
-      toast.error(
-        normalizeApiError(err, "Failed to delete assignment.").message,
-      );
-    } finally {
-      setActionLoadingId(null);
-    }
-  };
-
-  const handleSaveAsTemplate = async (assignment: Assignment) => {
-    setActionLoadingId(assignment.id);
-    try {
-      await exerciseTemplatesApi.fromAssignment(
         assignment.id,
-        assignment.title,
+        assignment.updatedAt,
+        confirmed > 0 ? confirmed : undefined,
       );
-      toast.success("Saved to Exercise Library as a template.");
+      settle();
     } catch (err) {
-      toast.error(normalizeApiError(err, "Failed to save template.").message);
-    } finally {
-      setActionLoadingId(null);
+      undo();
+      // Someone submitted meanwhile: refresh so the mentor confirms the current count.
+      if (isSubmissionCountChanged(err)) void refetch();
+      toast.error(
+        <MentorNotice
+          message={normalizeUiError(
+            err,
+            mentorMessage("failedToDeleteAssignment"),
+          )}
+        />,
+      );
     }
   };
 
   return (
-    <div className="flex-1 flex min-w-0 flex-col h-full overflow-y-auto bg-canvas p-4 sm:p-6">
+    <div className="flex min-w-0 flex-col bg-transparent p-4 sm:p-6">
       {/* 1. Header & Actions Bar */}
       <div className="flex min-w-0 flex-col gap-4 pb-4 xl:flex-row xl:items-start xl:justify-between border-b border-line">
         <div className="min-w-0">
@@ -288,16 +350,17 @@ export function ClassAssignmentsView({
             <span className="text-xs font-bold text-ink-muted">
               {assignmentsPage?.totalCount ?? assignments.length}{" "}
               {(assignmentsPage?.totalCount ?? assignments.length) === 1
-                ? "assignment"
-                : "assignments"}
+                ? mentorText("assignment")
+                : mentorText("assignments")}
             </span>
           </div>
-          <h1 className="mt-2 text-xl font-semibold text-ink">
-            Class Assignments
-          </h1>
+          <h2 className="mt-2 text-xl font-semibold text-ink">
+            {mentorText("classAssignments")}{" "}
+          </h2>
           <p className="mt-1 text-sm leading-5 text-ink-muted text-pretty">
-            Manage assignments, track student submissions, and grade answers for
-            this class.
+            {mentorText(
+              "manageAssignmentsTrackStudentSubmissionsAndGradeAnswersForThisClass",
+            )}{" "}
           </p>
         </div>
 
@@ -308,7 +371,7 @@ export function ClassAssignmentsView({
             icon={BookOpen}
             onClick={() => setLibraryModalOpen(true)}
           >
-            Pick from Library
+            {mentorText("reuseAssignment")}{" "}
           </Button>
           <Button
             size="sm"
@@ -316,7 +379,7 @@ export function ClassAssignmentsView({
             icon={Plus}
             onClick={() => setCreateModalOpen(true)}
           >
-            Create Exercise
+            {mentorText("createAssignment")}{" "}
           </Button>
         </div>
       </div>
@@ -326,10 +389,10 @@ export function ClassAssignmentsView({
         {/* Status Filter Tabs */}
         <div className="flex items-center gap-1 p-1 rounded-xl border border-line bg-surface-2/60 overflow-x-auto">
           {[
-            { id: "", label: "All" },
-            { id: "Draft", label: "Drafts" },
-            { id: "Published", label: "Published" },
-            { id: "Closed", label: "Closed" },
+            { id: "", label: mentorText("all") },
+            { id: "Draft", label: mentorText("drafts") },
+            { id: "Published", label: mentorText("published") },
+            { id: "Closed", label: mentorText("closed") },
           ].map((tab) => {
             const isSelected = statusFilter === tab.id;
             return (
@@ -359,13 +422,13 @@ export function ClassAssignmentsView({
               onChange={(e) =>
                 updateFilters({ search: e.target.value, page: 1 })
               }
-              placeholder="Search assignments…"
+              placeholder={mentorText("searchAssignments")}
               className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-line bg-surface text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 transition-all"
             />
           </div>
 
           <select
-            aria-label="Filter by session"
+            aria-label={mentorText("filterBySession")}
             value={selectedSessionFilter}
             onChange={(e) => {
               updateFilters({
@@ -375,20 +438,22 @@ export function ClassAssignmentsView({
             }}
             className="text-xs rounded-xl border border-line bg-surface py-1.5 px-3 text-ink-muted focus:outline-none focus:ring-1 focus:ring-brand-600 truncate max-w-[160px]"
           >
-            <option value="">All Sessions</option>
+            <option value="">{mentorText("allSessions")}</option>
             {selectedSession.data?.classId === currentClass.id &&
               !sessionsData?.items.some(
                 (s) => s.id === selectedSession.data?.id,
               ) && (
                 <option value={selectedSession.data.id}>
-                  Session #{selectedSession.data.id}:{" "}
+                  {mentorText("session")}
+                  {selectedSession.data.id}:{" "}
                   {selectedSession.data.title ||
                     selectedSession.data.sessionDate}
                 </option>
               )}
             {sessionsData?.items.map((s, idx) => (
               <option key={s.id} value={s.id}>
-                Session #{(sessionOptionsPage - 1) * 20 + idx + 1}:{" "}
+                {mentorText("session")}
+                {(sessionOptionsPage - 1) * 20 + idx + 1}:{" "}
                 {s.title || s.sessionDate}
               </option>
             ))}
@@ -398,11 +463,11 @@ export function ClassAssignmentsView({
               <Button
                 size="sm"
                 variant="outline"
-                aria-label="Previous session options"
+                aria-label={mentorText("previousSessionOptions")}
                 disabled={sessionOptionsPage <= 1 || sessionOptions.isFetching}
                 onClick={() => setSessionOptionsPage((p) => p - 1)}
               >
-                Previous
+                {mentorText("previous")}{" "}
               </Button>
               <span>
                 {sessionOptionsPage}/{sessionsData?.totalPages}
@@ -410,14 +475,14 @@ export function ClassAssignmentsView({
               <Button
                 size="sm"
                 variant="outline"
-                aria-label="Next session options"
+                aria-label={mentorText("nextSessionOptions")}
                 disabled={
                   sessionOptionsPage >= (sessionsData?.totalPages ?? 1) ||
                   sessionOptions.isFetching
                 }
                 onClick={() => setSessionOptionsPage((p) => p + 1)}
               >
-                Next
+                {mentorText("next")}{" "}
               </Button>
             </div>
           )}
@@ -451,29 +516,17 @@ export function ClassAssignmentsView({
           <div className="p-12 text-center border border-dashed border-line rounded-2xl bg-surface-2/30 my-4">
             <BookOpen className="h-10 w-10 text-ink-muted mx-auto mb-3" />
             <h3 className="text-base font-bold text-ink">
-              No assignments found
+              {mentorText("noAssignmentsFound")}{" "}
             </h3>
             <p className="text-xs text-ink-muted mt-1 max-w-sm mx-auto">
               {search || statusFilter || selectedSessionFilter
-                ? "Try adjusting your search query or selecting a different filter."
-                : "Create a quiz or import an interactive exercise from the library to get started."}
+                ? mentorText(
+                    "tryAdjustingYourSearchQueryOrSelectingADifferentFilter",
+                  )
+                : mentorText(
+                    "createAnAssignmentOrReuseAnExistingExerciseToGetStarted",
+                  )}
             </p>
-            <div className="mt-4 flex items-center justify-center gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => setLibraryModalOpen(true)}
-              >
-                Pick from Library
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                onClick={() => setCreateModalOpen(true)}
-              >
-                + Create Assignment
-              </Button>
-            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3.5">
@@ -493,21 +546,24 @@ export function ClassAssignmentsView({
                   <div className="space-y-1.5 flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-brand-50 text-brand-800 border border-brand-100">
-                        {assignment.skillAreaName || "General"}
+                        {assignment.skillAreaName || mentorText("general")}
                       </span>
                       <StatusBadge status={assignment.status} />
+                      <ScheduleNotice assignment={assignment} />
                       {assignment.sessionId && (
                         <span className="flex items-center gap-1 text-[11px] font-semibold text-ink-muted bg-surface-2 px-2 py-0.5 rounded border border-line">
                           <Calendar className="h-3 w-3 text-ink-muted" />
                           {assignment.sessionTitle ||
-                            `Session #${assignment.sessionId}`}
+                            mentorText("sessionNumber", {
+                              number: assignment.sessionId,
+                            })}
                         </span>
                       )}
                     </div>
 
-                    <h2 className="text-base font-bold text-ink truncate hover:text-brand-700">
+                    <h3 className="text-base font-bold text-ink truncate hover:text-brand-700">
                       {assignment.title}
-                    </h2>
+                    </h3>
 
                     <div className="flex flex-wrap items-center gap-4 text-xs text-ink-muted">
                       <span className="flex items-center gap-1">
@@ -519,23 +575,20 @@ export function ClassAssignmentsView({
                             isPastDue ? "text-red-700 font-semibold" : ""
                           }
                         >
-                          Deadline:{" "}
-                          {new Date(assignment.deadline).toLocaleDateString()} ·{" "}
-                          {new Date(assignment.deadline).toLocaleTimeString(
-                            [],
-                            { hour: "2-digit", minute: "2-digit" },
-                          )}
+                          {mentorText("deadline2")}{" "}
+                          {formatDateTime(assignment.deadline)}
                         </span>
                       </span>
 
                       <span className="flex items-center gap-1 font-medium">
                         <FileCheck className="h-3.5 w-3.5 text-ink-muted" />
-                        Max score: {assignment.maxScore} pts
+                        {mentorText("maxScore2")} {assignment.maxScore}{" "}
+                        {mentorText("pts")}{" "}
                       </span>
 
                       {submissionCount > 0 && (
                         <span className="text-[11px] font-semibold text-brand-700 bg-brand-50 px-2 py-0.5 rounded border border-brand-100">
-                          {submissionCount} Submissions
+                          {submissionCount} {mentorText("submissions")}{" "}
                         </span>
                       )}
                     </div>
@@ -550,12 +603,22 @@ export function ClassAssignmentsView({
                         variant="secondary"
                         icon={Edit}
                         onClick={() =>
-                          navigate(
-                            `/mentor/assignments/${assignment.id}/exercise`,
-                          )
+                          assignment.hasInteractiveExercise
+                            ? navigate(
+                                `/mentor/assignments/${assignment.id}/exercise`,
+                                {
+                                  state: {
+                                    returnTo:
+                                      location.pathname + location.search,
+                                  },
+                                },
+                              )
+                            : setDeadlineModalAssignment(assignment)
                         }
                       >
-                        Continue Editing
+                        {assignment.hasInteractiveExercise
+                          ? mentorText("editQuestions")
+                          : mentorText("editDetailsDeadline")}
                       </Button>
                     ) : needsGrading ? (
                       <Button
@@ -568,7 +631,8 @@ export function ClassAssignmentsView({
                           )
                         }
                       >
-                        Grade Submissions ({pendingCount} new)
+                        {mentorText("gradeSubmissions")}
+                        {pendingCount} {mentorText("new")}{" "}
                       </Button>
                     ) : (
                       <Button
@@ -581,129 +645,145 @@ export function ClassAssignmentsView({
                           )
                         }
                       >
-                        View Submissions{" "}
+                        {mentorText("viewSubmissions")}{" "}
                         {submissionCount > 0 ? `(${submissionCount})` : ""}
                       </Button>
                     )}
 
                     {/* Student Preview Button (Opens Mentor-authorized Preview Modal) */}
-                    <button
-                      type="button"
-                      title="Preview as Student"
-                      aria-label={`Preview ${assignment.title} as Student`}
-                      onClick={() => setPreviewAssignment(assignment)}
-                      className="p-2 rounded-lg border border-line bg-surface hover:bg-surface-2 text-ink-muted hover:text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
-                    >
-                      <Eye className="h-4 w-4" />
-                    </button>
-
-                    {/* Secondary Actions Dropdown (···) */}
-                    <div className="relative">
+                    {assignment.hasInteractiveExercise && (
                       <button
                         type="button"
-                        aria-label="More options"
+                        title={mentorText("previewAsStudent")}
+                        aria-label={mentorText("previewAssignmentAsStudent", {
+                          title: assignment.title,
+                        })}
+                        onClick={() => setPreviewAssignment(assignment)}
+                        className="p-2 rounded-lg border border-line bg-surface hover:bg-surface-2 text-ink-muted hover:text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 cursor-pointer"
+                      >
+                        <Eye className="h-4 w-4" />
+                      </button>
+                    )}
+
+                    {/* Practice Mode Button */}
+                    {assignment.hasInteractiveExercise && (
+                      <button
+                        type="button"
+                        title={mentorText("practiceTogetherInClass")}
+                        aria-label={mentorText("practiceAssignmentInClass", {
+                          title: assignment.title,
+                        })}
                         onClick={() =>
-                          setActiveMenuId(
-                            activeMenuId === assignment.id
-                              ? null
-                              : assignment.id,
+                          navigate(
+                            `/mentor/assignments/${assignment.id}/exercise?mode=practice`,
+                            {
+                              state: {
+                                returnTo: location.pathname + location.search,
+                              },
+                            },
                           )
                         }
-                        className="p-2 rounded-lg border border-line bg-surface hover:bg-surface-2 text-ink-muted hover:text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                        className="p-2 rounded-lg border border-brand-200/80 bg-brand-50 hover:bg-brand-100 text-brand-700 hover:text-brand-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 cursor-pointer"
                       >
-                        <MoreVertical className="h-4 w-4" />
+                        <Tv className="h-4 w-4" />
                       </button>
+                    )}
 
-                      {activeMenuId === assignment.id && (
-                        <div
-                          className="absolute right-0 top-10 z-30 w-48 rounded-xl border border-line bg-surface p-1 shadow-lg text-xs animate-in fade-in"
-                          onMouseLeave={() => setActiveMenuId(null)}
-                        >
-                          {assignment.status === "Draft" && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setActiveMenuId(null);
-                                void handlePublish(assignment);
-                              }}
-                              disabled={actionLoadingId === assignment.id}
-                              className="w-full text-left px-3 py-2 rounded-md hover:bg-surface-2 flex items-center gap-2 text-ink"
-                            >
-                              <BookOpen className="h-3.5 w-3.5 text-brand-600" />
-                              Publish Now
-                            </button>
-                          )}
-
-                          {assignment.status === "Published" && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActiveMenuId(null);
-                                  setDeadlineModalAssignment(assignment);
-                                }}
-                                className="w-full text-left px-3 py-2 rounded-md hover:bg-surface-2 flex items-center gap-2 text-ink"
-                              >
-                                <Clock className="h-3.5 w-3.5 text-ink-muted" />
-                                Edit Deadline
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActiveMenuId(null);
-                                  setClosingAssignment(assignment);
-                                }}
-                                className="w-full text-left px-3 py-2 rounded-md hover:bg-surface-2 flex items-center gap-2 text-ink"
-                              >
-                                <Lock className="h-3.5 w-3.5 text-ink-muted" />
-                                Close Assignment
-                              </button>
-                            </>
-                          )}
-
-                          {assignment.status === "Closed" && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setActiveMenuId(null);
-                                setReopeningAssignment(assignment);
-                              }}
-                              className="w-full text-left px-3 py-2 rounded-md hover:bg-surface-2 flex items-center gap-2 text-ink"
-                            >
-                              <RotateCcw className="h-3.5 w-3.5 text-ink-muted" />
-                              Reopen
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveMenuId(null);
-                              void handleSaveAsTemplate(assignment);
-                            }}
-                            disabled={actionLoadingId === assignment.id}
-                            className="w-full text-left px-3 py-2 rounded-md hover:bg-surface-2 flex items-center gap-2 text-ink"
-                          >
-                            <Bookmark className="h-3.5 w-3.5 text-ink-muted" />
-                            Save as Template
-                          </button>
-
-                          <div className="my-1 border-t border-line" />
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveMenuId(null);
-                              setDeletingAssignment(assignment);
-                            }}
-                            className="w-full text-left px-3 py-2 rounded-md hover:bg-red-50 flex items-center gap-2 text-red-700"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            Delete
-                          </button>
-                        </div>
-                      )}
-                    </div>
+                    <ActionMenu
+                      label={mentorText("moreOptions")}
+                      size="sm"
+                      items={[
+                        ...(assignment.status === "Draft"
+                          ? [
+                              {
+                                label: mentorText("schedulePublication"),
+                                icon: Calendar,
+                                onSelect: () => setScheduling(assignment),
+                              },
+                              {
+                                label: mentorText("publishNow"),
+                                icon: BookOpen,
+                                onSelect: () => void handlePublish(assignment),
+                              },
+                            ]
+                          : []),
+                        ...(assignment.status !== "Closed" &&
+                        !(
+                          assignment.status === "Draft" &&
+                          !assignment.hasInteractiveExercise
+                        )
+                          ? [
+                              {
+                                label: mentorText("editDetailsDeadline"),
+                                icon: Clock,
+                                onSelect: () =>
+                                  setDeadlineModalAssignment(assignment),
+                              },
+                            ]
+                          : []),
+                        ...(["Published", "PastDue"].includes(assignment.status)
+                          ? [
+                              {
+                                label: mentorText("closeAssignment2"),
+                                icon: Lock,
+                                onSelect: () =>
+                                  setClosingAssignment(assignment),
+                              },
+                            ]
+                          : []),
+                        ...(assignment.status !== "Draft" &&
+                        assignment.hasInteractiveExercise
+                          ? [
+                              {
+                                label: "View questions & AI feedback",
+                                icon: BookOpen,
+                                onSelect: () =>
+                                  navigate(
+                                    `/mentor/assignments/${assignment.id}/exercise`,
+                                    {
+                                      state: {
+                                        returnTo:
+                                          location.pathname + location.search,
+                                      },
+                                    },
+                                  ),
+                              },
+                            ]
+                          : []),
+                        ...(assignment.status === "Closed"
+                          ? [
+                              {
+                                label: mentorText("reopen"),
+                                icon: RotateCcw,
+                                onSelect: () =>
+                                  setReopeningAssignment(assignment),
+                              },
+                            ]
+                          : []),
+                        ...(assignment.hasInteractiveExercise
+                          ? [
+                              {
+                                label: mentorText("reuseAssignment"),
+                                icon: Copy,
+                                onSelect: () => {
+                                  setReuseSource(assignment);
+                                  setLibraryModalOpen(true);
+                                },
+                              },
+                            ]
+                          : []),
+                        {
+                          label: mentorText("delete"),
+                          icon: Trash2,
+                          tone: "danger" as const,
+                          divider: true,
+                          onSelect: () => setDeletingAssignment(assignment),
+                        },
+                      ].map((item) => ({
+                        ...item,
+                        disabled: actionLoadingId === assignment.id,
+                      }))}
+                    />
                   </div>
                 </div>
               );
@@ -742,15 +822,19 @@ export function ClassAssignmentsView({
       )}
 
       {libraryModalOpen && (
-        <ExerciseLibraryPickerModal
-          isOpen={libraryModalOpen}
-          onClose={() => setLibraryModalOpen(false)}
+        <ReuseAssignmentModal
+          sourceAssignment={reuseSource}
+          onClose={() => {
+            setLibraryModalOpen(false);
+            setReuseSource(null);
+          }}
           classId={currentClass.id}
           sessionId={
             selectedSessionFilter ? Number(selectedSessionFilter) : null
           }
           onSuccess={() => {
             setLibraryModalOpen(false);
+            setReuseSource(null);
             void refetch();
           }}
         />
@@ -767,10 +851,10 @@ export function ClassAssignmentsView({
       )}
 
       {deadlineModalAssignment && (
-        <EditDeadlineModal
+        <AssignmentFormDialog
           assignment={deadlineModalAssignment}
           onClose={() => setDeadlineModalAssignment(null)}
-          onSuccess={() => {
+          onSaved={() => {
             setDeadlineModalAssignment(null);
             void refetch();
           }}
@@ -780,11 +864,13 @@ export function ClassAssignmentsView({
       {/* Close Confirm */}
       <ConfirmDialog
         open={!!closingAssignment}
-        title="Close Assignment"
-        description={`Are you sure you want to close "${closingAssignment?.title}"? Students will no longer be able to submit their answers.`}
-        confirmLabel="Close Assignment"
+        title={mentorText("closeAssignment2")}
+        description={mentorText("confirmCloseNamedAssignment", {
+          title: closingAssignment?.title ?? "",
+        })}
+        confirmLabel={mentorText("closeAssignment2")}
         tone="danger"
-        busy={actionLoadingId === closingAssignment?.id}
+        busy={false}
         onConfirm={handleClose}
         onCancel={() => setClosingAssignment(null)}
       />
@@ -805,14 +891,36 @@ export function ClassAssignmentsView({
       {/* Delete Confirm */}
       <ConfirmDialog
         open={!!deletingAssignment}
-        title="Delete Assignment"
-        description={`Are you sure you want to permanently delete "${deletingAssignment?.title}"? All questions, files, and submissions will be deleted.`}
-        confirmLabel="Delete"
+        title={mentorText("deleteAssignment2")}
+        description={[
+          mentorText("confirmDeleteNamedAssignment", {
+            title: deletingAssignment?.title ?? "",
+          }),
+          deleteWarning?.message,
+        ]
+          .filter(Boolean)
+          .join(" ")}
+        helpText={deleteWarning?.question}
+        confirmLabel={
+          deleteWarning?.question
+            ? mentorText("deleteAnyway")
+            : mentorText("delete")
+        }
         tone="danger"
-        busy={actionLoadingId === deletingAssignment?.id}
+        busy={false}
         onConfirm={handleDelete}
         onCancel={() => setDeletingAssignment(null)}
       />
+      {scheduling && (
+        <AssignmentScheduleDialog
+          key={scheduling.id}
+          assignment={scheduling}
+          onClose={() => setScheduling(null)}
+          onChanged={() => {
+            void refetch();
+          }}
+        />
+      )}
     </div>
   );
 }

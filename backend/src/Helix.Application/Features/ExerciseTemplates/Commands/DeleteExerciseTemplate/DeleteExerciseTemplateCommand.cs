@@ -102,6 +102,7 @@ public class DeleteExerciseTemplateCommandHandler : IRequestHandler<DeleteExerci
             }
         }
 
+        keysToDelete.AddRange(ExerciseAudio.Keys(template.DraftJson));
         _context.ExerciseTemplates.Remove(template);
 
         // Durable cleanup: enqueue all keys into AssignmentFileDeletions so failures are retried safely

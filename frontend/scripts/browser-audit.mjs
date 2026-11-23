@@ -236,7 +236,6 @@ try {
     "/mentor",
     "/mentor/classes",
     "/mentor/session",
-    "/mentor/attendance",
     "/mentor/materials",
     "/mentor/assignments",
     "/mentor/grading",

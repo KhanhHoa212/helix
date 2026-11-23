@@ -15,6 +15,8 @@ using Helix.Shared.Constants;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Helix.Application.Features.Assignments.Commands.ScheduleAssignment;
+using Helix.Application.Features.Assignments.Queries.GetAssignmentAnalytics;
 
 namespace Helix.API.Controllers;
 
@@ -28,6 +30,16 @@ public class AssignmentsController : BaseApiController
         _mediator = mediator;
     }
 
+    [HttpPut("{assignmentId:long}/schedule")]
+    [Authorize(Roles = Roles.Mentor)]
+    public async Task<IActionResult> Schedule(long assignmentId, [FromBody] AssignmentScheduleRequest request, CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(new ScheduleAssignmentCommand(assignmentId, request.PublishAt, request.ExpectedUpdatedAt), cancellationToken));
+
+    [HttpGet("{assignmentId:long}/analytics")]
+    [Authorize(Roles = Roles.Mentor)]
+    public async Task<IActionResult> Analytics(long assignmentId, CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(new GetAssignmentAnalyticsQuery(assignmentId), cancellationToken));
+
     [HttpPost]
     [Authorize(Roles = Roles.Mentor)]
     public async Task<IActionResult> Create(
@@ -36,7 +48,7 @@ public class AssignmentsController : BaseApiController
         Ok(await _mediator.Send(command, cancellationToken));
 
     [HttpGet]
-    [Authorize(Roles = Roles.Mentor + "," + Roles.Student)]
+    [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
     public async Task<IActionResult> GetAssignments(
         [FromQuery] GetAssignmentsQuery query,
         CancellationToken cancellationToken) =>
@@ -67,13 +79,16 @@ public class AssignmentsController : BaseApiController
             request.MaxSubmissionFiles,
             request.ExpectedUpdatedAt,
             request.SessionId,
-            request.ClearSession), cancellationToken));
+            request.ClearSession,
+            request.ShowScoreImmediately,
+            request.ShowFeedbackImmediately), cancellationToken));
 
     [HttpDelete("{assignmentId:long}")]
     [Authorize(Roles = Roles.Mentor)]
-    public async Task<IActionResult> Delete(long assignmentId, [FromBody] AssignmentStatusRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> Delete(long assignmentId, [FromBody] DeleteAssignmentRequest request, CancellationToken cancellationToken)
     {
-        await _mediator.Send(new DeleteAssignmentCommand(assignmentId, request.ExpectedUpdatedAt), cancellationToken);
+        await _mediator.Send(new DeleteAssignmentCommand(
+            assignmentId, request.ExpectedUpdatedAt, request.AcknowledgedSubmittedStudents), cancellationToken);
         return NoContent();
     }
 
@@ -93,17 +108,18 @@ public class AssignmentsController : BaseApiController
     }
 
     [HttpGet("{assignmentId:long}/attachments")]
-    [Authorize(Roles = Roles.Mentor + "," + Roles.Student)]
+    [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
     public async Task<IActionResult> GetAttachments(long assignmentId, CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(new GetAssignmentAttachmentsQuery(assignmentId), cancellationToken));
 
     [HttpGet("{assignmentId:long}/attachments/{attachmentId:long}/access-url")]
-    [Authorize(Roles = Roles.Mentor + "," + Roles.Student)]
+    [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
     public async Task<IActionResult> GetAttachmentAccess(
         long assignmentId,
         long attachmentId,
-        CancellationToken cancellationToken) =>
-        Ok(await _mediator.Send(new GetAssignmentAttachmentAccessQuery(assignmentId, attachmentId), cancellationToken));
+        CancellationToken cancellationToken,
+        [FromQuery] bool download = false) =>
+        Ok(await _mediator.Send(new GetAssignmentAttachmentAccessQuery(assignmentId, attachmentId, download), cancellationToken));
 
     [HttpDelete("{assignmentId:long}/attachments/{attachmentId:long}")]
     [Authorize(Roles = Roles.Mentor)]
@@ -126,6 +142,16 @@ public class AssignmentsController : BaseApiController
         CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(
             new ChangeAssignmentStatusCommand(assignmentId, AssignmentStatus.Published, request.ExpectedUpdatedAt),
+            cancellationToken));
+
+    [HttpPost("{assignmentId:long}/unpublish")]
+    [Authorize(Roles = Roles.Mentor)]
+    public async Task<IActionResult> Unpublish(
+        long assignmentId,
+        [FromBody] AssignmentStatusRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(
+            new ChangeAssignmentStatusCommand(assignmentId, AssignmentStatus.Draft, request.ExpectedUpdatedAt),
             cancellationToken));
 
     [HttpPost("{assignmentId:long}/close")]
@@ -158,6 +184,11 @@ public class AssignmentsController : BaseApiController
 }
 
 public record AssignmentStatusRequest(DateTimeOffset ExpectedUpdatedAt);
+/// <summary>
+/// <paramref name="AcknowledgedSubmittedStudents"/> is the number of students the mentor saw in the
+/// confirmation; required once anyone has submitted, because their work and grades are deleted too.
+/// </summary>
+public record DeleteAssignmentRequest(DateTimeOffset ExpectedUpdatedAt, int? AcknowledgedSubmittedStudents = null);
 public record ReopenAssignmentRequest(DateTimeOffset NewDeadline, DateTimeOffset ExpectedUpdatedAt);
 
 public record UpdateAssignmentRequest(
@@ -173,7 +204,9 @@ public record UpdateAssignmentRequest(
     short MaxSubmissionFiles,
     DateTimeOffset ExpectedUpdatedAt,
     long? SessionId = null,
-    bool ClearSession = false);
+    bool ClearSession = false,
+    bool ShowScoreImmediately = true,
+    bool ShowFeedbackImmediately = true);
 
 public record UpdateAssignmentDeadlineRequest(DateTimeOffset NewDeadline, DateTimeOffset ExpectedUpdatedAt);
 
@@ -181,3 +214,5 @@ public class AddAssignmentAttachmentRequest
 {
     public IFormFile File { get; set; } = null!;
 }
+
+public record AssignmentScheduleRequest([property: System.Text.Json.Serialization.JsonRequired] DateTimeOffset? PublishAt, DateTimeOffset ExpectedUpdatedAt);

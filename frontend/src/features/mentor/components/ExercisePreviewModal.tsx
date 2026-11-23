@@ -1,11 +1,21 @@
-import { useState, useEffect } from "react";
+import { useTranslation } from "@/shared/i18n";
+
+import { mentorText } from "@/features/mentor/i18n";
+
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { X, Eye, BookOpen, AlertCircle, Sparkles } from "lucide-react";
 import { exercisesApi } from "@/features/exercises/api/exercisesApi";
+import { ExerciseAudioPlayer } from "@/features/exercises/components/ExerciseAudioPlayer";
 import AnswerQuestion from "@/components/common/AnswerQuestion";
+import SourceCropPreview from "@/components/common/SourceCropPreview";
+import { Modal } from "@/components/ui";
 import { SkeletonState, ErrorState } from "@/components/common/AsyncStates";
 import { normalizeApiError } from "@/shared/api/apiError";
-import type { QuestionKind, ExerciseQuestion } from "@/features/exercises/types";
+import type {
+  QuestionKind,
+  ExerciseQuestion,
+} from "@/features/exercises/types";
 
 interface ExercisePreviewModalProps {
   assignmentId: number;
@@ -20,6 +30,7 @@ export function ExercisePreviewModal({
   isOpen,
   onClose,
 }: ExercisePreviewModalProps) {
+  useTranslation("mentor");
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [prevAssignmentId, setPrevAssignmentId] = useState(assignmentId);
 
@@ -28,17 +39,6 @@ export function ExercisePreviewModal({
     setPrevAssignmentId(assignmentId);
     setAnswers({});
   }
-
-  // Handle ESC key
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isOpen) {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
 
   const {
     data: review,
@@ -57,13 +57,15 @@ export function ExercisePreviewModal({
   const questions: ExerciseQuestion[] = review?.draft?.questions || [];
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="preview-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150"
+    <Modal
+      open
+      title={title || mentorText("exercisePreview")}
+      onClose={onClose}
+      size="lg"
+      hideHeader
+      contentClassName="flex flex-col overflow-hidden p-0"
     >
-      <div className="relative flex flex-col w-full max-w-4xl max-h-[90vh] rounded-2xl border border-line bg-surface shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+      <div className="relative flex min-h-0 flex-1 flex-col w-full max-w-4xl rounded-2xl border border-line bg-surface shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
         {/* Modal Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-line bg-surface shrink-0">
           <div className="flex items-center gap-2.5">
@@ -73,11 +75,12 @@ export function ExercisePreviewModal({
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-brand-700 bg-brand-50 px-2 py-0.5 rounded">
-                  Student Preview Mode
+                  {mentorText("studentPreviewMode")}{" "}
                 </span>
                 {review?.maxScore && (
                   <span className="text-[11px] font-semibold text-ink-3">
-                    Max score: {review.maxScore} pts
+                    {mentorText("maxScore2")} {review.maxScore}{" "}
+                    {mentorText("pts")}{" "}
                   </span>
                 )}
               </div>
@@ -85,7 +88,7 @@ export function ExercisePreviewModal({
                 id="preview-modal-title"
                 className="text-base font-bold text-ink truncate mt-0.5"
               >
-                {title || review?.title || "Exercise Preview"}
+                {title || review?.title || mentorText("exercisePreview")}
               </h2>
             </div>
           </div>
@@ -93,7 +96,7 @@ export function ExercisePreviewModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close Preview"
+            aria-label={mentorText("closePreview")}
             className="p-1.5 rounded-lg text-ink-3 hover:text-ink hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
           >
             <X className="h-5 w-5" />
@@ -104,13 +107,14 @@ export function ExercisePreviewModal({
         <div className="flex items-center gap-2 px-6 py-2.5 bg-brand-50/70 border-b border-brand-100 text-xs text-brand-900 shrink-0">
           <Sparkles className="h-4 w-4 text-brand-600 shrink-0" />
           <span>
-            This simulates the student test-taking interface. Mentors can test
-            selecting choices and entering answers without submitting real grades.
+            {mentorText(
+              "thisSimulatesTheStudentTestTakingInterfaceMentorsCanTestSelectingChoices",
+            )}{" "}
           </span>
         </div>
 
         {/* Modal Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-6 space-y-6">
           {isLoading ? (
             <SkeletonState />
           ) : isError ? (
@@ -122,11 +126,12 @@ export function ExercisePreviewModal({
             <div className="rounded-xl border border-dashed border-line p-12 text-center">
               <BookOpen className="h-10 w-10 text-ink-3 mx-auto mb-2" />
               <div className="text-sm font-bold text-ink">
-                No questions created yet
+                {mentorText("noQuestionsCreatedYet")}{" "}
               </div>
               <p className="text-xs text-ink-2 mt-1 max-w-sm mx-auto">
-                This exercise has no question content. Click "Continue Editing"
-                to add multiple choice, essay, or fill-in-the-blank questions.
+                {mentorText(
+                  "thisExerciseHasNoQuestionContentClickContinueEditingToAddMultiple",
+                )}{" "}
               </p>
             </div>
           ) : (
@@ -135,12 +140,37 @@ export function ExercisePreviewModal({
                 const qKind = (q.kind || "SingleChoice") as QuestionKind;
                 const isFillBlank = qKind === "FillBlank";
                 const isEssay = qKind === "Essay";
+                const isMultipleChoice = qKind === "MultipleChoice";
 
                 return (
                   <div
                     key={q.id || idx}
                     className="p-5 rounded-xl border border-line bg-surface shadow-2xs hover:border-brand-200 transition-colors"
                   >
+                    {q.audio && (
+                      <ExerciseAudioPlayer
+                        assignmentId={assignmentId}
+                        storageKey={q.audio.storageKey}
+                      />
+                    )}
+                    {q.image &&
+                      review?.pages.find(
+                        (page) => page.number === q.image?.page,
+                      )?.imageUrl && (
+                        <SourceCropPreview
+                          src={
+                            review.pages.find(
+                              (page) => page.number === q.image?.page,
+                            )!.imageUrl
+                          }
+                          naturalSize={
+                            review.pages.find(
+                              (page) => page.number === q.image?.page,
+                            )?.method === "docx-image"
+                          }
+                          {...q.image}
+                        />
+                      )}
                     <AnswerQuestion
                       id={q.id || String(idx)}
                       number={idx + 1}
@@ -150,16 +180,13 @@ export function ExercisePreviewModal({
                       options={q.options || []}
                       multiline={isEssay}
                       fillBlank={isFillBlank}
+                      multipleChoice={isMultipleChoice}
                       value={answers[q.id || String(idx)] || ""}
                       onChange={(val) =>
                         setAnswers((prev) => ({
                           ...prev,
                           [q.id || String(idx)]: val,
                         }))
-                      }
-                      imageUrl={
-                        review?.pages?.find((p) => p.number === q.sourcePage)
-                          ?.imageUrl
                       }
                     />
 
@@ -168,7 +195,7 @@ export function ExercisePreviewModal({
                         <AlertCircle className="h-3.5 w-3.5 text-accent-600 mt-0.5 shrink-0" />
                         <div>
                           <strong className="text-ink font-semibold">
-                            Mentor Note / Explanation:{" "}
+                            {mentorText("mentorNoteExplanation")}{" "}
                           </strong>
                           <span>{q.explanation}</span>
                         </div>
@@ -184,17 +211,17 @@ export function ExercisePreviewModal({
         {/* Modal Footer */}
         <div className="flex items-center justify-between px-6 py-3.5 border-t border-line bg-surface-2/40 shrink-0">
           <span className="text-xs text-ink-3">
-            {questions.length} questions in this exercise
+            {questions.length} {mentorText("questionsInThisExercise")}{" "}
           </span>
           <button
             type="button"
             onClick={onClose}
             className="px-4 py-2 text-xs font-bold rounded-lg border border-line bg-surface text-ink hover:bg-surface-2 transition-colors"
           >
-            Close Preview
+            {mentorText("closePreview")}{" "}
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

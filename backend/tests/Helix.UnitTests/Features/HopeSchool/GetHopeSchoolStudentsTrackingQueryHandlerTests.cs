@@ -46,10 +46,22 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
             handler.Handle(new GetHopeSchoolStudentsTrackingQuery(null, null, null, null, 1, 20), CancellationToken.None));
     }
 
-    [Fact]
-    public async Task Handle_Representative_ReturnsScopedStudentsWithPlacementDetails()
+    /// <summary>
+    /// Enrollments plus their classes: placements only list classes Hope School may open,
+    /// which needs the class → enrollments navigation that EF fills and mocks do not.
+    /// </summary>
+    private void SetupEnrollments(List<Enrollment> enrollments)
     {
-        // Arrange
+        _contextMock.Setup(c => c.Enrollments).Returns(enrollments.BuildMockDbSet().Object);
+        var classes = enrollments.Select(e => e.Class).Where(c => c is not null).Distinct().ToList();
+        foreach (var cls in classes) cls.Enrollments = enrollments.Where(e => e.ClassId == cls.Id).ToList();
+        _contextMock.Setup(c => c.Classes).Returns(classes.BuildMockDbSet().Object);
+    }
+
+    [Fact]
+    public async Task Handle_Representative_ReturnsStudentsFromAllRepresentativeBatchesWithPlacementDetails()
+    {
+        // Arrange — shared dataset: students imported by any representative are visible.
         const long repId = 10;
         var repUser = new User { Id = repId, FullName = "Rep User", Email = "rep@test.com", Role = UserRole.HopeSchoolRepresentative, Status = UserStatus.Active };
         var student1 = new User { Id = 101, FullName = "Alice Smith", Email = "alice@example.com", Phone = "0123456789", Role = UserRole.Student, Status = UserStatus.Active };
@@ -67,9 +79,9 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
 
         var rows = new List<ImportBatchRow>
         {
-            new() { Id = 1, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 101 },
-            new() { Id = 2, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 102 },
-            new() { Id = 3, ImportBatchId = 2, ImportBatch = batchOther, CreatedUserId = 103 },
+            new() { Id = 1, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 101, ReviewStatus = ImportRowReviewStatus.Accepted },
+            new() { Id = 2, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 102, ReviewStatus = ImportRowReviewStatus.Accepted },
+            new() { Id = 3, ImportBatchId = 2, ImportBatch = batchOther, CreatedUserId = 103, ReviewStatus = ImportRowReviewStatus.Accepted },
         };
         _contextMock.Setup(c => c.ImportBatchRows).Returns(rows.BuildMockDbSet().Object);
 
@@ -89,7 +101,7 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
                 EnrolledAt = DateTimeOffset.UtcNow
             }
         };
-        _contextMock.Setup(c => c.Enrollments).Returns(enrollments.BuildMockDbSet().Object);
+        SetupEnrollments(enrollments);
 
         var handler = new GetHopeSchoolStudentsTrackingQueryHandler(_contextMock.Object, _currentUserMock.Object);
 
@@ -100,8 +112,8 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
 
         // Assert
         Assert.NotNull(result);
-        Assert.Equal(2, result.TotalCount); // Only Alice & Bob (from rep's batch)
-        Assert.Equal(2, result.Items.Count);
+        Assert.Equal(3, result.TotalCount); // Alice & Bob plus Charlie from the other rep's batch
+        Assert.Equal(3, result.Items.Count);
 
         var alice = result.Items.First(s => s.StudentId == 101);
         Assert.Equal("Alice Smith", alice.FullName);
@@ -118,6 +130,10 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
         var bob = result.Items.First(s => s.StudentId == 102);
         Assert.Equal("Bob Jones", bob.FullName);
         Assert.Empty(bob.Placements);
+
+        var charlie = result.Items.First(s => s.StudentId == 103);
+        Assert.Equal("Charlie Brown", charlie.FullName);
+        Assert.Empty(charlie.Placements);
     }
 
     [Fact]
@@ -138,8 +154,8 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
         var batch1 = new ImportBatch { Id = 1, SubmittedById = repId, Status = ImportBatchStatus.Approved, CreatedAt = DateTimeOffset.UtcNow };
         var rows = new List<ImportBatchRow>
         {
-            new() { Id = 1, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 101 },
-            new() { Id = 2, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 102 },
+            new() { Id = 1, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 101, ReviewStatus = ImportRowReviewStatus.Accepted },
+            new() { Id = 2, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 102, ReviewStatus = ImportRowReviewStatus.Accepted },
         };
         _contextMock.Setup(c => c.ImportBatchRows).Returns(rows.BuildMockDbSet().Object);
 
@@ -151,7 +167,7 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
         {
             new() { Id = 1, StudentId = 101, ClassId = 25, Class = cls, Status = EnrollmentStatus.Active }
         };
-        _contextMock.Setup(c => c.Enrollments).Returns(enrollments.BuildMockDbSet().Object);
+        SetupEnrollments(enrollments);
 
         var handler = new GetHopeSchoolStudentsTrackingQueryHandler(_contextMock.Object, _currentUserMock.Object);
 
@@ -191,8 +207,8 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
         var batch1 = new ImportBatch { Id = 1, SubmittedById = repId, Status = ImportBatchStatus.Approved, CreatedAt = DateTimeOffset.UtcNow };
         var rows = new List<ImportBatchRow>
         {
-            new() { Id = 1, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 101 },
-            new() { Id = 2, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 102 },
+            new() { Id = 1, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 101, ReviewStatus = ImportRowReviewStatus.Accepted },
+            new() { Id = 2, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 102, ReviewStatus = ImportRowReviewStatus.Accepted },
         };
         _contextMock.Setup(c => c.ImportBatchRows).Returns(rows.BuildMockDbSet().Object);
 
@@ -207,7 +223,7 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
             new() { Id = 1, StudentId = 101, ClassId = 25, Class = clsA, Status = EnrollmentStatus.Active },
             new() { Id = 2, StudentId = 102, ClassId = 26, Class = clsB, Status = EnrollmentStatus.Active }
         };
-        _contextMock.Setup(c => c.Enrollments).Returns(enrollments.BuildMockDbSet().Object);
+        SetupEnrollments(enrollments);
 
         var handler = new GetHopeSchoolStudentsTrackingQueryHandler(_contextMock.Object, _currentUserMock.Object);
 
@@ -239,7 +255,7 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
         var batch1 = new ImportBatch { Id = 1, SubmittedById = repId, Status = ImportBatchStatus.Approved, CreatedAt = DateTimeOffset.UtcNow };
         var rows = new List<ImportBatchRow>
         {
-            new() { Id = 1, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 101 }
+            new() { Id = 1, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 101, ReviewStatus = ImportRowReviewStatus.Accepted }
         };
         _contextMock.Setup(c => c.ImportBatchRows).Returns(rows.BuildMockDbSet().Object);
 
@@ -258,7 +274,7 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
             new() { Id = 1, StudentId = 101, ClassId = 25, Class = cls1, Status = EnrollmentStatus.Active, EnrolledAt = earlier },
             new() { Id = 2, StudentId = 101, ClassId = 26, Class = cls2, Status = EnrollmentStatus.Active, EnrolledAt = later }
         };
-        _contextMock.Setup(c => c.Enrollments).Returns(enrollments.BuildMockDbSet().Object);
+        SetupEnrollments(enrollments);
 
         var handler = new GetHopeSchoolStudentsTrackingQueryHandler(_contextMock.Object, _currentUserMock.Object);
 

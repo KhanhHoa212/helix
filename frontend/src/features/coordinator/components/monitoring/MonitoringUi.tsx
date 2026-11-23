@@ -1,12 +1,11 @@
+import { formatNumber } from "@/shared/i18n/formatting";
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { SourceTag } from "@/features/coordinator/components/dashboard-preview/PreviewPrimitives";
-
 export type Tone = "brand" | "success" | "warning" | "danger" | "neutral";
-
 export const palette = {
-  brand: "#0d66ad",
-  brandSoft: "#8db5d4",
+  brand: "#1392ec",
+  brandSoft: "#93c5fd",
   success: "#237a47",
   warning: "#e0952a",
   danger: "#f3703f",
@@ -14,16 +13,20 @@ export const palette = {
   grid: "#e8eff4",
   axis: "#708695",
 };
-
 const toneStyle: Record<
   Tone,
-  { chip: string; bar: string; text: string; ring: string }
+  {
+    chip: string;
+    bar: string;
+    text: string;
+    ring: string;
+  }
 > = {
   brand: {
     chip: "bg-brand-50 text-brand-700",
     bar: "bg-brand-600",
     text: "text-brand-700",
-    ring: "#0d66ad",
+    ring: "#1392ec",
   },
   success: {
     chip: "bg-[#e5f4ea] text-[#237a47]",
@@ -50,7 +53,6 @@ const toneStyle: Record<
     ring: "#9db0bd",
   },
 };
-
 /** Bounded rounded panel with icon, source tag and description. */
 export function Panel({
   icon: Icon,
@@ -97,7 +99,6 @@ export function Panel({
     </section>
   );
 }
-
 /** Tiny trend line drawn as inline SVG; null values break the line. */
 export function Sparkline({
   values,
@@ -108,7 +109,14 @@ export function Sparkline({
 }) {
   const points = values
     .map((value, index) => ({ value, index }))
-    .filter((p): p is { value: number; index: number } => p.value !== null);
+    .filter(
+      (
+        p,
+      ): p is {
+        value: number;
+        index: number;
+      } => p.value !== null,
+    );
   if (points.length < 2) return null;
   const max = Math.max(...points.map((p) => p.value));
   const min = Math.min(...points.map((p) => p.value));
@@ -149,7 +157,6 @@ export function Sparkline({
     </svg>
   );
 }
-
 /** Headline metric tile with icon, optional progress bar or sparkline. */
 export function KpiTile({
   icon: Icon,
@@ -187,7 +194,7 @@ export function KpiTile({
         </span>
       </div>
       <strong className="mt-3 block text-[30px] font-bold leading-none tracking-tight tabular-nums text-brand-950">
-        {value}
+        {typeof value === "number" ? formatNumber(value) : value}
       </strong>
       <p className="mt-2 text-xs leading-relaxed text-ink-subtle">{caption}</p>
       {progress !== undefined && progress !== null && (
@@ -201,7 +208,6 @@ export function KpiTile({
     </section>
   );
 }
-
 export function ProgressBar({
   value,
   tone = "brand",
@@ -230,7 +236,6 @@ export function ProgressBar({
     </div>
   );
 }
-
 export function Pill({
   tone = "neutral",
   children,
@@ -246,7 +251,6 @@ export function Pill({
     </span>
   );
 }
-
 export function Avatar({ name }: { name: string }) {
   const initials = name
     .split(" ")
@@ -264,14 +268,17 @@ export function Avatar({ name }: { name: string }) {
     </span>
   );
 }
-
 /** Donut ring with a centered total. Segments with zero value are skipped. */
 export function Donut({
   segments,
   centerLabel,
   centerValue,
 }: {
-  segments: Array<{ label: string; value: number; color: string }>;
+  segments: Array<{
+    label: string;
+    value: number;
+    color: string;
+  }>;
   centerLabel: string;
   centerValue: ReactNode;
 }) {
@@ -285,7 +292,9 @@ export function Donut({
         viewBox="0 0 100 100"
         className="h-full w-full -rotate-90"
         role="img"
-        aria-label={segments.map((s) => `${s.label} ${s.value}`).join(", ")}
+        aria-label={segments
+          .map((s) => `${s.label} ${formatNumber(s.value)}`)
+          .join(", ")}
       >
         <circle
           cx="50"
@@ -322,21 +331,26 @@ export function Donut({
       </svg>
       <div className="absolute inset-0 grid place-content-center text-center">
         <strong className="text-2xl font-bold tabular-nums text-brand-950">
-          {centerValue}
+          {typeof centerValue === "number"
+            ? formatNumber(centerValue)
+            : centerValue}
         </strong>
         <span className="text-[11px] text-ink-subtle">{centerLabel}</span>
       </div>
     </div>
   );
 }
-
 /** Lightweight tooltip card for recharts custom content. */
 export function ChartTip({
   title,
   rows,
 }: {
   title: string;
-  rows: Array<{ label: string; value: ReactNode; color?: string }>;
+  rows: Array<{
+    label: string;
+    value: ReactNode;
+    color?: string;
+  }>;
 }) {
   return (
     <div className="min-w-[160px] rounded-xl border border-line bg-white p-3 text-xs shadow-lg">
@@ -357,7 +371,9 @@ export function ChartTip({
               {row.label}
             </dt>
             <dd className="font-semibold tabular-nums text-brand-950">
-              {row.value}
+              {typeof row.value === "number"
+                ? formatNumber(row.value)
+                : row.value}
             </dd>
           </div>
         ))}
@@ -365,6 +381,5 @@ export function ChartTip({
     </div>
   );
 }
-
 export const tableClass =
   "w-full text-left text-xs [&_th]:pb-3 [&_th]:text-[11px] [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-ink-subtle [&_td]:py-3.5 [&_td]:align-middle [&_td]:tabular-nums [&_tbody_tr]:border-t [&_tbody_tr]:border-line/60 [&_tbody_tr]:transition-colors hover:[&_tbody_tr]:bg-brand-50/40";

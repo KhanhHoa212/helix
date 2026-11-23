@@ -11,9 +11,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Helix.Application.Features.Assessments.Commands.GeneratePractice;
 
 /// <summary>
-/// Student self-practice: random Public questions with quarantine —
-/// excludes Public questions used in the student's active ClassTests
-/// and never touches PlacementOnly bank.
+/// Legacy self-practice uses only Coordinator-owned Practice banks.
+/// Placement and Mentor class banks stay isolated even when legacy visibility is Public.
 /// </summary>
 public class GeneratePracticeCommandHandler : IRequestHandler<GeneratePracticeCommand, AssessmentDto>
 {
@@ -50,6 +49,9 @@ public class GeneratePracticeCommandHandler : IRequestHandler<GeneratePracticeCo
         var pool = await _context.Questions.AsNoTracking()
             .Where(q => q.IsActive
                 && q.Visibility == QuestionVisibility.Public
+                // Public is visibility, not permission to reuse placement or class-test content.
+                && _context.QuestionBanks.Any(b => b.Id == q.BankId && b.Type == BankType.Practice
+                    && _context.Users.Any(u => u.Id == b.OwnerId && u.Role == UserRole.Coordinator && u.Status == UserStatus.Active))
                 && request.SkillAreaIds.Contains(q.SkillAreaId)
                 && q.Level == request.Level)
             .Select(q => q.Id)
@@ -59,7 +61,7 @@ public class GeneratePracticeCommandHandler : IRequestHandler<GeneratePracticeCo
 
         if (eligible.Count < request.QuestionCount)
         {
-            throw new ConflictException("Not enough practice questions available for the selected criteria.");
+            throw new ConflictException("Not enough eligible self-study content is available for the selected criteria. Placement questions will not be substituted.", "PRACTICE_CONTENT_UNAVAILABLE");
         }
 
         var picked = eligible.OrderBy(_ => Guid.NewGuid()).Take(request.QuestionCount).ToList();
@@ -72,7 +74,6 @@ public class GeneratePracticeCommandHandler : IRequestHandler<GeneratePracticeCo
         {
             bank = new QuestionBank { Name = "My Practice", Type = BankType.Practice, OwnerId = actor.Id };
             _context.QuestionBanks.Add(bank);
-            await _context.SaveChangesAsync(cancellationToken);
         }
 
         var assessment = new Assessment
@@ -81,24 +82,24 @@ public class GeneratePracticeCommandHandler : IRequestHandler<GeneratePracticeCo
             Purpose = AssessmentPurpose.Practice,
             Status = AssessmentStatus.Published,
             BankId = bank.Id,
+            Bank = bank,
             TimeLimitMinutes = request.TimeLimitMinutes,
             MaxAttempts = 1,
             CreatedBy = actor.Id
         };
-        _context.Assessments.Add(assessment);
-        await _context.SaveChangesAsync(cancellationToken);
-
         var order = 0;
         foreach (var qid in picked)
         {
-            _context.AssessmentQuestions.Add(new AssessmentQuestion
+            assessment.AssessmentQuestions.Add(new AssessmentQuestion
             {
-                AssessmentId = assessment.Id,
+                Assessment = assessment,
                 QuestionId = qid,
                 Order = order++
             });
         }
 
+        // Save a new bank, the assessment and all question links atomically.
+        _context.Assessments.Add(assessment);
         await _context.SaveChangesAsync(cancellationToken);
 
         return new AssessmentDto(assessment.Id, assessment.Title, assessment.Purpose, assessment.Status,

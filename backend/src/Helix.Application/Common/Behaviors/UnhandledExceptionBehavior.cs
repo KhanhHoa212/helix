@@ -22,6 +22,14 @@ public class UnhandledExceptionBehavior<TRequest, TResponse> : IPipelineBehavior
         {
             return await next(cancellationToken);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The caller gave up (the browser cancelled the request, the user pressed stop). That is not a fault of this
+            // handler, and logging it as an error buries the real ones. A cancellation that did not come from the caller's
+            // token (an internal timeout) still reaches the error log below.
+            _logger.LogDebug("Request {RequestName} was cancelled by the caller.", typeof(TRequest).Name);
+            throw;
+        }
         catch (Exception ex)
         {
             var requestName = typeof(TRequest).Name;

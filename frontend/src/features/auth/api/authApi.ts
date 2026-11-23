@@ -1,9 +1,17 @@
-import client, { setAccessToken } from "@/shared/api/client";
+import client, {
+  beginAuthSessionTransition,
+  getAuthSessionVersion,
+  refreshSession,
+  setAccessTokenIfCurrent,
+} from "@/shared/api/client";
 import type { ApiRequestConfig } from "@/shared/types/api";
-import type { AuthSession, RefreshSession } from "@/features/auth/types";
+import type { AuthSession } from "@/features/auth/types";
+
+const SIGN_IN_TIMEOUT_MS = 20_000;
 
 function acceptSession(data: AuthSession) {
-  setAccessToken(data.accessToken);
+  const version = beginAuthSessionTransition();
+  setAccessTokenIfCurrent(data.accessToken, version);
   return data;
 }
 
@@ -12,7 +20,7 @@ export const authApi = {
     const { data } = await client.post<AuthSession>(
       "/auth/google",
       { credential },
-      config,
+      { timeout: SIGN_IN_TIMEOUT_MS, ...config },
     );
     return acceptSession(data);
   },
@@ -24,26 +32,22 @@ export const authApi = {
     const { data } = await client.post<AuthSession>(
       "/auth/login",
       { email, password },
-      config,
+      { timeout: SIGN_IN_TIMEOUT_MS, ...config },
     );
     return acceptSession(data);
   },
   async refresh(config: ApiRequestConfig = {}) {
-    const { data } = await client.post<RefreshSession>(
-      "/auth/refresh",
-      {},
-      config,
-    );
-    setAccessToken(
-      data.isAuthenticated && data.accessToken ? data.accessToken : null,
-    );
+    const version = getAuthSessionVersion();
+    const data = await refreshSession(config);
+    setAccessTokenIfCurrent(data.accessToken, version);
     return data;
   },
   async logout(config: ApiRequestConfig = {}) {
+    const version = getAuthSessionVersion();
     try {
       await client.post("/auth/logout", {}, config);
     } finally {
-      setAccessToken(null);
+      setAccessTokenIfCurrent(null, version);
     }
   },
   async forgotPassword(email: string, config: ApiRequestConfig = {}) {

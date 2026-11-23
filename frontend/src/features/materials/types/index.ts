@@ -1,6 +1,6 @@
 import type { PaginationParams } from "@/shared/types/api";
 
-export type FileType = "Pdf" | "Docx" | "Video" | "Link";
+export type FileType = "Pdf" | "Docx" | "Video" | "Link" | "Audio";
 export type MaterialLevel = "Beginner" | "Elementary" | "Intermediate" | "All";
 
 export interface Material {
@@ -18,17 +18,21 @@ export interface Material {
   isAttachedToClass?: boolean;
   uploadedBy: number;
   createdAt: string;
+  updatedAt?: string;
+  isArchived?: boolean;
 }
 
 export interface SessionMaterial {
   material: Material;
   displayOrder: number;
   attachedAt: string;
+  isPostSession?: boolean;
 }
 
 export interface MaterialListParams extends PaginationParams {
   search?: string;
   skillAreaId?: number;
+  unassignedOnly?: boolean;
 }
 
 export interface MaterialUploadInput {
@@ -56,4 +60,8 @@ export interface MaterialLibraryParams {
   folderPage?: number;
   filePage?: number;
   pageSize?: number;
+  search?: string;
+  level?: MaterialLevel;
+  fileType?: FileType;
+  archived?: boolean;
 }

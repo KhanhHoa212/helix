@@ -1,17 +1,26 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  classClosureMessage,
+  classSettingsStatus,
+} from "@/features/coordinator/utils/classMessages";
+import {
+  formatAcademicMessage,
+  type AcademicError,
+} from "@/features/coordinator/utils/academicMessage";
+import { useTranslation } from "@/shared/i18n";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   CalendarDays,
   CalendarPlus,
   CheckCircle2,
+  ChevronDown,
   Lock,
   Mail,
   Phone,
   Trash2,
   UserRound,
-  XCircle,
 } from "lucide-react";
-import { Button, Field, Modal } from "@/components/ui";
+import { Button, Field, Modal, InlineNotice } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import ClassScheduleDialog from "@/features/coordinator/components/ClassScheduleDialog";
 import { ScheduleSummary } from "@/features/coordinator/components/ClassDirectoryCells";
@@ -24,12 +33,17 @@ import { ErrorState } from "@/components/common/AsyncStates";
 import type {
   ClassDetail,
   ClassScheduleSlot,
+  RebuildSessionsResult,
 } from "@/features/coordinator/types";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDate } from "@/shared/utils/date";
-import type { FeedbackMessage } from "@/shared/types/api";
+import type { AcademicFeedback as FeedbackMessage } from "@/features/coordinator/utils/academicMessage";
 import { cn } from "@/shared/utils/cn";
+import {
+  getClassWorkspaceState,
+  type ClassSettingsSection,
+} from "@/features/coordinator/utils/classWorkspaceState";
 
 interface ClassSetupTabProps {
   classDetail: ClassDetail;
@@ -40,29 +54,95 @@ interface ClassSetupTabProps {
   initialSection?: string;
 }
 
-type StepState = "done" | "current" | "blocked";
-type ScheduleDialogMode = "schedule" | "generate";
+type ScheduleDialogMode = "schedule" | "generate" | "rebuild";
 
-function StepIndicator({ num, state }: { num: number; state: StepState }) {
+function SettingsSection({
+  section,
+  title,
+  summary,
+  status,
+  open,
+  onToggle,
+  children,
+}: {
+  section: ClassSettingsSection;
+  title: string;
+  summary: string;
+  status: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const panelId = useId();
+
+  const getStatusBadgeTone = (s: string) => {
+    switch (s) {
+      case "Set":
+      case "Assigned":
+      case "Saved":
+      case "Created":
+        return "bg-emerald-50 text-emerald-700 border-emerald-200";
+      case "Not set":
+      case "Not assigned":
+      case "Needs review":
+      case "Unavailable":
+      case "Not scheduled":
+        return "bg-amber-50 text-amber-700 border-amber-200";
+      case "Locked":
+        return "bg-slate-100 text-slate-700 border-slate-200";
+      default:
+        return "bg-surface-muted text-ink-muted border-line";
+    }
+  };
+
   return (
-    <div className="flex flex-col items-center">
+    <section
+      data-setup-section={section}
+      className="scroll-mt-4 overflow-hidden rounded-xl border border-line bg-white shadow-2xs"
+    >
+      <h3>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={onToggle}
+          className="flex w-full items-start justify-between gap-3 p-4 text-left hover:bg-surface-muted/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 sm:p-5"
+        >
+          <span className="min-w-0">
+            <span className="block text-sm font-bold text-brand-950">
+              {title}
+            </span>
+            <span className="mt-1 block text-xs font-normal leading-relaxed text-ink-muted">
+              {summary}
+            </span>
+          </span>
+          <span className="flex shrink-0 items-center gap-2">
+            <span
+              className={cn(
+                "inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold tracking-wide",
+                getStatusBadgeTone(status),
+              )}
+            >
+              {classSettingsStatus(status)}
+            </span>
+            <ChevronDown
+              size={15}
+              className={cn(
+                "text-ink-muted transition-transform",
+                open && "rotate-180",
+              )}
+            />
+          </span>
+        </button>
+      </h3>
       <div
-        className={cn(
-          "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-bold ring-4 ring-white transition-colors",
-          state === "done" && "bg-emerald-500 text-white",
-          state === "current" && "bg-brand-100 text-brand-700",
-          state === "blocked" && "bg-surface-muted text-ink-muted/50",
-        )}
+        id={panelId}
+        hidden={!open}
+        className="space-y-4 border-t border-line px-4 py-4 sm:px-5"
       >
-        {state === "done" ? (
-          <CheckCircle2 size={14} strokeWidth={2.5} />
-        ) : state === "blocked" ? (
-          <Lock size={12} strokeWidth={2} />
-        ) : (
-          num
-        )}
+        {open && children}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -74,27 +154,55 @@ export default function ClassSetupTab({
   onOpenSessions,
   initialSection = "",
 }: ClassSetupTabProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const workspace = getClassWorkspaceState(classDetail);
+  const requestedSection =
+    initialSection === "generate" ? "sessions" : initialSection;
+  const [expanded, setExpanded] = useState<Set<string>>(
+    () =>
+      new Set([
+        ...(!workspace.closed &&
+        (workspace.context === "preparation" ||
+          !workspace.hasPeriod ||
+          !workspace.hasMentor ||
+          !workspace.hasSessions)
+          ? [
+              ...(!workspace.hasPeriod ? ["period"] : []),
+              ...(!workspace.hasMentor ? ["mentor"] : []),
+              ...(!workspace.hasTemplate && !workspace.hasSessions
+                ? ["schedule"]
+                : []),
+              ...(!workspace.hasSessions ? ["sessions"] : []),
+            ]
+          : []),
+        ...(["period", "mentor", "schedule", "sessions"].includes(
+          requestedSection,
+        )
+          ? [requestedSection]
+          : []),
+      ]),
+  );
+  const toggleSection = (section: string) =>
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(section)) next.delete(section);
+      else next.add(section);
+      return next;
+    });
   const [mentorDialogOpen, setMentorDialogOpen] = useState(
-    initialSection === "mentor" && classDetail.canReassignMentor,
+    initialSection === "mentor" && workspace.canAssignMentor,
   );
   const [removingMentor, setRemovingMentor] = useState(false);
   const [scheduleDialogMode, setScheduleDialogMode] =
     useState<ScheduleDialogMode | null>(() => {
-      const operational =
-        classDetail.courseStatus === "Active" &&
-        classDetail.programStatus !== "Completed" &&
-        classDetail.programStatus !== "Archived" &&
-        (classDetail.status === "Upcoming" ||
-          classDetail.status === "InProgress");
-      if (!operational || !classDetail.startDate || !classDetail.endDate)
-        return null;
-      if (initialSection === "schedule") return "schedule";
+      if (!workspace.canEditTemplate) return null;
+      if (initialSection === "schedule")
+        return workspace.hasSessions ? "rebuild" : "schedule";
       if (
         initialSection === "generate" &&
-        classDetail.canGenerateSessions &&
-        classDetail.mentor &&
-        classDetail.scheduleSlots?.length
+        workspace.canGenerate &&
+        !workspace.hasSessions
       )
         return "generate";
       return null;
@@ -103,7 +211,7 @@ export default function ClassSetupTab({
     classDetail.mentor ? String(classDetail.mentor.id) : "",
   );
   const [busy, setBusy] = useState(false);
-  const [mentorError, setMentorError] = useState<string | null>(null);
+  const [mentorError, setMentorError] = useState<AcademicError>(null);
   const sectionRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const section = initialSection === "generate" ? "sessions" : initialSection;
@@ -115,35 +223,12 @@ export default function ClassSetupTab({
         ?.scrollIntoView({ block: "start" });
   }, [initialSection]);
 
-  const archived =
-    classDetail.status === "Archived" ||
-    classDetail.courseStatus === "Archived" ||
-    classDetail.programStatus === "Completed" ||
-    classDetail.programStatus === "Archived";
-  const operational =
-    !archived &&
-    (classDetail.status === "Upcoming" || classDetail.status === "InProgress");
-
-  // ─── Setup state evaluation ───────────────────────────────────────────────
-  const hasBasicInfo = Boolean(classDetail.startDate && classDetail.endDate);
-  const hasMentor = Boolean(classDetail.mentor);
-  const hasSchedule = Boolean(classDetail.scheduleSlots?.length);
-  const hasSessions = classDetail.nonCancelledSessionsCount > 0;
-
-  const step1State: StepState = hasBasicInfo ? "done" : "current";
-  const step2State: StepState = hasMentor ? "done" : "current";
-  const step3State: StepState = hasSchedule
-    ? "done"
-    : hasBasicInfo
-      ? "current"
-      : "blocked";
-  const step4State: StepState = hasSessions
-    ? "done"
-    : hasBasicInfo && hasMentor && hasSchedule
-      ? "current"
-      : "blocked";
-
-  const allReadyForGeneration = classDetail.canGenerateSessions;
+  const operational = !workspace.closed;
+  const hasBasicInfo = workspace.hasPeriod;
+  const hasMentor = workspace.hasMentor;
+  const hasSchedule = workspace.hasTemplate;
+  const hasSessions = workspace.hasSessions;
+  const allReadyForGeneration = workspace.canGenerate;
 
   const mentors = useApiResource(
     (signal) =>
@@ -158,21 +243,17 @@ export default function ClassSetupTab({
     (mentor) => String(mentor.id) === mentorId,
   );
 
-  const canRemoveMentor =
-    classDetail.canReassignMentor &&
-    (classDetail.nonCancelledSessionsCount === 0 ||
-      classDetail.sessionsCount === 0);
+  const canRemoveMentor = workspace.canAssignMentor && !hasSessions;
 
-  const disableRemoveReason =
-    classDetail.status !== "Upcoming"
-      ? "Class delivery has started. Change the mentor of an individual upcoming session instead."
-      : !canRemoveMentor
-        ? "Cannot remove mentor because sessions have already been generated."
-        : undefined;
+  const disableRemoveReason = workspace.started
+    ? t("academic:classSettings.removeStarted")
+    : !canRemoveMentor
+      ? t("academic:classSettings.removeGenerated")
+      : undefined;
 
   const saveMentor = async () => {
     if (
-      !classDetail.canReassignMentor ||
+      !workspace.canAssignMentor ||
       !mentorId ||
       busy ||
       mentors.loading ||
@@ -186,10 +267,13 @@ export default function ClassSetupTab({
     try {
       await classesApi.assignMentor(classDetail.id, Number(mentorId));
       setMentorDialogOpen(false);
-      onFeedback({ tone: "success", text: "Mentor assignment updated." });
+      onFeedback({
+        tone: "success",
+        text: { key: "classSettings.mentorSaved" },
+      });
       await invalidateAcademicOperations(queryClient);
     } catch (error) {
-      setMentorError(normalizeApiError(error).message);
+      setMentorError(normalizeApiError(error));
     } finally {
       setBusy(false);
     }
@@ -197,15 +281,22 @@ export default function ClassSetupTab({
 
   const removeMentor = async () => {
     if (!classDetail.mentor || busy) return;
+    if (!canRemoveMentor) {
+      setMentorError({ key: "classSettings.removeChanged" });
+      return;
+    }
     setBusy(true);
     setMentorError(null);
     try {
       await classesApi.removeMentor(classDetail.id);
       setRemovingMentor(false);
-      onFeedback({ tone: "success", text: "Mentor removed from the class." });
+      onFeedback({
+        tone: "success",
+        text: { key: "classSettings.mentorRemoved" },
+      });
       await invalidateAcademicOperations(queryClient);
     } catch (error) {
-      setMentorError(normalizeApiError(error).message);
+      setMentorError(normalizeApiError(error));
     } finally {
       setBusy(false);
     }
@@ -215,7 +306,7 @@ export default function ClassSetupTab({
     setScheduleDialogMode(null);
     onFeedback({
       tone: "success",
-      text: `${count} session${count === 1 ? "" : "s"} generated.`,
+      text: { key: "classSettings.generated", values: { count } },
     });
     await invalidateAcademicOperations(queryClient);
     onSessionsGenerated(count);
@@ -240,473 +331,430 @@ export default function ClassSetupTab({
     setScheduleDialogMode(null);
     onFeedback({
       tone: "success",
-      text: "Weekly schedule saved. Existing dated sessions are unchanged; manage or rebuild them in Sessions.",
+      text: { key: "classSettings.weeklySaved" },
     });
     await invalidateAcademicOperations(queryClient);
   };
 
-  const initials = classDetail.mentor?.fullName
-    .trim()
-    .split(/\s+/)
-    .slice(-2)
-    .map((p) => p[0])
-    .join("")
-    .toUpperCase();
+  const handleTimetableRebuilt = async (result: RebuildSessionsResult) => {
+    setScheduleDialogMode(null);
+    onFeedback({
+      tone: "success",
+      text: result.deletedSessionsCount
+        ? {
+            key: "classSessions.rebuilt",
+            values: {
+              deleted: result.deletedSessionsCount,
+              created: result.createdSessionsCount,
+            },
+          }
+        : { key: "classSettings.configUpdated" },
+    });
+    await invalidateAcademicOperations(queryClient);
+  };
 
   return (
-    <div ref={sectionRef} className="min-w-0 p-4 pb-20 sm:p-6 sm:pb-20">
-      {classDetail.hasDeliveryStarted && operational && (
-        <p
-          role="status"
-          className="mb-4 rounded-xl border border-line bg-white p-4 text-sm text-ink-muted"
-        >
-          Delivery has started. The class mentor and full session schedule are
-          locked. Add, reschedule, cancel, or change the mentor of an individual
-          upcoming session in Sessions.
+    <div ref={sectionRef} className="min-w-0 p-4 pb-16 sm:p-5 sm:pb-16">
+      <div className="mb-5">
+        <h2 className="text-lg font-bold text-brand-950">
+          {t("academic:classSettings.title")}
+        </h2>
+        <p className="mt-1 text-sm text-ink-muted">
+          {workspace.closed
+            ? t("academic:classSettings.closedIntro", {
+                reason: classClosureMessage(workspace.closedReasonCode),
+              })
+            : workspace.started
+              ? t("academic:classSettings.startedIntro")
+              : workspace.draftProgram
+                ? t("academic:classSettings.draftIntro")
+                : t("academic:classSettings.intro")}
         </p>
-      )}
-      {!operational && (
-        <p className="mb-4 text-sm text-ink-muted">
-          This class is {classDetail.status.toLowerCase()}. Setup information is
-          retained for reference, not scored as delivery readiness.
-        </p>
-      )}
-      <div className="relative">
-        {/* Continuous connector line */}
-        <div className="absolute left-[13px] top-4 bottom-4 w-px bg-line" />
-
-        {/* ── Step 1: Basic information ─────────────────────────────────── */}
-        <div
-          data-setup-section="period"
-          className="relative mb-8 flex gap-5 scroll-mt-4"
+      </div>
+      <div className="space-y-3">
+        <SettingsSection
+          section="period"
+          title={t("academic:classSettings.periodTitle")}
+          summary={
+            hasBasicInfo
+              ? t("academic:classSettings.periodCapacity", {
+                  start: formatDate(classDetail.startDate, "DD MMM YYYY"),
+                  end: formatDate(classDetail.endDate, "DD MMM YYYY"),
+                  capacity: classDetail.capacity,
+                })
+              : t("academic:classSettings.noPeriodCapacity", {
+                  capacity: classDetail.capacity,
+                })
+          }
+          status={
+            workspace.closed
+              ? "Reference"
+              : hasBasicInfo
+                ? "Set"
+                : classDetail.startDate || classDetail.endDate
+                  ? "Needs review"
+                  : "Not set"
+          }
+          open={expanded.has("period")}
+          onToggle={() => toggleSection("period")}
         >
-          <StepIndicator num={1} state={step1State} />
-          <div
-            className={cn(
-              "min-w-0 flex-1 rounded-2xl border bg-white p-4 sm:p-5 transition-colors",
-              step1State === "done"
-                ? "border-emerald-100 shadow-sm"
-                : step1State === "current"
-                  ? "border-brand-200 shadow-md ring-1 ring-brand-100"
-                  : "border-line",
-            )}
-          >
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <h3 className="text-[15px] font-bold text-brand-950">
-                Basic information
-              </h3>
-              {operational && step1State === "current" && (
-                <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-700">
-                  Action required
-                </span>
-              )}
+          <dl className="grid gap-4 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-xs text-ink-muted">
+                {t("academic:classNav.period")}
+              </dt>
+              <dd className="mt-1 font-medium text-ink">
+                {hasBasicInfo
+                  ? `${formatDate(classDetail.startDate, "DD MMM YYYY")} – ${formatDate(classDetail.endDate, "DD MMM YYYY")}`
+                  : t("academic:classSettings.noDates")}
+              </dd>
             </div>
-
-            <div className="grid min-w-0 grid-cols-1 gap-x-8 gap-y-4 min-[1200px]:grid-cols-[1.5fr_1fr_1.5fr]">
-              {/* Identity */}
-              <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                  Class identity
-                </div>
-                <div className="mt-1.5 text-[14px] font-bold text-brand-950">
-                  {classDetail.name}
-                </div>
-                <div className="mt-0.5 text-[12px] text-ink-muted">
-                  {classDetail.courseName} · {classDetail.programName}
-                </div>
-              </div>
-
-              {/* Capacity / Status */}
-              <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                  Capacity & Status
-                </div>
-                <div className="mt-1.5 text-[14px] font-semibold text-brand-950">
-                  {classDetail.capacity} seats
-                </div>
-                <div className="mt-0.5 text-[12px] text-ink-muted">
-                  {classDetail.status}
-                </div>
-              </div>
-
-              {/* Delivery period */}
-              <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                  Delivery period
-                </div>
-                {hasBasicInfo ? (
-                  <div className="mt-1.5 text-[14px] font-semibold text-brand-950">
-                    {formatDate(classDetail.startDate!, "DD MMM YYYY")} –{" "}
-                    {formatDate(classDetail.endDate!, "DD MMM YYYY")}
-                  </div>
-                ) : (
-                  <div className="mt-1.5">
-                    <span className="text-[13px] italic text-red-600 font-medium">
-                      Delivery period not set
-                    </span>
-                    {!archived && (
-                      <div className="mt-2">
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={onEditClass}
-                        >
-                          Set delivery period
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
+            <div>
+              <dt className="text-xs text-ink-muted">
+                {t("academic:fields.capacity")}
+              </dt>
+              <dd className="mt-1 font-medium text-ink">
+                {t("academic:classSettings.capacitySummary", {
+                  capacity: classDetail.capacity,
+                  enrolled: classDetail.activeEnrollmentsCount,
+                })}
+              </dd>
             </div>
-          </div>
-        </div>
+          </dl>
+          <p className="text-xs text-ink-muted">
+            {workspace.started
+              ? t("academic:classSettings.lockedDates")
+              : hasSessions
+                ? t("academic:classSettings.replaceDatesHint")
+                : t("academic:classSettings.periodFirst")}
+          </p>
+          {operational && (
+            <Button size="sm" variant="secondary" onClick={onEditClass}>
+              {hasBasicInfo
+                ? t("academic:classSettings.editInfo")
+                : t("academic:classOverview.setPeriod")}
+            </Button>
+          )}
+        </SettingsSection>
 
-        {/* ── Step 2: Mentor ─────────────────────────────────────────────── */}
-        <div
-          data-setup-section="mentor"
-          className="relative mb-8 flex gap-5 scroll-mt-4"
+        <SettingsSection
+          section="mentor"
+          title={t("academic:classOverview.classMentor")}
+          summary={
+            classDetail.mentor?.fullName || t("academic:classes.noMentor")
+          }
+          status={
+            workspace.closed
+              ? "Reference"
+              : workspace.started
+                ? "Locked"
+                : classDetail.mentor && classDetail.mentorAvailable === false
+                  ? "Unavailable"
+                  : hasMentor
+                    ? "Assigned"
+                    : "Not assigned"
+          }
+          open={expanded.has("mentor")}
+          onToggle={() => toggleSection("mentor")}
         >
-          <StepIndicator num={2} state={step2State} />
-          <div
-            className={cn(
-              "min-w-0 flex-1 rounded-2xl border bg-white p-4 sm:p-5 transition-colors",
-              step2State === "done"
-                ? "border-emerald-100 shadow-sm"
-                : step2State === "current"
-                  ? "border-brand-200 shadow-md ring-1 ring-brand-100"
-                  : "border-line bg-surface-muted",
-            )}
-          >
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <h3 className="text-[15px] font-bold text-brand-950">Mentor</h3>
-              {operational && step2State === "current" && (
-                <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-700">
-                  Action required
-                </span>
-              )}
-            </div>
-            {hasMentor ? (
-              <div className="flex min-w-0 flex-col gap-4 min-[1100px]:flex-row min-[1100px]:items-center min-[1100px]:justify-between">
-                <div className="flex items-center gap-3">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#e3f3ee] text-[13px] font-extrabold text-[#176b5b]">
-                    {initials}
-                  </span>
-                  <div>
-                    <div className="text-[14px] font-bold text-brand-950">
-                      {classDetail.mentor!.fullName}
-                    </div>
-                    <div className="mt-0.5 flex flex-wrap gap-3 text-[12px] text-ink-muted">
-                      <a
-                        href={`mailto:${classDetail.mentor!.email}`}
-                        className="flex min-h-8 min-w-0 items-center gap-1 [overflow-wrap:anywhere] hover:text-brand-700"
-                      >
-                        <Mail size={12} /> {classDetail.mentor!.email}
-                      </a>
-                      {classDetail.mentor!.phone && (
-                        <a
-                          href={`tel:${classDetail.mentor!.phone}`}
-                          className="flex min-h-8 min-w-0 items-center gap-1 [overflow-wrap:anywhere] hover:text-brand-700"
-                        >
-                          <Phone size={12} /> {classDetail.mentor!.phone}
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                </div>
-                {classDetail.canReassignMentor && (
-                  <div className="flex shrink-0 items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => {
-                        setMentorId(String(classDetail.mentor!.id));
-                        setMentorError(null);
-                        setMentorDialogOpen(true);
-                      }}
-                    >
-                      Reassign
-                    </Button>
-                    <div className="group relative flex">
-                      <button
-                        type="button"
-                        disabled={!canRemoveMentor}
-                        onClick={() => {
-                          setMentorError(null);
-                          setRemovingMentor(true);
-                        }}
-                        aria-label="Remove mentor"
-                        className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted hover:bg-red-50 hover:text-red-600 transition-colors disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-muted disabled:cursor-not-allowed"
-                      >
-                        <Trash2 size={15} />
-                      </button>
-
-                      <div className="pointer-events-none absolute bottom-full right-0 mb-2 w-max max-w-[220px] rounded-md bg-brand-950 px-2.5 py-1.5 text-left text-[11px] leading-relaxed text-white opacity-0 shadow-md transition-opacity group-hover:opacity-100 z-50">
-                        {canRemoveMentor
-                          ? "Remove mentor"
-                          : disableRemoveReason}
-                        <div className="absolute -bottom-1 right-3 border-l-4 border-r-4 border-t-4 border-transparent border-t-brand-950" />
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="flex min-w-0 flex-col gap-4 rounded-xl border border-dashed border-line bg-surface-muted px-4 py-4 min-[1100px]:flex-row min-[1100px]:items-center min-[1100px]:justify-between">
-                <div>
-                  <div className="text-[13px] font-semibold text-ink">
-                    No mentor assigned
-                  </div>
-                  <div className="mt-0.5 text-[12px] text-ink-muted">
-                    A mentor is required before sessions can be generated. You
-                    can assign one before setting the delivery period.
-                  </div>
-                </div>
-                {classDetail.canReassignMentor && step2State === "current" && (
-                  <div className="shrink-0">
-                    <Button
-                      icon={UserRound}
-                      onClick={() => {
-                        setMentorId("");
-                        setMentorError(null);
-                        setMentorDialogOpen(true);
-                      }}
-                    >
-                      Assign mentor
-                    </Button>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* ── Step 3: Weekly schedule ─────────────────────────────────────── */}
-        <div
-          data-setup-section="schedule"
-          className="relative mb-8 flex gap-5 scroll-mt-4"
-        >
-          <StepIndicator num={3} state={step3State} />
-          <div
-            className={cn(
-              "min-w-0 flex-1 rounded-2xl border bg-white p-4 sm:p-5 transition-colors",
-              step3State === "done"
-                ? "border-emerald-100 shadow-sm"
-                : step3State === "current"
-                  ? "border-brand-200 shadow-md ring-1 ring-brand-100"
-                  : "border-line bg-surface-muted",
-            )}
-          >
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <h3 className="text-[15px] font-bold text-brand-950">
-                Weekly schedule
-              </h3>
-              {operational && step3State === "current" && (
-                <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-700">
-                  Action required
-                </span>
-              )}
-            </div>
-            {hasSchedule ? (
-              <div className="rounded-xl bg-surface-muted p-4">
-                <ScheduleSummary
-                  pattern={classDetail.schedulePattern}
-                  slots={classDetail.scheduleSlots}
-                />
-              </div>
-            ) : (
-              <div className="rounded-xl border border-dashed border-line bg-surface-muted/50 px-5 py-4">
-                <div className="text-[13px] font-semibold text-ink">
-                  No weekly schedule configured
-                </div>
-                <div className="mt-0.5 text-[12px] text-ink-muted">
-                  {step3State === "blocked"
-                    ? "Complete basic information first."
-                    : "Configure a recurring weekly schedule for this class."}
-                </div>
-              </div>
-            )}
-            {operational && step3State !== "blocked" && (
-              <div className="mt-4">
-                <Button
-                  variant={hasSchedule ? "secondary" : "primary"}
-                  icon={CalendarDays}
-                  onClick={() => setScheduleDialogMode("schedule")}
+          {classDetail.mentor && classDetail.mentorAvailable === false && (
+            <InlineNotice
+              tone="warning"
+              title={t("academic:classSettings.mentorUnavailable")}
+            >
+              {workspace.started
+                ? t("academic:classSettings.startedMentorHint")
+                : t("academic:classSettings.inactiveMentorHint")}
+            </InlineNotice>
+          )}
+          {classDetail.mentor ? (
+            <div className="flex min-w-0 items-start gap-3">
+              <UserRound size={18} className="mt-1 shrink-0 text-brand-600" />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-ink">
+                  {classDetail.mentor.fullName}
+                </p>
+                <a
+                  href={`mailto:${classDetail.mentor.email}`}
+                  className="mt-1 flex min-h-8 items-center gap-1.5 break-all text-xs text-brand-700 hover:underline"
                 >
-                  {hasSchedule ? "Edit schedule" : "Configure schedule"}
-                </Button>
-              </div>
-            )}
-            {!hasSchedule && classDetail.schedulePattern?.trim() && (
-              <p className="mt-3 text-xs text-ink-muted">
-                A legacy text schedule exists. Review and save structured weekly
-                slots before generating sessions.
-              </p>
-            )}
-          </div>
-        </div>
-
-        {/* ── Step 4: Generate sessions ─────────────────────────────────── */}
-        <div
-          data-setup-section="sessions"
-          className="relative flex gap-5 scroll-mt-4"
-        >
-          <StepIndicator num={4} state={step4State} />
-          <div
-            className={cn(
-              "min-w-0 flex-1 rounded-2xl border bg-white p-4 sm:p-5 transition-colors",
-              step4State === "done"
-                ? "border-emerald-100 shadow-sm"
-                : step4State === "current"
-                  ? "border-brand-200 shadow-md ring-1 ring-brand-100"
-                  : "border-line bg-surface-muted",
-            )}
-          >
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <h3 className="text-[15px] font-bold text-brand-950">
-                Dated sessions
-              </h3>
-              {classDetail.canGenerateSessions && step4State === "current" && (
-                <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-700">
-                  Ready to generate
-                </span>
-              )}
-            </div>
-
-            {hasSessions ? (
-              <div className="rounded-xl bg-surface-muted p-4">
-                <div className="text-[13px] font-semibold text-ink">
-                  {classDetail.nonCancelledSessionsCount} non-cancelled sessions
-                </div>
-                <div className="mt-1 text-[12px] text-ink-muted">
-                  {classDetail.completedSessionsCount} completed ·{" "}
-                  {classDetail.upcomingSessionsCount} upcoming ·{" "}
-                  {classDetail.cancelledSessionsCount} cancelled
-                </div>
-                {operational && (
-                  <div className="mt-3">
-                    <button
-                      type="button"
-                      onClick={onOpenSessions}
-                      className="flex min-h-8 items-center gap-1.5 text-[12px] font-semibold text-brand-700 hover:underline"
-                    >
-                      <CalendarPlus size={13} /> Manage sessions
-                    </button>
-                  </div>
+                  <Mail size={12} className="shrink-0" />
+                  {classDetail.mentor.email}
+                </a>
+                {classDetail.mentor.phone && (
+                  <a
+                    href={`tel:${classDetail.mentor.phone}`}
+                    className="flex min-h-8 items-center gap-1.5 text-xs text-ink-muted"
+                  >
+                    <Phone size={12} />
+                    {classDetail.mentor.phone}
+                  </a>
                 )}
               </div>
-            ) : (
-              <div className="flex min-w-0 flex-col items-start gap-4 min-[1200px]:flex-row min-[1200px]:gap-8">
-                {/* Dependency Checklist */}
-                <div className="flex-1 min-w-0">
-                  <div className="text-[12px] font-semibold text-ink-muted uppercase tracking-wider mb-3">
-                    Prerequisites
-                  </div>
-                  <ul className="space-y-2.5">
-                    <li className="flex items-center gap-2.5 text-[13px]">
-                      {hasBasicInfo ? (
-                        <CheckCircle2 size={16} className="text-emerald-500" />
-                      ) : (
-                        <XCircle size={16} className="text-red-500" />
-                      )}
-                      <span
-                        className={
-                          hasBasicInfo
-                            ? "text-ink font-medium"
-                            : "text-red-700 font-semibold"
-                        }
-                      >
-                        Delivery period set
-                      </span>
-                    </li>
-                    <li className="flex items-center gap-2.5 text-[13px]">
-                      {hasMentor ? (
-                        <CheckCircle2 size={16} className="text-emerald-500" />
-                      ) : (
-                        <XCircle size={16} className="text-red-500" />
-                      )}
-                      <span
-                        className={
-                          hasMentor
-                            ? "text-ink font-medium"
-                            : "text-red-700 font-semibold"
-                        }
-                      >
-                        Mentor assigned
-                      </span>
-                    </li>
-                    <li className="flex items-center gap-2.5 text-[13px]">
-                      {hasSchedule ? (
-                        <CheckCircle2 size={16} className="text-emerald-500" />
-                      ) : (
-                        <XCircle size={16} className="text-red-500" />
-                      )}
-                      <span
-                        className={
-                          hasSchedule
-                            ? "text-ink font-medium"
-                            : "text-red-700 font-semibold"
-                        }
-                      >
-                        Weekly schedule configured
-                      </span>
-                    </li>
-                  </ul>
-                </div>
-
-                {/* Action Area */}
-                <div className="w-full shrink-0 min-[1200px]:w-[240px] rounded-xl border border-line bg-surface-muted/40 p-5 text-center">
-                  {!allReadyForGeneration ? (
-                    <>
-                      <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-line text-ink-muted/50">
-                        <Lock size={16} />
-                      </div>
-                      <div className="text-[12px] text-ink-muted">
-                        {classDetail.hasDeliveryStarted
-                          ? "Delivery has started. Manage individual sessions instead."
-                          : operational
-                            ? "Complete prerequisites before generating sessions."
-                            : "Session generation is unavailable for completed or archived classes."}
-                      </div>
-                      <div className="mt-3">
-                        <Button disabled icon={CalendarPlus} className="w-full">
-                          Generate sessions
-                        </Button>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-brand-100 text-brand-600">
-                        <CalendarPlus size={18} />
-                      </div>
-                      <div className="text-[12px] text-ink font-medium">
-                        All set! Sessions will be scheduled based on the
-                        delivery period and weekly schedule.
-                      </div>
-                      <div className="mt-3">
-                        <Button
-                          icon={CalendarPlus}
-                          className="w-full"
-                          onClick={() => setScheduleDialogMode("generate")}
-                        >
-                          Generate sessions
-                        </Button>
-                      </div>
-                    </>
-                  )}
-                </div>
+            </div>
+          ) : (
+            <p className="text-sm text-ink-muted">
+              {t("academic:classSettings.mentorHint")}
+            </p>
+          )}
+          {workspace.canAssignMentor ? (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant={hasMentor ? "secondary" : "primary"}
+                  onClick={() => {
+                    setMentorId(
+                      classDetail.mentor ? String(classDetail.mentor.id) : "",
+                    );
+                    setMentorError(null);
+                    setMentorDialogOpen(true);
+                  }}
+                >
+                  {classDetail.mentor
+                    ? t("academic:classSettings.reassignMentor")
+                    : t("academic:classOverview.assignMentor")}
+                </Button>
+                {hasMentor && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={Trash2}
+                    disabled={!canRemoveMentor}
+                    title={disableRemoveReason}
+                    onClick={() => {
+                      setMentorError(null);
+                      setRemovingMentor(true);
+                    }}
+                  >
+                    {t("academic:classSettings.removeMentor")}
+                  </Button>
+                )}
               </div>
+              {hasMentor && !canRemoveMentor && (
+                <p className="text-xs text-ink-muted">
+                  {t("academic:classSettings.removeBlocked")}
+                </p>
+              )}
+              {workspace.started && (
+                <p className="text-xs text-ink-muted">
+                  {t("academic:classSettings.startedReassignHint")}
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="rounded-lg bg-surface-muted p-3 text-xs leading-relaxed text-ink-muted">
+              <p className="flex items-center gap-1.5">
+                <Lock size={13} className="shrink-0" />
+                {workspace.closed
+                  ? t("academic:classSettings.referenceMentor")
+                  : workspace.started
+                    ? t("academic:classSettings.lockedMentor")
+                    : t("academic:classSettings.mentorUnavailableState")}
+              </p>
+              {operational && workspace.started && (
+                <button
+                  type="button"
+                  onClick={onOpenSessions}
+                  className="mt-2 min-h-8 font-semibold text-brand-700 hover:underline"
+                >
+                  {t("academic:classSettings.changeSessionMentor")}
+                </button>
+              )}
+            </div>
+          )}
+        </SettingsSection>
+
+        <SettingsSection
+          section="schedule"
+          title={t("academic:classSettings.weeklyTitle")}
+          summary={
+            hasSchedule
+              ? t("academic:classSettings.weeklyCount", {
+                  count: classDetail.scheduleSlots!.length,
+                })
+              : classDetail.schedulePattern?.trim()
+                ? t("academic:classSettings.legacySummary")
+                : t("academic:classSettings.noTemplateSummary")
+          }
+          status={
+            workspace.closed ? "Reference" : hasSchedule ? "Saved" : "Not set"
+          }
+          open={expanded.has("schedule")}
+          onToggle={() => toggleSection("schedule")}
+        >
+          <p className="text-xs leading-relaxed text-ink-muted">
+            {hasSessions && !workspace.started && !workspace.closed
+              ? t("academic:classSettings.replaceWeeklyHint")
+              : t("academic:classSettings.weeklyExplainer")}
+          </p>
+          {hasSchedule || classDetail.schedulePattern?.trim() ? (
+            <div className="rounded-lg bg-surface-muted p-3">
+              <ScheduleSummary
+                pattern={classDetail.schedulePattern}
+                slots={classDetail.scheduleSlots}
+              />
+            </div>
+          ) : (
+            <p className="text-sm text-ink-muted">
+              {t("academic:classSettings.noWeekly")}
+            </p>
+          )}
+          {!hasSchedule && classDetail.schedulePattern?.trim() && (
+            <p className="text-xs text-ink-muted">
+              {t("academic:classSettings.structuredHint")}
+            </p>
+          )}
+          {workspace.started && !workspace.closed && (
+            <p className="text-xs text-ink-muted">
+              {t("academic:classSettings.lockedWeekly")}
+            </p>
+          )}
+          {workspace.canEditTemplate ? (
+            <Button
+              size="sm"
+              variant={hasSchedule ? "secondary" : "primary"}
+              icon={CalendarDays}
+              onClick={() =>
+                setScheduleDialogMode(hasSessions ? "rebuild" : "schedule")
+              }
+            >
+              {hasSessions
+                ? t("academic:classSettings.replace")
+                : hasSchedule
+                  ? t("academic:classSettings.editSchedule")
+                  : t("academic:classSettings.configureSchedule")}
+            </Button>
+          ) : (
+            !workspace.closed &&
+            !workspace.started && (
+              <p className="text-xs text-ink-muted">
+                {t("academic:classSettings.periodBeforeWeekly")}
+              </p>
+            )
+          )}
+        </SettingsSection>
+
+        <SettingsSection
+          section="sessions"
+          title={t("academic:classSettings.datedTitle")}
+          summary={t("academic:classSettings.sessionsSummary", {
+            remaining: classDetail.nonCancelledSessionsCount,
+            done: classDetail.completedSessionsCount,
+            cancelled: classDetail.cancelledSessionsCount,
+          })}
+          status={
+            workspace.closed
+              ? "History"
+              : workspace.started
+                ? "Individual edits"
+                : hasSessions
+                  ? "Created"
+                  : "Not scheduled"
+          }
+          open={expanded.has("sessions")}
+          onToggle={() => toggleSection("sessions")}
+        >
+          {hasSessions ? (
+            <>
+              <p className="text-sm text-ink">
+                {t("academic:classSettings.timetableCount", {
+                  count: classDetail.nonCancelledSessionsCount,
+                })}
+              </p>
+              <p className="text-xs text-ink-muted">
+                {t("academic:classSettings.reviewSessions")}
+                {workspace.started
+                  ? t("academic:classSettings.adjustFuture")
+                  : t("academic:classSettings.replacePlan")}
+              </p>
+              {classDetail.canRebuildSessions &&
+                !workspace.closed &&
+                !workspace.started && (
+                  <p className="text-xs text-ink-muted">
+                    {t("academic:classSettings.rebuildHint")}
+                  </p>
+                )}
+            </>
+          ) : (
+            <p className="text-sm text-ink-muted">
+              {t("academic:classSettings.noSessions")}
+            </p>
+          )}
+          {!hasSessions && !workspace.closed && !workspace.started && (
+            <>
+              <ul
+                className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-ink-muted"
+                aria-label={t("academic:classSettings.prerequisites")}
+              >
+                {[
+                  { label: t("academic:classNav.period"), done: hasBasicInfo },
+                  {
+                    label: t("academic:classSettings.mentorAssigned"),
+                    done: hasMentor,
+                  },
+                  {
+                    label: t("academic:classSettings.structuredSlots"),
+                    done: hasSchedule,
+                  },
+                ].map((item) => (
+                  <li key={item.label} className="flex items-center gap-1.5">
+                    {item.done ? (
+                      <CheckCircle2 size={13} className="text-emerald-600" />
+                    ) : (
+                      <span className="h-3 w-3 rounded-full border border-line" />
+                    )}
+                    {item.label}
+                  </li>
+                ))}
+              </ul>
+              {!allReadyForGeneration && (
+                <p className="text-xs text-ink-muted">
+                  {!hasBasicInfo || !hasMentor || !hasSchedule
+                    ? t("academic:classSettings.incomplete")
+                    : t("academic:classSettings.unavailable")}
+                </p>
+              )}
+            </>
+          )}
+          {workspace.started && !workspace.closed && (
+            <p className="flex items-start gap-2 rounded-lg bg-surface-muted p-3 text-xs text-ink-muted">
+              <Lock size={13} className="mt-0.5 shrink-0" />
+              {t("academic:classSettings.bulkLocked")}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {!hasSessions && !workspace.closed && !workspace.started && (
+              <Button
+                size="sm"
+                icon={CalendarPlus}
+                disabled={!allReadyForGeneration}
+                onClick={() => setScheduleDialogMode("generate")}
+              >
+                {t("academic:classSessions.generate")}
+              </Button>
             )}
+            <Button size="sm" variant="secondary" onClick={onOpenSessions}>
+              {workspace.closed
+                ? t("academic:classOverview.viewHistory")
+                : t("academic:classSettings.openTimetable")}
+            </Button>
           </div>
-        </div>
+        </SettingsSection>
       </div>
 
       {/* ── Modals ──────────────────────────────────────────────────────── */}
       {/* Mentor assign modal */}
       <Modal
         open={mentorDialogOpen}
-        title={hasMentor ? "Reassign mentor" : "Assign mentor"}
-        description={`Choose the mentor responsible for ${classDetail.name}.`}
+        title={
+          hasMentor
+            ? t("academic:classSettings.reassignMentor")
+            : t("academic:classOverview.assignMentor")
+        }
+        description={t("academic:classSettings.chooseMentor", {
+          name: classDetail.name,
+        })}
         onClose={busy ? undefined : () => setMentorDialogOpen(false)}
         footer={
           <>
@@ -715,12 +763,12 @@ export default function ClassSetupTab({
               disabled={busy}
               onClick={() => setMentorDialogOpen(false)}
             >
-              Cancel
+              {t("academic:actions.cancel")}
             </Button>
             <Button
               disabled={
                 busy ||
-                !classDetail.canReassignMentor ||
+                !workspace.canAssignMentor ||
                 mentors.loading ||
                 Boolean(mentors.error) ||
                 !selectedMentor ||
@@ -728,7 +776,9 @@ export default function ClassSetupTab({
               }
               onClick={saveMentor}
             >
-              {busy ? "Saving…" : "Save assignment"}
+              {busy
+                ? t("academic:actions.saving")
+                : t("academic:classSettings.saveAssignment")}
             </Button>
           </>
         }
@@ -738,12 +788,12 @@ export default function ClassSetupTab({
             role="alert"
             className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
           >
-            {mentorError}
+            {formatAcademicMessage(mentorError)}
           </p>
         )}
         {mentors.loading && (
           <p role="status" className="mb-3 text-sm text-ink-muted">
-            Checking mentor availability…
+            {t("academic:classSettings.checkingMentors")}
           </p>
         )}
         {mentors.error && (
@@ -751,26 +801,28 @@ export default function ClassSetupTab({
         )}
         {!mentors.loading && !mentors.error && mentors.data?.length === 0 && (
           <p className="mb-3 text-sm text-ink-muted">
-            No active mentors found.
+            {t("academic:classSettings.noMentors")}
           </p>
         )}
-        <Field label="Mentor" required>
+        <Field label={t("academic:fields.mentor")} required>
           <select
             value={mentorId}
             disabled={mentors.loading || Boolean(mentors.error) || busy}
             onChange={(e) => setMentorId(e.target.value)}
           >
-            <option value="">Select a mentor</option>
+            <option value="">{t("academic:classSettings.selectMentor")}</option>
             {(mentors.data || []).map((mentor) => (
               <option
                 key={mentor.id}
                 value={mentor.id}
                 disabled={!mentor.isAvailable}
               >
-                {mentor.fullName || mentor.name} ({mentor.assignedClassesCount}{" "}
-                active)
+                {t("academic:classes.mentorOption", {
+                  name: mentor.fullName || mentor.name,
+                  count: mentor.assignedClassesCount ?? 0,
+                })}
                 {!mentor.isAvailable
-                  ? ` — ${mentor.unavailableReason || "Schedule conflict"}`
+                  ? ` — ${mentor.unavailableReason || t("academic:classSettings.conflict")}`
                   : ""}
               </option>
             ))}
@@ -781,10 +833,10 @@ export default function ClassSetupTab({
       {/* Remove mentor confirm */}
       <ConfirmDialog
         open={removingMentor}
-        title="Remove mentor from class?"
-        description="The mentor will be unassigned. You can assign another mentor in Setup before generating sessions."
-        error={mentorError}
-        confirmLabel="Remove mentor"
+        title={t("academic:classSettings.removeTitle")}
+        description={t("academic:classSettings.removeHint")}
+        error={formatAcademicMessage(mentorError)}
+        confirmLabel={t("academic:classSettings.removeMentor")}
         busy={busy}
         onCancel={() => setRemovingMentor(false)}
         onConfirm={removeMentor}
@@ -797,12 +849,16 @@ export default function ClassSetupTab({
           mode={scheduleDialogMode}
           classId={classDetail.id}
           className={classDetail.name}
+          expectedClassUpdatedAt={classDetail.updatedAt}
+          programStartDate={classDetail.programStartDate}
+          programEndDate={classDetail.programEndDate}
           startDate={classDetail.startDate}
           endDate={classDetail.endDate}
           scheduleSlots={classDetail.scheduleSlots}
           onClose={() => setScheduleDialogMode(null)}
           onSaveSchedule={handleScheduleSaved}
           onGenerated={handleSessionsGenerated}
+          onRebuilt={handleTimetableRebuilt}
         />
       )}
     </div>

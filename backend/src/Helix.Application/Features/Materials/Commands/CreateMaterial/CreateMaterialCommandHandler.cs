@@ -15,22 +15,25 @@ public class CreateMaterialCommandHandler : IRequestHandler<CreateMaterialComman
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
     private readonly IFileStorageService _storage;
+    private readonly IAppNotificationPublisher? _publisher;
 
     public CreateMaterialCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
-        IFileStorageService storage)
+        IFileStorageService storage,
+        IAppNotificationPublisher? publisher = null)
     {
         _context = context;
         _currentUser = currentUser;
         _storage = storage;
+        _publisher = publisher;
     }
 
     public async Task<MaterialDto> Handle(CreateMaterialCommand request, CancellationToken cancellationToken)
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         if (!request.ClassId.HasValue)
-            return await MaterialLibraryUpload.CreateAsync(_context, _storage, actor, request, cancellationToken);
+            return await MaterialLibraryUpload.CreateAsync(_context, _storage, actor, request, _publisher, cancellationToken);
         var classInfo = await _context.Classes.AsNoTracking()
             .Where(item => item.Id == request.ClassId)
             .Select(item => new { item.MentorId })
@@ -47,6 +50,6 @@ public class CreateMaterialCommandHandler : IRequestHandler<CreateMaterialComman
         }
 
         // Class uploads reuse the private library and persist only a class link.
-        return await MaterialLibraryUpload.CreateAsync(_context, _storage, actor, request, cancellationToken);
+        return await MaterialLibraryUpload.CreateAsync(_context, _storage, actor, request, _publisher, cancellationToken);
     }
 }

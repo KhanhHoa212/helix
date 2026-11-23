@@ -2,6 +2,7 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AdaptivePlacement;
 using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -34,7 +35,7 @@ public class DeleteAssessmentCommandHandler : IRequestHandler<DeleteAssessmentCo
 
         if (assessment.Purpose == AssessmentPurpose.Placement)
         {
-            AssessmentAccess.RequireCoordinator(actor);
+            throw AssessmentAccess.LegacyPlacementRetired();
         }
         else if (assessment.Purpose == AssessmentPurpose.ClassTest)
         {
@@ -51,6 +52,8 @@ public class DeleteAssessmentCommandHandler : IRequestHandler<DeleteAssessmentCo
                 throw new ForbiddenAccessException("You may only delete your own practice assessment.");
             }
         }
+
+        await VersionedAssessmentAccess.RequireLegacyAssessmentAsync(_context,assessment.Id,cancellationToken);
 
         // Clean up attempts and results if any exist so that FK constraints don't block deletion
         var attempts = await _context.AssessmentAttempts

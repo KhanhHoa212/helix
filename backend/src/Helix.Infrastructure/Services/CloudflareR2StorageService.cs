@@ -13,7 +13,7 @@ namespace Helix.Infrastructure.Services;
 /// Cloudflare R2 implementation of <see cref="IFileStorageService"/> (S3-compatible API).
 /// Buckets stay PRIVATE — every read goes through a short-lived presigned URL (BR-40/41, NFR Security).
 /// </summary>
-public class CloudflareR2StorageService : IFileStorageService, IExerciseSourceStorage
+public class CloudflareR2StorageService : IFileStorageService, IExerciseSourceStorage, ICatalogDocumentStorage, IProfileAvatarStorage
 {
     private const int MaxSafeFileNameLength = 100;
 
@@ -53,11 +53,11 @@ public class CloudflareR2StorageService : IFileStorageService, IExerciseSourceSt
 
     public Task<string> UploadPdfAsync(Stream stream, CancellationToken cancellationToken)
         => UploadCoreAsync(stream, "exercise-source.pdf", "application/pdf",
-            Helix.Application.Features.Exercises.ExerciseRules.MaxPdfBytes, cancellationToken);
+            Helix.Application.Features.Exercises.ExerciseRules.MaxSourceBytes, cancellationToken);
 
     public Task<string> UploadWordAsync(Stream stream, CancellationToken cancellationToken)
         => UploadCoreAsync(stream, "exercise-source.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            Helix.Application.Features.Exercises.ExerciseRules.MaxPdfBytes, cancellationToken);
+            Helix.Application.Features.Exercises.ExerciseRules.MaxSourceBytes, cancellationToken);
 
     public Task<string> UploadFileAtKeyAsync(Stream fileStream, string fileName, string contentType,
         string storageKey, CancellationToken cancellationToken = default)
@@ -68,9 +68,24 @@ public class CloudflareR2StorageService : IFileStorageService, IExerciseSourceSt
         return UploadCoreAsync(fileStream, fileName, contentType, _options.MaxFileSizeBytes, cancellationToken, storageKey);
     }
 
-    public Task<string> UploadLegacyWordAsync(Stream stream, CancellationToken cancellationToken)
-        => UploadCoreAsync(stream, "exercise-source.doc", "application/msword",
-            Helix.Application.Features.Exercises.ExerciseRules.MaxPdfBytes, cancellationToken);
+    public Task UploadAvatarAsync(Stream content, string storageKey, string contentType,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(storageKey)
+            || !storageKey.StartsWith(Helix.Application.Features.Account.AccountAvatar.StoragePrefix, StringComparison.Ordinal)
+            || storageKey.Split('/').Any(segment => segment is "." or "..") || storageKey.Contains('\\'))
+            throw new ArgumentException("Use a generated avatar storage key.", nameof(storageKey));
+        return UploadCoreAsync(content, Path.GetFileName(storageKey), contentType,
+            Helix.Application.Features.Account.AccountAvatar.MaxBytes, cancellationToken, storageKey);
+    }
+
+    public Task<string> UploadDocumentAtKeyAsync(Stream stream,string name,string mediaType,string key,CancellationToken ct)
+    {
+        if(string.IsNullOrWhiteSpace(key) || !key.StartsWith("uploads/",StringComparison.Ordinal) ||
+            key.Split('/').Any(segment=>segment is "." or "..") || key.Contains('\\'))
+            throw new ArgumentException("Use a generated upload storage key.",nameof(key));
+        return UploadCoreAsync(stream,name,mediaType,20*1024*1024,ct,key);
+    }
 
     private async Task<string> UploadCoreAsync(Stream fileStream, string fileName, string contentType,
         long maxBytes, CancellationToken cancellationToken, string? storageKey = null)

@@ -27,7 +27,12 @@ public class AssignMentorToClassCommandHandlerTests
     private AssignMentorToClassCommandHandler CreateHandler(INotificationRealtimeService? realtime = null)
     {
         AcademicTestData.Prepare(_contextMock);
-        return new(_contextMock.Object, realtime ?? _realtimeMock.Object, _clockMock.Object);
+        var publisher = new Helix.Application.Common.Notifications.AppNotificationPublisher(
+            _contextMock.Object,
+            _clockMock.Object,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Helix.Application.Common.Notifications.AppNotificationPublisher>.Instance,
+            realtime ?? _realtimeMock.Object);
+        return new(_contextMock.Object, publisher, _clockMock.Object);
     }
 
     [Fact]
@@ -153,7 +158,7 @@ public class AssignMentorToClassCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenClassHasCompletedSession_RejectsBulkMentorChange()
+    public async Task Handle_WhenClassHasCompletedSession_ReassignsClassAndOnlyUpcomingSessions()
     {
         // Arrange
         var course = new Course { Id = 1, Name = "Course 1", Program = new Program { Id = 1, Name = "Program" } };
@@ -211,13 +216,13 @@ public class AssignMentorToClassCommandHandlerTests
         var command = new AssignMentorToClassCommand(10, 50);
 
         // Act
-        await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(command, CancellationToken.None));
+        await handler.Handle(command, CancellationToken.None);
 
-        // Delivery history must not be changed by a class-level reassignment.
-        Assert.Equal(30, targetClass.MentorId);
-        Assert.Equal(30, upcomingSession.MentorId);
+        // Assert: the class changes hands mid-course; delivered sessions keep their mentor (history).
+        Assert.Equal(50, targetClass.MentorId);
+        Assert.Equal(50, upcomingSession.MentorId);
         Assert.Equal(30, completedSession.MentorId);
-        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -318,7 +323,16 @@ public class AssignMentorToClassCommandHandlerTests
         _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
         _contextMock.Setup(c => c.Users).Returns(usersMock.Object);
         _contextMock.Setup(c => c.Notifications).Returns(notifDbSetMock.Object);
-        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        var nextNotifId = 1L;
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Callback(() =>
+            {
+                foreach (var n in notifications.Where(x => x.Id == 0))
+                {
+                    n.Id = nextNotifId++;
+                }
+            })
+            .ReturnsAsync(1);
 
         var realtimeMock = new Mock<INotificationRealtimeService>();
         var handler = CreateHandler(realtimeMock.Object);
@@ -346,6 +360,69 @@ public class AssignMentorToClassCommandHandlerTests
                 && dto.LinkUrl == "/mentor/classes/10"
                 && dto.CreatedAt == notif.CreatedAt),
             It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WhenSameMentorAndSessionsAlreadyAssigned_DoesNotEnqueueNotification()
+    {
+        // Arrange
+        var course = new Course { Id = 1, Name = "Course 1", Program = new Program { Id = 1, Name = "Program" } };
+        var targetClass = new Class
+        {
+            Id = 10,
+            CourseId = 1,
+            Course = course,
+            Name = "Class 10",
+            MentorId = 50,
+            Enrollments = new List<Enrollment>(),
+            Sessions = new List<Session>
+            {
+                new Session
+                {
+                    Id = 100,
+                    ClassId = 10,
+                    MentorId = 50,
+                    Status = SessionStatus.Upcoming,
+                    SessionDate = new DateOnly(2026, 12, 1),
+                    StartTime = new TimeOnly(19, 0),
+                    EndTime = new TimeOnly(20, 30)
+                }
+            }
+        };
+
+        var mentorUser = new User
+        {
+            Id = 50,
+            FullName = "Nguyen Van Mentor",
+            Email = "mentor@helix.com",
+            Role = UserRole.Mentor,
+            Status = UserStatus.Active
+        };
+
+        var notifications = new List<Notification>();
+        var notifDbSetMock = notifications.BuildMockDbSet();
+        notifDbSetMock.Setup(d => d.Add(It.IsAny<Notification>())).Callback<Notification>(n => notifications.Add(n));
+
+        var classesMock = new List<Class> { targetClass }.BuildMockDbSet();
+        var usersMock = new List<User> { mentorUser }.BuildMockDbSet();
+
+        _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
+        _contextMock.Setup(c => c.Users).Returns(usersMock.Object);
+        _contextMock.Setup(c => c.Notifications).Returns(notifDbSetMock.Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var realtimeMock = new Mock<INotificationRealtimeService>();
+        var handler = CreateHandler(realtimeMock.Object);
+        var command = new AssignMentorToClassCommand(10, 50);
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert: No notification enqueued
+        Assert.NotNull(result);
+        Assert.Empty(notifications);
+        realtimeMock.Verify(r => r.PushNotificationAsync(It.IsAny<long>(), It.IsAny<NotificationDto>(), It.IsAny<CancellationToken>()), Times.Never);
+        realtimeMock.Verify(r => r.PushNotificationsAsync(It.IsAny<IEnumerable<long>>(), It.IsAny<NotificationDto>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }
 

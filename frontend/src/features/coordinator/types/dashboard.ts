@@ -7,6 +7,7 @@ export function parseSetupFilter(
 }
 
 export interface CoordinatorOverview {
+  totalProgramsCount?: number;
   asOfUtc: string;
   weekStart: string;
   weekEnd: string;
@@ -39,6 +40,8 @@ export interface CoordinatorOverview {
 }
 
 export interface ClassSetupIssue {
+  mentorUnavailable?: boolean;
+  periodInvalid?: boolean;
   classId: number;
   className: string;
   courseName: string;

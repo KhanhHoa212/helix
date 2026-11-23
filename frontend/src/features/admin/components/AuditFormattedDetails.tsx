@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { ArrowRight } from "lucide-react";
 import { cn } from "@/shared/utils";
+import { useTranslation } from "@/shared/i18n";
 import { splitAuditDetails } from "@/features/admin/utils/auditDisplay";
 
 interface AuditFormattedDetailsProps {
@@ -15,7 +16,7 @@ function formatKnownValue(field: string, value: string): string {
   if (key === "durationms") {
     const ms = Number(value);
     if (Number.isFinite(ms)) {
-      return ms >= 1000 ? `${(ms / 1000).toFixed(1)} seconds` : `${ms} ms`;
+      return ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`;
     }
   }
   if (key === "format") {
@@ -26,7 +27,8 @@ function formatKnownValue(field: string, value: string): string {
   return value;
 }
 
-function getValueStyle(field: string, value: string): string {  const f = field.toLowerCase();
+function getValueStyle(field: string, value: string): string {
+  const f = field.toLowerCase();
   const v = value.toLowerCase();
 
   if (f === "role") {
@@ -36,7 +38,8 @@ function getValueStyle(field: string, value: string): string {  const f = field.
     return "bg-teal-100 text-teal-800 border-teal-200";
   }
   if (f === "status") {
-    if (v === "active") return "bg-emerald-100 text-emerald-800 border-emerald-200";
+    if (v === "active")
+      return "bg-emerald-100 text-emerald-800 border-emerald-200";
     if (v === "inactive") return "bg-rose-100 text-rose-800 border-rose-200";
     return "bg-amber-100 text-amber-800 border-amber-200";
   }
@@ -49,10 +52,19 @@ export const AuditFormattedDetails = memo(function AuditFormattedDetails({
   compact = false,
   maxLines = 2,
 }: AuditFormattedDetailsProps) {
+  const { t } = useTranslation("admin");
   const lines = splitAuditDetails(details);
 
-  if (!details || lines.length === 0 || (lines.length === 1 && lines[0] === "—")) {
-    return <span className="text-xs text-ink-subtle italic">No change details recorded</span>;
+  if (
+    !details ||
+    lines.length === 0 ||
+    (lines.length === 1 && lines[0] === "—")
+  ) {
+    return (
+      <span className="text-xs text-ink-subtle italic">
+        {t("audit.noChangeDetails")}
+      </span>
+    );
   }
 
   const visibleLines = compact ? lines.slice(0, maxLines) : lines;
@@ -76,7 +88,10 @@ export const AuditFormattedDetails = memo(function AuditFormattedDetails({
               <span className="line-through text-slate-400 text-[11px] font-mono px-1">
                 {oldVal || "None"}
               </span>
-              <ArrowRight className="w-3 h-3 text-brand-600 shrink-0" aria-hidden="true" />
+              <ArrowRight
+                className="w-3 h-3 text-brand-600 shrink-0"
+                aria-hidden="true"
+              />
               <span
                 className={cn(
                   "font-semibold text-[11px] px-1.5 py-0.5 rounded border",
@@ -98,24 +113,28 @@ export const AuditFormattedDetails = memo(function AuditFormattedDetails({
               <span className="font-semibold text-ink-muted bg-slate-100 px-1.5 py-0.5 rounded text-[11px] border border-slate-200">
                 {field}
               </span>
-              <span className="text-ink font-medium text-[11px]">
+              <span
+                className={cn(
+                  "font-semibold text-[11px] px-1.5 py-0.5 rounded border",
+                  getValueStyle(field, val),
+                )}
+              >
                 {formatKnownValue(field, val)}
               </span>
             </div>
           );
         }
 
-        // Regular line
         return (
-          <div key={idx} className="text-xs text-ink-muted leading-relaxed">
+          <span key={idx} className="text-xs text-ink truncate font-mono">
             {line}
-          </div>
+          </span>
         );
       })}
 
       {compact && remainingCount > 0 ? (
-        <span className="text-[11px] font-medium text-brand-700">
-          +{remainingCount} more changes
+        <span className="text-[11px] text-ink-subtle font-medium italic">
+          +{remainingCount} more
         </span>
       ) : null}
     </div>

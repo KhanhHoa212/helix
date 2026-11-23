@@ -3,7 +3,13 @@ export type NotificationType =
   | "GradeReturned"
   | "DeadlineReminder"
   | "Enrollment"
-  | "System";
+  | "System"
+  | "SessionChanged"
+  | "SessionCancelled"
+  | "SubmissionReceived"
+  | "MaterialAdded"
+  | "MentorAssigned"
+  | "AssignmentScheduleFailed";
 
 export type NotificationCategory = "all" | "classes" | "assignments" | "system";
 

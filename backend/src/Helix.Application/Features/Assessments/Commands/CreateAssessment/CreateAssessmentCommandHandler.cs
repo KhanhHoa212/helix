@@ -44,13 +44,7 @@ public class CreateAssessmentCommandHandler : IRequestHandler<CreateAssessmentCo
         switch (request.Purpose)
         {
             case AssessmentPurpose.Placement:
-                AssessmentAccess.RequireCoordinator(actor);
-                if (bank.Type != BankType.Placement)
-                {
-                    throw new ValidationException("Bank", "Placement assessments must use a placement bank.");
-                }
-
-                break;
+                throw AssessmentAccess.LegacyPlacementRetired();
             case AssessmentPurpose.ClassTest:
                 if (request.ClassId is null)
                 {
@@ -101,30 +95,10 @@ public class CreateAssessmentCommandHandler : IRequestHandler<CreateAssessmentCo
                 throw new ValidationException("Purpose", "Unknown assessment purpose.");
         }
 
-        var assessment = new Assessment
-        {
-            Title = request.Title.Trim(),
-            Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
-            Purpose = request.Purpose,
-            Status = AssessmentStatus.Draft,
-            BankId = request.BankId,
-            ClassId = request.ClassId,
-            ProgramId = request.ProgramId,
-            TimeLimitMinutes = request.TimeLimitMinutes,
-            MaxAttempts = request.Purpose == AssessmentPurpose.Placement ? 1 : request.MaxAttempts,
-            ElementaryThreshold = request.ElementaryThreshold,
-            IntermediateThreshold = request.IntermediateThreshold,
-            IsStaged = request.Purpose != AssessmentPurpose.Placement && request.IsStaged,
-            BranchThreshold = request.BranchThreshold,
-            Deadline = request.Deadline,
-            CreatedBy = actor.Id
-        };
-
-        _context.Assessments.Add(assessment);
-        await _context.SaveChangesAsync(cancellationToken);
-
-        var pickedCount = 0;
-        if (request.QuestionCount.HasValue && request.QuestionCount.Value > 0)
+        // Validate and assemble the complete graph before any write. One SaveChanges
+        // uses EF's transaction for both the generated assessment key and its links.
+        var pickedIds = new List<long>();
+        if (request.QuestionCount is > 0)
         {
             var eligibleQuestionIds = await _context.Questions
                 .AsNoTracking()
@@ -142,40 +116,55 @@ public class CreateAssessmentCommandHandler : IRequestHandler<CreateAssessmentCo
                 throw new ValidationException("QuestionCount", $"The selected bank only has {eligibleQuestionIds.Count} active question(s), which is fewer than the requested {request.QuestionCount.Value}.");
             }
 
-            var pickedIds = eligibleQuestionIds
-                .OrderBy(_ => Guid.NewGuid())
-                .Take(request.QuestionCount.Value)
-                .ToList();
-
-            var order = 0;
-            foreach (var qid in pickedIds)
-            {
-                _context.AssessmentQuestions.Add(new AssessmentQuestion
-                {
-                    AssessmentId = assessment.Id,
-                    QuestionId = qid,
-                    Order = order++,
-                    Stage = 1
-                });
-            }
-
-            await _context.SaveChangesAsync(cancellationToken);
-            pickedCount = pickedIds.Count;
+            pickedIds = eligibleQuestionIds.OrderBy(_ => Guid.NewGuid()).Take(request.QuestionCount.Value).ToList();
         }
 
         string? programName = null;
-        if (assessment.ProgramId.HasValue)
+        if (request.ProgramId.HasValue)
         {
             programName = await _context.Programs.AsNoTracking()
-                .Where(p => p.Id == assessment.ProgramId.Value)
+                .Where(p => p.Id == request.ProgramId.Value)
                 .Select(p => p.Name)
                 .FirstOrDefaultAsync(cancellationToken);
         }
 
+        var assessment = new Assessment
+        {
+            Title = request.Title.Trim(),
+            Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
+            Purpose = request.Purpose,
+            Status = AssessmentStatus.Draft,
+            BankId = request.BankId,
+            ClassId = request.ClassId,
+            ProgramId = request.ProgramId,
+            TimeLimitMinutes = request.TimeLimitMinutes,
+            MaxAttempts = request.MaxAttempts,
+            ElementaryThreshold = request.ElementaryThreshold,
+            IntermediateThreshold = request.IntermediateThreshold,
+            IsStaged = request.IsStaged,
+            BranchThreshold = request.BranchThreshold,
+            Deadline = request.Deadline,
+            CreatedBy = actor.Id
+        };
+
+        for (var order = 0; order < pickedIds.Count; order++)
+        {
+            assessment.AssessmentQuestions.Add(new AssessmentQuestion
+            {
+                Assessment = assessment,
+                QuestionId = pickedIds[order],
+                Order = order,
+                Stage = 1
+            });
+        }
+
+        _context.Assessments.Add(assessment);
+        await _context.SaveChangesAsync(cancellationToken);
+
         return new AssessmentDto(
             assessment.Id, assessment.Title, assessment.Purpose, assessment.Status,
             assessment.BankId, assessment.ClassId, assessment.TimeLimitMinutes,
-            assessment.MaxAttempts, pickedCount, assessment.IsStaged, assessment.CreatedAt, assessment.UpdatedAt,
+            assessment.MaxAttempts, pickedIds.Count, assessment.IsStaged, assessment.CreatedAt, assessment.UpdatedAt,
             null, null, assessment.ProgramId, programName);
     }
 }

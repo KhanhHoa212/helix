@@ -18,6 +18,19 @@ public class HopeSchoolQuerySqlTranslationTests
         return new ApplicationDbContext(options);
     }
 
+    [Fact]
+    public void TrackingQuery_SearchWithWildcardCharacters_IsMatchedLiterally()
+    {
+        using var context = CreateDbContext();
+        var request = new GetHopeSchoolStudentsTrackingQuery(SearchTerm: "50%_off", PageNumber: 1, PageSize: 10);
+
+        var sql = GetHopeSchoolStudentsTrackingQueryHandler.BuildCountQuery(context, request).ToQueryString();
+
+        // Npgsql escapes "%" and "_" inside the bound pattern (backslash is PostgreSQL's
+        // default LIKE escape), so they match literally instead of acting as wildcards.
+        Assert.Contains(@"50\%\_off", sql);
+    }
+
     [Theory]
     [InlineData("All", null, null)]
     [InlineData("Placed", 5L, null)]
@@ -37,13 +50,13 @@ public class HopeSchoolQuerySqlTranslationTests
             PageSize: 20);
 
         // 1. Verify production count query translates to SQL
-        var countQuery = GetHopeSchoolStudentsTrackingQueryHandler.BuildCountQuery(context, submittedById: 1, request);
+        var countQuery = GetHopeSchoolStudentsTrackingQueryHandler.BuildCountQuery(context, request);
         var countSql = countQuery.ToQueryString();
         Assert.NotNull(countSql);
         Assert.Contains("SELECT", countSql);
 
         // 2. Verify production paged tracking query translates to SQL
-        var pagedQuery = GetHopeSchoolStudentsTrackingQueryHandler.BuildPagedTrackingQuery(context, submittedById: 1, request);
+        var pagedQuery = GetHopeSchoolStudentsTrackingQueryHandler.BuildPagedTrackingQuery(context, request);
         var pagedSql = pagedQuery.ToQueryString();
         Assert.NotNull(pagedSql);
         Assert.Contains("SELECT", pagedSql);
@@ -67,13 +80,13 @@ public class HopeSchoolQuerySqlTranslationTests
             PageSize: 10);
 
         // 1. Verify production count query translates to SQL
-        var countQuery = GetHopeSchoolProgramsQueryHandler.BuildCountQuery(context, submittedById: 1, request);
+        var countQuery = GetHopeSchoolProgramsQueryHandler.BuildCountQuery(context, request);
         var countSql = countQuery.ToQueryString();
         Assert.NotNull(countSql);
         Assert.Contains("SELECT", countSql);
 
         // 2. Verify production paged programs query translates to SQL
-        var pagedQuery = GetHopeSchoolProgramsQueryHandler.BuildPagedProgramsQuery(context, submittedById: 1, request);
+        var pagedQuery = GetHopeSchoolProgramsQueryHandler.BuildPagedProgramsQuery(context, request);
         var pagedSql = pagedQuery.ToQueryString();
         Assert.NotNull(pagedSql);
         Assert.Contains("SELECT", pagedSql);
@@ -87,6 +100,32 @@ public class HopeSchoolQuerySqlTranslationTests
         var query = GetHopeSchoolProgramsLookupQueryHandler.BuildLookupQuery(context);
         var sql = query.ToQueryString();
         Assert.NotNull(sql);
+        Assert.Contains("SELECT", sql);
+    }
+
+    [Fact]
+    public void ClassCardsQuery_ProductionQueryBuilder_TranslatesToSql_WithoutException()
+    {
+        using var context = CreateDbContext();
+        var visible = Helix.Application.Features.HopeSchool.HopeSchoolClassAccess.VisibleClasses(context);
+
+        // Hope head-count, held/total sessions and the next lesson are all computed in SQL.
+        var sql = Helix.Application.Features.HopeSchool.Classes.HopeClassCards
+            .Project(visible.OrderBy(c => c.Id).Take(10), context, DateTime.UtcNow)
+            .ToQueryString();
+
+        Assert.Contains("SELECT", sql);
+        Assert.Contains("import_batch_rows", sql);
+    }
+
+    [Fact]
+    public void FilterOptionsQuery_ProductionQueryBuilder_TranslatesToSql_WithoutException()
+    {
+        using var context = CreateDbContext();
+
+        var sql = Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolFilterOptions
+            .GetHopeSchoolFilterOptionsQueryHandler.BuildQuery(context).ToQueryString();
+
         Assert.Contains("SELECT", sql);
     }
 }

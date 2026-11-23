@@ -14,11 +14,13 @@ public class UpdateSessionTeachingDetailsCommandHandler : IRequestHandler<Update
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
+    private readonly IAppNotificationPublisher _publisher;
 
-    public UpdateSessionTeachingDetailsCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser)
+    public UpdateSessionTeachingDetailsCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser, IAppNotificationPublisher publisher)
     {
         _context = context;
         _currentUser = currentUser;
+        _publisher = publisher;
     }
 
     public async Task<SessionDto> Handle(UpdateSessionTeachingDetailsCommand request, CancellationToken cancellationToken)
@@ -46,10 +48,21 @@ public class UpdateSessionTeachingDetailsCommandHandler : IRequestHandler<Update
             throw new ConflictException("The session was changed by another request. Refresh and try again.");
         }
 
-        session.MeetingLink = Normalize(request.MeetingLink);
+        var nextLink = Normalize(request.MeetingLink);
+        var linkChanged = !string.Equals(session.MeetingLink, nextLink, StringComparison.Ordinal);
+        session.MeetingLink = nextLink;
         session.RecordingLink = Normalize(request.RecordingLink);
         session.Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
         session.Title = Normalize(request.Title);
+        if (linkChanged)
+        {
+            var recipients = await _context.Enrollments.AsNoTracking()
+                .Where(e => e.ClassId == session.ClassId && e.Status == EnrollmentStatus.Active)
+                .Select(e => e.StudentId).ToListAsync(cancellationToken);
+            _publisher.EnqueueMany(recipients, NotificationType.SessionChanged,
+                "Đã cập nhật đường dẫn buổi học", session.Class.Name,
+                $"/student/classes/{session.ClassId}/sessions/{session.Id}");
+        }
 
         try
         {
@@ -60,6 +73,7 @@ public class UpdateSessionTeachingDetailsCommandHandler : IRequestHandler<Update
             throw new ConflictException("The session was changed by another request. Refresh and try again.", exception);
         }
 
+        if (linkChanged) await _publisher.DispatchQueuedRealtimeAsync(cancellationToken);
         return new SessionDto(
             session.Id, session.ClassId, session.Class.Name, session.MentorId, session.Mentor.FullName,
             session.SessionDate, session.StartTime, session.EndTime, session.Status,

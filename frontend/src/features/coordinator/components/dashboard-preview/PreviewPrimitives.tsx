@@ -1,8 +1,10 @@
-import type { ReactNode } from "react";
+import { Button } from "@/components/ui";
+import { useTranslation } from "@/shared/i18n";
+import { formatNumber, formatPercentageValue } from "@/shared/i18n/formatting";
+import { formatUiMessage, type UiMessage } from "@/shared/i18n/message";
 import { Dialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
-import { Button } from "@/components/ui";
-
+import type { ReactNode } from "react";
 export function SourceTag({
   live = false,
   demo = false,
@@ -10,6 +12,8 @@ export function SourceTag({
   live?: boolean;
   demo?: boolean;
 }) {
+  const { t } = useTranslation();
+
   const tone = demo
     ? "bg-[#efeafd] text-[#5b3fc4]"
     : live
@@ -25,11 +29,14 @@ export function SourceTag({
       className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1 text-[10px] font-semibold ${tone}`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
-      {demo ? "Demo" : live ? "Live" : "Sample"}
+      {demo
+        ? t("monitoring:demoTag")
+        : live
+          ? t("monitoring:liveTag")
+          : t("monitoring:sampleTag")}
     </span>
   );
 }
-
 export function PreviewPanel({
   title,
   description,
@@ -70,26 +77,6 @@ export function PreviewPanel({
     </section>
   );
 }
-
-export function SectionTitle({
-  id,
-  label,
-  detail,
-}: {
-  id: string;
-  label: string;
-  detail: string;
-}) {
-  return (
-    <div id={id} className="flex scroll-mt-24 items-baseline gap-3 pt-3">
-      <h2 className="text-lg font-bold tracking-tight text-brand-950">
-        {label}
-      </h2>
-      <span className="text-xs text-ink-subtle">{detail}</span>
-    </div>
-  );
-}
-
 export function WidgetState({
   loading,
   error,
@@ -101,11 +88,13 @@ export function WidgetState({
   retry?: () => void;
   empty?: string;
 }) {
+  const { t } = useTranslation();
+
   if (loading)
     return (
       <div
         role="status"
-        aria-label="Loading live data"
+        aria-label={t("monitoring:loadingLive")}
         className="space-y-3 py-2"
       >
         {[0, 1, 2].map((item) => (
@@ -122,9 +111,9 @@ export function WidgetState({
         role="alert"
         className="rounded-xl bg-[var(--red-100)] p-4 text-sm text-[var(--red-700)]"
       >
-        <p>Live data could not be loaded. No sample replacement is shown.</p>
+        <p>{t("monitoring:liveFailed")}</p>
         <Button variant="ghost" size="sm" onClick={retry} className="mt-2">
-          Retry live data
+          {t("monitoring:retryLive")}
         </Button>
       </div>
     );
@@ -134,19 +123,28 @@ export function WidgetState({
     </div>
   );
 }
-
+export type EvidenceText = string | number | UiMessage;
+const evidenceText = (value: EvidenceText | undefined) =>
+  typeof value === "object"
+    ? formatUiMessage(value)
+    : typeof value === "number"
+      ? formatNumber(value)
+      : value;
 export interface PreviewEvidence {
   live?: boolean;
-  title: string;
-  description: string;
-  facts: Array<{ label: string; value: string }>;
-  note: string;
+  demo?: boolean;
+  title: EvidenceText;
+  description: EvidenceText;
+  facts: Array<{
+    label: EvidenceText;
+    value: EvidenceText;
+  }>;
+  note: EvidenceText;
 }
 export type InspectSample = (
   evidence: PreviewEvidence,
   trigger: HTMLElement,
 ) => void;
-
 export function EvidencePanel({
   evidence,
   trigger,
@@ -156,6 +154,8 @@ export function EvidencePanel({
   trigger: HTMLElement | null;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
+
   return (
     <Dialog.Root
       open={Boolean(evidence)}
@@ -171,16 +171,16 @@ export function EvidencePanel({
         >
           <div className="flex items-start justify-between gap-4">
             <div>
-              <SourceTag live={evidence?.live} />
+              <SourceTag live={evidence?.live} demo={evidence?.demo} />
               <Dialog.Title className="mt-4 text-xl font-bold text-brand-950">
-                {evidence?.title}
+                {evidenceText(evidence?.title)}
               </Dialog.Title>
               <Dialog.Description className="mt-2 text-sm leading-relaxed text-ink-muted">
-                {evidence?.description}
+                {evidenceText(evidence?.description)}
               </Dialog.Description>
             </div>
             <Dialog.Close
-              aria-label="Close evidence panel"
+              aria-label={t("monitoring:closeEvidence")}
               className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-ink-muted hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-brand-600"
             >
               <X size={18} />
@@ -189,30 +189,37 @@ export function EvidencePanel({
           <dl className="my-7 divide-y divide-line">
             {evidence?.facts.map((fact) => (
               <div
-                key={fact.label}
-                className="flex justify-between gap-5 py-4 text-sm"
+                key={String(evidenceText(fact.label))}
+                className="flex flex-wrap justify-between gap-3 py-4 text-sm break-words"
               >
-                <dt className="text-ink-muted">{fact.label}</dt>
-                <dd className="max-w-[280px] text-right font-semibold text-brand-950">
-                  {fact.value}
+                <dt className="text-ink-muted">{evidenceText(fact.label)}</dt>
+                <dd className="min-w-0 max-w-full text-left sm:max-w-[280px] sm:text-right font-semibold text-brand-950">
+                  {evidenceText(fact.value)}
                 </dd>
               </div>
             ))}
           </dl>
           <div className="rounded-xl bg-brand-50 p-4 text-sm leading-relaxed text-brand-900">
-            {evidence?.note}
+            {evidenceText(evidence?.note)}
           </div>
           <p className="mt-5 text-xs leading-relaxed text-ink-subtle">
             {evidence?.live
-              ? "Read-only recorded evidence. No risk diagnosis, notification, grade or intervention is saved."
-              : "Design preview only. These fictional records are not linked to real accounts. No notification, grade or intervention is saved."}
+              ? t("monitoring:liveEvidenceLimit")
+              : t("monitoring:sampleEvidenceLimit")}
           </p>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
   );
 }
-
 export function Percent({ value }: { value: number | null }) {
-  return <>{value === null ? "Not enough data" : `${value}%`}</>;
+  const { t } = useTranslation();
+
+  return (
+    <>
+      {value === null
+        ? t("monitoring:notEnough")
+        : formatPercentageValue(value)}
+    </>
+  );
 }

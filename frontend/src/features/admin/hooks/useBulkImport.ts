@@ -1,7 +1,21 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getLanguage } from "@/shared/i18n";
 import { usersApi } from "../api/usersApi";
 import { ADMIN_USERS_QUERY_KEY } from "./useUsers";
 import type { BulkImportRowInput } from "../types";
+import { downloadBlob } from "@/shared/utils/downloadFile";
+
+export const CLASS_LOOKUP_QUERY_KEY = ["admin", "class-lookup"] as const;
+
+export function useClassLookup() {
+  return useQuery({
+    queryKey: CLASS_LOOKUP_QUERY_KEY,
+    queryFn: ({ signal }) => usersApi.getClassLookup({ signal }),
+    // Seat counts change with every enrollment, transfer or drop; keep the snapshot short-lived.
+    staleTime: 30_000,
+    refetchOnMount: "always",
+  });
+}
 
 export function useValidateImport() {
   return useMutation({
@@ -13,27 +27,28 @@ export interface ConfirmBulkImportVariables {
   clientRequestId: string;
   rows: BulkImportRowInput[];
   fileName?: string;
+  /** Required: students are always imported into an existing class. */
+  classId: number;
 }
 
 export function useConfirmBulkImport() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ clientRequestId, rows, fileName }: ConfirmBulkImportVariables) =>
-      usersApi.confirmBulkImport(clientRequestId, rows, fileName),
+    mutationFn: ({
+      clientRequestId,
+      rows,
+      fileName,
+      classId,
+    }: ConfirmBulkImportVariables) =>
+      usersApi.confirmBulkImport(clientRequestId, rows, classId, fileName),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: [ADMIN_USERS_QUERY_KEY] });
+      void queryClient.invalidateQueries({ queryKey: CLASS_LOOKUP_QUERY_KEY });
     },
   });
 }
 
 export async function downloadStudentImportTemplate() {
-  const blob = await usersApi.downloadImportTemplate();
-  const url = window.URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = "student_import_template.xlsx";
-  document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
-  window.URL.revokeObjectURL(url);
+  const blob = await usersApi.downloadImportTemplate(getLanguage());
+  downloadBlob(blob, "student_import_template.xlsx");
 }

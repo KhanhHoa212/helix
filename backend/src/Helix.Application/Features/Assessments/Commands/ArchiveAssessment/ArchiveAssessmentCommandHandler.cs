@@ -3,6 +3,7 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Assessments.DTOs;
+using Helix.Application.Features.AdaptivePlacement;
 using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -34,7 +35,7 @@ public class ArchiveAssessmentCommandHandler : IRequestHandler<ArchiveAssessment
 
         if (assessment.UpdatedAt != request.ExpectedUpdatedAt)
         {
-            throw new ConflictException("The assessment was modified by another user. Please reload and retry.");
+            throw new ConflictException("The assessment was modified by another user. Please reload and retry.", "ASSESSMENT_CHANGED");
         }
 
         if (assessment.Purpose == AssessmentPurpose.Placement)
@@ -50,6 +51,7 @@ public class ArchiveAssessmentCommandHandler : IRequestHandler<ArchiveAssessment
             AssessmentAccess.RequireMentorOfClass(actor, mentorId);
         }
 
+        await VersionedAssessmentAccess.RequireLegacyAssessmentAsync(_context,assessment.Id,cancellationToken);
         assessment.Status = AssessmentStatus.Archived;
         await _context.SaveChangesAsync(cancellationToken);
 

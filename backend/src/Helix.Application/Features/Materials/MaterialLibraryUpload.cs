@@ -17,7 +17,7 @@ public static class MaterialLibraryUpload
 {
     public const string OperationType = "material-library-upload";
     public static async Task<MaterialDto> CreateAsync(IApplicationDbContext context, IFileStorageService storage,
-        AuthenticatedActor actor, CreateMaterialCommand request, CancellationToken cancellationToken)
+        AuthenticatedActor actor, CreateMaterialCommand request, IAppNotificationPublisher? publisher, CancellationToken cancellationToken)
     {
         var owner = MaterialLibraryAccess.Owner(actor, request.Shared, write: true);
         await MaterialLibraryAccess.RequireFolderAsync(context, request.FolderId, owner, cancellationToken);
@@ -38,6 +38,8 @@ public static class MaterialLibraryUpload
             if (content.Length != request.FileSize)
                 throw new ConflictException("The uploaded file size does not match the request.");
         }
+        if (request.FileType == FileType.Audio)
+            await Helix.Application.Features.Exercises.ExerciseAudio.ValidateContentAsync(content, request.FileName!, content.Length, cancellationToken);
         var hash = Convert.ToHexString(SHA256.HashData(request.FileType == FileType.Link
             ? Encoding.UTF8.GetBytes(request.ExternalUrl!.Trim()) : content.GetBuffer().AsSpan(0, (int)content.Length))).ToLowerInvariant();
         var normalized = MaterialLibraryAccess.NormalizeName(request.Title);
@@ -73,9 +75,26 @@ public static class MaterialLibraryUpload
                 .FirstOrDefaultAsync(x => x.LibraryOwnerId == owner && x.ContentHash == hash, token);
             if (existing is not null)
             {
+                if (existing.FileType != request.FileType)
+                    throw new ConflictException("This content already exists in the library with a different format. Correct the existing material's source file before uploading it again.");
+                if (existing.ArchivedAt != null) throw new ConflictException("This material is archived. Restore it before using it in another class.");
                 var existingSkill = await context.SkillAreas.AsNoTracking().Where(x => x.Id == existing.SkillAreaId)
                     .Select(x => x.Name).SingleAsync(token);
-                await AttachToClassAsync(context, existing, request.ClassId, actor.Id, token);
+                var wasAttached = await AttachToClassAsync(context, existing, request.ClassId, actor.Id, token);
+                if (wasAttached && publisher != null)
+                {
+                    var studentIds = await context.Enrollments.AsNoTracking()
+                        .Where(e => e.ClassId == request.ClassId!.Value && e.Status == EnrollmentStatus.Active && e.StudentId != actor.Id)
+                        .Select(e => e.StudentId)
+                        .ToListAsync(token);
+
+                    publisher.EnqueueMany(
+                        studentIds,
+                        NotificationType.MaterialAdded,
+                        "Tài liệu học tập mới",
+                        $"Tài liệu \"{existing.Title}\" đã được thêm vào lớp học.",
+                        "/student/courses");
+                }
                 if (upload is not null)
                     upload.Status = "completed";
                 await context.SaveChangesAsync(token);
@@ -85,36 +104,63 @@ public static class MaterialLibraryUpload
             content.Position = 0;
             var storageKey = request.FileType == FileType.Link ? request.ExternalUrl!.Trim()
                 : await storage.UploadFileAtKeyAsync(content, request.FileName!,
-                    request.ContentType ?? "application/octet-stream", upload!.TargetKey, token);
+                    request.FileType == FileType.Audio ? Helix.Application.Features.Exercises.ExerciseAudio.ContentType(request.FileName)! : request.ContentType ?? "application/octet-stream", upload!.TargetKey, token);
             var material = new Material
             {
-                Title = request.Title.Trim(), NormalizedName = normalized, Description = request.Description?.Trim(),
-                FolderId = request.FolderId, LibraryOwnerId = owner, ContentHash = hash,
-                FileType = request.FileType, FileUrl = storageKey,
+                Title = request.Title.Trim(),
+                NormalizedName = normalized,
+                Description = request.Description?.Trim(),
+                FolderId = request.FolderId,
+                LibraryOwnerId = owner,
+                ContentHash = hash,
+                FileType = request.FileType,
+                FileUrl = storageKey,
                 FileSize = request.FileType == FileType.Link ? null : content.Length,
-                SkillAreaId = skill.Id, Level = request.Level, UploadedBy = actor.Id
+                SkillAreaId = skill.Id,
+                Level = request.Level,
+                UploadedBy = actor.Id
             };
             context.Materials.Add(material);
-            await AttachToClassAsync(context, material, request.ClassId, actor.Id, token);
+            var attached = await AttachToClassAsync(context, material, request.ClassId, actor.Id, token);
+            if (attached && publisher != null)
+            {
+                var studentIds = await context.Enrollments.AsNoTracking()
+                    .Where(e => e.ClassId == request.ClassId!.Value && e.Status == EnrollmentStatus.Active && e.StudentId != actor.Id)
+                    .Select(e => e.StudentId)
+                    .ToListAsync(token);
+
+                publisher.EnqueueMany(
+                    studentIds,
+                    NotificationType.MaterialAdded,
+                    "Tài liệu học tập mới",
+                    $"Tài liệu \"{material.Title}\" đã được thêm vào lớp học.",
+                    "/student/courses");
+            }
             if (upload is not null)
                 upload.Status = "completed";
             await context.SaveChangesAsync(token);
             result = ToDto(material, skill.Name) with { IsAttachedToClass = request.ClassId.HasValue };
         }, cancellationToken);
+
+        if (publisher != null)
+        {
+            await publisher.DispatchQueuedRealtimeAsync(cancellationToken);
+        }
+
         return result!;
     }
 
-    private static async Task AttachToClassAsync(IApplicationDbContext context, Material material,
+    private static async Task<bool> AttachToClassAsync(IApplicationDbContext context, Material material,
         long? classId, long actorId, CancellationToken cancellationToken)
     {
         if (!classId.HasValue)
-            return;
+            return false;
         if (!await context.Classes.AsNoTracking().AnyAsync(
                 x => x.Id == classId && x.MentorId == actorId, cancellationToken))
             throw new ForbiddenAccessException("Only the assigned mentor may add class materials.");
         if (material.Id != 0 && await context.ClassMaterials.AnyAsync(
                 x => x.ClassId == classId && x.MaterialId == material.Id, cancellationToken))
-            return;
+            return false;
 
         var link = new ClassMaterial
         {
@@ -125,10 +171,11 @@ public static class MaterialLibraryUpload
         if (material.Id == 0)
             link.Material = material;
         context.ClassMaterials.Add(link);
+        return true;
     }
 
     private static MaterialDto ToDto(Material material, string skillName) => new(
         material.Id, material.Title, material.Description, material.FileType, material.FileSize,
         material.SkillAreaId, skillName, material.Level, material.ClassId, material.UploadedBy, material.CreatedAt)
-        { FolderId = material.FolderId, IsShared = material.LibraryOwnerId == 0 };
+    { FolderId = material.FolderId, IsShared = material.LibraryOwnerId == 0, UpdatedAt = material.UpdatedAt, IsArchived = material.ArchivedAt != null };
 }

@@ -1,0 +1,145 @@
+name: Check and deploy HELIX
+
+on:
+  push:
+    branches: [main, deployment]
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    concurrency:
+      group: helix-build-${{ github.ref }}
+      cancel-in-progress: true
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.x"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Test and package frontend and API
+        env:
+          HELIX_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+          HELIX_ENABLE_VI_UI: ${{ vars.VITE_ENABLE_VI_UI || 'false' }}
+        run: |
+          ./scripts/tests/public-frontend-environment.test.ps1
+          ./scripts/publish-azure.ps1 -GoogleClientId $env:HELIX_GOOGLE_CLIENT_ID -EnableVietnameseUi $env:HELIX_ENABLE_VI_UI -OutputDirectory (Join-Path $env:RUNNER_TEMP 'helix-release')
+
+      - name: Smoke test the published app with isolated data
+        run: |
+          node (Join-Path $env:RUNNER_TEMP 'helix-release/frontend/scripts/azure-hosting.browser.mjs') (Join-Path $env:RUNNER_TEMP 'helix-release/publish')
+          if ($LASTEXITCODE -ne 0) { throw 'Published app smoke test failed.' }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: helix-release
+          path: ${{ runner.temp }}/helix-release/helix.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    needs: build
+    # Enable once Azure settings/schema are ready; then every successful main merge deploys.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.AZURE_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: helix-production
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check this is still the latest main revision
+        id: revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+          $latest = Invoke-RestMethod -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/commits/main" -Headers $headers
+          $current = ($latest.sha -eq $env:GITHUB_SHA).ToString().ToLowerInvariant()
+          "current=$current" >> $env:GITHUB_OUTPUT
+          if ($current -eq 'false') { Write-Warning 'A newer main commit exists. This stale deployment is skipped.' }
+
+      - uses: actions/download-artifact@v4
+        if: steps.revision.outputs.current == 'true'
+        with:
+          name: helix-release
+          path: ${{ runner.temp }}/helix-deploy
+
+      - name: Validate release and public app URL
+        if: steps.revision.outputs.current == 'true'
+        env:
+          HELIX_APP_URL: ${{ vars.AZURE_WEBAPP_URL }}
+        run: |
+          $url = $null
+          if (-not [Uri]::TryCreate($env:HELIX_APP_URL, [UriKind]::Absolute, [ref]$url) -or
+              $url.Scheme -ne 'https' -or $url.IsLoopback -or $url.UserInfo -or $url.Query -or $url.Fragment -or $url.AbsolutePath -ne '/') {
+            throw 'Set AZURE_WEBAPP_URL to the exact public HTTPS app origin (no path/query).'
+          }
+          $archive = [IO.Compression.ZipFile]::OpenRead((Join-Path $env:RUNNER_TEMP 'helix-deploy/helix.zip'))
+          try {
+            foreach ($file in @('Helix.API.dll', 'Helix.API.runtimeconfig.json', 'wwwroot/index.html', 'deployment-manifest.json')) {
+              if (-not $archive.GetEntry($file)) { throw "Release is missing $file at the expected ZIP path." }
+            }
+            $reader = [IO.StreamReader]::new($archive.GetEntry('deployment-manifest.json').Open())
+            try { $manifest = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+            if ($manifest.revision -ne $env:GITHUB_SHA -or $manifest.includesUncommittedChanges -ne $false -or
+                $manifest.checksSkipped -ne $false -or $manifest.runtimeIdentifier -ne 'linux-x64') {
+              throw 'Release must come from this clean, fully checked Linux revision.'
+            }
+            if ($manifest.googleSignInEnabled -ne $true) {
+              throw 'Google sign-in is required for this deployment. Set VITE_GOOGLE_CLIENT_ID and rebuild.'
+            }
+          } finally { $archive.Dispose() }
+
+      - name: Login to Azure with existing OIDC identity
+        if: steps.revision.outputs.current == 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZUREAPPSERVICE_CLIENTID_0AC33E4909B74D54960EB63E628D11C6 }}
+          tenant-id: ${{ secrets.AZUREAPPSERVICE_TENANTID_DEDEBFD15192493EA9F46ADBC977CD2B }}
+          subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_471DF9B1FF3F4B399E450830698196CF }}
+
+      - name: Deploy the checked ZIP
+        if: steps.revision.outputs.current == 'true'
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: Helix
+          slot-name: Production
+          package: ${{ runner.temp }}/helix-deploy/helix.zip
+
+      - name: Verify live and ready health checks
+        if: steps.revision.outputs.current == 'true'
+        env:
+          HELIX_APP_URL: ${{ vars.AZURE_WEBAPP_URL }}
+        run: |
+          foreach ($path in @('/health/live', '/health/ready')) {
+            $healthy = $false
+            for ($attempt = 0; $attempt -lt 12; $attempt++) {
+              try {
+                $response = Invoke-WebRequest -Uri ($env:HELIX_APP_URL.TrimEnd('/') + $path) -TimeoutSec 10 -MaximumRedirection 0
+                if ($response.StatusCode -eq 200 -and ($response.Content | ConvertFrom-Json).status -eq 'healthy') {
+                  $healthy = $true
+                  break
+                }
+              } catch { Write-Host "Waiting for $path (attempt $($attempt + 1)/12)." }
+              Start-Sleep -Seconds 5
+            }
+            if (-not $healthy) { throw "$path is not healthy. Inspect Azure Log stream and runtime settings; no migration/rollback was attempted." }
+          }

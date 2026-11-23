@@ -6,7 +6,7 @@ namespace Helix.Domain.Entities;
 /// Learning material (PDF, video, link) categorized by skill area and level.
 /// Maps to DB table: materials
 /// </summary>
-public class Material
+public class Material : Helix.Domain.Common.IHasUpdatedAt
 {
     public long Id { get; set; }
 
@@ -36,6 +36,9 @@ public class Material
     public long UploadedBy { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? ArchivedAt { get; set; }
+    public long? ArchivedBy { get; set; }
 
     // Navigation properties
     public virtual SkillArea SkillArea { get; set; } = null!;

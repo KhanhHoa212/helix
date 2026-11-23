@@ -12,6 +12,39 @@ namespace Helix.UnitTests.Features.Attendance;
 
 public class RecordAttendanceTests
 {
+    [Theory]
+    [InlineData(16, 59, 59, true)]
+    [InlineData(17, 0, 0, false)]
+    [InlineData(17, 0, 1, false)]
+    public async Task Correct_ValidPresentAtMidnightBoundary_PreservesAuditAndVersionOnRejection(
+        int hour, int minute, int second, bool allowed)
+    {
+        var version = new DateTimeOffset(2026, 9, 12, 12, 0, 0, TimeSpan.Zero);
+        var fixture = CreateFixture(now: new DateTime(2026, 9, 12, hour, minute, second, DateTimeKind.Utc),
+            existingRecordedAt: version, existingUpdatedAt: version, sessionDate: new DateOnly(2026, 9, 12));
+        var original = Assert.Single(fixture.Records);
+        var request = new RecordAttendanceCommand(1, 3, AttendanceStatus.Present, "Checked", version);
+        Assert.True(new RecordAttendanceCommandValidator().Validate(request).IsValid);
+
+        if (allowed)
+        {
+            var result = await fixture.CreateHandler().Handle(request, default);
+            Assert.Equal(AttendanceStatus.Present, result.Status);
+            Assert.Equal(2, result.RecordedBy);
+            Assert.Equal(new DateTimeOffset(2026, 9, 12, hour, minute, second, TimeSpan.Zero), result.RecordedAt);
+            Assert.False(result.IsLocked);
+            fixture.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<ConflictException>(() => fixture.CreateHandler().Handle(request, default));
+            Assert.Equal(AttendanceStatus.Absent, original.Status);
+            Assert.Equal(version, original.UpdatedAt);
+            Assert.Equal(version, original.RecordedAt);
+            fixture.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+    }
+
     [Fact]
     public async Task Record_VersionForMissingRecord_IsConflictWithoutRecreatingHistory()
     {

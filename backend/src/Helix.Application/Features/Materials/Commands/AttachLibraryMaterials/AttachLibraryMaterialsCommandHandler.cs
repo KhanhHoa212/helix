@@ -9,7 +9,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Helix.Application.Features.Materials.Commands.AttachLibraryMaterials;
 
-public class AttachLibraryMaterialsCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser)
+public class AttachLibraryMaterialsCommandHandler(
+    IApplicationDbContext context,
+    ICurrentUserService currentUser,
+    IAppNotificationPublisher publisher)
     : IRequestHandler<AttachLibraryMaterialsCommand, int>
 {
     public async Task<int> Handle(AttachLibraryMaterialsCommand request, CancellationToken cancellationToken)
@@ -40,9 +43,9 @@ public class AttachLibraryMaterialsCommandHandler(IApplicationDbContext context,
                     throw new ConflictException("Select fewer folders in one operation (maximum 1,000 folders).");
             }
             var explicitIds = request.MaterialIds.Distinct().ToArray();
-            if (await context.Materials.CountAsync(x => explicitIds.Contains(x.Id) && x.LibraryOwnerId == owner, token) != explicitIds.Length)
+            if (await context.Materials.CountAsync(x => explicitIds.Contains(x.Id) && x.LibraryOwnerId == owner && x.ArchivedAt == null, token) != explicitIds.Length)
                 throw new ForbiddenAccessException("One or more files are not available in this library.");
-            var ids = await context.Materials.AsNoTracking().Where(x => x.LibraryOwnerId == owner &&
+            var ids = await context.Materials.AsNoTracking().Where(x => x.LibraryOwnerId == owner && x.ArchivedAt == null &&
                     (explicitIds.Contains(x.Id) || x.FolderId.HasValue && folderIds.Contains(x.FolderId.Value)))
                 .Select(x => x.Id).Take(1001).ToListAsync(token);
             if (ids.Count > 1000)
@@ -54,7 +57,7 @@ public class AttachLibraryMaterialsCommandHandler(IApplicationDbContext context,
                 foreach (var id in ids.Except(existing))
                 {
                     context.SessionMaterials.Add(new SessionMaterial
-                        { SessionId = request.SessionId.Value, MaterialId = id, AttachedBy = actor.Id });
+                    { SessionId = request.SessionId.Value, MaterialId = id, AttachedBy = actor.Id });
                     added++;
                 }
             }
@@ -68,8 +71,30 @@ public class AttachLibraryMaterialsCommandHandler(IApplicationDbContext context,
                     added++;
                 }
             }
+
+            if (added > 0)
+            {
+                var studentIds = await context.Enrollments.AsNoTracking()
+                    .Where(e => e.ClassId == request.ClassId && e.Status == EnrollmentStatus.Active && e.StudentId != actor.Id)
+                    .Select(e => e.StudentId)
+                    .ToListAsync(token);
+
+                var title = "Tài liệu học tập mới";
+                var content = request.SessionId.HasValue
+                    ? (added == 1 ? "1 tài liệu mới đã được thêm vào buổi học." : $"{added} tài liệu mới đã được thêm vào buổi học.")
+                    : (added == 1 ? "1 tài liệu mới đã được thêm vào lớp học." : $"{added} tài liệu mới đã được thêm vào lớp học.");
+
+                publisher.EnqueueMany(studentIds, NotificationType.MaterialAdded, title, content, "/student/courses");
+            }
+
             await context.SaveChangesAsync(token);
         }, cancellationToken);
+
+        if (added > 0)
+        {
+            await publisher.DispatchQueuedRealtimeAsync(cancellationToken);
+        }
+
         return added;
     }
 }

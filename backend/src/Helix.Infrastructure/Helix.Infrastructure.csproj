@@ -7,10 +7,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="PdfPig" Version="0.1.13" />
     <PackageReference Include="AWSSDK.S3" Version="4.0.103.1" />
     <PackageReference Include="BCrypt.Net-Next" Version="4.1.0" />
     <PackageReference Include="Google.Apis.Auth" Version="1.76.0" />
     <PackageReference Include="MailKit" Version="4.16.0" />
+    <!-- Patched transitive dependency of MimeKit; keep the existing MailKit API. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.9" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.4">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -28,6 +31,13 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Helix.UnitTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The listening library and its transcripts (scripts/youtube-captions/fetch-captions.cs). -->
+    <EmbeddedResource Include="Resources\ListeningVideos\catalog.json" LogicalName="ListeningVideos/catalog.json" />
+    <EmbeddedResource Include="Resources\ListeningVideos\captions\*.json" LogicalName="ListeningVideos/captions/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Resources\DictationPractice\CuratedDictationDecks.json" LogicalName="DictationPractice/CuratedDictationDecks.json" />
   </ItemGroup>
 
 </Project>

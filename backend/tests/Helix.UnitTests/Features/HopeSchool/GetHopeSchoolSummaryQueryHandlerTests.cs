@@ -47,9 +47,10 @@ public class GetHopeSchoolSummaryQueryHandlerTests
     }
 
     [Fact]
-    public async Task Handle_HopeSchoolRepresentative_ReturnsMetricsScopedToActorBatches()
+    public async Task Handle_HopeSchoolRepresentative_ReturnsMetricsAcrossAllRepresentativeBatches()
     {
-        // Arrange
+        // Arrange — shared dataset: the representative sees every Hope School batch,
+        // including batches submitted by other representative accounts.
         const long repId = 10;
         const long otherRepId = 20;
 
@@ -72,9 +73,11 @@ public class GetHopeSchoolSummaryQueryHandlerTests
 
         var rows = new List<ImportBatchRow>
         {
-            new() { Id = 1, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 101 },
-            new() { Id = 2, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 102 },
-            new() { Id = 3, ImportBatchId = 3, ImportBatch = batch3, CreatedUserId = 103 },
+            new() { Id = 1, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 101, ReviewStatus = ImportRowReviewStatus.Accepted },
+            new() { Id = 2, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 102, ReviewStatus = ImportRowReviewStatus.Accepted },
+            new() { Id = 3, ImportBatchId = 3, ImportBatch = batch3, CreatedUserId = 103, ReviewStatus = ImportRowReviewStatus.Accepted },
+            // Still waiting for the coordinator's review in the pending batch.
+            new() { Id = 4, ImportBatchId = 2, ImportBatch = batch2, CreatedUserId = 104, ReviewStatus = ImportRowReviewStatus.Pending },
         };
         _contextMock.Setup(c => c.ImportBatchRows).Returns(rows.BuildMockDbSet().Object);
 
@@ -91,6 +94,8 @@ public class GetHopeSchoolSummaryQueryHandlerTests
             new() { Id = 1, Name = "Class 1", Course = course1 },
             new() { Id = 2, Name = "Class 2", Course = course1 }
         };
+        // Classes are visible to Hope School only when they hold a Hope student (navigation needed by mocks).
+        foreach (var cls in classes1) cls.Enrollments = enrollments.Where(e => e.ClassId == cls.Id).ToList();
         _contextMock.Setup(c => c.Classes).Returns(classes1.BuildMockDbSet().Object);
 
         var handler = new GetHopeSchoolSummaryQueryHandler(_contextMock.Object, _currentUserMock.Object);
@@ -100,16 +105,16 @@ public class GetHopeSchoolSummaryQueryHandlerTests
 
         // Assert
         Assert.NotNull(result);
-        Assert.Equal(2, result.TotalStudentsImported); // student1 and student2 from rep's approved batch
-        Assert.Equal(1, result.ActiveStudentsCount); // student1 is Active
-        Assert.Equal(1, result.PendingStudentsCount); // student2 is Pending
+        Assert.Equal(3, result.TotalStudentsImported); // students from batch1 and the other rep's batch3
+        Assert.Equal(2, result.ActiveStudentsCount); // student1 and student3 are Active
+        Assert.Equal(1, result.AwaitingReviewStudentsCount); // row 4 in the pending batch
         Assert.Equal(1, result.AssignedStudentsCount); // student1 is enrolled
-        Assert.Equal(1, result.UnassignedStudentsCount); // student2 is unassigned
-        Assert.Equal(2, result.TotalBatchesSubmitted); // batch1 and batch2
-        Assert.Equal(1, result.ApprovedBatchesCount);
+        Assert.Equal(2, result.UnassignedStudentsCount); // student2 and student3 are unassigned
+        Assert.Equal(3, result.TotalBatchesSubmitted); // batch1, batch2 and batch3
+        Assert.Equal(2, result.ApprovedBatchesCount);
         Assert.Equal(1, result.PendingBatchesCount);
         Assert.Equal(0, result.RejectedBatchesCount);
-        Assert.Equal(2, result.TotalClassesCount);
+        Assert.Equal(1, result.TotalClassesCount); // only class 1 holds a Hope student
     }
 
     [Fact]
@@ -136,9 +141,9 @@ public class GetHopeSchoolSummaryQueryHandlerTests
 
         var rows = new List<ImportBatchRow>
         {
-            new() { Id = 1, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 101 },
-            new() { Id = 2, ImportBatchId = 2, ImportBatch = batch2, CreatedUserId = 102 },
-            new() { Id = 3, ImportBatchId = 2, ImportBatch = batch2, CreatedUserId = 103 },
+            new() { Id = 1, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 101, ReviewStatus = ImportRowReviewStatus.Accepted },
+            new() { Id = 2, ImportBatchId = 2, ImportBatch = batch2, CreatedUserId = 102, ReviewStatus = ImportRowReviewStatus.Accepted },
+            new() { Id = 3, ImportBatchId = 2, ImportBatch = batch2, CreatedUserId = 103, ReviewStatus = ImportRowReviewStatus.Accepted },
         };
         _contextMock.Setup(c => c.ImportBatchRows).Returns(rows.BuildMockDbSet().Object);
 
@@ -156,6 +161,8 @@ public class GetHopeSchoolSummaryQueryHandlerTests
             new() { Id = 1, Name = "Class 1", Course = course2 },
             new() { Id = 2, Name = "Class 2", Course = course2 }
         };
+        // Classes are visible to Hope School only when they hold a Hope student (navigation needed by mocks).
+        foreach (var cls in classes2) cls.Enrollments = enrollments.Where(e => e.ClassId == cls.Id).ToList();
         _contextMock.Setup(c => c.Classes).Returns(classes2.BuildMockDbSet().Object);
 
         var handler = new GetHopeSchoolSummaryQueryHandler(_contextMock.Object, _currentUserMock.Object);
@@ -167,13 +174,13 @@ public class GetHopeSchoolSummaryQueryHandlerTests
         Assert.NotNull(result);
         Assert.Equal(3, result.TotalStudentsImported); // all 3 students
         Assert.Equal(2, result.ActiveStudentsCount);
-        Assert.Equal(1, result.PendingStudentsCount);
+        Assert.Equal(0, result.AwaitingReviewStudentsCount);
         Assert.Equal(2, result.AssignedStudentsCount);
         Assert.Equal(1, result.UnassignedStudentsCount);
         Assert.Equal(3, result.TotalBatchesSubmitted);
         Assert.Equal(2, result.ApprovedBatchesCount);
         Assert.Equal(0, result.PendingBatchesCount);
         Assert.Equal(1, result.RejectedBatchesCount);
-        Assert.Equal(2, result.TotalClassesCount);
+        Assert.Equal(2, result.TotalClassesCount); // classes 1 and 2 each hold a Hope student
     }
 }

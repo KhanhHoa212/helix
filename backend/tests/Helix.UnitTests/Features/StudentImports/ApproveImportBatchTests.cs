@@ -1,3 +1,4 @@
+using Helix.UnitTests.TestSupport;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.StudentImports.Commands.ApproveImportBatch;
@@ -42,7 +43,7 @@ public class ApproveImportBatchTests
         Assert.Equal(2, row.SourceRowNumber);
         var outboxJob = Assert.Single(fixture.OutboxJobs);
         Assert.Equal(student.Email, outboxJob.ToEmail);
-        Assert.Contains(student.ActivationToken, outboxJob.Body);
+        OneTimeTokenAssert.EmailCarriesRawTokenFor(student.ActivationToken, outboxJob.Body);
         fixture.OutboxProcessor.Verify(processor => processor.Trigger(), Times.Once);
         fixture.Context.VerifyGet(context => context.Enrollments, Times.Never);
     }
@@ -334,6 +335,32 @@ public class ApproveImportBatchTests
         Assert.Equal(row.FullName, existing.FullName);
         Assert.Equal("0911111111", existing.Phone);
         Assert.Equal(StudentImportTestFixture.Now, existing.UpdatedAt);
+        Assert.Empty(fixture.OutboxJobs);
+        fixture.OutboxProcessor.Verify(processor => processor.Trigger(), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_UpdateExistingProfilesEnabled_DoesNotOverwriteNonStudentAccount()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var batch = fixture.AddBatch(ownerId: 42);
+        var row = Assert.Single(batch.Rows);
+        var existing = new User
+        {
+            Id = 90, Email = row.Email, FullName = "Mentor name", Phone = "0911111111",
+            Role = UserRole.Mentor, Status = UserStatus.Active,
+            UpdatedAt = StudentImportTestFixture.Now.AddDays(-2)
+        };
+        fixture.Users.Add(existing);
+
+        await Handler(fixture).Handle(new(batch.Id, batch.UpdatedAt, true), CancellationToken.None);
+
+        Assert.Equal("Mentor name", existing.FullName);
+        Assert.Equal("0911111111", existing.Phone);
+        Assert.Equal(StudentImportTestFixture.Now.AddDays(-2), existing.UpdatedAt);
+        Assert.Null(row.CreatedUserId);
+        Assert.Null(row.PendingEmail);
+        Assert.Equal(ImportBatchStatus.Approved, batch.Status);
         Assert.Empty(fixture.OutboxJobs);
         fixture.OutboxProcessor.Verify(processor => processor.Trigger(), Times.Never);
     }

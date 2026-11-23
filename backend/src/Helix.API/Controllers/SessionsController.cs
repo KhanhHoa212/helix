@@ -27,7 +27,7 @@ public class SessionsController : BaseApiController
     }
 
     [HttpPost]
-    [Authorize(Roles = Roles.Coordinator)]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator)]
     public async Task<IActionResult> CreateSession(
         [FromBody] CreateSessionCommand command,
         CancellationToken cancellationToken)
@@ -37,7 +37,7 @@ public class SessionsController : BaseApiController
     }
 
     [HttpGet("{sessionId:long}")]
-    [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
     public async Task<IActionResult> GetSessionById(
         long sessionId,
         CancellationToken cancellationToken)
@@ -47,7 +47,7 @@ public class SessionsController : BaseApiController
     }
 
     [HttpGet]
-    [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
     public async Task<IActionResult> GetSessions(
         [FromQuery] GetSessionsQuery query,
         CancellationToken cancellationToken)
@@ -57,12 +57,12 @@ public class SessionsController : BaseApiController
     }
 
     [HttpGet("options")]
-    [Authorize(Roles = Roles.Coordinator)]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator)]
     public async Task<IActionResult> GetOptions(CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(new GetSessionOptionsQuery(), cancellationToken));
 
     [HttpPut("{sessionId:long}/schedule")]
-    [Authorize(Roles = Roles.Coordinator)]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator)]
     public async Task<IActionResult> UpdateSchedule(
         long sessionId,
         [FromBody] UpdateSessionScheduleRequest request,
@@ -87,13 +87,13 @@ public class SessionsController : BaseApiController
     }
 
     [HttpPost("{sessionId:long}/cancel")]
-    [Authorize(Roles = Roles.Coordinator)]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator)]
     public async Task<IActionResult> Cancel(
         long sessionId,
         [FromBody] ChangeSessionStatusRequest request,
         CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(
-            new ChangeSessionStatusCommand(sessionId, SessionStatus.Cancelled, request.ExpectedUpdatedAt),
+            new ChangeSessionStatusCommand(sessionId, SessionStatus.Cancelled, request.ExpectedUpdatedAt, request.Reason),
             cancellationToken));
 
     [HttpPost("{sessionId:long}/complete")]
@@ -127,8 +127,17 @@ public class SessionsController : BaseApiController
         return NoContent();
     }
 
+    [HttpPatch("{sessionId:long}/materials/{materialId:long}/placement")]
+    [Authorize(Roles = Roles.Mentor)]
+    public async Task<IActionResult> SetMaterialPlacement(long sessionId, long materialId, [FromBody] SessionMaterialPlacementRequest request, CancellationToken cancellationToken)
+    {
+        await _mediator.Send(new Helix.Application.Features.Materials.Commands.ManageMaterial.SetSessionMaterialPlacementCommand(
+            sessionId, materialId, request.IsPostSession, request.ExpectedIsPostSession), cancellationToken);
+        return NoContent();
+    }
+
     [HttpGet("{sessionId:long}/materials")]
-    [Authorize(Roles = Roles.Mentor + "," + Roles.Student)]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
     public async Task<IActionResult> GetMaterials(long sessionId, CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(new GetSessionMaterialsQuery(sessionId), cancellationToken));
 }
@@ -148,5 +157,7 @@ public record UpdateSessionTeachingDetailsRequest(
     DateTimeOffset ExpectedUpdatedAt,
     string? Title = null);
 
-public record ChangeSessionStatusRequest(DateTimeOffset ExpectedUpdatedAt);
+public record ChangeSessionStatusRequest(DateTimeOffset ExpectedUpdatedAt, string? Reason = null);
 public record AttachSessionMaterialRequest(short DisplayOrder = 0);
+public record SessionMaterialPlacementRequest([property: System.Text.Json.Serialization.JsonRequired] bool IsPostSession,
+    [property: System.Text.Json.Serialization.JsonRequired] bool ExpectedIsPostSession);

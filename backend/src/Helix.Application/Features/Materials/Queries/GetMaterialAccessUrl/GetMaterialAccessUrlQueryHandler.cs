@@ -4,6 +4,7 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
+using Helix.Application.Features.Materials;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -34,10 +35,15 @@ public class GetMaterialAccessUrlQueryHandler : IRequestHandler<GetMaterialAcces
                 item.FileUrl,
                 item.UploadedBy,
                 item.LibraryOwnerId,
+                IsAttached = item.ClassId != null
+                    || item.ClassMaterials.Any()
+                    || item.SessionMaterials.Any(),
                 MentorCanAccess = item.Class != null && item.Class.MentorId == actor.Id
                     || item.ClassMaterials.Any(link => link.Class.MentorId == actor.Id)
                     || item.SessionMaterials.Any(link => link.Session.MentorId == actor.Id),
-                StudentCanAccess = item.ClassMaterials.Any(link => link.Class.Enrollments.Any(enrollment =>
+                StudentCanAccess = item.LibraryOwnerId == null && item.Class != null
+                    && item.Class.Enrollments.Any(enrollment => enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active)
+                    || item.ClassMaterials.Any(link => link.Class.Enrollments.Any(enrollment =>
                     enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active)) || item.SessionMaterials.Any(link =>
                     link.Session.Class.Enrollments.Any(enrollment =>
                         enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active))
@@ -51,21 +57,15 @@ public class GetMaterialAccessUrlQueryHandler : IRequestHandler<GetMaterialAcces
 
         var authorized = actor.Role == UserRole.Mentor
                 && (material.UploadedBy == actor.Id || material.LibraryOwnerId == 0 || material.MentorCanAccess)
-            || actor.Role == UserRole.Coordinator && material.LibraryOwnerId == 0
-            || actor.Role == UserRole.Student && material.StudentCanAccess;
+            || ((actor.Role is UserRole.Coordinator or UserRole.Admin) && (material.LibraryOwnerId == 0 || material.IsAttached))
+            || (actor.Role == UserRole.Student && material.StudentCanAccess);
 
         if (!authorized)
         {
             throw new ForbiddenAccessException("The material is outside the user's allowed scope.");
         }
 
-        if (material.FileType == FileType.Link) return material.FileUrl;
-        if (!request.Download)
-            return await _storage.GetPresignedUrlAsync(material.FileUrl, TimeSpan.FromMinutes(15), cancellationToken);
-
-        var extension = material.FileType switch { FileType.Pdf => ".pdf", FileType.Docx => ".docx", FileType.Video => ".mp4", _ => "" };
-        var filename = material.Title.EndsWith(extension, StringComparison.OrdinalIgnoreCase)
-            ? material.Title : material.Title + extension;
-        return await _storage.GetPresignedDownloadUrlAsync(material.FileUrl, filename, TimeSpan.FromMinutes(15), cancellationToken);
+        return await MaterialFileAccess.GetUrlAsync(
+            _storage, material.FileType, material.Title, material.FileUrl, request.Download, cancellationToken);
     }
 }

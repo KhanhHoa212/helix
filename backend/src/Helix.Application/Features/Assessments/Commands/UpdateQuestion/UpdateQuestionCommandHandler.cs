@@ -45,7 +45,7 @@ public class UpdateQuestionCommandHandler : IRequestHandler<UpdateQuestionComman
 
         if (bank.Type == BankType.Placement)
         {
-            AssessmentAccess.RequireCoordinator(actor);
+            throw AssessmentAccess.LegacyPlacementRetired();
         }
         else if (bank.Type == BankType.Class)
         {
@@ -70,13 +70,13 @@ public class UpdateQuestionCommandHandler : IRequestHandler<UpdateQuestionComman
 
         if (isUsedByPublishedAssessment)
         {
-            throw new ConflictException("Questions used by a published assessment cannot be edited.");
+            throw new ConflictException("Questions used by a published assessment cannot be edited.", "QUESTION_PUBLISHED_EDIT");
         }
 
         // Optimistic concurrency: reject stale edits (BR-28 style).
         if (question.UpdatedAt != request.ExpectedUpdatedAt)
         {
-            throw new ConflictException("The question was modified by another user. Please reload and retry.");
+            throw new ConflictException("The question was modified by another user. Please reload and retry.", "QUESTION_CHANGED");
         }
 
         if (string.IsNullOrWhiteSpace(request.Content)

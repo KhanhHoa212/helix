@@ -29,6 +29,25 @@ public class WithdrawSubmissionCommandHandler(
             throw new ForbiddenAccessException("Only a student may remove their submission.");
         }
 
+        var target = await _context.Submissions.AsNoTracking()
+            .Where(item => item.Id == request.SubmissionId)
+            .Select(item => new { item.AssignmentId, item.StudentId })
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw new NotFoundException(nameof(Submission), request.SubmissionId);
+        if (target.StudentId != actor.Id)
+            throw new ForbiddenAccessException("A student may remove only their own submission.");
+
+        SubmissionDto result = null!;
+        // Read the policy and clear content under the same assignment/enrollment
+        // locks as submission creation, so a concurrent closure cannot be bypassed.
+        await _context.ExecuteSubmissionAsync(target.AssignmentId, actor.Id,
+            async token => result = await WithdrawAsync(request, actor.Id, token), cancellationToken);
+        return result;
+    }
+
+    private async Task<SubmissionDto> WithdrawAsync(WithdrawSubmissionCommand request, long studentId,
+        CancellationToken cancellationToken)
+    {
         var submission = await _context.Submissions
             .Include(item => item.Assignment)
             .Include(item => item.Files)
@@ -38,7 +57,7 @@ public class WithdrawSubmissionCommandHandler(
             throw new NotFoundException(nameof(Submission), request.SubmissionId);
         }
 
-        if (submission.StudentId != actor.Id)
+        if (submission.StudentId != studentId)
         {
             throw new ForbiddenAccessException("A student may remove only their own submission.");
         }
@@ -61,7 +80,7 @@ public class WithdrawSubmissionCommandHandler(
 
         var newerAttemptExists = await _context.Submissions.AsNoTracking().AnyAsync(
             item => item.AssignmentId == submission.AssignmentId
-                && item.StudentId == actor.Id
+                && item.StudentId == studentId
                 && item.AttemptNumber > submission.AttemptNumber,
             cancellationToken);
         if (newerAttemptExists)
@@ -69,18 +88,21 @@ public class WithdrawSubmissionCommandHandler(
             throw new ConflictException("Only the latest submission can be removed.");
         }
 
+        if (submission.Assignment.Status is AssignmentStatus.Draft or AssignmentStatus.Closed ||
+            !submission.Assignment.AllowResubmission ||
+            submission.AttemptNumber >= 1 + submission.Assignment.MaxResubmissionCount)
+        {
+            throw new ConflictException("This assignment has no available replacement attempt.");
+        }
+        if (!await _context.Enrollments.AsNoTracking().AnyAsync(e =>
+            e.ClassId == submission.Assignment.ClassId && e.StudentId == studentId &&
+            e.Status == EnrollmentStatus.Active, cancellationToken))
+            throw new ForbiddenAccessException("You are not actively enrolled in this class.");
+
         var storageKeys = submission.Files.Select(file => file.FileUrl).ToList();
         if (submission.ExerciseAnswersJson is not null)
         {
-            if (submission.Assignment.Status is AssignmentStatus.Draft or AssignmentStatus.Closed ||
-                !submission.Assignment.AllowResubmission ||
-                submission.AttemptNumber >= 1 + submission.Assignment.MaxResubmissionCount)
-                throw new ConflictException("This exercise has no available replacement attempt.");
-            if (!await _context.Enrollments.AsNoTracking().AnyAsync(e =>
-                e.ClassId == submission.Assignment.ClassId && e.StudentId == actor.Id &&
-                e.Status == EnrollmentStatus.Active, cancellationToken))
-                throw new ForbiddenAccessException("You are not actively enrolled in this class.");
-            await ExerciseResponseState.StageAsync(_context, submission.AssignmentId, actor.Id,
+            await ExerciseResponseState.StageAsync(_context, submission.AssignmentId, studentId,
                 submission.ExerciseAnswersJson, cancellationToken);
         }
         _context.SubmissionFiles.RemoveRange(submission.Files);

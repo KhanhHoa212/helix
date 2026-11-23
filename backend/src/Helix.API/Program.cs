@@ -7,19 +7,20 @@ using Helix.Infrastructure;
 using Helix.Infrastructure.Persistence;
 using Serilog;
 
-// .env is a LOCAL development convenience only.
-// Production must use real environment variables / Key Vault so a stray file can never override them.
-var currentEnvironment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
-if (!string.Equals(currentEnvironment, "Production", StringComparison.OrdinalIgnoreCase))
+// Resolve command-line/DOTNET_/ASPNETCORE_ precedence before considering local secrets.
+var builder = WebApplication.CreateBuilder(args);
+
+// Only explicit Development may read a local .env. Production and Staging never do.
+if (builder.Environment.IsDevelopment())
 {
     var envPath = FindEnvFilePath();
     if (envPath is not null)
     {
         DotEnv.Load(options: new DotEnvOptions(envFilePaths: new[] { envPath }));
+        builder.Configuration.AddEnvironmentVariables();
+        builder.Configuration.AddCommandLine(args);
     }
 }
-
-var builder = WebApplication.CreateBuilder(args);
 
 // Ensure .env variables properly override Configuration sections.
 // Each setting accepts the hierarchical name (Jwt__Secret) or the flat alias (JWT_SECRET).
@@ -60,6 +61,13 @@ AddOverride("Smtp:EnableSsl", "Smtp__EnableSsl", "SMTP_ENABLE_SSL");
 AddOverride("Smtp:CheckCertificateRevocation", "Smtp__CheckCertificateRevocation", "SMTP_CHECK_CERTIFICATE_REVOCATION");
 AddOverride("Smtp:TimeoutSeconds", "Smtp__TimeoutSeconds", "SMTP_TIMEOUT_SECONDS");
 
+// Gemini AI configuration (supports both hierarchical Gemini__* and flat GEMINI_* aliases)
+AddOverride("Gemini:ApiKey", "Gemini__ApiKey", "GEMINI_API_KEY");
+AddOverride("Gemini:Model", "Gemini__Model", "GEMINI_MODEL");
+AddOverride("Gemini:FeedbackApiKey", "Gemini__FeedbackApiKey", "GEMINI_FEEDBACK_API_KEY");
+AddOverride("Gemini:FeedbackModel", "Gemini__FeedbackModel", "GEMINI_FEEDBACK_MODEL");
+AddOverride("Gemini:TimeoutSeconds", "Gemini__TimeoutSeconds", "GEMINI_TIMEOUT_SECONDS");
+
 if (inMemoryOverrides.Count > 0)
 {
     builder.Configuration.AddInMemoryCollection(inMemoryOverrides);
@@ -78,6 +86,7 @@ builder.Services.AddControllers()
 builder.Services.AddEndpointsApiExplorer();
 
 // Layer DI registration
+builder.Configuration.ValidateDeploymentConfiguration(builder.Environment);
 builder.Services.AddApplicationServices();
 builder.Services.AddInfrastructureServices(builder.Configuration, builder.Environment);
 builder.Services.AddApiServices();
@@ -87,17 +96,23 @@ builder.Services.AddCorsPolicy(builder.Configuration);
 builder.Services.AddForwardedHeadersPolicy(builder.Configuration);
 builder.Services.AddRateLimitingPolicy(builder.Configuration);
 builder.Services.AddSwaggerConfiguration();
+builder.Services.AddHealthChecks()
+    .AddCheck<Helix.API.HealthChecks.DatabaseReadinessHealthCheck>(
+        "database", tags: ["ready"], timeout: TimeSpan.FromSeconds(5));
 
 builder.Services.AddSignalR();
+builder.Services.AddSingleton<Microsoft.AspNetCore.SignalR.IUserIdProvider, Helix.API.Hubs.SignalRUserIdProvider>();
 builder.Services.AddScoped<Helix.Application.Contracts.Services.INotificationRealtimeService, Helix.API.Services.NotificationRealtimeService>();
 
 var app = builder.Build();
+if (!app.Configuration.GetValue("BackgroundJobs:Enabled", true))
+    app.Logger.LogWarning("Background jobs are explicitly disabled. Email, import and maintenance queues will not be processed by this host.");
 
 // Must be FIRST: resolves the real client IP before any middleware/handler reads it.
 app.UseForwardedHeaders();
 
 // Local startup is convenient during development; deployment applies migrations explicitly.
-if (app.Environment.IsDevelopment())
+if (app.Environment.IsDevelopment() && app.Configuration.GetValue("Database:InitializeOnStartup", true))
 {
     try
     {
@@ -109,7 +124,10 @@ if (app.Environment.IsDevelopment())
     catch (Exception ex)
     {
         var logger = app.Services.GetRequiredService<ILogger<Program>>();
-        logger.LogError(ex, "⚠️ Không thể kết nối Database hoặc chạy Migration. Vui lòng kiểm tra lại Username/Password trong file 'backend/.env'.");
+        logger.LogError(ex, "⚠️ Không thể khởi tạo Database ({Reason}). API vẫn chạy nhưng migration và seed đã bị bỏ qua. " +
+            "Chỉ kiểm tra Username/Password trong 'backend/.env' khi lỗi bên dưới là xác thực; " +
+            "DATABASE_BASELINE_MISMATCH nghĩa là DB chung có migration của nhánh khác, EMAXCONNSESSION nghĩa là hết kết nối pooler.",
+            ex.Message.Split(':')[0]);
     }
 }
 
@@ -125,19 +143,38 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-app.UseSerilogRequestLogging();
+app.UseSerilogRequestLogging(options =>
+{
+    // A request the browser cancelled (closed tab, superseded search, pressed stop) is not a server failure: the exception
+    // that unwinds it is a cancellation of the caller's own token, and no response was wanted. Everything else keeps the
+    // default levels: an exception or a 5xx is an error.
+    options.GetLevel = (httpContext, _, exception) =>
+        httpContext.RequestAborted.IsCancellationRequested && (exception is null or OperationCanceledException)
+            ? Serilog.Events.LogEventLevel.Debug
+            : exception is not null || httpContext.Response.StatusCode > 499
+                ? Serilog.Events.LogEventLevel.Error
+                : Serilog.Events.LogEventLevel.Information;
+});
 
+if (!app.Environment.IsDevelopment()) app.UseHsts();
 app.UseHttpsRedirection();
+app.UseFrontendHosting();
 
 app.UseCors(CorsExtensions.AllowFrontend);
-
-app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.UseRateLimiter();
+
 app.MapControllers();
-app.MapHub<Helix.API.Hubs.NotificationHub>("/hubs/notifications");
+// The JWT is validated only when the socket connects. Closing the connection when that token
+// expires bounds how long a deactivated, re-roled or signed-out account keeps receiving pushes;
+// the client reconnects with a refreshed token, which runs the account checks again.
+app.MapHub<Helix.API.Hubs.NotificationHub>("/hubs/notifications",
+    options => options.CloseOnAuthenticationExpiration = true);
+app.MapDeploymentHealthChecks();
+app.UseFrontendFallback();
 
 app.Run();
 

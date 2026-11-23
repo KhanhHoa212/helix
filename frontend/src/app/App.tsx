@@ -1,6 +1,11 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Navigate, Route, Routes } from "react-router-dom";
+import {
+  Navigate,
+  Route,
+  Routes,
+  useParams,
+} from "react-router-dom";
 import AppShell from "@/layouts/AppShell";
 import { AuthProvider } from "@/features/auth/AuthContext";
 import ProtectedRoute from "@/features/auth/ProtectedRoute";
@@ -10,6 +15,22 @@ import {
   UnavailableState,
 } from "@/components/common/AsyncStates";
 import type { AuthSession, UserRole } from "@/features/auth/types";
+import AiPracticePage from "@/features/student/ai-practice/pages/AiPracticePage";
+import DictationGameArenaPage from "@/features/student/dictation-practice/pages/DictationGameArenaPage";
+import ScrollToHash from "@/components/common/ScrollToHash";
+import StudentPondGate from "@/features/student/pond/StudentPondGate";
+import PondLoginReward from "@/features/student/pond/PondLoginReward";
+import { useTranslation } from "@/shared/i18n";
+import { AcademicRoutesProvider } from "@/features/coordinator/AcademicRoutesContext";
+
+const AiQuestionWorkspacePage = lazy(
+  () =>
+    import("@/features/coordinator/assessments/pages/AiQuestionWorkspacePage"),
+);
+const QuestionSetEditorPage = lazy(
+  () =>
+    import("@/features/coordinator/assessments/pages/QuestionSetEditorPage"),
+);
 
 const LoginPage = lazy(() => import("@/features/auth/pages/LoginPage"));
 const SetupPasswordPage = lazy(
@@ -41,9 +62,6 @@ const AdminDashboardPage = lazy(
 );
 const UserManagementPage = lazy(
   () => import("@/features/admin/pages/UserManagementPage"),
-);
-const CreateEditUserPage = lazy(
-  () => import("@/features/admin/pages/CreateEditUserPage"),
 );
 const BulkImportUsersPage = lazy(
   () => import("@/features/admin/pages/BulkImportUsersPage"),
@@ -82,20 +100,23 @@ const MyClassesPage = lazy(
 const TeachingWorkspacePage = lazy(
   () => import("@/features/mentor/pages/TeachingWorkspacePage"),
 );
-const ExerciseLibraryPage = lazy(
-  () => import("@/features/mentor/pages/ExerciseLibraryPage"),
+const ClassAttendanceHistoryPage = lazy(
+  () => import("@/features/mentor/pages/ClassAttendanceHistoryPage"),
 );
 const SessionDetailPage = lazy(
   () => import("@/features/mentor/pages/SessionDetailPage"),
 );
-const AttendancePage = lazy(
-  () => import("@/features/mentor/pages/AttendancePage"),
+const AttendanceRouteRedirectPage = lazy(
+  () => import("@/features/mentor/pages/AttendanceRouteRedirectPage"),
 );
 const MaterialsPage = lazy(() => import("@/pages/shared/MaterialLibraryPage"));
 const AssignmentsPage = lazy(
   () => import("@/features/mentor/pages/AssignmentsPage"),
 );
 const GradingPage = lazy(() => import("@/features/mentor/pages/GradingPage"));
+const StudentSessionWorkspacePage = lazy(
+  () => import("@/features/student/pages/SessionWorkspacePage"),
+);
 const ExerciseEditorPage = lazy(
   () => import("@/features/mentor/pages/ExerciseEditorPage"),
 );
@@ -105,14 +126,36 @@ const ExercisePage = lazy(
 const StudentDashboardPage = lazy(
   () => import("@/features/student/pages/StudentDashboardPage"),
 );
+const PondPage = lazy(() => import("@/features/student/pond/PondPage"));
+const PondLeaderboardPage = lazy(
+  () => import("@/features/student/pond/PondLeaderboardPage"),
+);
+const StudentGamesPage = lazy(
+  () => import("@/features/student/games/StudentGamesPage"),
+);
+const StudentArcadePlayPage = lazy(
+  () => import("@/features/student/games/StudentArcadePlayPage"),
+);
+const VocabHubPage = lazy(
+  () => import("@/features/student/vocab/VocabHubPage"),
+);
+const VocabLessonPage = lazy(
+  () => import("@/features/student/vocab/VocabLessonPage"),
+);
+const VocabNotebookPage = lazy(
+  () => import("@/features/student/vocab/VocabNotebookPage"),
+);
 const HopeSchoolDashboardPage = lazy(
   () => import("@/features/hope-school/pages/HopeSchoolDashboardPage"),
 );
 const HopeSchoolStudentsPage = lazy(
   () => import("@/features/hope-school/pages/HopeSchoolStudentsPage"),
 );
-const HopeSchoolProgramsPage = lazy(
-  () => import("@/features/hope-school/pages/HopeSchoolProgramsPage"),
+const HopeSchoolClassesPage = lazy(
+  () => import("@/features/hope-school/pages/HopeSchoolClassesPage"),
+);
+const HopeClassWorkspacePage = lazy(
+  () => import("@/features/hope-school/pages/HopeClassWorkspacePage"),
 );
 const StudentImportPage = lazy(
   () => import("@/features/hope-school/pages/StudentImportPage"),
@@ -153,20 +196,11 @@ const StudentGradesPage = lazy(
 const LearningProfilePage = lazy(
   () => import("@/features/student/pages/LearningProfilePage"),
 );
-const PlacementIntroPage = lazy(() =>
-  import("@/features/student/placement/pages/PlacementIntroPage").then(
-    ({ PlacementIntroPage: page }) => ({ default: page }),
-  ),
+const AdaptivePlacementPage = lazy(
+  () => import("@/features/student/placement/pages/AdaptivePlacementPage"),
 );
-const PlacementTakePage = lazy(() =>
-  import("@/features/student/placement/pages/PlacementTakePage").then(
-    ({ PlacementTakePage: page }) => ({ default: page }),
-  ),
-);
-const PlacementResultPage = lazy(() =>
-  import("@/features/student/placement/pages/PlacementResultPage").then(
-    ({ PlacementResultPage: page }) => ({ default: page }),
-  ),
+const ProficiencyProfilePage = lazy(
+  () => import("@/features/student/proficiency/pages/ProficiencyProfilePage"),
 );
 const AssessmentsManagementPage = lazy(() =>
   import(
@@ -190,6 +224,7 @@ const roles: Record<string, UserRole[]> = {
   mentor: ["Mentor"],
   student: ["Student"],
   hopeSchool: ["HopeSchoolRepresentative"],
+  academicManagers: ["Admin", "Coordinator"],
 };
 
 const queryClient = new QueryClient({
@@ -204,22 +239,34 @@ const queryClient = new QueryClient({
 });
 const Shell = ({ children, view }: { children: ReactNode; view: string }) => {
   const isContained =
-    view === "coordinator-classes" || view === "mentor-teaching-workspace";
-  const isFullBleed = view === "mentor-teaching-workspace";
+    view === "coordinator-classes" ||
+    view === "admin-academic-classes" ||
+    view === "mentor-teaching-workspace" ||
+    view === "student-class-workspace" ||
+    view === "coordinator-content-editor";
+  // coordinator-classes is a full-viewport 2-column workspace — no max-width centering
+  const isFullBleed =
+    view === "mentor-teaching-workspace" ||
+    view === "coordinator-classes" ||
+    view === "admin-academic-classes" ||
+    view === "student-class-workspace" ||
+    view === "coordinator-content-editor";
 
   return (
-    <AppShell containedContent={isContained}>
-      <div
-        className={
-          isFullBleed
-            ? "relative isolate h-full min-h-0 w-full max-w-none [&>*]:w-full [&>*]:max-w-none [&>*]:h-full"
-            : `relative isolate mx-auto w-full max-w-[1480px] [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1480px] ${view === "coordinator-classes" ? "h-full min-h-0" : ""}`
-        }
-        data-view={view}
-      >
-        {children}
-      </div>
-    </AppShell>
+    <StudentPondGate>
+      <AppShell containedContent={isContained}>
+        <div
+          className={
+            isFullBleed
+              ? "relative isolate h-full min-h-0 w-full max-w-none [&>*]:w-full [&>*]:max-w-none [&>*]:h-full"
+              : "relative isolate mx-auto w-full max-w-[1480px] [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1480px]"
+          }
+          data-view={view}
+        >
+          {children}
+        </div>
+      </AppShell>
+    </StudentPondGate>
   );
 };
 const Guarded = ({
@@ -236,7 +283,46 @@ const Guarded = ({
   </ProtectedRoute>
 );
 
+/** `<Navigate>` does not interpolate `:id`, so legacy batch links resolve the param here. */
+const HopeImportBatchRedirect = () => {
+  const { id } = useParams();
+  const target =
+    id && /^\d+$/.test(id)
+      ? `/hope-school-rep/import/history/${id}`
+      : "/hope-school-rep/import/history";
+  return <Navigate to={target} replace />;
+};
+
+/** Redirect legacy /admin/classes/:classId to /admin/academic/classes/:classId/students */
+/** Legacy /admin/users/:userId/edit opens the edit modal on the user list. */
+const AdminUserEditRedirect = () => {
+  const { userId } = useParams();
+  const valid = userId && /^\d+$/.test(userId) && Number(userId) > 0;
+  return (
+    <Navigate
+      to={valid ? `/admin/users?edit=${userId}` : "/admin/users"}
+      replace
+    />
+  );
+};
+
+const AdminClassRedirect = () => {
+  const { classId } = useParams();
+  const valid = classId && /^\d+$/.test(classId) && Number(classId) > 0;
+  return (
+    <Navigate
+      to={
+        valid
+          ? `/admin/academic/classes/${classId}/students`
+          : "/admin/academic/classes"
+      }
+      replace
+    />
+  );
+};
+
 function AppRoutes() {
+  const { t } = useTranslation();
   return (
     <Routes>
       <Route path="/" element={<Navigate to="/welcome" replace />} />
@@ -292,20 +378,17 @@ function AppRoutes() {
           </Guarded>
         }
       />
+      {/* Legacy form URLs: creating and editing users happen in modals on the list. */}
       <Route
         path="/admin/users/new"
-        element={
-          <Guarded allow={roles.admin} view="admin-user-form">
-            <CreateEditUserPage />
-          </Guarded>
-        }
+        element={<Navigate to="/admin/users?create=true" replace />}
       />
       <Route
         path="/admin/users/:userId/edit"
         element={
-          <Guarded allow={roles.admin} view="admin-user-form">
-            <CreateEditUserPage />
-          </Guarded>
+          <ProtectedRoute roles={roles.admin}>
+            <AdminUserEditRedirect />
+          </ProtectedRoute>
         }
       />
       <Route
@@ -313,6 +396,110 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.admin} view="admin-user-import">
             <BulkImportUsersPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/classes/:classId"
+        element={
+          <ProtectedRoute roles={roles.admin}>
+            <AdminClassRedirect />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/academic"
+        element={<Navigate to="/admin/academic/programs" replace />}
+      />
+      <Route
+        path="/admin/academic/programs"
+        element={
+          <Guarded allow={roles.admin} view="admin-academic-programs">
+            <AcademicRoutesProvider base="/admin/academic">
+              <ProgramsPage />
+            </AcademicRoutesProvider>
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/academic/programs/:programId"
+        element={
+          <Guarded allow={roles.admin} view="admin-academic-programs">
+            <AcademicRoutesProvider base="/admin/academic">
+              <ProgramsPage />
+            </AcademicRoutesProvider>
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/academic/programs/:programId/courses"
+        element={
+          <Guarded allow={roles.admin} view="admin-academic-program-detail">
+            <AcademicRoutesProvider base="/admin/academic">
+              <AcademicRouteRedirectPage section="courses" />
+            </AcademicRoutesProvider>
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/academic/courses"
+        element={
+          <Guarded allow={roles.admin} view="admin-academic-courses">
+            <AcademicRoutesProvider base="/admin/academic">
+              <CoursesPage />
+            </AcademicRoutesProvider>
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/academic/courses/:courseId"
+        element={
+          <Guarded allow={roles.admin} view="admin-academic-courses">
+            <AcademicRoutesProvider base="/admin/academic">
+              <CoursesPage />
+            </AcademicRoutesProvider>
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/academic/courses/:courseId/classes"
+        element={
+          <Guarded allow={roles.admin} view="admin-academic-course-detail">
+            <AcademicRoutesProvider base="/admin/academic">
+              <AcademicRouteRedirectPage section="classes" />
+            </AcademicRoutesProvider>
+          </Guarded>
+        }
+      />
+      {[
+        "/admin/academic/classes",
+        "/admin/academic/classes/:classId",
+        "/admin/academic/classes/:classId/sessions",
+        "/admin/academic/classes/:classId/settings",
+        "/admin/academic/classes/:classId/setup",
+        "/admin/academic/classes/:classId/schedule",
+        "/admin/academic/classes/:classId/mentor",
+        "/admin/academic/classes/:classId/students",
+      ].map((path) => (
+        <Route
+          key={path}
+          path={path}
+          element={
+            <Guarded allow={roles.admin} view="admin-academic-classes">
+              <AcademicRoutesProvider base="/admin/academic">
+                <ClassesPage />
+              </AcademicRoutesProvider>
+            </Guarded>
+          }
+        />
+      ))}
+      <Route
+        path="/admin/academic/enrollment"
+        element={
+          <Guarded allow={roles.admin} view="admin-academic-enrollment">
+            <AcademicRoutesProvider base="/admin/academic">
+              <EnrollmentPage />
+            </AcademicRoutesProvider>
           </Guarded>
         }
       />
@@ -344,10 +531,7 @@ function AppRoutes() {
         path="/admin/timetable"
         element={
           <Guarded allow={roles.admin} view="admin-timetable">
-            <UnavailableState
-              title="System schedule is unavailable"
-              description="No administrator session-query endpoint is currently provided."
-            />
+            <WeeklyTimetablePage role="Admin" />
           </Guarded>
         }
       />
@@ -443,6 +627,7 @@ function AppRoutes() {
         "/coordinator/classes",
         "/coordinator/classes/:classId",
         "/coordinator/classes/:classId/sessions",
+        "/coordinator/classes/:classId/settings",
         "/coordinator/classes/:classId/setup",
         "/coordinator/classes/:classId/schedule",
         "/coordinator/classes/:classId/mentor",
@@ -495,6 +680,38 @@ function AppRoutes() {
       />
       <Route
         path="/coordinator/assessments"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-assessments">
+            <AssessmentsManagementPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/question-bank/ai/:runId"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-content-editor">
+            <AiQuestionWorkspacePage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/question-bank/sets/new"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-content-editor">
+            <QuestionSetEditorPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/question-bank/sets/:entryId"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-content-editor">
+            <QuestionSetEditorPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/question-bank"
         element={
           <Guarded allow={roles.coordinator} view="coordinator-assessments">
             <AssessmentsManagementPage />
@@ -564,10 +781,18 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/mentor/classes/:classId/attendance-history"
+        element={
+          <Guarded allow={roles.mentor} view="mentor-attendance-history">
+            <ClassAttendanceHistoryPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/mentor/exercise-library"
         element={
-          <Guarded allow={roles.mentor} view="mentor-exercise-library">
-            <ExerciseLibraryPage />
+          <Guarded allow={roles.mentor} view="mentor-assignments">
+            <Navigate to="/mentor/assignments" replace />
           </Guarded>
         }
       />
@@ -580,10 +805,18 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/mentor/attendance/:sessionId?"
+        path="/mentor/attendance"
         element={
-          <Guarded allow={roles.mentor} view="mentor-attendance">
-            <AttendancePage />
+          <Guarded allow={roles.mentor} view="mentor-classes">
+            <Navigate to="/mentor/classes" replace />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/mentor/attendance/:sessionId"
+        element={
+          <Guarded allow={roles.mentor} view="mentor-teaching-workspace">
+            <AttendanceRouteRedirectPage />
           </Guarded>
         }
       />
@@ -615,7 +848,15 @@ function AppRoutes() {
         path="/student/assignments/:assignmentId/exercise"
         element={
           <Guarded allow={roles.student} view="student-assignment-detail">
-            <ExercisePage />
+            <ExercisePage mode="summary" />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/assignments/:assignmentId/exercise/review"
+        element={
+          <Guarded allow={roles.student} view="student-assignment-detail">
+            <ExercisePage mode="review" />
           </Guarded>
         }
       />
@@ -652,6 +893,62 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/student/pond"
+        element={
+          <Guarded allow={roles.student} view="student-pond">
+            <PondPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/pond/leaderboard"
+        element={
+          <Guarded allow={roles.student} view="student-pond-leaderboard">
+            <PondLeaderboardPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/games"
+        element={
+          <Guarded allow={roles.student} view="student-games">
+            <StudentGamesPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/games/arcade"
+        element={
+          <Guarded allow={roles.student} view="student-arcade-play">
+            <StudentArcadePlayPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/vocab"
+        element={
+          <Guarded allow={roles.student} view="student-vocab">
+            <VocabHubPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/vocab/notebook"
+        element={
+          <Guarded allow={roles.student} view="student-vocab-notebook">
+            <VocabNotebookPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/vocab/:list/:lesson"
+        element={
+          <Guarded allow={roles.student} view="student-vocab-lesson">
+            <VocabLessonPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/student/courses"
         element={
           <Guarded allow={roles.student} view="student-courses">
@@ -668,32 +965,48 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/student/proficiency"
+        element={
+          <Guarded allow={roles.student} view="student-proficiency">
+            <ProficiencyProfilePage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/student/placement"
-        element={
-          <Guarded allow={roles.student} view="student-placement">
-            <PlacementIntroPage />
-          </Guarded>
-        }
+        element={<Navigate to="/student/learning" replace />}
       />
       <Route
-        path="/student/placement/take/:attemptId"
+        path="/student/placement/adaptive/:attemptId"
         element={
-          <Guarded allow={roles.student} view="student-placement-take">
-            <PlacementTakePage />
-          </Guarded>
-        }
-      />
-      <Route
-        path="/student/placement/attempt/:attemptId/result"
-        element={
-          <Guarded allow={roles.student} view="student-placement-result">
-            <PlacementResultPage />
+          <Guarded allow={roles.student} view="student-placement-adaptive">
+            <AdaptivePlacementPage />
           </Guarded>
         }
       />
       <Route
         path="/student/sessions"
-        element={<Navigate to="/student/timetable" replace />}
+        element={
+          <Guarded allow={roles.student} view="student-timetable">
+            <Navigate to="/student/timetable" replace />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/attendance"
+        element={
+          <Guarded allow={roles.student} view="student-courses">
+            <MyCoursesPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/classes/:classId/sessions/:sessionId"
+        element={
+          <Guarded allow={roles.student} view="student-class-workspace">
+            <StudentSessionWorkspacePage />
+          </Guarded>
+        }
       />
       <Route
         path="/student/timetable"
@@ -736,11 +1049,45 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/student/ai/*"
+        path="/student/assignments/:assignmentId/grade-feedback"
         element={
-          <Guarded allow={roles.student} view="student-ai">
-            <UnavailableState title="AI Practice is unavailable" />
+          <Guarded allow={roles.student} view="student-grade-feedback">
+            <GradeFeedbackPage />
           </Guarded>
+        }
+      />
+      <Route
+        path="/student/ai/dictation"
+        element={<Navigate to="/student/games" replace />}
+      />
+      <Route
+        path="/student/ai/dictation/:deckId"
+        element={
+          <Guarded allow={roles.student} view="student-dictation-arena">
+            <DictationGameArenaPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/learning/dictation"
+        element={<Navigate to="/student/games" replace />}
+      />
+      <Route
+        path="/student/learning/dictation/:deckId"
+        element={
+          <Guarded allow={roles.student} view="student-dictation-arena">
+            <DictationGameArenaPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/learning"
+        element={
+          <ProtectedRoute roles={roles.student}>
+            <AppShell containedContent>
+              <AiPracticePage />
+            </AppShell>
+          </ProtectedRoute>
         }
       />
       <Route
@@ -776,12 +1123,37 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/hope-school-rep/programs"
+        path="/hope-school-rep/classes"
         element={
-          <Guarded allow={roles.hopeSchool} view="hope-school-programs">
-            <HopeSchoolProgramsPage />
+          <Guarded allow={roles.hopeSchool} view="hope-school-classes">
+            <HopeSchoolClassesPage />
           </Guarded>
         }
+      />
+      <Route
+        path="/hope-school-rep/classes/:classId"
+        element={
+          <Guarded allow={roles.hopeSchool} view="hope-school-class">
+            <HopeClassWorkspacePage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/hope-school-rep/classes/:classId/sessions/:sessionId"
+        element={
+          <Guarded allow={roles.hopeSchool} view="hope-school-class-session">
+            <HopeClassWorkspacePage />
+          </Guarded>
+        }
+      />
+      {/* Programs and Reports were folded into Classes; old links keep working. */}
+      <Route
+        path="/hope-school-rep/programs"
+        element={<Navigate to="/hope-school-rep/classes" replace />}
+      />
+      <Route
+        path="/hope-school-rep/reports"
+        element={<Navigate to="/hope-school-rep/classes" replace />}
       />
       <Route
         path="/hope-school-rep/import"
@@ -818,7 +1190,7 @@ function AppRoutes() {
       />
       <Route
         path="/hope-school/programs"
-        element={<Navigate to="/hope-school-rep/programs" replace />}
+        element={<Navigate to="/hope-school-rep/classes" replace />}
       />
       <Route
         path="/hope-school/import"
@@ -830,7 +1202,12 @@ function AppRoutes() {
       />
       <Route
         path="/hope-school/import/history/:id"
-        element={<Navigate to="/hope-school-rep/import/history/:id" replace />}
+        element={<HopeImportBatchRedirect />}
+      />
+      {/* Review-result notifications already stored with this path. */}
+      <Route
+        path="/hope-school/import-history/:id"
+        element={<HopeImportBatchRedirect />}
       />
       <Route
         path="/hope-school-representative"
@@ -842,7 +1219,7 @@ function AppRoutes() {
       />
       <Route
         path="/hope-school-representative/programs"
-        element={<Navigate to="/hope-school-rep/programs" replace />}
+        element={<Navigate to="/hope-school-rep/classes" replace />}
       />
       <Route
         path="/hope-school-representative/import"
@@ -854,14 +1231,14 @@ function AppRoutes() {
       />
       <Route
         path="/hope-school-representative/import/history/:id"
-        element={<Navigate to="/hope-school-rep/import/history/:id" replace />}
+        element={<HopeImportBatchRedirect />}
       />
       <Route
         path="*"
         element={
           <UnavailableState
-            title="Page not found"
-            description="The page you requested does not exist."
+            title={t("states.pageNotFound")}
+            description={t("states.pageNotFoundDescription")}
           />
         }
       />
@@ -876,10 +1253,13 @@ export default function App({
   initialSession?: AuthSession | null;
   restore?: boolean;
 }) {
+  const { t } = useTranslation();
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider initialSession={initialSession} restore={restore}>
-        <Suspense fallback={<LoadingState label="Loading page…" />}>
+        <PondLoginReward />
+        <ScrollToHash />
+        <Suspense fallback={<LoadingState label={t("states.loadingPage")} />}>
           <AppRoutes />
         </Suspense>
       </AuthProvider>

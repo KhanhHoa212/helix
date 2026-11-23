@@ -6,7 +6,7 @@ using MediatR;
 namespace Helix.Application.Features.Exercises.Queries.GetExerciseReview;
 
 public class GetExerciseReviewQueryHandler(IApplicationDbContext context, ICurrentUserService user,
-    IFileStorageService storage, IExercisePdfService pdf) : IRequestHandler<GetExerciseReviewQuery, ExerciseReviewDto>
+    IFileStorageService storage, IExerciseQuestionExtractor extractor) : IRequestHandler<GetExerciseReviewQuery, ExerciseReviewDto>
 {
     public async Task<ExerciseReviewDto> Handle(GetExerciseReviewQuery request, CancellationToken cancellationToken)
     {
@@ -18,9 +18,13 @@ public class GetExerciseReviewQueryHandler(IApplicationDbContext context, ICurre
             var url = string.IsNullOrEmpty(page.ImageKey) ? "" : await storage.GetPresignedUrlAsync(page.ImageKey, TimeSpan.FromMinutes(15), cancellationToken);
             pages.Add(new(page.Number, page.Text, page.Method, page.Warnings, url));
         }
-        return new(assignment.Id, assignment.Title, assignment.MaxScore, assignment.Status.ToString(), pdf.IsConfigured,
+        var hasSubmissions = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(
+            context.Submissions, s => s.AssignmentId == assignment.Id, cancellationToken);
+        return new(assignment.Id, assignment.Title, assignment.MaxScore, assignment.Status.ToString(), extractor.IsConfigured,
             exercise?.Status ?? "none", exercise?.Failure, exercise?.SourceName, exercise?.SourceSha256,
             exercise?.UpdatedAt, pages, ExerciseJson.Draft(exercise?.DraftJson),
-            exercise is null ? null : await storage.GetPresignedUrlAsync(exercise.SourceKey, TimeSpan.FromMinutes(15), cancellationToken));
+            string.IsNullOrEmpty(exercise?.SourceKey) ? null : await storage.GetPresignedUrlAsync(exercise.SourceKey, TimeSpan.FromMinutes(15), cancellationToken),
+            assignment.UpdatedAt,
+            hasSubmissions);
     }
 }

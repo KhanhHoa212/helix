@@ -27,4 +27,10 @@ public record AssignmentDto(
     long? SessionId = null,
     string? SessionTitle = null,
     int? SubmissionCount = null,
-    int? PendingGradingCount = null);
+    int? PendingGradingCount = null,
+    bool ShowScoreImmediately = true,
+    bool ShowFeedbackImmediately = true)
+{
+    public DateTimeOffset? ScheduledPublishAt { get; init; }
+    public string? ScheduleFailure { get; init; }
+}

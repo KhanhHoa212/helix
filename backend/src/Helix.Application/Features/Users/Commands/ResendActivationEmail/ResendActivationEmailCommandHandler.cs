@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
@@ -14,7 +13,7 @@ namespace Helix.Application.Features.Users.Commands.ResendActivationEmail;
 
 public class ResendActivationEmailCommandHandler : IRequestHandler<ResendActivationEmailCommand, ResendActivationEmailResultDto>
 {
-    private const int ActivationTokenExpiryHours = 72;
+    internal static readonly TimeSpan ResendCooldown = TimeSpan.FromSeconds(60);
 
     private readonly IApplicationDbContext _context;
     private readonly IEmailService _emailService;
@@ -51,13 +50,27 @@ public class ResendActivationEmailCommandHandler : IRequestHandler<ResendActivat
         if (user.Status != UserStatus.Pending)
         {
             throw new ConflictException(
-                $"Only pending users awaiting activation can receive a new activation email. This account is currently {user.Status}.");
+                $"Only pending users awaiting activation can receive a new activation email. This account is currently {user.Status}.", UserConflictCodes.ActivationNotPending);
         }
 
-        var newToken = GenerateActivationToken();
-        var expiresAt = DateTimeOffset.UtcNow.AddHours(ActivationTokenExpiryHours);
+        // Each resend replaces the token, so the link in the previous email stops working.
+        // A short cooldown keeps a double-click from invalidating a mail that was just sent.
+        var now = DateTimeOffset.UtcNow;
+        if (user.ActivationTokenExpiresAt is { } currentExpiry)
+        {
+            var issuedAt = currentExpiry - OneTimeToken.ActivationLifetime;
+            var wait = issuedAt.Add(ResendCooldown) - now;
+            if (wait > TimeSpan.Zero)
+            {
+                throw new ConflictException(
+                    $"An activation email was sent moments ago. Wait {Math.Ceiling(wait.TotalSeconds):0} seconds before sending another one.", UserConflictCodes.ActivationRecentlySent);
+            }
+        }
 
-        user.ActivationToken = newToken;
+        var (newToken, newTokenHash) = OneTimeToken.Create();
+        var expiresAt = now.Add(OneTimeToken.ActivationLifetime);
+
+        user.ActivationToken = newTokenHash;
         user.ActivationTokenExpiresAt = expiresAt;
 
         // Enrich BEFORE SaveChanges so the details commit atomically with the
@@ -88,12 +101,5 @@ public class ResendActivationEmailCommandHandler : IRequestHandler<ResendActivat
         }
 
         return new ResendActivationEmailResultDto(user.Id, user.Email, expiresAt, emailSent);
-    }
-
-    private static string GenerateActivationToken()
-    {
-        var bytes = new byte[32];
-        RandomNumberGenerator.Fill(bytes);
-        return Convert.ToHexString(bytes).ToLowerInvariant();
     }
 }

@@ -50,5 +50,7 @@ public record ProgramDetailDto(
     DateOnly? NextSessionDate,
     TimeOnly? NextSessionStartTime,
     IReadOnlyList<CourseSummaryDto> Courses,
-    IReadOnlyList<ProgramReadinessIssueDto> ReadinessIssues
+    IReadOnlyList<ProgramReadinessIssueDto> ReadinessIssues,
+    Helix.Application.Features.Classes.Common.AcademicTimeProgress TimeProgress = Helix.Application.Features.Classes.Common.AcademicTimeProgress.NotScheduled,
+    int CoursesCount = 0
 );

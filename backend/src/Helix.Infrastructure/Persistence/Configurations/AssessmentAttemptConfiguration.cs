@@ -11,7 +11,7 @@ public class AssessmentAttemptConfiguration : IEntityTypeConfiguration<Assessmen
     {
         builder.ToTable("assessment_attempts", table =>
         {
-            table.HasCheckConstraint("ck_attempts_status", "status IN ('in_progress', 'submitted', 'graded', 'expired')");
+            table.HasCheckConstraint("ck_attempts_status", "status IN ('in_progress', 'submitted', 'graded', 'expired', 'cancelled')");
         });
 
         builder.HasKey(a => a.Id);

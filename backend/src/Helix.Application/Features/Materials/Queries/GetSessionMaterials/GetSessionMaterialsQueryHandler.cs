@@ -28,7 +28,8 @@ public class GetSessionMaterialsQueryHandler : IRequestHandler<GetSessionMateria
             .Where(item => item.Id == request.SessionId)
             .Select(item => new
             {
-                item.ClassId, item.MentorId,
+                item.ClassId,
+                item.MentorId,
                 IsEnrolled = item.Class.Enrollments.Any(enrollment => enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active)
             })
             .SingleOrDefaultAsync(cancellationToken);
@@ -37,8 +38,9 @@ public class GetSessionMaterialsQueryHandler : IRequestHandler<GetSessionMateria
             throw new NotFoundException(nameof(Session), request.SessionId);
         }
 
-        var canRead = actor.Role == UserRole.Mentor && session.MentorId == actor.Id
-            || actor.Role == UserRole.Student && session.IsEnrolled;
+        var canRead = actor.Role is UserRole.Coordinator or UserRole.Admin
+            || (actor.Role == UserRole.Mentor && session.MentorId == actor.Id)
+            || (actor.Role == UserRole.Student && session.IsEnrolled);
         if (!canRead)
         {
             throw new ForbiddenAccessException("You cannot access materials for this session.");
@@ -51,9 +53,15 @@ public class GetSessionMaterialsQueryHandler : IRequestHandler<GetSessionMateria
                 new MaterialDto(
                     item.Material.Id, item.Material.Title, item.Material.Description, item.Material.FileType,
                     item.Material.FileSize, item.Material.SkillAreaId, item.Material.SkillArea.Name,
-                    item.Material.Level, item.Material.ClassId, item.Material.UploadedBy, item.Material.CreatedAt),
+                    item.Material.Level, item.Material.ClassId, item.Material.UploadedBy, item.Material.CreatedAt)
+                {
+                    UpdatedAt = item.Material.UpdatedAt,
+                    IsArchived = item.Material.ArchivedAt != null,
+                    IsShared = item.Material.LibraryOwnerId == 0
+                },
                 item.DisplayOrder,
-                item.AttachedAt))
+                item.AttachedAt)
+            { IsPostSession = item.IsPostSession })
             .ToListAsync(cancellationToken);
     }
 }

@@ -44,14 +44,15 @@ The backend `UserRole` enum and frontend `UserRole` union use the same five valu
 
 | Actor | Contract value | Current responsibility |
 |---|---|---|
-| Admin | `Admin` | Users, account status/role, audit access |
+| Admin | `Admin` | Users, account status/role, audit access, academic structure management (programs, courses, classes, sessions, enrollments) |
 | Coordinator | `Coordinator` | Programs, courses, classes, mentors, sessions |
 | Mentor | `Mentor` | Assigned classes, sessions, attendance, materials, assignments, grading |
 | Student | `Student` | Learning profile, sessions, assignments, submissions, grades |
-| Hope School Representative | `HopeSchoolRepresentative` | Dashboard shell; import/enrollment workflow is not implemented yet |
+| Hope School Representative | `HopeSchoolRepresentative` | Student import submission with shared batch history/cancel; dashboard (today's lessons, 20% absence alerts); read-only class workspace for every class holding Hope students (lessons, attendance, assignments, materials, class Excel export); student tracking (detail with attendance log and gradebook, Excel export) |
 
-AI is a planned supporting module, not a user role. Risk scoring, class health,
-placement testing, and class matching do not currently exist in source code.
+AI is a planned supporting module, not a user role. Risk scoring, class health, and
+class matching do not currently exist in source code; placement/assessment workflows
+exist as a separate module.
 
 ---
 
@@ -184,8 +185,8 @@ The current frontend is feature-based with two deliberate feature categories:
 1. **Role/workspace features** own routed pages: `admin`, `coordinator`, `mentor`,
    `student`, and `hope-school`.
 2. **Domain contract features** own reusable API clients and types: `assignments`,
-   `attendance`, `grades`, `materials`, `sessions`, `submissions`, `lookups`, and
-   `notifications`.
+   `attendance`, `grades`, `materials`, `sessions`, `submissions`, `lookups`,
+   `notifications`, and `student-imports`.
 
 A role page may import public API/types from a domain contract feature. Avoid imports
 between role-page implementations, page-to-page coupling, and circular dependencies.
@@ -200,12 +201,13 @@ Current routing and state facts:
 - `shared/api/client.ts` is the only general Axios client. It stores access tokens in
   memory, sends cookies, serializes concurrent refresh through one promise, retries a
   request once, and normalizes failures through `apiError.ts`.
-- `useApiResource` wraps TanStack `useQuery`. Mutations are currently ordinary async
-  calls followed by targeted `queryClient.invalidateQueries`; `useMutation` is not in
-  current use.
-- Forms currently use controlled React state and server error normalization. React Hook
-  Form and Zod are not installed; do not assume them or add them without an explicit
-  architecture decision.
+- `useApiResource` wraps TanStack `useQuery`. Mutations are usually ordinary async
+  calls followed by targeted `queryClient.invalidateQueries`; newer screens
+  (assessments, placement, learning profile) use TanStack `useMutation`. Follow the
+  nearest working pattern.
+- Forms usually use controlled React state with server error normalization. React Hook
+  Form, Zod, and `@hookform/resolvers` are installed and already used in some admin
+  modals; follow the nearest working pattern instead of assuming either approach.
 - Shared UI lives in `components/ui/index.tsx` and structural components in
   `components/common/`.
 - Styling is primarily Tailwind. `index.css` defines Tailwind layers and design tokens.
@@ -240,12 +242,16 @@ users → audit_logs (optional actor)
 
 Current implementation status:
 
-- Implemented backend flows: auth/session rotation, users, audit query, programs,
-  courses, classes, mentor assignment, session scheduling, attendance, materials/files,
-  assignments, submissions, grading/history, learning profile, skill/lookups.
-- Placeholder backend controllers: enrollments and notifications.
-- Not implemented: password reset/activation, account lockout, CSV enrollment approval,
-  placement tests, AI matching/grading, risk snapshots, class health, reporting.
+- Implemented backend flows: auth/session rotation (including lockout and
+  reset/activation), users, audit query, programs, courses, classes, mentor assignment,
+  session scheduling, attendance, materials/files, assignments, exercises, submissions,
+  grading/history, learning profile, skill/lookups, student import approval (shared
+  representative dataset), batch class enrollment/transfer, notifications (REST +
+  SignalR), Hope School dashboard reads and read-only class workspace (no sharing
+  switch: classes holding Hope students are visible automatically) with placement-change
+  notifications, and placement/assessment workflows.
+- Not implemented: CSV import, AI matching/grading, risk snapshots, class health,
+  general (non–Hope School) reporting.
 - Frontend routes exist for all five roles, but screens without backend support display
   an explicit unavailable state rather than fake data.
 
@@ -288,8 +294,12 @@ Known implementation gaps that require explicit attention:
   not a 24-hour grace period.
 - Assignment validation/database constraints currently disable late submissions and
   require a zero penalty.
-- Risk, class-health, placement, and matching models do not exist yet.
+- Risk, class-health, and matching models do not exist yet; placement/assessment
+  workflows are implemented as a separate module.
 - Material deletion currently removes the database row and R2 object.
+- Decided exception to "business data is not hard-deleted": only an Admin may permanently
+  delete a Program/Course/Class, and only while it is unused (guards in
+  `AcademicDeletionPolicy` and the delete handlers). Coordinators archive instead.
 
 Do not silently resolve these gaps while working on an unrelated task.
 
@@ -300,7 +310,7 @@ Do not silently resolve these gaps while working on an unrelated task.
 - Every unbounded business collection accepts `PageNumber` and `PageSize`, validates
   `PageNumber > 0` and `1 <= PageSize <= 100`, orders deterministically before
   `Skip`/`Take`, and returns `PagedResponse<T>`.
-- Frontend list screens request one server page at a time, default to 20, and render the
+- Frontend list screens request one server page at a time, default to 10, and render the
   shared `Pagination` component.
 - Reset page number to 1 when search, filters, parent resource, or page size changes.
 - After mutation, invalidate/refetch the relevant query and clamp the current page if it

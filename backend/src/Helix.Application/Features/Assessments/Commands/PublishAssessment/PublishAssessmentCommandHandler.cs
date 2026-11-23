@@ -39,16 +39,12 @@ public class PublishAssessmentCommandHandler : IRequestHandler<PublishAssessment
 
         if (assessment.UpdatedAt != request.ExpectedUpdatedAt)
         {
-            throw new ConflictException("The assessment was modified by another user. Please reload and retry.");
+            throw new ConflictException("The assessment was modified by another user. Please reload and retry.", "ASSESSMENT_CHANGED");
         }
 
         if (assessment.Purpose == AssessmentPurpose.Placement)
         {
-            AssessmentAccess.RequireCoordinator(actor);
-            if (assessment.IsStaged)
-            {
-                throw new ConflictException("Placement assessments use a fixed question set and cannot be staged.");
-            }
+            throw AssessmentAccess.LegacyPlacementRetired();
         }
         else if (assessment.Purpose == AssessmentPurpose.ClassTest)
         {

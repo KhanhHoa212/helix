@@ -1,3 +1,4 @@
+import { useTranslation } from "@/shared/i18n";
 import { CalendarDays, Clock3 } from "lucide-react";
 import { StatusBadge } from "@/components/ui";
 import type { ClassSessionSummary } from "@/features/coordinator/types";
@@ -12,6 +13,7 @@ export default function UpcomingSessions({
   sessions = [],
   limit = 3,
 }: UpcomingSessionsProps) {
+  const { t } = useTranslation();
   const upcoming = (sessions ?? [])
     .filter((session) => session.status === "Upcoming")
     .sort((left, right) =>
@@ -30,10 +32,11 @@ export default function UpcomingSessions({
             size={25}
             aria-hidden="true"
           />
-          <h3 className="mb-1 mt-3 text-sm">No upcoming sessions</h3>
+          <h3 className="mb-1 mt-3 text-sm">
+            {t("academic:classUpcoming.none")}
+          </h3>
           <p className="m-0 max-w-sm text-xs leading-relaxed text-ink-muted">
-            Upcoming sessions will appear here after the class schedule is
-            generated.
+            {t("academic:classUpcoming.hint")}
           </p>
         </div>
       </div>
@@ -41,7 +44,10 @@ export default function UpcomingSessions({
   }
 
   return (
-    <ol className="m-0 divide-y divide-line p-0" aria-label="Upcoming sessions">
+    <ol
+      className="m-0 divide-y divide-line p-0"
+      aria-label={t("academic:classUpcoming.title")}
+    >
       {upcoming.map((session) => (
         <li
           className="flex list-none items-center justify-between gap-4 py-3 first:pt-0 last:pb-0 max-sm:items-start"

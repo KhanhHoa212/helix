@@ -1,7 +1,14 @@
+import {
+  AcademicNotice,
+  academicStatus,
+} from "@/features/coordinator/utils/academicMessage";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import type { ApiError } from "@/shared/api/apiError";
+import { useTranslation } from "@/shared/i18n";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, X } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { Button, Field, InlineNotice, Modal } from "@/components/ui";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
 import { useProgramOptions } from "@/features/coordinator/hooks/useProgramOptions";
@@ -38,18 +45,21 @@ function DuplicateCourseDialogContent({
   onClose,
   onDuplicated,
 }: DuplicateCourseDialogProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const hasClasses = sourceCourse.classesCount > 0;
   const [targetProgramId, setTargetProgramId] = useState(
     String(sourceCourse.programId),
   );
-  const [newName, setNewName] = useState(`${sourceCourse.name} - Copy`);
+  const [newName, setNewName] = useState(
+    `${sourceCourse.name} - ${t("academic:duplicate.suffix")}`,
+  );
   const [copyClassTemplates, setCopyClassTemplates] = useState(hasClasses);
   const [copyWeeklySchedules, setCopyWeeklySchedules] = useState(hasClasses);
   const [copyAssignments, setCopyAssignments] = useState(hasClasses);
   const [copyMaterials, setCopyMaterials] = useState(hasClasses);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<ApiError | null>(null);
 
   const programs = useProgramOptions();
   const programOptions = programs.data ?? [];
@@ -62,7 +72,7 @@ function DuplicateCourseDialogContent({
     targetProgram?.status !== "Completed";
   const trimmedName = newName.trim();
   const nameError =
-    newName.length > 200 ? "Course name cannot exceed 200 characters." : "";
+    newName.length > 200 ? t("academic:courses.duplicateNameMax") : "";
   const canSubmit =
     !busy &&
     !programs.loading &&
@@ -75,7 +85,7 @@ function DuplicateCourseDialogContent({
   const submit = async () => {
     if (!canSubmit) return;
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       const result = await coursesApi.duplicate(sourceCourse.id, {
         targetProgramId: Number(targetProgramId),
@@ -96,19 +106,22 @@ function DuplicateCourseDialogContent({
           queryKey: coordinatorQueryKeys.classes.all,
         }),
       ]);
-      const copiedSummary = result.classesCreatedCount
-        ? ` with ${result.classesCreatedCount} class template${result.classesCreatedCount === 1 ? "" : "s"}`
-        : "";
-      const contentSummary =
-        result.assignmentsCopiedCount || result.materialsCopiedCount
-          ? `, ${result.assignmentsCopiedCount} assignment${result.assignmentsCopiedCount === 1 ? "" : "s"}, and ${result.materialsCopiedCount} material${result.materialsCopiedCount === 1 ? "" : "s"}`
-          : "";
       toast.success(
-        `Course “${result.createdName}” was created${copiedSummary}${contentSummary}.`,
+        <AcademicNotice
+          message={{
+            key: "duplicate.courseSuccess",
+            values: {
+              name: result.createdName,
+              classes: result.classesCreatedCount,
+              assignments: result.assignmentsCopiedCount,
+              materials: result.materialsCopiedCount,
+            },
+          }}
+        />,
       );
       onDuplicated(result);
     } catch (caught) {
-      setError(normalizeApiError(caught).message);
+      setError(normalizeApiError(caught));
     } finally {
       setBusy(false);
     }
@@ -119,51 +132,58 @@ function DuplicateCourseDialogContent({
       open={open}
       onClose={busy ? undefined : onClose}
       size="md"
-      title="Duplicate course"
-      description="Reuse academic structure without carrying operational or student data into the new course."
+      title={t("academic:courses.duplicate")}
+      description={t("academic:duplicate.courseIntro")}
       footer={
         <>
           <Button variant="secondary" disabled={busy} onClick={onClose}>
-            Cancel
+            {t("academic:actions.cancel")}
           </Button>
           <Button icon={Copy} disabled={!canSubmit} onClick={submit}>
-            {busy ? "Duplicating…" : "Duplicate course"}
+            {busy
+              ? t("academic:actions.duplicating")
+              : t("academic:courses.duplicate")}
           </Button>
         </>
       }
     >
       {error ? (
-        <InlineNotice tone="danger" title="Course could not be duplicated">
-          {error}
+        <InlineNotice tone="danger" title={t("academic:duplicate.courseError")}>
+          {getErrorMessage(error)}
         </InlineNotice>
       ) : null}
 
       {programs.error ? (
-        <InlineNotice tone="danger" title="Programs could not be loaded">
-          {programs.error.message}
+        <InlineNotice
+          tone="danger"
+          title={t("academic:fields.programsErrorTitle")}
+        >
+          {getErrorMessage(programs.error)}
           <button
             type="button"
             onClick={programs.reload}
             className="ml-2 underline"
           >
-            Try again
+            {t("academic:actions.retry")}
           </button>
         </InlineNotice>
       ) : null}
 
       <div className="grid gap-5">
-        <Field label="Source course">
+        <Field label={t("academic:duplicate.sourceCourse")}>
           <input value={sourceCourse.name} disabled readOnly />
         </Field>
 
-        <Field label="Target program" required>
+        <Field label={t("academic:duplicate.targetProgram")} required>
           <select
             value={targetProgramId}
             disabled={busy || programs.loading}
             onChange={(event) => setTargetProgramId(event.target.value)}
           >
             <option value="">
-              {programs.loading ? "Loading programs…" : "Select a program"}
+              {programs.loading
+                ? t("academic:fields.loadingPrograms")
+                : t("academic:fields.selectProgram")}
             </option>
             {programOptions.map((program) => (
               <option
@@ -176,14 +196,18 @@ function DuplicateCourseDialogContent({
               >
                 {program.name}
                 {program.status === "Archived" || program.status === "Completed"
-                  ? ` (${program.status})`
+                  ? ` (${academicStatus(program.status)})`
                   : ""}
               </option>
             ))}
           </select>
         </Field>
 
-        <Field label="New course name" required error={nameError}>
+        <Field
+          label={t("academic:duplicate.newCourseName")}
+          required
+          error={nameError}
+        >
           <input
             value={newName}
             maxLength={201}
@@ -191,7 +215,7 @@ function DuplicateCourseDialogContent({
           />
         </Field>
 
-        <Field label="Copy structure">
+        <Field label={t("academic:duplicate.structure")}>
           <div className="grid gap-2">
             <label className="flex min-h-11 items-start gap-3 rounded-sm border border-line bg-surface-muted px-3 py-2.5 text-sm text-ink">
               <input
@@ -210,11 +234,15 @@ function DuplicateCourseDialogContent({
                 }}
               />
               <span>
-                <span className="block font-semibold">Class templates</span>
+                <span className="block font-semibold">
+                  {t("academic:duplicate.classes")}
+                </span>
                 <span className="mt-0.5 block text-xs text-ink-muted">
                   {hasClasses
-                    ? `Creates ${sourceCourse.classesCount} new class template${sourceCourse.classesCount === 1 ? "" : "s"} with capacity preserved.`
-                    : "The source course has no classes to copy."}
+                    ? t("academic:duplicate.classTemplatesHint", {
+                        count: sourceCourse.classesCount,
+                      })
+                    : t("academic:duplicate.noCourseClasses")}
                 </span>
               </span>
             </label>
@@ -230,10 +258,11 @@ function DuplicateCourseDialogContent({
                 }
               />
               <span>
-                <span className="block font-semibold">Weekly schedules</span>
+                <span className="block font-semibold">
+                  {t("academic:duplicate.weekly")}
+                </span>
                 <span className="mt-0.5 block text-xs text-ink-muted">
-                  Copies structured recurring slots for the new Class templates.
-                  Legacy text-only schedules are left unconfigured.
+                  {t("academic:duplicate.courseWeeklyHint")}
                 </span>
               </span>
             </label>
@@ -247,10 +276,11 @@ function DuplicateCourseDialogContent({
                 onChange={(event) => setCopyAssignments(event.target.checked)}
               />
               <span>
-                <span className="block font-semibold">Assignments</span>
+                <span className="block font-semibold">
+                  {t("academic:duplicate.assignments")}
+                </span>
                 <span className="mt-0.5 block text-xs text-ink-muted">
-                  Copies assignments from each Class as drafts, including
-                  independent copies of their attachments.
+                  {t("academic:duplicate.courseAssignmentsHint")}
                 </span>
               </span>
             </label>
@@ -264,54 +294,57 @@ function DuplicateCourseDialogContent({
                 onChange={(event) => setCopyMaterials(event.target.checked)}
               />
               <span>
-                <span className="block font-semibold">Learning materials</span>
+                <span className="block font-semibold">
+                  {t("academic:duplicate.materials")}
+                </span>
                 <span className="mt-0.5 block text-xs text-ink-muted">
-                  Copies Class-level files and links. Session materials remain
-                  excluded.
+                  {t("academic:duplicate.materialsHint")}
                 </span>
               </span>
             </label>
           </div>
         </Field>
 
-        <div className="grid grid-cols-2 gap-4 rounded-md bg-surface-muted p-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-md bg-surface-muted p-4">
           <SummaryList
             icon={Check}
             iconClassName="text-emerald-600"
-            title="Copied"
+            title={t("academic:duplicate.copied")}
             items={[
-              "Course level, goal and description",
+              t("academic:duplicate.courseContent"),
               ...(copyClassTemplates
                 ? [
-                    `${sourceCourse.classesCount} class template(s) and capacity`,
+                    t("academic:duplicate.classCapacityCount", {
+                      count: sourceCourse.classesCount,
+                    }),
                   ]
                 : []),
               ...(copyClassTemplates && copyWeeklySchedules
-                ? ["Structured weekly schedules"]
+                ? [t("academic:duplicate.structuredWeekly")]
                 : []),
               ...(copyClassTemplates && copyAssignments
-                ? ["Assignment drafts and attachments"]
+                ? [t("academic:duplicate.draftAttachments")]
                 : []),
               ...(copyClassTemplates && copyMaterials
-                ? ["Class-level learning materials"]
+                ? [t("academic:duplicate.classMaterials")]
                 : []),
             ]}
           />
           <SummaryList
             icon={X}
             iconClassName="text-ink-subtle"
-            title="Not copied"
+            title={t("academic:duplicate.excluded")}
             items={[
-              "Mentors and class delivery dates",
-              "Students, sessions and attendance",
+              t("academic:duplicate.mentorDates"),
+              t("academic:duplicate.studentsSessions"),
               ...(!copyClassTemplates || !copyAssignments
-                ? ["Assignments"]
+                ? [t("academic:duplicate.assignments")]
                 : []),
               ...(!copyClassTemplates || !copyMaterials
-                ? ["Class-level materials"]
+                ? [t("academic:duplicate.classMaterialsShort")]
                 : []),
-              "Session materials and submissions",
-              "Grades and historical learning data",
+              t("academic:duplicate.sessionSubmissions"),
+              t("academic:duplicate.gradesHistory"),
             ]}
           />
         </div>

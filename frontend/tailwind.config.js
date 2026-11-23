@@ -9,11 +9,20 @@ export default {
         brand: {
           50: "var(--blue-50)",
           100: "var(--blue-100)",
+          200: "var(--blue-200)",
+          300: "var(--blue-300)",
+          400: "var(--blue-400)",
+          500: "var(--blue-500)",
           600: "var(--blue-600)",
           700: "var(--blue-700)",
           800: "var(--blue-800)",
           900: "var(--blue-900)",
           950: "var(--blue-950)",
+        },
+        workbridge: {
+          blue: "var(--blue-500)",
+          "blue-dk": "var(--blue-700)",
+          canvas: "var(--canvas)",
         },
         accent: {
           DEFAULT: "var(--accent)",
@@ -22,6 +31,7 @@ export default {
           500: "var(--orange-500)",
           600: "var(--orange-600)",
           700: "var(--orange-700)",
+          800: "var(--orange-800)",
         },
         ink: {
           DEFAULT: "var(--ink)",
@@ -73,6 +83,23 @@ export default {
           4: "var(--chart-4)",
           5: "var(--chart-5)",
         },
+        practice: {
+          canvas: "#f2f7f2",
+          panel: "#ffffff",
+          card: "#ffffff",
+          "card-hover": "#f8fbf8",
+          ink: "#17251e",
+          muted: "#637268",
+          line: "#dde8df",
+          "line-strong": "#c9d9cd",
+          soft: "#eef5ef",
+          "soft-hover": "#e3ede6",
+          accent: "#4f7d64",
+          "accent-strong": "#446f57",
+          "accent-soft": "#e7f0e9",
+          warm: "#c47a4a",
+          "warm-soft": "#f9efe7",
+        },
       },
       borderRadius: {
         sm: "var(--radius-sm)",
@@ -88,12 +115,6 @@ export default {
       },
       screens: {
         xs: "360px",
-      },
-      keyframes: {
-        "toast-progress": {
-          from: { transform: "scaleX(1)" },
-          to: { transform: "scaleX(0)" },
-        },
       },
     },
   },

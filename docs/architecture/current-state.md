@@ -7,6 +7,9 @@
 > Student import approval sections were updated on **2026-09-29**. See the
 > [workflow contract](../development/student-import-approval.md) for its exact scope.
 
+> Background-worker claims, enrollment/notification endpoints, and the shared Hope
+> School dataset were updated on **2026-10-18**.
+
 ## Repository map
 
 ```text
@@ -60,14 +63,14 @@ PostgreSQL and external services
 
 | Feature | Current server capability |
 |---|---|
-| Auth | Credential login, Google login, refresh rotation, logout |
+| Auth | Credential login, Google login, refresh rotation, logout; failed-login lockout and reset/activation tokens |
 | Users | Paged list/detail, create, edit, role and status changes |
-| Student imports | Representative `.xlsx` preview/submit/history; Coordinator/Admin approve or reject whole batches; approval creates pending Student accounts |
-| Audit | Admin-only paged audit-log query; writes through `AuditBehavior` |
-| Programs | Paged list/detail, create, update, archive |
-| Courses | Paged list/detail, create, update, archive |
-| Classes | Paged list/detail, create/update/archive, assign/remove mentor, generate sessions |
-| Sessions | Paged list/detail/options, create, schedule/teaching updates, cancel/complete |
+| Student imports | Shared representative `.xlsx` preview/submit/history/cancel; Coordinator/Admin approve or reject whole batches; approval creates pending Student accounts and queues activation email in the outbox |
+| Audit | Admin-only paged audit-log query; writes through `AuditBehavior` (academic commands audited: Programs 6, Courses 6, Classes 9 incl. timetable rebuild, Sessions create/reschedule/cancel/complete) |
+| Programs | Paged list/detail, create, update, archive, restore, duplicate, delete (Admin only, unused programs only; Coordinators archive) |
+| Courses | Paged list/detail, create, update, archive, restore, duplicate, delete (Admin only, courses without classes; Coordinators archive) |
+| Classes | Paged list/detail, create/update/archive/duplicate, delete (Admin only, never-used Upcoming/Archived classes), assign/remove mentor (reassignment stays open while the class runs: Upcoming sessions, assignments and grading move to the new mentor; delivered sessions keep theirs), generate sessions |
+| Sessions | Paged list/detail/options, create, schedule/teaching updates, cancel/complete. Admin and Coordinator: list/detail/options, create, reschedule, cancel. Assigned Mentor only: teaching details, complete, attach/detach/place session materials (reading materials is also open to Admin/Coordinator). |
 | Attendance | Paged session attendance and record/update |
 | Files | Upload to R2 and signed access URL |
 | Materials | Create/list/access/delete and attach/detach from sessions |
@@ -75,26 +78,34 @@ PostgreSQL and external services
 | Submissions | Submit/withdraw/list/detail and file access |
 | Grades | Grade/revise, return, history |
 | Student profile | Get/update current student's learning profile |
+| Account (all roles) | `/api/account`: own profile (`GET/PUT me`: phone for everyone, full name for non-students only, since student names come from the Hope School import; email/role never editable), change password (checks the current one; wrong attempts count towards the BR-01 lockout) or set a first password for Google-only accounts, sign out of other devices; each of these ends every other session, renews the current one and (for passwords) emails a notice. Profile picture upload/remove: bytes are recognised as JPEG/PNG/WebP, EXIF/text metadata stripped, stored in R2 under `profile/avatar/`; `users.avatar_url` holds `/api/account/avatars/{random}` which redirects to a 10-minute presigned URL, and an uploaded picture is not overwritten by the Google picture at sign-in |
 | Lookups/skills | Learning profile options and skill-area list |
-| Enrollments | Placeholder `GET` returning a text message |
-| Notifications | Placeholder `GET` returning a text message |
+| Enrollments | Paged class enrollments, transfer targets, transfer (before delivery starts), remove from class (`POST /api/enrollments/drop`: enrollment becomes `Dropped`, history kept, Upcoming/InProgress classes only); capacity-checked batch enrollment from approved import batches |
+| Notifications | Paged list with category/read filters, unread count, mark read/all read; SignalR realtime push |
+| Hope School | Dashboard summary (accepted students only, awaiting-review count, classes holding Hope students); student tracking with Placed/Unassigned/Moved filters, student detail (current classes, past classes, list history) and Excel export; dashboard widgets for today's lessons and attendance alerts (20% absence rule; the earlier below-60% submission warning was dropped on 2026-11-16); read-only class workspace under `/api/hope-school/classes` for every class holding Hope students (class list with mentor, schedule, progress and seats; lesson slots; per-lesson overview with the room link per BR-18, recording and notes, attendance with mentor notes, assignments with each student's result, materials with preview/download; whole-class figures, per-student class detail and class Excel export); student attendance log and gradebook (assignment results and placement test results); filter options (Active + Completed programs); rejected-rows workbook for resubmission; placement-change notifications to all active representatives (transfer, class completed) via MediatR post-processors. The class workspace, today/attention widgets and per-student attendance/gradebook endpoints are restricted to `HopeSchoolRepresentative`; summary, student tracking/export and program lookups still allow Coordinator/Admin |
+
+Additional modules landed after the 2026-09-17 verification (exercises, assessments
+and placement, coordinator dashboard, and material library); their own feature
+documentation is authoritative for those contracts.
 
 Password reset/activation, failed-login lockout, and Admin direct `.xlsx` import are
-also implemented. CSV import, official enrollment approval, placement tests, AI
-matching/grading, risk snapshots, class health, and reporting remain separate work.
+also implemented. CSV import, AI matching/grading, risk snapshots, class health, and
+reporting remain separate work.
 
 ## Database model
 
-The current EF model contains 22 mapped tables:
+The current EF model contains 40 mapped tables:
 
 | Group | Tables |
 |---|---|
 | Identity | `users`, `learning_profiles`, `refresh_tokens` |
-| Academic | `programs`, `courses`, `classes`, `sessions` |
+| Academic | `programs`, `courses`, `classes`, `sessions`, `course_attendance_policies` |
 | Enrollment | `enrollments`, `attendance_records` |
-| Learning content | `skill_areas`, `materials`, `session_materials` |
-| Assessment | `assignments`, `assignment_attachments`, `submissions`, `submission_files`, `grades`, `grade_comments` |
-| Operations | `notifications`, `audit_logs` |
+| Learning content | `skill_areas`, `materials`, `material_folders`, `session_materials`, `class_materials` |
+| Exercises | `assignment_exercises`, `exercise_templates`, `exercise_response_drafts` |
+| Assignments & grading | `assignments`, `assignment_attachments`, `submissions`, `submission_files`, `grades`, `grade_comments` |
+| Assessments & placement | `question_banks`, `questions`, `question_options`, `assessments`, `assessment_questions`, `assessment_attempts`, `attempt_answers`, `assessment_results` |
+| Operations | `notifications`, `audit_logs`, `outbox_email_jobs`, `assignment_file_deletions`, `asset_operation_logs`, `bulk_import_requests` |
 | Student intake | `import_batches`, `import_batch_rows` |
 
 Important implemented constraints:
@@ -112,6 +123,16 @@ Important implemented constraints:
 - import batches have submitter/request-key uniqueness and optimistic review
   concurrency; pending email reservations are unique across batches. Approval saves
   accounts, row links, reservation releases, and the decision atomically.
+- Outbox email delivery and assignment-file deletion use claim-based leases
+  (`outbox_email_jobs.claimed_at`/`claimed_by` with `FOR UPDATE SKIP LOCKED`;
+  `assignment_file_deletions.retry_at` as a visibility timeout). The outbox lease is
+  heartbeated while a slow SMTP send is in flight. Workers are safe to run on multiple
+  API instances, and outbox delivery is at-least-once.
+- Failed emails back off 1, 5, 15, 30, then every 60 minutes (`OutboxEmailRetryPolicy`). An
+  email with a link (activation, reset) is retried until the link expires; one without a link
+  stops after 15 attempts; a rejected unknown recipient (5.1.x) or an unparseable address fails
+  at once. SMTP with `EnableSsl` always requires TLS (465: TLS on connect, other ports:
+  mandatory STARTTLS). Transactional mail carries no List-Unsubscribe header.
 
 Model exceptions that older documentation described incorrectly:
 
@@ -136,7 +157,7 @@ frontend/src/
 │   ├── coordinator/             # Role pages + program/course/class API
 │   ├── mentor/                  # Role pages consuming domain APIs
 │   ├── student/                 # Role pages + learning-profile API
-│   ├── hope-school/             # Import, history, detail, and dashboard
+│   ├── hope-school/             # Dashboard, classes + read-only class workspace, students, import, history
 │   ├── auth/                    # Context, guard, login page, API, types
 │   └── {assignments,attendance,grades,lookups,materials,
 │        notifications,sessions,student-imports,submissions}/  # Domain APIs/types
@@ -158,9 +179,22 @@ Frontend behavior and conventions:
 - Routes currently live in `App.tsx`, not a separate `routes.tsx`.
 - The shared Axios singleton is `shared/api/client.ts`, not `axiosInstance.ts`.
 - Access tokens remain in memory; refresh tokens are cookie-managed. One refresh promise
-  prevents parallel refresh storms and each failed request is retried once.
+  per tab plus a single retry reduces parallel refresh storms. The API treats an
+  immediate replay of a just-rotated token as a benign multi-tab race, and refresh
+  failure no longer clears the shared cookie so a winning tab keeps its session.
+- Access tokens live 15 minutes and carry `sv` (`users.security_version`). The JWT validator
+  rejects a token whose version is stale; the version is bumped by password reset, logout
+  and deactivation, so those end issued access tokens at once (role changes are already
+  rejected by the role check; the user's other devices silently refresh). A login session has a hard 30-day end
+  (`refresh_tokens.session_expires_at`, `AuthSessionPolicy`); rotation slides 7 days but never
+  past it, and `RefreshTokenCleanupWorker` deletes rows of sessions ended over a day ago.
+  The validator leaves the account row it read in `HttpContext.Items` (`ValidatedActor`), so
+  `CurrentActorResolver` does not read the same user again in that request (WebSocket traffic
+  always re-reads). Outbox emails carrying an activation/reset link have `expires_at`; an
+  undelivered job past it is dropped and its body cleared.
 - `useApiResource` is a common query wrapper. Both direct async calls with explicit
-  query invalidation and TanStack `useMutation` are used (including import workflows).
+  query invalidation and TanStack `useMutation` are used (for example in coordinator
+  assessments, placement, and learning-profile screens).
 - Forms include controlled state; React Hook Form, Zod, and resolvers are installed.
 - Tailwind classes are primary. `index.css` defines tokens/base rules; limited inline
   styles are used for runtime values.
@@ -170,20 +204,85 @@ Frontend behavior and conventions:
 
 Live API-backed areas include authentication, admin users/audit, coordinator academic
 structure and sessions, mentor teaching workflows, and student learning-profile,
-session, assignment/submission, and grade workflows. Representative student import
-and Coordinator/Admin batch review are also backed by real API endpoints.
+session, assignment/submission, and grade workflows. Representative student import,
+batch review/cancel, batch class enrollment, notifications (REST + SignalR), and the
+Hope School dashboard, class workspace, student-tracking views, student detail and history,
+and Excel exports are also backed by real API endpoints.
+
+Hope School rules worth knowing before changing these queries: a "Hope School student" is
+any account whose import row a coordinator **accepted** (new or matched existing account),
+defined once in `HopeSchoolStudentScope`; Draft and Archived programs are never shown to
+representatives; imports are only accepted into Active programs. Class visibility is defined
+once in `HopeSchoolClassAccess`: a class is visible when it is not archived, its program is
+Active or Completed, and a Hope student is or was enrolled; inside a visible class every
+enrolled student is shown. HELIX serves Hope School students only, so the workspace does not mark
+or filter students by origin (no Hope badge, "Hope students only" toggle or "Hope student" Excel
+column; the former `IsHopeStudent` DTO field and `WholeClassVisible` switch were removed on
+2026-11-17). The student Excel export is capped at 5,000 rows: a larger match is refused with
+409 `HOPE_EXPORT_TOO_LARGE` (the page warns before downloading) instead of being truncated.
+The same rule limits every list or count of a student's classes (student detail,
+tracking list and its Placed/Unassigned/program/course filters and Excel export, dashboard
+counts) via `HopeSchoolClassAccess.VisibleClassIds`, so Hope School never sees or links to a
+class it cannot open. There is no sharing switch any more (`programs.share_report_with_hope_school` was
+dropped by migration `RemoveProgramHopeSchoolReportSharing`). Warnings
+(`HopeSchoolAttendancePolicy`): a Hope student may be **Absent** from at most 20% of the
+class's non-cancelled sessions (held and upcoming; Late/Excused/not recorded do not count); this is the only
+warning (submission rates are shown but not flagged). The per-student detail
+(`GET /api/hope-school/classes/{classId}/students/{studentId}`) covers
+one class only and shows a score or feedback only when the student may already see it
+(`ShowScoreImmediately`/`ShowFeedbackImmediately`, or the grade was returned). MediatR 14 does not add
+the pre/post-processor pipeline steps automatically, so `DependencyInjection.cs` registers
+`RequestPreProcessorBehavior` and `RequestPostProcessorBehavior` explicitly.
+
+Assignment AI feedback for Mentors (question explanations/grading guides and essay evaluation,
+contract `IAiFeedbackService`) runs on the provider named by `Ai:FeedbackProvider`
+(decided: DeepSeek, the default; `DeepSeek:*` settings, any OpenAI-compatible gateway via
+`DeepSeek:BaseUrl`; `GeminiPersonalizationService` when set to Gemini). It is independent of
+`Ai:Provider` (catalog and placement summary), whose provider is not decided: outside
+Development the API refuses to start unless `Ai:Provider` is set explicitly. Both share the prompts in `AiFeedbackPrompts`; the DeepSeek replies are validated and
+bounded before they are stored. AI Practice stays on Gemini (recorded speech).
+
+AI essay feedback (`submission_ai_feedbacks`) is mentor-gated (BR-29). The worker writes the raw
+AI output; a student sees nothing from it until the assigned mentor approves it, optionally edited
+(`POST /api/submissions/{id}/ai-feedback/approve`, optimistic concurrency on `updated_at`, audited
+as `SubmissionAiFeedback.Approved`). The first approval notifies the student (`GradeReturned`)
+when the feedback is already visible to them; otherwise the later grade return does. Approval stores a separate released copy
+(`released_overall_feedback`, `released_per_question_json`) without AI points; AI scores are never
+returned to students, the mentor's grade is the only score. Score/feedback visibility for a
+submission is one rule, `SubmissionFeedbackVisibility`, shared by the exercise review and the AI
+feedback endpoint (feedback is never shown while the score is hidden). Per-question essay JSON is
+camelCase (`EssayFeedbackJson`); rows written earlier in PascalCase are normalized on read.
+Lease reclaim of an essay job moves `updated_at`, so a worker that lost its claim cannot overwrite
+the new owner's result.
+
+Notification links are internal routes only (`NotificationUrlSanitizer` on the server,
+`isSafeInternalRoute` in the client): absolute URLs are dropped, so a notification can never
+redirect off-site or hand out a link that bypasses a page's own rules (e.g. BR-18 room links).
+
+Google sign-in binds the Google subject (`users.google_id`) on first use, with one conditional
+UPDATE (`google_id IS NULL`) so concurrent first sign-ins cannot both bind, and then requires the
+same subject: a different Google identity for the same email is rejected with the generic
+sign-in answer instead of being re-linked. An admin can remove the binding after verifying the
+person (`DELETE /api/users/{id}/google-link`, audited as `User.GoogleUnlinked`); unlinking ends
+every session of the account (refresh tokens revoked, security version bumped). Changes that
+remove an active Admin (deactivate, demote, edit) check the remaining Admins, end sessions and
+save inside one transaction holding the `helix:admin-roster` advisory lock, so concurrent
+requests cannot leave the system without an active Admin. Outside Development the API refuses
+to start with `Smtp:EnableSsl=false` unless the SMTP host is loopback. New passwords
+are limited to 72 UTF-8 bytes (BCrypt's input limit); refresh-token metadata (User-Agent, IP) is
+truncated to its column size.
 
 The UI intentionally renders unavailable states for capabilities without server support,
-including enrollment management, notifications, profile editing, system
-configuration, student enrolled-course view, AI practice, assessments, payments, and
-meeting workspace. These states must not be replaced with mock success data.
+including system configuration, student enrolled-course view,
+payments, and meeting workspace. These states must not be replaced with mock success
+data.
 
 ## Known requirement gaps
 
 These are current code facts, not replacement requirements:
 
-| BR-01 lockout | Implemented: 5 consecutive failed logins lock account for 30 minutes |
-| BR-02/03 reset/activation | Implemented: activation links (72h) and password reset flow (15-min token, single-use, anti-enumeration) |
+| BR-01 lockout | Implemented: 5 consecutive failed logins lock account for 30 minutes; unknown emails and locked accounts still spend one BCrypt check (`IIdentityService.SimulatePasswordVerification`) so timing does not reveal accounts |
+| BR-02/03 reset/activation | Implemented: activation links (72h) and password reset flow (15-min token, single-use, anti-enumeration). Tokens are stored as SHA-256 (`OneTimeToken`); the raw token exists only in the emailed link. Reset emails go through the outbox (no SMTP wait in the request) and processed outbox bodies are cleared. A new reset link for the same account is issued at most every 2 minutes (same public answer); the cooldown check, token write and outbox email are one SQL statement, so concurrent requests cannot both pass. Google verification outages answer 503 `AUTH_GOOGLE_UNAVAILABLE` instead of an invalid-credential error. Refresh/logout are rate-limited per client IP, never per (unauthenticated) cookie. Login failures share one public answer (inactive accounts included; Google: `AUTH_GOOGLE_SIGN_IN_UNAVAILABLE` for unprovisioned, inactive or locked) with the reason logged. The reset/setup pages drop the token from the URL on load and suppress Referer. `Jwt__ExpiryInMinutes` is validated at startup (1-60, required outside Development). The password change, refresh-token revocation and `security_version` bump are one SQL statement |
 | BR-16 24-hour attendance grace | Mentor updates are limited to the Vietnam-local session date |
 | BR-19/20 late submission and penalty | Validator and DB require late submission off and penalty zero |
 | BR-30–38 risk/class health | No model, job, API, or UI implementation |

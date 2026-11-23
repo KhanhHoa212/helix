@@ -14,11 +14,16 @@ public class AttachSessionMaterialCommandHandler : IRequestHandler<AttachSession
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
+    private readonly IAppNotificationPublisher _publisher;
 
-    public AttachSessionMaterialCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser)
+    public AttachSessionMaterialCommandHandler(
+        IApplicationDbContext context,
+        ICurrentUserService currentUser,
+        IAppNotificationPublisher publisher)
     {
         _context = context;
         _currentUser = currentUser;
+        _publisher = publisher;
     }
 
     public async Task<SessionMaterialDto> Handle(AttachSessionMaterialCommand request, CancellationToken cancellationToken)
@@ -46,7 +51,7 @@ public class AttachSessionMaterialCommandHandler : IRequestHandler<AttachSession
         var material = await _context.Materials.AsNoTracking()
             .Include(item => item.SkillArea)
             .SingleOrDefaultAsync(
-                item => item.Id == request.MaterialId && (item.UploadedBy == actor.Id || item.LibraryOwnerId == 0),
+                item => item.Id == request.MaterialId && item.ArchivedAt == null && (item.UploadedBy == actor.Id || item.LibraryOwnerId == 0),
                 cancellationToken);
         if (material is null)
         {
@@ -56,7 +61,7 @@ public class AttachSessionMaterialCommandHandler : IRequestHandler<AttachSession
         SessionMaterialDto? result = null;
         async Task AttachAsync(CancellationToken token)
         {
-            if (!await _context.Materials.AsNoTracking().AnyAsync(x => x.Id == material.Id, token))
+            if (!await _context.Materials.AsNoTracking().AnyAsync(x => x.Id == material.Id && x.ArchivedAt == null, token))
                 throw new NotFoundException(nameof(Material), request.MaterialId);
             var exists = await _context.SessionMaterials.AsNoTracking().AnyAsync(
                 item => item.SessionId == request.SessionId && item.MaterialId == request.MaterialId,
@@ -74,18 +79,34 @@ public class AttachSessionMaterialCommandHandler : IRequestHandler<AttachSession
                 AttachedBy = actor.Id
             };
             _context.SessionMaterials.Add(link);
+
+            var studentIds = await _context.Enrollments.AsNoTracking()
+                .Where(e => e.ClassId == session.ClassId && e.Status == EnrollmentStatus.Active && e.StudentId != actor.Id)
+                .Select(e => e.StudentId)
+                .ToListAsync(token);
+
+            _publisher.EnqueueMany(
+                studentIds,
+                NotificationType.MaterialAdded,
+                "Tài liệu học tập mới",
+                $"Tài liệu \"{material.Title}\" đã được thêm vào buổi học.",
+                "/student/courses");
+
             await _context.SaveChangesAsync(token);
 
             var dto = new MaterialDto(
                 material.Id, material.Title, material.Description, material.FileType, material.FileSize,
                 material.SkillAreaId, material.SkillArea.Name, material.Level, material.ClassId,
-                material.UploadedBy, material.CreatedAt);
-            result = new SessionMaterialDto(dto, link.DisplayOrder, link.AttachedAt);
+                material.UploadedBy, material.CreatedAt)
+            { UpdatedAt = material.UpdatedAt, IsArchived = material.ArchivedAt != null };
+            result = new SessionMaterialDto(dto, link.DisplayOrder, link.AttachedAt)
+            { IsPostSession = link.IsPostSession };
         }
         if (material.LibraryOwnerId.HasValue)
             await _context.ExecuteMaterialLibraryAsync(material.LibraryOwnerId.Value, AttachAsync, cancellationToken);
         else
             await AttachAsync(cancellationToken);
+        await _publisher.DispatchQueuedRealtimeAsync(cancellationToken);
         return result!;
     }
 }

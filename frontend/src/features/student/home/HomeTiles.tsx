@@ -1,0 +1,429 @@
+import type { ReactNode } from "react";
+import {
+  BookOpen,
+  Clock3,
+  Flame,
+  CalendarDays,
+  GraduationCap,
+  Target,
+  UserRound,
+  Video,
+} from "lucide-react";
+import type { Session } from "@/features/sessions/types";
+import { useTranslation } from "@/shared/i18n";
+import { cn } from "@/shared/utils/cn";
+import {
+  DAY_MS,
+  JOIN_LEAD_MS,
+  sessionInstant,
+  shortDayMonth,
+  useCountUp,
+  vnTime,
+  weekdayLabel,
+} from "@/features/student/home/homeTime";
+
+/** White bento tile used across the overview. */
+export const tile =
+  "rounded-[22px] border border-[var(--blue-100)] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]";
+
+const orangeButton =
+  "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-[var(--orange-500)] px-4 text-[13px] font-semibold text-white shadow-[0_3px_0_var(--orange-700)] transition-transform hover:bg-[var(--orange-600)] active:translate-y-px active:shadow-[0_2px_0_var(--orange-700)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-60";
+
+export interface HeroAction {
+  label: string;
+  icon?: ReactNode;
+  onClick: () => void;
+}
+
+/** Greeting tile: today's date, a friendly hello, the next step and today's short route. */
+export function HeroTile({
+  greeting,
+  name,
+  eyebrow,
+  summary,
+  primary,
+  onNavigate,
+}: {
+  greeting: string;
+  name?: string;
+  eyebrow?: string;
+  summary: string;
+  primary: HeroAction | null;
+  onNavigate: (to: string) => void;
+}) {
+  const { t } = useTranslation("studentHome");
+  const links = [
+    { label: t("openTimetable"), to: "/student/timetable", icon: CalendarDays },
+    { label: t("myCourses"), to: "/student/courses", icon: BookOpen },
+    {
+      label: t("learningProfile"),
+      to: "/student/learning-profile",
+      icon: Target,
+    },
+  ];
+  // Highlight the learner's name inside the translated greeting.
+  const at = name ? greeting.lastIndexOf(name) : -1;
+  const route = [
+    {
+      label: t("route.vocab"),
+      hint: t("route.vocabTime"),
+      to: "/student/vocab",
+      color: "var(--blue-600)",
+    },
+    {
+      label: t("route.ai"),
+      hint: t("route.aiTime"),
+      to: "/student/learning",
+      color: "var(--orange-500)",
+    },
+    {
+      label: t("route.pond"),
+      hint: t("route.pondTime"),
+      to: "/student/pond",
+      color: "#16a34a",
+    },
+  ];
+  return (
+    <section
+      className={cn(tile, "flex min-h-[236px] flex-col overflow-hidden")}
+    >
+      <div className="flex flex-1 flex-col p-5 sm:p-6">
+        {eyebrow && (
+          <p className="m-0 text-xs font-medium text-ink-muted">{eyebrow}</p>
+        )}
+        <h1 className="m-0 mt-1 text-[clamp(1.6rem,2.3vw,2.2rem)] font-extrabold leading-[1.12] tracking-tight text-[var(--blue-950)]">
+          {at >= 0 ? (
+            <>
+              {greeting.slice(0, at)}
+              <span className="text-brand-600">{name}</span>
+              {greeting.slice(at + (name?.length ?? 0))}
+            </>
+          ) : (
+            greeting
+          )}
+        </h1>
+        <p className="m-0 mt-1.5 max-w-[34rem] text-sm leading-relaxed text-ink-muted">
+          {summary}
+        </p>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {primary && (
+            <button
+              type="button"
+              className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+              onClick={primary.onClick}
+            >
+              {primary.icon}
+              <span className="max-w-[16rem] truncate">{primary.label}</span>
+            </button>
+          )}
+          {links.map(({ label, to, icon: Icon }) => (
+            <button
+              key={to}
+              type="button"
+              onClick={() => onNavigate(to)}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-[13px] font-medium text-ink transition-colors hover:border-brand-200 hover:bg-brand-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+            >
+              <Icon size={14} aria-hidden="true" className="text-ink-subtle" />
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <nav
+        aria-label={t("route.title")}
+        className="border-t border-line bg-slate-50/70 px-5 py-3 sm:px-6"
+      >
+        <p className="m-0 mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-subtle">
+          {t("route.title")}
+        </p>
+        <ol className="m-0 grid list-none grid-cols-4 items-start p-0">
+          {route.map((stop, index) => (
+            <li key={stop.to} className="relative flex justify-center">
+              <span
+                aria-hidden="true"
+                className="absolute left-1/2 top-[9px] h-[3px] w-full"
+                style={{ background: route[index + 1]?.color ?? stop.color }}
+              />
+              <button
+                type="button"
+                onClick={() => onNavigate(stop.to)}
+                className="relative flex flex-col items-center gap-1 rounded-md px-1 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600"
+              >
+                <span
+                  className="h-[21px] w-[21px] rounded-full border-[3px] bg-white transition-transform hover:scale-110"
+                  style={{ borderColor: stop.color }}
+                />
+                <span className="text-xs font-semibold text-ink">
+                  {stop.label}
+                </span>
+                <span className="text-[11px] text-ink-subtle">{stop.hint}</span>
+              </button>
+            </li>
+          ))}
+          <li className="relative flex justify-center">
+            <span
+              aria-hidden="true"
+              className="absolute right-1/2 top-[9px] w-full border-t-[3px] border-dashed border-[#16a34a]"
+            />
+            <span className="relative flex flex-col items-center gap-1 px-1 text-center">
+              <span className="h-[21px] w-[21px] rounded-full border-[3px] border-dashed border-[#16a34a] bg-white" />
+              <span className="text-xs font-semibold text-ink">
+                {t("route.streak")}
+              </span>
+              <span className="text-[11px] text-ink-subtle">
+                {t("route.streakHint")}
+              </span>
+            </span>
+          </li>
+        </ol>
+      </nav>
+    </section>
+  );
+}
+
+export function CountdownTile({
+  session,
+  now,
+  onOpen,
+}: {
+  session: Session | null;
+  now: number;
+  onOpen: (session: Session) => void;
+}) {
+  const { t } = useTranslation("studentHome");
+  const daysAway = session
+    ? Math.max(Math.floor((sessionInstant(session, "start") - now) / DAY_MS), 0)
+    : 0;
+  const shownDays = useCountUp(daysAway);
+  if (!session) {
+    return (
+      <section className={cn(tile, "flex flex-col justify-center p-6")}>
+        <p className="m-0 text-[13px] font-medium text-ink-muted">
+          {t("nextLesson")}
+        </p>
+        <p className="m-0 mt-2 text-sm text-ink-muted">{t("noNextLesson")}</p>
+      </section>
+    );
+  }
+  const start = sessionInstant(session, "start");
+  const end = sessionInstant(session, "end");
+  const live = now >= start && now < end;
+  const canJoin = Boolean(session.meetingLink) && now >= start - JOIN_LEAD_MS;
+  const until = start - now;
+  // Round once to whole minutes, then split, so 18:59:30 shows 19:00 and never 18:60.
+  const totalMinutes = Math.max(Math.ceil(until / 60_000), 0);
+  const days = Math.floor(totalMinutes / 1_440);
+  const hours = Math.floor((totalMinutes % 1_440) / 60);
+  const minutes = totalMinutes % 60;
+  const lessonTitle = session.classSessionNumber
+    ? t("lessonNumber", {
+        number: session.classSessionNumber,
+        className: session.className,
+      })
+    : session.className;
+
+  return (
+    <section
+      data-next-lesson
+      className={cn(tile, "flex min-w-0 flex-col p-5 sm:p-6")}
+    >
+      <p className="m-0 flex items-center gap-2 text-[13px] font-medium text-ink-muted">
+        {live && (
+          <span className="h-2 w-2 rounded-full bg-emerald-500 motion-safe:animate-pulse" />
+        )}
+        {live ? t("liveNow") : t("nextLesson")}
+      </p>
+      {!live && (
+        <p className="m-0 mt-1 flex items-baseline gap-2 text-[var(--blue-950)]">
+          <span className="text-[44px] font-extrabold leading-none tabular-nums tracking-tight">
+            {days >= 1
+              ? shownDays
+              : hours > 0
+                ? `${hours}:${String(minutes).padStart(2, "0")}`
+                : minutes}
+          </span>
+          <span className="text-sm font-medium text-ink-muted">
+            {days >= 1
+              ? t("countdownDays", { count: days })
+              : hours > 0
+                ? t("countdownHours")
+                : t("countdownMinutes")}
+          </span>
+        </p>
+      )}
+      <dl className="m-0 mt-4 grid min-w-0 grid-cols-1 gap-1.5 text-[13px]">
+        <div className="flex min-w-0 items-start gap-2 font-semibold text-ink">
+          <BookOpen
+            size={14}
+            className="mt-0.5 shrink-0 text-[var(--blue-500)]"
+            aria-hidden="true"
+          />
+          <dt className="sr-only">{t("nextLesson")}</dt>
+          <dd
+            data-lesson-title
+            className="m-0 min-w-0 flex-1 line-clamp-2 break-words"
+            title={lessonTitle}
+          >
+            {lessonTitle}
+          </dd>
+        </div>
+        <div className="flex min-w-0 items-start gap-2 text-ink-muted">
+          <Clock3
+            size={14}
+            className="mt-0.5 shrink-0 text-[var(--blue-500)]"
+            aria-hidden="true"
+          />
+          <dt className="sr-only">{t("countdownWhen")}</dt>
+          <dd className="m-0 min-w-0 flex-1 capitalize">
+            {weekdayLabel(session.sessionDate, "long")}{" "}
+            {shortDayMonth(session.sessionDate)},{" "}
+            {session.startTime.slice(0, 5)}–{session.endTime.slice(0, 5)}
+          </dd>
+        </div>
+        <div className="flex min-w-0 items-center gap-2 text-ink-muted">
+          <UserRound
+            size={14}
+            className="shrink-0 text-[var(--blue-500)]"
+            aria-hidden="true"
+          />
+          <dt className="sr-only">{t("countdownMentor")}</dt>
+          <dd
+            className="m-0 min-w-0 flex-1 truncate"
+            title={session.mentorName ?? undefined}
+          >
+            {session.mentorName}
+          </dd>
+        </div>
+      </dl>
+      <div className="mt-auto flex flex-wrap items-center gap-2 pt-5">
+        {session.meetingLink && (
+          <button
+            type="button"
+            disabled={!canJoin}
+            onClick={() =>
+              window.open(session.meetingLink ?? "", "_blank", "noopener")
+            }
+            className={cn(
+              orangeButton,
+              "focus-visible:outline-[var(--blue-700)]",
+            )}
+          >
+            <Video size={15} aria-hidden="true" />
+            {t("joinLesson")}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => onOpen(session)}
+          className="inline-flex min-h-10 items-center rounded-xl bg-[var(--blue-50)] px-4 text-[13px] font-semibold text-[var(--blue-800)] hover:bg-[var(--blue-100)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--blue-700)]"
+        >
+          {t("openLesson")}
+        </button>
+      </div>
+      {session.meetingLink && !canJoin && (
+        <p className="m-0 mt-2 text-xs text-ink-subtle">
+          {t("joinOpensAt", { time: vnTime(start - JOIN_LEAD_MS) })}
+        </p>
+      )}
+    </section>
+  );
+}
+
+export function StreakTile({ days }: { days: number }) {
+  const { t } = useTranslation("studentHome");
+  const shown = useCountUp(days);
+  const hot = days > 0;
+  return (
+    <section
+      className={cn(
+        "flex items-center gap-4 rounded-[22px] p-4",
+        hot
+          ? "bg-[linear-gradient(135deg,#ff9f74,var(--orange-600))] text-white"
+          : "border border-[#ffe0d0] bg-[var(--orange-100)] text-[var(--orange-700)]",
+      )}
+    >
+      <span
+        className={cn(
+          "streak-flame grid h-12 w-12 shrink-0 place-items-center rounded-2xl",
+          hot ? "bg-white/20" : "bg-white",
+        )}
+      >
+        <Flame size={24} aria-hidden="true" />
+      </span>
+      <div className="min-w-0">
+        <p className="m-0 flex items-baseline gap-1.5">
+          <span className="text-[30px] font-extrabold leading-none tabular-nums">
+            {shown}
+          </span>
+          <span className="text-[13px] font-semibold">{t("statStreak")}</span>
+        </p>
+        <p
+          className={cn(
+            "m-0 mt-1 text-xs leading-snug",
+            hot ? "text-white/90" : "text-[var(--orange-700)]/85",
+          )}
+        >
+          {hot ? t("streakKeep") : t("streakStart")}
+        </p>
+      </div>
+      <style>{`
+        @media (prefers-reduced-motion:no-preference){
+          .streak-flame svg{animation:streak-flicker 1.6s ease-in-out infinite;transform-origin:50% 90%}
+        }
+        @keyframes streak-flicker{0%,100%{transform:scale(1) rotate(-3deg)}50%{transform:scale(1.12) rotate(4deg)}}
+      `}</style>
+    </section>
+  );
+}
+
+export function LevelTile({
+  level,
+  courseLevel,
+}: {
+  level: string | null;
+  courseLevel: string | null;
+}) {
+  const { t } = useTranslation("studentHome");
+  const ladder = ["A1", "A2", "B1", "B2", "C1", "C2"];
+  const reached = level ? ladder.indexOf(level.toUpperCase()) : -1;
+  return (
+    <section className="flex items-center gap-4 rounded-[22px] border border-[var(--blue-100)] bg-[var(--blue-50)] p-4 text-[var(--blue-900)]">
+      <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white text-[var(--blue-700)]">
+        <GraduationCap size={24} aria-hidden="true" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="m-0 flex items-baseline gap-1.5">
+          <span className="text-[30px] font-extrabold leading-none tracking-tight">
+            {level ?? "—"}
+          </span>
+          <span className="text-[13px] font-semibold">{t("statLevel")}</span>
+          {courseLevel && (
+            <span className="truncate text-xs text-[var(--blue-700)]">
+              {t(`courseLevels.${courseLevel.toLowerCase()}`, {
+                defaultValue: courseLevel,
+              })}
+            </span>
+          )}
+        </p>
+        <ol
+          className="m-0 mt-2 flex list-none gap-1 p-0"
+          aria-label={t("levelLadder")}
+        >
+          {ladder.map((step, index) => (
+            <li
+              key={step}
+              className={cn(
+                "flex-1 rounded-full py-0.5 text-center text-[10px] font-bold",
+                index <= reached && reached >= 0
+                  ? "bg-[var(--blue-500)] text-white"
+                  : "bg-white text-[var(--blue-300)]",
+              )}
+            >
+              {step}
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}

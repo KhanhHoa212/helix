@@ -1,4 +1,5 @@
 using Google.Apis.Auth;
+using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -41,6 +42,14 @@ public class GoogleAuthService : IGoogleAuthService
                 return null;
             }
 
+            // The email is the account key for pre-provisioned users. Never link an
+            // account from an address Google has not verified.
+            if (!payload.EmailVerified)
+            {
+                _logger.LogWarning("Google token for {Email} has an unverified email address.", payload.Email);
+                return null;
+            }
+
             return new GoogleUserInfo(
                 GoogleId: payload.Subject,
                 Email: payload.Email.ToLowerInvariant(),
@@ -53,10 +62,21 @@ public class GoogleAuthService : IGoogleAuthService
             _logger.LogWarning(ex, "Google ID token validation failed: Invalid JWT. Configured ClientId='{ClientId}', Reason: {Message}", clientId, ex.Message);
             return null;
         }
-        catch (Exception ex)
+        catch (ArgumentException ex)
         {
-            _logger.LogError(ex, "An unexpected error occurred while validating Google ID token. Configured ClientId='{ClientId}', Reason: {Message}", clientId, ex.Message);
+            // Malformed input: the caller's token, not an outage.
+            _logger.LogWarning(ex, "Google ID token was malformed.");
             return null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException
+            || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            // Google's signing keys could not be fetched (network/outage/timeout). This is not a
+            // bad credential: answer 503 so the user is told to retry instead of "invalid".
+            _logger.LogError(ex, "Google sign-in is unavailable: the token could not be verified.");
+            throw new ServiceUnavailableException(
+                "Google sign-in is temporarily unavailable. Please try again in a moment.",
+                "AUTH_GOOGLE_UNAVAILABLE", ex);
         }
     }
 }

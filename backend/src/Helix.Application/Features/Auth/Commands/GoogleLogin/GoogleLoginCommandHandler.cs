@@ -1,3 +1,5 @@
+using Helix.Application.Features.Account;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
@@ -6,26 +8,38 @@ using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Helix.Application.Features.Auth.Commands.GoogleLogin;
 
 public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, AuthResult>
 {
+    /// <summary>
+    /// BR-04/BR-05: one public answer for every Google account that cannot sign in (not
+    /// provisioned, not Active, locked), so the response does not tell which state applies.
+    /// The specific reason is logged for support.
+    /// </summary>
+    public const string SignInUnavailableMessage =
+        "This Google account cannot sign in to HELIX. Please contact an administrator.";
+
     private readonly IApplicationDbContext _context;
     private readonly IGoogleAuthService _googleAuthService;
     private readonly ITokenService _tokenService;
     private readonly IDateTimeService _clock;
+    private readonly ILogger<GoogleLoginCommandHandler> _logger;
 
     public GoogleLoginCommandHandler(
         IApplicationDbContext context,
         IGoogleAuthService googleAuthService,
         ITokenService tokenService,
-        IDateTimeService clock)
+        IDateTimeService clock,
+        ILogger<GoogleLoginCommandHandler> logger)
     {
         _context = context;
         _googleAuthService = googleAuthService;
         _tokenService = tokenService;
         _clock = clock;
+        _logger = logger;
     }
 
     public async Task<AuthResult> Handle(GoogleLoginCommand request, CancellationToken cancellationToken)
@@ -41,21 +55,25 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
 
         if (user == null)
         {
-            throw new UnauthorizedAccessException("Tài khoản Google này chưa được cấp quyền truy cập hệ thống HELIX. Vui lòng liên hệ Quản trị viên.");
+            // Never log the email of an unprovisioned identity as if it were an account.
+            _logger.LogWarning("Google sign-in rejected: the Google identity is not provisioned.");
+            throw new UnauthorizedAccessException(SignInUnavailableMessage);
         }
 
         if (user.Status != UserStatus.Active)
         {
-            throw new UnauthorizedAccessException("Tài khoản của bạn đang ở trạng thái không hoạt động hoặc đang chờ duyệt. Vui lòng liên hệ Quản trị viên.");
+            _logger.LogWarning(
+                "Google sign-in rejected for user {UserId}: account status is {Status}.", user.Id, user.Status);
+            throw new UnauthorizedAccessException(SignInUnavailableMessage);
         }
 
         var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
 
         if (user.LockoutEnd.HasValue && user.LockoutEnd.Value > now)
         {
-            var remainingMinutes = Math.Max(1, (int)Math.Ceiling((user.LockoutEnd.Value - now).TotalMinutes));
-            throw new UnauthorizedAccessException(
-                $"Account is temporarily locked due to multiple failed login attempts. Please try again in {remainingMinutes} minute(s).");
+            _logger.LogWarning(
+                "Google sign-in rejected for user {UserId}: account locked until {LockoutEnd}.", user.Id, user.LockoutEnd);
+            throw new UnauthorizedAccessException(SignInUnavailableMessage);
         }
 
         // Sync profile details from Google if empty or changed
@@ -66,13 +84,44 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
             user.LockoutEnd = null;
             isModified = true;
         }
-        if (string.IsNullOrEmpty(user.GoogleId) || user.GoogleId != googleUser.GoogleId)
+        // BR-05: the Google subject is immutable for a Google account, while the email of a
+        // Workspace address can be re-assigned to another person. Bind on first sign-in, then
+        // require the same subject; a different one is never silently re-linked (account
+        // takeover). An administrator can unlink after verifying the person (User.GoogleUnlinked).
+        if (string.IsNullOrEmpty(user.GoogleId))
         {
+            // AUTH-01: bind in one conditional UPDATE. Two concurrent first sign-ins (same email, different
+            // subjects) cannot both bind and both get a session; the later one is rejected. A subject already
+            // bound to another account (its Google email changed since) is rejected instead of hitting the
+            // unique index as a 500.
+            var bind = await _context.TryBindGoogleIdentityAsync(user.Id, googleUser.GoogleId, now, cancellationToken);
+            if (bind != GoogleIdentityBindResult.Bound)
+            {
+                _logger.LogWarning(
+                    "Google sign-in rejected for user {UserId}: {Reason}.",
+                    user.Id,
+                    bind == GoogleIdentityBindResult.IdentityBoundToAnotherAccount
+                        ? "the Google identity is linked to another account"
+                        : "another Google identity was linked to the account concurrently");
+                throw new UnauthorizedAccessException(SignInUnavailableMessage);
+            }
+
+            // Keep the tracked copy in step. The database already holds exactly this value (confirmed by
+            // the bind), so the later save at most rewrites the same subject.
             user.GoogleId = googleUser.GoogleId;
-            isModified = true;
+        }
+        else if (!string.Equals(user.GoogleId, googleUser.GoogleId, StringComparison.Ordinal))
+        {
+            _logger.LogWarning(
+                "Google sign-in rejected for user {UserId}: the Google identity differs from the one linked to the account.",
+                user.Id);
+            throw new UnauthorizedAccessException(SignInUnavailableMessage);
         }
 
-        if (!string.IsNullOrEmpty(googleUser.AvatarUrl) && user.AvatarUrl != googleUser.AvatarUrl)
+        // A picture the user uploaded on the profile page wins over the Google account picture.
+        if (!string.IsNullOrEmpty(googleUser.AvatarUrl)
+            && !AccountAvatar.IsUploaded(user.AvatarUrl)
+            && user.AvatarUrl != googleUser.AvatarUrl)
         {
             user.AvatarUrl = googleUser.AvatarUrl;
             isModified = true;
@@ -85,15 +134,17 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
         }
 
         var roleString = user.Role.ToString();
-        var accessToken = _tokenService.GenerateAccessToken(user.Id, user.Email, roleString);
+        var accessToken = _tokenService.GenerateAccessToken(user.Id, user.Email, roleString, user.SecurityVersion);
         var refreshTokenString = _tokenService.GenerateRefreshToken();
-        var expiresAt = now.AddDays(7);
+        var sessionExpiresAt = AuthSessionPolicy.SessionEnd(now);
+        var expiresAt = AuthSessionPolicy.TokenExpiry(now, sessionExpiresAt);
 
         var refreshToken = new RefreshToken
         {
             UserId = user.Id,
             Token = _tokenService.HashRefreshToken(refreshTokenString),
             ExpiresAt = expiresAt,
+            SessionExpiresAt = sessionExpiresAt,
             IsRevoked = false,
             IpAddress = request.IpAddress,
             UserAgent = request.UserAgent,

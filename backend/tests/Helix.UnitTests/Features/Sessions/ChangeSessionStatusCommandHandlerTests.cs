@@ -50,7 +50,7 @@ public class ChangeSessionStatusCommandHandlerTests
     public async Task Cancel_WhenProgramHasDifferentCoordinator_MarksSessionCancelled()
     {
         // Arrange
-        var fixture = CreateFixture(UserRole.Coordinator, actorId: 99);
+        var fixture = CreateFixture(UserRole.Coordinator, actorId: 99, now: new DateTime(2026, 9, 20, 11, 0, 0, DateTimeKind.Utc));
         var handler = fixture.CreateHandler();
 
         // Act
@@ -117,6 +117,39 @@ public class ChangeSessionStatusCommandHandlerTests
         Assert.IsType<ConflictException>(exception);
     }
 
+    [Theory]
+    [InlineData(-1, true)]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    public async Task Cancel_SessionStartBoundary_PreservesStartedSession(int seconds, bool allowed)
+    {
+        var f = CreateFixture(UserRole.Coordinator, 99, new DateTime(2026, 9, 20, 12, 0, 0, DateTimeKind.Utc).AddSeconds(seconds));
+        var command = new ChangeSessionStatusCommand(f.Session.Id, SessionStatus.Cancelled, f.Session.UpdatedAt, "School closure");
+        if (allowed)
+        {
+            f.Session.Assignments.Add(new Assignment { Id = 8 });
+            await f.CreateHandler().Handle(command, default);
+            Assert.Equal(SessionStatus.Cancelled, f.Session.Status);
+            Assert.Single(f.Session.Assignments);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<ConflictException>(() => f.CreateHandler().Handle(command, default));
+            Assert.Equal(SessionStatus.Upcoming, f.Session.Status);
+            f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("   ", false)]
+    [InlineData("School closure", true)]
+    public void Cancel_ReasonRequiredForAudit(string? reason, bool valid)
+    {
+        var result = new ChangeSessionStatusCommandValidator().Validate(new ChangeSessionStatusCommand(1, SessionStatus.Cancelled, DateTimeOffset.UtcNow, reason));
+        Assert.Equal(valid, result.IsValid);
+    }
+
     private static Fixture CreateFixture(
         UserRole actorRole,
         long actorId,
@@ -160,6 +193,7 @@ public class ChangeSessionStatusCommandHandlerTests
         clock.SetupGet(item => item.UtcNow).Returns(
             now ?? new DateTime(2026, 9, 20, 14, 0, 0, DateTimeKind.Utc));
 
+        Classes.AcademicTestData.Prepare(context);
         return new Fixture(context, currentUser, clock, session);
     }
 
@@ -169,7 +203,34 @@ public class ChangeSessionStatusCommandHandlerTests
         Mock<IDateTimeService> Clock,
         Session Session)
     {
-        public ChangeSessionStatusCommandHandler CreateHandler() =>
-            new(Context.Object, CurrentUser.Object, Clock.Object);
+        public ChangeSessionStatusCommandHandler CreateHandler(IAppNotificationPublisher? publisher = null) =>
+            new(Context.Object, CurrentUser.Object, Clock.Object, publisher ?? Mock.Of<IAppNotificationPublisher>());
+    }
+
+    [Fact]
+    public async Task Handle_CoordinatorCancelsSession_EnqueuesSessionCancelledNotifications()
+    {
+        var fixture = CreateFixture(UserRole.Coordinator, 1, new DateTime(2026, 9, 15, 0, 0, 0, DateTimeKind.Utc));
+        var publisher = new Mock<IAppNotificationPublisher>();
+        var handler = fixture.CreateHandler(publisher.Object);
+
+        var result = await handler.Handle(
+            new ChangeSessionStatusCommand(1, SessionStatus.Cancelled, fixture.Session.UpdatedAt),
+            CancellationToken.None);
+
+        Assert.Equal(SessionStatus.Cancelled, result.Status);
+        publisher.Verify(p => p.EnqueueMany(
+            It.IsAny<IEnumerable<long>>(),
+            NotificationType.SessionCancelled,
+            "Hủy buổi học - Class A",
+            It.Is<string>(c => c.Contains("19:00 - 20:00")),
+            "/student/timetable"), Times.Once);
+        publisher.Verify(p => p.Enqueue(
+            2,
+            NotificationType.SessionCancelled,
+            "Hủy buổi học - Class A",
+            It.Is<string>(c => c.Contains("19:00 - 20:00")),
+            "/mentor/timetable"), Times.Once);
+        publisher.Verify(p => p.DispatchQueuedRealtimeAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 }

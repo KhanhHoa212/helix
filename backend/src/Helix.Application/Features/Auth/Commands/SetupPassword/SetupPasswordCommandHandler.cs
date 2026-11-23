@@ -1,3 +1,4 @@
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
@@ -15,25 +16,30 @@ public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand,
     private readonly IIdentityService _identityService;
     private readonly IDateTimeService _clock;
     private readonly ILogger<SetupPasswordCommandHandler> _logger;
+    private readonly IAppNotificationPublisher _publisher;
 
     public SetupPasswordCommandHandler(
         IApplicationDbContext context,
         IIdentityService identityService,
         IDateTimeService clock,
-        ILogger<SetupPasswordCommandHandler> logger)
+        ILogger<SetupPasswordCommandHandler> logger,
+        IAppNotificationPublisher publisher)
     {
         _context = context;
         _identityService = identityService;
         _clock = clock;
         _logger = logger;
+        _publisher = publisher;
     }
 
     public async Task<SetupPasswordResult> Handle(
         SetupPasswordCommand request,
         CancellationToken cancellationToken)
     {
+        // Only the hash is stored; the raw token exists solely in the emailed link.
+        var tokenHash = OneTimeToken.Hash(request.Token);
         var user = await _context.Users
-            .FirstOrDefaultAsync(u => u.ActivationToken == request.Token, cancellationToken);
+            .FirstOrDefaultAsync(u => u.ActivationToken == tokenHash, cancellationToken);
 
         if (user is null)
         {
@@ -45,7 +51,7 @@ public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand,
         var nowOffset = new DateTimeOffset(nowUtc);
 
         // ── Token expiry check ────────────────────────────────────────
-        if (user.ActivationTokenExpiresAt.HasValue &&
+        if (!user.ActivationTokenExpiresAt.HasValue ||
             user.ActivationTokenExpiresAt.Value < nowOffset)
         {
             return new SetupPasswordResult(false, "This activation link has expired. Please contact your administrator to receive a new link.");
@@ -65,7 +71,7 @@ public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand,
         // The conditional UPDATE inside ConsumeActivationTokenAsync is the gate: two
         // concurrent submissions with the same link can only activate the account once.
         var consumed = await _context.ConsumeActivationTokenAsync(
-            request.Token,
+            tokenHash,
             _identityService.HashPassword(request.Password),
             nowOffset,
             cancellationToken);
@@ -91,18 +97,16 @@ public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand,
             _ => "/"
         };
 
-        _context.Notifications.Add(new Notification
-        {
-            UserId = user.Id,
-            Type = NotificationType.System,
-            Title = "Chào mừng bạn đến với HELIX!",
-            Content = $"Xin chào {user.FullName}, tài khoản của bạn đã được kích hoạt thành công. Hãy bắt đầu hành trình học tập ngay hôm nay!",
-            LinkUrl = welcomeLink,
-            CreatedAt = nowOffset,
-            IsRead = false
-        });
+        _publisher.Enqueue(
+            user.Id,
+            NotificationType.System,
+            "Chào mừng bạn đến với HELIX!",
+            $"Xin chào {user.FullName}, tài khoản của bạn đã được kích hoạt thành công. Hãy bắt đầu hành trình học tập ngay hôm nay!",
+            welcomeLink);
 
         await _context.SaveChangesAsync(cancellationToken);
+
+        await _publisher.DispatchQueuedRealtimeAsync(cancellationToken);
 
         _logger.LogInformation(
             "User {UserId} ({Email}) activated their account via activation token.",

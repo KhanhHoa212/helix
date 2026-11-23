@@ -77,7 +77,7 @@ public class GetAssessmentDetailQueryHandler : IRequestHandler<GetAssessmentDeta
             x.q.AudioStorageKey != null, x.q.AudioTranscript, x.q.AllowedPlays,
             optionLookup.Where(o => o.QuestionId == x.q.Id)
                 .Select(o => new AssessmentOptionDto(o.Id, o.Content, o.Order, o.IsCorrect))
-                .ToList(), x.q.AudioStorageKey)).ToList();
+                .ToList(), x.q.AudioStorageKey, x.q.UpdatedAt)).ToList();
 
         return new AssessmentDetailDto(
             assessment.Id, assessment.Title, assessment.Description, assessment.Purpose,

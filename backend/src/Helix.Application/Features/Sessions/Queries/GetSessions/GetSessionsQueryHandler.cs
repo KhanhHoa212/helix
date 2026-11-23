@@ -36,7 +36,7 @@ public class GetSessionsQueryHandler : IRequestHandler<GetSessionsQuery, PagedRe
 
         query = actor.Role switch
         {
-            UserRole.Coordinator => query,
+            UserRole.Coordinator or UserRole.Admin => query,
             UserRole.Mentor => query.Where(session => session.MentorId == actor.Id),
             UserRole.Student => query.Where(session => session.Class.Enrollments.Any(enrollment =>
                 enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active)),
@@ -78,6 +78,11 @@ public class GetSessionsQueryHandler : IRequestHandler<GetSessionsQuery, PagedRe
             query = query.Where(session => session.Status == request.Status.Value);
         }
 
+        if (request.ExcludeCancelled)
+        {
+            query = query.Where(session => session.Status != SessionStatus.Cancelled);
+        }
+
         if (request.NotStartedOnly)
         {
             var localNow = SessionJoinWindow.LocalNow(_clock.UtcNow);
@@ -85,6 +90,15 @@ public class GetSessionsQueryHandler : IRequestHandler<GetSessionsQuery, PagedRe
             var time = TimeOnly.FromDateTime(localNow);
             query = query.Where(session => session.SessionDate > today
                 || (session.SessionDate == today && session.StartTime >= time));
+        }
+
+        if (request.NotEndedOnly)
+        {
+            var localNow = SessionJoinWindow.LocalNow(_clock.UtcNow);
+            var today = DateOnly.FromDateTime(localNow);
+            var time = TimeOnly.FromDateTime(localNow);
+            query = query.Where(session => session.SessionDate > today
+                || (session.SessionDate == today && session.EndTime > time));
         }
 
         var totalCount = await query.CountAsync(cancellationToken);
@@ -109,7 +123,14 @@ public class GetSessionsQueryHandler : IRequestHandler<GetSessionsQuery, PagedRe
                 session.Notes,
                 session.CreatedAt,
                 session.UpdatedAt,
-                session.Title))
+                session.Title,
+                session.SessionMaterials.Count,
+                session.Assignments.Count(a => actor.Role != UserRole.Student || a.Status != AssignmentStatus.Draft),
+                session.Status == SessionStatus.Cancelled ? null : _context.Sessions.Count(previous =>
+                    previous.ClassId == session.ClassId && previous.Status != SessionStatus.Cancelled
+                    && (previous.SessionDate < session.SessionDate
+                        || previous.SessionDate == session.SessionDate && previous.StartTime < session.StartTime
+                        || previous.SessionDate == session.SessionDate && previous.StartTime == session.StartTime && previous.Id <= session.Id))))
             .ToListAsync(cancellationToken);
 
         if (actor.Role == UserRole.Student)

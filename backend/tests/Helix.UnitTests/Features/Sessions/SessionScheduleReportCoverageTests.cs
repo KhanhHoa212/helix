@@ -146,10 +146,54 @@ public class SessionScheduleReportCoverageTests
         Assert.Equal(expected, result.IsValid);
     }
 
+    [Theory]
+    [InlineData(-1, true)]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    public async Task UpdateSchedule_OriginalSessionStartBoundary_CannotMoveStartedSessionIntoFuture(int seconds, bool allowed)
+    {
+        var f = new Fixture();
+        var now = new DateTime(2026, 10, 6, 11, 0, 0, DateTimeKind.Utc).AddSeconds(seconds);
+        if (allowed)
+        {
+            f.Session.Title = "Prepared lesson";
+            f.Session.Assignments.Add(new Assignment { Id = 8, SessionId = 6 });
+            await f.Handle(f.Command(), now);
+            Assert.Equal("Prepared lesson", f.Session.Title);
+            Assert.Equal(8, Assert.Single(f.Session.Assignments).Id);
+            Assert.Equal(6, f.Session.Id);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<ConflictException>(() => f.Handle(f.Command(), now));
+            f.Db.Verify(d => d.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateSchedule_FutureSessionWithAttendance_RejectsWithoutLosingEvidence()
+    {
+        var f = new Fixture();
+        f.Db.SetupGet(d => d.AttendanceRecords).Returns(MockDbSetFactory.Create<AttendanceRecord>([new() { SessionId = 6 }]).Object);
+        await Assert.ThrowsAsync<ConflictException>(() => f.Handle(f.Command()));
+        Assert.Equal(new DateOnly(2026, 10, 6), f.Session.SessionDate);
+        f.Db.Verify(d => d.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateSchedule_BackdatedTarget_RejectsWhilePreservingOriginalSession()
+    {
+        var f = new Fixture();
+        await Assert.ThrowsAsync<ConflictException>(() => f.Handle(f.Command() with { SessionDate = new(2026, 10, 1) },
+            new DateTime(2026, 10, 5, 0, 0, 0, DateTimeKind.Utc)));
+        Assert.Equal(new DateOnly(2026, 10, 6), f.Session.SessionDate);
+        f.Db.Verify(d => d.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     private sealed class Fixture
     {
         public static readonly DateTimeOffset Version = new(2026, 10, 1, 0, 0, 0, TimeSpan.Zero);
-        public Mock<IApplicationDbContext> Db { get; } = new();
+        public Mock<IApplicationDbContext> Db { get; } = Helix.UnitTests.TestSupport.MockDbSetFactory.CreateContext();
         public User Actor { get; } = new() { Id = 1, Role = UserRole.Coordinator, Status = UserStatus.Active };
         public User Mentor { get; } = new() { Id = 2, Role = UserRole.Mentor, Status = UserStatus.Active, FullName = "Mentor" };
         public List<User> Users { get; } = [];
@@ -184,8 +228,12 @@ public class SessionScheduleReportCoverageTests
         }
 
         public UpdateSessionScheduleCommand Command() => new(6, 2, new(2026, 10, 7), new(19, 0), new(20, 0), "https://meet.example.com", Version);
-        public Task<Helix.Application.Features.Sessions.DTOs.SessionDto> Handle(UpdateSessionScheduleCommand command)
-            => new UpdateSessionScheduleCommandHandler(Db.Object, _current.Object).Handle(command, CancellationToken.None);
+        public Task<Helix.Application.Features.Sessions.DTOs.SessionDto> Handle(UpdateSessionScheduleCommand command, DateTime? now = null)
+        {
+            Helix.UnitTests.Features.Classes.AcademicTestData.Prepare(Db);
+            var clock = now.HasValue ? Mock.Of<IDateTimeService>(c => c.UtcNow == now.Value) : Helix.UnitTests.Features.Classes.AcademicTestData.Clock;
+            return new UpdateSessionScheduleCommandHandler(Db.Object, _current.Object, clock, Mock.Of<IAppNotificationPublisher>()).Handle(command, CancellationToken.None);
+        }
         public void SavedOnce() => Db.Verify(d => d.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         public void AddOtherSession(long classId, long mentorId, SessionStatus status = SessionStatus.Upcoming, TimeOnly? start = null)
             => Sessions.Add(new Session { Id = 20, ClassId = classId, MentorId = mentorId, Status = status,

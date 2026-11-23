@@ -1,28 +1,46 @@
+import {
+  formatAcademicMessage,
+  type AcademicError,
+} from "@/features/coordinator/utils/academicMessage";
+import { useTranslation } from "@/shared/i18n";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
-  CalendarCheck,
   CalendarClock,
   CalendarDays,
+  ChevronDown,
+  ChevronUp,
+  ClipboardList,
   ExternalLink,
+  Paperclip,
   Pencil,
   Plus,
   RefreshCw,
+  User,
   Video,
   XCircle,
 } from "lucide-react";
 import { Button, Field, Modal, StatusBadge, Tabs } from "@/components/ui";
 import { ErrorState } from "@/components/common/AsyncStates";
-import ConfirmDialog from "@/components/common/ConfirmDialog";
+import ClassScheduleDialog from "@/features/coordinator/components/ClassScheduleDialog";
+import CancelSessionDialog from "@/features/sessions/components/CancelSessionDialog";
 import Pagination from "@/components/common/Pagination";
 import ActionMenu from "@/components/common/ActionMenu";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
-import { classesApi } from "@/features/coordinator/api/classesApi";
+import TimetableSlotSelect from "@/features/sessions/components/TimetableSlotSelect";
+import {
+  matchesSlot,
+  useTimetableConfiguration,
+} from "@/features/sessions/api/timetableApi";
 import {
   coordinatorQueryKeys,
   invalidateAcademicOperations,
 } from "@/features/coordinator/queryKeys";
+import {
+  SessionAcademicDetails,
+  ClassResourceBank,
+} from "@/features/coordinator/components/SessionAcademicDetails";
 import {
   pageCount,
   pageItems,
@@ -36,8 +54,8 @@ import type {
   SessionOption,
 } from "@/features/sessions/types";
 import type { ClassDetail } from "@/features/coordinator/types";
-import type { FeedbackMessage } from "@/shared/types/api";
-import { formatDate, formatTimeOnly } from "@/shared/utils/date";
+import type { AcademicFeedback as FeedbackMessage } from "@/features/coordinator/utils/academicMessage";
+import { dayjs, formatDate, formatTimeOnly } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
 
 interface SessionScheduleForm {
@@ -68,6 +86,7 @@ function NoSessionsState({
   onGenerateSessions: () => void;
   onAddSession: () => void;
 }) {
+  const { t } = useTranslation();
   const hasMentor = Boolean(classDetail.mentor);
   const hasSchedule = Boolean(classDetail.scheduleSlots?.length);
   const hasBasicInfo = Boolean(classDetail.startDate && classDetail.endDate);
@@ -85,73 +104,72 @@ function NoSessionsState({
         <CalendarClock size={28} strokeWidth={1} />
       </div>
       <h3 className="mt-4 text-[15px] font-bold text-ink-dark">
-        No sessions yet
+        {t("academic:classSessions.none")}
       </h3>
 
       {!operational ? (
         <p className="mt-2 max-w-xs text-[13px] text-ink-muted">
-          This class is {classDetail.status.toLowerCase()} and sessions are
-          managed historically.
+          {t("academic:classSessions.historyHelp")}
         </p>
       ) : classDetail.hasDeliveryStarted ? (
         <>
           <p className="mt-2 max-w-sm text-[13px] text-ink-muted">
-            Delivery has started. Bulk generation is locked; manage individual
-            sessions instead.
+            {t("academic:classSessions.startedHint")}
           </p>
           {hasBasicInfo && (
             <Button className="mt-4" icon={Plus} onClick={onAddSession}>
-              Add session
+              {t("academic:classSessions.add")}
             </Button>
           )}
         </>
       ) : allReady && classDetail.canGenerateSessions ? (
         <>
           <p className="mt-2 max-w-xs text-[13px] text-ink-muted">
-            All setup is complete. Generate sessions from the weekly schedule to
-            start this class.
+            {t("academic:classSessions.readyHint")}
           </p>
           <button
             type="button"
             onClick={onGenerateSessions}
             className="mt-4 flex min-h-8 items-center gap-2 rounded-xl bg-brand-700 px-5 py-2.5 text-[13px] font-semibold text-white hover:bg-brand-800 transition-colors"
           >
-            <CalendarDays size={15} /> Generate sessions
+            <CalendarDays size={15} />
+            {t("academic:classSessions.generate")}
           </button>
           <button
             type="button"
             onClick={onAddSession}
             className="mt-3 flex min-h-8 items-center gap-1.5 text-[13px] font-semibold text-brand-700 hover:underline"
           >
-            <Plus size={14} /> Add one session instead
+            <Plus size={14} />
+            {t("academic:classSessions.addOneInstead")}
           </button>
         </>
       ) : (
         <>
           <p className="mt-2 max-w-xs text-[13px] text-ink-muted">
-            Complete the class setup before generating sessions.
+            {t("academic:classSessions.completeSetup")}
           </p>
           <div className="mt-4 rounded-xl border border-line bg-white px-5 py-4 text-left text-[12px] text-ink-dark shadow-sm">
             <div className="mb-2 font-semibold text-ink-muted uppercase tracking-wider text-xs">
-              Still needed
+              {t("academic:classSessions.stillNeeded")}
             </div>
             <ul className="space-y-2">
               {!hasBasicInfo && (
                 <li className="flex items-center gap-2">
                   <span className="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0" />
-                  Set start and end dates
+                  {t("academic:classSessions.setDates")}
                 </li>
               )}
               {!hasMentor && (
                 <li className="flex items-center gap-2">
                   <span className="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0" />
-                  Assign a mentor
+                  {t("academic:classSessions.assignMentor")}
                 </li>
               )}
               {!hasSchedule && (
                 <li className="flex items-center gap-2">
                   <span className="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0" />
-                  Configure weekly schedule
+                  {t("academic:classSessions.configureWeekly")}
                 </li>
               )}
             </ul>
@@ -161,7 +179,8 @@ function NoSessionsState({
             onClick={onGoToSetup}
             className="mt-4 flex min-h-8 items-center gap-1.5 text-[13px] font-semibold text-brand-700 hover:underline"
           >
-            Go to Setup <ArrowRight size={14} />
+            {t("academic:classSessions.goSetup")}
+            <ArrowRight size={14} />
           </button>
           {hasBasicInfo && hasMentor && (
             <button
@@ -169,7 +188,8 @@ function NoSessionsState({
               onClick={onAddSession}
               className="mt-3 flex min-h-8 items-center gap-1.5 text-[13px] font-semibold text-brand-700 hover:underline"
             >
-              <Plus size={14} /> Add a single session
+              <Plus size={14} />
+              {t("academic:classSessions.addSingle")}
             </button>
           )}
         </>
@@ -186,6 +206,7 @@ function SessionEditorFields({
   showNotes = false,
   mentors,
   mentorLoading,
+  disabled = false,
   onChange,
 }: {
   form: SessionScheduleForm;
@@ -194,12 +215,20 @@ function SessionEditorFields({
   showNotes?: boolean;
   mentors: SessionOption[];
   mentorLoading: boolean;
+  disabled?: boolean;
   onChange: (next: SessionScheduleForm) => void;
 }) {
+  const { t } = useTranslation();
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 [&_input]:min-w-0 [&_input]:text-base [&_select]:text-base [&_textarea]:text-base md:[&_input]:text-sm md:[&_select]:text-sm md:[&_textarea]:text-sm">
+    <fieldset
+      disabled={disabled}
+      className="m-0 grid min-w-0 grid-cols-1 gap-4 border-0 p-0 sm:grid-cols-2 [&_input]:min-w-0 [&_input]:text-base [&_select]:text-base [&_textarea]:text-base md:[&_input]:text-sm md:[&_select]:text-sm md:[&_textarea]:text-sm"
+    >
+      <legend className="sr-only">
+        {t("academic:classSessions.scheduleAria")}
+      </legend>
       <div className="sm:col-span-2">
-        <Field label="Mentor for this session" required>
+        <Field label={t("academic:classSessions.mentor")} required>
           <select
             value={form.mentorId}
             disabled={mentorLoading}
@@ -208,7 +237,9 @@ function SessionEditorFields({
             }
           >
             <option value="">
-              {mentorLoading ? "Loading mentors…" : "Select an active mentor"}
+              {mentorLoading
+                ? t("academic:classes.loadingMentors")
+                : t("academic:classSessions.selectMentor")}
             </option>
             {mentors.map((mentor) => (
               <option key={mentor.id} value={mentor.id}>
@@ -218,11 +249,10 @@ function SessionEditorFields({
           </select>
         </Field>
         <p className="mt-1 text-xs text-ink-muted">
-          Changes apply only to this session, not the class mentor or other
-          sessions.
+          {t("academic:classSessions.mentorHint")}
         </p>
       </div>
-      <Field label="Date" required>
+      <Field label={t("academic:classSessions.date")} required>
         <input
           type="date"
           min={startDate || undefined}
@@ -233,28 +263,17 @@ function SessionEditorFields({
           }
         />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Start" required>
-          <input
-            type="time"
-            value={form.startTime}
-            onChange={(event) =>
-              onChange({ ...form, startTime: event.target.value })
-            }
-          />
-        </Field>
-        <Field label="End" required>
-          <input
-            type="time"
-            value={form.endTime}
-            onChange={(event) =>
-              onChange({ ...form, endTime: event.target.value })
-            }
-          />
-        </Field>
-      </div>
+      <Field label={t("academic:classSessions.schoolSlot")} required>
+        <TimetableSlotSelect
+          startTime={form.startTime}
+          endTime={form.endTime}
+          onChange={(startTime, endTime) =>
+            onChange({ ...form, startTime, endTime })
+          }
+        />
+      </Field>
       <div className="sm:col-span-2">
-        <Field label="Meeting URL">
+        <Field label={t("academic:classSessions.meetingUrl")}>
           <input
             type="url"
             value={form.meetingLink}
@@ -267,7 +286,7 @@ function SessionEditorFields({
       </div>
       {showNotes && (
         <div className="sm:col-span-2">
-          <Field label="Notes">
+          <Field label={t("academic:classSessions.notes")}>
             <textarea
               rows={3}
               value={form.notes}
@@ -280,108 +299,214 @@ function SessionEditorFields({
       )}
       {form.startTime && form.endTime && form.startTime >= form.endTime && (
         <p className="sm:col-span-2 text-[12px] font-medium text-red-600">
-          End time must be later than start time.
+          {t("academic:classSessions.timeOrder")}
         </p>
       )}
-    </div>
+    </fieldset>
   );
 }
 
 function SessionRow({
   session,
+  classId,
+  canEdit,
+  isExpanded,
+  isNextUp,
+  onToggleExpand,
   onEdit,
   onCancel,
-  canEdit,
+  onFeedback,
 }: {
   session: Session;
+  classId: number;
   canEdit: boolean;
+  isExpanded: boolean;
+  isNextUp?: boolean;
+  onToggleExpand: (id: number) => void;
   onEdit: (s: Session) => void;
   onCancel: (s: Session) => void;
+  onFeedback: (msg: FeedbackMessage) => void;
 }) {
+  const { t } = useTranslation();
   const upcoming = session.status === "Upcoming";
+  const notStarted = dayjs(
+    `${session.sessionDate}T${session.startTime}+07:00`,
+  ).isAfter(dayjs());
   const done = session.status === "Done";
 
   return (
     <div
       role="listitem"
-      className="group grid min-w-0 grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-line py-3.5 last:border-0 min-[1200px]:flex min-[1200px]:gap-4"
+      className={cn(
+        "border-b border-line py-3 px-2 sm:px-3 transition-colors last:border-0 rounded-lg",
+        isNextUp && "bg-brand-50/40 border-l-2 border-l-brand-600",
+      )}
     >
-      {/* Day number avatar */}
-      <div
-        className={cn(
-          "row-span-3 flex h-10 w-10 shrink-0 flex-col items-center justify-center self-start rounded-xl text-center min-[1200px]:self-auto",
-          done
-            ? "bg-emerald-50 text-emerald-700"
-            : upcoming
-              ? "bg-brand-50 text-brand-800"
-              : "bg-surface-muted text-ink-muted",
-        )}
-      >
-        <span className="text-[16px] font-extrabold leading-none">
-          {session.sessionDate.slice(-2)}
-        </span>
-        <span className="text-[9px] font-semibold uppercase tracking-wide">
-          {new Date(session.sessionDate).toLocaleDateString("en", {
-            month: "short",
-          })}
-        </span>
-      </div>
-
-      {/* Date + time */}
-      <div className="col-span-2 min-w-0 min-[1200px]:w-44 min-[1200px]:shrink-0">
-        <div className="text-[13px] font-semibold text-ink-dark">
-          {formatDate(session.sessionDate, "ddd, DD MMM YYYY")}
+      <div className="grid min-w-0 grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 min-[1360px]:flex min-[1360px]:gap-4">
+        {/* Day number avatar */}
+        <div
+          className={cn(
+            "row-span-2 flex h-10 w-10 shrink-0 flex-col items-center justify-center self-start rounded-xl text-center min-[1360px]:self-auto",
+            done
+              ? "bg-emerald-50 text-emerald-700"
+              : upcoming
+                ? "bg-brand-50 text-brand-800"
+                : "bg-surface-muted text-ink-muted",
+          )}
+        >
+          <span className="text-[16px] font-extrabold leading-none">
+            {session.sessionDate.slice(-2)}
+          </span>
+          <span className="text-[9px] font-semibold uppercase tracking-wide">
+            {formatDate(session.sessionDate, "MMM")}
+          </span>
         </div>
-        <div className="mt-0.5 text-[11px] text-ink-muted">
-          {formatTimeOnly(session.startTime)}–{formatTimeOnly(session.endTime)}
-        </div>
-      </div>
 
-      {/* Status */}
-      <div className="col-start-2 min-w-0 min-[1200px]:w-24 min-[1200px]:shrink-0">
-        <StatusBadge status={session.status} />
-      </div>
-
-      {/* Meeting link */}
-      <div className="col-start-2 row-start-3 min-w-0 min-[1200px]:flex-1">
-        {session.meetingLink ? (
-          <a
-            href={session.meetingLink}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex min-h-8 items-center gap-1.5 text-[12px] font-semibold text-brand-700 hover:underline"
+        {/* Date, Title, Mentor */}
+        <div className="col-start-2 row-start-1 min-w-0 min-[1360px]:w-72 min-[1360px]:shrink-0">
+          <div
+            className="text-[14px] font-bold text-ink-dark truncate"
+            title={session.title || t("academic:classSessions.untitled")}
           >
-            <Video size={13} /> Online room <ExternalLink size={11} />
-          </a>
-        ) : (
-          <span className="text-[12px] text-ink-muted">—</span>
-        )}
-      </div>
+            {session.title || t("academic:classSessions.untitled")}
+          </div>
+          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-ink-muted">
+            <span>{formatDate(session.sessionDate, "ddd, DD MMM YYYY")}</span>
+            <span>·</span>
+            <span>
+              {formatTimeOnly(session.startTime)}–
+              {formatTimeOnly(session.endTime)}
+            </span>
+            <span>·</span>
+            <span className="inline-flex items-center gap-1 font-medium text-ink">
+              <User size={11} className="text-ink-muted" />
+              {t("academic:classOverview.instructor")}{" "}
+              {session.mentorName ||
+                t("academic:classSettings.state.NotAssigned")}
+            </span>
+          </div>
+        </div>
 
-      {/* Actions */}
-      <div className="col-start-3 row-start-2 row-span-2 shrink-0">
-        {upcoming ? (
+        {/* A shared second line keeps laptop rows compact; wide screens retain columns. */}
+        <div className="col-start-2 col-span-2 row-start-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 min-[1360px]:contents">
+          {/* Status & Next Up badge */}
+          <div className="min-w-0 min-[1360px]:w-28 min-[1360px]:shrink-0 flex items-center gap-1.5 flex-wrap">
+            <StatusBadge status={session.status} />
+            {isNextUp && (
+              <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[10px] font-bold text-brand-800">
+                {t("academic:classSessions.nextUp")}
+              </span>
+            )}
+          </div>
+
+          {/* Meeting link */}
+          <div className="min-w-0 min-[1360px]:w-28 min-[1360px]:shrink-0">
+            {session.meetingLink ? (
+              <a
+                href={session.meetingLink}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-8 items-center gap-1.5 text-[12px] font-semibold text-brand-700 hover:underline"
+              >
+                <Video size={13} />
+                {t("academic:classSessions.roomLink")}
+                <ExternalLink size={11} />
+              </a>
+            ) : (
+              <span className="text-[11px] text-slate-400 italic">
+                {t("academic:classSessions.noRoom")}
+              </span>
+            )}
+          </div>
+
+          {/* Academic counts & expand button */}
+          <div className="flex min-w-0 flex-wrap items-center gap-2 min-[1360px]:flex-1 min-[1360px]:justify-end">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium",
+                (session.materialsCount ?? 0) > 0
+                  ? "bg-brand-50 text-brand-800 border border-brand-200/60"
+                  : "bg-surface-muted text-ink-muted",
+              )}
+            >
+              <Paperclip size={11} />
+              {t("academic:classSessions.materialCount", {
+                count: session.materialsCount ?? 0,
+              })}
+            </span>
+
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium",
+                (session.assignmentsCount ?? 0) > 0
+                  ? "bg-amber-50 text-amber-800 border border-amber-200/60"
+                  : "bg-surface-muted text-ink-muted",
+              )}
+            >
+              <ClipboardList size={11} />
+              {t("academic:classSessions.assignmentCount", {
+                count: session.assignmentsCount ?? 0,
+              })}
+            </span>
+
+            <button
+              type="button"
+              onClick={() => onToggleExpand(session.id)}
+              className="inline-flex items-center gap-1 rounded-md bg-brand-50/80 px-2.5 py-1 text-[11px] font-semibold text-brand-700 hover:bg-brand-100 hover:text-brand-900 transition-colors"
+            >
+              {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+              <span>
+                {isExpanded
+                  ? t("academic:classSessions.hideDetails")
+                  : t("academic:classSessions.academicDetails")}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Actions */}
+        <div className="col-start-3 row-start-1 shrink-0">
           <ActionMenu
-            label={`Actions for ${session.sessionDate}`}
+            label={t("academic:classSessions.actionsFor", {
+              date: formatDate(session.sessionDate),
+            })}
             items={[
               {
-                label: "Edit session / mentor",
-                icon: Pencil,
-                disabled: !canEdit,
-                onSelect: () => onEdit(session),
+                label: isExpanded
+                  ? t("academic:classSessions.hideAcademic")
+                  : t("academic:classSessions.viewAcademic"),
+                icon: isExpanded ? ChevronUp : ChevronDown,
+                onSelect: () => onToggleExpand(session.id),
               },
-              {
-                label: "Cancel session",
-                icon: XCircle,
-                tone: "danger",
-                onSelect: () => onCancel(session),
-              },
+              ...(upcoming && notStarted
+                ? [
+                    {
+                      label: t("academic:classSessions.editMentor"),
+                      icon: Pencil,
+                      disabled: !canEdit,
+                      onSelect: () => onEdit(session),
+                    },
+                    {
+                      label: t("academic:classSessions.cancel"),
+                      disabled: !canEdit,
+                      icon: XCircle,
+                      tone: "danger" as const,
+                      onSelect: () => onCancel(session),
+                    },
+                  ]
+                : []),
             ]}
           />
-        ) : (
-          <span className="text-[11px] text-ink-subtle">History only</span>
-        )}
+        </div>
       </div>
+
+      {isExpanded && (
+        <SessionAcademicDetails
+          session={session}
+          classId={classId}
+          onFeedback={onFeedback}
+        />
+      )}
     </div>
   );
 }
@@ -393,15 +518,21 @@ export default function ClassSessionsTab({
   onGoToSetup,
   onGenerateSessions,
 }: ClassSessionsTabProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [sessionStatus, setSessionStatus] = useState<SessionStatus | "">("");
+  const [sessionStatus, setSessionStatus] = useState<
+    SessionStatus | "remaining" | ""
+  >(
+    classDetail.status === "Completed" || classDetail.status === "Archived"
+      ? ""
+      : "remaining",
+  );
+  const schoolConfiguration = useTimetableConfiguration();
   const [sessionPage, setSessionPage] = useState(1);
   const [sessionPageSize, setSessionPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [editingSession, setEditingSession] = useState<Session | null>(null);
   const [creatingSession, setCreatingSession] = useState(false);
   const [rebuildingSessions, setRebuildingSessions] = useState(false);
-  const [rebuildMeetingLink, setRebuildMeetingLink] = useState("");
-  const [rebuildNotes, setRebuildNotes] = useState("");
   const [cancellingSession, setCancellingSession] = useState<Session | null>(
     null,
   );
@@ -414,14 +545,34 @@ export default function ClassSessionsTab({
     notes: "",
   });
   const [busy, setBusy] = useState(false);
-  const [dialogError, setDialogError] = useState<string | null>(null);
+  const validSchoolSlot = Boolean(
+    schoolConfiguration.data?.slots.some((slot) =>
+      matchesSlot(slot, sessionForm.startTime, sessionForm.endTime),
+    ),
+  );
+  const [dialogError, setDialogError] = useState<AcademicError>(null);
+  const [expandedSessionIds, setExpandedSessionIds] = useState<Set<number>>(
+    new Set(),
+  );
+  const toggleExpand = (id: number) => {
+    setExpandedSessionIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   const sessions = useApiResource(
     (signal) =>
       sessionsApi.list(
         {
           classId: classDetail.id,
-          status: sessionStatus || undefined,
+          status:
+            sessionStatus === "remaining"
+              ? "Upcoming"
+              : sessionStatus || undefined,
+          notEndedOnly: sessionStatus === "remaining" || undefined,
           pageNumber: sessionPage,
           pageSize: sessionPageSize,
         },
@@ -490,7 +641,7 @@ export default function ClassSessionsTab({
         (mentor) => String(mentor.id) === sessionForm.mentorId,
       )
     ) {
-      setDialogError("Select an active mentor for this session.");
+      setDialogError({ key: "classSessions.mentorRequired" });
       return;
     }
     setBusy(true);
@@ -505,7 +656,10 @@ export default function ClassSessionsTab({
           meetingLink: sessionForm.meetingLink || null,
           expectedUpdatedAt: editingSession.updatedAt,
         });
-        onFeedback({ tone: "success", text: "Session rescheduled." });
+        onFeedback({
+          tone: "success",
+          text: { key: "classSessions.rescheduled" },
+        });
       } else {
         await sessionsApi.create({
           classId: classDetail.id,
@@ -516,45 +670,20 @@ export default function ClassSessionsTab({
           meetingLink: sessionForm.meetingLink || null,
           notes: sessionForm.notes || null,
         });
-        onFeedback({ tone: "success", text: "Session added." });
+        onFeedback({ tone: "success", text: { key: "classSessions.added" } });
+        setSessionStatus("remaining");
+        setSessionPage(1);
       }
       closeSessionEditor();
       await refreshSessions();
     } catch (error) {
-      setDialogError(normalizeApiError(error).message);
+      setDialogError(normalizeApiError(error));
     } finally {
       setBusy(false);
     }
   };
 
-  const rebuildSchedule = async () => {
-    if (busy) return;
-    setBusy(true);
-    setDialogError(null);
-    try {
-      const result = await classesApi.rebuildSessions(classDetail.id, {
-        expectedClassUpdatedAt: classDetail.updatedAt,
-        meetingLink: rebuildMeetingLink || null,
-        notes: rebuildNotes || null,
-      });
-      setRebuildingSessions(false);
-      setRebuildMeetingLink("");
-      setRebuildNotes("");
-      setSessionPage(1);
-      setSessionStatus("");
-      onFeedback({
-        tone: "success",
-        text: `${result.cancelledSessionsCount} upcoming sessions cancelled and ${result.createdSessionsCount} replacement sessions created.`,
-      });
-      await refreshSessions();
-    } catch (error) {
-      setDialogError(normalizeApiError(error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const doCancel = async () => {
+  const doCancel = async (reason: string) => {
     if (!cancellingSession || busy) return;
     setBusy(true);
     setDialogError(null);
@@ -562,12 +691,13 @@ export default function ClassSessionsTab({
       await sessionsApi.cancel(
         cancellingSession.id,
         cancellingSession.updatedAt,
+        reason,
       );
       setCancellingSession(null);
-      onFeedback({ tone: "success", text: "Session cancelled." });
+      onFeedback({ tone: "success", text: { key: "classSessions.cancelled" } });
       await refreshSessions();
     } catch (error) {
-      setDialogError(normalizeApiError(error).message);
+      setDialogError(normalizeApiError(error));
     } finally {
       setBusy(false);
     }
@@ -590,7 +720,8 @@ export default function ClassSessionsTab({
   // ── No sessions at all — show contextual state ─────────────────────────────
   if (!hasAnySessions && !sessions.loading && !sessions.error) {
     return (
-      <div className="min-w-0 p-4 sm:p-6">
+      <div className="min-w-0 space-y-4 p-4 sm:p-6">
+        <ClassResourceBank classId={classDetail.id} onFeedback={onFeedback} />
         <div className="rounded-2xl border border-line bg-white shadow-sm">
           <NoSessionsState
             classDetail={classDetail}
@@ -601,8 +732,10 @@ export default function ClassSessionsTab({
         </div>
         <Modal
           open={creatingSession}
-          title="Add single session"
-          description={`Add an individual session for ${classDetail.name}. It will not change the weekly schedule.`}
+          title={t("academic:classSessions.addTitle")}
+          description={t("academic:classSessions.addIntro", {
+            name: classDetail.name,
+          })}
           onClose={busy ? undefined : closeSessionEditor}
           footer={
             <>
@@ -611,7 +744,7 @@ export default function ClassSessionsTab({
                 disabled={busy}
                 onClick={closeSessionEditor}
               >
-                Cancel
+                {t("academic:actions.cancel")}
               </Button>
               <Button
                 disabled={
@@ -620,13 +753,16 @@ export default function ClassSessionsTab({
                   mentorOptions.loading ||
                   Boolean(mentorOptions.error) ||
                   !sessionForm.sessionDate ||
+                  !validSchoolSlot ||
                   !sessionForm.startTime ||
                   !sessionForm.endTime ||
                   sessionForm.startTime >= sessionForm.endTime
                 }
                 onClick={saveSession}
               >
-                {busy ? "Adding…" : "Add session"}
+                {busy
+                  ? t("academic:classSessions.adding")
+                  : t("academic:classSessions.add")}
               </Button>
             </>
           }
@@ -636,7 +772,7 @@ export default function ClassSessionsTab({
               role="alert"
               className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
             >
-              {dialogError}
+              {formatAcademicMessage(dialogError)}
             </p>
           )}
           {mentorOptions.error && (
@@ -646,6 +782,7 @@ export default function ClassSessionsTab({
             />
           )}
           <SessionEditorFields
+            disabled={busy}
             mentors={mentorOptions.data?.mentors || []}
             mentorLoading={mentorOptions.loading}
             form={sessionForm}
@@ -659,56 +796,68 @@ export default function ClassSessionsTab({
     );
   }
 
+  const nextSession = classDetail.upcomingSessions[0];
+  const isNextSessionInCurrentView = sessionItems.some(
+    (s) => s.id === nextSession?.id,
+  );
+
   return (
-    <div className="flex min-w-0 flex-col gap-4 p-4 sm:p-6">
-      {classDetail.hasDeliveryStarted && canEditSession && (
-        <p
-          role="status"
-          className="rounded-xl border border-line bg-white p-4 text-sm text-ink-muted"
-        >
-          Delivery has started. Rebuild and bulk generation are locked. Add or
-          edit individual sessions, including their mentor, from this workspace.
-        </p>
-      )}
-      {/* ── Next session banner ── */}
-      {classDetail.upcomingSessions[0] &&
-        (!sessionStatus || sessionStatus === "Upcoming") && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-100 bg-brand-50 px-4 py-3.5 sm:px-5">
-            <div className="flex min-w-0 items-center gap-3">
-              <CalendarCheck size={18} className="shrink-0 text-brand-600" />
-              <div className="min-w-0">
-                <div className="text-xs font-bold uppercase tracking-wider text-brand-700">
-                  Next session
-                </div>
-                <div className="mt-0.5 text-[14px] font-bold text-brand-950">
-                  {formatDate(
-                    classDetail.upcomingSessions[0].sessionDate,
-                    "ddd, DD MMM YYYY",
-                  )}{" "}
-                  · {classDetail.upcomingSessions[0].startTime.slice(0, 5)}–
-                  {classDetail.upcomingSessions[0].endTime.slice(0, 5)}
-                </div>
-              </div>
-            </div>
-            <StatusBadge status="Upcoming" />
+    <div className="flex min-w-0 flex-col gap-3.5 p-4 sm:p-6">
+      {/* ── Mini Next Session indicator (only when next session is not in current view/tab) ── */}
+      {nextSession && !isNextSessionInCurrentView && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-brand-200/80 bg-brand-50/70 px-3.5 py-2 text-xs text-brand-950">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded bg-brand-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+              {t("academic:classOverview.next")}
+            </span>
+            <span className="font-bold">
+              {formatDate(nextSession.sessionDate, "ddd, DD MMM YYYY")} ·{" "}
+              {nextSession.startTime.slice(0, 5)}–
+              {nextSession.endTime.slice(0, 5)}
+            </span>
+            <span className="text-slate-300">·</span>
+            <span className="text-slate-600">
+              {t("academic:classOverview.instructor")}{" "}
+              {nextSession.mentorName ||
+                t("academic:classSettings.state.NotAssigned")}
+            </span>
           </div>
-        )}
+          {nextSession.meetingLink && (
+            <a
+              href={nextSession.meetingLink}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-brand-700 hover:underline"
+            >
+              <Video size={12} />
+              {t("academic:classSessions.roomLink")}
+              <ExternalLink size={10} />
+            </a>
+          )}
+        </div>
+      )}
+
+      {/* ── Class general resource bank (Compact) ── */}
+      <ClassResourceBank classId={classDetail.id} onFeedback={onFeedback} />
 
       {/* ── Sessions table ── */}
       <div className="min-w-0 rounded-2xl border border-line bg-white shadow-sm overflow-hidden">
         {/* Table header */}
         <div className="flex flex-col items-start gap-3 border-b border-line px-4 py-3.5 sm:px-5 min-[1400px]:flex-row min-[1400px]:items-center min-[1400px]:justify-between">
-          <h3 className="text-[14px] font-bold text-brand-950">Sessions</h3>
+          <h3 className="text-[14px] font-bold text-brand-950">
+            {t("academic:classWorkspace.sessions")}
+          </h3>
           <div className="flex min-w-0 flex-wrap items-center gap-3">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ink-muted">
               <span className="whitespace-nowrap">
-                {classDetail.completedSessionsCount} completed
+                {t("academic:classSessions.completedCount", {
+                  count: classDetail.completedSessionsCount,
+                })}
               </span>
               <span className="whitespace-nowrap">
-                {classDetail.upcomingSessionsCount} upcoming
-              </span>
-              <span className="whitespace-nowrap">
-                {classDetail.cancelledSessionsCount} cancelled
+                {t("academic:classSessions.cancelledCount", {
+                  count: classDetail.cancelledSessionsCount,
+                })}
               </span>
             </div>
             {canRebuildSessions && (
@@ -720,12 +869,12 @@ export default function ClassSessionsTab({
                   setRebuildingSessions(true);
                 }}
               >
-                Rebuild sessions
+                {t("academic:classSessions.rebuild")}
               </Button>
             )}
             {canAddSession && (
               <Button icon={Plus} onClick={openCreator}>
-                Add session
+                {t("academic:classSessions.add")}
               </Button>
             )}
           </div>
@@ -734,26 +883,38 @@ export default function ClassSessionsTab({
         {/* Filter tabs */}
         <div className="min-w-0 border-b border-line px-4 pt-2 [&_[role=tab]]:whitespace-nowrap">
           <Tabs
-            label="Filter sessions by status"
+            label={t("academic:classSessions.filter")}
             items={[
-              { key: "all", label: `All (${classDetail.sessionsCount})` },
               {
-                key: "Upcoming",
-                label: `Upcoming (${classDetail.upcomingSessionsCount})`,
+                key: "remaining",
+                label: t("academic:classSessions.currentUpcoming"),
+              },
+              {
+                key: "all",
+                label: t("academic:classSessions.allTab", {
+                  count: classDetail.sessionsCount,
+                }),
               },
               {
                 key: "Done",
-                label: `Completed (${classDetail.completedSessionsCount})`,
+                label: t("academic:classSessions.completedTab", {
+                  count: classDetail.completedSessionsCount,
+                }),
               },
               {
                 key: "Cancelled",
-                label: `Cancelled (${classDetail.cancelledSessionsCount})`,
+                label: t("academic:classSessions.cancelledTab", {
+                  count: classDetail.cancelledSessionsCount,
+                }),
               },
             ]}
             active={sessionStatus || "all"}
             onChange={(next) => {
-              setSessionStatus(next === "all" ? "" : (next as SessionStatus));
+              setSessionStatus(
+                next === "all" ? "" : (next as SessionStatus | "remaining"),
+              );
               setSessionPage(1);
+              setExpandedSessionIds(new Set());
             }}
           />
         </div>
@@ -773,7 +934,23 @@ export default function ClassSessionsTab({
             <ErrorState error={sessions.error} onRetry={sessions.reload} />
           ) : sessionItems.length === 0 ? (
             <div className="py-10 text-center text-[13px] text-ink-muted">
-              No sessions match this filter.
+              <p>
+                {sessionStatus === "remaining"
+                  ? t("academic:classSessions.noCurrent")
+                  : t("academic:classSessions.noMatch")}
+              </p>
+              {sessionStatus === "remaining" && (
+                <button
+                  type="button"
+                  className="mt-2 font-semibold text-brand-700 hover:underline"
+                  onClick={() => {
+                    setSessionStatus("");
+                    setSessionPage(1);
+                  }}
+                >
+                  {t("academic:classSessions.viewAllHistory")}
+                </button>
+              )}
             </div>
           ) : (
             <div role="list">
@@ -781,12 +958,17 @@ export default function ClassSessionsTab({
                 <SessionRow
                   key={session.id}
                   session={session}
+                  classId={classDetail.id}
                   canEdit={canEditSession}
+                  isExpanded={expandedSessionIds.has(session.id)}
+                  isNextUp={session.id === nextSession?.id}
+                  onToggleExpand={toggleExpand}
                   onEdit={openEditor}
                   onCancel={(session) => {
                     setDialogError(null);
                     setCancellingSession(session);
                   }}
+                  onFeedback={onFeedback}
                 />
               ))}
             </div>
@@ -800,7 +982,9 @@ export default function ClassSessionsTab({
             totalPages={pageCount(sessions.data)}
             totalCount={sessions.data?.totalCount}
             pageSize={sessionPageSize}
-            disabled={sessions.refreshing}
+            disabled={
+              sessions.loading || sessions.refreshing || !!sessions.error
+            }
             onChange={setSessionPage}
             onPageSizeChange={(size) => {
               setSessionPageSize(size);
@@ -813,11 +997,15 @@ export default function ClassSessionsTab({
       {/* ── Reschedule modal ── */}
       <Modal
         open={Boolean(editingSession) || creatingSession}
-        title={editingSession ? "Edit upcoming session" : "Add single session"}
+        title={
+          editingSession
+            ? t("academic:classSessions.editTitle")
+            : t("academic:classSessions.addTitle")
+        }
         description={
           editingSession
-            ? "Update the mentor, date, and time for this upcoming session only."
-            : `Add an individual session for ${classDetail.name}. It will not change the weekly schedule.`
+            ? t("academic:classSessions.editIntro")
+            : t("academic:classSessions.addIntro", { name: classDetail.name })
         }
         onClose={busy ? undefined : closeSessionEditor}
         footer={
@@ -827,7 +1015,7 @@ export default function ClassSessionsTab({
               disabled={busy}
               onClick={closeSessionEditor}
             >
-              Cancel
+              {t("academic:actions.cancel")}
             </Button>
             <Button
               disabled={
@@ -836,6 +1024,7 @@ export default function ClassSessionsTab({
                 mentorOptions.loading ||
                 Boolean(mentorOptions.error) ||
                 !sessionForm.sessionDate ||
+                !validSchoolSlot ||
                 !sessionForm.startTime ||
                 !sessionForm.endTime ||
                 sessionForm.startTime >= sessionForm.endTime
@@ -843,10 +1032,10 @@ export default function ClassSessionsTab({
               onClick={saveSession}
             >
               {busy
-                ? "Saving…"
+                ? t("academic:actions.saving")
                 : editingSession
-                  ? "Save changes"
-                  : "Add session"}
+                  ? t("academic:actions.saveChanges")
+                  : t("academic:classSessions.add")}
             </Button>
           </>
         }
@@ -856,7 +1045,7 @@ export default function ClassSessionsTab({
             role="alert"
             className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
           >
-            {dialogError}
+            {formatAcademicMessage(dialogError)}
           </p>
         )}
         {mentorOptions.error && (
@@ -866,6 +1055,7 @@ export default function ClassSessionsTab({
           />
         )}
         <SessionEditorFields
+          disabled={busy}
           mentors={mentorOptions.data?.mentors || []}
           mentorLoading={mentorOptions.loading}
           form={sessionForm}
@@ -876,66 +1066,48 @@ export default function ClassSessionsTab({
         />
       </Modal>
 
-      <Modal
-        open={rebuildingSessions}
-        title="Rebuild upcoming sessions"
-        description="Create a fresh session set from the saved delivery period and weekly schedule."
-        onClose={busy ? undefined : () => setRebuildingSessions(false)}
-        footer={
-          <>
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() => setRebuildingSessions(false)}
-            >
-              Keep current sessions
-            </Button>
-            <Button disabled={busy} onClick={rebuildSchedule}>
-              {busy ? "Rebuilding…" : "Rebuild sessions"}
-            </Button>
-          </>
-        }
-      >
-        {dialogError && (
-          <p
-            role="alert"
-            className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-          >
-            {dialogError}
-          </p>
-        )}
-        <div className="space-y-4">
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[12px] text-amber-900">
-            {classDetail.upcomingSessionsCount} upcoming session(s) will be
-            marked Cancelled. Completed and already-cancelled sessions stay in
-            history. No session is permanently deleted.
-          </div>
-          <Field label="Meeting URL for new sessions">
-            <input
-              type="url"
-              value={rebuildMeetingLink}
-              placeholder="https://meet.google.com/..."
-              onChange={(event) => setRebuildMeetingLink(event.target.value)}
-            />
-          </Field>
-          <Field label="Notes for new sessions">
-            <textarea
-              rows={3}
-              value={rebuildNotes}
-              onChange={(event) => setRebuildNotes(event.target.value)}
-            />
-          </Field>
-        </div>
-      </Modal>
+      {rebuildingSessions && (
+        <ClassScheduleDialog
+          open
+          mode="rebuild"
+          classId={classDetail.id}
+          className={classDetail.name}
+          expectedClassUpdatedAt={classDetail.updatedAt}
+          programStartDate={classDetail.programStartDate}
+          programEndDate={classDetail.programEndDate}
+          startDate={classDetail.startDate}
+          endDate={classDetail.endDate}
+          scheduleSlots={classDetail.scheduleSlots}
+          onClose={() => setRebuildingSessions(false)}
+          onGenerated={() => undefined}
+          onRebuilt={async (result) => {
+            setRebuildingSessions(false);
+            setExpandedSessionIds(new Set());
+            setSessionPage(1);
+            setSessionStatus("remaining");
+            onFeedback({
+              tone: "success",
+              text: result.deletedSessionsCount
+                ? {
+                    key: "classSessions.rebuilt",
+                    values: {
+                      deleted: result.deletedSessionsCount,
+                      created: result.createdSessionsCount,
+                    },
+                  }
+                : { key: "classSessions.configUpdated" },
+            });
+            await refreshSessions();
+          }}
+        />
+      )}
 
       {/* ── Cancel confirm ── */}
-      <ConfirmDialog
+      <CancelSessionDialog
+        key={cancellingSession?.id ?? "no-cancellation"}
         open={Boolean(cancellingSession)}
-        title="Cancel session?"
-        description="The session will remain in class history with a cancelled status."
-        confirmLabel="Cancel session"
         busy={busy}
-        error={dialogError}
+        error={formatAcademicMessage(dialogError)}
         onCancel={() => setCancellingSession(null)}
         onConfirm={doCancel}
       />

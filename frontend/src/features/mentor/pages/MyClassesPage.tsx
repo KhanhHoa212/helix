@@ -1,11 +1,14 @@
+import { formatDate } from "@/shared/utils/date";
+import { getLocale, useTranslation } from "@/shared/i18n";
+
+import { mentorText } from "@/features/mentor/i18n";
+
 import React, { useState, useMemo } from "react";
 import {
   ArrowRight,
   BookOpen,
   Calendar,
-  CalendarDays,
   Clock,
-  Layers,
   LayoutGrid,
   List,
   Search,
@@ -32,6 +35,7 @@ import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import type { ClassRecord, ClassStatus } from "@/features/coordinator/types";
 
 export default function MyClassesPage() {
+  useTranslation("mentor");
   const navigate = useNavigate();
   const { user } = useAuth();
   const mentorId = user?.id;
@@ -50,7 +54,6 @@ export default function MyClassesPage() {
           status: statusFilter || undefined,
           pageNumber,
           pageSize,
-          mentorId,
         },
         { signal },
       ),
@@ -76,10 +79,14 @@ export default function MyClassesPage() {
     return { totalCount, totalStudents, upcomingSessions };
   }, [resource.data, classes]);
 
+  const summaryAvailable = resource.data !== null && !resource.error;
+  const summaryValue = (value: number) =>
+    summaryAvailable ? value.toLocaleString(getLocale()) : "—";
+
   const columns: DataTableColumn<ClassRecord>[] = [
     {
       key: "name",
-      label: "Class & Course",
+      label: mentorText("classCourse"),
       render: (row) => (
         <div className="py-1">
           <div className="font-bold text-ink text-sm hover:text-brand-700 transition-colors">
@@ -99,7 +106,7 @@ export default function MyClassesPage() {
     },
     {
       key: "enrollment",
-      label: "Enrollment",
+      label: mentorText("enrollment"),
       render: (row) => {
         const percent = Math.min(
           100,
@@ -129,19 +136,19 @@ export default function MyClassesPage() {
     },
     {
       key: "schedule",
-      label: "Next Session",
+      label: mentorText("nextSession"),
       render: (row) => (
         <div className="text-xs">
           {row.nextSessionDate ? (
             <span className="inline-flex items-center gap-1.5 font-semibold text-brand-800 bg-brand-50 px-2.5 py-1 rounded-md border border-brand-200/70">
               <Clock className="h-3 w-3 text-brand-600 shrink-0" />
-              {row.nextSessionDate}
+              {formatDate(row.nextSessionDate)}
               {row.nextSessionStartTime && ` • ${row.nextSessionStartTime}`}
             </span>
           ) : (
             <span className="text-ink-muted font-normal flex items-center gap-1">
               <Calendar className="h-3 w-3" />
-              {row.sessionsCount || 0} scheduled
+              {row.sessionsCount || 0} {mentorText("scheduled")}{" "}
             </span>
           )}
         </div>
@@ -149,7 +156,7 @@ export default function MyClassesPage() {
     },
     {
       key: "status",
-      label: "Status",
+      label: mentorText("status"),
       render: (row) => <StatusBadge status={row.status || "Unknown"} />,
     },
     {
@@ -164,7 +171,7 @@ export default function MyClassesPage() {
             onClick={() => navigate(`/mentor/classes/${row.id}`)}
             className="hover:border-brand-500 hover:text-brand-700"
           >
-            Workspace
+            {mentorText("workspace")}{" "}
           </Button>
         </div>
       ),
@@ -173,66 +180,62 @@ export default function MyClassesPage() {
 
   return (
     <div className="space-y-5">
-      {/* 1. Sleek, Compact Page Header (Evon UI/UX standard: h1 text-xl, no bloated banners) */}
-      <header className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 pb-1 border-b border-line/60">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-bold tracking-tight text-ink">
-              My Classes
-            </h1>
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-brand-50 text-brand-800 border border-brand-200/70">
-              {stats.totalCount} {stats.totalCount === 1 ? "Class" : "Classes"}
+      <header
+        aria-labelledby="my-classes-heading"
+        aria-busy={resource.loading || resource.refreshing}
+        className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-surface p-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between lg:gap-6"
+      >
+        <div className="flex min-w-0 items-center gap-4">
+          <div className="flex min-w-20 shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-brand-700 px-4 py-3 text-primary-foreground">
+            <span className="text-xl font-semibold leading-none tabular-nums sm:text-2xl">
+              {summaryValue(stats.totalCount)}
+            </span>
+            <span className="text-xs font-medium">
+              {search || statusFilter
+                ? mentorText("matching")
+                : stats.totalCount === 1
+                  ? mentorText("class")
+                  : mentorText("classes")}
             </span>
           </div>
-          <p className="mt-0.5 text-xs text-ink-muted">
-            Active workspaces, session schedules, and student rosters under your
-            mentor supervision.
-          </p>
+          <div className="min-w-0">
+            <h1 id="my-classes-heading" className="text-xl font-bold text-ink">
+              {mentorText("myClasses2")}{" "}
+            </h1>
+            <p className="mt-1 text-sm text-ink-muted">
+              {mentorText("yourLessonsStudentsAndClassWorkspaces")}{" "}
+            </p>
+          </div>
         </div>
 
-        {/* Compact, High-Contrast Metrics Cluster (Eliminates dull washed-out boxes) */}
-        <div className="grid w-full min-w-0 grid-cols-3 gap-2 xl:w-auto [&>div]:min-w-0 [&>div]:flex-col [&>div]:items-start sm:[&>div]:flex-row sm:[&>div]:items-center">
-          <div className="flex items-center gap-2.5 rounded-xl border border-line bg-white px-3 py-1.5 shadow-2xs">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
-              <Layers className="h-3.5 w-3.5" />
+        <div className="min-w-0 rounded-xl bg-brand-50 px-4 py-2 lg:w-80 lg:shrink-0">
+          <dl
+            aria-describedby="class-summary-scope"
+            className="grid min-w-0 grid-cols-2 divide-x divide-line text-center"
+          >
+            <div className="flex min-w-0 flex-col gap-1 pr-3">
+              <dt className="text-xs font-medium leading-4 text-ink-muted">
+                {mentorText("students2")}{" "}
+              </dt>
+              <dd className="order-first break-words text-xl font-semibold leading-none text-brand-800 tabular-nums">
+                {summaryValue(stats.totalStudents)}
+              </dd>
             </div>
-            <div>
-              <div className="text-[10px] uppercase font-bold tracking-wider text-ink-muted leading-none">
-                Classes
-              </div>
-              <div className="text-sm font-extrabold text-ink mt-0.5 leading-none">
-                {stats.totalCount}
-              </div>
+            <div className="flex min-w-0 flex-col gap-1 pl-3">
+              <dt className="text-xs font-medium leading-4 text-ink-muted">
+                {mentorText("upcomingLessons")}{" "}
+              </dt>
+              <dd className="order-first break-words text-xl font-semibold leading-none text-brand-800 tabular-nums">
+                {summaryValue(stats.upcomingSessions)}
+              </dd>
             </div>
-          </div>
-
-          <div className="flex items-center gap-2.5 rounded-xl border border-line bg-white px-3 py-1.5 shadow-2xs">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
-              <Users className="h-3.5 w-3.5" />
-            </div>
-            <div>
-              <div className="text-[10px] uppercase font-bold tracking-wider text-ink-muted leading-none">
-                Students · page
-              </div>
-              <div className="text-sm font-extrabold text-emerald-800 mt-0.5 leading-none">
-                {stats.totalStudents}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2.5 rounded-xl border border-line bg-white px-3 py-1.5 shadow-2xs">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
-              <CalendarDays className="h-3.5 w-3.5" />
-            </div>
-            <div>
-              <div className="text-[10px] uppercase font-bold tracking-wider text-ink-muted leading-none">
-                Upcoming · page
-              </div>
-              <div className="text-sm font-extrabold text-amber-800 mt-0.5 leading-none">
-                {stats.upcomingSessions}
-              </div>
-            </div>
-          </div>
+          </dl>
+          <p
+            id="class-summary-scope"
+            className="mt-1 text-center text-xs leading-4 text-ink-muted"
+          >
+            {mentorText("onThisPage")}{" "}
+          </p>
         </div>
       </header>
 
@@ -241,10 +244,10 @@ export default function MyClassesPage() {
         {/* Status Filter Tabs */}
         <div className="inline-flex max-w-full items-center overflow-x-auto p-1 rounded-xl border border-line bg-surface-muted self-start shadow-2xs">
           {[
-            { id: "", label: "All Classes" },
-            { id: "InProgress", label: "In Progress" },
-            { id: "Upcoming", label: "Upcoming" },
-            { id: "Completed", label: "Completed" },
+            { id: "", label: mentorText("allClasses") },
+            { id: "InProgress", label: mentorText("inProgress") },
+            { id: "Upcoming", label: mentorText("upcoming") },
+            { id: "Completed", label: mentorText("completed") },
           ].map((tab) => {
             const isSelected = statusFilter === tab.id;
             return (
@@ -278,7 +281,7 @@ export default function MyClassesPage() {
                 setSearch(e.target.value);
                 setPageNumber(1);
               }}
-              placeholder="Search by class or course…"
+              placeholder={mentorText("searchByClassOrCourse")}
               className="h-10 w-full pl-8 pr-10 text-base md:text-sm rounded-xl border border-line bg-white text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-700 transition-all shadow-2xs"
             />
             {search && (
@@ -289,8 +292,8 @@ export default function MyClassesPage() {
                   setPageNumber(1);
                 }}
                 className="absolute inset-y-0 right-1 my-auto inline-flex h-8 w-8 items-center justify-center text-ink-muted hover:text-ink"
-                aria-label="Clear search"
-                title="Clear search"
+                aria-label={mentorText("clearSearch")}
+                title={mentorText("clearSearch")}
               >
                 <X className="h-3 w-3" />
               </button>
@@ -300,7 +303,7 @@ export default function MyClassesPage() {
           <div className="flex items-center rounded-xl border border-line bg-white p-0.5 shadow-2xs">
             <button
               type="button"
-              title="Grid View"
+              title={mentorText("gridView")}
               onClick={() => setViewMode("grid")}
               className={`inline-flex h-8 w-8 items-center justify-center p-1.5 rounded-lg transition-colors ${
                 viewMode === "grid"
@@ -312,7 +315,7 @@ export default function MyClassesPage() {
             </button>
             <button
               type="button"
-              title="Table View"
+              title={mentorText("tableView")}
               onClick={() => setViewMode("table")}
               className={`inline-flex h-8 w-8 items-center justify-center p-1.5 rounded-lg transition-colors ${
                 viewMode === "table"
@@ -336,11 +339,17 @@ export default function MyClassesPage() {
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 mb-3">
             <BookOpen className="h-6 w-6" />
           </div>
-          <h3 className="text-base font-bold text-ink">No classes found</h3>
+          <h3 className="text-base font-bold text-ink">
+            {mentorText("noClassesFound")}
+          </h3>
           <p className="text-xs text-ink-muted mt-1 max-w-sm mx-auto">
             {search || statusFilter
-              ? "No classes match your current search query or filter selection."
-              : "No teaching classes have been assigned to your mentor account yet."}
+              ? mentorText(
+                  "noClassesMatchYourCurrentSearchQueryOrFilterSelection",
+                )
+              : mentorText(
+                  "noTeachingClassesHaveBeenAssignedToYourMentorAccountYet",
+                )}
           </p>
           {(search || statusFilter) && (
             <Button
@@ -353,7 +362,7 @@ export default function MyClassesPage() {
                 setPageNumber(1);
               }}
             >
-              Reset Filters
+              {mentorText("resetFilters2")}{" "}
             </Button>
           )}
         </div>
@@ -376,7 +385,9 @@ export default function MyClassesPage() {
                 {/* Top Meta: Level Tag + Status Badge */}
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-brand-50 text-brand-800 border border-brand-200/80">
-                    {c.courseName ? c.courseName.slice(0, 24) : "General"}
+                    {c.courseName
+                      ? c.courseName.slice(0, 24)
+                      : mentorText("general")}
                   </span>
                   <StatusBadge status={c.status || "Unknown"} />
                 </div>
@@ -397,12 +408,12 @@ export default function MyClassesPage() {
                   <div className="flex items-center justify-between text-xs">
                     <span className="flex items-center gap-1.5 font-semibold text-ink">
                       <Users className="h-3.5 w-3.5 text-brand-700" />
-                      Enrollment
+                      {mentorText("enrollment")}{" "}
                     </span>
                     <span className="font-extrabold text-ink">
                       {c.activeEnrollmentsCount}{" "}
                       <span className="text-ink-muted font-normal text-[11px]">
-                        / {c.capacity} students
+                        / {c.capacity} {mentorText("students")}{" "}
                       </span>
                     </span>
                   </div>
@@ -420,15 +431,19 @@ export default function MyClassesPage() {
                     <div className="flex items-center gap-2 rounded-xl bg-brand-50/80 border border-brand-200/80 px-3 py-2 text-brand-900 font-semibold">
                       <Clock className="h-3.5 w-3.5 text-brand-700 shrink-0" />
                       <span className="truncate">
-                        Next: {c.nextSessionDate}
+                        {mentorText("next2")} {formatDate(c.nextSessionDate)}
                         {c.nextSessionStartTime &&
-                          ` at ${c.nextSessionStartTime}`}
+                          mentorText("atTime", {
+                            time: c.nextSessionStartTime,
+                          })}
                       </span>
                     </div>
                   ) : (
                     <div className="flex items-center gap-2 text-ink-muted px-1 py-1">
                       <Calendar className="h-3.5 w-3.5 text-ink-muted shrink-0" />
-                      <span>{c.sessionsCount || 0} sessions scheduled</span>
+                      <span>
+                        {c.sessionsCount || 0} {mentorText("sessionsScheduled")}
+                      </span>
                     </div>
                   )}
                 </div>
@@ -436,14 +451,15 @@ export default function MyClassesPage() {
                 {/* Footer Action */}
                 <div className="mt-auto pt-3.5 border-t border-line/70 flex items-center justify-between gap-3">
                   <span className="text-[11px] font-semibold text-ink-muted">
-                    Class ID: #{c.id}
+                    {mentorText("classId")}
+                    {c.id}
                   </span>
                   <button
                     type="button"
                     onClick={() => navigate(`/mentor/classes/${c.id}`)}
                     className="group/btn inline-flex min-h-8 items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-brand-700 hover:bg-brand-800 active:bg-brand-900 rounded-xl shadow-xs transition-all"
                   >
-                    <span>Open Workspace</span>
+                    <span>{mentorText("openWorkspace")}</span>
                     <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover/btn:translate-x-0.5" />
                   </button>
                 </div>
@@ -457,7 +473,7 @@ export default function MyClassesPage() {
           <DataTable
             columns={columns}
             rows={classes}
-            emptyTitle="No assigned classes"
+            emptyTitle={mentorText("noAssignedClasses")}
           />
         </div>
       )}

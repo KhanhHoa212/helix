@@ -13,6 +13,8 @@ export interface User {
   avatarUrl?: string | null;
   createdAt: string;
   updatedAt: string;
+  /** A Google identity is bound to the account (the identity itself is never exposed). */
+  googleLinked?: boolean;
 }
 
 export interface UserListParams extends PaginationParams {
@@ -127,10 +129,6 @@ export interface SetUserStatusRequest {
   status: UserStatus;
 }
 
-export interface ChangeUserRoleRequest {
-  role: UserRole;
-}
-
 export type AuditLogDto = AuditLog;
 
 export interface GetAuditLogsParams extends PaginationParams {
@@ -146,13 +144,160 @@ export type AuditAction =
   | "User.Created"
   | "User.Updated"
   | "User.RoleChanged"
-  | "User.StatusChanged";
-export const AUDIT_ACTIONS: AuditAction[] = [
-  "User.Created",
-  "User.Updated",
-  "User.RoleChanged",
-  "User.StatusChanged",
+  | "User.StatusChanged"
+  | "User.BulkImported"
+  | "User.ActivationResent"
+  | "Attendance.Recorded"
+  | "Course.AttendanceLimitChanged"
+  | "Enrollment.Transferred"
+  | "Enrollment.Dropped"
+  | "User.GoogleUnlinked"
+  | "StudentImport.Reviewed"
+  | "Attendance.SheetSaved"
+  | "Assignment.Created"
+  | "Assignment.StatusChanged"
+  | "Assignment.DeadlineChanged"
+  | "Assignment.Deleted"
+  | "Grade.Graded"
+  | "Grade.Returned"
+  | "SubmissionAiFeedback.Approved"
+  | "Material.Deleted"
+  | "Catalog.DetailLabelChanged"
+  | "LearningEvidence.PlacementBackfilled"
+  | "LearningState.Rebuilt"
+  | "StudentImport.EnrolledToClass"
+  | "StudentImport.Submitted"
+  | "StudentImport.Approved"
+  | "StudentImport.Rejected"
+  | "StudentImport.Cancelled"
+  | "Program.Created"
+  | "Program.Updated"
+  | "Program.Archived"
+  | "Program.Restored"
+  | "Program.Deleted"
+  | "Program.Duplicated"
+  | "Course.Created"
+  | "Course.Updated"
+  | "Course.Archived"
+  | "Course.Restored"
+  | "Course.Deleted"
+  | "Course.Duplicated"
+  | "Class.Created"
+  | "Class.Updated"
+  | "Class.Archived"
+  | "Class.Deleted"
+  | "Class.Duplicated"
+  | "Class.MentorAssigned"
+  | "Class.MentorRemoved"
+  | "Class.SessionsGenerated"
+  | "Class.TimetableRebuilt"
+  | "Session.Created"
+  | "Session.Rescheduled"
+  | "Session.Cancelled"
+  | "Session.Completed"
+  | "Audit.Exported";
+
+export interface AuditActionGroup {
+  label: string;
+  actions: AuditAction[];
+}
+
+export const AUDIT_ACTION_GROUPS: AuditActionGroup[] = [
+  {
+    label: "Accounts & access",
+    actions: [
+      "User.Created",
+      "User.Updated",
+      "User.RoleChanged",
+      "User.StatusChanged",
+      "User.ActivationResent",
+      "User.BulkImported",
+      "User.GoogleUnlinked",
+    ],
+  },
+  {
+    label: "Academic structure",
+    actions: [
+      "Program.Created",
+      "Program.Updated",
+      "Program.Archived",
+      "Program.Restored",
+      "Program.Deleted",
+      "Program.Duplicated",
+      "Course.Created",
+      "Course.Updated",
+      "Course.Archived",
+      "Course.Restored",
+      "Course.Deleted",
+      "Course.Duplicated",
+    ],
+  },
+  {
+    label: "Classes & enrollment",
+    actions: [
+      "Class.Created",
+      "Class.Updated",
+      "Class.Archived",
+      "Class.Deleted",
+      "Class.Duplicated",
+      "Class.MentorAssigned",
+      "Class.MentorRemoved",
+      "Class.SessionsGenerated",
+      "Class.TimetableRebuilt",
+      "Enrollment.Transferred",
+      "Enrollment.Dropped",
+    ],
+  },
+  {
+    label: "Attendance & sessions",
+    actions: [
+      "Attendance.Recorded",
+      "Course.AttendanceLimitChanged",
+      "Session.Created",
+      "Session.Rescheduled",
+      "Session.Cancelled",
+      "Session.Completed",
+      "Attendance.SheetSaved",
+    ],
+  },
+  {
+    label: "Student imports",
+    actions: [
+      "StudentImport.Submitted",
+      "StudentImport.Approved",
+      "StudentImport.Rejected",
+      "StudentImport.Cancelled",
+      "StudentImport.EnrolledToClass",
+      "StudentImport.Reviewed",
+    ],
+  },
+  {
+    label: "Teaching & grading",
+    actions: [
+      "Assignment.Created",
+      "Assignment.StatusChanged",
+      "Assignment.DeadlineChanged",
+      "Assignment.Deleted",
+      "Grade.Graded",
+      "Grade.Returned",
+      "SubmissionAiFeedback.Approved",
+      "Material.Deleted",
+    ],
+  },
+  {
+    label: "System",
+    actions: [
+      "Audit.Exported",
+      "Catalog.DetailLabelChanged",
+      "LearningEvidence.PlacementBackfilled",
+      "LearningState.Rebuilt",
+    ],
+  },
 ];
+
+export const AUDIT_ACTIONS: AuditAction[] = AUDIT_ACTION_GROUPS.flatMap(
+  (group) => group.actions,
+);
 
 export interface ExportAuditLogsParams {
   actorUserId?: number;
@@ -203,6 +348,39 @@ export interface BulkImportResult {
   createdCount: number;
   skippedCount: number;
   createdUsers: BulkImportCreatedUser[];
+  classId?: number | null;
+  className?: string | null;
+  enrolledCount?: number | null;
+  classCapacity?: number | null;
+}
+
+export type AdminClassStatus =
+  | "Upcoming"
+  | "InProgress"
+  | "Completed"
+  | "Archived";
+
+export interface ClassLookupClass {
+  id: number;
+  name: string;
+  code: string;
+  capacity: number;
+  enrolledCount: number;
+  status: AdminClassStatus;
+  startDate?: string | null;
+  endDate?: string | null;
+}
+
+export interface ClassLookupCourse {
+  id: number;
+  name: string;
+  classes: ClassLookupClass[];
+}
+
+export interface ClassLookupProgram {
+  id: number;
+  name: string;
+  courses: ClassLookupCourse[];
 }
 
 export interface ResendActivationResult {

@@ -45,6 +45,8 @@ public class CreateExerciseTemplateCommandHandler : IRequestHandler<CreateExerci
         }
 
         var draft = ExerciseTemplateDraft.Parse(request.DraftJson);
+        if (draft.Questions.Any(q => q.Audio is not null))
+            throw new ValidationException("DraftJson", "Save an assignment to the library to include its uploaded audio.");
         var template = new ExerciseTemplate
         {
             OwnerId = actor.Id,

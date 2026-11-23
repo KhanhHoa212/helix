@@ -15,15 +15,18 @@ public class UpdateAssignmentCommandHandler : IRequestHandler<UpdateAssignmentCo
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
+    private readonly IAppNotificationPublisher? _publisher;
 
     public UpdateAssignmentCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
-        IDateTimeService clock)
+        IDateTimeService clock,
+        IAppNotificationPublisher? publisher = null)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
+        _publisher = publisher;
     }
 
     public async Task<AssignmentDto> Handle(UpdateAssignmentCommand request, CancellationToken cancellationToken)
@@ -112,8 +115,16 @@ public class UpdateAssignmentCommandHandler : IRequestHandler<UpdateAssignmentCo
             sessionTitle = session.Title;
         }
 
-        assignment.Title = request.Title.Trim();
-        assignment.Instructions = string.IsNullOrWhiteSpace(request.Instructions) ? null : request.Instructions.Trim();
+        var newTitle = request.Title.Trim();
+        var newInstructions = string.IsNullOrWhiteSpace(request.Instructions) ? null : request.Instructions.Trim();
+        // Students already working on a published assignment are told when what they read changes.
+        var studentsMustKnow = assignment.Status is AssignmentStatus.Published or AssignmentStatus.PastDue
+            && (newTitle != assignment.Title
+                || newInstructions != assignment.Instructions
+                || request.Deadline.ToUniversalTime() != assignment.Deadline);
+
+        assignment.Title = newTitle;
+        assignment.Instructions = newInstructions;
         assignment.SkillAreaId = request.SkillAreaId;
         assignment.Deadline = request.Deadline.ToUniversalTime();
         assignment.MaxScore = request.MaxScore;
@@ -124,6 +135,24 @@ public class UpdateAssignmentCommandHandler : IRequestHandler<UpdateAssignmentCo
         assignment.MaxSubmissionFiles = request.MaxSubmissionFiles;
         assignment.ShowScoreImmediately = request.ShowScoreImmediately;
         assignment.ShowFeedbackImmediately = request.ShowFeedbackImmediately;
+
+        if (studentsMustKnow && _publisher is not null)
+        {
+            var studentIds = await _context.Enrollments
+                .AsNoTracking()
+                .Where(item => item.ClassId == assignment.ClassId && item.Status == EnrollmentStatus.Active)
+                .Select(item => item.StudentId)
+                .ToListAsync(cancellationToken);
+            if (studentIds.Count > 0)
+            {
+                _publisher.EnqueueMany(
+                    studentIds,
+                    NotificationType.NewAssignment,
+                    "Bài tập đã được cập nhật",
+                    assignment.Title,
+                    $"/student/assignments/{assignment.Id}");
+            }
+        }
 
         try
         {

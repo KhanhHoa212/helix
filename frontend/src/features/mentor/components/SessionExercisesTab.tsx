@@ -309,7 +309,7 @@ export function SessionExercisesTab({
     });
   const openGrading = (assignment: Assignment) =>
     navigate(
-      `/mentor/grading?assignmentId=${assignment.id}&classId=${classId}`,
+      `/mentor/grading?assignmentId=${assignment.id}&classId=${classId}&returnTo=${encodeURIComponent(location.pathname + location.search)}`,
     );
 
   const assignmentActions = (assignment: Assignment): ActionMenuItem[] => {

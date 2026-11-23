@@ -41,7 +41,7 @@ public class CreateAssignmentTests
     public void Validate_WhenResubmissionEnabledWithinRange_IsValid(short count)
     {
         var result = new CreateAssignmentCommandValidator().Validate(
-            ValidCommand() with { AllowResubmission = true, MaxResubmissionCount = count });
+            ValidCommand() with { AllowResubmission = true, MaxResubmissionCount = count, SessionId = 100 });
 
         Assert.True(result.IsValid);
     }
@@ -52,9 +52,16 @@ public class CreateAssignmentTests
     public void Validate_WhenResubmissionEnabledOutOfRange_IsInvalid(short count)
     {
         var result = new CreateAssignmentCommandValidator().Validate(
-            ValidCommand() with { AllowResubmission = true, MaxResubmissionCount = count });
+            ValidCommand() with { AllowResubmission = true, MaxResubmissionCount = count, SessionId = 100 });
 
         Assert.False(result.IsValid);
+    }
+
+    [Fact]
+    public void Validate_WhenSessionIsMissing_IsInvalid()
+    {
+        var result = new CreateAssignmentCommandValidator().Validate(ValidCommand() with { SessionId = null });
+        Assert.Contains(result.Errors, error => error.PropertyName == nameof(CreateAssignmentCommand.SessionId));
     }
 
     [Fact]

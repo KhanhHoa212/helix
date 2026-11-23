@@ -627,7 +627,7 @@ export function ClassAssignmentsView({
                         icon={FileCheck}
                         onClick={() =>
                           navigate(
-                            `/mentor/grading?assignmentId=${assignment.id}`,
+                            `/mentor/grading?assignmentId=${assignment.id}&classId=${currentClass.id}&returnTo=${encodeURIComponent(location.pathname + location.search)}`,
                           )
                         }
                       >
@@ -641,7 +641,7 @@ export function ClassAssignmentsView({
                         icon={FileCheck}
                         onClick={() =>
                           navigate(
-                            `/mentor/grading?assignmentId=${assignment.id}`,
+                            `/mentor/grading?assignmentId=${assignment.id}&classId=${currentClass.id}&returnTo=${encodeURIComponent(location.pathname + location.search)}`,
                           )
                         }
                       >

@@ -42,12 +42,14 @@ public class GetCoordinatorOperationsQueryHandler(IApplicationDbContext context,
             .Select(g => new { MentorId = g.Key.MentorId!.Value, Name = g.Key.FullName, Classes = g.Count() });
         var mentorSeats = seats.Where(e => e.Class.MentorId != null).GroupBy(e => e.Class.MentorId)
             .Select(g => new { MentorId = g.Key!.Value, Seats = g.Count() });
-        var mentors = await (from m in mentorClasses
-                             join s in mentorSeats on m.MentorId equals s.MentorId into sg
-                             from s in sg.DefaultIfEmpty()
-                             orderby m.Classes descending, m.MentorId
-                             select new { m.MentorId, m.Name, m.Classes, Seats = s == null ? 0 : s.Seats })
-            .Take(5).Select(m => new MentorTeachingLoadDto(m.MentorId, m.Name, m.Classes, m.Seats)).ToListAsync(ct);
+        // Seats are fetched for the top five only and joined in memory: a left join onto a grouped
+        // subquery makes the provider read NULL into a non-nullable count for mentors with no seats.
+        var topMentors = await mentorClasses.OrderByDescending(m => m.Classes).ThenBy(m => m.MentorId).Take(5).ToListAsync(ct);
+        var topIds = topMentors.Select(m => m.MentorId).ToList();
+        var seatsByMentor = await mentorSeats.Where(s => topIds.Contains(s.MentorId)).ToDictionaryAsync(s => s.MentorId, s => s.Seats, ct);
+        var mentors = topMentors
+            .Select(m => new MentorTeachingLoadDto(m.MentorId, m.Name, m.Classes, seatsByMentor.GetValueOrDefault(m.MentorId)))
+            .ToList();
         return new CoordinatorOperationsDto(clock.UtcNow, total,
             await classes.CountAsync(c => c.Status == ClassStatus.InProgress, ct),
             await scoped.CountAsync(c => (c.Status == ClassStatus.Upcoming || c.Status == ClassStatus.InProgress)

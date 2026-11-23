@@ -769,6 +769,80 @@
       "actionsFor": "Thao tác với {{name}}",
       "viewGaps": "Xem trong không gian quản lý lớp: {{text}}"
     },
+    "deleteAll": {
+      "menu": {
+        "program": "Xóa cùng toàn bộ nội dung",
+        "course": "Xóa cùng toàn bộ nội dung",
+        "class": "Xóa cùng toàn bộ nội dung"
+      },
+      "title": {
+        "program": "Xóa chương trình và toàn bộ nội dung?",
+        "course": "Xóa khóa học và toàn bộ nội dung?",
+        "class": "Xóa lớp học và toàn bộ nội dung?"
+      },
+      "intro": {
+        "program": "“{{name}}” sẽ bị xóa vĩnh viễn cùng mọi thứ được liệt kê bên dưới. Không thể hoàn tác.",
+        "course": "“{{name}}” sẽ bị xóa vĩnh viễn cùng mọi thứ được liệt kê bên dưới. Không thể hoàn tác.",
+        "class": "“{{name}}” sẽ bị xóa vĩnh viễn cùng mọi thứ được liệt kê bên dưới. Không thể hoàn tác."
+      },
+      "removedHeading": "Bị xóa vĩnh viễn",
+      "keptHeading": {
+        "program": "Được giữ lại, không còn gắn với chương trình này",
+        "course": "Được giữ lại, không còn gắn với các lớp của khóa học này",
+        "class": "Được giữ lại, không còn gắn với lớp này"
+      },
+      "inUseTitle": "Phần này vẫn đang vận hành",
+      "inUseHelp": "Nếu xóa bây giờ, học sinh và mentor sẽ mất quyền truy cập ngay và không thể hoàn tác. Sau khi kết thúc, bạn có thể lưu trữ để giữ lại lịch sử.",
+      "operationalClasses_one": "{{count}} lớp sắp diễn ra hoặc đang học",
+      "operationalClasses_other": "{{count}} lớp sắp diễn ra hoặc đang học",
+      "upcomingSessions_one": "{{count}} buổi học chưa diễn ra",
+      "upcomingSessions_other": "{{count}} buổi học chưa diễn ra",
+      "activeEnrollments_one": "{{count}} lượt ghi danh đang hiệu lực",
+      "activeEnrollments_other": "{{count}} lượt ghi danh đang hiệu lực",
+      "courses": "Khóa học",
+      "classes": "Lớp học",
+      "enrolledStudents": "Học sinh đã ghi danh",
+      "sessions": "Buổi học",
+      "attendanceRecords": "Bản ghi điểm danh",
+      "assignments": "Bài tập",
+      "submissions": "Bài nộp và điểm",
+      "submissionsNote": "{{count}} bài có bài làm của học sinh",
+      "assessments": "Đề đánh giá",
+      "questionBanks": "Ngân hàng câu hỏi",
+      "materials": "Tài liệu trong thư viện",
+      "keptHelp": "Đề đánh giá và ngân hàng câu hỏi được giữ lại cùng đáp án và kết quả của học sinh, vì kho câu hỏi và lịch sử bài làm không thể xóa. Tài liệu vẫn nằm trong thư viện.",
+      "typeLabel": "Gõ “{{name}}” để xác nhận",
+      "typeHint": {
+        "program": "Nhập đúng tên chương trình như hiển thị.",
+        "course": "Nhập đúng tên khóa học như hiển thị.",
+        "class": "Nhập đúng tên lớp học như hiển thị."
+      },
+      "confirm": "Xóa vĩnh viễn",
+      "deleting": "Đang xóa…",
+      "failed": {
+        "program": "Chưa xóa được chương trình",
+        "course": "Chưa xóa được khóa học",
+        "class": "Chưa xóa được lớp học"
+      },
+      "deleted": {
+        "program": "Đã xóa vĩnh viễn chương trình “{{name}}” cùng nội dung của nó.",
+        "course": "Đã xóa vĩnh viễn khóa học “{{name}}” cùng nội dung của nó.",
+        "class": "Đã xóa vĩnh viễn lớp học “{{name}}” cùng nội dung của nó."
+      },
+      "errors": {
+        "ACADEMIC_DELETE_CONFIRMATION_MISMATCH": {
+          "program": "Tên đã gõ không khớp với tên chương trình.",
+          "course": "Tên đã gõ không khớp với tên khóa học.",
+          "class": "Tên đã gõ không khớp với tên lớp học."
+        },
+        "ACADEMIC_DELETE_EXERCISE_PROCESSING": "Một tệp bài tập vẫn đang được chuyển đổi. Hãy chờ xong rồi thử lại.",
+        "ACADEMIC_DELETE_CHANGED": {
+          "program": "Chương trình đã thay đổi trong lúc xóa nên chưa có gì bị xóa. Hãy mở lại hộp thoại để xem số liệu mới rồi thử lại.",
+          "course": "Khóa học đã thay đổi trong lúc xóa nên chưa có gì bị xóa. Hãy mở lại hộp thoại để xem số liệu mới rồi thử lại.",
+          "class": "Lớp học đã thay đổi trong lúc xóa nên chưa có gì bị xóa. Hãy mở lại hộp thoại để xem số liệu mới rồi thử lại."
+        }
+      }
+    },
     "status": {
       "Draft": "Bản nháp",
       "Active": "Đang hoạt động",

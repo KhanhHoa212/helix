@@ -20,6 +20,28 @@ internal static class NativeCatalogAcceptance
         return 0;
     }
 
+    /// <summary>Only the scenario that completes ended sessions.</summary>
+    public static async Task<int> RunSessionCompletionAsync()
+    {
+        await using var admin = new NpgsqlConnection(Server);
+        await admin.OpenAsync();
+        var dataDirectory = Convert.ToString(await Scalar(admin, "SHOW data_directory"))!.Replace('\\', '/');
+        Require(dataDirectory.EndsWith("/helix-catalog-v2-native/data", StringComparison.OrdinalIgnoreCase), "Refusing a server outside the dedicated temporary cluster.");
+        await NativeSessionCompletionAcceptance.RunAsync(admin);
+        return 0;
+    }
+
+    /// <summary>Only the delete-with-contents scenarios (program, course, class), which make their own database.</summary>
+    public static async Task<int> RunAcademicDeletionAsync()
+    {
+        await using var admin = new NpgsqlConnection(Server);
+        await admin.OpenAsync();
+        var dataDirectory = Convert.ToString(await Scalar(admin, "SHOW data_directory"))!.Replace('\\', '/');
+        Require(dataDirectory.EndsWith("/helix-catalog-v2-native/data", StringComparison.OrdinalIgnoreCase), "Refusing a server outside the dedicated temporary cluster.");
+        await NativeAcademicDeletionAcceptance.RunAsync(admin);
+        return 0;
+    }
+
     public static async Task<int> RunAsync()
     {
         await using var admin = new NpgsqlConnection(Server);
@@ -151,6 +173,8 @@ internal static class NativeCatalogAcceptance
             await NativeAiMemoryAcceptance.RunAsync(() => new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(connection).Options));
             // Before any scenario that reaches the ledger through the application: the schema probe caches a positive answer.
             await NativeLearningLedgerAcceptance.RunAsync(admin);
+            await NativeAcademicDeletionAcceptance.RunAsync(admin);
+            await NativeSessionCompletionAcceptance.RunAsync(admin);
             // v3 first: it proves the "before the migration" behavior, which the schema probe's positive cache would hide once any publish ran.
             await NativeAdaptivePlacementAcceptance.RunV3Async(admin);
             await NativeAdaptivePlacementAcceptance.RunAsync(admin);

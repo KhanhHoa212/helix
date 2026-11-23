@@ -201,7 +201,7 @@ export function LiveOperations({
                       </AcademicEntityLink>
                       <p className="mt-1 truncate text-ink-subtle">
                         <AcademicEntityLink
-                          to={coordinatorRoutes.course(item.courseId)}
+                          to={`${coordinatorRoutes.course(item.courseId)}?programId=${item.programId}`}
                           className="hover:underline"
                         >
                           {item.courseName}

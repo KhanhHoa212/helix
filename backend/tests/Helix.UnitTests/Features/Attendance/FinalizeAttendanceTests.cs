@@ -106,6 +106,48 @@ public class FinalizeAttendanceTests
         Assert.Equal(23, fixture.Records.Count);
     }
 
+    [Theory]
+    [InlineData(-1, SessionStatus.Upcoming)]
+    [InlineData(0, SessionStatus.Done)]
+    [InlineData(1, SessionStatus.Done)]
+    public async Task Finalize_AroundSessionEnd_CompletesOnlyEndedSessions(int secondsFromEnd, SessionStatus expected)
+    {
+        var fixture = new Fixture();
+        fixture.Clock.SetupGet(clock => clock.UtcNow).Returns(Fixture.End.UtcDateTime.AddSeconds(secondsFromEnd));
+        await fixture.Run();
+        Assert.Equal(expected, fixture.Sessions[0].Status);
+    }
+
+    [Fact]
+    public async Task Finalize_CancelledSession_StaysCancelled()
+    {
+        var fixture = new Fixture();
+        fixture.Sessions[0].Status = SessionStatus.Cancelled;
+        await fixture.Run();
+        Assert.Equal(SessionStatus.Cancelled, fixture.Sessions[0].Status);
+        fixture.Context.Verify(context => context.CompleteEndedSessionAsync(It.IsAny<long>(), It.IsAny<DateTimeOffset>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Finalize_AlreadyDone_IsNotTouchedAgain()
+    {
+        var fixture = new Fixture();
+        fixture.Sessions[0].Status = SessionStatus.Done;
+        await fixture.Run();
+        fixture.Context.Verify(context => context.CompleteEndedSessionAsync(It.IsAny<long>(), It.IsAny<DateTimeOffset>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Finalize_SessionMovedLaterWhileWaitingForLock_IsNotCompleted()
+    {
+        var fixture = new Fixture();
+        fixture.BeforeLock = () => fixture.Sessions[0].SessionDate = fixture.Sessions[0].SessionDate.AddDays(1);
+        await fixture.Run();
+        Assert.Equal(SessionStatus.Upcoming, fixture.Sessions[0].Status);
+    }
+
     [Fact]
     public void Validate_NegativeCursor_RejectsRequest() =>
         Assert.False(new FinalizeAttendanceCommandValidator().Validate(new FinalizeAttendanceCommand(-1)).IsValid);
@@ -140,6 +182,15 @@ public class FinalizeAttendanceTests
                 {
                     BeforeLock?.Invoke();
                     await operation(token);
+                });
+            Context.Setup(context => context.CompleteEndedSessionAsync(It.IsAny<long>(), It.IsAny<DateTimeOffset>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync((long sessionId, DateTimeOffset _, CancellationToken _) =>
+                {
+                    var session = Sessions.Single(item => item.Id == sessionId);
+                    if (session.Status != SessionStatus.Upcoming) return 0;
+                    session.Status = SessionStatus.Done;
+                    return 1;
                 });
             Context.Setup(context => context.InsertMissingAttendanceAsync(It.IsAny<long>(), It.IsAny<long[]>(),
                     It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))

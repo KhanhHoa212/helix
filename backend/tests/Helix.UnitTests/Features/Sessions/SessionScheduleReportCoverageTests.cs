@@ -124,7 +124,8 @@ public class SessionScheduleReportCoverageTests
     [InlineData("date", false)]
     [InlineData("zero-duration", false)]
     [InlineData("version", false)]
-    [InlineData("http-link", false)]
+    [InlineData("http-link", true)]
+    [InlineData("ftp-link", false)]
     [InlineData("link-500", true)]
     [InlineData("link-501", false)]
     public void Validate_ScheduleInput_ReturnsExpectedValidity(string state, bool expected)
@@ -138,6 +139,7 @@ public class SessionScheduleReportCoverageTests
             "zero-duration" => command with { EndTime = command.StartTime },
             "version" => command with { ExpectedUpdatedAt = default },
             "http-link" => command with { MeetingLink = "http://meet.example.com" },
+            "ftp-link" => command with { MeetingLink = "ftp://meet.example.com" },
             "link-500" => command with { MeetingLink = "https://example.com/" + new string('a', 480) },
             "link-501" => command with { MeetingLink = "https://example.com/" + new string('a', 481) },
             _ => command

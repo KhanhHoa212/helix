@@ -124,7 +124,7 @@ export function SkillLevelCard({
             }
           : row.skill === "Writing"
             ? {
-                to: "/student/assignments",
+                to: "/student/courses",
                 label: t("assessments:adaptive.profile.practiceWriting"),
               }
             : null;

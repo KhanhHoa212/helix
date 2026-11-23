@@ -25,7 +25,9 @@ interface Props {
 }
 function safeLink(value: string | null | undefined) {
   try {
-    return value && new URL(value).protocol === "https:" ? value : undefined;
+    return value && /^https?:$/.test(new URL(value).protocol)
+      ? value
+      : undefined;
   } catch {
     return undefined;
   }

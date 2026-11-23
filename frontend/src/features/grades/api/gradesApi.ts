@@ -1,8 +1,18 @@
 import client from "@/shared/api/client";
 import type { ApiRequestConfig, PagedResponse } from "@/shared/types/api";
-import type { Grade, GradeInput } from "@/features/grades/types";
+import type { ClassResults, Grade, GradeInput } from "@/features/grades/types";
 
 export const gradesApi = {
+  classResults: async (
+    classId: number,
+    config: ApiRequestConfig = {},
+  ): Promise<ClassResults> =>
+    (
+      await client.get<ClassResults>(
+        `/grades/classes/${classId}/results`,
+        config,
+      )
+    ).data,
   comments: async (
     submissionId: number,
     pageNumber: number,

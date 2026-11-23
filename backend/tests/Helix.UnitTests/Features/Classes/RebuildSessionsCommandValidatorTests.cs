@@ -42,9 +42,9 @@ public class RebuildSessionsCommandValidatorTests
     }
 
     [Fact]
-    public void Validate_WhenMeetingLinkIsNotHttps_IsInvalid()
+    public void Validate_WhenMeetingLinkIsNotHttpOrHttps_IsInvalid()
     {
-        var command = CreateCommand(meetingLink: "http://meet.example.com/class-1");
+        var command = CreateCommand(meetingLink: "ftp://meet.example.com/class-1");
 
         var result = _validator.Validate(command);
 

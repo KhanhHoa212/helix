@@ -1,3 +1,4 @@
+import { useTranslation } from "@/shared/i18n";
 import { useState } from "react";
 import {
   Award,
@@ -8,10 +9,9 @@ import {
   PenTool,
   Pencil,
   Save,
-  Sparkles,
   Target,
 } from "lucide-react";
-import { Button, PageHeader, Toast } from "@/components/ui";
+import { Button, Toast } from "@/components/ui";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { learningProfilesApi } from "@/features/student/api/learningProfilesApi";
 import { lookupsApi } from "@/features/lookups/api/lookupsApi";
@@ -73,10 +73,11 @@ const getSkillIcon = (skillName: string) => {
   if (lower.includes("speak")) return MessageSquare;
   if (lower.includes("read")) return BookOpen;
   if (lower.includes("write")) return PenTool;
-  return Sparkles;
+  return BookOpen;
 };
 
 export default function LearningProfilePage() {
+  const { t } = useTranslation("studentAssignments");
   const [form, setForm] = useState<LearningProfileForm>(blank);
   const [initialized, setInitialized] = useState(false);
   const [editing, setEditing] = useState<boolean | null>(null);
@@ -207,36 +208,18 @@ export default function LearningProfilePage() {
   );
 
   return (
-    <main className="grid gap-6">
-      <PageHeader
-        eyebrow="STUDENT · PERSONALIZATION"
-        title="Learning profile"
-        description="Personalize your English goals and target skill areas."
-      />
-
-      {/* Guidance Banner */}
-      <section className="flex flex-col sm:flex-row items-start gap-4 rounded-xl border border-brand-800/15 bg-gradient-to-r from-brand-50/80 via-white to-brand-50/40 p-5 shadow-xs">
-        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-brand-100 text-brand-700">
-          <Sparkles size={20} />
-        </div>
-        <div className="space-y-1 text-xs">
-          <strong className="text-sm font-bold text-brand-900 block">
-            Why keep your profile updated?
-          </strong>
-          <p className="text-ink-muted leading-relaxed m-0">
-            Coordinators and mentors use this information to understand your
-            strengths, adapt English materials to your personal goals, and guide
-            your learning journey.
-          </p>
-        </div>
-      </section>
+    <main className="min-w-0 overflow-hidden rounded-2xl border border-line bg-surface">
+      <header className="border-b border-line p-4 sm:px-5">
+        <h1 className="text-xl font-semibold text-ink">
+          {t("workspaceProfile")}
+        </h1>
+      </header>
 
       {/* Main Settings Form */}
-      <div className="rounded-2xl border border-line bg-white p-6 sm:p-8 shadow-xs space-y-8">
+      <div className="bg-surface p-4 sm:p-5 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line pb-4">
           <div>
-            <h2 className="text-lg font-black text-ink m-0 flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-brand-600" />
+            <h2 className="text-lg font-semibold text-ink m-0 flex items-center gap-2">
               Profile Preferences & Goals
             </h2>
             <p className="text-xs text-ink-muted mt-1 mb-0">
@@ -344,7 +327,7 @@ export default function LearningProfilePage() {
                   )}
                 >
                   <div className="flex items-center justify-between w-full mb-1">
-                    <span className="text-sm font-extrabold text-ink">
+                    <span className="text-sm font-semibold text-ink">
                       {val}
                     </span>
                     {isSelected && (
@@ -367,7 +350,6 @@ export default function LearningProfilePage() {
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <label className="text-sm font-bold text-ink flex items-center gap-2">
-              <Sparkles size={16} className="text-brand-600" />
               3. What are your personal learning goals?{" "}
               <span className="text-red-500">*</span>
             </label>

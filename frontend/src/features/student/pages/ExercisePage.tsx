@@ -25,7 +25,7 @@ import {
   Star,
   XCircle,
 } from "lucide-react";
-import { Button, PageHeader } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import AnswerQuestion from "@/components/common/AnswerQuestion";
@@ -68,8 +68,10 @@ export default function ExercisePage({
   });
   const assignment = context.data?.items.find((item) => item.id === id);
   const slotPath = assignment?.sessionId
-    ? studentSlotPath(assignment.classId, assignment.sessionId)
-    : undefined;
+    ? `${studentSlotPath(assignment.classId, assignment.sessionId)}?tab=tasks`
+    : assignment
+      ? `/student/classes/${assignment.classId}?tab=tasks`
+      : undefined;
   const query = useQuery({
     queryKey: ["student-exercise", id],
     queryFn: ({ signal }) => exercisesApi.student(id, signal),
@@ -507,7 +509,7 @@ function ExerciseForm({
         to={
           data.submissionId && mode === "review"
             ? `/student/assignments/${data.assignmentId}/exercise`
-            : slotPath || "/student/assignments"
+            : slotPath || "/student/courses"
         }
         className="inline-flex min-h-9 items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium text-brand-700 hover:bg-surface-muted hover:text-brand-900 -ml-2 self-start transition-colors"
       >
@@ -520,12 +522,14 @@ function ExerciseForm({
       </Link>
       <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div className="min-w-0 [&_h1]:break-words [&_h1]:[overflow-wrap:anywhere]">
-          <PageHeader
-            title={data.title}
-            description={studentText("due2", {
-              time: formatDateTime(data.deadline),
-            })}
-          />
+          <header>
+            <h1 className="break-words text-xl font-semibold text-ink">
+              {data.title}
+            </h1>
+            <p className="mt-1 text-sm text-ink-muted">
+              {studentText("due2", { time: formatDateTime(data.deadline) })}
+            </p>
+          </header>
         </div>
         {!data.submissionId && (
           <div
@@ -754,9 +758,7 @@ function ExerciseForm({
                       )}
                     <Button
                       variant="ghost"
-                      onClick={() =>
-                        navigate(slotPath || "/student/assignments")
-                      }
+                      onClick={() => navigate(slotPath || "/student/courses")}
                     >
                       {slotPath
                         ? studentText("backToSlot")

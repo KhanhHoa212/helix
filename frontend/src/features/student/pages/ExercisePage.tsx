@@ -25,7 +25,7 @@ import {
   Star,
   XCircle,
 } from "lucide-react";
-import { Badge, Button, PageHeader } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import AnswerQuestion from "@/components/common/AnswerQuestion";
@@ -68,8 +68,10 @@ export default function ExercisePage({
   });
   const assignment = context.data?.items.find((item) => item.id === id);
   const slotPath = assignment?.sessionId
-    ? studentSlotPath(assignment.classId, assignment.sessionId)
-    : undefined;
+    ? `${studentSlotPath(assignment.classId, assignment.sessionId)}?tab=tasks`
+    : assignment
+      ? `/student/classes/${assignment.classId}?tab=tasks`
+      : undefined;
   const query = useQuery({
     queryKey: ["student-exercise", id],
     queryFn: ({ signal }) => exercisesApi.student(id, signal),
@@ -507,7 +509,7 @@ function ExerciseForm({
         to={
           data.submissionId && mode === "review"
             ? `/student/assignments/${data.assignmentId}/exercise`
-            : slotPath || "/student/assignments"
+            : slotPath || "/student/courses"
         }
         className="inline-flex min-h-9 items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium text-brand-700 hover:bg-surface-muted hover:text-brand-900 -ml-2 self-start transition-colors"
       >
@@ -520,12 +522,14 @@ function ExerciseForm({
       </Link>
       <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div className="min-w-0 [&_h1]:break-words [&_h1]:[overflow-wrap:anywhere]">
-          <PageHeader
-            title={data.title}
-            description={studentText("due2", {
-              time: formatDateTime(data.deadline),
-            })}
-          />
+          <header>
+            <h1 className="break-words text-xl font-semibold text-ink">
+              {data.title}
+            </h1>
+            <p className="mt-1 text-sm text-ink-muted">
+              {studentText("due2", { time: formatDateTime(data.deadline) })}
+            </p>
+          </header>
         </div>
         {!data.submissionId && (
           <div
@@ -558,191 +562,213 @@ function ExerciseForm({
         )}
       </div>
       {data.submissionId && mode === "summary" && (
+        // Result screen right after submitting: the score when the mentor allows it, otherwise a
+        // clear notice that this exercise does not show scores, with the submission details.
         <section
           aria-label={studentText("evaluationResult")}
-          className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50/80 via-sky-50/50 to-white p-5 sm:p-6 shadow-xs space-y-5"
+          className="mx-auto w-full max-w-2xl overflow-hidden rounded-3xl border border-line bg-surface shadow-sm"
         >
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3.5">
-              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-indigo-600 text-white shadow-xs">
-                <CheckCircle2 size={22} />
-              </div>
-              <div className="space-y-1">
-                <strong className="block text-base font-extrabold text-slate-900">
-                  {data.submissionStatus === "Returned"
-                    ? studentText("gradeReturned2")
-                    : data.submissionStatus === "Graded"
-                      ? studentText("gradedAwaitingRelease")
-                      : studentText("submittedStatus")}
-                </strong>
-                <p className="text-xs text-slate-600 leading-relaxed max-w-2xl">
-                  {!scoreVisible
-                    ? studentText("scoresAfterReturn")
-                    : !feedbackVisible
-                      ? studentText("explanationsAfterReturn")
-                      : studentText("reviewSubmissionHint")}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {data.submissionStatus === "Returned" && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  icon={Award}
-                  onClick={() =>
-                    navigate(`/student/grades/${data.assignmentId}`)
-                  }
-                  className="font-bold text-emerald-800 border-emerald-300 bg-emerald-50 hover:bg-emerald-100"
+          {(() => {
+            const hidden = !scoreVisible;
+            const loadingScore = !hidden && reviewQuery.isPending;
+            const awaitingMentor =
+              !hidden &&
+              !loadingScore &&
+              !hasOfficialScore &&
+              (review?.earnedPoints == null ||
+                (review.requiresManualGrading &&
+                  autoGradedPossiblePoints === 0));
+            const tone = hidden
+              ? "from-slate-700 to-slate-900"
+              : hasOfficialScore || !review?.requiresManualGrading
+                ? "from-brand-600 to-brand-800"
+                : "from-amber-500 to-amber-700";
+            const answeredCount = data.questions.filter((q) =>
+              (values[q.id] ?? "").trim(),
+            ).length;
+            const submittedAt = review?.submittedAt ?? data.submissionUpdatedAt;
+            return (
+              <>
+                <div
+                  className={`bg-gradient-to-br ${tone} px-6 py-7 text-center text-white sm:px-8`}
                 >
-                  {studentText("viewMentorFeedback")}
-                </Button>
-              )}
-              {data.canWithdraw &&
-                now + serverOffset < Date.parse(data.deadline) && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => setConfirmWithdraw(true)}
-                    className="text-amber-800 border-amber-300 hover:bg-amber-100 font-bold"
-                  >
-                    {studentText("withdrawToEdit")}
-                  </Button>
-                )}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
-            {reviewQuery.isPending ? (
-              <LoadingState label={studentText("loadingScoreSummary")} />
-            ) : reviewQuery.isError ? (
-              <ErrorState
-                error={{
-                  ...normalizeApiError(reviewQuery.error),
-                  message:
-                    normalizeApiError(reviewQuery.error).message ||
-                    studentText("scoreLoadFailed"),
-                }}
-                onRetry={() => void reviewQuery.refetch()}
-              />
-            ) : !scoreVisible ||
-              (!hasOfficialScore &&
-                (review?.earnedPoints == null ||
-                  (review.requiresManualGrading &&
-                    autoGradedPossiblePoints === 0))) ? (
-              <div className="flex items-start gap-3">
-                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700 border border-amber-200">
-                  <Lock size={17} />
-                </div>
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                      {studentText("status")}
-                    </span>
-                    <Badge tone="warning" className="text-xs font-bold">
-                      PENDING MENTOR REVIEW
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-ink-muted leading-relaxed">
-                    {scoreVisible
-                      ? "Your essay responses are awaiting mentor grading."
-                      : "Your answers are saved. Scores, answer keys, and detailed feedback will be released once your mentor grades and returns this assignment."}
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <span className="text-xs font-bold uppercase tracking-wider text-ink-muted block">
-                      {hasOfficialScore
-                        ? studentText("officialScoreLabel")
-                        : review?.requiresManualGrading
-                          ? studentText("autoGradedScoreLabel")
-                          : studentText("submissionScoreLabel")}
-                    </span>
-                    <div className="mt-1 flex items-baseline gap-2">
-                      <strong className="text-3xl font-extrabold text-brand-900 tabular-nums">
-                        {displayEarned} / {displayPossible} pts
+                  <span className="mx-auto grid size-14 place-items-center rounded-full bg-white/15 ring-4 ring-white/10">
+                    {hidden ? (
+                      <Lock size={26} aria-hidden />
+                    ) : (
+                      <CheckCircle2 size={28} aria-hidden />
+                    )}
+                  </span>
+                  <h2 className="mt-4 text-xl font-bold sm:text-2xl">
+                    {hidden
+                      ? studentText("resultHiddenTitle")
+                      : data.submissionStatus === "Returned"
+                        ? studentText("gradeReturned2")
+                        : studentText("resultSubmittedTitle")}
+                  </h2>
+                  {loadingScore ? (
+                    <p className="mt-3 text-sm text-white/80">
+                      {studentText("loadingScoreSummary")}
+                    </p>
+                  ) : hidden ? (
+                    <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-white/85 text-pretty">
+                      {studentText("resultHiddenBody")}
+                    </p>
+                  ) : awaitingMentor ? (
+                    <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-white/85 text-pretty">
+                      {studentText("resultAwaitingMentorBody")}
+                    </p>
+                  ) : (
+                    <div className="mt-4">
+                      <span className="block text-xs font-semibold uppercase tracking-wider text-white/75">
+                        {hasOfficialScore
+                          ? studentText("resultOfficialScore")
+                          : review?.requiresManualGrading
+                            ? studentText("resultProvisionalScore")
+                            : studentText("resultScore")}
+                      </span>
+                      <strong className="mt-1 block text-5xl font-extrabold tabular-nums">
+                        {displayEarned}
+                        <span className="text-2xl font-bold text-white/70">
+                          {" "}
+                          / {displayPossible}
+                        </span>
                       </strong>
                       {displayPossible > 0 && (
-                        <span className="text-xs font-bold text-brand-700 bg-brand-50 px-2.5 py-0.5 rounded-md border border-brand-200">
+                        <span className="mt-2 inline-block rounded-full bg-white/15 px-3 py-1 text-sm font-bold tabular-nums">
                           {displayPercent}%
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-ink-muted mt-2 flex flex-wrap items-center gap-2">
-                      <span className="text-emerald-700 font-semibold">
-                        ✓ {correctCount} Correct
-                      </span>
-                      <span>·</span>
-                      <span className="text-rose-700 font-semibold">
-                        ✕ {wrongQuestions.length} Incorrect
-                      </span>
-                      {!hasOfficialScore &&
-                        review?.requiresManualGrading &&
-                        manualPendingCount > 0 && (
-                          <>
-                            <span>·</span>
-                            <span className="text-blue-700 font-semibold">
-                              ⏳ {manualPendingCount} Essay(s) pending review
-                            </span>
-                          </>
-                        )}
-                    </p>
-                  </div>
-
-                  {!hasOfficialScore && review?.requiresManualGrading && (
-                    <Badge tone="warning" className="text-xs font-bold">
-                      MANUAL GRADING REQUIRED
-                    </Badge>
                   )}
                 </div>
 
-                {!hasOfficialScore &&
-                  review?.requiresManualGrading &&
-                  manualPendingCount > 0 && (
-                    <p className="rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 text-xs text-blue-900">
-                      {studentText("pendingMentorQuestionsHint", {
-                        count: manualPendingCount,
-                        total: review.possiblePoints,
-                      })}
-                    </p>
+                <div className="space-y-5 px-6 py-6 sm:px-8">
+                  {reviewQuery.isError && !hidden && (
+                    <ErrorState
+                      error={{
+                        ...normalizeApiError(reviewQuery.error),
+                        message:
+                          normalizeApiError(reviewQuery.error).message ||
+                          studentText("scoreLoadFailed"),
+                      }}
+                      onRetry={() => void reviewQuery.refetch()}
+                    />
+                  )}
+                  {!hidden && !loadingScore && !awaitingMentor && review && (
+                    <div className="flex flex-wrap justify-center gap-2 text-xs font-semibold">
+                      <span className="rounded-full bg-emerald-50 px-3 py-1 text-emerald-800">
+                        {studentText("resultCorrect", { count: correctCount })}
+                      </span>
+                      <span className="rounded-full bg-rose-50 px-3 py-1 text-rose-800">
+                        {studentText("resultIncorrect", {
+                          count: wrongQuestions.length,
+                        })}
+                      </span>
+                      {!hasOfficialScore &&
+                        review.requiresManualGrading &&
+                        manualPendingCount > 0 && (
+                          <span className="rounded-full bg-amber-50 px-3 py-1 text-amber-800">
+                            {studentText("resultPendingCount", {
+                              count: manualPendingCount,
+                            })}
+                          </span>
+                        )}
+                    </div>
                   )}
 
-                {hasOfficialScore && review?.mentorFeedback && (
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 px-3.5 py-2.5 text-xs text-emerald-950 space-y-1">
-                    <span className="font-bold uppercase tracking-wider text-[10px] text-emerald-800 block">
-                      {studentText("mentorFeedback")}
-                    </span>
-                    <p className="whitespace-pre-wrap leading-relaxed">
-                      {review.mentorFeedback}
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
+                  <dl className="grid gap-3 text-sm sm:grid-cols-3">
+                    <div className="rounded-xl bg-surface-2 px-4 py-3">
+                      <dt className="text-xs text-ink-muted">
+                        {studentText("resultSubmittedAt")}
+                      </dt>
+                      <dd className="mt-0.5 font-semibold tabular-nums text-ink">
+                        {submittedAt ? formatDateTime(submittedAt) : "—"}
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-surface-2 px-4 py-3">
+                      <dt className="text-xs text-ink-muted">
+                        {studentText("resultAnswered")}
+                      </dt>
+                      <dd className="mt-0.5 font-semibold tabular-nums text-ink">
+                        {studentText("resultAnsweredValue", {
+                          answered: answeredCount,
+                          total: data.questions.length,
+                        })}
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-surface-2 px-4 py-3">
+                      <dt className="text-xs text-ink-muted">
+                        {studentText("resultStatus")}
+                      </dt>
+                      <dd className="mt-0.5 font-semibold text-ink">
+                        {data.submissionStatus === "Returned"
+                          ? studentText("gradeReturned2")
+                          : data.submissionStatus === "Graded"
+                            ? studentText("gradedAwaitingRelease")
+                            : studentText("submittedStatus")}
+                      </dd>
+                    </div>
+                  </dl>
 
-            {scoreVisible && (
-              <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-                <span className="text-xs text-slate-600">
-                  {studentText("reviewSubmissionHint")}
-                </span>
-                <Button
-                  icon={Eye}
-                  onClick={() =>
-                    navigate(
-                      `/student/assignments/${data.assignmentId}/exercise/review`,
-                    )
-                  }
-                >
-                  {studentText("reviewSubmissionBtn")}
-                </Button>
-              </div>
-            )}
-          </div>
+                  {hasOfficialScore && review?.mentorFeedback && (
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 text-sm text-emerald-950">
+                      <span className="block text-xs font-semibold text-emerald-800">
+                        {studentText("mentorFeedback")}
+                      </span>
+                      <p className="mt-1 whitespace-pre-wrap leading-relaxed">
+                        {review.mentorFeedback}
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-center gap-2 border-t border-line pt-5">
+                    {scoreVisible && (
+                      <Button
+                        icon={Eye}
+                        onClick={() =>
+                          navigate(
+                            `/student/assignments/${data.assignmentId}/exercise/review`,
+                          )
+                        }
+                      >
+                        {studentText("resultReview")}
+                      </Button>
+                    )}
+                    {data.submissionStatus === "Returned" && (
+                      <Button
+                        variant="secondary"
+                        icon={Award}
+                        onClick={() =>
+                          navigate(`/student/grades/${data.assignmentId}`)
+                        }
+                      >
+                        {studentText("viewMentorFeedback")}
+                      </Button>
+                    )}
+                    {data.canWithdraw &&
+                      now + serverOffset < Date.parse(data.deadline) && (
+                        <Button
+                          variant="secondary"
+                          disabled={busy}
+                          onClick={() => setConfirmWithdraw(true)}
+                        >
+                          {studentText("withdrawToEdit")}
+                        </Button>
+                      )}
+                    <Button
+                      variant="ghost"
+                      onClick={() => navigate(slotPath || "/student/courses")}
+                    >
+                      {slotPath
+                        ? studentText("backToSlot")
+                        : studentText("resultBackToList")}
+                    </Button>
+                  </div>
+                </div>
+              </>
+            );
+          })()}
         </section>
       )}
       {closed && !data.submissionId && !submissionConfirmed && (

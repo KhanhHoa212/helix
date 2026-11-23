@@ -8,8 +8,8 @@ public class UpdateSessionTeachingDetailsCommandValidator : AbstractValidator<Up
     {
         RuleFor(command => command.SessionId).GreaterThan(0);
         RuleFor(command => command.ExpectedUpdatedAt).NotEqual(default(DateTimeOffset));
-        RuleFor(command => command.MeetingLink).MaximumLength(500).Must(BeOptionalHttpsUrl)
-            .WithMessage("Meeting link must be a valid HTTPS URL.");
+        RuleFor(command => command.MeetingLink).MaximumLength(500).Must(MeetingLinks.IsValidOrEmpty)
+            .WithMessage(MeetingLinks.InvalidMessage);
         RuleFor(command => command.RecordingLink).MaximumLength(500).Must(BeOptionalHttpsUrl)
             .WithMessage("Recording link must be a valid HTTPS URL.");
         RuleFor(command => command.Title).MaximumLength(255);

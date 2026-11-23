@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Helix.Application.Features.Grades.Commands.GradeSubmission;
 using Helix.Application.Features.Grades.Commands.ReturnGrade;
+using Helix.Application.Features.Grades.Queries.GetClassResults;
 using Helix.Application.Features.Grades.Queries.GetGradeHistory;
 using Helix.Shared.Constants;
 using MediatR;
@@ -29,6 +30,12 @@ public class GradesController : BaseApiController
     [Authorize(Roles = Roles.Mentor + "," + Roles.Student)]
     public async Task<IActionResult> Comment(long submissionId, [FromBody] SubmissionCommentRequest request, CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(new PostSubmissionCommentCommand(submissionId, request.Text), cancellationToken));
+
+    /// <summary>Every current student of a class with their assignment results, attendance and follow-up flags.</summary>
+    [HttpGet("classes/{classId:long}/results")]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator + "," + Roles.Mentor)]
+    public async Task<IActionResult> ClassResults(long classId, CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(new GetClassResultsQuery(classId), cancellationToken));
 
     [HttpGet("submissions/{submissionId:long}/history")]
     [Authorize(Roles = Roles.Mentor)]

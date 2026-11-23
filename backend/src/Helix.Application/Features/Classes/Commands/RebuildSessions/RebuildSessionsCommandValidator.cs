@@ -1,3 +1,4 @@
+using Helix.Application.Features.Sessions;
 using FluentValidation;
 
 namespace Helix.Application.Features.Classes.Commands.RebuildSessions;
@@ -14,9 +15,8 @@ public class RebuildSessionsCommandValidator : AbstractValidator<RebuildSessions
 
         RuleFor(command => command.MeetingLink)
             .MaximumLength(500)
-            .Must(link => string.IsNullOrWhiteSpace(link)
-                || Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
-            .WithMessage("Meeting link must be a valid HTTPS URL.");
+            .Must(MeetingLinks.IsValidOrEmpty)
+            .WithMessage(MeetingLinks.InvalidMessage);
         RuleFor(command => command.ExpectedSessionsVersion).NotEmpty().Length(64)
             .WithMessage("Review the current session plan before rebuilding.");
         When(x => x.Schedule is not null, () =>

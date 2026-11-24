@@ -63,12 +63,14 @@ export function VoyageMap({
   initialClassId,
   now,
   onOpenSession,
+  onOpenClass,
   onOpenTimetable,
 }: {
   tracks: ClassTrack[];
   initialClassId: number | null;
   now: number;
   onOpenSession: (session: Session) => void;
+  onOpenClass?: (classId: number) => void;
   onOpenTimetable: () => void;
 }) {
   const { t } = useTranslation("studentHome");
@@ -295,202 +297,217 @@ export function VoyageMap({
         </div>
       </header>
 
-      <div className="relative">
-        {edges.start && (
-          <button
-            type="button"
-            onClick={() => nudge(-1)}
-            aria-label={t("journeyEarlier")}
-            className="absolute left-2 top-1/2 z-10 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full border border-[var(--blue-100)] bg-white text-[var(--blue-700)] shadow-md hover:bg-[var(--blue-50)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--blue-700)]"
-          >
-            <ChevronLeft size={18} aria-hidden="true" />
-          </button>
-        )}
-        {edges.end && (
-          <button
-            type="button"
-            onClick={() => nudge(1)}
-            aria-label={t("journeyLater")}
-            className="absolute right-2 top-1/2 z-10 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full border border-[var(--blue-100)] bg-white text-[var(--blue-700)] shadow-md hover:bg-[var(--blue-50)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--blue-700)]"
-          >
-            <ChevronRight size={18} aria-hidden="true" />
-          </button>
-        )}
-        <div
-          aria-hidden="true"
-          className={cn(
-            "pointer-events-none absolute inset-y-0 left-0 z-[5] w-16 bg-gradient-to-r from-white to-transparent transition-opacity",
-            edges.start ? "opacity-100" : "opacity-0",
-          )}
-        />
-        <div
-          aria-hidden="true"
-          className={cn(
-            "pointer-events-none absolute inset-y-0 right-0 z-[5] w-16 bg-gradient-to-l from-white to-transparent transition-opacity",
-            edges.end ? "opacity-100" : "opacity-0",
-          )}
-        />
-        <div
-          ref={scroller}
-          onScroll={updateEdges}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={endDrag}
-          onPointerLeave={endDrag}
-          onClickCapture={(event) => {
-            if (drag.current?.moved) event.stopPropagation();
-          }}
-          className="voyage-scroll overflow-x-auto overflow-y-hidden overscroll-x-contain"
-        >
-          <ol
-            className="relative m-0 list-none p-0"
-            style={{ width, height: HEIGHT }}
-          >
-            <svg
-              aria-hidden="true"
-              className="absolute inset-0"
-              width={width}
-              height={HEIGHT}
+      {sessions.length === 0 ? (
+        <div className="mx-5 mb-5 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--blue-100)] bg-[var(--blue-50)]/60 px-4 py-4 sm:mx-6">
+          <p className="m-0 text-sm text-ink-muted">{t("journeyNoSessions")}</p>
+          {onOpenClass && (
+            <button
+              type="button"
+              onClick={() => onOpenClass(track.classId)}
+              className="inline-flex min-h-9 items-center rounded-xl bg-white px-3.5 text-[13px] font-semibold text-[var(--blue-700)] shadow-xs ring-1 ring-[var(--blue-100)] transition-colors hover:bg-[var(--blue-50)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--blue-700)]"
             >
-              <path
-                d={curveThrough(points)}
-                fill="none"
-                stroke="var(--blue-100)"
-                strokeWidth="5"
-                strokeLinecap="round"
-                strokeDasharray="1 11"
-              />
-              <path
-                key={`${classId}-${step}`}
-                data-voyage-progress
-                className="voyage-walked"
-                pathLength={1}
-                d={walked}
-                fill="none"
-                stroke="var(--blue-300)"
-                strokeWidth="5"
-                strokeLinecap="round"
-              />
-              <path ref={walkedPath} d={ridePath} fill="none" stroke="none" />
-            </svg>
-            {anchorX !== undefined && (
-              <div
-                key={`phin-${classId}-${step}`}
-                aria-hidden="true"
-                className="voyage-phin pointer-events-none absolute left-0 top-0 z-[4] drop-shadow-[0_3px_4px_rgba(8,46,79,0.22)]"
-                ref={phin}
-              >
-                <div className="voyage-phin-bob relative">
-                  <span className="voyage-spray absolute -left-1 top-[72%] block h-0 w-0">
-                    <span className="voyage-drop absolute h-1.5 w-1.5 rounded-full bg-[var(--blue-300)]" />
-                    <span className="voyage-drop absolute h-1 w-1 rounded-full bg-[var(--blue-200)]" />
-                    <span className="voyage-drop absolute h-1 w-1 rounded-full bg-white ring-1 ring-[var(--blue-200)]" />
-                  </span>
-                  <DolphinMascot size={50} mood="happy" swim />
-                </div>
-              </div>
+              {t("journeyOpenClass")}
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="relative">
+          {edges.start && (
+            <button
+              type="button"
+              onClick={() => nudge(-1)}
+              aria-label={t("journeyEarlier")}
+              className="absolute left-2 top-1/2 z-10 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full border border-[var(--blue-100)] bg-white text-[var(--blue-700)] shadow-md hover:bg-[var(--blue-50)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--blue-700)]"
+            >
+              <ChevronLeft size={18} aria-hidden="true" />
+            </button>
+          )}
+          {edges.end && (
+            <button
+              type="button"
+              onClick={() => nudge(1)}
+              aria-label={t("journeyLater")}
+              className="absolute right-2 top-1/2 z-10 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full border border-[var(--blue-100)] bg-white text-[var(--blue-700)] shadow-md hover:bg-[var(--blue-50)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--blue-700)]"
+            >
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
+          )}
+          <div
+            aria-hidden="true"
+            className={cn(
+              "pointer-events-none absolute inset-y-0 left-0 z-[5] w-16 bg-gradient-to-r from-white to-transparent transition-opacity",
+              edges.start ? "opacity-100" : "opacity-0",
             )}
-            {sessions.map((session, index) => {
-              const [x, y] = points[index];
-              const isLast = index === total - 1;
-              const state =
-                sessionInstant(session, "end") <= now
-                  ? "done"
-                  : index === current
-                    ? "current"
-                    : "next";
-              const date = `${weekdayLabel(session.sessionDate, "short")} ${shortDayMonth(session.sessionDate)}`;
-              const number = session.classSessionNumber ?? index + 1;
-              const size = state === "current" ? 56 : 42;
-              const live =
-                state === "current" &&
-                now >= sessionInstant(session, "start") &&
-                now < sessionInstant(session, "end");
-              return (
-                <li
-                  key={session.id}
-                  data-voyage-stop={state}
-                  className="absolute flex flex-col items-center"
-                  style={{
-                    left: x,
-                    top: y - size / 2,
-                    transform: "translateX(-50%)",
-                  }}
+          />
+          <div
+            aria-hidden="true"
+            className={cn(
+              "pointer-events-none absolute inset-y-0 right-0 z-[5] w-16 bg-gradient-to-l from-white to-transparent transition-opacity",
+              edges.end ? "opacity-100" : "opacity-0",
+            )}
+          />
+          <div
+            ref={scroller}
+            onScroll={updateEdges}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={endDrag}
+            onPointerLeave={endDrag}
+            onClickCapture={(event) => {
+              if (drag.current?.moved) event.stopPropagation();
+            }}
+            className="voyage-scroll overflow-x-auto overflow-y-hidden overscroll-x-contain"
+          >
+            <ol
+              className="relative m-0 list-none p-0"
+              style={{ width, height: HEIGHT }}
+            >
+              <svg
+                aria-hidden="true"
+                className="absolute inset-0"
+                width={width}
+                height={HEIGHT}
+              >
+                <path
+                  d={curveThrough(points)}
+                  fill="none"
+                  stroke="var(--blue-100)"
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                  strokeDasharray="1 11"
+                />
+                <path
+                  key={`${classId}-${step}`}
+                  data-voyage-progress
+                  className="voyage-walked"
+                  pathLength={1}
+                  d={walked}
+                  fill="none"
+                  stroke="var(--blue-300)"
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                />
+                <path ref={walkedPath} d={ridePath} fill="none" stroke="none" />
+              </svg>
+              {anchorX !== undefined && (
+                <div
+                  key={`phin-${classId}-${step}`}
+                  aria-hidden="true"
+                  className="voyage-phin pointer-events-none absolute left-0 top-0 z-[4] drop-shadow-[0_3px_4px_rgba(8,46,79,0.22)]"
+                  ref={phin}
                 >
-                  {state === "current" && (
-                    <span className="absolute bottom-full left-1/2 mb-2.5 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[var(--blue-950)] px-2.5 py-1 text-center text-[11px] font-medium leading-tight text-white shadow-lg">
-                      {live
-                        ? t("liveNow")
-                        : t("journeyUpNext", {
-                            time: session.startTime.slice(0, 5),
-                          })}
-                      <span
-                        aria-hidden="true"
-                        className="absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-[var(--blue-950)]"
-                      />
+                  <div className="voyage-phin-bob relative">
+                    <span className="voyage-spray absolute -left-1 top-[72%] block h-0 w-0">
+                      <span className="voyage-drop absolute h-1.5 w-1.5 rounded-full bg-[var(--blue-300)]" />
+                      <span className="voyage-drop absolute h-1 w-1 rounded-full bg-[var(--blue-200)]" />
+                      <span className="voyage-drop absolute h-1 w-1 rounded-full bg-white ring-1 ring-[var(--blue-200)]" />
                     </span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => onOpenSession(session)}
-                    aria-current={state === "current" ? "step" : undefined}
-                    aria-label={
-                      isLast
-                        ? t("journeyFinishLabel", { date })
-                        : t(
-                            state === "done"
-                              ? "journeyStopDone"
-                              : state === "current"
-                                ? "journeyStopCurrent"
-                                : "journeyStopNext",
-                            { number, date },
-                          )
-                    }
-                    className={cn(
-                      "relative grid place-items-center rounded-full font-bold tabular-nums transition-transform duration-200 hover:-translate-y-1 hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--blue-700)]",
-                      state === "done" &&
-                        "bg-[radial-gradient(circle_at_35%_30%,#fff,#dceefd_45%,#7fc6f7)] text-[var(--blue-800)] shadow-[0_3px_0_var(--blue-300)]",
-                      state === "current" &&
-                        "bg-[var(--orange-500)] text-lg text-white shadow-[0_4px_0_var(--orange-700)]",
-                      state === "next" &&
-                        (isLast
-                          ? "bg-[var(--orange-100)] text-[var(--orange-700)] shadow-[0_3px_0_#ffd9c7]"
-                          : "bg-white text-sm text-[var(--blue-600)] shadow-[0_3px_0_var(--blue-100)] ring-2 ring-inset ring-[var(--blue-100)]"),
-                    )}
-                    style={{ width: size, height: size }}
+                    <DolphinMascot size={50} mood="happy" swim />
+                  </div>
+                </div>
+              )}
+              {sessions.map((session, index) => {
+                const [x, y] = points[index];
+                const isLast = index === total - 1;
+                const state =
+                  sessionInstant(session, "end") <= now
+                    ? "done"
+                    : index === current
+                      ? "current"
+                      : "next";
+                const date = `${weekdayLabel(session.sessionDate, "short")} ${shortDayMonth(session.sessionDate)}`;
+                const number = session.classSessionNumber ?? index + 1;
+                const size = state === "current" ? 56 : 42;
+                const live =
+                  state === "current" &&
+                  now >= sessionInstant(session, "start") &&
+                  now < sessionInstant(session, "end");
+                return (
+                  <li
+                    key={session.id}
+                    data-voyage-stop={state}
+                    className="absolute flex flex-col items-center"
+                    style={{
+                      left: x,
+                      top: y - size / 2,
+                      transform: "translateX(-50%)",
+                    }}
                   >
                     {state === "current" && (
-                      <span
-                        aria-hidden="true"
-                        className="voyage-glow absolute inset-0 rounded-full border-[3px] border-[var(--orange-500)]"
-                      />
+                      <span className="absolute bottom-full left-1/2 mb-2.5 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[var(--blue-950)] px-2.5 py-1 text-center text-[11px] font-medium leading-tight text-white shadow-lg">
+                        {live
+                          ? t("liveNow")
+                          : t("journeyUpNext", {
+                              time: session.startTime.slice(0, 5),
+                            })}
+                        <span
+                          aria-hidden="true"
+                          className="absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-[var(--blue-950)]"
+                        />
+                      </span>
                     )}
-                    {isLast && state !== "current" ? (
-                      <Flag size={17} aria-hidden="true" />
-                    ) : state === "done" ? (
-                      <Check size={19} strokeWidth={3} aria-hidden="true" />
-                    ) : (
-                      number
-                    )}
-                  </button>
-                  <span
-                    className={cn(
-                      "mt-1.5 whitespace-nowrap text-[11px] capitalize",
-                      state === "current"
-                        ? "font-semibold text-[var(--orange-700)]"
-                        : state === "done"
-                          ? "text-ink-muted"
-                          : "text-ink-subtle",
-                    )}
-                  >
-                    {isLast ? t("journeyFinish") : date}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
+                    <button
+                      type="button"
+                      onClick={() => onOpenSession(session)}
+                      aria-current={state === "current" ? "step" : undefined}
+                      aria-label={
+                        isLast
+                          ? t("journeyFinishLabel", { date })
+                          : t(
+                              state === "done"
+                                ? "journeyStopDone"
+                                : state === "current"
+                                  ? "journeyStopCurrent"
+                                  : "journeyStopNext",
+                              { number, date },
+                            )
+                      }
+                      className={cn(
+                        "relative grid place-items-center rounded-full font-bold tabular-nums transition-transform duration-200 hover:-translate-y-1 hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--blue-700)]",
+                        state === "done" &&
+                          "bg-[radial-gradient(circle_at_35%_30%,#fff,#dceefd_45%,#7fc6f7)] text-[var(--blue-800)] shadow-[0_3px_0_var(--blue-300)]",
+                        state === "current" &&
+                          "bg-[var(--orange-500)] text-lg text-white shadow-[0_4px_0_var(--orange-700)]",
+                        state === "next" &&
+                          (isLast
+                            ? "bg-[var(--orange-100)] text-[var(--orange-700)] shadow-[0_3px_0_#ffd9c7]"
+                            : "bg-white text-sm text-[var(--blue-600)] shadow-[0_3px_0_var(--blue-100)] ring-2 ring-inset ring-[var(--blue-100)]"),
+                      )}
+                      style={{ width: size, height: size }}
+                    >
+                      {state === "current" && (
+                        <span
+                          aria-hidden="true"
+                          className="voyage-glow absolute inset-0 rounded-full border-[3px] border-[var(--orange-500)]"
+                        />
+                      )}
+                      {isLast && state !== "current" ? (
+                        <Flag size={17} aria-hidden="true" />
+                      ) : state === "done" ? (
+                        <Check size={19} strokeWidth={3} aria-hidden="true" />
+                      ) : (
+                        number
+                      )}
+                    </button>
+                    <span
+                      className={cn(
+                        "mt-1.5 whitespace-nowrap text-[11px] capitalize",
+                        state === "current"
+                          ? "font-semibold text-[var(--orange-700)]"
+                          : state === "done"
+                            ? "text-ink-muted"
+                            : "text-ink-subtle",
+                      )}
+                    >
+                      {isLast ? t("journeyFinish") : date}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }

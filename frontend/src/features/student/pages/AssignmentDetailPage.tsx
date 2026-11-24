@@ -605,7 +605,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
   const { isPastDue, canSubmit, canWithdraw, maxAttempts } = state!;
 
   return (
-    <main className="min-w-0 overflow-hidden rounded-2xl border border-line bg-surface">
+    <main className="mx-auto min-w-0 max-w-6xl overflow-hidden rounded-2xl border border-line bg-surface">
       <header className="border-b border-line px-4 py-4 sm:px-5">
         <Button
           size="sm"

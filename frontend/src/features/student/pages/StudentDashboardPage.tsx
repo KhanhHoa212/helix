@@ -7,6 +7,8 @@ import {
   type PhinMood,
 } from "@/components/common/DolphinMascot";
 import { useAuth } from "@/features/auth/AuthContext";
+import { classesApi } from "@/features/coordinator/api/classesApi";
+import type { ClassRecord } from "@/features/coordinator/types";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { aiPracticeApi } from "@/features/student/ai-practice/api/aiPracticeApi";
@@ -65,13 +67,25 @@ import { collectPagedItems } from "@/shared/api/collectPagedItems";
 import { useTranslation } from "@/shared/i18n";
 import { statedLevel } from "@/features/student/ai-practice/utils/studentLevel";
 
-function buildTracks(sessions: Session[]): ClassTrack[] {
+function buildTracks(
+  sessions: Session[],
+  classes: ClassRecord[],
+  fallbackMentor: string,
+): ClassTrack[] {
   const byClass = new Map<number, ClassTrack>();
+  for (const cls of classes) {
+    byClass.set(cls.id, {
+      classId: cls.id,
+      className: cls.name,
+      mentorName: cls.mentorName || fallbackMentor,
+      sessions: [],
+    });
+  }
   for (const session of sessions) {
     const track = byClass.get(session.classId) ?? {
       classId: session.classId,
       className: session.className,
-      mentorName: session.mentorName,
+      mentorName: session.mentorName || fallbackMentor,
       sessions: [],
     };
     track.sessions.push(session);
@@ -86,7 +100,9 @@ function buildTracks(sessions: Session[]): ClassTrack[] {
           sessionInstant(a, "start") - sessionInstant(b, "start"),
       ),
     }))
-    .sort((a, b) => b.sessions.length - a.sessions.length);
+    .sort(
+      (a, b) => b.sessions.length - a.sessions.length || a.classId - b.classId,
+    );
 }
 
 export default function StudentDashboardPage() {
@@ -96,7 +112,10 @@ export default function StudentDashboardPage() {
   const now = useNow();
 
   const resource = useApiResource(async (signal) => {
-    const [sessions, assignmentsPage, aiContext] = await Promise.all([
+    const [classes, sessions, assignmentsPage, aiContext] = await Promise.all([
+      collectPagedItems((pageNumber) =>
+        classesApi.list({ pageNumber, pageSize: 100 }, { signal }),
+      ),
       sessionsApi.listAll({ excludeCancelled: true }, { signal }),
       collectPagedItems((pageNumber) =>
         assignmentsApi.list({ pageNumber, pageSize: 100 }, { signal }),
@@ -105,6 +124,7 @@ export default function StudentDashboardPage() {
       aiPracticeApi.getContextSummary({ signal }).catch(() => null),
     ]);
     return {
+      classes,
       sessions,
       assignments: assignmentsPage,
       aiContext,
@@ -119,6 +139,7 @@ export default function StudentDashboardPage() {
   }
 
   const {
+    classes = [],
     sessions = [],
     assignments: loadedAssignments = [],
     aiContext = null,
@@ -158,8 +179,9 @@ export default function StudentDashboardPage() {
     ? Math.round(percents.reduce((sum, p) => sum + p, 0) / percents.length)
     : null;
   const lessonsDone = sessions.length - upcoming.length;
-  const isNewStudent = sessions.length === 0 && assignments.length === 0;
-  const tracks = buildTracks(sessions);
+  const isNewStudent =
+    classes.length === 0 && sessions.length === 0 && assignments.length === 0;
+  const tracks = buildTracks(sessions, classes, t("journeyNoMentor"));
 
   const name =
     user?.fullName?.trim().split(/\s+/).pop() ?? user?.fullName ?? "";
@@ -394,6 +416,7 @@ export default function StudentDashboardPage() {
                     initialClassId={nextLesson?.classId ?? null}
                     now={now}
                     onOpenSession={openSession}
+                    onOpenClass={(id) => navigate(`/student/classes/${id}`)}
                     onOpenTimetable={() => navigate("/student/timetable")}
                   />,
                 ),

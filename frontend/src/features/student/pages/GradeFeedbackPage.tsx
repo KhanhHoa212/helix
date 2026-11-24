@@ -61,7 +61,7 @@ export default function GradeFeedbackPage() {
     ? `/student/assignments/${assignment.id}${assignment.hasInteractiveExercise ? "/exercise" : ""}`
     : "/student/courses";
   return (
-    <section className="min-w-0 overflow-hidden rounded-2xl border border-line bg-surface">
+    <section className="mx-auto min-w-0 max-w-6xl overflow-hidden rounded-2xl border border-line bg-surface">
       <header className="border-b border-line p-4 sm:p-5">
         <Button
           size="sm"

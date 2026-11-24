@@ -1,6 +1,7 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AdaptivePlacement;
 using Helix.Application.Features.Grades.Queries.GetClassResults;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -40,6 +41,7 @@ public class GetClassResultsQueryTests
 
         Assert.Equal("TwentyPercent", result.AbsenceRule);
         Assert.Equal(2, result.AllowedAbsences);
+        Assert.Equal(10, result.TotalSessions);
         var binh = result.Students.Single(s => s.StudentId == 31);
         Assert.Equal(3, binh.Attendance.Absent);
         Assert.Equal("HighAbsence", binh.Flags[0]);
@@ -71,11 +73,27 @@ public class GetClassResultsQueryTests
         await Assert.ThrowsAsync<ForbiddenAccessException>(() => new Fixture(actorId: 3).Handle());
     }
 
+    [Fact]
+    public async Task Handle_IncludesStudentCurrentLevelAndHoldingState()
+    {
+        var result = await new Fixture(includePlacement: true).Handle();
+
+        var an = result.Students.Single(s => s.StudentId == 30);
+        Assert.Equal("B1", an.CurrentLevel);
+        Assert.Equal("A2", an.LatestLevel);
+        Assert.True(an.LevelHolding);
+
+        var binh = result.Students.Single(s => s.StudentId == 31);
+        Assert.Null(binh.CurrentLevel);
+        Assert.Null(binh.LatestLevel);
+        Assert.False(binh.LevelHolding);
+    }
+
     private sealed class Fixture
     {
         private readonly GetClassResultsQueryHandler _handler;
 
-        public Fixture(int? maxAbsences = null, decimal firstScore = 9m, long actorId = 2)
+        public Fixture(int? maxAbsences = null, decimal firstScore = 9m, long actorId = 2, bool includePlacement = false)
         {
             var users = new List<User>
             {
@@ -129,6 +147,32 @@ public class GetClassResultsQueryTests
             context.SetupGet(c => c.Sessions).Returns(MockDbSetFactory.Create(sessions).Object);
             context.SetupGet(c => c.AttendanceRecords).Returns(MockDbSetFactory.Create(records).Object);
             context.SetupGet(c => c.CourseAttendancePolicies).Returns(MockDbSetFactory.Create(policies).Object);
+            if (includePlacement)
+            {
+                var attempts = new List<AssessmentAttempt>
+                {
+                    new() { Id = 501, StudentId = 30, Status = AttemptStatus.Graded },
+                    new() { Id = 502, StudentId = 30, Status = AttemptStatus.Graded },
+                };
+                var estimates = new List<ResultEstimate>
+                {
+                    new()
+                    {
+                        Id = 601, AttemptId = 501, IsCurrent = true, EstimatedCefr = "B1",
+                        MethodVersion = AdaptivePlacementPolicy.AlgorithmV3,
+                        CreatedAt = new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero)
+                    },
+                    new()
+                    {
+                        Id = 602, AttemptId = 502, IsCurrent = true, EstimatedCefr = "A2",
+                        MethodVersion = AdaptivePlacementPolicy.AlgorithmV3,
+                        CreatedAt = new DateTimeOffset(2026, 11, 10, 0, 0, 0, TimeSpan.Zero)
+                    },
+                };
+                context.Setup(c => c.HasCatalogAuthoringSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+                context.SetupGet(c => c.AssessmentAttempts).Returns(MockDbSetFactory.Create(attempts).Object);
+                context.SetupGet(c => c.ResultEstimates).Returns(MockDbSetFactory.Create(estimates).Object);
+            }
             var user = new Mock<ICurrentUserService>();
             user.SetupGet(u => u.IsAuthenticated).Returns(true);
             user.SetupGet(u => u.UserId).Returns(actorId.ToString());

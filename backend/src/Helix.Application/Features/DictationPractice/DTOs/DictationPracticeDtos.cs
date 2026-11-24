@@ -122,7 +122,8 @@ public sealed record SubmitDictationAttemptResultDto(
     bool IsNewBestStars,
     IReadOnlyList<string> NewlyUnlockedBadges,
     IReadOnlyList<SubmitDictationItemResultDto> ItemResults,
-    PlayerGameStatsDto UpdatedStats);
+    PlayerGameStatsDto UpdatedStats,
+    int CoinsEarned = 0);
 
 public sealed record GeneratedDictationItem(
     string EnglishText,

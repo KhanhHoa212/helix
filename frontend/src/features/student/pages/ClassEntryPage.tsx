@@ -2,6 +2,7 @@ import { Tabs } from "@/components/ui";
 import { Navigate, useParams, useSearchParams } from "react-router-dom";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { collectPagedItems } from "@/shared/api/collectPagedItems";
+import { classesApi } from "@/features/coordinator/api/classesApi";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
@@ -18,7 +19,7 @@ export default function ClassEntryPage() {
     /^\d+$/.test(rawId || "") && Number.isSafeInteger(classId) && classId > 0;
   const resource = useApiResource(
     async (signal) => {
-      const [slots, tasks] = await Promise.all([
+      const [slots, tasks, classDetail] = await Promise.all([
         collectPagedItems((pageNumber) =>
           sessionsApi.list(
             { classId, pageNumber, pageSize: 100, excludeCancelled: true },
@@ -31,6 +32,7 @@ export default function ClassEntryPage() {
             { signal },
           ),
         ),
+        classesApi.get(classId, { signal }).catch(() => null),
       ]);
       const ordered = slots
         .filter((s) => s.status !== "Cancelled")
@@ -44,6 +46,7 @@ export default function ClassEntryPage() {
           ordered.find((s) => sessionInstant(s, "end") > Date.now()) ||
           ordered.at(-1),
         tasks,
+        classDetail,
       };
     },
     [classId],
@@ -53,6 +56,13 @@ export default function ClassEntryPage() {
   if (resource.error)
     return <ErrorState error={resource.error} onRetry={resource.reload} />;
   if (!resource.data) return <SkeletonState />;
+  const requestedView = params.get("view");
+  const view =
+    requestedView === "materials" ||
+    requestedView === "tasks" ||
+    requestedView === "attendance"
+      ? requestedView
+      : null;
   const tab =
     params.get("tab") === "grades"
       ? "grades"
@@ -62,16 +72,24 @@ export default function ClassEntryPage() {
   if (resource.data.target)
     return (
       <Navigate
-        to={`/student/classes/${classId}/sessions/${resource.data.target.id}?tab=${tab}`}
+        to={`/student/classes/${classId}/sessions/${resource.data.target.id}?${view ? `view=${view}` : `tab=${tab}`}`}
         replace
       />
     );
+  const { classDetail, tasks } = resource.data;
   return (
-    <section className="overflow-hidden rounded-2xl border border-line bg-white">
+    <section className="mx-auto max-w-6xl overflow-hidden rounded-2xl border border-line bg-white">
       <header className="border-b border-line p-5">
         <h1 className="text-xl font-semibold">
-          {resource.data.tasks[0]?.className || t("workspaceClasses")}
+          {classDetail?.name || tasks[0]?.className || t("workspaceClasses")}
         </h1>
+        {(classDetail?.courseName || classDetail?.mentor?.fullName) && (
+          <p className="mt-1 text-sm text-ink-muted">
+            {[classDetail.courseName, classDetail.mentor?.fullName]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        )}
       </header>
       <div className="px-5 pt-4">
         <Tabs

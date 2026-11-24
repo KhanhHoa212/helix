@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Features.Auth.Commands.GoogleLogin;
+using Npgsql;
 
 namespace Helix.API.Middlewares;
 
@@ -51,6 +52,10 @@ public class ExceptionHandlingMiddleware
                     ex.GetType().Name,
                     ex.Message);
             }
+            else if (IsTransientDatabaseSaturation(ex))
+            {
+                _logger.LogWarning(ex, "Database connection saturation on {Path}.", context.Request.Path);
+            }
             else
             {
                 _logger.LogError(ex, "An unexpected exception occurred.");
@@ -63,6 +68,7 @@ public class ExceptionHandlingMiddleware
     private static async Task HandleExceptionAsync(HttpContext context, Exception exception)
     {
         context.Response.ContentType = "application/json";
+        var databaseBusy = IsTransientDatabaseSaturation(exception);
 
         var (statusCode, message, errors) = exception switch
         {
@@ -94,6 +100,10 @@ public class ExceptionHandlingMiddleware
                 HttpStatusCode.ServiceUnavailable,
                 exception.Message,
                 (IDictionary<string, string[]>?)null),
+            _ when databaseBusy => (
+                HttpStatusCode.ServiceUnavailable,
+                "The service is temporarily busy. Please try again in a moment.",
+                (IDictionary<string, string[]>?)null),
             _ => (
                 HttpStatusCode.InternalServerError,
                 "An unexpected error occurred.",
@@ -116,6 +126,7 @@ public class ExceptionHandlingMiddleware
                 AiQuotaExceededException quota => quota.Code,
                 NotFoundException missing => missing.Code,
                 ForbiddenAccessException forbidden => forbidden.Code,
+                _ when databaseBusy => "DATABASE_BUSY",
                 _ => null
             },
             validationIssues = (exception as ValidationException)?.Issues
@@ -127,5 +138,32 @@ public class ExceptionHandlingMiddleware
         });
 
         await context.Response.WriteAsync(json);
+    }
+
+    private static bool IsTransientDatabaseSaturation(Exception exception)
+    {
+        var current = exception;
+        for (var depth = 0; current is not null && depth < 16; depth++, current = current.InnerException)
+        {
+            if (current is PostgresException pg)
+            {
+                if (pg.SqlState is "53300" or "53400")
+                    return true;
+                if (pg.SqlState == "XX000"
+                    && (pg.MessageText.Contains("EMAXCONNSESSION", StringComparison.OrdinalIgnoreCase)
+                        || pg.MessageText.Contains("max clients reached", StringComparison.OrdinalIgnoreCase)
+                        || pg.MessageText.Contains("connection pool", StringComparison.OrdinalIgnoreCase)))
+                    return true;
+            }
+            else if (current is NpgsqlException npg
+                && (npg.IsTransient
+                    || npg.InnerException is TimeoutException
+                    || npg.Message.Contains("connection pool", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

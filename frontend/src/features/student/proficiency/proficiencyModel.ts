@@ -26,6 +26,13 @@ export const MEASURED_SKILLS = [
 /** Skills that have no measured level yet (no test measures them); they are listed so the profile is complete. */
 export const OTHER_SKILLS = ["Speaking", "Writing", "Pronunciation"] as const;
 
+/** Real student practice routes shared by skill cards and proficiency next steps. */
+export const SKILL_PRACTICE_ROUTE: Record<string, string> = {
+  Listening: "/student/learning?category=listening",
+  Speaking: "/student/learning?category=roleplay",
+  Pronunciation: "/student/learning?category=roleplay",
+};
+
 const ALL_SKILLS: readonly string[] = [...MEASURED_SKILLS, ...OTHER_SKILLS];
 
 export interface SkillLevelFacts {

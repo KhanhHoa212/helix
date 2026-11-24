@@ -54,11 +54,28 @@ export function AiGenerationSettings({
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const processing = run.status === "processing";
   const [now, setNow] = useState(() => Date.now());
+  // Elapsed time of the current run: the start is taken on the first tick and cleared when the run stops.
+  const [clock, setClock] = useState<{ start: number; now: number } | null>(
+    null,
+  );
   useEffect(() => {
     if (!processing) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 2000);
-    return () => window.clearInterval(timer);
+    const timer = window.setInterval(() => {
+      const tick = Date.now();
+      setNow(tick);
+      setClock((current) => ({
+        start: current?.start ?? tick - 1000,
+        now: tick,
+      }));
+    }, 1000);
+    return () => {
+      window.clearInterval(timer);
+      setClock(null);
+    };
   }, [processing]);
+  const elapsedSeconds = clock
+    ? Math.max(0, Math.round((clock.now - clock.start) / 1000))
+    : 0;
   const expired =
     run.live &&
     processing &&
@@ -414,9 +431,11 @@ export function AiGenerationSettings({
                             {source.name}
                           </span>
                           <span className="text-slate-400 shrink-0 text-[11px] tabular-nums">
-                            ({t("assessments:live.sourceWordCount", {
+                            (
+                            {t("assessments:live.sourceWordCount", {
                               count: analysis.wordCount,
-                            })})
+                            })}
+                            )
                           </span>
                         </div>
                         <span
@@ -469,10 +488,7 @@ export function AiGenerationSettings({
                 role="status"
                 className="sm:col-span-2 flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50/80 p-3 text-xs text-sky-950"
               >
-                <FileText
-                  size={15}
-                  className="mt-0.5 text-sky-600 shrink-0"
-                />
+                <FileText size={15} className="mt-0.5 text-sky-600 shrink-0" />
                 <span>
                   {t("assessments:live.mixedAndQuestionsHint", {
                     extract: detection.extractSources.length,
@@ -813,7 +829,13 @@ export function AiGenerationSettings({
                 className="inline-flex items-center gap-2 text-sm font-semibold text-indigo-700"
               >
                 <DolphinSpinner size={16} className="text-indigo-600" />
-                <span>{t("assessments:aiWorkspace.processing")}</span>
+                <span className="tabular-nums">
+                  {run.live
+                    ? t("assessments:documentFlow.processingLive", {
+                        seconds: elapsedSeconds,
+                      })
+                    : t("assessments:aiWorkspace.processing")}
+                </span>
               </div>
               <Button
                 variant="outline"

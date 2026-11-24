@@ -217,6 +217,112 @@ public class CatalogDocumentRunDiagnosticsTests
         fixture.Generator.Verify(x => x.GenerateAsync(It.IsAny<CatalogGenerationRequest>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
+    private const string TestWithKeyAtTheEnd =
+        "PART 1. Choose the best answer.\n1. She usually ___ to school by bus.\nA. go   B. goes   C. going   D. gone\n" +
+        "2. We ___ dinner when the phone rang.\nA. have   B. had   C. were having   D. are having\nANSWER KEY\n1. B\n2. C";
+
+    private static CatalogGeneratedProposal KeyedQuestion(string id, string prompt, string correctKey, string? evidence) =>
+        new(id, "question", new CatalogQuestionInput
+        {
+            SkillCode = "Grammar", SkillAreaId = 6, Prompt = prompt, TargetCefr = "A2",
+            Options = new[] { "go", "goes", "going", "gone" }
+                .Select((word, index) => new CatalogOptionInput(((char)('A' + index)).ToString(), word, index, ((char)('A' + index)).ToString() == correctKey)).ToArray(),
+            Explanation = new("")
+        }, null, [new(1, prompt)], [], evidence);
+
+    [Fact]
+    public async Task Run_KeyQuotedAsOneLineOfTheAnswerKey_KeepsTheAnswer()
+    {
+        var fixture = new Fixture(Fixture.Settings(mode: "ExtractQuestions"), TestWithKeyAtTheEnd);
+        fixture.Returns(Fixture.Result(KeyedQuestion("p1", "She usually ___ to school by bus.", "B", "1. B")));
+        var accepted = Assert.Single((await fixture.Run()).Manifest.Proposals).Proposal;
+        Assert.Equal("B", Assert.Single(accepted.Question!.Options, o => o.IsCorrect).OptionKey);
+        Assert.Contains("SOURCE_ANSWER_REVIEW_REQUIRED", accepted.Warnings);
+    }
+
+    [Theory]
+    [InlineData("A", "1. B")]   // the model marked another option than the key line names
+    [InlineData("B", "9. B")]   // the model quoted a line that is not in the answer key
+    [InlineData("-", "B")]      // the model quoted a bare letter, or marked nothing
+    public async Task Run_KeyFromTheFile_WinsOverWhatTheModelCopied(string marked, string evidence)
+    {
+        var fixture = new Fixture(Fixture.Settings(mode: "ExtractQuestions"), TestWithKeyAtTheEnd);
+        fixture.Returns(Fixture.Result(KeyedQuestion("p1", "She usually ___ to school by bus.", marked, evidence)));
+        var accepted = Assert.Single((await fixture.Run()).Manifest.Proposals).Proposal;
+        Assert.Equal("B", Assert.Single(accepted.Question!.Options, o => o.IsCorrect).OptionKey);
+        Assert.DoesNotContain("MISSING_SOURCE_ANSWER", accepted.Warnings);
+    }
+
+    [Fact]
+    public async Task Run_QuestionTheKeyDoesNotCover_IsLeftWithoutAnAnswer()
+    {
+        var fixture = new Fixture(Fixture.Settings(mode: "ExtractQuestions"),
+            "1. She usually ___ to school by bus.\nA. go   B. goes   C. going   D. gone\nfiller\nfiller\nANSWER KEY\n2. C");
+        fixture.Returns(Fixture.Result(KeyedQuestion("p1", "She usually ___ to school by bus.", "A", "1. A")));
+        var accepted = Assert.Single((await fixture.Run()).Manifest.Proposals).Proposal;
+        Assert.DoesNotContain(accepted.Question!.Options, o => o.IsCorrect);
+        Assert.Contains("MISSING_SOURCE_ANSWER", accepted.Warnings);
+    }
+
+    [Fact]
+    public async Task Run_SameSourceQuestionWrittenTwice_IsKeptOnce()
+    {
+        var fixture = new Fixture(Fixture.Settings(mode: "ExtractQuestions"), TestWithKeyAtTheEnd);
+        fixture.Returns(Fixture.Result(
+            KeyedQuestion("p1", "1. She usually ___ to school by bus.", "B", "1. B"),
+            KeyedQuestion("p2", "She usually ___ to school by bus.", "B", "1. B")));
+        var manifest = (await fixture.Run()).Manifest;
+        Assert.Single(manifest.Proposals);
+        Assert.Equal(1, manifest.RejectionReasons!["DUPLICATE"]);
+    }
+
+    [Fact]
+    public async Task Run_ChoicesTheSourceNeverGave_AreRefused_TrueFalseIsKept()
+    {
+        const string source = "PART 5. Complete each sentence with the correct form of the word in brackets.\n" +
+            "30. My sister is very (create) ________ ; she draws beautiful pictures.\n" +
+            "PART 3. Decide if the statements are TRUE or FALSE.\n21. Linh lives with her grandparents.\nANSWER KEY\n30. creative\n21. F";
+        var fixture = new Fixture(Fixture.Settings(mode: "ExtractQuestions"), source);
+        CatalogGeneratedProposal Made(string id, string prompt, params string[] options) => new(id, "question", new CatalogQuestionInput
+        {
+            SkillCode = "Grammar", SkillAreaId = 6, Prompt = prompt, TargetCefr = "A2",
+            Options = options.Select((o, i) => new CatalogOptionInput(((char)('A' + i)).ToString(), o, i, false)).ToArray(), Explanation = new("")
+        }, null, [new(1, prompt)], []);
+        fixture.Returns(Fixture.Result(
+            Made("p1", "My sister is very (create) ________ ; she draws beautiful pictures.", "creative", "create"),
+            Made("p2", "Linh lives with her grandparents.", "True", "False")));
+        var manifest = (await fixture.Run()).Manifest;
+        Assert.Equal("Linh lives with her grandparents.", Assert.Single(manifest.Proposals).Proposal.Question!.Prompt);
+        Assert.Equal(1, manifest.RejectionReasons!["OPTIONS_INVALID"]);
+    }
+
+    [Fact]
+    public async Task Run_SetWhoseQuoteWasRetyped_GetsAQuoteFromItsPassage()
+    {
+        const string source = "Read the passage.\nLinh lives in Hue with her parents. Every morning she goes jogging with her father.\n" +
+            "1. Where does Linh live?\nA. Hue B. Hanoi C. Da Nang D. Can Tho";
+        var fixture = new Fixture(Fixture.Settings(mode: "ExtractQuestions"), source);
+        var set = new CatalogGeneratedProposal("s1", "questionSet", null, new CatalogSetInput
+        {
+            Title = "Linh", SkillCode = "Reading", SkillAreaId = 3,
+            Stimulus = new("Reading", "Linh", "Linh lives in Hue with her parents. Every morning she goes jogging with her father.", null, null, null, 0),
+            Questions = [new CatalogQuestionInput { SkillCode = "Reading", SkillAreaId = 3, Prompt = "Where does Linh live?", TargetCefr = "A2",
+                Options = [new("A", "Hue", 0, false), new("B", "Hanoi", 1, false), new("C", "Da Nang", 2, false), new("D", "Can Tho", 3, false)],
+                Explanation = new("") }]
+        }, [new(1, "Linh lived in Hue with both of her parents")], []);
+        fixture.Returns(Fixture.Result(set));
+        var accepted = Assert.Single((await fixture.Run()).Manifest.Proposals).Proposal;
+        Assert.Equal("Linh lives in Hue with her parents.", Assert.Single(accepted.References).Quote);
+    }
+
+    [Fact]
+    public void AnswerKeyLines_OnlyReadsTheKeySectionAtTheEnd()
+    {
+        Assert.Equal(2, CatalogDocumentJobs.AnswerKeyLines(TestWithKeyAtTheEnd).Count);
+        // A heading near the top ("Answers" as an instruction) is not an answer key.
+        Assert.Empty(CatalogDocumentJobs.AnswerKeyLines("Answers\n1. B\n" + string.Join("\n", Enumerable.Repeat("filler line", 10))));
+    }
+
     private sealed class Fixture
     {
         public Mock<IApplicationDbContext> Db { get; } = new();

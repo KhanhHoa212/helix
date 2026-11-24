@@ -18,12 +18,12 @@ internal static class AiProviderSelection
 
     /// <summary>
     /// Assignment AI feedback for Mentors (question explanations, essay evaluation). Kept separate from
-    /// <see cref="ConfigKey"/>: the team decided on DeepSeek for feedback, while the catalog/placement
-    /// provider is still open, so changing one must never move the other (students' essays included).
+    /// <see cref="ConfigKey"/> so the feedback provider can be changed on its own (students' essays included).
+    /// Every setting defaults to Gemini.
     /// </summary>
     internal const string FeedbackConfigKey = "Ai:FeedbackProvider";
 
-    // DeepSeek unless the setting says otherwise. A value that names no provider stops the application at startup:
+    // Gemini unless the setting says otherwise. A value that names no provider stops the application at startup:
     // quietly falling back would send questions to a provider the operator did not choose.
     internal static TextAiProvider Resolve(IConfiguration configuration) => Resolve(configuration, ConfigKey);
 
@@ -34,7 +34,7 @@ internal static class AiProviderSelection
     private static TextAiProvider Resolve(IConfiguration configuration, string key)
     {
         var value = configuration[key];
-        if (string.IsNullOrWhiteSpace(value)) return TextAiProvider.DeepSeek;
+        if (string.IsNullOrWhiteSpace(value)) return TextAiProvider.Gemini;
         // Letters only: Enum.TryParse would read "1" as the second provider.
         var name = value.Trim();
         if (name.All(char.IsLetter) && Enum.TryParse<TextAiProvider>(name, ignoreCase: true, out var provider) && Enum.IsDefined(provider)) return provider;
@@ -72,6 +72,19 @@ internal static class AiTextProviderRegistration
     /// The two practice question sets. DeepSeek by default; Gemini when Ai:PracticeProvider says so. The Gemini choice reuses the
     /// Gemini service the rest of AI Practice already uses, so it needs that service registered too (the application does).
     /// </summary>
+    /// <summary>Listening practice questions: Gemini by default, DeepSeek when Ai:Provider says so.</summary>
+    internal static void AddListening(IServiceCollection services, IConfiguration configuration)
+    {
+        if (AiProviderSelection.Resolve(configuration) == TextAiProvider.Gemini)
+        {
+            services.AddHttpClient<IListeningQuizWriter, GeminiListeningQuizWriter>((sp, client) =>
+                client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<GeminiOptions>>().Value.TimeoutSeconds, 10, 180)));
+            return;
+        }
+        services.AddHttpClient<IListeningQuizWriter, DeepSeekListeningQuizWriter>((sp, client) =>
+            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<DeepSeekOptions>>().Value.TimeoutSeconds, 10, 180)));
+    }
+
     internal static void AddPractice(IServiceCollection services, IConfiguration configuration)
     {
         if (AiProviderSelection.ResolvePractice(configuration) == TextAiProvider.Gemini)

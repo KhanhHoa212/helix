@@ -117,7 +117,7 @@ public static class DependencyInjection
         services.AddTransient<Microsoft.AspNetCore.Authentication.IClaimsTransformation, RoleClaimsTransformation>();
         services.Configure<GeminiOptions>(configuration.GetSection(GeminiOptions.SectionName));
         services.AddScoped<ICatalogDocumentReader, CatalogDocumentReader>();
-        // Catalog and placement run on one provider, chosen by Ai:Provider (DeepSeek by default). The rest of AI Practice stays on
+        // Catalog and placement run on one provider, chosen by Ai:Provider (Gemini by default). The rest of AI Practice stays on
         // Gemini because it sends the student's recorded speech, which only that integration accepts.
         AiTextProviderRegistration.Add(services, configuration);
         services.AddHttpClient<IAiPersonalizationService, GeminiPersonalizationService>(
@@ -126,7 +126,7 @@ public static class DependencyInjection
                 var opts = sp.GetRequiredService<IOptions<GeminiOptions>>().Value;
                 client.Timeout = TimeSpan.FromSeconds(opts.TimeoutSeconds);
             });
-        // The two practice question sets run on the provider chosen by Ai:PracticeProvider (DeepSeek by default).
+        // The two practice question sets run on the provider chosen by Ai:PracticeProvider (Gemini by default).
         AiTextProviderRegistration.AddPractice(services, configuration);
 
         // Self-hosted pronunciation-service (Wav2Vec2 GOP). Best-effort: failures return null.
@@ -161,14 +161,13 @@ public static class DependencyInjection
                     Math.Max(1, sp.GetRequiredService<IOptions<PronunciationServiceOptions>>().Value.ConnectTimeoutSeconds))
             });
 
-        // Listening practice: the curated videos with their transcripts, and DeepSeek to write each level's questions
-        // (whatever Ai:Provider says; DeepSeekOptions are bound by AiTextProviderRegistration).
+        // Listening practice: the curated videos with their transcripts; the provider chosen by Ai:Provider writes
+        // each level's questions (Gemini by default).
         services.AddSingleton<IListeningVideoLibrary, ListeningVideoLibrary>();
         // Quizzes are not saved: their answer keys travel with them, protected by Data Protection.
         services.AddDataProtection();
         services.AddSingleton<IListeningAnswerKeyProtector, ListeningAnswerKeyProtector>();
-        services.AddHttpClient<IListeningQuizWriter, DeepSeekListeningQuizWriter>((sp, client) =>
-            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<DeepSeekOptions>>().Value.TimeoutSeconds, 10, 180)));
+        AiTextProviderRegistration.AddListening(services, configuration);
 
         // Per-session caches (e.g. the student's AI context during a speaking call).
         services.AddMemoryCache();

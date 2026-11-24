@@ -1,5 +1,5 @@
 import client from "@/shared/api/client";
-import { ApiError, isAxiosError } from "@/shared/api/apiError";
+import { apiErrorFromBlobResponse } from "@/shared/api/apiError";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import type { ApiRequestConfig, PagedResponse } from "@/shared/types/api";
 import type {
@@ -9,6 +9,8 @@ import type {
   ExportAuditLogsParams,
   GetAuditLogsParams,
 } from "@/features/admin/types";
+
+const EXPORT_FAILED_MESSAGE = "Export failed. Please try again.";
 
 export type ExportProgressHandler = (percent: number | null) => void;
 
@@ -82,13 +84,7 @@ export const auditApi = {
     } catch (error) {
       // Error payloads arrive as Blobs under responseType: "blob" — decode
       // them so server messages (cap/gate/validation) still reach the toast.
-      if (isAxiosError(error) && error.response?.data instanceof Blob) {
-        throw await apiErrorFromBlob(
-          error.response.status,
-          error.response.data,
-        );
-      }
-      throw error;
+      throw await apiErrorFromBlobResponse(error, EXPORT_FAILED_MESSAGE);
     }
     const disposition = response.headers?.["content-disposition"] as unknown as
       | string
@@ -104,33 +100,3 @@ export const auditApi = {
     return { blob: response.data, fileName };
   },
 };
-
-async function apiErrorFromBlob(status: number, blob: Blob): Promise<ApiError> {
-  const fallback = "Export failed. Please try again.";
-  try {
-    const parsed = JSON.parse(await blob.text()) as {
-      message?: string;
-      title?: string;
-      code?: string;
-      errors?: Record<string, string[] | string>;
-    };
-    const fieldErrors: Record<string, string[]> = parsed.errors
-      ? Object.fromEntries(
-          Object.entries(parsed.errors).map(([key, value]) => [
-            key,
-            Array.isArray(value) ? value.map(String) : [String(value)],
-          ]),
-        )
-      : {};
-    const firstFieldError = Object.values(fieldErrors).flat()[0];
-    return new ApiError({
-      message: firstFieldError || parsed.message || fallback,
-      status,
-      title: parsed.title || "",
-      fieldErrors,
-      code: parsed.code || "",
-    });
-  } catch {
-    return new ApiError({ message: fallback, status });
-  }
-}

@@ -17,6 +17,8 @@ public class ResetPasswordCommandHandlerTests
     private readonly Mock<IApplicationDbContext> _contextMock = new();
     private readonly Mock<IIdentityService> _identityMock = new();
     private readonly Mock<IDateTimeService> _clockMock = new();
+    private readonly Mock<ICurrentUserService> _currentUserMock = new();
+    private readonly List<AuditLog> _auditLogs = new();
     private readonly ResetPasswordCommandHandler _handler;
 
     public ResetPasswordCommandHandlerTests()
@@ -24,10 +26,18 @@ public class ResetPasswordCommandHandlerTests
         _identityMock.Setup(i => i.HashPassword(It.IsAny<string>())).Returns("NEW_HASHED_PW");
         // Default to the real clock; tests that assert exact timestamps set a fixed clock.
         _clockMock.Setup(c => c.UtcNow).Returns(() => DateTime.UtcNow);
+        var auditSet = _auditLogs.BuildMockDbSet();
+        auditSet.Setup(s => s.Add(It.IsAny<AuditLog>()))
+            .Callback<AuditLog>(_auditLogs.Add)
+            .Returns((AuditLog _) => null!);
+        _contextMock.Setup(c => c.AuditLogs).Returns(auditSet.Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _currentUserMock.SetupGet(u => u.IpAddress).Returns("198.51.100.4");
         _handler = new ResetPasswordCommandHandler(
             _contextMock.Object,
             _identityMock.Object,
             _clockMock.Object,
+            _currentUserMock.Object,
             Mock.Of<ILogger<ResetPasswordCommandHandler>>());
     }
 
@@ -72,7 +82,43 @@ public class ResetPasswordCommandHandlerTests
         // (ConsumePasswordResetTokenAsync), never as a separate step that could fail on its own.
         _contextMock.Verify(c => c.RevokeUserRefreshTokensAsync(
             It.IsAny<long>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Never);
-        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        // The only SaveChanges is the audit row, written by the account itself.
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        var row = Assert.Single(_auditLogs);
+        Assert.Equal("Auth.PasswordReset", row.Action);
+        Assert.Equal(20, row.ActorUserId);
+        Assert.Equal("User", row.EntityType);
+        Assert.Equal("20", row.EntityId);
+        Assert.Equal("198.51.100.4", row.IpAddress);
+        Assert.DoesNotContain("valid_reset_token", row.Details);
+        Assert.DoesNotContain("BrandNewPass123!", row.Details);
+    }
+
+    [Fact]
+    public async Task Handle_WhenAuditSaveFailsAfterReset_StillReportsSuccess()
+    {
+        // Arrange — the password is already changed by the atomic statement.
+        var user = new User
+        {
+            Id = 21,
+            Email = "student2@helix.local",
+            Status = UserStatus.Active,
+            PasswordResetToken = OneTimeToken.Hash("audit_fail_token"),
+            PasswordResetTokenExpiresAt = DateTimeOffset.UtcNow.AddMinutes(10)
+        };
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.ConsumePasswordResetTokenAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("db down"));
+
+        // Act
+        var result = await _handler.Handle(new ResetPasswordCommand("audit_fail_token", "BrandNewPass123!"), CancellationToken.None);
+
+        // Assert
+        Assert.True(result.Success);
     }
 
     [Fact]
@@ -102,6 +148,7 @@ public class ResetPasswordCommandHandlerTests
 
         // Assert — the loser must not revoke the winner's fresh session.
         Assert.False(result.Success);
+        Assert.Empty(_auditLogs);
         Assert.Contains("Invalid or expired", result.Message);
         _contextMock.Verify(c => c.RevokeUserRefreshTokensAsync(
             It.IsAny<long>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -225,6 +272,8 @@ public class ResetPasswordCommandHandlerTests
             OneTimeToken.Hash("reset_token_lockout"), "NEW_HASHED_PW", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Once);
         _contextMock.Verify(c => c.RevokeUserRefreshTokensAsync(
             It.IsAny<long>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Never);
-        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        // Only the audit row is saved after the atomic reset.
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal("Auth.PasswordReset", Assert.Single(_auditLogs).Action);
     }
 }

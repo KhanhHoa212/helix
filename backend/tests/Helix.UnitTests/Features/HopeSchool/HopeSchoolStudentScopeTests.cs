@@ -2,7 +2,6 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Features.HopeSchool.Queries.ExportHopeSchoolStudents;
-using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolPrograms;
 using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolStudentDetail;
 using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolStudentsTracking;
 using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolSummary;
@@ -16,8 +15,8 @@ namespace Helix.UnitTests.Features.HopeSchool;
 using Program = Helix.Domain.Entities.Program;
 
 /// <summary>
-/// Who counts as a Hope School student: accepted rows only (new or matched accounts),
-/// one entry per student even when imported into several classes.
+/// Who counts as a Hope School student: every non-pending student account (with or without
+/// import rows), one entry per student even when imported into several classes.
 /// </summary>
 public class HopeSchoolStudentScopeTests
 {
@@ -96,6 +95,152 @@ public class HopeSchoolStudentScopeTests
         Assert.Equal(2, matched.Placements.Count); // both classes, one student entry
     }
 
+    // 105: Active student with NO import rows (admin-created or bulk-imported), enrolled in ENG-C.
+    // 106: Pending student without rows (invited, not activated). 107: Inactive student, no rows.
+    // 108: Active mentor with an accepted row. 109: Active admin, enrolled in ENG-C.
+    private void AddStudentsWithoutImportRows()
+    {
+        var users = _context.Object.Users.ToList();
+        users.AddRange(
+        [
+            new User { Id = 105, FullName = "Admin Created", Email = "ac@test.com", Role = UserRole.Student, Status = UserStatus.Active },
+            new User { Id = 106, FullName = "Invited Pending", Email = "ip@test.com", Role = UserRole.Student, Status = UserStatus.Pending },
+            new User { Id = 107, FullName = "Inactive Student", Email = "in@test.com", Role = UserRole.Student, Status = UserStatus.Inactive },
+            new User { Id = 108, FullName = "Mentor With Row", Email = "mr@test.com", Role = UserRole.Mentor, Status = UserStatus.Active },
+            new User { Id = 109, FullName = "Admin Enrolled", Email = "ad@test.com", Role = UserRole.Admin, Status = UserStatus.Active },
+        ]);
+        _context.Setup(c => c.Users).Returns(users.BuildMockDbSet().Object);
+
+        var batch = _context.Object.ImportBatches.First(b => b.Id == 1);
+        var rows = _context.Object.ImportBatchRows.ToList();
+        rows.Add(new ImportBatchRow { Id = 6, ImportBatchId = 1, ImportBatch = batch, CreatedUserId = 108, ReviewStatus = ImportRowReviewStatus.Accepted });
+        _context.Setup(c => c.ImportBatchRows).Returns(rows.BuildMockDbSet().Object);
+
+        var classes = _context.Object.Classes.ToList();
+        var course = classes[0].Course;
+        var classC = new Class { Id = 27, Name = "ENG-C", CourseId = 15, Course = course };
+        var enrollments = _context.Object.Enrollments.ToList();
+        enrollments.Add(new Enrollment { Id = 20, StudentId = 105, ClassId = 27, Class = classC, Status = EnrollmentStatus.Active, EnrolledAt = T0 });
+        enrollments.Add(new Enrollment { Id = 21, StudentId = 109, ClassId = 27, Class = classC, Status = EnrollmentStatus.Active, EnrolledAt = T0 });
+        classC.Enrollments = enrollments.Where(e => e.ClassId == 27).ToList();
+        classes.Add(classC);
+        course.Classes = classes;
+        _context.Setup(c => c.Classes).Returns(classes.BuildMockDbSet().Object);
+        _context.Setup(c => c.Enrollments).Returns(enrollments.BuildMockDbSet().Object);
+    }
+
+    [Fact]
+    public async Task Tracking_ActiveStudentWithNoImportRows_IsListedWithNullLatestList()
+    {
+        Arrange();
+        AddStudentsWithoutImportRows();
+        var handler = new GetHopeSchoolStudentsTrackingQueryHandler(_context.Object, _currentUser.Object);
+
+        var result = await handler.Handle(new GetHopeSchoolStudentsTrackingQuery(PageNumber: 1, PageSize: 20), CancellationToken.None);
+
+        // 101, 103 (accepted rows), 105 (no rows) and 107 (inactive, no rows).
+        // Not 102/104/106 (pending) and not 108/109 (not students).
+        Assert.Equal(4, result.TotalCount);
+        Assert.Equal(4, result.Items.Count);
+        var adminCreated = result.Items.Single(s => s.StudentId == 105);
+        Assert.Null(adminCreated.ImportBatchId);
+        Assert.Null(adminCreated.ImportedAt);
+        Assert.Equal(27, Assert.Single(adminCreated.Placements).ClassId);
+        Assert.NotNull(result.Items.Single(s => s.StudentId == 101).ImportBatchId);
+        Assert.Contains(result.Items, s => s.StudentId == 107); // inactive stays included
+    }
+
+    [Fact]
+    public async Task Summary_ActiveStudentWithNoImportRows_IsCounted_PendingAndNonStudentsAreNot()
+    {
+        Arrange();
+        AddStudentsWithoutImportRows();
+        var handler = new GetHopeSchoolSummaryQueryHandler(_context.Object, _currentUser.Object);
+
+        var result = await handler.Handle(new GetHopeSchoolSummaryQuery(), CancellationToken.None);
+
+        Assert.Equal(4, result.TotalStudentsImported); // 101, 103, 105, 107
+        Assert.Equal(3, result.ActiveStudentsCount);   // 107 is inactive
+        Assert.Equal(3, result.AssignedStudentsCount); // 101, 103, 105
+        Assert.Equal(1, result.UnassignedStudentsCount); // 107
+        Assert.Equal(1, result.AwaitingReviewStudentsCount); // 104 only
+    }
+
+    [Fact]
+    public void VisibleClasses_IncludeClassHoldingAStudentWithNoImportRows()
+    {
+        Arrange();
+        AddStudentsWithoutImportRows();
+
+        var visible = Helix.Application.Features.HopeSchool.HopeSchoolClassAccess.VisibleClasses(_context.Object)
+            .Select(c => c.Id).ToList();
+
+        Assert.Contains(27L, visible); // 105 is enrolled
+    }
+
+    [Fact]
+    public void VisibleClasses_ClassHoldingOnlyANonStudent_IsNotVisible()
+    {
+        Arrange();
+        AddStudentsWithoutImportRows();
+        // Drop 105 so ENG-C holds only the admin account.
+        var enrollments = _context.Object.Enrollments.Where(e => e.StudentId != 105).ToList();
+        _context.Setup(c => c.Enrollments).Returns(enrollments.BuildMockDbSet().Object);
+        var classes = _context.Object.Classes.ToList();
+        classes.Single(c => c.Id == 27).Enrollments = enrollments.Where(e => e.ClassId == 27).ToList();
+        _context.Setup(c => c.Classes).Returns(classes.BuildMockDbSet().Object);
+
+        var visible = Helix.Application.Features.HopeSchool.HopeSchoolClassAccess.VisibleClasses(_context.Object)
+            .Select(c => c.Id).ToList();
+
+        Assert.DoesNotContain(27L, visible);
+    }
+
+    [Theory]
+    [InlineData(106)] // pending, no rows
+    [InlineData(108)] // mentor with an accepted row
+    [InlineData(109)] // admin
+    public async Task StudentDetail_PendingOrNonStudent_IsNotFound(long id)
+    {
+        Arrange();
+        AddStudentsWithoutImportRows();
+        var handler = new GetHopeSchoolStudentDetailQueryHandler(_context.Object, _currentUser.Object);
+
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            handler.Handle(new GetHopeSchoolStudentDetailQuery(id), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task StudentDetail_StudentWithNoImportRows_ReturnsEmptyImportHistory()
+    {
+        Arrange();
+        AddStudentsWithoutImportRows();
+        var handler = new GetHopeSchoolStudentDetailQueryHandler(_context.Object, _currentUser.Object);
+
+        var detail = await handler.Handle(new GetHopeSchoolStudentDetailQuery(105), CancellationToken.None);
+
+        Assert.Equal("Admin Created", detail.FullName);
+        Assert.Empty(detail.Imports);
+        Assert.Equal(27, Assert.Single(detail.Placements).ClassId);
+    }
+
+    [Fact]
+    public async Task Export_StudentWithNoImportRows_WritesDashesForLatestListAndSubmittedOn()
+    {
+        Arrange();
+        AddStudentsWithoutImportRows();
+        var handler = new ExportHopeSchoolStudentsQueryHandler(_context.Object, _currentUser.Object, Mock.Of<IDateTimeService>());
+
+        var file = await handler.Handle(new ExportHopeSchoolStudentsQuery(SearchTerm: "Admin Created"), CancellationToken.None);
+
+        using var workbook = new ClosedXML.Excel.XLWorkbook(new MemoryStream(file.FileBytes));
+        var sheet = workbook.Worksheets.First();
+        Assert.Equal(2, sheet.LastRowUsed()!.RowNumber());
+        Assert.Equal("Admin Created", sheet.Cell(2, 1).GetString());
+        Assert.Equal("—", sheet.Cell(2, 6).GetString());
+        Assert.Equal("—", sheet.Cell(2, 7).GetString());
+    }
+
     [Fact]
     public async Task Tracking_UnassignedFilter_DoesNotReturnRejectedStudents()
     {
@@ -160,27 +305,6 @@ public class HopeSchoolStudentScopeTests
     }
 
     [Fact]
-    public async Task Programs_ListsClassesWithSeatsAndHopeStudents_HidingArchived()
-    {
-        Arrange();
-        var program = _context.Object.Programs.Single();
-        var course = program.Courses.Single();
-        course.Classes.Add(new Class { Id = 27, Name = "ENG-OLD", CourseId = 15, Course = course, Status = ClassStatus.Archived });
-        var handler = new GetHopeSchoolProgramsQueryHandler(_context.Object, _currentUser.Object);
-
-        var result = await handler.Handle(new GetHopeSchoolProgramsQuery(PageNumber: 1, PageSize: 20), CancellationToken.None);
-
-        var courseDto = Assert.Single(Assert.Single(result.Items).Courses);
-        Assert.Equal(2, courseDto.ClassCount); // archived class not counted
-        Assert.Equal(["ENG-A", "ENG-B"], courseDto.Classes.Select(c => c.Name));
-        var classA = courseDto.Classes[0];
-        Assert.Equal(30, classA.Capacity);
-        Assert.Equal(2, classA.ActiveEnrollments); // 101 and 103
-        Assert.Equal(2, classA.HopeStudents);
-        Assert.Equal(1, courseDto.Classes[1].HopeStudents); // 103 only
-    }
-
-    [Fact]
     public async Task StudentDetail_HopeStudent_ReturnsClassesAndEveryImportNewestFirst()
     {
         Arrange();
@@ -227,6 +351,24 @@ public class HopeSchoolStudentScopeTests
         Assert.Contains("ENG-A", sheet.Cell(3, 5).GetString());
         Assert.Contains("ENG-B", sheet.Cell(3, 5).GetString());
         Assert.Equal("#2", sheet.Cell(3, 6).GetString()); // latest accepted list
+    }
+
+    [Fact]
+    public async Task Export_SubmittedOn_IsTheVietnamLocalDate()
+    {
+        Arrange();
+        // 23:30 UTC on 22 Nov is 06:30 on 23 Nov in Vietnam, the date the screen shows.
+        _context.Object.ImportBatches.First(b => b.Id == 2).CreatedAt =
+            new DateTimeOffset(2026, 11, 22, 23, 30, 0, TimeSpan.Zero);
+        var handler = new ExportHopeSchoolStudentsQueryHandler(_context.Object, _currentUser.Object, Mock.Of<IDateTimeService>());
+
+        var file = await handler.Handle(new ExportHopeSchoolStudentsQuery(), CancellationToken.None);
+
+        using var workbook = new ClosedXML.Excel.XLWorkbook(new MemoryStream(file.FileBytes));
+        var sheet = workbook.Worksheets.First();
+        Assert.Equal("Submitted on", sheet.Cell(1, 7).GetString());
+        Assert.Equal("Matched Existing", sheet.Cell(3, 1).GetString());
+        Assert.Equal(new DateTime(2026, 11, 23), sheet.Cell(3, 7).GetDateTime());
     }
 
     [Fact]
@@ -309,17 +451,5 @@ public class HopeSchoolStudentScopeTests
             CancellationToken.None);
 
         Assert.Equal(101, Assert.Single(result.Items).StudentId);
-    }
-
-    [Fact]
-    public async Task Programs_CountsMatchedAccountsAsHopeSchoolStudents()
-    {
-        Arrange();
-        var handler = new GetHopeSchoolProgramsQueryHandler(_context.Object, _currentUser.Object);
-
-        var result = await handler.Handle(new GetHopeSchoolProgramsQuery(PageNumber: 1, PageSize: 20), CancellationToken.None);
-
-        var program = Assert.Single(result.Items);
-        Assert.Equal(2, program.HopeSchoolStudentsEnrolled); // 101 and matched 103, counted once
     }
 }

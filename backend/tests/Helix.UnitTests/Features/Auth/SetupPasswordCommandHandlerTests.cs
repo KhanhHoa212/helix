@@ -18,6 +18,8 @@ public class SetupPasswordCommandHandlerTests
     private readonly Mock<IIdentityService> _identityMock = new();
     private readonly Mock<IDateTimeService> _clockMock = new();
     private readonly Mock<IAppNotificationPublisher> _publisherMock = new();
+    private readonly Mock<ICurrentUserService> _currentUserMock = new();
+    private readonly List<AuditLog> _auditLogs = new();
     private readonly SetupPasswordCommandHandler _handler;
 
     public SetupPasswordCommandHandlerTests()
@@ -25,6 +27,12 @@ public class SetupPasswordCommandHandlerTests
         _clockMock.Setup(c => c.UtcNow).Returns(DateTime.UtcNow);
         _identityMock.Setup(i => i.HashPassword(It.IsAny<string>())).Returns("HASHED_PW");
         _contextMock.Setup(c => c.Notifications).Returns(new List<Notification>().BuildMockDbSet().Object);
+        var auditSet = _auditLogs.BuildMockDbSet();
+        auditSet.Setup(s => s.Add(It.IsAny<AuditLog>()))
+            .Callback<AuditLog>(_auditLogs.Add)
+            .Returns((AuditLog _) => null!);
+        _contextMock.Setup(c => c.AuditLogs).Returns(auditSet.Object);
+        _currentUserMock.SetupGet(u => u.IpAddress).Returns("192.0.2.9");
 
         _publisherMock.Setup(p => p.Enqueue(
                 It.IsAny<long>(),
@@ -49,6 +57,7 @@ public class SetupPasswordCommandHandlerTests
             _contextMock.Object,
             _identityMock.Object,
             _clockMock.Object,
+            _currentUserMock.Object,
             Mock.Of<ILogger<SetupPasswordCommandHandler>>(),
             _publisherMock.Object);
     }
@@ -81,6 +90,46 @@ public class SetupPasswordCommandHandlerTests
         Assert.True(result.Success);
         _contextMock.Verify(c => c.ConsumeActivationTokenAsync(
             OneTimeToken.Hash("valid_token"), "HASHED_PW", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Once);
+
+        // The audit row commits in the same save as the welcome notification.
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        var row = Assert.Single(_auditLogs);
+        Assert.Equal("Account.Activated", row.Action);
+        Assert.Equal(1, row.ActorUserId);
+        Assert.Equal("User", row.EntityType);
+        Assert.Equal("1", row.EntityId);
+        Assert.Equal("192.0.2.9", row.IpAddress);
+    }
+
+    [Fact]
+    public async Task Handle_WhenIpAndUserAgentExceedColumnLimits_TruncatesThemAndStillActivatesWithOneSave()
+    {
+        // Arrange — a client fully controls the User-Agent; an over-long value must not fail the save.
+        _currentUserMock.SetupGet(u => u.IpAddress).Returns(new string('1', 60));
+        _currentUserMock.SetupGet(u => u.UserAgent).Returns(new string('u', 600));
+        var user = new User
+        {
+            Id = 8,
+            Email = "long@helix.local",
+            Status = UserStatus.Pending,
+            ActivationToken = OneTimeToken.Hash("long_token"),
+            ActivationTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
+        };
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _contextMock.Setup(c => c.ConsumeActivationTokenAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        // Act
+        var result = await _handler.Handle(new SetupPasswordCommand("long_token", "MyNewPassword123!"), CancellationToken.None);
+
+        // Assert
+        Assert.True(result.Success);
+        var row = Assert.Single(_auditLogs);
+        Assert.Equal(45, row.IpAddress!.Length);
+        Assert.Equal(500, row.UserAgent!.Length);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -118,6 +167,7 @@ public class SetupPasswordCommandHandlerTests
         Assert.False(result.Success);
         Assert.Contains("Invalid or expired", result.Message);
         Assert.Empty(notifications);
+        Assert.Empty(_auditLogs);
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -296,6 +346,7 @@ public class SetupPasswordCommandHandlerTests
         // Assert
         Assert.False(result.Success);
         Assert.Contains("expired", result.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(_auditLogs);
     }
 
     [Fact]
@@ -324,6 +375,7 @@ public class SetupPasswordCommandHandlerTests
         Assert.Contains("already been activated", result.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Null(user.ActivationToken);
         Assert.Null(user.ActivationTokenExpiresAt);
+        Assert.Empty(_auditLogs);
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 }

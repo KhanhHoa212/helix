@@ -130,3 +130,58 @@ export function normalizeApiError(
     originalError: error,
   });
 }
+
+/**
+ * Requests with `responseType: "blob"` receive error bodies as Blobs, which
+ * `normalizeApiError` cannot read. Use as `throw await apiErrorFromBlobResponse(error)`
+ * in a catch block: a Blob error response is decoded into an `ApiError` carrying the
+ * server message, field errors and `code`; any other error is returned unchanged.
+ * `fallback` replaces the status-based message when the body has no usable message.
+ */
+export async function apiErrorFromBlobResponse(
+  error: unknown,
+  fallback?: string,
+): Promise<unknown> {
+  if (!axios.isAxiosError(error) || !(error.response?.data instanceof Blob)) {
+    return error;
+  }
+  const status = error.response.status;
+  const defaultMessage =
+    fallback ||
+    statusMessages[status] ||
+    "Something went wrong. Please try again.";
+  const defaultCode =
+    !fallback && statusMessages[status] ? `HTTP_${status}` : "";
+  try {
+    const parsed = JSON.parse(
+      await error.response.data.text(),
+    ) as ProblemDetails;
+    const fieldErrors: Record<string, string[]> = parsed.errors
+      ? Object.fromEntries(
+          Object.entries(parsed.errors).map(([key, value]) => [
+            key,
+            Array.isArray(value) ? value.map(String) : [String(value)],
+          ]),
+        )
+      : {};
+    const firstFieldError = Object.values(fieldErrors).flat()[0];
+    return new ApiError({
+      message: firstFieldError || parsed.message || defaultMessage,
+      status,
+      title: parsed.title || "",
+      fieldErrors,
+      validationIssues: Array.isArray(parsed.validationIssues)
+        ? parsed.validationIssues
+        : [],
+      code: parsed.code || defaultCode,
+      originalError: error,
+    });
+  } catch {
+    return new ApiError({
+      message: defaultMessage,
+      status,
+      code: defaultCode,
+      originalError: error,
+    });
+  }
+}

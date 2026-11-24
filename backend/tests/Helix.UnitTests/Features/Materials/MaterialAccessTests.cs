@@ -21,6 +21,23 @@ public class MaterialAccessTests
         Assert.Equal("https://signed.example/lesson", await fixture.Handler.Handle(new(7), default));
     }
 
+    [Theory]
+    [InlineData("legacy")]
+    [InlineData("class")]
+    [InlineData("session")]
+    public async Task Handle_Admin_CanReadClassLinkedPrivateMaterials(string scope)
+    {
+        var fixture = CreateFixture(8, scope, UserRole.Admin);
+        Assert.Equal("https://signed.example/lesson", await fixture.Handler.Handle(new(7), default));
+    }
+
+    [Fact]
+    public async Task Handle_Admin_CannotReadUnattachedPrivateMaterial()
+    {
+        var fixture = CreateFixture(8, role: UserRole.Admin);
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => fixture.Handler.Handle(new(7), default));
+    }
+
     [Fact]
     public async Task Handle_Coordinator_CannotReadUnattachedPrivateMaterial()
     {

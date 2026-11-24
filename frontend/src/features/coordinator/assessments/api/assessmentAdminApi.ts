@@ -44,6 +44,11 @@ export interface UpdateAssessmentPayload {
   expectedUpdatedAt: string;
 }
 
+/** `archived` is true when students had already attempted the test, so it was archived instead of deleted. */
+export interface DeleteAssessmentResult {
+  archived: boolean;
+}
+
 export interface AddQuestionPayload {
   skillAreaId: number;
   level: CourseLevel;
@@ -123,7 +128,10 @@ export const assessmentAdminApi = {
   },
 
   delete: async (id: number) => {
-    await client.delete(`/assessments/${id}`);
+    const res = await client.delete<DeleteAssessmentResult>(
+      `/assessments/${id}`,
+    );
+    return res.data;
   },
 
   addQuestion: async (assessmentId: number, payload: AddQuestionPayload) => {

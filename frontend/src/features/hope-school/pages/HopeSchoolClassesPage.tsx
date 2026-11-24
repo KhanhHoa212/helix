@@ -1,4 +1,4 @@
-import { useEffect, useId } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
   keepPreviousData,
   useQuery,
@@ -10,18 +10,25 @@ import {
   CalendarClock,
   ChevronDown,
   Clock,
+  LayoutGrid,
+  List,
   RotateCcw,
   Search,
   UserRound,
   Users,
   X,
 } from "lucide-react";
-import { useTranslation } from "@/shared/i18n";
+import { getLocale, useTranslation } from "@/shared/i18n";
 import { translate as tr } from "@/shared/i18n/config";
 import { formatDate } from "@/shared/utils/date";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { useDebounce } from "@/shared/hooks/useDebounce";
-import { Badge, statusTone } from "@/components/ui";
+import {
+  Badge,
+  DataTable,
+  statusTone,
+  type DataTableColumn,
+} from "@/components/ui";
 import {
   EmptyState,
   ErrorState,
@@ -39,6 +46,7 @@ import {
 import { formatSchedule, formatTimeRange } from "../reportFormat";
 import { classQuery } from "../reportQueries";
 import type { HopeClassCard } from "../types";
+import { cn } from "@/shared/utils/cn";
 
 const STATUS_TABS: HopeClassStatusFilter[] = [
   "All",
@@ -87,7 +95,10 @@ function ClassCard({
                 {card.className}
               </Link>
             </h2>
-            <Badge tone={statusTone(card.status)} className="shrink-0">
+            <Badge
+              tone={statusTone(card.status)}
+              className="shrink-0 whitespace-nowrap"
+            >
               {hopeClassStatus(card.status)}
             </Badge>
           </div>
@@ -212,6 +223,7 @@ export default function HopeSchoolClassesPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
   const filters = readHopeClassFilters(searchParams);
   const debouncedSearch = useDebounce(filters.search, 300);
   const searchId = useId();
@@ -281,33 +293,299 @@ export default function HopeSchoolClassesPage() {
   const preview = (classId: number) =>
     void queryClient.prefetchQuery(classQuery(user?.id, classId));
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-subtle">
-          <Link
-            to="/hope-school-rep"
-            className="transition-colors hover:text-brand-700"
-          >
-            {tr("hopeRep:overview")}
-          </Link>
-          <span>/</span>
-          <span className="text-brand-700">{tr("hopeRep:classesTitle")}</span>
-        </div>
-        <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-          {tr("hopeRep:classesTitle")}
-        </h1>
-        <p className="mt-1 max-w-3xl text-sm text-ink-muted">
-          {tr("hopeRep:classesIntro")}
-        </p>
-      </div>
+  const stats = useMemo(() => {
+    const items = data?.items ?? [];
+    const totalHopeStudents = items.reduce(
+      (sum, c) => sum + (c.hopeStudents || 0),
+      0,
+    );
+    const totalHeldSessions = items.reduce(
+      (sum, c) => sum + (c.heldSessions || 0),
+      0,
+    );
+    return { totalHopeStudents, totalHeldSessions };
+  }, [data?.items]);
 
-      <div className="space-y-3 rounded-xl border border-line bg-white p-4 shadow-2xs">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-          <div className="relative min-w-0 flex-1">
-            <label htmlFor={searchId} className="sr-only">
-              {tr("hopeRep:classesSearch")}
-            </label>
+  const columns: DataTableColumn<HopeClassCard>[] = [
+    {
+      key: "name",
+      label: tr("hopeRep:classCourse"),
+      render: (row) => (
+        <div className="py-1">
+          <Link
+            to={`/hope-school-rep/classes/${row.classId}`}
+            onMouseEnter={() => preview(row.classId)}
+            onFocus={() => preview(row.classId)}
+            className="font-bold text-ink text-sm hover:text-brand-700 transition-colors"
+          >
+            {row.className}
+          </Link>
+          <div className="text-xs text-brand-700 font-medium">
+            {row.courseName}
+            {row.programName ? (
+              <span className="text-ink-muted font-normal">
+                {" "}
+                · {row.programName}
+              </span>
+            ) : null}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: "mentor",
+      label: "Mentor",
+      render: (row) => (
+        <div className="flex items-center gap-2 text-xs">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[11px] font-semibold text-brand-700">
+            {row.mentorName ? (
+              row.mentorName.trim().charAt(0).toUpperCase()
+            ) : (
+              <UserRound size={12} />
+            )}
+          </span>
+          <span className="font-medium text-ink">
+            {row.mentorName || tr("hopeRep:mentorUnassigned")}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: "hopeStudents",
+      label: tr("hopeRep:hopeStudentsCardLabel"),
+      render: (row) => {
+        const percent = Math.min(
+          100,
+          Math.round(
+            ((row.activeEnrollments || 0) / (row.capacity || 1)) * 100,
+          ),
+        );
+        return (
+          <div className="w-36 space-y-1">
+            <div className="flex items-center justify-between text-xs font-semibold text-emerald-800">
+              <span>
+                {row.hopeStudents}{" "}
+                <span className="text-emerald-600 font-normal">
+                  (
+                  {tr("hopeRep:classEnrolledRatio", {
+                    total: row.activeEnrollments,
+                  })}
+                  )
+                </span>
+              </span>
+              <span className="text-[11px] text-ink-muted font-normal">
+                {percent}%
+              </span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-line">
+              <div
+                className="h-full rounded-full bg-emerald-600 transition-all duration-300"
+                style={{ width: `${percent}%` }}
+              />
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      key: "progress",
+      label: tr("hopeRep:classProgress"),
+      render: (row) => {
+        const percent =
+          row.totalSessions === 0
+            ? 0
+            : Math.round((row.heldSessions / row.totalSessions) * 100);
+        return (
+          <div className="w-32 space-y-1">
+            <div className="flex items-center justify-between text-xs font-semibold text-ink">
+              <span>
+                {row.heldSessions} / {row.totalSessions}
+              </span>
+              <span className="text-[11px] text-ink-muted font-normal">
+                {percent}%
+              </span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-line">
+              <div
+                className="h-full rounded-full bg-brand-600 transition-all duration-300"
+                style={{ width: `${percent}%` }}
+              />
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      key: "schedule",
+      label: tr("hopeRep:classSchedule"),
+      render: (row) => {
+        const schedule = formatSchedule(row.schedule);
+        return (
+          <div className="text-xs space-y-0.5">
+            {row.nextSession ? (
+              <span className="inline-flex items-center gap-1.5 font-semibold text-brand-800 bg-brand-50 px-2 py-0.5 rounded-md border border-brand-200/70">
+                <Clock className="h-3 w-3 text-brand-600 shrink-0" />
+                {formatDate(row.nextSession.date)}
+              </span>
+            ) : schedule ? (
+              <span className="text-ink-muted flex items-center gap-1">
+                <CalendarClock className="h-3 w-3 text-ink-subtle shrink-0" />
+                <span className="truncate max-w-[140px]" title={schedule}>
+                  {schedule}
+                </span>
+              </span>
+            ) : (
+              <span className="text-ink-subtle">—</span>
+            )}
+          </div>
+        );
+      },
+    },
+    {
+      key: "status",
+      label: tr("hopeRep:status"),
+      render: (row) => (
+        <Badge
+          tone={statusTone(row.status)}
+          className="shrink-0 whitespace-nowrap"
+        >
+          {hopeClassStatus(row.status)}
+        </Badge>
+      ),
+    },
+    {
+      key: "actions",
+      label: "",
+      render: (row) => (
+        <div className="text-right">
+          <Link
+            to={`/hope-school-rep/classes/${row.classId}`}
+            onMouseEnter={() => preview(row.classId)}
+            onFocus={() => preview(row.classId)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-1.5 text-xs font-semibold text-ink shadow-2xs hover:border-brand-600 hover:bg-brand-50 hover:text-brand-700 transition-all"
+          >
+            <span>{tr("hopeRep:openClass")}</span>
+            <ArrowRight size={13} />
+          </Link>
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-5">
+      {/* 1. Modern Executive Header */}
+      <header
+        aria-labelledby="classes-heading"
+        aria-busy={classes.isPending}
+        className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-surface p-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between lg:gap-6 shadow-2xs"
+      >
+        <div className="flex min-w-0 items-center gap-4">
+          <div className="flex min-w-20 shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-brand-700 px-4 py-3 text-white">
+            <span className="text-xl font-semibold leading-none tabular-nums sm:text-2xl">
+              {totalCount.toLocaleString(getLocale())}
+            </span>
+            <span className="text-xs font-medium">
+              {hasFilters ? tr("hopeRep:matching") : tr("hopeRep:classes")}
+            </span>
+          </div>
+          <div className="min-w-0">
+            <div className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-subtle">
+              <Link
+                to="/hope-school-rep"
+                className="transition-colors hover:text-brand-700"
+              >
+                {tr("hopeRep:overview")}
+              </Link>
+              <span>/</span>
+              <span className="text-brand-700">
+                {tr("hopeRep:classesTitle")}
+              </span>
+            </div>
+            <h1
+              id="classes-heading"
+              className="text-xl font-bold tracking-tight text-ink sm:text-2xl"
+            >
+              {tr("hopeRep:classesTitle")}
+            </h1>
+            <p className="mt-0.5 text-xs sm:text-sm text-ink-muted">
+              {tr("hopeRep:classesIntro")}
+            </p>
+          </div>
+        </div>
+
+        {/* Summary metric box on right */}
+        <div className="min-w-0 rounded-xl bg-brand-50 px-4 py-2 lg:w-80 lg:shrink-0">
+          <dl
+            aria-describedby="class-summary-scope"
+            className="grid min-w-0 grid-cols-2 divide-x divide-line text-center"
+          >
+            <div className="flex min-w-0 flex-col gap-1 pr-3">
+              <dt className="text-xs font-medium leading-4 text-ink-muted">
+                {tr("hopeRep:hopeStudentsCardLabel")}
+              </dt>
+              <dd className="order-first break-words text-xl font-semibold leading-none text-brand-800 tabular-nums">
+                {stats.totalHopeStudents.toLocaleString(getLocale())}
+              </dd>
+            </div>
+            <div className="flex min-w-0 flex-col gap-1 pl-3">
+              <dt className="text-xs font-medium leading-4 text-ink-muted">
+                {tr("hopeRep:classProgress")}
+              </dt>
+              <dd className="order-first break-words text-xl font-semibold leading-none text-brand-800 tabular-nums">
+                {stats.totalHeldSessions.toLocaleString(getLocale())}
+              </dd>
+            </div>
+          </dl>
+          <p
+            id="class-summary-scope"
+            className="mt-1 text-center text-xs leading-4 text-ink-muted"
+          >
+            {tr("hopeRep:onThisPage")}
+          </p>
+        </div>
+      </header>
+
+      {/* 2. Unified Control Bar: Segmented Tabs + Search + Dropdowns + View Mode */}
+      <div className="flex min-w-0 flex-col xl:flex-row xl:items-center justify-between gap-3 pt-1">
+        {/* Status Filter Tabs (Segmented Pills) + Count */}
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="inline-flex max-w-full items-center overflow-x-auto p-1 rounded-xl border border-line bg-surface-muted self-start shadow-2xs">
+            {STATUS_TABS.map((value) => {
+              const isSelected = filters.status === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() =>
+                    change({ status: value === "All" ? null : value })
+                  }
+                  className={cn(
+                    "min-h-8 shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-bold transition-all duration-150",
+                    isSelected
+                      ? "bg-white text-brand-900 shadow-xs border border-line/60"
+                      : "text-ink-muted hover:text-ink hover:bg-white/60",
+                  )}
+                >
+                  {value === "All"
+                    ? tr("hopeRep:allClasses")
+                    : hopeClassStatus(value)}
+                </button>
+              );
+            })}
+          </div>
+          {data ? (
+            <p role="status" className="text-xs font-semibold text-ink-muted">
+              {tr("hopeRep:classesFound", { count: totalCount })}
+            </p>
+          ) : null}
+        </div>
+
+        {/* Search, Dropdowns, Reset, & View Mode Switcher */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Search Box */}
+          <div className="relative min-w-[200px] flex-1 sm:w-60 sm:flex-none">
             <Search
               size={15}
               className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-subtle"
@@ -318,7 +596,7 @@ export default function HopeSchoolClassesPage() {
               value={filters.search}
               onChange={(e) => change({ search: e.target.value })}
               placeholder={tr("hopeRep:classesSearch")}
-              className="h-10 w-full rounded-xl border border-line bg-slate-50/70 pl-9 pr-8 text-xs font-medium text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100"
+              className="h-10 w-full rounded-xl border border-line bg-white pl-9 pr-8 text-xs font-medium text-ink placeholder:text-ink-subtle shadow-2xs focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100"
             />
             {filters.search ? (
               <button
@@ -331,7 +609,9 @@ export default function HopeSchoolClassesPage() {
               </button>
             ) : null}
           </div>
-          <div className="relative w-full lg:w-56">
+
+          {/* Program Filter */}
+          <div className="relative w-full sm:w-44">
             <label htmlFor={programFilterId} className="sr-only">
               {tr("hopeRep:filterProgram")}
             </label>
@@ -358,7 +638,9 @@ export default function HopeSchoolClassesPage() {
               className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted"
             />
           </div>
-          <div className="relative w-full lg:w-56">
+
+          {/* Course Filter */}
+          <div className="relative w-full sm:w-44">
             <label htmlFor={courseFilterId} className="sr-only">
               {tr("hopeRep:filterCourse")}
             </label>
@@ -385,6 +667,8 @@ export default function HopeSchoolClassesPage() {
               className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted"
             />
           </div>
+
+          {/* Reset Filters */}
           {hasFilters ? (
             <button
               type="button"
@@ -396,47 +680,42 @@ export default function HopeSchoolClassesPage() {
                   courseId: null,
                 })
               }
-              className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-3.5 text-xs font-semibold text-ink-muted hover:border-slate-300 hover:text-ink"
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-3 text-xs font-semibold text-ink-muted hover:border-slate-300 hover:text-ink shadow-2xs"
             >
               <RotateCcw size={13} />
               {tr("hopeRep:reset")}
             </button>
           ) : null}
-        </div>
-        <div className="flex flex-col gap-2 border-t border-line-light pt-3 sm:flex-row sm:items-center sm:justify-between">
-          <div
-            role="group"
-            aria-label={tr("hopeRep:filterStatus")}
-            className="-mx-1 flex gap-1 overflow-x-auto px-1"
-          >
-            {STATUS_TABS.map((value) => {
-              const active = filters.status === value;
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() =>
-                    change({ status: value === "All" ? null : value })
-                  }
-                  className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    active
-                      ? "bg-brand-700 text-white"
-                      : "text-ink-muted hover:bg-slate-100 hover:text-ink"
-                  }`}
-                >
-                  {value === "All"
-                    ? tr("hopeRep:allClasses")
-                    : hopeClassStatus(value)}
-                </button>
-              );
-            })}
+
+          {/* View Mode Toggle: Grid vs Table */}
+          <div className="flex items-center rounded-xl border border-line bg-white p-0.5 shadow-2xs">
+            <button
+              type="button"
+              title={tr("hopeRep:gridView")}
+              onClick={() => setViewMode("grid")}
+              className={cn(
+                "inline-flex h-8 w-8 items-center justify-center p-1.5 rounded-lg transition-colors",
+                viewMode === "grid"
+                  ? "bg-brand-50 text-brand-800 font-bold"
+                  : "text-ink-muted hover:text-ink",
+              )}
+            >
+              <LayoutGrid className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              title={tr("hopeRep:tableView")}
+              onClick={() => setViewMode("table")}
+              className={cn(
+                "inline-flex h-8 w-8 items-center justify-center p-1.5 rounded-lg transition-colors",
+                viewMode === "table"
+                  ? "bg-brand-50 text-brand-800 font-bold"
+                  : "text-ink-muted hover:text-ink",
+              )}
+            >
+              <List className="h-4 w-4" />
+            </button>
           </div>
-          {data ? (
-            <p role="status" className="text-xs font-semibold text-ink-muted">
-              {tr("hopeRep:classesFound", { count: totalCount })}
-            </p>
-          ) : null}
         </div>
       </div>
 
@@ -464,15 +743,29 @@ export default function HopeSchoolClassesPage() {
         />
       ) : null}
 
+      {/* Main Classes Presentation (Grid or Table) */}
       {data && data.items.length > 0 ? (
-        <div
-          className={`grid gap-4 sm:grid-cols-2 xl:grid-cols-3 ${classes.isPlaceholderData ? "opacity-60" : ""}`}
-          aria-busy={classes.isPlaceholderData}
-        >
-          {data.items.map((card) => (
-            <ClassCard key={card.classId} card={card} onPreview={preview} />
-          ))}
-        </div>
+        viewMode === "grid" ? (
+          <div
+            className={`grid gap-4 sm:grid-cols-2 xl:grid-cols-3 ${
+              classes.isPlaceholderData ? "opacity-60" : ""
+            }`}
+            aria-busy={classes.isPlaceholderData}
+          >
+            {data.items.map((card) => (
+              <ClassCard key={card.classId} card={card} onPreview={preview} />
+            ))}
+          </div>
+        ) : (
+          <div
+            className={`overflow-hidden rounded-2xl border border-line bg-white shadow-2xs ${
+              classes.isPlaceholderData ? "opacity-60" : ""
+            }`}
+            aria-busy={classes.isPlaceholderData}
+          >
+            <DataTable rows={data.items} columns={columns} />
+          </div>
+        )
       ) : null}
 
       {data && totalCount > 0 ? (

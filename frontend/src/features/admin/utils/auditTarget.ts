@@ -48,7 +48,7 @@ export function resolveAuditTarget(log: AuditLog): AuditTarget {
   // The record no longer exists, so there is no page to open. Rows whose entity is the
   // parent class (assignment deleted) or that name their class (material) still link.
   if (
-    action.endsWith(".Deleted") &&
+    (action.endsWith(".Deleted") || action.endsWith(".DeletedWithContents")) &&
     action !== "Assignment.Deleted" &&
     action !== "Material.Deleted"
   )
@@ -57,6 +57,23 @@ export function resolveAuditTarget(log: AuditLog): AuditTarget {
   const id = action.endsWith(".Duplicated")
     ? (duplicatedCopyId(log.details) ?? positiveId(log.entityId))
     : positiveId(log.entityId);
+
+  // Bulk import rows enroll students into a class, or point to the bulk import tool
+  if (
+    action === "User.BulkImported" ||
+    log.entityType === "BulkImportRequest" ||
+    log.entityType === "UserBatch"
+  ) {
+    const classId = positiveId(
+      /(?:\(ID:\s*|of class #|class\s*#|Class:\s*[^(]+\(ID:\s*)(\d+)\)?/i.exec(
+        log.details ?? "",
+      )?.[1],
+    );
+    if (classId) {
+      return { kind: "route", to: `${academic}/classes/${classId}/students` };
+    }
+    return { kind: "route", to: "/admin/users/import" };
+  }
 
   switch (log.entityType) {
     case "Program":

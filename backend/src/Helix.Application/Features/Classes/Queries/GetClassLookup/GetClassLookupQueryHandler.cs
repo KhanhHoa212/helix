@@ -63,7 +63,8 @@ public class GetClassLookupQueryHandler(
                                 classEntity.StartDate,
                                 classEntity.EndDate))
                             .ToList()))
-                    .ToList()))
+                    .ToList(),
+                program.Status))
             .ToListAsync(cancellationToken);
     }
 }

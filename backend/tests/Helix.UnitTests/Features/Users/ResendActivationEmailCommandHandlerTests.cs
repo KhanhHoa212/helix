@@ -25,6 +25,7 @@ public class ResendActivationEmailCommandHandlerTests
         _urlMock
             .Setup(u => u.GetActivationUrl(It.IsAny<string>()))
             .Returns<string>(token => $"http://localhost:5173/auth/setup-password?token={token}");
+        _contextMock.Setup(c => c.ImportBatchRows).Returns(new List<ImportBatchRow>().BuildMockDbSet().Object);
     }
 
     [Fact]
@@ -119,6 +120,95 @@ public class ResendActivationEmailCommandHandlerTests
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         _emailMock.Verify(e => e.SendEmailAsync(
             It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(ImportBatchStatus.Pending, ImportRowReviewStatus.Pending)]
+    [InlineData(ImportBatchStatus.Approved, ImportRowReviewStatus.Rejected)]
+    [InlineData(ImportBatchStatus.Rejected, ImportRowReviewStatus.Rejected)]
+    [InlineData(ImportBatchStatus.Cancelled, ImportRowReviewStatus.Skipped)]
+    public async Task Handle_WhenAccountCreatedByUnacceptedImportRow_ThrowsConflictAndKeepsToken(
+        ImportBatchStatus batchStatus, ImportRowReviewStatus rowStatus)
+    {
+        // Arrange
+        var user = PendingUserWithTokenIssuedAgo(TimeSpan.FromDays(1));
+        user.Id = 44;
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.ImportBatchRows).Returns(new List<ImportBatchRow>
+        {
+            new()
+            {
+                Id = 1,
+                CreatedUserId = 44,
+                ReviewStatus = rowStatus,
+                ImportBatch = new ImportBatch { Status = batchStatus },
+            },
+        }.BuildMockDbSet().Object);
+
+        // Act
+        var ex = await Assert.ThrowsAsync<ConflictException>(
+            () => CreateHandler().Handle(new ResendActivationEmailCommand(44), CancellationToken.None));
+
+        // Assert
+        Assert.Equal(UserConflictCodes.ActivationImportUnreviewed, ex.Code);
+        Assert.Equal("current_token", user.ActivationToken);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _emailMock.Verify(e => e.SendEmailAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenAccountCreatedByAcceptedImportRow_IssuesNewToken()
+    {
+        // Arrange
+        var user = PendingUserWithTokenIssuedAgo(TimeSpan.FromDays(1));
+        user.Id = 44;
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.ImportBatchRows).Returns(new List<ImportBatchRow>
+        {
+            new()
+            {
+                Id = 1,
+                CreatedUserId = 44,
+                ReviewStatus = ImportRowReviewStatus.Accepted,
+                ImportBatch = new ImportBatch { Status = ImportBatchStatus.Approved },
+            },
+        }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        // Act
+        var result = await CreateHandler().Handle(new ResendActivationEmailCommand(44), CancellationToken.None);
+
+        // Assert
+        Assert.True(result.EmailSent);
+        Assert.NotEqual("current_token", user.ActivationToken);
+    }
+
+    [Fact]
+    public async Task Handle_WhenAccountOnlyMatchedByUnacceptedImportRow_StillResends()
+    {
+        // Arrange: a re-imported existing account (MatchedUserId) is not an import-created account.
+        var user = PendingUserWithTokenIssuedAgo(TimeSpan.FromDays(1));
+        user.Id = 44;
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.ImportBatchRows).Returns(new List<ImportBatchRow>
+        {
+            new()
+            {
+                Id = 1,
+                MatchedUserId = 44,
+                ReviewStatus = ImportRowReviewStatus.Pending,
+                ImportBatch = new ImportBatch { Status = ImportBatchStatus.Pending },
+            },
+        }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        // Act
+        var result = await CreateHandler().Handle(new ResendActivationEmailCommand(44), CancellationToken.None);
+
+        // Assert
+        Assert.True(result.EmailSent);
+        Assert.NotEqual("current_token", user.ActivationToken);
     }
 
     [Fact]

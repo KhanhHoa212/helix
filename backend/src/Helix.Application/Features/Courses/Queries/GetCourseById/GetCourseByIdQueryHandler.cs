@@ -1,4 +1,5 @@
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Sessions;
@@ -17,21 +18,29 @@ public class GetCourseByIdQueryHandler : IRequestHandler<GetCourseByIdQuery, Cou
     private const int ReadinessIssuePreviewLimit = 3;
     private readonly IApplicationDbContext _context;
     private readonly IDateTimeService _clock;
+    private readonly ICurrentUserService _currentUser;
 
-    public GetCourseByIdQueryHandler(IApplicationDbContext context, IDateTimeService clock)
+    public GetCourseByIdQueryHandler(
+        IApplicationDbContext context,
+        IDateTimeService clock,
+        ICurrentUserService currentUser)
     {
         _context = context;
         _clock = clock;
+        _currentUser = currentUser;
     }
 
     public async Task<CourseDetailDto> Handle(GetCourseByIdQuery request, CancellationToken cancellationToken)
     {
+        var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
+        var isStaff = actor.Role is UserRole.Admin or UserRole.Coordinator;
         var localNow = SessionJoinWindow.LocalNow(_clock.UtcNow);
         var today = DateOnly.FromDateTime(localNow);
         var time = TimeOnly.FromDateTime(localNow);
         var course = await _context.Courses
             .AsNoTracking()
-            .Where(course => course.Id == request.Id)
+            .Where(course => course.Id == request.Id
+                && (isStaff || course.Program.Status != ProgramStatus.Draft))
             .Select(course => new
             {
                 course.Id,

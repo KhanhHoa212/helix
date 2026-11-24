@@ -2,6 +2,7 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Auth.Common;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -15,6 +16,7 @@ public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand,
     private readonly IApplicationDbContext _context;
     private readonly IIdentityService _identityService;
     private readonly IDateTimeService _clock;
+    private readonly ICurrentUserService _currentUser;
     private readonly ILogger<SetupPasswordCommandHandler> _logger;
     private readonly IAppNotificationPublisher _publisher;
 
@@ -22,12 +24,14 @@ public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand,
         IApplicationDbContext context,
         IIdentityService identityService,
         IDateTimeService clock,
+        ICurrentUserService currentUser,
         ILogger<SetupPasswordCommandHandler> logger,
         IAppNotificationPublisher publisher)
     {
         _context = context;
         _identityService = identityService;
         _clock = clock;
+        _currentUser = currentUser;
         _logger = logger;
         _publisher = publisher;
     }
@@ -103,6 +107,11 @@ public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand,
             "Chào mừng bạn đến với HELIX!",
             $"Xin chào {user.FullName}, tài khoản của bạn đã được kích hoạt thành công. Hãy bắt đầu hành trình học tập ngay hôm nay!",
             welcomeLink);
+
+        // Reached only after ConsumeActivationTokenAsync succeeded, and committed together with
+        // the welcome notification.
+        _context.AuditLogs.Add(AuthAuditLog.ForSelf(
+            AuthAuditLog.AccountActivated, user.Id, "Account activated via emailed link", _currentUser));
 
         await _context.SaveChangesAsync(cancellationToken);
 

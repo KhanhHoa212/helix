@@ -52,6 +52,15 @@ export interface ImportBatchRow {
 export interface ImportBatchDetail extends ImportBatchSummary {
   classCapacity?: number | null;
   classActiveCount?: number | null;
+  courseName?: string | null;
+  programName?: string | null;
+  classStatus?: "Upcoming" | "InProgress" | "Completed" | "Archived" | null;
+  /** Calendar dates (yyyy-MM-dd). */
+  classStartDate?: string | null;
+  classEndDate?: string | null;
+  mentorName?: string | null;
+  /** Pending rows that would take a seat; only set while the batch is Pending. */
+  seatsNeeded?: number | null;
   rows: ImportBatchRow[];
 }
 

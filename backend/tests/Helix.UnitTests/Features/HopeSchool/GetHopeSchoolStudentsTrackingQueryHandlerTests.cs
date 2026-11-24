@@ -65,7 +65,7 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
         const long repId = 10;
         var repUser = new User { Id = repId, FullName = "Rep User", Email = "rep@test.com", Role = UserRole.HopeSchoolRepresentative, Status = UserStatus.Active };
         var student1 = new User { Id = 101, FullName = "Alice Smith", Email = "alice@example.com", Phone = "0123456789", Role = UserRole.Student, Status = UserStatus.Active };
-        var student2 = new User { Id = 102, FullName = "Bob Jones", Email = "bob@example.com", Phone = null, Role = UserRole.Student, Status = UserStatus.Pending };
+        var student2 = new User { Id = 102, FullName = "Bob Jones", Email = "bob@example.com", Phone = null, Role = UserRole.Student, Status = UserStatus.Inactive };
         var student3 = new User { Id = 103, FullName = "Charlie Brown", Email = "charlie@example.com", Role = UserRole.Student, Status = UserStatus.Active };
 
         _currentUserMock.SetupGet(c => c.IsAuthenticated).Returns(true);
@@ -143,7 +143,7 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
         const long repId = 10;
         var repUser = new User { Id = repId, FullName = "Rep User", Role = UserRole.HopeSchoolRepresentative, Status = UserStatus.Active };
         var student1 = new User { Id = 101, FullName = "Alice Smith", Email = "alice@example.com", Role = UserRole.Student, Status = UserStatus.Active };
-        var student2 = new User { Id = 102, FullName = "Bob Jones", Email = "bob@example.com", Role = UserRole.Student, Status = UserStatus.Pending };
+        var student2 = new User { Id = 102, FullName = "Bob Jones", Email = "bob@example.com", Role = UserRole.Student, Status = UserStatus.Inactive };
 
         _currentUserMock.SetupGet(c => c.IsAuthenticated).Returns(true);
         _currentUserMock.SetupGet(c => c.UserId).Returns(repId.ToString());

@@ -35,6 +35,16 @@ public sealed class AiProviderSelectionTests
         Assert.IsType<GeminiPersonalizationService>(provider.GetRequiredService<IAiFeedbackService>());
         Assert.IsType<GeminiPersonalizationService>(provider.GetRequiredService<IPracticeQuestionGenerator>());
         Assert.IsType<GeminiListeningQuizWriter>(provider.GetRequiredService<IListeningQuizWriter>());
+        Assert.IsType<GeminiProficiencySummaryGenerator>(provider.GetRequiredService<IProficiencySummaryGenerator>());
+    }
+
+    [Fact]
+    public void TheProficiencyReview_HasItsOwnGeminiModelAndFallback_ByDefault()
+    {
+        using var provider = Build();
+        var gemini = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<GeminiOptions>>().Value;
+
+        Assert.Equal(("gemini-3.8-flash", "gemini-3.5-flash", "low"), (gemini.ProficiencyModel, gemini.ProficiencyFallbackModel, gemini.ProficiencyThinkingLevel));
     }
 
     [Fact]

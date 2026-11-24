@@ -22,8 +22,10 @@ internal static class AiTextProviderRegistration
             client.Timeout = GenerationTimeout(sp.GetRequiredService<IOptions<GeminiOptions>>().Value));
         services.AddHttpClient<IPlacementFeedbackGenerator, GeminiPlacementFeedbackGenerator>((sp, client) =>
             client.Timeout = RequestTimeout(sp.GetRequiredService<IOptions<GeminiOptions>>().Value));
-        services.AddHttpClient<IProficiencySummaryGenerator, GeminiProficiencySummaryGenerator>((sp, client) =>
-            client.Timeout = RequestTimeout(sp.GetRequiredService<IOptions<GeminiOptions>>().Value));
+        // The proficiency review limits each model attempt itself (GeminiOptions.ProficiencyTimeoutSeconds) and may ask a fallback
+        // model after the first, so the client only bounds the two attempts together.
+        services.AddHttpClient<IProficiencySummaryGenerator, GeminiProficiencySummaryGenerator>(client =>
+            client.Timeout = TimeSpan.FromSeconds(180));
         services.AddHttpClient<ICatalogAiReviewer, GeminiCatalogReviewer>((sp, client) =>
             client.Timeout = TimeSpan.FromSeconds(sp.GetRequiredService<IOptions<GeminiOptions>>().Value.TimeoutSeconds));
         // The Gemini AI Practice client also implements assignment feedback (FeedbackModel / FeedbackApiKey).

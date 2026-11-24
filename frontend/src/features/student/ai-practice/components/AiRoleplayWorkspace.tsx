@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui";
+import { useTranslation } from "@/shared/i18n";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import { useVoiceRecorder } from "../hooks/useVoiceRecorder";
 import { useAiSpeech } from "../hooks/useAiSpeech";
 import { NOISY_ROOM_FLOOR, silenceMsForLevel } from "../hooks/voiceActivity";
-import { getScenarioPersona } from "../data/scenarios";
+import { getLocalizedScenario, getScenarioPersona } from "../data/scenarios";
 import { AiSpeakingHeader } from "./AiSpeakingHeader";
 import {
   AiVoiceCallView,
@@ -114,6 +115,8 @@ export function AiRoleplayWorkspace({
   isExtendingCall = false,
   onExtendCall,
 }: AiRoleplayWorkspaceProps) {
+  const { t, i18n } = useTranslation();
+  const isVi = i18n.language.startsWith("vi");
   const [isChangingTopic, setIsChangingTopic] = useState(false);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
   const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
@@ -698,10 +701,16 @@ export function AiRoleplayWorkspace({
 
   // The live call is a focused stage: it covers the app navigation so nothing competes with the
   // conversation, and "Leave call" in the header is the way out.
+  const localizedPreset = selectedScenario
+    ? getLocalizedScenario(selectedScenario, isVi)
+    : null;
+  const currentScenarioTitle =
+    localizedPreset?.title || selectedScenario?.title || session.scenarioTitle;
+
   return (
     <div className="fixed inset-0 z-[70] flex flex-col overflow-hidden bg-white text-ink">
       <AiSpeakingHeader
-        currentScenarioTitle={selectedScenario?.title || session.scenarioTitle}
+        currentScenarioTitle={currentScenarioTitle}
         cefrLevel={cefrLevel}
         hasActiveSession={true}
         hasUserTurns={hasUserTurns}
@@ -727,9 +736,14 @@ export function AiRoleplayWorkspace({
       {isExitConfirmOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/40 backdrop-blur-sm p-4">
           <div className="w-full max-w-[400px] rounded-2xl border border-line bg-white p-6 shadow-xl space-y-3">
-            <h3 className="text-base font-bold text-ink">Leave the call?</h3>
+            <h3 className="text-base font-bold text-ink">
+              {t("studentHome:header.confirmLeaveTitle", "Leave the call?")}
+            </h3>
             <p className="text-sm text-ink-muted leading-relaxed">
-              What you said so far is saved in your practice history.
+              {t(
+                "studentHome:header.confirmLeaveDesc",
+                "What you said so far is saved in your practice history.",
+              )}
             </p>
             <div className="flex items-center justify-end gap-2.5 pt-2">
               <Button
@@ -737,7 +751,7 @@ export function AiRoleplayWorkspace({
                 size="sm"
                 onClick={() => setIsExitConfirmOpen(false)}
               >
-                Stay
+                {t("studentHome:header.stay", "Stay")}
               </Button>
               <Button
                 variant="primary"
@@ -745,7 +759,7 @@ export function AiRoleplayWorkspace({
                 onClick={handleConfirmExit}
                 className="font-bold"
               >
-                Leave
+                {t("studentHome:header.leave", "Leave")}
               </Button>
             </div>
           </div>
@@ -756,9 +770,14 @@ export function AiRoleplayWorkspace({
       {isResetConfirmOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/40 backdrop-blur-sm p-4">
           <div className="w-full max-w-[400px] rounded-2xl border border-line bg-white p-6 shadow-xl space-y-3">
-            <h3 className="text-base font-bold text-ink">Start over?</h3>
+            <h3 className="text-base font-bold text-ink">
+              {t("studentHome:header.confirmStartOverTitle", "Start over?")}
+            </h3>
             <p className="text-sm text-ink-muted leading-relaxed">
-              This conversation will restart from the beginning.
+              {t(
+                "studentHome:header.confirmStartOverDesc",
+                "This conversation will restart from the beginning.",
+              )}
             </p>
             <div className="flex items-center justify-end gap-2.5 pt-2">
               <Button
@@ -766,10 +785,10 @@ export function AiRoleplayWorkspace({
                 size="sm"
                 onClick={() => setIsResetConfirmOpen(false)}
               >
-                Cancel
+                {t("studentHome:lobby.cancel", "Cancel")}
               </Button>
               <Button variant="primary" size="sm" onClick={handleConfirmReset}>
-                Start over
+                {t("studentHome:header.startOver", "Start over")}
               </Button>
             </div>
           </div>

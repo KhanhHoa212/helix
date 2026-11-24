@@ -108,6 +108,13 @@ public static class DependencyInjection
             .AddPolicy(Policies.StudentOrAbove, policy => policy.RequireRole(Roles.Admin, "Admin", Roles.Coordinator, "Coordinator", Roles.Mentor, "Mentor", Roles.Student, "Student"))
             .AddPolicy(Policies.StudentImportsRead, policy => policy.RequireRole(Roles.Admin, Roles.Coordinator, Roles.HopeSchoolRepresentative));
 
+        var calendarOptions = GoogleCalendarOptions.Read(configuration);
+        services.AddSingleton(calendarOptions);
+        services.AddHttpClient<GoogleCalendarClient>(client => client.Timeout = TimeSpan.FromSeconds(20))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) });
+        services.AddScoped<IGoogleCalendarService, GoogleCalendarService>();
+        if (calendarOptions.Available) services.AddHostedService<GoogleCalendarWorker>();
+
         // Services
         services.AddScoped<IIdentityService, IdentityService>();
         services.AddScoped<ITokenService, TokenService>();
@@ -117,17 +124,16 @@ public static class DependencyInjection
         services.AddTransient<Microsoft.AspNetCore.Authentication.IClaimsTransformation, RoleClaimsTransformation>();
         services.Configure<GeminiOptions>(configuration.GetSection(GeminiOptions.SectionName));
         services.AddScoped<ICatalogDocumentReader, CatalogDocumentReader>();
-        // Catalog and placement run on one provider, chosen by Ai:Provider (DeepSeek by default). The rest of AI Practice stays on
-        // Gemini because it sends the student's recorded speech, which only that integration accepts.
-        AiTextProviderRegistration.Add(services, configuration);
+        // Text AI (catalog, placement, assignment feedback) runs on Gemini; see AiTextProviderRegistration.
+        AiTextProviderRegistration.Add(services);
         services.AddHttpClient<IAiPersonalizationService, GeminiPersonalizationService>(
             (sp, client) =>
             {
                 var opts = sp.GetRequiredService<IOptions<GeminiOptions>>().Value;
                 client.Timeout = TimeSpan.FromSeconds(opts.TimeoutSeconds);
             });
-        // The two practice question sets run on the provider chosen by Ai:PracticeProvider (DeepSeek by default).
-        AiTextProviderRegistration.AddPractice(services, configuration);
+        // The two practice question sets reuse the Gemini AI Practice service.
+        AiTextProviderRegistration.AddPractice(services);
 
         // Self-hosted pronunciation-service (Wav2Vec2 GOP). Best-effort: failures return null.
         services.Configure<PronunciationServiceOptions>(configuration.GetSection(PronunciationServiceOptions.SectionName));
@@ -161,14 +167,12 @@ public static class DependencyInjection
                     Math.Max(1, sp.GetRequiredService<IOptions<PronunciationServiceOptions>>().Value.ConnectTimeoutSeconds))
             });
 
-        // Listening practice: the curated videos with their transcripts, and DeepSeek to write each level's questions
-        // (whatever Ai:Provider says; DeepSeekOptions are bound by AiTextProviderRegistration).
+        // Listening practice: the curated videos with their transcripts; Gemini writes each level's questions.
         services.AddSingleton<IListeningVideoLibrary, ListeningVideoLibrary>();
         // Quizzes are not saved: their answer keys travel with them, protected by Data Protection.
         services.AddDataProtection();
         services.AddSingleton<IListeningAnswerKeyProtector, ListeningAnswerKeyProtector>();
-        services.AddHttpClient<IListeningQuizWriter, DeepSeekListeningQuizWriter>((sp, client) =>
-            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<DeepSeekOptions>>().Value.TimeoutSeconds, 10, 180)));
+        AiTextProviderRegistration.AddListening(services);
 
         // Per-session caches (e.g. the student's AI context during a speaking call).
         services.AddMemoryCache();

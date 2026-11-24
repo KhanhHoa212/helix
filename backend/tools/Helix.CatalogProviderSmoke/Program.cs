@@ -30,7 +30,7 @@ foreach (var line in File.ReadLines(args[envIndex + 1]))
     var split = line.IndexOf('=');
     if (split <= 0) continue;
     var key = line[..split].Trim();
-    if (!new[] { "Gemini__", "DeepSeek__", "Ai__", "R2__" }.Any(prefix => key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))) continue;
+    if (!new[] { "Gemini__", "R2__" }.Any(prefix => key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))) continue;
     values[key.Replace("__", ":")] = line[(split + 1)..].Trim().Trim('"', '\'');
 }
 var config = new ConfigurationBuilder().AddInMemoryCollection(values).AddEnvironmentVariables().Build();
@@ -101,21 +101,13 @@ if (args.Contains("--storage"))
 
 if (args.Contains("--ai"))
 {
-    // Catalog AI runs on the provider named by Ai__Provider: DeepSeek unless it says Gemini.
-    var providerName = config["Ai:Provider"]?.Trim();
-    var useGemini = string.Equals(providerName, "Gemini", StringComparison.OrdinalIgnoreCase);
-    if (!string.IsNullOrEmpty(providerName) && !useGemini && !string.Equals(providerName, "DeepSeek", StringComparison.OrdinalIgnoreCase))
-    {
-        Console.Error.WriteLine("Ai__Provider must be DeepSeek or Gemini.");
-        return 2;
-    }
-    var label = useGemini ? "Gemini" : "DeepSeek";
+    // Catalog AI runs on Gemini.
+    const string label = "Gemini";
     var gemini = config.GetSection("Gemini").Get<GeminiOptions>() ?? new();
-    var deepSeek = config.GetSection("DeepSeek").Get<DeepSeekOptions>() ?? new();
-    var apiKey = useGemini ? gemini.ApiKey : deepSeek.ApiKey;
-    var model = useGemini ? gemini.Model : deepSeek.Model;
+    var apiKey = gemini.ApiKey;
+    var model = gemini.Model;
     // Generation can reason before it answers, so the larger of the two budgets applies, as in the API.
-    var timeoutSeconds = useGemini ? Math.Max(gemini.TimeoutSeconds, gemini.GenerationTimeoutSeconds) : Math.Max(deepSeek.TimeoutSeconds, deepSeek.GenerationTimeoutSeconds);
+    var timeoutSeconds = Math.Max(gemini.TimeoutSeconds, gemini.GenerationTimeoutSeconds);
     if (string.IsNullOrWhiteSpace(apiKey))
     {
         skipped = true;
@@ -124,9 +116,7 @@ if (args.Contains("--ai"))
     else
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 10, 180)) };
-        ICatalogQuestionGenerator generator = useGemini
-            ? new GeminiCatalogQuestionGenerator(http, Options.Create(gemini))
-            : new DeepSeekCatalogQuestionGenerator(http, Options.Create(deepSeek));
+        ICatalogQuestionGenerator generator = new GeminiCatalogQuestionGenerator(http, Options.Create(gemini));
         var lookups = new CatalogLookupDto([new(6, "Grammar", "Grammar", "Question")]);
         var sources = new[] { new CatalogGenerationSource(1, 1, "Synthetic test text", sourceText) };
         foreach (var mode in new[] { "ExtractQuestions", "GenerateQuestions" })
@@ -144,9 +134,7 @@ if (args.Contains("--ai"))
                 generated.PromptVersion, ProposalCount = generated.Proposals.Count, generated.ErrorCode, ExtractionMatches = extractionMatches });
         }
         using var reviewDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(190));
-        ICatalogAiReviewer reviewer = useGemini
-            ? new GeminiCatalogReviewer(http, Options.Create(gemini))
-            : new DeepSeekCatalogReviewer(http, Options.Create(deepSeek));
+        ICatalogAiReviewer reviewer = new GeminiCatalogReviewer(http, Options.Create(gemini));
         var review = await reviewer.ReviewAsync([new(1, "Look! Sara ____ a book now.", "Grammar", "A2",
             [new("A", "is reading"), new("B", "reads")], ["A"], "Look and now indicate an action happening at the moment; the subject Sara takes is reading.", sourceText)], reviewDeadline.Token);
         failed |= review.ExecutionStatus != "Succeeded" || review.Findings.Any(f => f.Code is "AI_ANSWER_DISAGREEMENT" or "AI_EXPLANATION_UNSUPPORTED");

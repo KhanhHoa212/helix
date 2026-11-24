@@ -7,7 +7,7 @@ namespace Helix.Infrastructure.Services;
 // no invented evidence) but returns every exercise question type and proposes keys the file does not state.
 internal static class ExerciseExtractionContent
 {
-    internal const string Version = "exercise-extract-v3";
+    internal const string Version = "exercise-extract-v4";
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { PropertyNameCaseInsensitive = true };
 
     internal static string BuildPrompt(ExerciseExtractionRequest r)

@@ -18,6 +18,38 @@ public sealed class GeminiExerciseQuestionExtractor(HttpClient client, IOptions<
     /// </summary>
     public async Task<ExerciseExtractionResult> ExtractAsync(ExerciseExtractionRequest r, CancellationToken ct)
     {
+        var inventory = NumberedExerciseSource.Inventory(r);
+        var exact = NumberedExerciseSource.Standalone(r) ? NumberedExerciseSource.ReadKeyedChoices(inventory) : null;
+        if (exact is not null && exact.Count <= r.MaxQuestions)
+            return new("document-verified", exact, false, ExpectedQuestionCount: exact.Count);
+        var result = await ExtractWithAiAsync(r, ct);
+        if (result.ErrorCode is not null) return result;
+        var missing = NumberedExerciseSource.Missing(inventory, result.Questions);
+        if (missing.Count > 0)
+        {
+            // Re-read only the missing items, retaining the full source for shared reading passages.
+            var repairRequest = r with { AlreadyExtracted = r.AlreadyExtracted.Concat(result.Questions.Select(q =>
+                    (q.Prompt ?? "")[..Math.Min(q.Prompt?.Length ?? 0, 90)])).TakeLast(200).ToArray(),
+                MaxQuestions = Math.Max(1, r.MaxQuestions - result.Questions.Count) };
+            var repair = await ExtractPartAsync(repairRequest, ct);
+            if (repair.ErrorCode is not null) return repair;
+            var recovered = repair.Questions.Where(q => missing.Any(item => NumberedExerciseSource.Normalize(item.Prompt)
+                == NumberedExerciseSource.Normalize(q.Prompt ?? ""))).ToArray();
+            var all = result.Questions.Concat(recovered).ToArray();
+            result = result with { Questions = all, Partial = repair.Partial };
+        }
+        if (inventory.Count > 0 && (NumberedExerciseSource.Missing(inventory, result.Questions).Count > 0 || result.Questions.Count != inventory.Count)
+            || result.Partial)
+            return new(result.Model, [], true, "EXERCISE_AI_INVALID_OUTPUT", inventory.Count > 0 ? inventory.Count : null);
+        if (inventory.Count > 0)
+            result = result with { Questions = result.Questions.OrderBy(q => inventory.ToList().FindIndex(item =>
+                NumberedExerciseSource.Normalize(item.Prompt) == NumberedExerciseSource.Normalize(q.Prompt ?? ""))).ToArray(),
+                ExpectedQuestionCount = inventory.Count };
+        return result;
+    }
+
+    private async Task<ExerciseExtractionResult> ExtractWithAiAsync(ExerciseExtractionRequest r, CancellationToken ct)
+    {
         var parts = ExerciseExtractionParts.Split(r);
         if (parts.Count == 1) return await ExtractPartAsync(r, ct);
         var results = await Task.WhenAll(parts.Select(part => ExtractPartAsync(part.Request, ct)));

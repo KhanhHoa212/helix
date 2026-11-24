@@ -80,6 +80,8 @@ export type AiTopicCategory =
 export interface AiScenarioPreset {
   id: string;
   title: string;
+  titleVi?: string;
+  descriptionVi?: string;
   goalCategory: string;
   targetSkill: string;
   cefrLevel: CefrLevel;

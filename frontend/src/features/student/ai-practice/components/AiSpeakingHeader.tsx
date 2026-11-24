@@ -1,4 +1,4 @@
-import { ArrowLeft, CheckCircle2, Info, Loader2, Mic, RotateCcw } from "lucide-react";
+import { ArrowLeft, Info, Mic, RotateCcw } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
 import { Button } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
@@ -28,14 +28,14 @@ export function AiSpeakingHeader({
   cefrLevel,
   voiceName,
   hasActiveSession,
-  hasUserTurns = false,
+  hasUserTurns: _hasUserTurns = false,
   isSending = false,
   isCompleting = false,
   onBackToHub,
   onExitToSpeakingHub,
   onChangeTopic,
   onResetSession,
-  onCompleteSession,
+  onCompleteSession: _onCompleteSession,
   onToggleContext,
   isContextOpen,
   infoButtonRef,

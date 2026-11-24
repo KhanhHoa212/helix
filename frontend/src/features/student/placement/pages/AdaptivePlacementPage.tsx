@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useBlocker, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, GraduationCap } from "lucide-react";
+import { ArrowLeft, GraduationCap, Clock, BookOpen, Sparkles, Loader2, ArrowRight, LogOut } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import { formatNumber } from "@/shared/i18n/formatting";
+import { cn } from "@/shared/utils/cn";
 import { PlacementResultDetails } from "@/features/assessments/components/PlacementResultDetails";
 import { AdaptivePlacementResult } from "@/features/assessments/components/AdaptivePlacementResult";
 import { stripLeadingQuestionNumber } from "@/features/assessments/utils/questionPrompt";
@@ -198,6 +199,7 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
   const [answers, setAnswers] = useState<Answers>(() => selected(state));
   const answersRef = useRef(answers);
   const [saved, setSaved] = useState(() => fingerprint(answers));
+  const [fontSize, setFontSize] = useState<"sm" | "base" | "lg">("base");
   const dirty = fingerprint(answers) !== saved;
   const [confirm, setConfirm] = useState(false);
   const [quitOpen, setQuitOpen] = useState(false);
@@ -363,6 +365,34 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
   const allAnswered = block.questions.every(
     (q) => (answers[q.itemId] ?? []).length > 0,
   );
+
+  useEffect(() => {
+    if (isPending || remaining <= 0) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (["INPUT", "TEXTAREA"].includes((e.target as HTMLElement)?.tagName)) return;
+      const singleQ = block.questions[0];
+      if (!singleQ || singleQ.type === "MultipleChoice") return;
+      const key = e.key.toUpperCase();
+      const keyMap: Record<string, number> = {
+        "1": 0, "A": 0,
+        "2": 1, "B": 1,
+        "3": 2, "C": 2,
+        "4": 3, "D": 3,
+        "5": 4, "E": 4,
+      };
+      if (key in keyMap) {
+        const idx = keyMap[key];
+        if (singleQ.options[idx]) {
+          choose(singleQ.itemId, singleQ.options[idx].optionKey, false);
+        }
+      } else if (e.key === "Enter" && allAnswered && !isPending) {
+        run("next");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [allAnswered, isPending, remaining, block.questions]);
+
   // Choosing the next question is the slow step (several seconds on a remote database), so say what is happening instead
   // of only greying the page out. Per-item attempts no longer autosave, so "unsaved"/"saved" would be misleading there:
   // the answer is submitted by "Next question", which is what the status points the student to.
@@ -381,66 +411,230 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
         : dirty
           ? t("assessments:adaptive.unsaved")
           : t("assessments:adaptive.saved");
+
+  const questionFieldset = (
+    <fieldset
+      disabled={remaining <= 0 || changingGroup}
+      aria-busy={changingGroup}
+      className="space-y-3.5 transition-all duration-300 relative"
+    >
+      <legend className="sr-only">
+        {t("assessments:adaptive.questions")}
+      </legend>
+      {changingGroup && (
+        <div
+          aria-live="polite"
+          className="absolute inset-0 z-20 flex flex-col items-center justify-center rounded-xl border border-brand-200/70 bg-white/92 backdrop-blur-[2px] p-5 text-center shadow-xs"
+        >
+          <div className="flex size-10 items-center justify-center rounded-xl bg-brand-50 border border-brand-200/80 text-brand-600 shadow-2xs mb-2.5">
+            <Loader2 size={20} className="animate-spin text-brand-600" />
+          </div>
+          <span className="text-sm font-bold text-slate-900">
+            {isLastQuestion
+              ? t("assessments:adaptive.finishing")
+              : t("assessments:adaptive.choosingNext")}
+          </span>
+          <p className="mt-0.5 text-xs text-slate-500 max-w-xs leading-relaxed">
+            {t("assessments:adaptive.duringTest")}
+          </p>
+        </div>
+      )}
+      {block.questions.map((question, index) => (
+        <section
+          key={question.itemId}
+          className="rounded-xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs"
+        >
+          <div className="flex items-center gap-2 mb-2.5">
+            <span className="px-2 py-0.5 text-[10.5px] font-bold rounded-md bg-brand-50 text-brand-700 border border-brand-200/60 uppercase tracking-wide">
+              {t("assessments:adaptive.currentQuestion", {
+                number: state.submittedItems + index + 1,
+              })}
+            </span>
+            <span className="text-xs text-slate-300 font-medium">·</span>
+            <span className="text-xs text-slate-500 font-medium">
+              {t(
+                question.type === "MultipleChoice"
+                  ? "assessments:adaptive.multipleChoice"
+                  : "assessments:adaptive.singleChoice",
+              )}
+            </span>
+          </div>
+
+          <h2 className="break-words font-bold text-[15px] sm:text-base leading-snug text-slate-900 mb-3.5">
+            {state.submittedItems + index + 1}.{" "}
+            {stripLeadingQuestionNumber(question.prompt)}
+          </h2>
+
+          <div className="space-y-2">
+            {question.options.map((option, optIdx) => {
+              const isSelected =
+                answers[question.itemId]?.includes(option.optionKey) ?? false;
+              const optionBadge =
+                ["A", "B", "C", "D", "E", "F"][optIdx] ?? option.optionKey;
+              return (
+                <label
+                  key={option.optionKey}
+                  className={cn(
+                    "group relative flex min-w-0 cursor-pointer items-center justify-between gap-3 rounded-xl border p-2.5 sm:p-3 text-sm transition-all shadow-2xs select-none",
+                    isSelected
+                      ? "border-brand-600 bg-brand-50/70 text-slate-900 font-medium ring-1 ring-brand-500/20 shadow-xs"
+                      : "border-slate-200/90 bg-white hover:border-slate-300 hover:bg-slate-50/70 text-slate-800",
+                  )}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <span
+                      className={cn(
+                        "size-6.5 sm:size-7 shrink-0 rounded-lg flex items-center justify-center text-xs font-bold transition-all",
+                        isSelected
+                          ? "bg-brand-600 text-white shadow-2xs"
+                          : "bg-slate-100 text-slate-600 border border-slate-200/80 group-hover:bg-slate-200/70",
+                      )}
+                    >
+                      {optionBadge}
+                    </span>
+                    <span className="min-w-0 break-words leading-relaxed text-[13.5px]">
+                      {option.content}
+                    </span>
+                  </div>
+                  <div className="shrink-0 flex items-center pl-1.5">
+                    <input
+                      type={
+                        question.type === "MultipleChoice" ? "checkbox" : "radio"
+                      }
+                      name={`answer-${question.itemId}`}
+                      checked={isSelected}
+                      onChange={() =>
+                        choose(
+                          question.itemId,
+                          option.optionKey,
+                          question.type === "MultipleChoice",
+                        )
+                      }
+                      className={cn(
+                        "size-4 cursor-pointer transition-all",
+                        isSelected
+                          ? "accent-brand-600 ring-2 ring-brand-500/30 rounded-full"
+                          : "accent-slate-400 opacity-40 group-hover:opacity-80",
+                      )}
+                    />
+                  </div>
+                </label>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </fieldset>
+  );
+
   return (
     <main
-      className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6"
+      className={cn(
+        "mx-auto space-y-4 px-3 sm:px-4 pt-3 pb-32 sm:pb-36 transition-all",
+        block.passage ? "max-w-5xl" : "max-w-2xl",
+      )}
       data-adaptive-block={block.id}
     >
-      <header className="rounded-2xl border border-slate-200 bg-white p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">
-              {t("assessments:adaptive.title")}
-            </h1>
-            <p className="mt-1 text-sm text-slate-600">
-              {t(`assessments:adaptive.skills.${block.skillCode}`)} ·{" "}
-              {state.perItem
-                ? t("assessments:adaptive.currentQuestion", {
-                    number: state.submittedItems + 1,
-                  })
-                : t("assessments:adaptive.group", { number: block.sequenceNo })}
-            </p>
+      <header className="rounded-xl border border-slate-200/90 bg-white p-3.5 sm:p-4 shadow-xs space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700 border border-brand-200/60 shadow-2xs">
+              <GraduationCap size={16} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                  {t("assessments:adaptive.title")}
+                </h1>
+                <span className="shrink-0 px-2 py-0.5 text-[10.5px] font-bold rounded-md bg-brand-50 text-brand-700 border border-brand-200/60">
+                  {t(`assessments:adaptive.skills.${block.skillCode}`)}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {state.perItem
+                  ? t("assessments:adaptive.currentQuestion", {
+                      number: state.submittedItems + 1,
+                    })
+                  : t("assessments:adaptive.group", { number: block.sequenceNo })}
+              </p>
+            </div>
           </div>
-          <div className="text-right">
-            <p className="text-xs text-slate-500">
-              {t("assessments:adaptive.timeLeft")}
-            </p>
-            <strong
-              className={`text-2xl tabular-nums ${seconds < 60 ? "text-red-700" : "text-slate-900"}`}
-            >
-              {timer}
-            </strong>
+
+          <div
+            className={cn(
+              "flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-bold tabular-nums shadow-2xs transition-colors",
+              seconds < 60
+                ? "border-rose-300 bg-rose-50 text-rose-700 animate-pulse"
+                : seconds < 300
+                  ? "border-amber-300 bg-amber-50 text-amber-800"
+                  : "border-slate-200 bg-slate-50 text-slate-800",
+            )}
+          >
+            <Clock
+              size={13}
+              className={
+                seconds < 60
+                  ? "text-rose-600"
+                  : seconds < 300
+                    ? "text-amber-600"
+                    : "text-slate-500"
+              }
+            />
+            <span>{timer}</span>
           </div>
         </div>
-        <div className="mt-4 flex flex-wrap justify-between gap-2 text-sm text-slate-600">
-          <span>
-            {t("assessments:adaptive.progress", {
-              done: formatNumber(state.submittedItems),
-              max: formatNumber(state.policy.maximumItems),
-            })}
-          </span>
-          <span
-            role="status"
-            className={changingGroup ? "font-semibold text-sky-800" : undefined}
-          >
-            {statusText}
-          </span>
+
+        <div className="space-y-1 pt-1 border-t border-slate-100">
+          <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden relative">
+            <div
+              className="h-full bg-gradient-to-r from-brand-500 to-sky-500 rounded-full transition-all duration-500 ease-out"
+              style={{
+                width: `${Math.min(
+                  100,
+                  Math.max(
+                    3,
+                    Math.round(
+                      (state.submittedItems / state.policy.maximumItems) * 100,
+                    ),
+                  ),
+                )}%`,
+              }}
+            />
+          </div>
+          <div className="flex items-center justify-between text-[11px] text-slate-500">
+            <span>
+              {t("assessments:adaptive.progress", {
+                done: formatNumber(state.submittedItems),
+                max: formatNumber(state.policy.maximumItems),
+              })}
+            </span>
+            <span
+              role="status"
+              className={cn(
+                "flex items-center gap-1.5 font-medium",
+                changingGroup ? "text-brand-700 font-semibold" : "text-slate-600",
+              )}
+            >
+              {changingGroup && (
+                <Loader2 size={11} className="animate-spin text-brand-600 shrink-0" />
+              )}
+              <span>{statusText}</span>
+            </span>
+          </div>
         </div>
       </header>
-      <p className="px-1 text-sm leading-6 text-slate-600">
-        {t("assessments:adaptive.duringTest")}
-      </p>
+
       {mutation.isError && (
         <div
           role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+          className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800 shadow-2xs"
         >
           <p>
             {t(adaptiveErrorKey(mutation.error), {
               defaultValue: t("assessments:adaptive.errors.DEFAULT"),
             })}
           </p>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-2.5 flex flex-wrap gap-2">
             <Button
               variant="outline"
               disabled={isPending}
@@ -464,109 +658,123 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
           </div>
         </div>
       )}
-      {block.passage && (
-        <section className="rounded-2xl border border-sky-100 bg-sky-50 p-5">
-          <h2 className="font-semibold text-slate-900">
-            {t("assessments:adaptive.passage")}
-          </h2>
-          <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 text-slate-800">
-            {block.passage}
-          </p>
-        </section>
-      )}
-      {block.hasAudio && (
-        <GroupAudio state={state} disabled={remaining <= 0 || changingGroup} />
-      )}
-      <fieldset
-        disabled={remaining <= 0 || changingGroup}
-        aria-busy={changingGroup}
-        className={`space-y-4 transition-opacity ${changingGroup ? "opacity-60" : ""}`}
-      >
-        <legend className="sr-only">
-          {t("assessments:adaptive.questions")}
-        </legend>
-        {block.questions.map((question, index) => (
-          <section
-            key={question.itemId}
-            className="rounded-2xl border border-slate-200 bg-white p-5"
-          >
-            <h2 className="break-words font-semibold leading-7 text-slate-900">
-              {state.submittedItems + index + 1}.{" "}
-              {stripLeadingQuestionNumber(question.prompt)}
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              {t(
-                question.type === "MultipleChoice"
-                  ? "assessments:adaptive.multipleChoice"
-                  : "assessments:adaptive.singleChoice",
-              )}
-            </p>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {question.options.map((option) => (
-                <label
-                  key={option.optionKey}
-                  className={`flex min-w-0 cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm leading-6 ${answers[question.itemId]?.includes(option.optionKey) ? "border-sky-400 bg-sky-50" : "border-slate-200 bg-white"}`}
+
+      {block.passage ? (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5 items-start">
+          <section className="flex flex-col rounded-xl border border-slate-200/90 bg-white shadow-xs overflow-hidden max-h-56 sm:max-h-72 lg:max-h-[calc(100vh-210px)] lg:sticky lg:top-3">
+            <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-slate-200/80 bg-slate-50/90 shrink-0">
+              <div className="flex items-center gap-2">
+                <BookOpen size={14} className="text-brand-600" />
+                <h2 className="font-bold text-xs uppercase tracking-wider text-slate-700">
+                  {t("assessments:adaptive.passage")}
+                </h2>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  title="A-"
+                  onClick={() =>
+                    setFontSize((s) => (s === "lg" ? "base" : "sm"))
+                  }
+                  className="size-6 rounded border border-slate-200 bg-white text-slate-600 text-[10px] font-bold hover:bg-slate-50 flex items-center justify-center transition-colors"
                 >
-                  <input
-                    type={
-                      question.type === "MultipleChoice" ? "checkbox" : "radio"
-                    }
-                    name={`answer-${question.itemId}`}
-                    checked={
-                      answers[question.itemId]?.includes(option.optionKey) ??
-                      false
-                    }
-                    onChange={() =>
-                      choose(
-                        question.itemId,
-                        option.optionKey,
-                        question.type === "MultipleChoice",
-                      )
-                    }
-                    className="mt-1 shrink-0 accent-sky-600"
-                  />
-                  <span className="min-w-0 break-words">{option.content}</span>
-                </label>
-              ))}
+                  A-
+                </button>
+                <button
+                  type="button"
+                  title="A+"
+                  onClick={() =>
+                    setFontSize((s) => (s === "sm" ? "base" : "lg"))
+                  }
+                  className="size-6 rounded border border-slate-200 bg-white text-slate-600 text-[10px] font-bold hover:bg-slate-50 flex items-center justify-center transition-colors"
+                >
+                  A+
+                </button>
+              </div>
+            </div>
+            <div
+              className={cn(
+                "overflow-y-auto p-3.5 sm:p-4 text-slate-800 leading-relaxed font-sans",
+                fontSize === "sm" && "text-xs leading-5.5",
+                fontSize === "base" && "text-[13.5px] leading-6",
+                fontSize === "lg" && "text-[15px] leading-7",
+              )}
+            >
+              <p className="whitespace-pre-wrap break-words">{block.passage}</p>
             </div>
           </section>
-        ))}
-      </fieldset>
-      <footer className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <Button
-          variant="outline"
-          disabled={isPending || quit.isPending}
-          onClick={() => setQuitOpen(true)}
-        >
-          {t("assessments:adaptive.quit")}
-        </Button>
-        <div className="flex flex-wrap gap-2">
+
+          <div className="space-y-3.5">
+            {block.hasAudio && (
+              <GroupAudio
+                state={state}
+                disabled={remaining <= 0 || changingGroup}
+              />
+            )}
+            {questionFieldset}
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-3.5">
+          {block.hasAudio && (
+            <GroupAudio
+              state={state}
+              disabled={remaining <= 0 || changingGroup}
+            />
+          )}
+          {questionFieldset}
+        </div>
+      )}
+
+      <footer className="sticky bottom-0 z-10 rounded-xl border border-slate-200/90 bg-white/95 backdrop-blur-md p-3 sm:p-3.5 shadow-lg shadow-slate-900/5 space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
           <Button
-            variant="outline"
-            disabled={isPending || remaining <= 0 || !canFinish}
-            aria-describedby={canFinish ? undefined : "finish-locked"}
-            onClick={() => setConfirm(true)}
+            variant="ghost"
+            disabled={isPending || quit.isPending}
+            onClick={() => setQuitOpen(true)}
+            className="h-8.5 px-2.5 text-xs font-medium text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors flex items-center gap-1.5 shrink-0"
           >
-            {t("assessments:adaptive.finish")}
+            <LogOut size={13} />
+            <span>{t("assessments:adaptive.quit")}</span>
           </Button>
-          <Button
-            disabled={!allAnswered || isPending || remaining <= 0}
-            isLoading={isPending}
-            onClick={() => run("next")}
-          >
-            {changingGroup
-              ? isLastQuestion
-                ? t("assessments:adaptive.finishing")
-                : t("assessments:adaptive.choosingNext")
-              : isLastQuestion
-                ? t("assessments:adaptive.submitLast")
-                : t("assessments:adaptive.next")}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              disabled={isPending || remaining <= 0 || !canFinish}
+              aria-describedby={canFinish ? undefined : "finish-locked"}
+              onClick={() => setConfirm(true)}
+              className="h-8.5 px-3 text-xs font-semibold rounded-lg border-slate-200 bg-white hover:bg-slate-50 text-slate-700 disabled:opacity-50"
+            >
+              {t("assessments:adaptive.finish")}
+            </Button>
+            <Button
+              disabled={!allAnswered || isPending || remaining <= 0}
+              isLoading={isPending}
+              onClick={() => run("next")}
+              className={cn(
+                "h-8.5 px-3.5 sm:px-4 text-xs font-bold rounded-lg shadow-xs transition-all flex items-center gap-1.5",
+                allAnswered && !isPending && remaining > 0
+                  ? "bg-brand-600 text-white hover:bg-brand-700 shadow-sm"
+                  : "bg-slate-100 text-slate-400 border border-slate-200",
+              )}
+            >
+              <span>
+                {changingGroup
+                  ? isLastQuestion
+                    ? t("assessments:adaptive.finishing")
+                    : t("assessments:adaptive.choosingNext")
+                  : isLastQuestion
+                    ? t("assessments:adaptive.submitLast")
+                    : t("assessments:adaptive.next")}
+              </span>
+              {!isPending && <ArrowRight size={13} />}
+            </Button>
+          </div>
         </div>
         {!canFinish && (
           <p
             id="finish-locked"
-            className="basis-full text-right text-xs text-slate-500"
+            className="text-right text-[11px] text-slate-400 font-medium leading-tight"
           >
             {t("assessments:adaptive.finishLocked", {
               min: state.policy.minimumItems,

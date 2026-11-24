@@ -20,10 +20,13 @@ public sealed class GeminiExerciseQuestionExtractor(HttpClient client, IOptions<
     {
         var parts = ExerciseExtractionParts.Split(r);
         if (parts.Count == 1) return await ExtractPartAsync(r, ct);
-        var results = await Task.WhenAll(parts.Select(part => ExtractPartAsync(part, ct)));
+        var results = await Task.WhenAll(parts.Select(part => ExtractPartAsync(part.Request, ct)));
         var failed = results.FirstOrDefault(result => result.ErrorCode is not null);
         if (failed is not null) return failed;
-        var questions = results.SelectMany(result => result.Questions).Take(Math.Max(1, r.MaxQuestions)).ToArray();
+        // A question whose prompt is not in its part's own text was invented (for example from answer-key lines).
+        var questions = results
+            .SelectMany((result, index) => result.Questions.Where(q => ExerciseExtractionGuard.ComesFrom(q, parts[index].Body)))
+            .Take(Math.Max(1, r.MaxQuestions)).ToArray();
         return new(results[0].Model, questions, results.Any(result => result.Partial));
     }
 
@@ -42,6 +45,8 @@ public sealed class GeminiExerciseQuestionExtractor(HttpClient client, IOptions<
                 var (result, providerCode) = await SendOnceAsync(r, config, model, ct);
                 if (providerCode is null) return result;
                 last = result;
+                // An unreadable answer is asked for once more on the same model.
+                if (providerCode == "CATALOG_AI_INVALID_OUTPUT" && attempt == 0) continue;
                 if (providerCode is not ("CATALOG_AI_QUOTA_EXHAUSTED" or "CATALOG_AI_RATE_LIMITED" or "CATALOG_AI_UNAVAILABLE"))
                     return result;
                 if (attempt >= retries || providerCode == "CATALOG_AI_QUOTA_EXHAUSTED") break;

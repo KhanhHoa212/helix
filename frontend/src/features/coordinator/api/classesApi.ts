@@ -8,6 +8,7 @@ import type {
   ClassDetail,
   ClassSchedulePreview,
   ClassSchedulePreviewInput,
+  ClassStudentProficiency,
   DuplicateClassInput,
   DuplicateClassResult,
   RebuildSessionsInput,
@@ -36,6 +37,17 @@ export const classesApi = {
     config: ApiRequestConfig = {},
   ): Promise<ClassDetail> =>
     (await client.get<ClassDetail>(`/classes/${id}`, config)).data,
+  studentProficiency: async (
+    classId: number,
+    studentId: number,
+    config: ApiRequestConfig = {},
+  ): Promise<ClassStudentProficiency> =>
+    (
+      await client.get<ClassStudentProficiency>(
+        `/classes/${classId}/students/${studentId}/proficiency`,
+        config,
+      )
+    ).data,
   create: async (
     input: ClassInput,
     config: ApiRequestConfig = {},

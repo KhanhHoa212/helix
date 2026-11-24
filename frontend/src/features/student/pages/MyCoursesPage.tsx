@@ -17,8 +17,10 @@ import {
   SkeletonState,
 } from "@/components/common/AsyncStates";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
+import { classesApi } from "@/features/coordinator/api/classesApi";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
+import type { ClassStatus } from "@/features/coordinator/types";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { collectPagedItems } from "@/shared/api/collectPagedItems";
 import StudentAttendanceReport from "@/features/student/components/StudentAttendanceReport";
@@ -32,6 +34,7 @@ interface EnrolledClassSummary {
   classId: number;
   className: string;
   mentorName: string;
+  status?: ClassStatus | string;
   totalSessions: number;
   completedSessions: number;
   upcomingSessions: number;
@@ -80,7 +83,10 @@ export default function MyCoursesPage() {
   };
 
   const resource = useApiResource(async (signal) => {
-    const [sessions, courses, assignments] = await Promise.all([
+    const [classes, sessions, courses, assignments] = await Promise.all([
+      collectPagedItems((pageNumber) =>
+        classesApi.list({ pageNumber, pageSize: 100 }, { signal }),
+      ),
       collectPagedItems((pageNumber) =>
         sessionsApi.list(
           { pageNumber, pageSize: 100, excludeCancelled: true },
@@ -95,8 +101,24 @@ export default function MyCoursesPage() {
       ),
     ]);
 
-    // Group sessions by classId to build enrolled class summaries
+    // Seed from active enrollments first so newly-placed classes without sessions/assignments still appear.
     const classMap = new Map<number, EnrolledClassSummary>();
+
+    for (const cls of classes) {
+      classMap.set(cls.id, {
+        classId: cls.id,
+        className: cls.name || `${t("workspaceCourse")} #${cls.id}`,
+        mentorName: cls.mentorName || t("workspaceAssignedMentor"),
+        status: cls.status,
+        totalSessions: 0,
+        completedSessions: 0,
+        upcomingSessions: 0,
+        nextSession: null,
+        sessions: [],
+        assignmentsCount: 0,
+        pendingAssignmentsCount: 0,
+      });
+    }
 
     for (const session of sessions) {
       const existing = classMap.get(session.classId);
@@ -301,7 +323,7 @@ export default function MyCoursesPage() {
                     <h2 className="min-w-0 break-words text-base font-bold text-ink group-hover:text-brand-700">
                       {item.className}
                     </h2>
-                    <StatusBadge status="Active" />
+                    <StatusBadge status={item.status || "Active"} />
                   </div>
                   <p className="mt-2 flex min-w-0 items-center gap-2 text-sm text-ink-muted">
                     <UserCheck size={15} className="shrink-0 text-brand-700" />

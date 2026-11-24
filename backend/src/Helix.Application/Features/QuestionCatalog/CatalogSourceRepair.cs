@@ -44,8 +44,13 @@ public static partial class CatalogSourceRepair
             return keyed is null ? proposal with { Question = question } : proposal with { Question = keyed, AnswerEvidenceQuote = evidence };
         }
         if (proposal.Set is null) return proposal;
-        // Inside a cloze set a label prompt ("Question 1:") names a blank of the passage and is kept as it is.
-        return proposal with { Set = proposal.Set with { Questions = proposal.Set.Questions.Select(q => Repair(q, lines, standalone: false)).ToArray() } };
+        // Inside a cloze set a label prompt ("Question 1:") names a blank of the passage and is kept as it is. Each question
+        // takes the key the file gives for it, when it gives one.
+        return proposal with { Set = proposal.Set with { Questions = proposal.Set.Questions.Select(q =>
+        {
+            var repaired = Repair(q, lines, standalone: false);
+            return KeyFromSource(repaired, lines).Question ?? repaired;
+        }).ToArray() } };
     }
 
     private static CatalogQuestionInput Repair(CatalogQuestionInput question, IReadOnlyList<string> lines, bool standalone)
@@ -81,11 +86,12 @@ public static partial class CatalogSourceRepair
         string? evidence = null; string? letters = null;
         for (var i = at + 1; i < lines.Count && (keyStart < 0 || i < keyStart); i++)
         {
-            if (AnyNumbered().IsMatch(lines[i]) && !OptionLabel().IsMatch(lines[i])) break;
+            if ((AnyNumbered().IsMatch(lines[i]) || LabelOnly().IsMatch(lines[i])) && !OptionLabel().IsMatch(lines[i])) break;
             var inline = InlineAnswer().Match(lines[i]);
             if (inline.Success) { evidence = lines[i].Trim(); letters = inline.Groups[1].Value; break; }
         }
-        var number = AnyNumbered().Match(lines[at]);
+        // The question's number: "Question 6. stem", "6. stem" or a bare cloze label "Question 6:".
+        var number = QuestionNumber().Match(lines[at]);
         if (letters is null && keyStart >= 0 && number.Success)
         {
             for (var i = keyStart + 1; i < lines.Count; i++)
@@ -119,6 +125,62 @@ public static partial class CatalogSourceRepair
         var at = FindBlock(question.Prompt, lines, standalone: true, out _);
         if (at < 0) return false;
         return OptionsAfter(lines, at).Count == 0 && !(lines[at].Contains("(A)") && lines[at].Contains("(B)"));
+    }
+
+    /// <summary>True when the file gives a key for this question and the question marks exactly those options.</summary>
+    public static bool KeyMatchesSource(CatalogQuestionInput question, IReadOnlyList<string> lines)
+    {
+        if (lines.Count == 0) return false;
+        var (keyed, _) = KeyFromSource(question, lines);
+        if (keyed is null) return false;
+        var marked = question.Options.Where(o => o.IsCorrect).Select(o => o.OptionKey).ToHashSet();
+        return marked.Count > 0 && marked.SetEquals(keyed.Options.Where(o => o.IsCorrect).Select(o => o.OptionKey));
+    }
+
+    [GeneratedRegex(@"\((\d{1,3})\)")]
+    private static partial Regex BlankNumber();
+
+    [GeneratedRegex(@"^\s*(?:question|câu|cau)?\s*(\d{1,4})\s*[.:)]", RegexOptions.IgnoreCase)]
+    private static partial Regex QuestionNumber();
+
+    /// <summary>
+    /// Blanks of a cloze passage that came back as loose questions labelled "Question 1:" (no sentence of their own in the
+    /// file) are useless without the passage: they are put together in one reading set whose passage is the source text
+    /// holding their numbered blanks "(1) ____". Anything else is returned unchanged.
+    /// </summary>
+    public static IReadOnlyList<CatalogGeneratedProposal> GroupClozeBlanks(IReadOnlyList<CatalogGeneratedProposal> proposals,
+        IReadOnlyList<string> lines, CatalogLookupDto lookups)
+    {
+        var reading = lookups.Skills.FirstOrDefault(s => s.SkillCode == "Reading");
+        if (reading is null || lines.Count == 0) return proposals;
+        string? Number(CatalogGeneratedProposal p)
+        {
+            if (p.Question is null) return null;
+            var label = LabelOnly().Match(p.Question.Prompt ?? "");
+            if (!label.Success) return null;
+            var at = FindBlock(p.Question.Prompt, lines, standalone: true, out var stem);
+            return at >= 0 && string.IsNullOrWhiteSpace(stem) ? label.Groups[1].Value : null;
+        }
+        var blanks = proposals.Select(p => (Proposal: p, Number: Number(p))).Where(x => x.Number is not null).ToArray();
+        if (blanks.Length < 2) return proposals;
+        var numbers = blanks.Select(b => b.Number!).ToHashSet();
+        var passage = lines.Where(l => BlankNumber().Matches(l).Any(m => numbers.Contains(m.Groups[1].Value))).Select(l => l.Trim()).Distinct().ToArray();
+        if (passage.Length == 0) return proposals;
+        var first = blanks[0].Proposal;
+        var set = new CatalogGeneratedProposal(first.Id, "questionSet", null, new CatalogSetInput
+        {
+            Title = "Reading", SkillCode = "Reading", SkillAreaId = reading.SkillAreaId,
+            Stimulus = new("Reading", "Reading", string.Join("\n", passage), null, null, null, 2),
+            Questions = blanks.Select(b => b.Proposal.Question! with { SkillCode = "Reading", SkillAreaId = reading.SkillAreaId }).ToArray()
+        }, first.References, blanks.SelectMany(b => b.Proposal.Warnings).Distinct().ToArray(), null);
+        var grouped = new List<CatalogGeneratedProposal>();
+        var added = false;
+        foreach (var proposal in proposals)
+        {
+            if (!blanks.Any(b => ReferenceEquals(b.Proposal, proposal))) { grouped.Add(proposal); continue; }
+            if (!added) { grouped.Add(set); added = true; }
+        }
+        return grouped;
     }
 
     public sealed record ChoiceBlock(int Start, int End, string Stem);

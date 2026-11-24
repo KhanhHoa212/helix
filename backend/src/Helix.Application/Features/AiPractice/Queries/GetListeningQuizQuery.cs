@@ -13,7 +13,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Helix.Application.Features.AiPractice.Queries.GetListeningQuiz;
 
 /// <summary>
-/// Comprehension questions for a library video, written by DeepSeek from the video's saved transcript each time the
+/// Comprehension questions for a library video, written by Gemini from the video's saved transcript each time the
 /// student starts it, pitched at the student's current CEFR level. The questions are not saved: the answer key goes
 /// back with the quiz as a protected token (<see cref="IListeningAnswerKeyProtector"/>) so the attempt is still graded
 /// by the server.

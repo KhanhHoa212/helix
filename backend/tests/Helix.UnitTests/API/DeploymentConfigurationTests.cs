@@ -14,8 +14,7 @@ public class DeploymentConfigurationTests
     {
         ["ConnectionStrings:DefaultConnection"] = "Host=example.invalid;Database=helix;Username=helix;SSL Mode=VerifyFull",
         ["FrontendBaseUrl"] = "https://helix.example.test",
-        ["Cors:AllowedOrigins:0"] = "https://helix.example.test",
-        ["Ai:Provider"] = "DeepSeek"
+        ["Cors:AllowedOrigins:0"] = "https://helix.example.test"
     };
 
     private static IHostEnvironment Environment(string name)
@@ -30,19 +29,6 @@ public class DeploymentConfigurationTests
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(ValidSettings()).Build();
         configuration.ValidateDeploymentConfiguration(Environment(Environments.Production));
-    }
-
-    [Fact]
-    public void ValidateDeployment_WithoutAnExplicitAiProvider_StopsStartup()
-    {
-        // AI-01: the catalog/placement provider is not decided, so production must name it.
-        var settings = ValidSettings();
-        settings.Remove("Ai:Provider");
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-
-        var error = Assert.Throws<InvalidOperationException>(
-            () => configuration.ValidateDeploymentConfiguration(Environment(Environments.Production)));
-        Assert.Contains("Ai__Provider", error.Message);
     }
 
     [Theory]
@@ -115,14 +101,86 @@ public class DeploymentConfigurationTests
         services.AddLogging();
         services.AddInfrastructureServices(new ConfigurationBuilder().AddInMemoryCollection(settings).Build(), Environment(Environments.Development));
         using var provider = services.BuildServiceProvider();
+        // Pronunciation scoring follows PronunciationService:Enabled instead (see the test below).
         var workers = provider.GetServices<IHostedService>()
-            .Where(service => service.GetType().Namespace == typeof(AssignmentFileDeletionWorker).Namespace).ToArray();
+            .Where(service => service.GetType().Namespace == typeof(AssignmentFileDeletionWorker).Namespace
+                && service is not PronunciationScoringWorker).ToArray();
         Type[] enabledWorkers = [typeof(AssignmentFileDeletionWorker),
             typeof(AttendanceFinalizationWorker), typeof(ScheduledAssignmentWorker), typeof(AttendanceExportWorker), typeof(SubmissionAiFeedbackWorker), typeof(OutboxEmailProcessor),
-            typeof(PronunciationScoringWorker), typeof(RefreshTokenCleanupWorker)];
+            typeof(RefreshTokenCleanupWorker)];
         var expectedTypes = expected ? enabledWorkers : [];
         Assert.Equal(expectedTypes.OrderBy(type => type.FullName), workers.Select(worker => worker.GetType()).OrderBy(type => type.FullName));
     }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Calendar_worker_respects_both_feature_and_global_background_job_switches(bool enabled, bool backgroundJobs)
+    {
+        var settings = new Dictionary<string,string?>
+        {
+            ["Jwt:Secret"] = new string('x', 64), ["BackgroundJobs:Enabled"] = backgroundJobs.ToString(),
+            ["GoogleCalendar:Enabled"] = enabled.ToString(), ["Google:ClientId"] = "test-client",
+            ["Google:ClientSecret"] = "test-secret", ["GoogleCalendar:RedirectUri"] = "http://localhost:5250/api/google-calendar/callback",
+            ["FrontendBaseUrl"] = "http://localhost:5173"
+        };
+        var services = new ServiceCollection(); services.AddLogging();
+        services.AddInfrastructureServices(new ConfigurationBuilder().AddInMemoryCollection(settings).Build(), Environment(Environments.Development));
+        using var provider = services.BuildServiceProvider();
+        Assert.Equal(enabled && backgroundJobs ? 1 : 0, provider.GetServices<IHostedService>().Count(worker => worker is GoogleCalendarWorker));
+    }
+    [Theory]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, false, true)]
+    public void Calendar_worker_explicit_switch_does_not_enable_unrelated_jobs(bool backgroundJobs, bool calendarWorker, bool featureEnabled)
+    {
+        var settings = new Dictionary<string, string?>
+        {
+            ["Jwt:Secret"] = new string('x', 64), ["BackgroundJobs:Enabled"] = backgroundJobs.ToString(),
+            ["GoogleCalendar:Enabled"] = featureEnabled.ToString(), ["GoogleCalendar:WorkerEnabled"] = calendarWorker.ToString(),
+            ["Google:ClientId"] = "test-client", ["Google:ClientSecret"] = "test-secret",
+            ["GoogleCalendar:RedirectUri"] = "http://localhost:5250/api/google-calendar/callback"
+        };
+        var services = new ServiceCollection(); services.AddLogging();
+        services.AddInfrastructureServices(new ConfigurationBuilder().AddInMemoryCollection(settings).Build(), Environment(Environments.Development));
+        using var provider = services.BuildServiceProvider();
+        var workers = provider.GetServices<IHostedService>().ToArray();
+        Assert.Equal(featureEnabled && calendarWorker, workers.Any(worker => worker is GoogleCalendarWorker));
+        // Pronunciation scoring runs whatever BackgroundJobs says (students wait for it), so it is not one of the switched jobs.
+        if (!backgroundJobs) Assert.All(workers.Where(worker => worker.GetType().Assembly == typeof(GoogleCalendarWorker).Assembly
+                && worker is not PronunciationScoringWorker),
+            worker => Assert.IsType<GoogleCalendarWorker>(worker));
+    }
+
+    [Theory]
+    [InlineData(null, "false", true)]    // Development turns background jobs off: AI Speaking must still be scored
+    [InlineData("true", "false", true)]
+    [InlineData("false", null, false)]   // scoring explicitly off
+    [InlineData("false", "true", false)]
+    public void PronunciationScoring_FollowsItsOwnSwitch_NotBackgroundJobs(
+        string? pronunciationEnabled, string? backgroundJobs, bool expectWorker)
+    {
+        var settings = new Dictionary<string, string?>
+        {
+            ["Jwt:Secret"] = new string('x', 64),
+            ["PronunciationService:Enabled"] = pronunciationEnabled,
+            ["BackgroundJobs:Enabled"] = backgroundJobs
+        };
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddInfrastructureServices(new ConfigurationBuilder().AddInMemoryCollection(settings).Build(), Environment(Environments.Development));
+        using var provider = services.BuildServiceProvider();
+
+        var queue = provider.GetRequiredService<Helix.Application.Contracts.Services.IPronunciationScoringQueue>();
+        var hasWorker = provider.GetServices<IHostedService>().Any(service => service is PronunciationScoringWorker);
+
+        Assert.Equal(expectWorker, hasWorker);
+        Assert.Equal(expectWorker, queue is PronunciationScoringQueue);
+    }
+
     [Theory]
     [InlineData("Production", null, false, true)]   // real host, worker on, no SMTP: refuse to start
     [InlineData("Production", "false", false, false)] // isolated host without workers may boot

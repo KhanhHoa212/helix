@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Award,
   BookOpen,
   Building2,
   Calendar,
+  CalendarDays,
   CheckCircle2,
   ChevronRight,
   Compass,
@@ -22,6 +23,7 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { accountApi, accountKeys } from "@/features/account/api/accountApi";
 import { ProfileDetailsSection } from "@/features/account/components/ProfileDetailsSection";
 import { SecuritySection } from "@/features/account/components/SecuritySection";
+import { GoogleCalendarPanel } from "@/features/sessions/components/GoogleCalendarConnection";
 import type { UserRole } from "@/features/auth/types";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { getLocale, useTranslation } from "@/shared/i18n";
@@ -77,13 +79,25 @@ const ROLE_CONFIG: Record<
   },
 };
 
+const calendarRoles = new Set<UserRole>([
+  "Admin",
+  "Coordinator",
+  "Mentor",
+  "Student",
+]);
+type ProfileTab = "personal" | "security" | "calendar";
+
 /** Self-service account page shared by every role (`/profile`). */
 export default function ProfileSettingsPage() {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<"personal" | "security">(
-    "personal",
-  );
+  const [searchParams] = useSearchParams();
+  const hasCalendar = Boolean(user && calendarRoles.has(user.role));
+  const [activeTab, setActiveTab] = useState<ProfileTab>(() => {
+    const requested = searchParams.get("tab");
+    if (requested === "security") return "security";
+    return requested === "calendar" && hasCalendar ? "calendar" : "personal";
+  });
   const userId = user?.id ?? 0;
   const profile = useApiResource(
     (signal) => accountApi.getMe({ signal }),
@@ -257,6 +271,23 @@ export default function ProfileSettingsPage() {
               <ShieldCheck size={16} />
               {t("account:security.title")}
             </button>
+            {hasCalendar ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "calendar"}
+                onClick={() => setActiveTab("calendar")}
+                className={cn(
+                  "flex cursor-pointer items-center gap-2 border-b-2 pb-3 pt-1 text-sm font-bold transition-colors",
+                  activeTab === "calendar"
+                    ? "border-brand-600 text-brand-700"
+                    : "border-transparent text-ink-muted hover:border-slate-300 hover:text-ink",
+                )}
+              >
+                <CalendarDays size={16} />
+                Google Calendar
+              </button>
+            ) : null}
           </div>
 
           {/* Active Tab View */}
@@ -299,6 +330,8 @@ export default function ProfileSettingsPage() {
                 </section>
               ) : null}
             </div>
+          ) : activeTab === "calendar" ? (
+            <GoogleCalendarPanel />
           ) : (
             <SecuritySection
               key={`security-${profile.data.id}`}

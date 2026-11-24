@@ -251,7 +251,7 @@ export const aiPracticeApi = {
 
   /**
    * New questions for a video at the student's current level, written by the AI each time the student starts it
-   * (two DeepSeek calls: write, then review). They are not saved.
+   * (two AI calls: write, then review). They are not saved.
    */
   getListeningQuiz: async (
     videoId: string,

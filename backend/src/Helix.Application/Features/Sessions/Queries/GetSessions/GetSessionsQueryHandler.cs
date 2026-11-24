@@ -34,14 +34,7 @@ public class GetSessionsQueryHandler : IRequestHandler<GetSessionsQuery, PagedRe
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         var query = _context.Sessions.AsNoTracking();
 
-        query = actor.Role switch
-        {
-            UserRole.Coordinator or UserRole.Admin => query,
-            UserRole.Mentor => query.Where(session => session.MentorId == actor.Id),
-            UserRole.Student => query.Where(session => session.Class.Enrollments.Any(enrollment =>
-                enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active)),
-            _ => throw new ForbiddenAccessException("The user cannot list sessions.")
-        };
+        query = SessionReadScope.Apply(query, actor);
 
         if (request.ClassId.HasValue)
         {

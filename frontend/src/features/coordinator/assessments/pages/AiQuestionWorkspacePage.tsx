@@ -92,10 +92,10 @@ export default function AiQuestionWorkspacePage() {
         ? previewCatalogLookups
         : summary.data
           ? catalogLookupsFromSummary(
-            summary.data,
-            i18n.resolvedLanguage ?? i18n.language,
-            true,
-          )
+              summary.data,
+              i18n.resolvedLanguage ?? i18n.language,
+              true,
+            )
           : null,
     [previewMode, summary.data, i18n.resolvedLanguage, i18n.language],
   );
@@ -103,8 +103,8 @@ export default function AiQuestionWorkspacePage() {
     () =>
       summary.data?.approvedCefrCounts
         ? ALL_CEFR_BANDS.filter(
-          (band) => (summary.data?.approvedCefrCounts?.[band] ?? 0) === 0,
-        )
+            (band) => (summary.data?.approvedCefrCounts?.[band] ?? 0) === 0,
+          )
         : [],
     [summary.data],
   );
@@ -176,8 +176,8 @@ export default function AiQuestionWorkspacePage() {
   const selected = active
     ? [active]
     : (run?.proposals.filter(
-      (p) => p.selected && proposalApproval(p) !== "Approved",
-    ) ?? []);
+        (p) => p.selected && proposalApproval(p) !== "Approved",
+      ) ?? []);
   const visible = filtered.slice(0, run?.view.limit ?? 20);
   const listVisible =
     !active && Boolean(run && (run.status === "ready" || run.proposals.length));
@@ -185,10 +185,10 @@ export default function AiQuestionWorkspacePage() {
   const listScroll = run?.view.listScroll ?? 0;
   const busy = Boolean(
     run?.busy ||
-    approve ||
-    checkingQuality ||
-    queue.heldIds.length ||
-    run?.status === "processing",
+      approve ||
+      checkingQuality ||
+      queue.heldIds.length ||
+      run?.status === "processing",
   );
   const sourcePanelOpen = Boolean(
     run?.view.sourceOpen && run.sources.some((source) => !source.removed),
@@ -249,7 +249,7 @@ export default function AiQuestionWorkspacePage() {
   useEffect(() => {
     if (!run?.live || run.status !== "processing" || !lookups) return;
     const timer = window.setInterval(() => {
-      void store.loadLive(run.id, run.bank, lookups).catch(() => { });
+      void store.loadLive(run.id, run.bank, lookups).catch(() => {});
     }, 4000);
     return () => window.clearInterval(timer);
   }, [run?.live, run?.id, run?.bank, run?.status, lookups]);
@@ -378,8 +378,8 @@ export default function AiQuestionWorkspacePage() {
                 count: result.saved,
                 number: approvedItem
                   ? current.proposals.findIndex(
-                    (p) => p.id === approvedItem.id,
-                  ) + 1
+                      (p) => p.id === approvedItem.id,
+                    ) + 1
                   : 0,
               },
             }}
@@ -399,13 +399,13 @@ export default function AiQuestionWorkspacePage() {
             action:
               mode === "approve" && result.saved > 0
                 ? {
-                  label: (
-                    <UiNotice
-                      message={{ key: "assessments:reviewQueue.viewInBank" }}
-                    />
-                  ),
-                  onClick: () => openBank(approvedItem),
-                }
+                    label: (
+                      <UiNotice
+                        message={{ key: "assessments:reviewQueue.viewInBank" }}
+                      />
+                    ),
+                    onClick: () => openBank(approvedItem),
+                  }
                 : undefined,
           },
         );
@@ -658,19 +658,19 @@ export default function AiQuestionWorkspacePage() {
       : [];
   const errorKey =
     run.error &&
-      [
-        "fileInvalid",
-        "fileDuplicate",
-        "generationFailed",
-        "settingsInvalid",
-        "nothingSelected",
-        "reviewRequired",
-        "approvalChanged",
-        "draftInvalid",
-        "sourceRequired",
-        "saveFailed",
-        "batchIncompatible",
-      ].includes(run.error)
+    [
+      "fileInvalid",
+      "fileDuplicate",
+      "generationFailed",
+      "settingsInvalid",
+      "nothingSelected",
+      "reviewRequired",
+      "approvalChanged",
+      "draftInvalid",
+      "sourceRequired",
+      "saveFailed",
+      "batchIncompatible",
+    ].includes(run.error)
       ? run.error
       : "saveFailed";
   return (
@@ -764,10 +764,11 @@ export default function AiQuestionWorkspacePage() {
                       key={s.id}
                       type="button"
                       title={`${s.name} (${Math.ceil(s.size / 1024)} KB)`}
-                      className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-all ${s.selected
-                        ? "border-sky-300 bg-sky-50 text-sky-700 shadow-2xs ring-1 ring-sky-200"
-                        : "border-slate-200/90 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-800"
-                        }`}
+                      className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-all ${
+                        s.selected
+                          ? "border-sky-300 bg-sky-50 text-sky-700 shadow-2xs ring-1 ring-sky-200"
+                          : "border-slate-200/90 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-800"
+                      }`}
                       onClick={() =>
                         writeView({
                           sourceOpen: true,
@@ -875,8 +876,8 @@ export default function AiQuestionWorkspacePage() {
                 ) : (
                   <>
                     {run.live &&
-                      !run.sources.some((source) => !source.removed) ? (
-                      <AiDocumentUpload run={run} />
+                    !run.sources.some((source) => !source.removed) ? (
+                      <AiDocumentUpload run={run} variant="landing" />
                     ) : pendingCount > 0 ||
                       queue.heldIds.length > 0 ||
                       approvedCount === 0 ? (
@@ -943,17 +944,17 @@ export default function AiQuestionWorkspacePage() {
                                 {Object.values(run.generation.reasons).some(
                                   (count) => count > 0,
                                 ) && (
-                                    <>
-                                      {" "}
-                                      {Object.entries(run.generation.reasons)
-                                        .filter(([, count]) => count > 0)
-                                        .map(
-                                          ([code, count]) =>
-                                            `${t(`assessments:documentFlow.rejection.${code}`, { defaultValue: code })}: ${count}`,
-                                        )
-                                        .join(" · ")}
-                                    </>
-                                  )}
+                                  <>
+                                    {" "}
+                                    {Object.entries(run.generation.reasons)
+                                      .filter(([, count]) => count > 0)
+                                      .map(
+                                        ([code, count]) =>
+                                          `${t(`assessments:documentFlow.rejection.${code}`, { defaultValue: code })}: ${count}`,
+                                      )
+                                      .join(" · ")}
+                                  </>
+                                )}
                               </p>
                             )}
                         </section>
@@ -1178,7 +1179,7 @@ export default function AiQuestionWorkspacePage() {
                               }
                               qualityCheck={
                                 approvalSnapshot.runId === run.id &&
-                                  approvalSnapshot.revisions[proposal.id] ===
+                                approvalSnapshot.revisions[proposal.id] ===
                                   proposal.revision
                                   ? qualityChecks[proposal.id]
                                   : undefined
@@ -1210,8 +1211,8 @@ export default function AiQuestionWorkspacePage() {
                           ))}
                         </ol>
                         {!filtered.length &&
-                          pendingCount === 0 &&
-                          approvedCount > 0 ? (
+                        pendingCount === 0 &&
+                        approvedCount > 0 ? (
                           <div
                             data-ai-review-complete
                             tabIndex={-1}
@@ -1285,8 +1286,8 @@ export default function AiQuestionWorkspacePage() {
                     {active
                       ? t("assessments:documentFlow.editingCurrent")
                       : t("assessments:documentFlow.selectedCount", {
-                        count: selected.length,
-                      })}
+                          count: selected.length,
+                        })}
                   </span>
                   <Button
                     size="sm"

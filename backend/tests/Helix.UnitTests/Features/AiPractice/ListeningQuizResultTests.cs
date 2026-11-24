@@ -6,6 +6,8 @@ using Helix.Application.Features.AiPractice.Queries.GetListeningQuizResults;
 using Helix.Domain.Entities;
 using Helix.Infrastructure.Services;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.WebUtilities;
+using System.Text;
 using MockQueryable.Moq;
 using Moq;
 
@@ -148,8 +150,11 @@ public class ListeningQuizResultTests
     {
         var token = Token();
 
-        Assert.DoesNotContain("correctIndex", token, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("q1", token);
+        // Random ciphertext can contain a short base64 substring such as "q1" by chance.
+        // Inspect decoded bytes for complete plaintext fields instead, also detecting a merely encoded key.
+        var bytes = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(token));
+        Assert.DoesNotContain("\"correctIndex\":", bytes, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"questionId\":\"q1\"", bytes);
         Assert.Equal(4, Keys.Unprotect(token)!.Answers.Count);
         Assert.Null(Keys.Unprotect("not-a-token"));
     }

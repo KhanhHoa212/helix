@@ -42,15 +42,6 @@ public static class DeploymentConfigurationExtensions
             throw new InvalidOperationException(
                 "Smtp__EnableSsl=false is not allowed outside Development: SMTP credentials and account links would travel unencrypted. "
                 + "Use port 465 (TLS) or 587 (STARTTLS) with Smtp__EnableSsl=true.");
-
-        // AI-01: catalog generation/review and the placement summary send content to an external AI
-        // provider, and the team has not chosen one for them yet. Production must name it explicitly
-        // (Ai__Provider=DeepSeek|Gemini) instead of inheriting the code default. Assignment feedback
-        // has its own, decided setting (Ai__FeedbackProvider, DeepSeek by default).
-        if (string.IsNullOrWhiteSpace(configuration["Ai:Provider"]))
-            throw new InvalidOperationException(
-                "Set Ai__Provider (DeepSeek or Gemini) explicitly outside Development: it selects where catalog and "
-                + "placement content is sent, and that provider has not been decided by default.");
     }
 
     private static bool IsLoopbackHost(string host) =>

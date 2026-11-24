@@ -18,7 +18,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=400&auto=format&fit=crop&q=80",
     aiRole: "Classmate",
-    voiceName: "en-US-BrianMultilingualNeural",
+    voiceName: "en-US-ChristopherNeural",
     description:
       "Catch up with a classmate about classes, hobbies, and weekend activities.",
     objectives: [
@@ -55,7 +55,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80",
     aiRole: "Friendly Barista",
-    voiceName: "en-US-EmmaMultilingualNeural",
+    voiceName: "en-US-JennyNeural",
     description:
       "Order your favorite drink, specify size, milk options, and ask for the price.",
     objectives: [
@@ -90,7 +90,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=400&auto=format&fit=crop&q=80",
     aiRole: "Close Friend",
-    voiceName: "en-US-AvaMultilingualNeural",
+    voiceName: "en-US-AvaNeural",
     description:
       "Talk about your upcoming weekend, outdoor activities, or relaxing at home.",
     objectives: [
@@ -128,7 +128,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=400&auto=format&fit=crop&q=80",
     aiRole: "Airline Check-in Agent",
-    voiceName: "en-US-EmmaMultilingualNeural",
+    voiceName: "en-US-JennyNeural",
     description:
       "Practice checking in for an international flight, handling luggage, and asking for a window seat.",
     objectives: [
@@ -164,7 +164,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=400&auto=format&fit=crop&q=80",
     aiRole: "Hotel Front Desk",
-    voiceName: "en-US-AvaMultilingualNeural",
+    voiceName: "en-US-AvaNeural",
     description:
       "Check in to a hotel room, ask about breakfast hours, Wi-Fi passwords, and local tours.",
     objectives: [
@@ -193,7 +193,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80",
     aiRole: "Local Resident",
-    voiceName: "en-AU-WilliamMultilingualNeural",
+    voiceName: "en-GB-RyanNeural",
     description:
       "Ask for directions to the city museum, subway stations, or local landmark spots.",
     objectives: [
@@ -223,7 +223,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&auto=format&fit=crop&q=80",
     aiRole: "HR Hiring Manager",
-    voiceName: "en-US-AndrewMultilingualNeural",
+    voiceName: "en-US-GuyNeural",
     description:
       "Practice introducing your background, strengths, and motivation for the role.",
     objectives: [
@@ -259,7 +259,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=400&auto=format&fit=crop&q=80",
     aiRole: "Scrum Master / Team Lead",
-    voiceName: "en-US-BrianMultilingualNeural",
+    voiceName: "en-US-ChristopherNeural",
     description:
       "Report on what you completed yesterday, what you are working on today, and any blockers.",
     objectives: [
@@ -288,7 +288,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=400&auto=format&fit=crop&q=80",
     aiRole: "Concerned Client",
-    voiceName: "en-US-AndrewMultilingualNeural",
+    voiceName: "en-US-GuyNeural",
     description:
       "Address a customer's urgent service complaint with professional patience and clear solutions.",
     objectives: [
@@ -326,7 +326,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=400&auto=format&fit=crop&q=80",
     aiRole: "Study Coach",
-    voiceName: "en-US-AvaMultilingualNeural",
+    voiceName: "en-US-AvaNeural",
     description:
       "Discuss your language learning milestones, time management, and exam preparation.",
     objectives: [
@@ -362,7 +362,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=400&auto=format&fit=crop&q=80",
     aiRole: "Research Partner",
-    voiceName: "en-US-BrianMultilingualNeural",
+    voiceName: "en-US-ChristopherNeural",
     description:
       "Exchange perspectives on artificial intelligence in education and defend your viewpoint.",
     objectives: [
@@ -401,7 +401,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400&auto=format&fit=crop&q=80",
     aiRole: "Music Club Friend",
-    voiceName: "en-US-BrianMultilingualNeural",
+    voiceName: "en-US-ChristopherNeural",
     description:
       "Share your favorite music tracks, movie genres, and why you find them entertaining.",
     objectives: [
@@ -438,7 +438,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=400&auto=format&fit=crop&q=80",
     aiRole: "Friendly Neighbor",
-    voiceName: "en-US-EmmaMultilingualNeural",
+    voiceName: "en-US-JennyNeural",
     description:
       "Introduce yourself to someone new in your apartment building or neighborhood.",
     objectives: [
@@ -468,7 +468,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=400&auto=format&fit=crop&q=80",
     aiRole: "New English Teacher",
-    voiceName: "en-US-AvaMultilingualNeural",
+    voiceName: "en-US-AvaNeural",
     description:
       "Meet your new English teacher and tell her a little about yourself.",
     objectives: [
@@ -502,7 +502,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400&auto=format&fit=crop&q=80",
     aiRole: "Shop Assistant",
-    voiceName: "en-US-EmmaMultilingualNeural",
+    voiceName: "en-US-JennyNeural",
     description:
       "Buy a T-shirt: say what you want, choose a size and color, and pay.",
     objectives: [
@@ -571,7 +571,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80",
     aiRole: "Family Doctor",
-    voiceName: "en-US-AndrewMultilingualNeural",
+    voiceName: "en-US-GuyNeural",
     description:
       "Explain how you feel, answer the doctor's questions, and understand the advice.",
     objectives: [
@@ -606,7 +606,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&auto=format&fit=crop&q=80",
     aiRole: "Landlord",
-    voiceName: "en-US-AndrewMultilingualNeural",
+    voiceName: "en-US-GuyNeural",
     description:
       "View a flat, raise its problems, and negotiate a fair rent and contract.",
     objectives: [
@@ -642,7 +642,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=400&auto=format&fit=crop&q=80",
     aiRole: "Debate Club Captain",
-    voiceName: "en-US-AvaMultilingualNeural",
+    voiceName: "en-US-AvaNeural",
     description:
       "Debate whether social media does more harm than good for teenagers.",
     objectives: [

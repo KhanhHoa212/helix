@@ -16,10 +16,18 @@ public class LoginCommandHandlerTests
     private readonly Mock<IIdentityService> _identityServiceMock = new();
     private readonly Mock<ITokenService> _tokenServiceMock = new();
     private readonly Mock<IDateTimeService> _clockMock = new();
+    private readonly Mock<ICurrentUserService> _currentUserMock = new();
+    private readonly List<AuditLog> _auditLogs = new();
 
     public LoginCommandHandlerTests()
     {
         _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        var auditSet = _auditLogs.BuildMockDbSet();
+        auditSet.Setup(s => s.Add(It.IsAny<AuditLog>()))
+            .Callback<AuditLog>(_auditLogs.Add)
+            .Returns((AuditLog _) => null!);
+        _contextMock.Setup(c => c.AuditLogs).Returns(auditSet.Object);
+        _currentUserMock.SetupGet(u => u.IpAddress).Returns("203.0.113.7");
         // Default to the real clock; tests that assert exact timestamps set a fixed clock.
         _clockMock.Setup(c => c.UtcNow).Returns(() => DateTime.UtcNow);
     }
@@ -31,6 +39,7 @@ public class LoginCommandHandlerTests
             _identityServiceMock.Object,
             _tokenServiceMock.Object,
             _clockMock.Object,
+            _currentUserMock.Object,
             Mock.Of<ILogger<LoginCommandHandler>>());
     }
 
@@ -56,6 +65,203 @@ public class LoginCommandHandlerTests
 
                 return new FailedLoginAttemptState(user.FailedLoginAttempts, user.LockoutEnd);
             });
+    }
+
+    private static User ExistingUser(long id, UserStatus status = UserStatus.Active, int failedAttempts = 0) => new()
+    {
+        Id = id,
+        Email = $"audited{id}@helix.com",
+        PasswordHash = "valid-hash",
+        Status = status,
+        Role = UserRole.Student,
+        FailedLoginAttempts = failedAttempts
+    };
+
+    private LoginCommandHandler ArrangeWrongPassword(User user)
+    {
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _identityServiceMock.Setup(s => s.VerifyPassword("valid-hash", "wrong-password")).Returns(false);
+        SetupAtomicFailedLogin(user);
+        return CreateHandler();
+    }
+
+    [Fact]
+    public async Task Handle_WhenPasswordWrongForExistingAccount_WritesOneLoginFailedAuditRowAndKeepsGenericError()
+    {
+        // Arrange
+        var user = ExistingUser(31, failedAttempts: 2);
+        var handler = ArrangeWrongPassword(user);
+
+        // Act
+        var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => handler.Handle(new LoginCommand(user.Email, "wrong-password"), CancellationToken.None));
+
+        // Assert — BR-04: the visible answer is unchanged.
+        Assert.Equal("Invalid email or password.", ex.Message);
+        var row = Assert.Single(_auditLogs);
+        Assert.Equal("Auth.LoginFailed", row.Action);
+        Assert.Equal("User", row.EntityType);
+        Assert.Equal("31", row.EntityId);
+        Assert.Null(row.ActorUserId);
+        Assert.Equal("203.0.113.7", row.IpAddress);
+        Assert.Equal("Wrong password (attempt 3/5)", row.Details);
+        Assert.DoesNotContain("wrong-password", row.Details);
+    }
+
+    [Fact]
+    public async Task Handle_WhenIpAndUserAgentExceedColumnLimits_FailedSignInRowIsTruncated()
+    {
+        // Arrange
+        _currentUserMock.SetupGet(u => u.IpAddress).Returns(new string('1', 60));
+        _currentUserMock.SetupGet(u => u.UserAgent).Returns(new string('u', 600));
+        var user = ExistingUser(38);
+        var handler = ArrangeWrongPassword(user);
+
+        // Act
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => handler.Handle(new LoginCommand(user.Email, "wrong-password"), CancellationToken.None));
+
+        // Assert
+        var row = Assert.Single(_auditLogs);
+        Assert.Equal(45, row.IpAddress!.Length);
+        Assert.Equal(500, row.UserAgent!.Length);
+    }
+
+    [Fact]
+    public async Task Handle_WhenAttemptNewlyLocksAccount_WritesLoginFailedAndAccountLockedRows()
+    {
+        // Arrange
+        var now = new DateTime(2026, 1, 15, 10, 0, 0, DateTimeKind.Utc);
+        _clockMock.Setup(c => c.UtcNow).Returns(now);
+        var user = ExistingUser(32, failedAttempts: 4);
+        var handler = ArrangeWrongPassword(user);
+
+        // Act
+        var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => handler.Handle(new LoginCommand(user.Email, "wrong-password"), CancellationToken.None));
+
+        // Assert
+        Assert.Equal("Invalid email or password.", ex.Message);
+        Assert.Equal(2, _auditLogs.Count);
+        Assert.Equal("Auth.LoginFailed", _auditLogs[0].Action);
+        Assert.Equal("Wrong password (attempt 5/5)", _auditLogs[0].Details);
+        Assert.Equal("Auth.AccountLocked", _auditLogs[1].Action);
+        Assert.Equal("Locked until 2026-01-15 10:30:00 UTC after 5 failed sign-ins", _auditLogs[1].Details);
+        Assert.All(_auditLogs, r => Assert.Equal("32", r.EntityId));
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WhenAccountIsLockedAtAttemptTime_WritesLoginFailedWithLockoutDetailAndNoLockedRow()
+    {
+        // Arrange
+        var now = new DateTime(2026, 1, 15, 10, 0, 0, DateTimeKind.Utc);
+        _clockMock.Setup(c => c.UtcNow).Returns(now);
+        var user = ExistingUser(33, failedAttempts: 5);
+        user.LockoutEnd = new DateTimeOffset(now).AddMinutes(12);
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+
+        // Act
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => CreateHandler().Handle(new LoginCommand(user.Email, "whatever"), CancellationToken.None));
+
+        // Assert
+        var row = Assert.Single(_auditLogs);
+        Assert.Equal("Auth.LoginFailed", row.Action);
+        Assert.Equal("Account locked until 2026-01-15 10:12:00 UTC", row.Details);
+    }
+
+    [Theory]
+    [InlineData(UserStatus.Inactive)]
+    [InlineData(UserStatus.Pending)]
+    public async Task Handle_WhenCorrectPasswordButAccountNotActive_WritesLoginFailedWithStatus(UserStatus status)
+    {
+        // Arrange
+        var user = ExistingUser(34, status);
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _identityServiceMock.Setup(s => s.VerifyPassword("valid-hash", "right-password")).Returns(true);
+
+        // Act
+        var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => CreateHandler().Handle(new LoginCommand(user.Email, "right-password"), CancellationToken.None));
+
+        // Assert
+        Assert.Equal("Invalid email or password.", ex.Message);
+        var row = Assert.Single(_auditLogs);
+        Assert.Equal("Auth.LoginFailed", row.Action);
+        Assert.Equal($"Account not active ({status})", row.Details);
+    }
+
+    [Fact]
+    public async Task Handle_WhenExistingAccountHasNoPassword_WritesLoginFailedRow()
+    {
+        // Arrange
+        var user = ExistingUser(35);
+        user.PasswordHash = null;
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+
+        // Act
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => CreateHandler().Handle(new LoginCommand(user.Email, "x"), CancellationToken.None));
+
+        // Assert
+        var row = Assert.Single(_auditLogs);
+        Assert.Equal("Auth.LoginFailed", row.Action);
+        Assert.Equal("35", row.EntityId);
+        Assert.Equal("Account has no password set", row.Details);
+    }
+
+    [Fact]
+    public async Task Handle_WhenEmailUnknown_WritesNoAuditRow()
+    {
+        // Arrange
+        _contextMock.Setup(c => c.Users).Returns(new List<User>().BuildMockDbSet().Object);
+
+        // Act
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => CreateHandler().Handle(new LoginCommand("nobody@helix.com", "x"), CancellationToken.None));
+
+        // Assert — the request text must never be stored.
+        Assert.Empty(_auditLogs);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenAuditSaveFails_StillThrowsTheSameGenericError()
+    {
+        // Arrange
+        var user = ExistingUser(36);
+        var handler = ArrangeWrongPassword(user);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("db down"));
+
+        // Act
+        var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => handler.Handle(new LoginCommand(user.Email, "wrong-password"), CancellationToken.None));
+
+        // Assert
+        Assert.Equal("Invalid email or password.", ex.Message);
+    }
+
+    [Fact]
+    public async Task Handle_WhenSignInSucceeds_WritesNoAuditRow()
+    {
+        // Arrange
+        var user = ExistingUser(37);
+        user.FullName = "Ok";
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.RefreshTokens).Returns(new List<RefreshToken>().BuildMockDbSet().Object);
+        _identityServiceMock.Setup(s => s.VerifyPassword("valid-hash", "right-password")).Returns(true);
+        _tokenServiceMock.Setup(t => t.GenerateAccessToken(It.IsAny<long>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
+            .Returns("access");
+        _tokenServiceMock.Setup(t => t.GenerateRefreshToken()).Returns("refresh");
+        _tokenServiceMock.Setup(t => t.HashRefreshToken("refresh")).Returns("refresh-hash");
+
+        // Act
+        await CreateHandler().Handle(new LoginCommand(user.Email, "right-password"), CancellationToken.None);
+
+        // Assert
+        Assert.Empty(_auditLogs);
     }
 
     [Fact]
@@ -164,7 +370,8 @@ public class LoginCommandHandlerTests
         Assert.Equal("Invalid email or password.", ex.Message);
         Assert.Equal(3, user.FailedLoginAttempts);
         Assert.Null(user.LockoutEnd);
-        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        // Only the audit row is saved; the atomic counter is never overwritten by SaveChanges.
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -201,7 +408,7 @@ public class LoginCommandHandlerTests
         Assert.Equal("Invalid email or password.", ex.Message);
         Assert.Equal(5, user.FailedLoginAttempts);
         Assert.Equal(new DateTimeOffset(now).AddMinutes(30), user.LockoutEnd);
-        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -236,7 +443,7 @@ public class LoginCommandHandlerTests
         // identical to a wrong password (BR-04).
         _identityServiceMock.Verify(s => s.VerifyPassword(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
         _identityServiceMock.Verify(s => s.SimulatePasswordVerification("correct-password"), Times.Once);
-        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

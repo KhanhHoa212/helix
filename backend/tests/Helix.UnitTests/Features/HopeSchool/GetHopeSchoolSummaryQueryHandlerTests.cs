@@ -56,7 +56,7 @@ public class GetHopeSchoolSummaryQueryHandlerTests
 
         var repUser = new User { Id = repId, FullName = "Rep User", Email = "rep@test.com", Role = UserRole.HopeSchoolRepresentative, Status = UserStatus.Active };
         var student1 = new User { Id = 101, FullName = "Student One", Email = "s1@test.com", Role = UserRole.Student, Status = UserStatus.Active };
-        var student2 = new User { Id = 102, FullName = "Student Two", Email = "s2@test.com", Role = UserRole.Student, Status = UserStatus.Pending };
+        var student2 = new User { Id = 102, FullName = "Student Two", Email = "s2@test.com", Role = UserRole.Student, Status = UserStatus.Inactive };
         var student3 = new User { Id = 103, FullName = "Other Rep Student", Email = "s3@test.com", Role = UserRole.Student, Status = UserStatus.Active };
 
         var allUsers = new List<User> { repUser, student1, student2, student3 };
@@ -124,7 +124,7 @@ public class GetHopeSchoolSummaryQueryHandlerTests
         const long coordId = 5;
         var coordUser = new User { Id = coordId, FullName = "Coordinator", Email = "coord@test.com", Role = UserRole.Coordinator, Status = UserStatus.Active };
         var student1 = new User { Id = 101, FullName = "Student One", Email = "s1@test.com", Role = UserRole.Student, Status = UserStatus.Active };
-        var student2 = new User { Id = 102, FullName = "Student Two", Email = "s2@test.com", Role = UserRole.Student, Status = UserStatus.Pending };
+        var student2 = new User { Id = 102, FullName = "Student Two", Email = "s2@test.com", Role = UserRole.Student, Status = UserStatus.Inactive };
         var student3 = new User { Id = 103, FullName = "Student Three", Email = "s3@test.com", Role = UserRole.Student, Status = UserStatus.Active };
 
         var allUsers = new List<User> { coordUser, student1, student2, student3 };

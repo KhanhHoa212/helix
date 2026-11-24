@@ -34,7 +34,7 @@ public class HopeSchoolProgramReportTests
         {
             new() { Id = 10, FullName = "Actor", Role = actorRole, Status = UserStatus.Active },
             new() { Id = 101, FullName = "Hope Student", Role = UserRole.Student, Status = UserStatus.Active },
-            new() { Id = 200, FullName = "Other Student", Role = UserRole.Student, Status = UserStatus.Active },
+            new() { Id = 200, FullName = "Other Student", Role = UserRole.Student, Status = UserStatus.Pending },
         }.BuildMockDbSet().Object);
 
         var batch = new ImportBatch { Id = 1, Status = ImportBatchStatus.Approved, CreatedAt = Joined };

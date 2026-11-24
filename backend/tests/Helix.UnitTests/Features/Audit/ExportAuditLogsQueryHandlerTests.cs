@@ -59,10 +59,29 @@ public class ExportAuditLogsQueryHandlerTests
         Assert.StartsWith("helix_audit_report_", result.FileName);
         Assert.EndsWith(".csv", result.FileName);
         var csv = Decode(result);
-        Assert.StartsWith("\uFEFF# HELIX SYSTEM AUDIT TRAIL REPORT", csv);
-        Assert.Contains("# Total Matching Records: 1", csv);
-        Assert.Contains("Change status", csv);
+        Assert.StartsWith("\uFEFF# BÁO CÁO NHẬT KÝ KIỂM TOÁN HỆ THỐNG HELIX", csv);
+        Assert.Contains("# Tổng số bản ghi khớp: 1", csv);
+        Assert.Contains("Đổi trạng thái tài khoản", csv);
+        Assert.DoesNotContain("Tạo tài khoản", csv);
+    }
+
+    [Fact]
+    public async Task Handle_Csv_IsAlwaysVietnamese()
+    {
+        // Arrange
+        var handler = Arrange(new DateTimeOffset(2026, 9, 13, 12, 0, 0, TimeSpan.Zero));
+
+        // Act
+        var result = await handler.Handle(new ExportAuditLogsQuery(), CancellationToken.None);
+
+        // Assert: Vietnamese meta lines, column headers and action label; no English left.
+        var csv = Decode(result);
+        Assert.Contains("# Thời điểm xuất (UTC):", csv);
+        Assert.Contains("# Bộ lọc áp dụng: Tất cả thao tác, Tất cả thực thể, Tất cả thời gian", csv);
+        Assert.Contains("Mã sự kiện,Thời gian (UTC),Thao tác,Người thực hiện,Đối tượng,Nội dung thay đổi,IP nguồn", csv);
+        Assert.Contains("Tạo tài khoản", csv);
         Assert.DoesNotContain("Create account", csv);
+        Assert.DoesNotContain("Exported At", csv);
     }
 
     [Fact]
@@ -91,9 +110,9 @@ public class ExportAuditLogsQueryHandlerTests
 
         // Assert
         var csv = Decode(result);
-        Assert.Contains("# Total Matching Records: 0", csv);
-        Assert.Contains("Event ID", csv);
-        Assert.DoesNotContain("Change status", csv);
+        Assert.Contains("# Tổng số bản ghi khớp: 0", csv);
+        Assert.Contains("Mã sự kiện", csv);
+        Assert.DoesNotContain("Đổi trạng thái tài khoản", csv);
     }
 
     [Fact]
@@ -115,13 +134,13 @@ public class ExportAuditLogsQueryHandlerTests
         Assert.EndsWith(".xlsx", result.FileName);
         using var stream = new MemoryStream(result.Content);
         using var workbook = new XLWorkbook(stream);
-        var sheet = workbook.Worksheet("Audit Trail");
-        Assert.Equal("Event ID", sheet.Cell(6, 1).GetString());
-        Assert.Equal("Source IP", sheet.Cell(6, 7).GetString());
+        var sheet = workbook.Worksheet("Nhật ký kiểm toán");
+        Assert.Equal("Mã sự kiện", sheet.Cell(6, 1).GetString());
+        Assert.Equal("IP nguồn", sheet.Cell(6, 7).GetString());
         Assert.True(sheet.Cell(6, 1).Style.Font.Bold);
         Assert.Equal(80, sheet.Column(6).Width);
         Assert.True(sheet.Cell(7, 6).Style.Alignment.WrapText);
-        Assert.Equal("Change status", sheet.Cell(8, 3).GetString());
+        Assert.Equal("Đổi trạng thái tài khoản", sheet.Cell(8, 3).GetString());
         Assert.Equal("#2", sheet.Cell(8, 1).GetString());
     }
 
@@ -214,7 +233,7 @@ public class ExportAuditLogsQueryHandlerTests
         // Assert: newest-first puts Id=2 (actor "=1+1") on row 8, read back literally.
         using var stream = new MemoryStream(result.Content);
         using var workbook = new XLWorkbook(stream);
-        Assert.Equal("=1+1 (m2@helix.com)", workbook.Worksheet("Audit Trail").Cell(8, 4).GetString());
+        Assert.Equal("=1+1 (m2@helix.com)", workbook.Worksheet("Nhật ký kiểm toán").Cell(8, 4).GetString());
     }
 
     [Fact]
@@ -295,7 +314,7 @@ public class ExportAuditLogsQueryHandlerTests
             CancellationToken.None);
 
         // Assert: the concurrency gate is always released, never wedged.
-        Assert.Contains("# Total Matching Records: 3", Decode(first));
+        Assert.Contains("# Tổng số bản ghi khớp: 3", Decode(first));
         Assert.EndsWith(".xlsx", second.FileName);
     }
 

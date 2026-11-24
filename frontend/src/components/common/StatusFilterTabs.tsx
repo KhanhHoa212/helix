@@ -16,6 +16,8 @@ interface StatusFilterTabsProps {
   onChange: (value: string) => void;
   label?: string;
   disabled?: boolean;
+  variant?: "underline" | "segmented";
+  className?: string;
 }
 
 export default function StatusFilterTabs({
@@ -24,6 +26,8 @@ export default function StatusFilterTabs({
   onChange,
   label,
   disabled = false,
+  variant = "segmented",
+  className,
 }: StatusFilterTabsProps) {
   const { t } = useTranslation();
   const moveFocus = (
@@ -48,9 +52,60 @@ export default function StatusFilterTabs({
     target?.focus();
   };
 
+  if (variant === "segmented") {
+    return (
+      <div
+        className={cn(
+          "inline-flex max-w-full items-center overflow-x-auto p-1 rounded-xl border border-line bg-surface-muted self-start shadow-2xs",
+          className,
+        )}
+        role="group"
+        aria-label={label ?? t("academic:fields.filterStatus")}
+      >
+        {items.map((item, index) => {
+          const selected = item.value === value;
+          return (
+            <button
+              key={item.value || "all"}
+              type="button"
+              aria-pressed={selected}
+              disabled={disabled}
+              onKeyDown={(event) => moveFocus(event, index)}
+              onClick={() => onChange(item.value)}
+              className={cn(
+                "min-h-8 shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-bold transition-all duration-150 inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
+                selected
+                  ? "bg-white text-brand-900 shadow-xs border border-line/60"
+                  : "text-ink-muted hover:text-ink hover:bg-white/60",
+                disabled && "opacity-50 cursor-not-allowed",
+              )}
+            >
+              <span>{item.label}</span>
+              {typeof item.count === "number" ? (
+                <span
+                  className={cn(
+                    "min-w-5 rounded-full px-1.5 py-0.2 text-[10.5px] font-bold tabular-nums transition-colors",
+                    selected
+                      ? "bg-brand-100 text-brand-800"
+                      : item.badgeClassName ?? "bg-slate-200/70 text-ink-muted",
+                  )}
+                >
+                  {formatNumber(item.count)}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
     <div
-      className="flex min-h-12 items-end gap-1 overflow-x-auto border-b border-line px-1"
+      className={cn(
+        "flex min-h-12 items-end gap-1 overflow-x-auto border-b border-line px-1",
+        className,
+      )}
       role="group"
       aria-label={label ?? t("academic:fields.filterStatus")}
     >

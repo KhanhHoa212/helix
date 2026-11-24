@@ -87,7 +87,7 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
         // BR-05: the Google subject is immutable for a Google account, while the email of a
         // Workspace address can be re-assigned to another person. Bind on first sign-in, then
         // require the same subject; a different one is never silently re-linked (account
-        // takeover). An administrator can unlink after verifying the person (User.GoogleUnlinked).
+        // takeover).
         if (string.IsNullOrEmpty(user.GoogleId))
         {
             // AUTH-01: bind in one conditional UPDATE. Two concurrent first sign-ins (same email, different

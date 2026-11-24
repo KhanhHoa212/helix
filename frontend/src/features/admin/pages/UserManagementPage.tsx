@@ -56,6 +56,7 @@ import {
   type UserStatus,
 } from "@/features/admin/types";
 import { useAuth } from "@/features/auth/AuthContext";
+import { normalizeApiError } from "@/shared/api/apiError";
 import {
   oneOf,
   text,
@@ -244,11 +245,14 @@ export default function UserManagementPage() {
           phone: data.phone || null,
           role: data.role,
           status: data.status,
+          expectedUpdatedAt: editTarget.updatedAt,
         },
       });
       closeEdit();
       setNotice({ tone: "success", text: t("users.noticeUpdated") });
     } catch (error) {
+      // The form holds an outdated copy of the account; close it so reopening loads the refreshed one.
+      if (normalizeApiError(error).code === "USER_CHANGED") closeEdit();
       setNotice({
         tone: "danger",
         text: getAdminApiErrorMessage(error, t("users.noticeUpdateFailed")),

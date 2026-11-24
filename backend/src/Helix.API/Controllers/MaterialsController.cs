@@ -68,14 +68,14 @@ public class MaterialsController : BaseApiController
     }
 
     [HttpGet]
-    [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
     public async Task<IActionResult> GetMaterials(
         [FromQuery] GetMaterialsQuery query,
         CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(query, cancellationToken));
 
     [HttpGet("{materialId:long}/access-url")]
-    [Authorize(Roles = Roles.Mentor + "," + Roles.Student + "," + Roles.Coordinator)]
+    [Authorize(Roles = Roles.Mentor + "," + Roles.Student + "," + Roles.Coordinator + "," + Roles.Admin)]
     public async Task<IActionResult> GetAccessUrl(long materialId, CancellationToken cancellationToken, [FromQuery] bool download = false) =>
         Ok(new
         {

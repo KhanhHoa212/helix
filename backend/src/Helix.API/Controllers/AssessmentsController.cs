@@ -86,8 +86,7 @@ public class AssessmentsController : BaseApiController
     [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Admin)]
     public async Task<IActionResult> Delete(long assessmentId, CancellationToken cancellationToken)
     {
-        await _mediator.Send(new DeleteAssessmentCommand(assessmentId), cancellationToken);
-        return NoContent();
+        return Ok(await _mediator.Send(new DeleteAssessmentCommand(assessmentId), cancellationToken));
     }
 
     [HttpPost("{assessmentId:long}/questions")]

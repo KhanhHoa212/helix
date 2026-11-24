@@ -26,7 +26,7 @@ public class GetMaterialsQueryHandler : IRequestHandler<GetMaterialsQuery, Paged
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         var authorized = actor.Role switch
         {
-            UserRole.Coordinator => await _context.Classes.AsNoTracking().AnyAsync(
+            UserRole.Coordinator or UserRole.Admin => await _context.Classes.AsNoTracking().AnyAsync(
                 item => item.Id == request.ClassId, cancellationToken),
             UserRole.Mentor => await _context.Classes.AsNoTracking().AnyAsync(
                 item => item.Id == request.ClassId && item.MentorId == actor.Id, cancellationToken),
@@ -41,7 +41,7 @@ public class GetMaterialsQueryHandler : IRequestHandler<GetMaterialsQuery, Paged
             throw new ForbiddenAccessException("The class materials are outside the user's allowed scope.");
         }
 
-        var query = actor.Role is UserRole.Mentor or UserRole.Coordinator
+        var query = actor.Role is UserRole.Mentor or UserRole.Coordinator or UserRole.Admin
             ? _context.Materials.AsNoTracking()
                 .Where(item => item.ClassId == request.ClassId || item.ClassMaterials.Any(link => link.ClassId == request.ClassId)
                     || item.SessionMaterials.Any(link => link.Session.ClassId == request.ClassId))

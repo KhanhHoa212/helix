@@ -59,8 +59,6 @@ public class AuditBehavior<TRequest, TResponse> : IPipelineBehavior<TRequest, TR
         return await next(cancellationToken);
     }
 
-    private static string? Truncate(
-        [System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(value))] string? value,
-        int maxLength) =>
-        value is null || value.Length <= maxLength ? value : value[..maxLength];
+    private static string? Truncate(string? value, int maxLength) =>
+        Security.AuditText.Truncate(value, maxLength);
 }

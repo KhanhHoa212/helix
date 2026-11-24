@@ -20,6 +20,7 @@ import {
   type DataTableColumn,
 } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
+import { SelectControl } from "@/components/common/SelectControl";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { useTranslation } from "@/shared/i18n";
 import { useAuditLogs } from "@/features/admin/hooks/useAuditLogs";
@@ -99,27 +100,60 @@ function dateRange(preset: DatePreset): Pick<AuditLogParams, "from" | "to"> {
   return { from: start.toISOString(), to: end.toISOString() };
 }
 
-const ACTION_GROUP_KEY_MAP: Record<string, string> = {
-  "Accounts & access": "accountsAndAccess",
-  "Academic structure": "academicStructure",
-  "Student imports": "studentImports",
-  "Classes & enrollment": "classesAndEnrollment",
-  "Attendance & sessions": "attendanceAndSessions",
-  "Teaching & grading": "teachingAndGrading",
-  System: "system",
-};
-
 export default function AuditLogPage() {
   const { t } = useTranslation(["admin", "common"]);
   const list = useUrlListState(AUDIT_FILTER_PARSERS, AUDIT_FILTER_DEFAULTS);
   const { filters } = list;
 
-  const datePresetLabels: Record<DatePreset, string> = {
-    all: t("audit.datePresetAll"),
-    today: t("audit.datePresetToday"),
-    "7days": t("audit.datePreset7Days"),
-    month: t("audit.datePresetMonth"),
-  };
+  const datePresetLabels = useMemo<Record<DatePreset, string>>(
+    () => ({
+      all: t("audit.datePresetAll"),
+      today: t("audit.datePresetToday"),
+      "7days": t("audit.datePreset7Days"),
+      month: t("audit.datePresetMonth"),
+    }),
+    [t],
+  );
+
+  const actionOptions = useMemo(() => {
+    const list: { value: string; label: string }[] = [
+      { value: "", label: t("audit.actionAll") },
+    ];
+    for (const group of AUDIT_ACTION_GROUPS) {
+      for (const action of group.actions) {
+        list.push({
+          value: action,
+          label: formatAuditAction(action),
+        });
+      }
+    }
+    return list;
+  }, [t]);
+
+  const entityOptions = useMemo(
+    () => [
+      { value: "", label: t("audit.entityAll") },
+      { value: "User", label: t("audit.entities.user") },
+      { value: "Program", label: t("audit.entities.program") },
+      { value: "Class", label: t("audit.entities.class") },
+      { value: "Course", label: t("audit.entities.course") },
+      { value: "Attendance", label: t("audit.entities.attendance") },
+      { value: "ImportBatch", label: t("audit.entities.importBatch") },
+      { value: "Session", label: t("audit.entities.session") },
+      { value: "AuditExport", label: t("audit.entities.auditExport") },
+    ],
+    [t],
+  );
+
+  const datePresetOptions = useMemo(
+    () => [
+      { value: "all", label: datePresetLabels.all },
+      { value: "today", label: datePresetLabels.today },
+      { value: "7days", label: datePresetLabels["7days"] },
+      { value: "month", label: datePresetLabels.month },
+    ],
+    [datePresetLabels],
+  );
 
   const debouncedSearchTerm = useDebounce(filters.searchTerm, 300);
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
@@ -549,71 +583,39 @@ export default function AuditLogPage() {
             />
 
             {/* Action Select */}
-            <select
-              className="h-[38px] min-w-40 rounded-md border border-line bg-white px-3 text-xs font-medium text-ink shadow-2xs hover:border-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/15 transition-colors cursor-pointer"
-              aria-label={t("audit.filterByAction")}
-              value={filters.action}
-              onChange={(event) => setFilter("action", event.target.value)}
-            >
-              <option value="">{t("audit.actionAll")}</option>
-              {AUDIT_ACTION_GROUPS.map((group) => {
-                const groupKey = ACTION_GROUP_KEY_MAP[group.label];
-                const groupLabel = groupKey
-                  ? t(`audit.actionGroups.${groupKey}`, {
-                      defaultValue: group.label,
-                    })
-                  : group.label;
-
-                return (
-                  <optgroup key={group.label} label={groupLabel}>
-                    {group.actions.map((action) => (
-                      <option value={action} key={action}>
-                        {formatAuditAction(action)}
-                      </option>
-                    ))}
-                  </optgroup>
-                );
-              })}
-            </select>
+            <div className="w-auto min-w-44 max-sm:w-full">
+              <SelectControl
+                label={t("audit.filterByAction")}
+                size="sm"
+                value={filters.action}
+                onChange={(value) => setFilter("action", value)}
+                options={actionOptions}
+              />
+            </div>
 
             {/* Entity Select */}
-            <select
-              className="h-[38px] min-w-40 rounded-md border border-line bg-white px-3 text-xs font-medium text-ink shadow-2xs hover:border-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/15 transition-colors cursor-pointer"
-              aria-label={t("audit.filterByEntity")}
-              value={filters.entityType}
-              onChange={(event) => setFilter("entityType", event.target.value)}
-            >
-              <option value="">{t("audit.entityAll")}</option>
-              <option value="User">{t("audit.entities.user")}</option>
-              <option value="Program">{t("audit.entities.program")}</option>
-              <option value="Class">{t("audit.entities.class")}</option>
-              <option value="Course">{t("audit.entities.course")}</option>
-              <option value="Attendance">
-                {t("audit.entities.attendance")}
-              </option>
-              <option value="ImportBatch">
-                {t("audit.entities.importBatch")}
-              </option>
-              <option value="Session">{t("audit.entities.session")}</option>
-              <option value="AuditExport">
-                {t("audit.entities.auditExport")}
-              </option>
-            </select>
+            <div className="w-auto min-w-36 max-sm:w-full">
+              <SelectControl
+                label={t("audit.filterByEntity")}
+                size="sm"
+                value={filters.entityType}
+                onChange={(value) => setFilter("entityType", value)}
+                options={entityOptions}
+              />
+            </div>
 
             {/* Date Preset */}
-            <select
-              className="h-[38px] min-w-40 rounded-md border border-line bg-white px-3 text-xs font-medium text-ink shadow-2xs hover:border-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/15 transition-colors cursor-pointer"
-              aria-label={t("audit.filterByDate")}
-              value={filters.datePreset}
-              onChange={(event) =>
-                setFilter("datePreset", event.target.value as DatePreset)
-              }
-            >
-              <option value="all">{t("audit.datePresetAll")}</option>
-              <option value="today">{t("audit.datePresetToday")}</option>
-              <option value="7days">{t("audit.datePreset7Days")}</option>
-              <option value="month">{t("audit.datePresetMonth")}</option>
-            </select>
+            <div className="w-auto min-w-36 max-sm:w-full">
+              <SelectControl
+                label={t("audit.filterByDate")}
+                size="sm"
+                value={filters.datePreset}
+                onChange={(value) =>
+                  setFilter("datePreset", value as DatePreset)
+                }
+                options={datePresetOptions}
+              />
+            </div>
           </div>
 
           {/* Active Filter Chips */}

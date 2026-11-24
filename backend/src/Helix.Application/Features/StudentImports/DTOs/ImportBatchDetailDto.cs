@@ -7,7 +7,12 @@ public record ImportBatchDetailDto(
     long SubmittedById, string SubmittedByName, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
     long? ReviewedById, string? ReviewedByName, DateTimeOffset? ReviewedAt, string? RejectionReason,
     long? ClassId, string? ClassName, int? ClassCapacity, int? ClassActiveCount,
-    IReadOnlyList<ImportBatchRowDto> Rows)
+    IReadOnlyList<ImportBatchRowDto> Rows,
+    string? CourseName = null, string? ProgramName = null, ClassStatus? ClassStatus = null,
+    DateOnly? ClassStartDate = null, DateOnly? ClassEndDate = null, string? MentorName = null,
+    // Pending rows that would take a seat in the target class (rows already actively enrolled are skipped and take none).
+    // Only filled while the batch is Pending.
+    int? SeatsNeeded = null)
 {
     public ImportBatchDetailDto(
         long id, string? fileName, ImportBatchStatus status, int totalRecords,

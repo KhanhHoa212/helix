@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Calendar,
   Check,
@@ -33,6 +34,7 @@ export function AuditDetailsModal({
   onClose,
 }: AuditDetailsModalProps) {
   const { t } = useTranslation("admin");
+  const navigate = useNavigate();
   const [copiedIp, setCopiedIp] = useState(false);
   const auditTarget = useOpenAuditTarget();
 
@@ -54,7 +56,11 @@ export function AuditDetailsModal({
       ? t("audit.targetBulkImport")
       : /^\d+$/.test(entityId)
         ? t("audit.targetImportRequest", { id: entityId })
-        : `File: ${entityId}`;
+        : t("audit.targetFile", { fileName: entityId });
+
+  const targetClassMatch = /(?:Class:\s*([^(]+)\(ID:\s*(\d+)\))/i.exec(
+    log.details ?? "",
+  );
 
   const handleCopyIp = () => {
     if (!log.ipAddress) return;
@@ -156,12 +162,12 @@ export function AuditDetailsModal({
                     ? bulkImportTarget(log.entityId)
                     : log.entityEmail || "—"}
               </div>
-              <div className="pt-1 flex items-center gap-1.5 text-[11px]">
+              <div className="pt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
                 <span className="font-semibold text-brand-800 bg-brand-50 px-2 py-0.5 rounded border border-brand-100">
                   {isReportRow
                     ? t("audit.entities.auditExport")
                     : isBulkImportRow
-                      ? t("audit.entities.importBatch")
+                      ? t("audit.entities.bulkImportRequest")
                       : formatAuditEntity(log.entityType, null)}
                 </span>
                 {log.entityId && !isReportRow && !isBulkImportRow ? (
@@ -170,6 +176,29 @@ export function AuditDetailsModal({
                   </span>
                 ) : null}
               </div>
+              {targetClassMatch ? (
+                <div className="pt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="text-ink-subtle">
+                    {t("audit.targetClassLabel")}:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      navigate(
+                        `/admin/academic/classes/${targetClassMatch[2]}/students`,
+                      );
+                    }}
+                    className="inline-flex items-center gap-1 font-semibold text-brand-700 hover:text-brand-900 bg-brand-50 hover:bg-brand-100/80 px-2 py-0.5 rounded border border-brand-200 transition-colors"
+                    title={t("audit.openClassTooltip", {
+                      id: targetClassMatch[2],
+                    })}
+                  >
+                    <span>{targetClassMatch[1].trim()}</span>
+                    <ExternalLink className="w-3 h-3 text-brand-700 shrink-0" />
+                  </button>
+                </div>
+              ) : null}
             </div>
           </div>
         </div>

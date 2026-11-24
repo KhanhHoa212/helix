@@ -10,7 +10,8 @@ public record UpdateUserCommand(
     string FullName,
     string? Phone,
     UserRole Role,
-    UserStatus Status
+    UserStatus Status,
+    DateTimeOffset ExpectedUpdatedAt
 ) : IRequest<UserDto>, IAuditableCommand
 {
     public string AuditAction => "User.Updated";

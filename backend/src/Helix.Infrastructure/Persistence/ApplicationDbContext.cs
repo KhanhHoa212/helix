@@ -2,6 +2,7 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.AiFeedback;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
+using Helix.Application.Features.Enrollments.Common;
 using Helix.Domain.Common;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -1215,6 +1216,18 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
             conflict.ConstraintName is "uq_exercise_question_feedbacks_assignment_question" or "uq_eqfv_feedback_version")
         {
             throw new ConflictException("A feedback record or version changed concurrently. Refresh and try again.", exception);
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: "uq_enrollments_student_class_active"
+            })
+        {
+            throw new ConflictException(
+                "The student is already enrolled in this class. Refresh and try again.",
+                exception,
+                EnrollmentConflictCodes.AlreadyActive);
         }
         catch (DbUpdateException exception) when (
             exception.InnerException is PostgresException

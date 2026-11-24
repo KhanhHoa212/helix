@@ -1,6 +1,10 @@
 import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLanguage } from "@/shared/i18n";
+import {
+  DATABASE_BUSY_RETRY_DELAY,
+  shouldRetryDatabaseBusy,
+} from "@/shared/api/apiError";
 import { proficiencySummaryApi } from "./api/proficiencySummaryApi";
 
 const queryKey = (language: string) => ["proficiency-summary", language];
@@ -19,6 +23,8 @@ export function useProficiencySummary(enabled: boolean) {
     queryFn: () => proficiencySummaryApi.get(language),
     enabled,
     staleTime: 30000,
+    retry: shouldRetryDatabaseBusy,
+    retryDelay: DATABASE_BUSY_RETRY_DELAY,
     refetchInterval: (current) =>
       current.state.data?.status === "Generating" ? 4000 : false,
   });

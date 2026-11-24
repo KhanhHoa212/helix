@@ -5,6 +5,7 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Features.Auth.Commands.GoogleLogin;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
 
 namespace Helix.UnitTests.Middlewares;
 
@@ -135,6 +136,36 @@ public class ExceptionHandlingMiddlewareTests
         Assert.Equal(expectedStatus, context.Response.StatusCode);
         Assert.Equal(code, response.RootElement.GetProperty("code").GetString());
         Assert.Equal(error.Message, response.RootElement.GetProperty("message").GetString());
+    }
+
+    [Theory]
+    [InlineData("XX000", "(EMAXCONNSESSION) max clients reached in session mode - max clients are limited to pool_size: 15")]
+    [InlineData("53300", "remaining connection slots are reserved")]
+    public async Task InvokeAsync_WhenDatabasePoolIsSaturated_Returns503WithCodeAndSafeMessage(string sqlState, string detail)
+    {
+        var exception = new PostgresException(detail, "FATAL", "FATAL", sqlState);
+        var context = CreateContext();
+
+        await CreateMiddleware(exception).InvokeAsync(context);
+
+        Assert.Equal(503, context.Response.StatusCode);
+        using var response = await ReadResponseAsync(context);
+        Assert.Equal("DATABASE_BUSY", response.RootElement.GetProperty("code").GetString());
+        Assert.DoesNotContain("EMAXCONNSESSION", response.RootElement.GetRawText(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("pool_size", response.RootElement.GetRawText(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_WhenNpgsqlTimesOutWaitingForPool_Returns503WithCode()
+    {
+        var exception = new NpgsqlException("The connection pool has been exhausted.", new TimeoutException("timed out"));
+        var context = CreateContext();
+
+        await CreateMiddleware(exception).InvokeAsync(context);
+
+        Assert.Equal(503, context.Response.StatusCode);
+        using var response = await ReadResponseAsync(context);
+        Assert.Equal("DATABASE_BUSY", response.RootElement.GetProperty("code").GetString());
     }
 
     private static ExceptionHandlingMiddleware CreateMiddleware(Exception exception) =>

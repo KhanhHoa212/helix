@@ -18,6 +18,10 @@ import {
 import { Button } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
 import { useAuth } from "@/features/auth/AuthContext";
+import {
+  DATABASE_BUSY_RETRY_DELAY,
+  shouldRetryDatabaseBusy,
+} from "@/shared/api/apiError";
 import { adaptivePlacementApi } from "@/features/assessments/api/adaptivePlacementApi";
 import { aiPracticeApi } from "@/features/student/ai-practice/api/aiPracticeApi";
 import { AttemptStatusChip } from "@/features/student/placement/components/AttemptStatusChip";
@@ -56,12 +60,16 @@ export default function ProficiencyProfilePage() {
     queryFn: () => aiPracticeApi.getContextSummary(),
     enabled: student,
     staleTime: 30000,
+    retry: shouldRetryDatabaseBusy,
+    retryDelay: DATABASE_BUSY_RETRY_DELAY,
   });
   const availabilityQuery = useQuery({
     queryKey: ["adaptive-placement", "availability"],
     queryFn: adaptivePlacementApi.availability,
     enabled: student,
     staleTime: 30000,
+    retry: shouldRetryDatabaseBusy,
+    retryDelay: DATABASE_BUSY_RETRY_DELAY,
   });
   const historyQuery = useQuery({
     queryKey: ["placement-history", user?.id, page],
@@ -69,6 +77,8 @@ export default function ProficiencyProfilePage() {
     enabled: student,
     staleTime: 60000,
     placeholderData: (previous) => previous,
+    retry: shouldRetryDatabaseBusy,
+    retryDelay: DATABASE_BUSY_RETRY_DELAY,
   });
 
   const context = contextQuery.data;
@@ -397,7 +407,7 @@ export default function ProficiencyProfilePage() {
             </div>
           </section>
 
-          {/* Section 2: Other Skills (4-column Bento grid format) */}
+          {/* Section 2: Other Skills (Clean compact list row format) */}
           <section
             aria-labelledby="proficiency-other"
             className="space-y-4"
@@ -414,7 +424,7 @@ export default function ProficiencyProfilePage() {
                     {t("assessments:adaptive.profile.otherSkillsTitle")}
                   </span>
                   {otherRows.length > 0 && (
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
                       {otherRows.length}
                     </span>
                   )}
@@ -425,7 +435,7 @@ export default function ProficiencyProfilePage() {
               </div>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-[20px] border border-slate-200/80 bg-white shadow-2xs divide-y divide-slate-100 overflow-hidden">
               {otherRows.map((row) => (
                 <SkillLevelCard key={row.skill} row={row} compact />
               ))}

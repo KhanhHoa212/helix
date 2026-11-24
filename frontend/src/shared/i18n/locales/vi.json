@@ -8695,7 +8695,7 @@
         "stars": "{{count}} sao",
         "combo": "Combo cao nhất {{count}}",
         "cleared": "Đã qua {{count}} bộ",
-        "reward": "+{{min}}–{{max}} xu",
+        "reward": "Tối đa {{max}} xu/bộ đề",
         "play": "Chơi",
         "playGame": "Chơi {{game}}",
         "backToArcade": "Về Góc chơi",

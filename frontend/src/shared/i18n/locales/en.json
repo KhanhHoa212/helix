@@ -8695,7 +8695,7 @@
         "stars": "{{count}} stars",
         "combo": "Best combo {{count}}",
         "cleared": "{{count}} decks cleared",
-        "reward": "+{{min}}–{{max}} coins",
+        "reward": "Up to {{max}} coins/deck",
         "play": "Play",
         "playGame": "Play {{game}}",
         "backToArcade": "Back to Arcade",

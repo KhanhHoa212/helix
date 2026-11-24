@@ -5,7 +5,11 @@ import { collectPagedItems } from "@/shared/api/collectPagedItems";
 import { classesApi } from "@/features/coordinator/api/classesApi";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
-import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
+import {
+  EmptyState,
+  ErrorState,
+  SkeletonState,
+} from "@/components/common/AsyncStates";
 import { ClassCoursework } from "@/features/student/components/ClassCoursework";
 import { sessionInstant } from "@/features/student/home/homeTime";
 import { useTranslation } from "@/shared/i18n";
@@ -13,7 +17,11 @@ import { useTranslation } from "@/shared/i18n";
 export default function ClassEntryPage() {
   const { classId: rawId } = useParams();
   const [params, setParams] = useSearchParams();
-  const { t } = useTranslation("studentAssignments");
+  const { t } = useTranslation([
+    "studentAssignments",
+    "classSpace",
+    "studentHome",
+  ]);
   const classId = Number(rawId);
   const valid =
     /^\d+$/.test(rawId || "") && Number.isSafeInteger(classId) && classId > 0;
@@ -57,6 +65,7 @@ export default function ClassEntryPage() {
     return <ErrorState error={resource.error} onRetry={resource.reload} />;
   if (!resource.data) return <SkeletonState />;
   const requestedView = params.get("view");
+  const requestedTab = params.get("tab");
   const view =
     requestedView === "materials" ||
     requestedView === "tasks" ||
@@ -64,9 +73,9 @@ export default function ClassEntryPage() {
       ? requestedView
       : null;
   const tab =
-    params.get("tab") === "grades"
+    requestedTab === "grades"
       ? "grades"
-      : params.get("tab") === "tasks"
+      : requestedTab === "tasks"
         ? "tasks"
         : "overview";
   if (resource.data.target)
@@ -77,6 +86,14 @@ export default function ClassEntryPage() {
       />
     );
   const { classDetail, tasks } = resource.data;
+  const fallbackSection =
+    view === "attendance" || requestedTab === "attendance"
+      ? "attendance"
+      : view === "materials" || requestedTab === "materials"
+        ? "materials"
+        : tab === "grades"
+          ? "grades"
+          : "tasks";
   return (
     <section className="mx-auto max-w-6xl overflow-hidden rounded-2xl border border-line bg-white">
       <header className="border-b border-line p-5">
@@ -94,15 +111,36 @@ export default function ClassEntryPage() {
       <div className="px-5 pt-4">
         <Tabs
           label={t("classWorkScope")}
-          active={tab === "grades" ? "grades" : "tasks"}
+          active={fallbackSection}
           items={[
             { key: "tasks", label: t("workspaceAssignments") },
             { key: "grades", label: t("workspaceGrades") },
+            { key: "materials", label: t("classSpace:tab.materials") },
+            { key: "attendance", label: t("workspaceAttendance") },
           ]}
           onChange={(value) => setParams({ tab: value }, { replace: true })}
         />
       </div>
-      <ClassCoursework tasks={resource.data.tasks} grades={tab === "grades"} />
+      {fallbackSection === "attendance" ? (
+        <div className="p-5">
+          <EmptyState
+            title={t("classSpace:attendanceNoSessions")}
+            description={t("studentHome:journeyNoSessions")}
+          />
+        </div>
+      ) : fallbackSection === "materials" ? (
+        <div className="p-5">
+          <EmptyState
+            title={t("classSpace:tab.materials")}
+            description={t("classSpace:noClassMaterials")}
+          />
+        </div>
+      ) : (
+        <ClassCoursework
+          tasks={resource.data.tasks}
+          grades={fallbackSection === "grades"}
+        />
+      )}
     </section>
   );
 }

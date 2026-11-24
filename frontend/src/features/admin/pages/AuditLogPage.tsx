@@ -100,27 +100,20 @@ function dateRange(preset: DatePreset): Pick<AuditLogParams, "from" | "to"> {
   return { from: start.toISOString(), to: end.toISOString() };
 }
 
-const ACTION_GROUP_KEY_MAP: Record<string, string> = {
-  "Accounts & access": "accountsAndAccess",
-  "Academic structure": "academicStructure",
-  "Student imports": "studentImports",
-  "Classes & enrollment": "classesAndEnrollment",
-  "Attendance & sessions": "attendanceAndSessions",
-  "Teaching & grading": "teachingAndGrading",
-  System: "system",
-};
-
 export default function AuditLogPage() {
   const { t } = useTranslation(["admin", "common"]);
   const list = useUrlListState(AUDIT_FILTER_PARSERS, AUDIT_FILTER_DEFAULTS);
   const { filters } = list;
 
-  const datePresetLabels: Record<DatePreset, string> = {
-    all: t("audit.datePresetAll"),
-    today: t("audit.datePresetToday"),
-    "7days": t("audit.datePreset7Days"),
-    month: t("audit.datePresetMonth"),
-  };
+  const datePresetLabels = useMemo<Record<DatePreset, string>>(
+    () => ({
+      all: t("audit.datePresetAll"),
+      today: t("audit.datePresetToday"),
+      "7days": t("audit.datePreset7Days"),
+      month: t("audit.datePresetMonth"),
+    }),
+    [t],
+  );
 
   const actionOptions = useMemo(() => {
     const list: { value: string; label: string }[] = [
@@ -211,9 +204,9 @@ export default function AuditLogPage() {
 
   const hasActiveFilters = Boolean(
     filters.action ||
-    filters.entityType ||
-    filters.searchTerm ||
-    filters.datePreset !== "all",
+      filters.entityType ||
+      filters.searchTerm ||
+      filters.datePreset !== "all",
   );
 
   const rawRows = pageItems(auditQuery.data);

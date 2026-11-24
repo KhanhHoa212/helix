@@ -5,7 +5,7 @@ import type { ApiError } from "@/shared/api/apiError";
 import { useTranslation } from "@/shared/i18n";
 import { useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { BookOpen, ChevronDown, Lock, UserCheck, Users } from "lucide-react";
+import { BookOpen, Lock, UserCheck, Users } from "lucide-react";
 import { CoordinatorSelectDropdown } from "@/features/coordinator/components/CoordinatorSelectDropdown";
 import { Button, Field, Modal } from "@/components/ui";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
@@ -702,35 +702,27 @@ function ClassEditorDialogContent({
                         : "bg-sky-500",
                   )}
                 />
-                <select
+                <CoordinatorSelectDropdown<string>
+                  ariaLabel={t("academic:fields.status")}
                   value={form.status}
-                  onChange={(event) =>
+                  onChange={(status) =>
                     setForm((current) => ({
                       ...current,
-                      status: event.target.value as ClassStatus,
+                      status: status as ClassStatus,
                     }))
                   }
-                  className="h-[42px] min-h-[42px] w-full appearance-none rounded-lg border border-slate-300 bg-white !pl-9 pr-9 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm cursor-pointer"
-                >
-                  {(
+                  size="lg"
+                  buttonClassName="h-[42px] min-h-[42px] !pl-9 font-semibold text-slate-900"
+                  options={(
                     ["Upcoming", "InProgress", "Completed"] as ClassStatus[]
-                  ).map((status) => (
-                    <option
-                      key={status}
-                      value={status}
-                      disabled={
-                        deliveryStarted &&
-                        classItem?.status !== "Upcoming" &&
-                        status === "Upcoming"
-                      }
-                    >
-                      {academicStatus(status)}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  size={16}
-                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+                  ).map((status) => ({
+                    value: status,
+                    label: academicStatus(status),
+                    disabled:
+                      deliveryStarted &&
+                      classItem?.status !== "Upcoming" &&
+                      status === "Upcoming",
+                  }))}
                 />
               </div>
             ) : (

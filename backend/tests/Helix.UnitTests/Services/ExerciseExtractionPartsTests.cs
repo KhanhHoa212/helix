@@ -23,7 +23,7 @@ public sealed class ExerciseExtractionPartsTests
         Assert.Single(ExerciseExtractionParts.Split(Request(Items("Plain", 60))));
 
     [Fact]
-    public void Sections_AreReadInParallelParts_AndEveryPartGetsTheAnswerKey()
+    public void Sections_AreReadInParallelParts_AndEveryPartGetsItsKeyLines()
     {
         var text = "MID-TERM TEST\nTime: 60 minutes\n" +
             "PART 1. Grammar\n" + Items("Grammar", 12) + "\n" +
@@ -34,12 +34,12 @@ public sealed class ExerciseExtractionPartsTests
         var parts = ExerciseExtractionParts.Split(Request(text));
 
         Assert.Equal(4, parts.Count);
-        Assert.StartsWith("MID-TERM TEST", parts[0].Sources[0].Text);
-        Assert.Contains("PART 1. Grammar", parts[0].Sources[0].Text);
-        Assert.Contains("PART 4. Writing", parts[3].Sources[0].Text);
-        Assert.All(parts, part => Assert.EndsWith(Key, part.Sources[0].Text));
-        // Nothing is lost or repeated apart from the shared key.
-        var bodies = string.Concat(parts.Select(p => p.Sources[0].Text.Replace(Key, "")));
+        Assert.StartsWith("MID-TERM TEST", parts[0].Request.Sources[0].Text);
+        Assert.Contains("PART 1. Grammar", parts[0].Request.Sources[0].Text);
+        Assert.Contains("PART 4. Writing", parts[3].Request.Sources[0].Text);
+        // Every section numbers its items from 1, so every part carries key lines 1 and 2.
+        Assert.All(parts, part => Assert.EndsWith(Key, part.Request.Sources[0].Text));
+        var bodies = string.Concat(parts.Select(p => p.Body));
         foreach (var tag in new[] { "Grammar", "Vocabulary", "Reading", "Writing" })
             Assert.Equal(12, bodies.Split($"{tag} question number").Length - 1);
     }
@@ -50,7 +50,41 @@ public sealed class ExerciseExtractionPartsTests
         var text = "Phần I\n" + Items("A", 15) + "\nPhần II\n" + Items("B", 15) + "\nĐáp án\n1. A";
         var parts = ExerciseExtractionParts.Split(Request(text));
         Assert.Equal(2, parts.Count);
-        Assert.All(parts, part => Assert.Contains("Đáp án", part.Sources[0].Text));
+        Assert.All(parts, part => Assert.Contains("Đáp án", part.Request.Sources[0].Text));
+    }
+
+    [Fact]
+    public void EachPart_GetsOnlyTheKeyLinesForItsOwnItems()
+    {
+        static string Numbered(int from, int to, string tag) => string.Join("\n", Enumerable.Range(from, to - from + 1)
+            .Select(i => $"{i}. {tag} question {i} with enough words to make the section long enough for splitting it."));
+        var text = "PART 1\n" + Numbered(1, 15, "Grammar") + "\nPART 2\n" + Numbered(16, 30, "Reading") +
+            "\nANSWER KEY\n1. B\n15. C\n16. A, C\n30. F\n29–30. Writing: marked by the teacher.";
+
+        var parts = ExerciseExtractionParts.Split(Request(text));
+
+        Assert.Equal(2, parts.Count);
+        var first = parts[0].Request.Sources[0].Text;
+        var second = parts[1].Request.Sources[0].Text;
+        Assert.Contains("1. B", first);
+        Assert.DoesNotContain("16. A, C", first);
+        Assert.DoesNotContain("29–30", first);
+        Assert.Contains("16. A, C", second);
+        Assert.Contains("29–30. Writing", second);
+        Assert.DoesNotContain("\n1. B", second);
+        Assert.DoesNotContain("ANSWER KEY", parts[0].Body);
+    }
+
+    [Theory]
+    [InlineData("She usually ___ to school by bus.", true)]
+    [InlineData("I (A) have (B) <u>went</u> to Hue (C) three times.", true)]
+    [InlineData("Identify the correct answers for item 16.", false)]
+    [InlineData("Statement for item 21.", false)]
+    public void Guard_KeepsOnlyQuestionsCopiedFromTheirPart(string prompt, bool kept)
+    {
+        const string body = "1. She usually ___ to school by bus.\n35. I (A) have (B) went to Hue (C) three times (D) so far.";
+        var question = new ExtractedExerciseQuestion("SingleChoice", prompt, "", null, null, "ai", null, null, 1);
+        Assert.Equal(kept, ExerciseExtractionGuard.ComesFrom(question, body));
     }
 
     [Fact]

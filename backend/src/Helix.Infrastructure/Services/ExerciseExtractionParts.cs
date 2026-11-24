@@ -24,12 +24,22 @@ internal static partial class ExerciseExtractionParts
 
     private sealed record Line(int Page, string Text);
 
-    internal static IReadOnlyList<ExerciseExtractionRequest> Split(ExerciseExtractionRequest request)
+    /// <summary>One part to read: the request sent to the AI and the part's own text (without the key), used to check
+    /// that every returned question really comes from this part.</summary>
+    internal sealed record Part(ExerciseExtractionRequest Request, string Body);
+
+    [GeneratedRegex(@"^\s*(?:question|câu|cau)?\s*(\d{1,3})\s*(?:[.):]|[-–]\s*\d)", RegexOptions.IgnoreCase)]
+    private static partial Regex Numbered();
+
+    [GeneratedRegex(@"^\s*(\d{1,3})\s*[-–]\s*(\d{1,3})")]
+    private static partial Regex NumberRange();
+
+    internal static IReadOnlyList<Part> Split(ExerciseExtractionRequest request)
     {
         var lines = request.Sources
             .SelectMany(source => source.Text.Replace("\r\n", "\n").Split('\n').Select(text => new Line(source.Page, text)))
             .ToList();
-        if (lines.Sum(line => line.Text.Length) < MinCharactersToSplit) return [request];
+        if (lines.Sum(line => line.Text.Length) < MinCharactersToSplit) return [Whole(request)];
 
         // The answer key: from the last key heading to the end, when it sits in the second half of the batch.
         var keyStart = lines.FindLastIndex(line => KeyHeading().IsMatch(line.Text));
@@ -50,10 +60,37 @@ internal static partial class ExerciseExtractionParts
             sections[1].InsertRange(0, sections[0]);
             sections.RemoveAt(0);
         }
-        if (sections.Count < 2) return [request];
+        if (sections.Count < 2) return [Whole(request)];
 
         var parts = Balance(sections, Math.Min(MaxParts, sections.Count));
-        return parts.Select(part => request with { Sources = ToSources(part.Concat(key).ToList()) }).ToList();
+        return parts.Select(part => new Part(
+            request with { Sources = ToSources(part.Concat(KeyFor(part, key)).ToList()) },
+            string.Join("\n", part.Select(line => line.Text)))).ToList();
+    }
+
+    private static Part Whole(ExerciseExtractionRequest request) =>
+        new(request, string.Join("\n", request.Sources.Select(source => source.Text)));
+
+    // Only the key lines for the item numbers in this part (plus unnumbered key lines), so the AI is never handed
+    // "17. B, D" next to items it does not have and tempted to turn the key into questions.
+    private static List<Line> KeyFor(List<Line> part, List<Line> key)
+    {
+        if (key.Count == 0) return key;
+        var numbers = part.Select(line => Numbered().Match(line.Text)).Where(m => m.Success)
+            .Select(m => int.Parse(m.Groups[1].Value)).ToHashSet();
+        return key.Where((line, index) =>
+        {
+            if (index == 0) return true; // the key heading
+            var range = NumberRange().Match(line.Text);
+            if (range.Success)
+            {
+                var from = int.Parse(range.Groups[1].Value);
+                var to = int.Parse(range.Groups[2].Value);
+                return numbers.Any(n => n >= from && n <= to);
+            }
+            var number = Numbered().Match(line.Text);
+            return !number.Success || numbers.Contains(int.Parse(number.Groups[1].Value));
+        }).ToList();
     }
 
     // Consecutive sections grouped into parts of similar size, keeping reading order.

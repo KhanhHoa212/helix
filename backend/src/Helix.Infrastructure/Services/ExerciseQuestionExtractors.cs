@@ -12,17 +12,65 @@ public sealed class GeminiExerciseQuestionExtractor(HttpClient client, IOptions<
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(options.Value.ApiKey);
 
+    /// <summary>
+    /// Reads the batch in parts at the same time (see <see cref="ExerciseExtractionParts"/>) and joins the questions in
+    /// reading order. One failing part fails the batch, so the mentor never gets a silently incomplete draft.
+    /// </summary>
     public async Task<ExerciseExtractionResult> ExtractAsync(ExerciseExtractionRequest r, CancellationToken ct)
     {
+        var parts = ExerciseExtractionParts.Split(r);
+        if (parts.Count == 1) return await ExtractPartAsync(r, ct);
+        var results = await Task.WhenAll(parts.Select(part => ExtractPartAsync(part, ct)));
+        var failed = results.FirstOrDefault(result => result.ErrorCode is not null);
+        if (failed is not null) return failed;
+        var questions = results.SelectMany(result => result.Questions).Take(Math.Max(1, r.MaxQuestions)).ToArray();
+        return new(results[0].Model, questions, results.Any(result => result.Partial));
+    }
+
+    // A part is asked again after a short pause when the provider is overloaded (5xx) or the per-minute limit was hit,
+    // within the batch's own time budget. A daily quota, denied access or an unreadable answer is not repeated.
+    // After the retries, a model that is out of quota or overloaded hands the part to the next fallback model.
+    private async Task<ExerciseExtractionResult> ExtractPartAsync(ExerciseExtractionRequest r, CancellationToken ct)
+    {
         var config = options.Value;
-        ExerciseExtractionResult Failed(string code) => new(config.Model, [], true, ExerciseExtractionContent.Code(code));
+        var retries = Math.Clamp(config.TransientRetryCount, 0, 3);
+        ExerciseExtractionResult? last = null;
+        foreach (var model in Models(config))
+        {
+            for (var attempt = 0; ; attempt++)
+            {
+                var (result, providerCode) = await SendOnceAsync(r, config, model, ct);
+                if (providerCode is null) return result;
+                last = result;
+                if (providerCode is not ("CATALOG_AI_QUOTA_EXHAUSTED" or "CATALOG_AI_RATE_LIMITED" or "CATALOG_AI_UNAVAILABLE"))
+                    return result;
+                if (attempt >= retries || providerCode == "CATALOG_AI_QUOTA_EXHAUSTED") break;
+                var wait = Math.Max(0, config.TransientRetryDelayMilliseconds) * (attempt + 1) + Random.Shared.Next(0, 400);
+                await Task.Delay(wait, ct);
+            }
+        }
+        return last!;
+    }
+
+    internal static IReadOnlyList<string> Models(GeminiOptions config) =>
+        new[] { string.IsNullOrWhiteSpace(config.ExtractModel) ? config.Model : config.ExtractModel.Trim() }
+            .Concat((config.FallbackModels ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+    private async Task<(ExerciseExtractionResult Result, string? ProviderCode)> SendOnceAsync(
+        ExerciseExtractionRequest r, GeminiOptions config, string model, CancellationToken ct)
+    {
+        (ExerciseExtractionResult, string?) Failed(string code) => (new(model, [], true, ExerciseExtractionContent.Code(code)), code);
         if (string.IsNullOrWhiteSpace(config.ApiKey)) return Failed("CATALOG_AI_NOT_CONFIGURED");
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post,
-                $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(config.Model)}:generateContent");
+                $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent");
             request.Headers.Add("x-goog-api-key", config.ApiKey);
-            var thinking = GeminiCatalogQuestionGenerator.ThinkingBudget(config, "ExtractQuestions");
+            // The thinking budget is a gemini-2.5-flash setting; other models choose their own.
+            int? thinking = config.ExtractThinkingBudget >= 0 && model.StartsWith("gemini-2.5-flash", StringComparison.OrdinalIgnoreCase)
+                ? Math.Min(config.ExtractThinkingBudget, 24576) : null;
             object generation = thinking is int budget
                 ? new { temperature = 0.0, responseMimeType = "application/json", maxOutputTokens = MaxOutputTokens, thinkingConfig = new { thinkingBudget = budget } }
                 : new { temperature = 0.0, responseMimeType = "application/json", maxOutputTokens = MaxOutputTokens };
@@ -39,7 +87,7 @@ public sealed class GeminiExerciseQuestionExtractor(HttpClient client, IOptions<
             var text = string.Concat(candidate.GetProperty("content").GetProperty("parts").EnumerateArray()
                 .Where(p => p.TryGetProperty("text", out _)).Select(p => p.GetProperty("text").GetString()));
             var parsed = ExerciseExtractionContent.Parse(text);
-            return parsed is null ? Failed("CATALOG_AI_INVALID_OUTPUT") : new(config.Model, parsed.Value.Questions, parsed.Value.Partial);
+            return parsed is null ? Failed("CATALOG_AI_INVALID_OUTPUT") : (new(model, parsed.Value.Questions, parsed.Value.Partial), null);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return Failed("CATALOG_AI_GENERATION_TIMEOUT"); }
         catch (HttpRequestException) { return Failed("CATALOG_AI_UNAVAILABLE"); }

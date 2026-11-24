@@ -23,6 +23,11 @@ import { toast } from "@/shared/utils/toast";
 import { Button, StatusBadge, Toast } from "@/components/ui";
 import ActionMenu from "@/components/common/ActionMenu";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import DeleteWithContentsDialog from "@/features/coordinator/components/DeleteWithContentsDialog";
+import {
+  offersDeleteWithContents,
+  useCanDeleteWithContents,
+} from "@/features/coordinator/hooks/useCanDeleteWithContents";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import ClassEditorDialog from "@/features/coordinator/components/ClassEditorDialog";
 import AcademicPeriodHint from "@/features/coordinator/components/AcademicPeriodHint";
@@ -91,6 +96,7 @@ export default function ClassWorkspacePane({
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
+  const canDeleteWithContents = useCanDeleteWithContents();
   const activeTab = initialTab;
   const [editingClass, setEditingClass] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
@@ -98,6 +104,7 @@ export default function ClassWorkspacePane({
   const [removalAction, setRemovalAction] = useState<
     "archive" | "delete" | null
   >(null);
+  const [deletingWithContents, setDeletingWithContents] = useState(false);
   const [removalBusy, setRemovalBusy] = useState(false);
   const [removalError, setRemovalError] = useState<AcademicError>(null);
 
@@ -159,6 +166,30 @@ export default function ClassWorkspacePane({
     });
   };
   const goToSettings = (section = "") => openTab("settings", section);
+
+  const completeDeleteWithContents = async (name: string) => {
+    setDeletingWithContents(false);
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: coordinatorQueryKeys.classes.all,
+      }),
+      queryClient.invalidateQueries({
+        queryKey: coordinatorQueryKeys.courses.all,
+      }),
+      queryClient.invalidateQueries({
+        queryKey: coordinatorQueryKeys.programs.all,
+      }),
+    ]);
+    onMutated?.();
+    toast.success(
+      <AcademicNotice
+        message={{ key: "deleteAll.deleted.class", values: { name } }}
+      />,
+    );
+    navigate(`${routes.classes}${location.search}`, {
+      state: location.state,
+    });
+  };
 
   const removeClass = async () => {
     if (!removalAction) return;
@@ -242,7 +273,7 @@ export default function ClassWorkspacePane({
               </Link>
               <ChevronRight size={10} className="text-ink-muted/50" />
               <Link
-                to={routes.course(classDetail.courseId)}
+                to={`${routes.course(classDetail.courseId)}?programId=${classDetail.programId}`}
                 className="max-w-[150px] truncate hover:text-brand-600"
                 title={classDetail.courseName}
               >
@@ -319,15 +350,32 @@ export default function ClassWorkspacePane({
                             },
                           },
                         ]
-                      : [
-                          {
-                            label: t("academic:classWorkspace.deleteBlocked"),
-                            icon: Trash2,
-                            tone: "danger" as const,
-                            disabled: true,
-                            onSelect: () => {},
-                          },
-                        ]),
+                      : canDeleteWithContents
+                        ? []
+                        : [
+                            {
+                              label: t("academic:classWorkspace.deleteBlocked"),
+                              icon: Trash2,
+                              tone: "danger" as const,
+                              disabled: true,
+                              onSelect: () => {},
+                            },
+                          ]),
+                  // A class with history cannot be deleted plainly; Admin and Coordinator may delete it with its contents.
+                  ...(offersDeleteWithContents(
+                    canDeleteWithContents,
+                    classDetail.canDeletePermanently,
+                    !classDetail.canDeletePermanently,
+                  )
+                    ? [
+                        {
+                          label: t("academic:deleteAll.menu.class"),
+                          icon: Trash2,
+                          tone: "danger" as const,
+                          onSelect: () => setDeletingWithContents(true),
+                        },
+                      ]
+                    : []),
                 ]}
               />
             </div>
@@ -565,6 +613,18 @@ export default function ClassWorkspacePane({
         onCancel={() => setRemovalAction(null)}
         onConfirm={() => void removeClass()}
       />
+
+      {deletingWithContents ? (
+        <DeleteWithContentsDialog
+          open
+          kind="Class"
+          record={{ id: classDetail.id, name: classDetail.name }}
+          onClose={() => setDeletingWithContents(false)}
+          onDeleted={(result) =>
+            void completeDeleteWithContents(result.impact.name)
+          }
+        />
+      ) : null}
 
       {feedback && (
         <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>

@@ -70,10 +70,7 @@ public class DeleteAssignmentCommandHandler(IApplicationDbContext context, ICurr
         var keys = attachments.Select(x => x.FileUrl).Concat(submissions.SelectMany(x => x.Files).Select(x => x.FileUrl)).ToList();
         if (exercise is not null)
         {
-            keys.Add(exercise.SourceKey);
-            keys.AddRange(ExerciseJson.Pages(exercise.PagesJson).Select(x => x.ImageKey));
-            if (exercise.QuestionImagesJson is not null)
-                keys.AddRange(ExerciseJson.Read<Dictionary<string, string>>(exercise.QuestionImagesJson).Values);
+            keys.AddRange(AssignmentFileKeys.OfExercise(exercise));
             context.AssignmentExercises.Remove(exercise);
         }
         // One SaveChanges transaction: the FK cascades remove grades, comments and

@@ -286,7 +286,7 @@ These are current code facts, not replacement requirements:
 | BR-16 24-hour attendance grace | Mentor updates are limited to the Vietnam-local session date |
 | BR-19/20 late submission and penalty | Validator and DB require late submission off and penalty zero |
 | BR-30–38 risk/class health | No model, job, API, or UI implementation |
-| BR-42 no hard-delete business data | Material deletion currently removes DB row and R2 object |
+| BR-42 no hard-delete business data | Material deletion currently removes DB row and R2 object. Programs, courses and classes can be deleted with their contents by Admin or Coordinator (typed name, Serializable transaction, `ACADEMIC_DELETE_*` conflict codes); assessments, question banks, materials and import batches are unlinked, not deleted |
 
 When a task touches one of these rows, confirm intended business behavior instead of
 assuming the current implementation or the target rule should silently win.

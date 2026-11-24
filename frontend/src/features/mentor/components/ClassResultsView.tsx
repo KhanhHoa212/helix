@@ -1,19 +1,23 @@
 import { useMemo, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, Clock, RotateCcw } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Eye,
+  RotateCcw,
+} from "lucide-react";
 import { Button } from "@/components/ui";
 import { SkeletonState, ErrorState } from "@/components/common/AsyncStates";
 import { gradesApi } from "@/features/grades/api/gradesApi";
-import type {
-  ClassResultCell,
-  ClassResultStudent,
-  ClassResults,
-} from "@/features/grades/types";
+import type { ClassResultStudent, ClassResults } from "@/features/grades/types";
 import type { ClassRecord } from "@/features/coordinator/types";
 import { mentorText, type MentorCopyKey } from "@/features/mentor/i18n";
+import {
+  getAbsenceDisplay,
+  StudentProficiencyModal,
+} from "@/features/mentor/components/StudentProficiencyModal";
 import { useTranslation } from "@/shared/i18n";
-import { formatDateTime } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
 
 const FLAG_COPY: Record<string, MentorCopyKey> = {
@@ -24,16 +28,16 @@ const FLAG_COPY: Record<string, MentorCopyKey> = {
 };
 const URGENT = new Set(["HighAbsence", "LowScore"]);
 
-/** One place for a mentor to follow every student: work, scores, attendance and who needs attention. */
+/** One place for a mentor to follow every student: proficiency, attendance, average score and alerts. */
 export function ClassResultsView({
   currentClass,
 }: {
   currentClass: ClassRecord;
 }) {
   useTranslation("mentor");
-  const navigate = useNavigate();
-  const location = useLocation();
   const [onlyAttention, setOnlyAttention] = useState(false);
+  const [selectedStudent, setSelectedStudent] =
+    useState<ClassResultStudent | null>(null);
   const results = useQuery<ClassResults>({
     queryKey: ["class-results", currentClass.id],
     queryFn: ({ signal }) =>
@@ -49,19 +53,6 @@ export function ClassResultsView({
     0,
   );
   const rows = onlyAttention ? attention : (data?.students ?? []);
-  const here = `${location.pathname}${location.search}`;
-
-  // Open the work straight from the class; Grading brings the mentor back here.
-  const openWork = (assignmentId: number, cell?: ClassResultCell) => {
-    const params = new URLSearchParams({
-      classId: String(currentClass.id),
-      assignmentId: String(assignmentId),
-      returnTo: here,
-    });
-    if (cell?.submissionId)
-      params.set("submissionId", String(cell.submissionId));
-    navigate(`/mentor/grading?${params.toString()}`);
-  };
 
   return (
     <div className="flex min-w-0 flex-col bg-transparent p-4 sm:p-6">
@@ -172,7 +163,7 @@ export function ClassResultsView({
             </p>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-              <table className="w-full min-w-max border-collapse text-left text-sm">
+              <table className="w-full border-collapse text-left text-sm">
                 <thead className="bg-surface-muted text-xs text-ink-muted">
                   <tr>
                     <th
@@ -182,30 +173,20 @@ export function ClassResultsView({
                       {mentorText("student")}
                     </th>
                     <th scope="col" className="px-3 py-3 font-medium">
+                      {mentorText("resultsLevel")}
+                    </th>
+                    <th scope="col" className="px-3 py-3 font-medium">
                       {mentorText("resultsAttendance")}
                     </th>
                     <th scope="col" className="px-3 py-3 font-medium">
                       {mentorText("resultsAverage")}
                     </th>
-                    {data.assignments.map((a) => (
-                      <th
-                        key={a.id}
-                        scope="col"
-                        className="max-w-40 px-3 py-3 align-bottom font-medium"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => openWork(a.id)}
-                          className="line-clamp-2 text-left font-semibold text-ink hover:text-brand-700 hover:underline"
-                          title={a.title}
-                        >
-                          {a.title}
-                        </button>
-                        <span className="mt-0.5 block whitespace-nowrap tabular-nums">
-                          {formatDateTime(a.deadline)}
-                        </span>
-                      </th>
-                    ))}
+                    <th
+                      scope="col"
+                      className="sticky right-0 z-10 border-l border-line/60 bg-surface-muted px-3 py-3 text-center font-medium"
+                    >
+                      {mentorText("resultsDetailsColumn")}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
@@ -213,40 +194,46 @@ export function ClassResultsView({
                     <StudentRow
                       key={student.studentId}
                       student={student}
-                      data={data}
-                      onOpen={openWork}
+                      totalSessions={data.totalSessions}
+                      lowScorePercent={data.lowScorePercent}
+                      onInspectProficiency={() => setSelectedStudent(student)}
                     />
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-          {data.assignmentsTruncated && (
-            <p className="pt-2 text-xs text-ink-muted">
-              {mentorText("resultsTruncated")}
-            </p>
-          )}
         </>
       ) : null}
+      {selectedStudent && data && (
+        <StudentProficiencyModal
+          classId={currentClass.id}
+          student={selectedStudent}
+          assignments={data.assignments}
+          totalSessions={data.totalSessions}
+          lowScorePercent={data.lowScorePercent}
+          onClose={() => setSelectedStudent(null)}
+        />
+      )}
     </div>
   );
 }
 
 function StudentRow({
   student,
-  data,
-  onOpen,
+  totalSessions,
+  lowScorePercent,
+  onInspectProficiency,
 }: {
   student: ClassResultStudent;
-  data: ClassResults;
-  onOpen: (assignmentId: number, cell?: ClassResultCell) => void;
+  totalSessions?: number;
+  lowScorePercent: number;
+  onInspectProficiency: () => void;
 }) {
   const a = student.attendance;
-  const absenceTone = student.flags.includes("HighAbsence")
-    ? "text-rose-700"
-    : student.flags.includes("NearAbsenceLimit")
-      ? "text-amber-700"
-      : "text-ink";
+  const totalClassSessions =
+    totalSessions && totalSessions > 0 ? totalSessions : a.held;
+  const absenceDisplay = getAbsenceDisplay(a.absent, totalClassSessions);
   return (
     <tr className="align-top">
       <th
@@ -274,20 +261,39 @@ function StudentRow({
           </span>
         )}
       </th>
-      <td className="whitespace-nowrap px-3 py-3 tabular-nums">
-        <span className={cn("font-semibold", absenceTone)}>
-          {mentorText("resultsAbsences", {
-            absent: a.absent,
-            allowed: a.allowedAbsences,
-          })}
+      <td className="whitespace-nowrap px-3 py-3">
+        <span
+          title={
+            student.levelHolding && student.currentLevel && student.latestLevel
+              ? mentorText("resultsLevelHolding", {
+                  current: student.currentLevel,
+                  latest: student.latestLevel,
+                })
+              : undefined
+          }
+          className={cn(
+            "inline-flex min-h-8 w-28 items-center justify-center rounded-lg border px-2.5 py-1 text-xs font-semibold tabular-nums",
+            student.currentLevel
+              ? student.levelHolding
+                ? "border-amber-200 bg-amber-50 text-amber-800"
+                : "border-brand-200 bg-brand-50 text-brand-800"
+              : "border-slate-200 bg-slate-50 text-ink-muted",
+          )}
+        >
+          {student.currentLevel ?? mentorText("resultsLevelUnmeasured")}
         </span>
-        <span className="block text-xs text-ink-muted">
-          {mentorText("resultsPresentOfHeld", {
-            present: a.present,
-            held: a.held,
+      </td>
+      <td className="whitespace-nowrap px-3 py-3 tabular-nums">
+        <span
+          className={cn(
+            "inline-flex min-h-8 w-36 items-center justify-center rounded-lg border px-2.5 py-1 text-xs font-semibold tabular-nums",
+            absenceDisplay.badgeClass,
+          )}
+        >
+          {mentorText("resultsAbsenceSummary", {
+            absent: a.absent,
+            percent: absenceDisplay.percent,
           })}
-          {a.notRecorded > 0 &&
-            ` · ${mentorText("resultsNotRecorded", { count: a.notRecorded })}`}
         </span>
       </td>
       <td className="whitespace-nowrap px-3 py-3 tabular-nums">
@@ -297,7 +303,7 @@ function StudentRow({
           <span
             className={cn(
               "font-semibold",
-              student.averagePercent < data.lowScorePercent
+              student.averagePercent < lowScorePercent
                 ? "text-rose-700"
                 : "text-ink",
             )}
@@ -306,63 +312,21 @@ function StudentRow({
           </span>
         )}
       </td>
-      {student.cells.map((cell) => {
-        const assignment = data.assignments.find(
-          (x) => x.id === cell.assignmentId,
-        )!;
-        return (
-          <td key={cell.assignmentId} className="px-3 py-3">
-            <ResultCell
-              cell={cell}
-              maxScore={assignment.maxScore}
-              onOpen={() => onOpen(cell.assignmentId, cell)}
-            />
-          </td>
-        );
-      })}
+      <td className="sticky right-0 z-10 border-l border-line/60 bg-surface px-3 py-3 text-center">
+        <button
+          type="button"
+          onClick={onInspectProficiency}
+          aria-label={mentorText("resultsLevelViewDetail", {
+            name: student.fullName,
+          })}
+          title={mentorText("resultsLevelViewDetail", {
+            name: student.fullName,
+          })}
+          className="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-line bg-white text-ink-muted transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+        >
+          <Eye className="size-4" aria-hidden />
+        </button>
+      </td>
     </tr>
-  );
-}
-
-function ResultCell({
-  cell,
-  maxScore,
-  onOpen,
-}: {
-  cell: ClassResultCell;
-  maxScore: number;
-  onOpen: () => void;
-}) {
-  if (cell.status === "Open") return <span className="text-ink-muted">—</span>;
-  const tone =
-    cell.status === "Missing"
-      ? "border-rose-200 bg-rose-50 text-rose-800"
-      : cell.status === "Submitted"
-        ? "border-amber-200 bg-amber-50 text-amber-800"
-        : cell.status === "Graded"
-          ? "border-brand-200 bg-brand-50 text-brand-800"
-          : "border-emerald-200 bg-emerald-50 text-emerald-800";
-  const label =
-    cell.status === "Missing"
-      ? mentorText("resultsMissing")
-      : cell.status === "Submitted"
-        ? mentorText("resultsGradeNow")
-        : `${cell.score} / ${maxScore}`;
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className={cn(
-        "inline-flex min-h-9 flex-col justify-center rounded-lg border px-2.5 py-1 text-left text-xs font-semibold tabular-nums hover:brightness-95",
-        tone,
-      )}
-    >
-      {label}
-      {cell.status === "Graded" && (
-        <span className="text-[10px] font-medium opacity-80">
-          {mentorText("resultsNotReturned")}
-        </span>
-      )}
-    </button>
   );
 }

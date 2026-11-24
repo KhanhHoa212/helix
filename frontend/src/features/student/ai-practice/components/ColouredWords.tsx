@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Volume2 } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
+import { useTranslation } from "@/shared/i18n";
 import { WORD_STYLE, colourLine, isWeak } from "../utils/wordColour";
 import type { AiWordPronunciation } from "../types";
 
@@ -12,6 +13,7 @@ export function WordDetail({
   word: AiWordPronunciation;
   onSpeak: (text: string) => void;
 }) {
+  const { t } = useTranslation();
   const isGood = word.status === "good" || word.score >= 85;
   const isWarning =
     !isGood && (word.status === "warning" || (word.score >= 60 && word.score < 85));
@@ -50,7 +52,7 @@ export function WordDetail({
             className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border border-line bg-white px-3 text-xs font-semibold text-brand-700 transition hover:bg-brand-50 hover:border-brand-300"
           >
             <Volume2 size={13} aria-hidden />
-            Hear it
+            {t("studentHome:fixIt.listen", "Hear it")}
           </button>
         </div>
       </div>
@@ -58,7 +60,7 @@ export function WordDetail({
       {word.phones && word.phones.length > 0 && (
         <div className="pt-1 flex flex-wrap items-center gap-1.5">
           <span className="text-[11px] font-semibold text-ink-muted mr-1">
-            Sounds:
+            {t("studentHome:report.sounds", "Sounds:")}
           </span>
           {word.phones.map((p, idx) => {
             const pGood = p.status === "good" || p.score >= 85;

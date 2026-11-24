@@ -3,9 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { Compass } from "lucide-react";
 import Pagination from "@/components/common/Pagination";
 import { Button } from "@/components/ui";
+import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 import { aiPracticeApi } from "../api/aiPracticeApi";
-import { DEFAULT_SCENARIOS } from "../data/scenarios";
+import { DEFAULT_SCENARIOS, getLocalizedScenario } from "../data/scenarios";
 import { AiSessionDetailModal } from "./AiSessionDetailModal";
 import type {
   StudentAiPracticeSessionSummary,
@@ -21,25 +22,22 @@ interface AiSessionHistoryViewProps {
   onStartNewSession?: () => void;
 }
 
-const FILTERS: { value: string; label: string }[] = [
-  { value: "All", label: "All" },
-  { value: "Completed", label: "Completed" },
-  { value: "Active", label: "In progress" },
-  { value: "Abandoned", label: "Not finished" },
-];
-
 function dayKey(iso: string) {
   const d = new Date(iso);
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 }
 
-function dayLabel(iso: string) {
+function dayLabel(iso: string, t: (key: string, def: string) => string) {
   const d = new Date(iso);
   const now = new Date();
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  if (dayKey(iso) === dayKey(now.toISOString())) return "Today";
-  if (dayKey(iso) === dayKey(yesterday.toISOString())) return "Yesterday";
+  if (dayKey(iso) === dayKey(now.toISOString())) {
+    return t("studentHome:history.today", "Today");
+  }
+  if (dayKey(iso) === dayKey(yesterday.toISOString())) {
+    return t("studentHome:history.yesterday", "Yesterday");
+  }
   return d.toLocaleDateString(undefined, {
     weekday: "short",
     month: "short",
@@ -122,7 +120,10 @@ function SessionRow({
   onOpen: () => void;
   onContinue: () => void;
 }) {
-  const preset = DEFAULT_SCENARIOS.find((s) => s.id === session.scenarioId);
+  const { t, i18n } = useTranslation();
+  const isVi = i18n.language.startsWith("vi");
+  const rawPreset = DEFAULT_SCENARIOS.find((s) => s.id === session.scenarioId);
+  const preset = rawPreset ? getLocalizedScenario(rawPreset, isVi) : undefined;
   const time = new Date(session.createdAt).toLocaleTimeString(undefined, {
     hour: "numeric",
     minute: "2-digit",
@@ -132,6 +133,7 @@ function SessionRow({
   const max = session.maxUserTurns ?? 0;
   const turns = Math.min(max || Infinity, Math.floor(session.turnsCount / 2));
   const goalsTotal = session.goalsTotal ?? 0;
+  const title = preset?.title || session.scenarioTitle;
 
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-line bg-white p-4 sm:flex-nowrap">
@@ -153,7 +155,7 @@ function SessionRow({
       {/* On a phone the info takes the full row (beside the portrait) and the actions wrap below. */}
       <div className="min-w-0 flex-1 basis-[calc(100%-4rem)] sm:basis-0">
         <h3 className="truncate text-base font-semibold text-ink">
-          {session.scenarioTitle}
+          {title}
         </h3>
         <p className="truncate text-[13px] text-ink-muted">
           {preset?.characterName
@@ -162,16 +164,33 @@ function SessionRow({
           · {session.cefrLevel} · {time}
         </p>
         <div className="mt-1.5 flex flex-wrap gap-1.5">
-          {isActive && <Pill tone="active">In progress</Pill>}
-          {session.status === "Abandoned" && <Pill>Not finished</Pill>}
+          {isActive && (
+            <Pill tone="active">
+              {t("studentHome:history.filterActive", "In progress")}
+            </Pill>
+          )}
+          {session.status === "Abandoned" && (
+            <Pill>
+              {t("studentHome:history.filterAbandoned", "Not finished")}
+            </Pill>
+          )}
           <Pill>
             {session.turnsCount > 1
-              ? `${Math.floor(session.turnsCount / 2)} ${Math.floor(session.turnsCount / 2) === 1 ? "turn" : "turns"}`
-              : "No turns yet"}
+              ? t("studentHome:history.turnsCount", "{{count}} turns", {
+                  count: Math.floor(session.turnsCount / 2),
+                })
+              : t("studentHome:history.noTurnsYet", "No turns yet")}
           </Pill>
           {goalsTotal > 0 && (
             <Pill>
-              {session.goalsDone ?? 0} of {goalsTotal} goals
+              {t(
+                "studentHome:history.goalsDone",
+                "{{done}} of {{total}} goals",
+                {
+                  done: session.goalsDone ?? 0,
+                  total: goalsTotal,
+                },
+              )}
             </Pill>
           )}
         </div>
@@ -181,7 +200,10 @@ function SessionRow({
         {isActive && max > 0 && (
           <div className="w-28 shrink-0">
             <p className="text-[13px] text-ink-muted">
-              Turn {turns} of {max}
+              {t("studentHome:history.turnOf", "Turn {{current}} of {{max}}", {
+                current: turns,
+                max,
+              })}
             </p>
             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
               <div
@@ -203,7 +225,7 @@ function SessionRow({
             className="ml-auto"
             onClick={onContinue}
           >
-            Continue
+            {t("studentHome:history.continue", "Continue")}
           </Button>
         ) : (
           <Button
@@ -212,7 +234,9 @@ function SessionRow({
             className="ml-auto"
             onClick={onOpen}
           >
-            {isCompleted ? "View report" : "View"}
+            {isCompleted
+              ? t("studentHome:history.viewReport", "View report")
+              : t("studentHome:history.view", "View")}
           </Button>
         )}
       </div>
@@ -226,10 +250,30 @@ export function AiSessionHistoryView({
   canContinue,
   onStartNewSession,
 }: AiSessionHistoryViewProps) {
+  const { t } = useTranslation();
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [selectedSessionId, setSelectedSessionId] = useState<number | null>(
     null,
+  );
+
+  const filters = useMemo(
+    () => [
+      { value: "All", label: t("studentHome:history.filterAll", "All") },
+      {
+        value: "Completed",
+        label: t("studentHome:history.filterCompleted", "Completed"),
+      },
+      {
+        value: "Active",
+        label: t("studentHome:history.filterActive", "In progress"),
+      },
+      {
+        value: "Abandoned",
+        label: t("studentHome:history.filterAbandoned", "Not finished"),
+      },
+    ],
+    [t],
   );
 
   const { data, isLoading, isFetching } = useQuery({
@@ -252,10 +296,10 @@ export function AiSessionHistoryView({
       const key = dayKey(s.createdAt);
       const last = result[result.length - 1];
       if (last?.key === key) last.items.push(s);
-      else result.push({ key, label: dayLabel(s.createdAt), items: [s] });
+      else result.push({ key, label: dayLabel(s.createdAt, t), items: [s] });
     }
     return result;
-  }, [sessions]);
+  }, [sessions, t]);
 
   const latestCompleted = sessions.find((s) => s.status === "Completed");
 
@@ -269,7 +313,7 @@ export function AiSessionHistoryView({
       <section aria-label="Past calls" className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-2">
-            {FILTERS.map((filter) => {
+            {filters.map((filter) => {
               const active = statusFilter === filter.value;
               return (
                 <button
@@ -293,7 +337,9 @@ export function AiSessionHistoryView({
             className="flex items-center gap-2 text-[13px] text-ink-muted"
             aria-live="polite"
           >
-            {data?.totalCount ?? 0} calls
+            {t("studentHome:history.callsCount", "{{count}} calls", {
+              count: data?.totalCount ?? 0,
+            })}
             {isFetching && (
               <DolphinSpinner size={13} className="text-brand-600" />
             )}
@@ -303,17 +349,27 @@ export function AiSessionHistoryView({
         {isLoading ? (
           <div className="flex flex-col items-center gap-3 py-16 text-center">
             <DolphinSpinner size={30} className="text-brand-600" />
-            <p className="text-sm text-ink-muted">Loading your calls…</p>
+            <p className="text-sm text-ink-muted">
+              {t("studentHome:history.loadingCalls", "Loading your calls…")}
+            </p>
           </div>
         ) : sessions.length === 0 ? (
           <div className="space-y-3 rounded-2xl border border-dashed border-line-dark bg-white/70 p-12 text-center">
             <h3 className="text-base font-semibold text-ink">
-              {statusFilter === "All" ? "No calls yet" : "Nothing here"}
+              {statusFilter === "All"
+                ? t("studentHome:history.noCallsYet", "No calls yet")
+                : t("studentHome:history.nothingHere", "Nothing here")}
             </h3>
             <p className="mx-auto max-w-sm text-sm text-ink-muted">
               {statusFilter === "All"
-                ? "Pick a topic and talk with the AI coach. Your calls and reports will show up here."
-                : "No calls match this filter."}
+                ? t(
+                    "studentHome:history.noCallsDesc",
+                    "Pick a topic and talk with the AI coach. Your calls and reports will show up here.",
+                  )
+                : t(
+                    "studentHome:history.noFilterMatch",
+                    "No calls match this filter.",
+                  )}
             </p>
             {onStartNewSession && (
               <Button
@@ -322,7 +378,7 @@ export function AiSessionHistoryView({
                 icon={Compass}
                 onClick={onStartNewSession}
               >
-                Browse topics
+                {t("studentHome:history.browseTopics", "Browse topics")}
               </Button>
             )}
           </div>
@@ -364,25 +420,28 @@ export function AiSessionHistoryView({
         {latestCompleted && (
           <section className="space-y-3 rounded-2xl border border-line bg-white p-5">
             <h2 className="text-[15px] font-semibold text-ink">
-              Practise next
+              {t("studentHome:history.practiseNext", "Practise next")}
             </h2>
             <p className="text-sm text-ink-muted">
-              Turn the mistakes from your call &ldquo;
-              {latestCompleted.scenarioTitle}&rdquo; into short exercises.
+              {t(
+                "studentHome:history.practiseMistakesDesc",
+                "Turn the mistakes from your call “{{title}}” into short exercises.",
+                { title: latestCompleted.scenarioTitle },
+              )}
             </p>
             <Button
               variant="primary"
               className="w-full"
               onClick={() => onPracticeMistakes(latestCompleted.id)}
             >
-              Practise mistakes
+              {t("studentHome:history.practiseMistakes", "Practise mistakes")}
             </Button>
             <Button
               variant="outline"
               className="w-full"
               onClick={() => setSelectedSessionId(latestCompleted.id)}
             >
-              Open report
+              {t("studentHome:history.openReport", "Open report")}
             </Button>
           </section>
         )}

@@ -115,14 +115,42 @@ public class DeploymentConfigurationTests
         services.AddLogging();
         services.AddInfrastructureServices(new ConfigurationBuilder().AddInMemoryCollection(settings).Build(), Environment(Environments.Development));
         using var provider = services.BuildServiceProvider();
+        // Pronunciation scoring follows PronunciationService:Enabled instead (see the test below).
         var workers = provider.GetServices<IHostedService>()
-            .Where(service => service.GetType().Namespace == typeof(AssignmentFileDeletionWorker).Namespace).ToArray();
+            .Where(service => service.GetType().Namespace == typeof(AssignmentFileDeletionWorker).Namespace
+                && service is not PronunciationScoringWorker).ToArray();
         Type[] enabledWorkers = [typeof(AssignmentFileDeletionWorker),
             typeof(AttendanceFinalizationWorker), typeof(ScheduledAssignmentWorker), typeof(AttendanceExportWorker), typeof(SubmissionAiFeedbackWorker), typeof(OutboxEmailProcessor),
-            typeof(PronunciationScoringWorker), typeof(RefreshTokenCleanupWorker)];
+            typeof(RefreshTokenCleanupWorker)];
         var expectedTypes = expected ? enabledWorkers : [];
         Assert.Equal(expectedTypes.OrderBy(type => type.FullName), workers.Select(worker => worker.GetType()).OrderBy(type => type.FullName));
     }
+    [Theory]
+    [InlineData(null, "false", true)]    // Development turns background jobs off: AI Speaking must still be scored
+    [InlineData("true", "false", true)]
+    [InlineData("false", null, false)]   // scoring explicitly off
+    [InlineData("false", "true", false)]
+    public void PronunciationScoring_FollowsItsOwnSwitch_NotBackgroundJobs(
+        string? pronunciationEnabled, string? backgroundJobs, bool expectWorker)
+    {
+        var settings = new Dictionary<string, string?>
+        {
+            ["Jwt:Secret"] = new string('x', 64),
+            ["PronunciationService:Enabled"] = pronunciationEnabled,
+            ["BackgroundJobs:Enabled"] = backgroundJobs
+        };
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddInfrastructureServices(new ConfigurationBuilder().AddInMemoryCollection(settings).Build(), Environment(Environments.Development));
+        using var provider = services.BuildServiceProvider();
+
+        var queue = provider.GetRequiredService<Helix.Application.Contracts.Services.IPronunciationScoringQueue>();
+        var hasWorker = provider.GetServices<IHostedService>().Any(service => service is PronunciationScoringWorker);
+
+        Assert.Equal(expectWorker, hasWorker);
+        Assert.Equal(expectWorker, queue is PronunciationScoringQueue);
+    }
+
     [Theory]
     [InlineData("Production", null, false, true)]   // real host, worker on, no SMTP: refuse to start
     [InlineData("Production", "false", false, false)] // isolated host without workers may boot

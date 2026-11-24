@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 namespace Helix.Infrastructure.Services;
 
 // Every text-in, JSON-out AI service runs on Gemini: the question catalog (extraction, generation, completion, quality
-// review), the placement summary, assignment feedback for Mentors, the two practice question sets and listening questions.
+// review), the placement and proficiency summaries, assignment feedback for Mentors, the two practice question sets and listening questions.
 // The rest of AI Practice (recorded speech) uses the same Gemini integration, registered in DependencyInjection.
 internal static class AiTextProviderRegistration
 {
@@ -21,6 +21,8 @@ internal static class AiTextProviderRegistration
             // Completing missing answers and explanations shares the generation timeout budget.
             client.Timeout = GenerationTimeout(sp.GetRequiredService<IOptions<GeminiOptions>>().Value));
         services.AddHttpClient<IPlacementFeedbackGenerator, GeminiPlacementFeedbackGenerator>((sp, client) =>
+            client.Timeout = RequestTimeout(sp.GetRequiredService<IOptions<GeminiOptions>>().Value));
+        services.AddHttpClient<IProficiencySummaryGenerator, GeminiProficiencySummaryGenerator>((sp, client) =>
             client.Timeout = RequestTimeout(sp.GetRequiredService<IOptions<GeminiOptions>>().Value));
         services.AddHttpClient<ICatalogAiReviewer, GeminiCatalogReviewer>((sp, client) =>
             client.Timeout = TimeSpan.FromSeconds(sp.GetRequiredService<IOptions<GeminiOptions>>().Value.TimeoutSeconds));

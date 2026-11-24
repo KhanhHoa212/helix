@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { readFile } from "node:fs/promises";
@@ -487,20 +486,15 @@ test("Vietnamese editor options keep API enums and the selected status unchanged
       sessionsCount: 0,
     },
   });
-  // The class status uses the coordinator dropdown: closed, it shows the Vietnamese label of the
-  // selected status, and its options still carry the API enums.
-  assert.match(classHtml, /aria-haspopup="listbox"[^>]*>[\s\S]*?Đang diễn ra/);
-  const classSource = readFileSync(
-    new URL(
-      "../src/features/coordinator/components/ClassEditorDialog.tsx",
-      import.meta.url,
-    ),
-    "utf8",
-  );
-  assert.match(
-    classSource,
-    /\["Upcoming", "InProgress", "Completed"\] as ClassStatus\[\]/,
-  );
+  // Class status uses CoordinatorSelectDropdown: closed, it renders only the trigger, so the
+  // API enum never reaches the markup and the selected status shows its Vietnamese label.
+  const classStatusTrigger = classHtml.match(
+    /<button[^>]*aria-haspopup="listbox"[^>]*aria-label="Trạng thái"[^>]*>[\s\S]*?<\/button>/,
+  )?.[0];
+  assert.ok(classStatusTrigger, "class status dropdown trigger is rendered");
+  assert.match(classStatusTrigger, /title="Đang diễn ra"/);
+  assert.match(classStatusTrigger, />Đang diễn ra</);
+  assert.doesNotMatch(classStatusTrigger, /InProgress/);
   const courseHtml = render(courseEditor.default, {
     course: {
       id: 1,

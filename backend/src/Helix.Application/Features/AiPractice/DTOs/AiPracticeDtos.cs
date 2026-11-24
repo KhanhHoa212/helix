@@ -20,7 +20,10 @@ public sealed record StudentAiContextSummaryDto(
     bool PlacementLevelHolding = false,
     // What is known about each skill, read from the skill state kept in the student's memory. Null when the student has no such state yet,
     // which means every level is unknown (not that something failed). Speaking, Pronunciation and the others are listed too, with no level.
-    IReadOnlyList<StudentSkillLevelDto>? SkillLevels = null);
+    IReadOnlyList<StudentSkillLevelDto>? SkillLevels = null,
+    // The companion skills (Grammar, Reading…) the student chose to focus on in their learning profile, in the companion's order. Empty when
+    // none were chosen.
+    IReadOnlyList<string>? TargetSkills = null);
 
 /// <summary>One skill of the student as the AI prompts need it: the level measured for that skill (null when none), and how much to trust it.</summary>
 /// <param name="Level">The confirmed question level (PreA1 to C2) a Final measurement supports. Null when the skill was never measured.</param>

@@ -11,6 +11,7 @@ using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Helix.Application.Features.AdaptivePlacement;
+using Helix.Application.Features.StudentProfile;
 
 namespace Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 
@@ -62,6 +63,28 @@ public sealed class GetStudentAiContextQueryHandler
             .Select(s => new StudentSkillLevelDto(s.Skill, s.Measured?.Band, s.Measured?.HeldBand, s.Status.ToString(), s.Score, s.Confidence,
                 s.Measured?.Source, s.Measured?.At))
             .ToList();
+
+        // What the student wrote in their learning profile: the goals (one per line) and the skills they want to focus on. The memory's
+        // core profile is never written by any feature, so it is only a fallback for goals kept there by an older build.
+        IReadOnlyList<string> goals = profileData.Goals;
+        IReadOnlyList<string>? targetSkills = null;
+        if (_context.LearningProfiles is not null)
+        {
+            var learningProfile = await _context.LearningProfiles
+                .AsNoTracking()
+                .Where(p => p.StudentId == studentId)
+                .Select(p => new { p.LearningGoals, p.TargetSkills })
+                .FirstOrDefaultAsync(cancellationToken);
+            var written = LearningProfileText.Goals(learningProfile?.LearningGoals);
+            if (written.Count > 0) goals = written;
+            if (!string.IsNullOrWhiteSpace(learningProfile?.TargetSkills) && learningProfile.TargetSkills != "[]")
+            {
+                var areas = await _context.SkillAreas.AsNoTracking()
+                    .Select(a => new { a.Id, a.Name })
+                    .ToListAsync(cancellationToken);
+                targetSkills = LearningProfileText.TargetSkills(learningProfile.TargetSkills, areas.Select(a => (a.Id, a.Name)));
+            }
+        }
 
         // 2. Streak and this week's active days come from speaking sessions, counted by Vietnam calendar day
         // (UTC+7), so a session at 00:30 Vietnam time counts for that day and not the day before.
@@ -134,7 +157,7 @@ public sealed class GetStudentAiContextQueryHandler
         return new StudentAiContextSummaryDto(
             EffectiveCefrLevel: memory?.EffectiveCefrLevel ?? StudentLevelWording.DefaultCefr,
             EffectiveCourseLevel: (memory?.EffectiveCourseLevel ?? CourseLevel.Beginner).ToString(),
-            LearningGoals: profileData.Goals,
+            LearningGoals: goals,
             DeviceAvailability: profileData.Devices,
             StrongestSkill: masteryData.StrongestSkill,
             WeakestSkill: masteryData.WeakestSkill,
@@ -145,7 +168,8 @@ public sealed class GetStudentAiContextQueryHandler
             PlacementEvidence: placementEvidence,
             PlacementLevel: placementLevel.Confirmed,
             PlacementLevelHolding: placementLevel.Holding,
-            SkillLevels: skillLevels);
+            SkillLevels: skillLevels,
+            TargetSkills: targetSkills ?? []);
     }
 
     private static T? DeserializeSafe<T>(string json) where T : class

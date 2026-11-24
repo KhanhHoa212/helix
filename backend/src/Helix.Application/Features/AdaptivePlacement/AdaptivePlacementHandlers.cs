@@ -91,7 +91,8 @@ public sealed class GetAdaptivePlacementAvailabilityHandler(IApplicationDbContex
             current.Confirmed,current.Latest,current.Holding);
     }
 }
-public sealed class StartAdaptivePlacementHandler(IApplicationDbContext db,ICurrentUserService user,ILogger<StartAdaptivePlacementHandler>? logger=null)
+public sealed class StartAdaptivePlacementHandler(IApplicationDbContext db,ICurrentUserService user,ILogger<StartAdaptivePlacementHandler>? logger=null,
+    PlacementAccelerator? accelerator=null)
     : IRequestHandler<StartAdaptivePlacementCommand,AdaptivePlacementState>
 {
     public async Task<AdaptivePlacementState> Handle(StartAdaptivePlacementCommand r,CancellationToken ct)
@@ -144,8 +145,16 @@ public sealed class StartAdaptivePlacementHandler(IApplicationDbContext db,ICurr
             }
             else if(!await engine.AllocateAsync(started,token)) throw Error("ADAPTIVE_POOL_EXHAUSTED");
         },ct);
+        Committed(engine,accelerator,student);
         await engine.RecordLearningAsync(ct);
         return composed ?? await AdaptivePlacementViews.StateAsync(db,id,student,ct);
+    }
+    /// <summary>After the transaction committed: keep what the next answer needs, and prepare the group that follows the question on show.</summary>
+    internal static void Committed(AdaptivePlacementSession engine,PlacementAccelerator? accelerator,long student)
+    {
+        if(accelerator is null) return;
+        if(engine.Memory is {} memory) accelerator.Remember(memory);
+        if(engine.LastOfBlockShown is {} shown) accelerator.Schedule(shown,student,engine.Memory);
     }
 }
 public sealed class GetAdaptivePlacementStateHandler(IApplicationDbContext db,ICurrentUserService user)
@@ -174,7 +183,8 @@ public sealed class SaveAdaptivePlacementAnswersHandler(IApplicationDbContext db
         return await AdaptivePlacementViews.StateAsync(db,r.AttemptId,student,ct,known);
     }
 }
-public sealed class SubmitAdaptivePlacementBlockHandler(IApplicationDbContext db,ICurrentUserService user,ILogger<SubmitAdaptivePlacementBlockHandler>? logger=null)
+public sealed class SubmitAdaptivePlacementBlockHandler(IApplicationDbContext db,ICurrentUserService user,ILogger<SubmitAdaptivePlacementBlockHandler>? logger=null,
+    PlacementAccelerator? accelerator=null)
     : IRequestHandler<SubmitAdaptivePlacementBlockCommand,AdaptivePlacementState>
 {
     public async Task<AdaptivePlacementState> Handle(SubmitAdaptivePlacementBlockCommand r,CancellationToken ct)
@@ -189,7 +199,7 @@ public sealed class SubmitAdaptivePlacementBlockHandler(IApplicationDbContext db
             if(context.Attempt.Status!=AttemptStatus.InProgress) return;
             if(AdaptivePlacementSession.Expired(context)){await engine.FinishAsync(context,"TimeExpired",token);return;}
             // v3 answers take the short path: few round trips, and the state to return is composed from what it already holds.
-            if(context.IsV3){composed=await PlacementAnswerPath.SubmitAsync(engine,db,context,r,token);return;}
+            if(context.IsV3){composed=await PlacementAnswerPath.SubmitAsync(engine,db,context,r,token,accelerator);return;}
             // Tracked on purpose: when this is the Delivered block it is also the block we grade below, so the separate
             // CurrentAsync lookup (same row) is unnecessary. Any other state still ends in ADAPTIVE_BLOCK_CHANGED.
             var previous=await db.DeliveryBlocks.SingleOrDefaultAsync(b=>b.Id==r.BlockId && b.AssessmentAttemptId==r.AttemptId,token);
@@ -217,6 +227,7 @@ public sealed class SubmitAdaptivePlacementBlockHandler(IApplicationDbContext db
             else if(await engine.CanStopAsync(context,history,token)) await engine.FinishAsync(context,"StableEvidence",token);
             else if(!await engine.AllocateAsync(context,token)) await engine.FinishAsync(context,"PoolExhausted",token);
         },ct);
+        StartAdaptivePlacementHandler.Committed(engine,accelerator,student);
         await engine.RecordLearningAsync(ct);
         return composed ?? await AdaptivePlacementViews.StateAsync(db,r.AttemptId,student,ct,known);
     }

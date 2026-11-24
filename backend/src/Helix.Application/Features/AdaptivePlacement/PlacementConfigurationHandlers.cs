@@ -25,7 +25,8 @@ internal static class PlacementConfigurationReader
         var published=await CurrentAsync(db,bank.BankId,ct);var policy=published is null?null:Policy(published);
         return new(published?.Id,published?.VersionNumber,published?.PublishedAt,bank.LegacyPlacementRetiredAt!=null,policy,
             policy is null ? [] : await AdaptivePlacementPool.CapacityAsync(db,bank.BankId,policy,ct),AdaptivePlacementPolicy.Skills,
-            published?.AlgorithmVersion,await db.HasPlacementV3SchemaAsync(ct));
+            published?.AlgorithmVersion,await db.HasPlacementV3SchemaAsync(ct),
+            policy?.Estimator is null || policy.Estimator==PlacementEstimatorSettings.Default);
     }
 }
 public sealed class GetPlacementConfigurationHandler(IApplicationDbContext db,ICurrentUserService user)

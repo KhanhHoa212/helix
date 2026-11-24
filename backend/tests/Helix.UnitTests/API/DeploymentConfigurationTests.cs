@@ -109,6 +109,48 @@ public class DeploymentConfigurationTests
         var expectedTypes = expected ? enabledWorkers : [];
         Assert.Equal(expectedTypes.OrderBy(type => type.FullName), workers.Select(worker => worker.GetType()).OrderBy(type => type.FullName));
     }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Calendar_worker_respects_both_feature_and_global_background_job_switches(bool enabled, bool backgroundJobs)
+    {
+        var settings = new Dictionary<string,string?>
+        {
+            ["Jwt:Secret"] = new string('x', 64), ["BackgroundJobs:Enabled"] = backgroundJobs.ToString(),
+            ["GoogleCalendar:Enabled"] = enabled.ToString(), ["Google:ClientId"] = "test-client",
+            ["Google:ClientSecret"] = "test-secret", ["GoogleCalendar:RedirectUri"] = "http://localhost:5250/api/google-calendar/callback",
+            ["FrontendBaseUrl"] = "http://localhost:5173"
+        };
+        var services = new ServiceCollection(); services.AddLogging();
+        services.AddInfrastructureServices(new ConfigurationBuilder().AddInMemoryCollection(settings).Build(), Environment(Environments.Development));
+        using var provider = services.BuildServiceProvider();
+        Assert.Equal(enabled && backgroundJobs ? 1 : 0, provider.GetServices<IHostedService>().Count(worker => worker is GoogleCalendarWorker));
+    }
+    [Theory]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, false, true)]
+    public void Calendar_worker_explicit_switch_does_not_enable_unrelated_jobs(bool backgroundJobs, bool calendarWorker, bool featureEnabled)
+    {
+        var settings = new Dictionary<string, string?>
+        {
+            ["Jwt:Secret"] = new string('x', 64), ["BackgroundJobs:Enabled"] = backgroundJobs.ToString(),
+            ["GoogleCalendar:Enabled"] = featureEnabled.ToString(), ["GoogleCalendar:WorkerEnabled"] = calendarWorker.ToString(),
+            ["Google:ClientId"] = "test-client", ["Google:ClientSecret"] = "test-secret",
+            ["GoogleCalendar:RedirectUri"] = "http://localhost:5250/api/google-calendar/callback"
+        };
+        var services = new ServiceCollection(); services.AddLogging();
+        services.AddInfrastructureServices(new ConfigurationBuilder().AddInMemoryCollection(settings).Build(), Environment(Environments.Development));
+        using var provider = services.BuildServiceProvider();
+        var workers = provider.GetServices<IHostedService>().ToArray();
+        Assert.Equal(featureEnabled && calendarWorker, workers.Any(worker => worker is GoogleCalendarWorker));
+        if (!backgroundJobs) Assert.All(workers.Where(worker => worker.GetType().Assembly == typeof(GoogleCalendarWorker).Assembly),
+            worker => Assert.IsType<GoogleCalendarWorker>(worker));
+    }
+
     [Theory]
     [InlineData("Production", null, false, true)]   // real host, worker on, no SMTP: refuse to start
     [InlineData("Production", "false", false, false)] // isolated host without workers may boot

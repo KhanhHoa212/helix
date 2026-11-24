@@ -491,10 +491,16 @@ test("Vietnamese editor options keep API enums and the selected status unchanged
   // selected status, and its options still carry the API enums.
   assert.match(classHtml, /aria-haspopup="listbox"[^>]*>[\s\S]*?Đang diễn ra/);
   const classSource = readFileSync(
-    new URL("../src/features/coordinator/components/ClassEditorDialog.tsx", import.meta.url),
+    new URL(
+      "../src/features/coordinator/components/ClassEditorDialog.tsx",
+      import.meta.url,
+    ),
     "utf8",
   );
-  assert.match(classSource, /\["Upcoming", "InProgress", "Completed"\] as ClassStatus\[\]/);
+  assert.match(
+    classSource,
+    /\["Upcoming", "InProgress", "Completed"\] as ClassStatus\[\]/,
+  );
   const courseHtml = render(courseEditor.default, {
     course: {
       id: 1,
@@ -819,6 +825,9 @@ test("the real timetable localizes each role without changing filters, session o
   const { default: Configuration } = await vite.ssrLoadModule(
     "/src/features/sessions/components/TimetableConfigurationDialog.tsx",
   );
+  const { AuthProvider } = await vite.ssrLoadModule(
+    "/src/features/auth/AuthContext.tsx",
+  );
   const configuration = {
     version: "v1",
     slots: [{ number: 1, startTime: "17:00:00", endTime: "18:00:00" }],
@@ -849,7 +858,11 @@ test("the real timetable localizes each role without changing filters, session o
         React.createElement(
           MemoryRouter,
           { initialEntries: [entry] },
-          React.createElement(Component, props),
+          React.createElement(
+            AuthProvider,
+            { restore: false },
+            React.createElement(Component, props),
+          ),
         ),
       ),
     );
@@ -890,6 +903,7 @@ test("the real timetable localizes each role without changing filters, session o
     await runtime.changeLanguage("en");
     const en = render(Timetable, { role });
     assert.ok(en.includes("Session 8"));
+    assert.ok(en.includes("Google Calendar"));
     await runtime.changeLanguage("vi");
     const vi = render(Timetable, { role });
     assert.ok(vi.includes(viTitles[role]));
@@ -2413,7 +2427,10 @@ test("merged notification detail translates controls while preserving authored m
     );
   }
   assert.equal(helpers.isSafeInternalRoute("//example.test"), false);
-  assert.equal(helpers.isSafeInternalRoute("https://example.test/update"), false);
+  assert.equal(
+    helpers.isSafeInternalRoute("https://example.test/update"),
+    false,
+  );
   assert.equal(helpers.isSafeInternalRoute("javascript:alert(1)"), false);
   await runtime.changeLanguage("en");
 });

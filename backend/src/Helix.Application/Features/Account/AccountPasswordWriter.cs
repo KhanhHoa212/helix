@@ -4,9 +4,11 @@ using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Account.DTOs;
+using Helix.Application.Features.Auth.Common;
 using Helix.Application.Features.Notifications;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
+using Microsoft.Extensions.Logging;
 
 namespace Helix.Application.Features.Account;
 
@@ -37,7 +39,9 @@ internal static class AccountPasswordWriter
         string? ipAddress,
         string? userAgent,
         DateTimeOffset now,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        INotificationRealtimeService? realtime = null,
+        ILogger? logger = null)
     {
         var passwordHash = identityService.HashPassword(newPassword);
         AccountSessionRenewal? renewal = null;
@@ -67,6 +71,9 @@ internal static class AccountPasswordWriter
             renewal = await AccountSessionRenewer.EndAllAndRenewAsync(
                 context, tokenService, user, currentRefreshToken, ipAddress, userAgent, now, token);
         }, cancellationToken);
+
+        // After the commit: the other devices' sessions are gone, tell them to re-check.
+        await SessionRevocationNotifier.TryNotifyAsync(realtime, user.Id, logger);
 
         return renewal!;
     }

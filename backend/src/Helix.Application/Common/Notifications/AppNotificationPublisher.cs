@@ -24,6 +24,10 @@ public class AppNotificationPublisher : IAppNotificationPublisher
 
     private readonly List<Notification> _queuedNotifications = [];
 
+    // One request scope never shows the same person two notifications of one type for the same page:
+    // a later enqueue for the same (user, type, link) replaces the text of the queued row (no DB query).
+    private readonly Dictionary<(long UserId, NotificationType Type, string? LinkUrl), Notification> _queuedByKey = [];
+
     public AppNotificationPublisher(
         IApplicationDbContext context,
         IDateTimeService clock,
@@ -47,12 +51,31 @@ public class AppNotificationPublisher : IAppNotificationPublisher
 
         var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
         var sanitizedLink = NotificationUrlSanitizer.Sanitize(linkUrl);
+        AddOrReplace(userId, type, Shorten(title, MaxTitleLength)!, Shorten(content, MaxContentLength), sanitizedLink, now);
+    }
+
+    private void AddOrReplace(
+        long userId,
+        NotificationType type,
+        string title,
+        string? content,
+        string? sanitizedLink,
+        DateTimeOffset now)
+    {
+        var key = (userId, type, sanitizedLink);
+        if (_queuedByKey.TryGetValue(key, out var queued))
+        {
+            queued.Title = title;
+            queued.Content = content;
+            return;
+        }
+
         var entity = new Notification
         {
             UserId = userId,
             Type = type,
-            Title = Shorten(title, MaxTitleLength)!,
-            Content = Shorten(content, MaxContentLength),
+            Title = title,
+            Content = content,
             LinkUrl = sanitizedLink,
             CreatedAt = now,
             IsRead = false
@@ -60,6 +83,7 @@ public class AppNotificationPublisher : IAppNotificationPublisher
 
         _context.Notifications.Add(entity);
         _queuedNotifications.Add(entity);
+        _queuedByKey[key] = entity;
     }
 
     public void EnqueueMany(
@@ -78,19 +102,7 @@ public class AppNotificationPublisher : IAppNotificationPublisher
         var safeContent = Shorten(content, MaxContentLength);
         foreach (var userId in distinctIds)
         {
-            var entity = new Notification
-            {
-                UserId = userId,
-                Type = type,
-                Title = safeTitle,
-                Content = safeContent,
-                LinkUrl = sanitizedLink,
-                CreatedAt = now,
-                IsRead = false
-            };
-
-            _context.Notifications.Add(entity);
-            _queuedNotifications.Add(entity);
+            AddOrReplace(userId, type, safeTitle, safeContent, sanitizedLink, now);
         }
     }
 
@@ -112,11 +124,14 @@ public class AppNotificationPublisher : IAppNotificationPublisher
         if (_realtimeService == null || _queuedNotifications.Count == 0)
         {
             _queuedNotifications.Clear();
+            _queuedByKey.Clear();
             return;
         }
 
         var notificationsToDispatch = _queuedNotifications.ToList();
         _queuedNotifications.Clear();
+        // Rows being pushed are saved by now; a later enqueue must create a new notification.
+        _queuedByKey.Clear();
 
         if (cancellationToken.IsCancellationRequested)
         {

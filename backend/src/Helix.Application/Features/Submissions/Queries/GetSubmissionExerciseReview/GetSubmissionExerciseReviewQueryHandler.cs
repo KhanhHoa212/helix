@@ -196,7 +196,8 @@ public class GetSubmissionExerciseReviewQueryHandler
                                 Explanation: expDto.Explanation,
                                 SelectedOptionExplanation: string.IsNullOrWhiteSpace(selectedOptionExp) ? null : selectedOptionExp,
                                 CommonMisconceptions: expDto.CommonMisconceptions,
-                                RelatedKnowledge: expDto.RelatedKnowledge);
+                                RelatedKnowledge: expDto.RelatedKnowledge,
+                                Translation: string.IsNullOrWhiteSpace(expDto.Translation) ? null : expDto.Translation);
                         }
                     }
                     catch

@@ -333,5 +333,48 @@ public class AppNotificationPublisherTests
         Assert.DoesNotContain(notif.Content, char.IsSurrogate);
         Assert.EndsWith("…", notif.Content);
     }
+
+    [Fact]
+    public void Enqueue_SameUserTypeAndLinkTwice_KeepsOneRowWithLatestText()
+    {
+        var publisher = new AppNotificationPublisher(
+            _contextMock.Object, _clockMock.Object, _loggerMock.Object, _realtimeMock.Object);
+
+        publisher.Enqueue(10, NotificationType.GradeReturned, "First", "Old content", "/student/assignments/5");
+        publisher.EnqueueMany([10, 11], NotificationType.GradeReturned, "Second", "New content", "/student/assignments/5");
+
+        Assert.Equal(2, _notifications.Count);
+        var forTen = Assert.Single(_notifications, n => n.UserId == 10);
+        Assert.Equal("Second", forTen.Title);
+        Assert.Equal("New content", forTen.Content);
+        Assert.Single(_notifications, n => n.UserId == 11);
+    }
+
+    [Fact]
+    public void Enqueue_DifferentLinkOrType_KeepsSeparateRows()
+    {
+        var publisher = new AppNotificationPublisher(
+            _contextMock.Object, _clockMock.Object, _loggerMock.Object, _realtimeMock.Object);
+
+        publisher.Enqueue(10, NotificationType.GradeReturned, "A", null, "/student/assignments/5");
+        publisher.Enqueue(10, NotificationType.GradeReturned, "B", null, "/student/assignments/6");
+        publisher.Enqueue(10, NotificationType.NewAssignment, "C", null, "/student/assignments/5");
+
+        Assert.Equal(3, _notifications.Count);
+    }
+
+    [Fact]
+    public async Task Enqueue_AfterDispatch_CreatesNewRow()
+    {
+        var publisher = new AppNotificationPublisher(
+            _contextMock.Object, _clockMock.Object, _loggerMock.Object, _realtimeMock.Object);
+
+        publisher.Enqueue(10, NotificationType.GradeReturned, "A", null, "/x");
+        await _contextMock.Object.SaveChangesAsync(CancellationToken.None);
+        await publisher.DispatchQueuedRealtimeAsync(CancellationToken.None);
+        publisher.Enqueue(10, NotificationType.GradeReturned, "B", null, "/x");
+
+        Assert.Equal(2, _notifications.Count);
+    }
 }
 

@@ -53,6 +53,7 @@ public sealed class ChangePasswordCommandHandler : IRequestHandler<ChangePasswor
     private readonly IDateTimeService _clock;
     private readonly IOutboxEmailProcessor _outboxProcessor;
     private readonly ILogger<ChangePasswordCommandHandler> _logger;
+    private readonly INotificationRealtimeService? _realtime;
 
     public ChangePasswordCommandHandler(
         IApplicationDbContext context,
@@ -61,8 +62,10 @@ public sealed class ChangePasswordCommandHandler : IRequestHandler<ChangePasswor
         ITokenService tokenService,
         IDateTimeService clock,
         IOutboxEmailProcessor outboxProcessor,
-        ILogger<ChangePasswordCommandHandler> logger)
+        ILogger<ChangePasswordCommandHandler> logger,
+        INotificationRealtimeService? realtime = null)
     {
+        _realtime = realtime;
         _context = context;
         _currentUser = currentUser;
         _identityService = identityService;
@@ -123,7 +126,7 @@ public sealed class ChangePasswordCommandHandler : IRequestHandler<ChangePasswor
 
         var renewal = await AccountPasswordWriter.ApplyAsync(
             _context, _identityService, _tokenService, user, request.NewPassword, firstPassword: false,
-            request.CurrentRefreshToken, request.IpAddress, request.UserAgent, now, cancellationToken);
+            request.CurrentRefreshToken, request.IpAddress, request.UserAgent, now, cancellationToken, _realtime, _logger);
 
         _outboxProcessor.Trigger();
         _logger.LogInformation(

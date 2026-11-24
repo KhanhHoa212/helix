@@ -16,14 +16,17 @@ public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand,
     private readonly IDateTimeService _clock;
     private readonly ICurrentUserService _currentUser;
     private readonly ILogger<ResetPasswordCommandHandler> _logger;
+    private readonly INotificationRealtimeService? _realtime;
 
     public ResetPasswordCommandHandler(
         IApplicationDbContext context,
         IIdentityService identityService,
         IDateTimeService clock,
         ICurrentUserService currentUser,
-        ILogger<ResetPasswordCommandHandler> logger)
+        ILogger<ResetPasswordCommandHandler> logger,
+        INotificationRealtimeService? realtime = null)
     {
+        _realtime = realtime;
         _context = context;
         _identityService = identityService;
         _clock = clock;
@@ -84,6 +87,9 @@ public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand,
                 false,
                 "Invalid or expired password reset link. Please request a new link.");
         }
+
+        // Every session was just ended: tell the user's connected devices so they sign out now.
+        await SessionRevocationNotifier.TryNotifyAsync(_realtime, user.Id, _logger);
 
         // The reset itself is one atomic SQL statement, so the audit row is a separate save right
         // after it. The password is already changed at this point, so a failed audit write must

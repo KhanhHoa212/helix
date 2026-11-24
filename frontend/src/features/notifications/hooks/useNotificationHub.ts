@@ -26,6 +26,7 @@ import { isSafeInternalRoute } from "../utils/notificationHelpers";
 const RETRY_DELAYS_MS = [2000, 5000, 10000, 30000];
 const MAX_RETRY_DELAY_MS = 60_000;
 const RETRY_JITTER_RATIO = 0.2;
+const SESSIONS_REVOKED_REFRESH_DELAY_MS = 2000;
 
 function retryDelayMs(attempt: number): number {
   const base = RETRY_DELAYS_MS[attempt] ?? MAX_RETRY_DELAY_MS;
@@ -144,6 +145,20 @@ export function useNotificationHub() {
 
     connection.on("ReceiveNotification", (notification: NotificationItem) => {
       if (!disposed) receiveNotification(notification);
+    });
+
+    // The server revoked sessions of this account (password reset/change, sign-out of other
+    // devices, deactivation, token-reuse detection). A revoked device fails this refresh and the
+    // client's failure handler signs it out; a surviving device just gets a fresh access token.
+    // Delayed slightly: when this very tab triggered the change, the HTTP response carrying its
+    // renewed refresh cookie may still be in flight, and refreshing with the old cookie would
+    // wrongly end this device's session.
+    connection.on("SessionsRevoked", () => {
+      if (disposed) return;
+      setTimeout(() => {
+        if (disposed) return;
+        void getFreshAccessToken({ forceRefresh: true }).catch(() => undefined);
+      }, SESSIONS_REVOKED_REFRESH_DELAY_MS);
     });
 
     const refetchNotifications = () => {

@@ -166,6 +166,7 @@ export type AuditAction =
   | "Grade.Graded"
   | "Grade.Returned"
   | "SubmissionAiFeedback.Approved"
+  | "SubmissionAiFeedback.ReEvaluationRequested"
   | "Material.Deleted"
   | "Catalog.DetailLabelChanged"
   | "LearningEvidence.PlacementBackfilled"
@@ -212,6 +213,8 @@ export type AuditAction =
   | "Account.OtherSessionsEnded"
   | "Account.Activated"
   | "Auth.LoginFailed"
+  | "Auth.LoginSucceeded"
+  | "Auth.RefreshTokenReuse"
   | "Auth.AccountLocked"
   | "Auth.PasswordReset"
   | "Assessment.Deleted";
@@ -240,6 +243,8 @@ export const AUDIT_ACTION_GROUPS: AuditActionGroup[] = [
       "Account.OtherSessionsEnded",
       "Account.Activated",
       "Auth.LoginFailed",
+      "Auth.LoginSucceeded",
+      "Auth.RefreshTokenReuse",
       "Auth.AccountLocked",
       "Auth.PasswordReset",
     ],
@@ -315,6 +320,7 @@ export const AUDIT_ACTION_GROUPS: AuditActionGroup[] = [
       "Grade.Graded",
       "Grade.Returned",
       "SubmissionAiFeedback.Approved",
+      "SubmissionAiFeedback.ReEvaluationRequested",
       "Material.Deleted",
       "Assessment.Deleted",
     ],

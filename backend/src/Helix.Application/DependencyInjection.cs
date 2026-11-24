@@ -41,6 +41,14 @@ public static class DependencyInjection
         services.AddScoped<Features.HopeSchool.Notifications.HopeSchoolPlacementNotifier>();
         services.AddScoped<Features.HopeSchool.Notifications.ClassStatusBeforeUpdate>();
 
+        // Speeds up placement answers on this server (held in memory): prepares the next group while the student reads, remembers the open
+        // block. Each preparation gets its own scope, so its database context never meets a request's.
+        services.AddSingleton(provider => new Features.AdaptivePlacement.PlacementAccelerator(() =>
+        {
+            var scope = provider.GetRequiredService<IServiceScopeFactory>().CreateAsyncScope();
+            return (scope.ServiceProvider.GetRequiredService<Contracts.Persistence.IApplicationDbContext>(), scope);
+        }, provider.GetService<Microsoft.Extensions.Logging.ILogger<Features.AdaptivePlacement.PlacementAccelerator>>()));
+
         services.AddAutoMapper(cfg => cfg.AddMaps(assembly));
 
         return services;

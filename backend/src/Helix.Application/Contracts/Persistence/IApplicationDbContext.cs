@@ -67,6 +67,8 @@ public interface IApplicationDbContext
     /// <summary>Whether the learning evidence ledger table exists (migration AddStudentLearningEvidence). Until it does,
     /// nothing is recorded and no skill state is built, and the features that would record evidence behave as before.</summary>
     Task<bool> HasLearningLedgerSchemaAsync(CancellationToken cancellationToken = default);
+    /// <summary>Whether the database has the proficiency summary table (its migration is applied).</summary>
+    Task<bool> HasProficiencySummarySchemaAsync(CancellationToken cancellationToken = default);
     Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default);
     Task ExecuteCatalogAuthoringAsync(Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
@@ -75,6 +77,9 @@ public interface IApplicationDbContext
     Task ReloadCatalogSealedContentAsync(IReadOnlyCollection<long> setVersionIds, CancellationToken cancellationToken = default);
     Task ExecutePlacementSessionAsync(long studentId,Func<CancellationToken,Task> operation,
         CancellationToken cancellationToken=default);
+    /// <summary>Writes one placement answer and what follows it in a single round trip. Only inside
+    /// <see cref="ExecutePlacementSessionAsync"/>; every database rule (triggers, constraints) applies as for an entity save.</summary>
+    Task<PlacementStepWritten> WritePlacementStepAsync(PlacementStepWrite step, CancellationToken cancellationToken = default);
     DbSet<QuestionContentVersion> QuestionContentVersions { get; }
     DbSet<QuestionDetailLabel> QuestionDetailLabels { get; }
     DbSet<QuestionVersionOption> QuestionVersionOptions { get; }
@@ -119,6 +124,7 @@ public interface IApplicationDbContext
     DbSet<StudySession> StudySessions { get; }
     DbSet<PlacementItemPresentation> PlacementItemPresentations { get; }
     DbSet<PlacementResultFeedback> PlacementResultFeedback { get; }
+    DbSet<StudentProficiencySummary> StudentProficiencySummaries { get; }
     DbSet<DeliveryBlock> DeliveryBlocks { get; }
     DbSet<DeliveryItem> DeliveryItems { get; }
     DbSet<DeliveryResponseDraft> DeliveryResponseDrafts { get; }

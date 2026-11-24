@@ -207,9 +207,6 @@ const AssignmentDetailPage = lazy(
 const GradeFeedbackPage = lazy(
   () => import("@/features/student/pages/GradeFeedbackPage"),
 );
-const LearningProfilePage = lazy(
-  () => import("@/features/student/pages/LearningProfilePage"),
-);
 const AdaptivePlacementPage = lazy(
   () => import("@/features/student/placement/pages/AdaptivePlacementPage"),
 );
@@ -972,11 +969,7 @@ function AppRoutes() {
       />
       <Route
         path="/student/learning-profile"
-        element={
-          <Guarded allow={roles.student} view="student-profile">
-            <LearningProfilePage />
-          </Guarded>
-        }
+        element={<Navigate to="/student/proficiency" replace />}
       />
       <Route
         path="/student/proficiency"

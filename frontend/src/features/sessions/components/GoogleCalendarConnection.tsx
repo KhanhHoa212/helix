@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { CalendarDays, Check, ExternalLink, Loader2 } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
@@ -17,14 +17,18 @@ export default function GoogleCalendarConnection() {
   const [params, setParams] = useSearchParams();
   const [open, setOpen] = useState(() => Boolean(params.get("googleCalendar")));
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
-  const [busy, setBusy] = useState<"connect" | "disconnect" | null>(null);
+  const [busy, setBusy] = useState<"connect" | "switch" | "disconnect" | null>(
+    null,
+  );
   const [error, setError] = useState<string | null>(() => {
     const result = params.get("googleCalendar");
+    if (result === "account_in_use") return t("accountInUse");
     return result && result !== "connected" && result !== "cancelled"
       ? t("connectFailed")
       : null;
   });
   const handled = useRef(false);
+  const queryClient = useQueryClient();
   const key = ["google-calendar", user?.id];
   const query = useQuery({
     queryKey: key,
@@ -52,30 +56,43 @@ export default function GoogleCalendarConnection() {
     const next = new URLSearchParams(params);
     next.delete("googleCalendar");
     setParams(next, { replace: true });
-    void refetch().then((fresh) => {
-      if (
-        result === "connected" &&
-        !fresh.isError &&
-        fresh.data?.connected &&
-        fresh.data.phase !== "Reconnect"
-      ) {
-        setError(null);
-        toast.success(t("connectedNotice"), { id: "google-calendar-connect" });
-      } else if (result === "cancelled") {
-        toast.info(t("cancelled"), { id: "google-calendar-connect" });
-      } else {
+    if (result === "cancelled") {
+      toast.info(t("cancelled"), { id: "google-calendar-connect" });
+      return;
+    }
+    if (result === "account_in_use") {
+      toast.error(t("accountInUse"), { id: "google-calendar-connect" });
+      return;
+    }
+    if (result !== "connected") {
+      toast.error(t("connectFailed"), { id: "google-calendar-connect" });
+      return;
+    }
+    void googleCalendarApi
+      .status()
+      .then((fresh) => {
+        queryClient.setQueryData(["google-calendar", user.id], fresh);
+        if (fresh.connected && fresh.phase !== "Reconnect") {
+          setError(null);
+          toast.success(t("connectedNotice"), {
+            id: "google-calendar-connect",
+          });
+        } else {
+          toast.error(t("connectFailed"), { id: "google-calendar-connect" });
+        }
+      })
+      .catch(() => {
         toast.error(t("connectFailed"), { id: "google-calendar-connect" });
-      }
-    });
-  }, [params, setParams, t, refetch, user]);
+      });
+  }, [params, setParams, t, queryClient, user]);
 
-  async function run(action: "connect" | "disconnect") {
+  async function run(action: "connect" | "switch" | "disconnect") {
     if (busy) return;
     setBusy(action);
     setError(null);
     try {
-      if (action === "connect") {
-        const result = await googleCalendarApi.connect();
+      if (action === "connect" || action === "switch") {
+        const result = await googleCalendarApi.connect(action === "switch");
         const url = new URL(result.authorizationUrl);
         if (
           url.origin !== "https://accounts.google.com" ||
@@ -330,14 +347,26 @@ export default function GoogleCalendarConnection() {
                     </div>
                   </div>
                 ) : (
-                  <button
-                    type="button"
-                    disabled={Boolean(busy)}
-                    className="text-xs font-medium text-ink-muted underline underline-offset-4 hover:text-ink disabled:opacity-50"
-                    onClick={() => setConfirmDisconnect(true)}
-                  >
-                    {t("disconnect")}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-4">
+                    <button
+                      type="button"
+                      disabled={Boolean(busy) || syncing}
+                      className="text-xs font-medium text-brand-700 underline underline-offset-4 hover:text-brand-800 disabled:opacity-50"
+                      onClick={() => void run("switch")}
+                    >
+                      {busy === "switch"
+                        ? t("switchingAccount")
+                        : t("switchAccount")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={Boolean(busy)}
+                      className="text-xs font-medium text-ink-muted underline underline-offset-4 hover:text-ink disabled:opacity-50"
+                      onClick={() => setConfirmDisconnect(true)}
+                    >
+                      {t("disconnect")}
+                    </button>
+                  </div>
                 ))}
             </div>
           )}

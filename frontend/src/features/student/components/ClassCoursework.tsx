@@ -1,3 +1,4 @@
+import { Search, SlidersHorizontal } from "lucide-react";
 import type { Session } from "@/features/sessions/types";
 import { formatDate } from "@/shared/utils/date";
 import { filterClassCoursework } from "@/features/student/courseworkModel";
@@ -34,6 +35,7 @@ export function ClassCoursework({
 }) {
   const { t } = useTranslation("studentAssignments");
   const navigate = useNavigate();
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [kind, setKind] = useState("all");
   const [skill, setSkill] = useState("all");
@@ -148,7 +150,7 @@ export function ClassCoursework({
   ];
   return (
     <div className="min-w-0 space-y-4 p-4 sm:p-5">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-line bg-surface-muted/50 p-2">
         {sessionId && (
           <SelectControl
             label={t("classWorkScope")}
@@ -180,21 +182,39 @@ export function ClassCoursework({
             { value: "graded", label: t("workspaceReturned") },
           ]}
         />
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-          aria-label={t("workspaceSearchAssignments")}
-          placeholder={t("workspaceSearchAssignments")}
-          className="h-10 min-w-0 flex-1 rounded-xl border border-line-dark bg-surface px-3 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
-        />
+        <label className="relative min-w-0 flex-1 basis-full sm:basis-48 sm:ml-auto sm:max-w-sm">
+          <Search
+            className="pointer-events-none absolute left-3 top-3 size-4 text-ink-muted"
+            aria-hidden
+          />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            aria-label={t("workspaceSearchAssignments")}
+            placeholder={t("workspaceSearchAssignments")}
+            className="h-10 w-full min-w-0 rounded-xl border border-line-dark bg-surface pl-9 pr-3 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
+          />
+        </label>
+        <Button
+          variant="secondary"
+          size="sm"
+          aria-expanded={filtersOpen}
+          aria-controls="coursework-filters"
+          onClick={() => setFiltersOpen((open) => !open)}
+        >
+          <SlidersHorizontal size={15} aria-hidden />
+          {t("classMoreFilters")}
+          {(kind !== "all" || skill !== "all") && (
+            <span className="size-1.5 rounded-full bg-brand-600" />
+          )}
+        </Button>
       </div>
-      <details className="border-b border-line pb-3 text-sm text-ink-muted">
-        <summary className="cursor-pointer">{t("classMoreFilters")}</summary>
-        <div className="mt-3 flex flex-wrap gap-2">
+      {filtersOpen && (
+        <div id="coursework-filters" className="flex flex-wrap gap-2">
           <SelectControl
             label={t("classWorkType")}
             value={kind}
@@ -225,12 +245,41 @@ export function ClassCoursework({
             ]}
           />
         </div>
-      </details>
-      <DataTable
-        rows={rows.slice((currentPage - 1) * 20, currentPage * 20)}
-        columns={columns}
-        emptyTitle={t("workspaceNoAssignments")}
-      />
+      )}
+      {rows.length ? (
+        <div className="overflow-hidden rounded-xl border border-line [&_th]:bg-surface-muted [&_th]:text-xs [&_th]:font-medium [&_th]:normal-case [&_th]:tracking-normal">
+          <DataTable
+            rows={rows.slice((currentPage - 1) * 20, currentPage * 20)}
+            columns={columns}
+            emptyTitle={t("workspaceNoAssignments")}
+            emptyText=""
+          />
+        </div>
+      ) : (
+        <div className="rounded-xl border border-line bg-surface-muted/40 px-4 py-8 text-center text-sm text-ink-muted">
+          {tasks.some((task) => task.status !== "Draft")
+            ? t("workspaceNoAssignments")
+            : t("classNoAssignedWork")}
+          {(search ||
+            kind !== "all" ||
+            skill !== "all" ||
+            status !== "all") && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setKind("all");
+                setSkill("all");
+                setStatus("all");
+                setPage(1);
+              }}
+              className="ml-2 font-medium text-brand-700 underline underline-offset-4"
+            >
+              {t("classClearFilters")}
+            </button>
+          )}
+        </div>
+      )}
       <Pagination
         page={currentPage}
         totalPages={totalPages}

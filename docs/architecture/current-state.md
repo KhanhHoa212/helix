@@ -235,12 +235,9 @@ the pre/post-processor pipeline steps automatically, so `DependencyInjection.cs`
 `RequestPreProcessorBehavior` and `RequestPostProcessorBehavior` explicitly.
 
 Assignment AI feedback for Mentors (question explanations/grading guides and essay evaluation,
-contract `IAiFeedbackService`) runs on the provider named by `Ai:FeedbackProvider`
-(decided: DeepSeek, the default; `DeepSeek:*` settings, any OpenAI-compatible gateway via
-`DeepSeek:BaseUrl`; `GeminiPersonalizationService` when set to Gemini). It is independent of
-`Ai:Provider` (catalog and placement summary), whose provider is not decided: outside
-Development the API refuses to start unless `Ai:Provider` is set explicitly. Both share the prompts in `AiFeedbackPrompts`; the DeepSeek replies are validated and
-bounded before they are stored. AI Practice stays on Gemini (recorded speech).
+contract `IAiFeedbackService`) runs on Gemini through `GeminiPersonalizationService`, like the catalog,
+the placement summary and AI Practice. The prompts live in `AiFeedbackPrompts`; replies are validated and
+bounded before they are stored.
 
 AI essay feedback (`submission_ai_feedbacks`) is mentor-gated (BR-29). The worker writes the raw
 AI output; a student sees nothing from it until the assigned mentor approves it, optionally edited

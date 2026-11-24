@@ -11,8 +11,8 @@ using Microsoft.Extensions.Options;
 namespace Helix.Infrastructure.Services;
 
 /// <summary>
-/// Writes and reviews listening comprehension questions with Gemini. Same instructions, level guidance and output shape
-/// as the DeepSeek writer, so the caller's checks against the transcript do not depend on the provider.
+/// Writes and reviews listening comprehension questions with Gemini, pitched at the student's CEFR level. Both calls are
+/// text in, JSON out; the caller checks every question against the transcript before a student sees it.
 /// </summary>
 public sealed class GeminiListeningQuizWriter : IListeningQuizWriter
 {
@@ -40,18 +40,18 @@ public sealed class GeminiListeningQuizWriter : IListeningQuizWriter
         var transcript = string.Join("\n", sentences.Select(s =>
             $"[{s.Id} {(int)s.StartSeconds / 60}:{(int)s.StartSeconds % 60:00}] {s.Text}"));
         var prompt = $"""
-            {DeepSeekListeningQuizWriter.GeneratePrompt}
+            {ListeningQuizPrompts.GeneratePrompt}
 
             Student level: {cefrLevel}
-            {DeepSeekListeningQuizWriter.LevelGuidance(cefrLevel)}
+            {ListeningQuizPrompts.LevelGuidance(cefrLevel)}
 
             Video title: {videoTitle}
             Write exactly {questionCount} questions.
-            {DeepSeekListeningQuizWriter.AvoidSection(avoidQuestions)}
+            {ListeningQuizPrompts.AvoidSection(avoidQuestions)}
             Transcript:
             {transcript}
             """;
-        var reply = await SendAsync<GeneratedQuestions>(prompt, 0.4, "write", cancellationToken);
+        var reply = await SendAsync<GeneratedQuestions>(prompt, 0.4, GenerateSchema, "write", cancellationToken);
         return reply.Questions ?? [];
     }
 
@@ -72,10 +72,10 @@ public sealed class GeminiListeningQuizWriter : IListeningQuizWriter
             evidence = q.EvidenceText
         });
         var prompt = $"""
-            {DeepSeekListeningQuizWriter.ReviewPrompt}
+            {ListeningQuizPrompts.ReviewPrompt}
 
             Student level: {cefrLevel}
-            {DeepSeekListeningQuizWriter.LevelGuidance(cefrLevel)}
+            {ListeningQuizPrompts.LevelGuidance(cefrLevel)}
 
             Video title: {videoTitle}
 
@@ -85,11 +85,25 @@ public sealed class GeminiListeningQuizWriter : IListeningQuizWriter
             Questions:
             {JsonSerializer.Serialize(items, Json)}
             """;
-        var reply = await SendAsync<QuestionReviews>(prompt, 0.0, "review", cancellationToken);
+        var reply = await SendAsync<QuestionReviews>(prompt, 0.0, ReviewSchema, "review", cancellationToken);
         return reply.Reviews ?? [];
     }
 
-    private async Task<T> SendAsync<T>(string prompt, double temperature, string step, CancellationToken cancellationToken)
+    // A reply that breaks the schema is asked for once more before the student sees an error.
+    private async Task<T> SendAsync<T>(string prompt, double temperature, object schema, string step, CancellationToken cancellationToken)
+        where T : class
+    {
+        try
+        {
+            return await SendOnceAsync<T>(prompt, temperature, schema, step, cancellationToken);
+        }
+        catch (ServiceUnavailableException error) when (error.Code == "CATALOG_AI_INVALID_OUTPUT")
+        {
+            return await SendOnceAsync<T>(prompt, temperature, schema, step, cancellationToken);
+        }
+    }
+
+    private async Task<T> SendOnceAsync<T>(string prompt, double temperature, object schema, string step, CancellationToken cancellationToken)
         where T : class
     {
         if (string.IsNullOrWhiteSpace(_options.ApiKey)) throw Unavailable("AI_NOT_CONFIGURED");
@@ -102,7 +116,7 @@ public sealed class GeminiListeningQuizWriter : IListeningQuizWriter
             request.Content = JsonContent.Create(new
             {
                 contents = new[] { new { role = "user", parts = new[] { new { text = prompt } } } },
-                generationConfig = new { temperature, responseMimeType = "application/json" }
+                generationConfig = new { temperature, responseMimeType = "application/json", responseSchema = schema }
             });
             using var response = await _http.SendAsync(request, cancellationToken);
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
@@ -145,6 +159,59 @@ public sealed class GeminiListeningQuizWriter : IListeningQuizWriter
             throw Unavailable("CATALOG_AI_INVALID_OUTPUT");
         }
     }
+
+    private static readonly object GenerateSchema = new
+    {
+        type = "OBJECT",
+        properties = new
+        {
+            questions = new
+            {
+                type = "ARRAY",
+                items = new
+                {
+                    type = "OBJECT",
+                    properties = new
+                    {
+                        kind = new { type = "STRING", @enum = new[] { "multiple_choice", "true_false" } },
+                        question = new { type = "STRING" },
+                        options = new { type = "ARRAY", items = new { type = "STRING" } },
+                        correctIndex = new { type = "INTEGER" },
+                        evidenceSentenceIds = new { type = "ARRAY", items = new { type = "STRING" } },
+                        explanation = new { type = "STRING" }
+                    },
+                    required = new[] { "kind", "question", "options", "correctIndex", "evidenceSentenceIds", "explanation" },
+                    propertyOrdering = new[] { "kind", "question", "options", "correctIndex", "evidenceSentenceIds", "explanation" }
+                }
+            }
+        },
+        required = new[] { "questions" }
+    };
+
+    private static readonly object ReviewSchema = new
+    {
+        type = "OBJECT",
+        properties = new
+        {
+            reviews = new
+            {
+                type = "ARRAY",
+                items = new
+                {
+                    type = "OBJECT",
+                    properties = new
+                    {
+                        questionId = new { type = "STRING" },
+                        keep = new { type = "BOOLEAN" },
+                        reason = new { type = "STRING" }
+                    },
+                    required = new[] { "questionId", "keep", "reason" },
+                    propertyOrdering = new[] { "questionId", "keep", "reason" }
+                }
+            }
+        },
+        required = new[] { "reviews" }
+    };
 
     private static ServiceUnavailableException Unavailable(string code) =>
         new("We could not write questions for this video right now. Please try again in a moment.", code);

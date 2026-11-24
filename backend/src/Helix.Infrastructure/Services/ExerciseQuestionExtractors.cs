@@ -6,27 +6,6 @@ using Microsoft.Extensions.Options;
 
 namespace Helix.Infrastructure.Services;
 
-public sealed class DeepSeekExerciseQuestionExtractor(HttpClient client, IOptions<DeepSeekOptions> options) : IExerciseQuestionExtractor
-{
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(options.Value.ApiKey) && DeepSeekChat.Endpoint(options.Value) is not null;
-
-    public async Task<ExerciseExtractionResult> ExtractAsync(ExerciseExtractionRequest r, CancellationToken ct)
-    {
-        var config = options.Value;
-        ExerciseExtractionResult Failed(string code) => new(config.Model, [], true, ExerciseExtractionContent.Code(code));
-        try
-        {
-            var reply = await DeepSeekChat.SendJsonAsync(client, config, DeepSeekTask.Extract, ExerciseExtractionContent.BuildPrompt(r), ct);
-            if (reply.ErrorCode is not null) return Failed(reply.ErrorCode);
-            var parsed = ExerciseExtractionContent.Parse(reply.Text!);
-            return parsed is null ? Failed("CATALOG_AI_INVALID_OUTPUT") : new(config.Model, parsed.Value.Questions, parsed.Value.Partial);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return Failed("CATALOG_AI_GENERATION_TIMEOUT"); }
-        catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or IndexOutOfRangeException)
-        { return Failed("CATALOG_AI_INVALID_OUTPUT"); }
-    }
-}
-
 public sealed class GeminiExerciseQuestionExtractor(HttpClient client, IOptions<GeminiOptions> options) : IExerciseQuestionExtractor
 {
     private const int MaxOutputTokens = 32000;

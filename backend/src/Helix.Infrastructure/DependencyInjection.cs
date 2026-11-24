@@ -117,17 +117,16 @@ public static class DependencyInjection
         services.AddTransient<Microsoft.AspNetCore.Authentication.IClaimsTransformation, RoleClaimsTransformation>();
         services.Configure<GeminiOptions>(configuration.GetSection(GeminiOptions.SectionName));
         services.AddScoped<ICatalogDocumentReader, CatalogDocumentReader>();
-        // Catalog and placement run on one provider, chosen by Ai:Provider (Gemini by default). The rest of AI Practice stays on
-        // Gemini because it sends the student's recorded speech, which only that integration accepts.
-        AiTextProviderRegistration.Add(services, configuration);
+        // Text AI (catalog, placement, assignment feedback) runs on Gemini; see AiTextProviderRegistration.
+        AiTextProviderRegistration.Add(services);
         services.AddHttpClient<IAiPersonalizationService, GeminiPersonalizationService>(
             (sp, client) =>
             {
                 var opts = sp.GetRequiredService<IOptions<GeminiOptions>>().Value;
                 client.Timeout = TimeSpan.FromSeconds(opts.TimeoutSeconds);
             });
-        // The two practice question sets run on the provider chosen by Ai:PracticeProvider (Gemini by default).
-        AiTextProviderRegistration.AddPractice(services, configuration);
+        // The two practice question sets reuse the Gemini AI Practice service.
+        AiTextProviderRegistration.AddPractice(services);
 
         // Self-hosted pronunciation-service (Wav2Vec2 GOP). Best-effort: failures return null.
         services.Configure<PronunciationServiceOptions>(configuration.GetSection(PronunciationServiceOptions.SectionName));
@@ -161,13 +160,12 @@ public static class DependencyInjection
                     Math.Max(1, sp.GetRequiredService<IOptions<PronunciationServiceOptions>>().Value.ConnectTimeoutSeconds))
             });
 
-        // Listening practice: the curated videos with their transcripts; the provider chosen by Ai:Provider writes
-        // each level's questions (Gemini by default).
+        // Listening practice: the curated videos with their transcripts; Gemini writes each level's questions.
         services.AddSingleton<IListeningVideoLibrary, ListeningVideoLibrary>();
         // Quizzes are not saved: their answer keys travel with them, protected by Data Protection.
         services.AddDataProtection();
         services.AddSingleton<IListeningAnswerKeyProtector, ListeningAnswerKeyProtector>();
-        AiTextProviderRegistration.AddListening(services, configuration);
+        AiTextProviderRegistration.AddListening(services);
 
         // Per-session caches (e.g. the student's AI context during a speaking call).
         services.AddMemoryCache();

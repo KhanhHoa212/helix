@@ -14,8 +14,7 @@ public class DeploymentConfigurationTests
     {
         ["ConnectionStrings:DefaultConnection"] = "Host=example.invalid;Database=helix;Username=helix;SSL Mode=VerifyFull",
         ["FrontendBaseUrl"] = "https://helix.example.test",
-        ["Cors:AllowedOrigins:0"] = "https://helix.example.test",
-        ["Ai:Provider"] = "DeepSeek"
+        ["Cors:AllowedOrigins:0"] = "https://helix.example.test"
     };
 
     private static IHostEnvironment Environment(string name)
@@ -30,19 +29,6 @@ public class DeploymentConfigurationTests
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(ValidSettings()).Build();
         configuration.ValidateDeploymentConfiguration(Environment(Environments.Production));
-    }
-
-    [Fact]
-    public void ValidateDeployment_WithoutAnExplicitAiProvider_StopsStartup()
-    {
-        // AI-01: the catalog/placement provider is not decided, so production must name it.
-        var settings = ValidSettings();
-        settings.Remove("Ai:Provider");
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-
-        var error = Assert.Throws<InvalidOperationException>(
-            () => configuration.ValidateDeploymentConfiguration(Environment(Environments.Production)));
-        Assert.Contains("Ai__Provider", error.Message);
     }
 
     [Theory]

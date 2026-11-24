@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { readFile } from "node:fs/promises";
@@ -486,15 +487,14 @@ test("Vietnamese editor options keep API enums and the selected status unchanged
       sessionsCount: 0,
     },
   });
-  assert.deepEqual(optionValues(classHtml), [
-    "Upcoming",
-    "InProgress",
-    "Completed",
-  ]);
-  assert.match(
-    classHtml,
-    /<option[^>]*value="InProgress"[^>]*selected=""[^>]*>Đang diễn ra<\/option>/,
+  // The class status uses the coordinator dropdown: closed, it shows the Vietnamese label of the
+  // selected status, and its options still carry the API enums.
+  assert.match(classHtml, /aria-haspopup="listbox"[^>]*>[\s\S]*?Đang diễn ra/);
+  const classSource = readFileSync(
+    new URL("../src/features/coordinator/components/ClassEditorDialog.tsx", import.meta.url),
+    "utf8",
   );
+  assert.match(classSource, /\["Upcoming", "InProgress", "Completed"\] as ClassStatus\[\]/);
   const courseHtml = render(courseEditor.default, {
     course: {
       id: 1,

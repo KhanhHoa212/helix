@@ -149,8 +149,10 @@ public sealed class SendAiPracticeTurnCommandHandler
                 ms => uploadMs = ms);
         }
 
+        // The whole call (a call is at most a few dozen short messages): with only the last few turns
+        // the partner forgot what the student had already told it and asked again.
         var recentHistory = session.Turns
-            .TakeLast(8)
+            .TakeLast(AiCallPlan.MaxHistoryMessages)
             .Select(t => (t.Role, t.Content))
             .ToList();
 
@@ -166,7 +168,8 @@ public sealed class SendAiPracticeTurnCommandHandler
             TurnsLeftAfterThis: session.MaxUserTurns > 0 ? Math.Max(0, session.MaxUserTurns - userTurnsBefore - 1) : null,
             CloseWhenGoalsDone: !session.IsExtended,
             IsGuided: AiCallPlan.IsGuided(studentContext.EffectiveCefrLevel, session.CefrLevel),
-            CurrentTurn: userTurnsBefore + 1);
+            CurrentTurn: userTurnsBefore + 1,
+            Persona: ScenarioPersonas.Find(session.ScenarioId));
 
         // Upload to storage concurrently while Gemini evaluates turn
         long geminiMs = 0;

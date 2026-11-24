@@ -486,15 +486,15 @@ test("Vietnamese editor options keep API enums and the selected status unchanged
       sessionsCount: 0,
     },
   });
-  assert.deepEqual(optionValues(classHtml), [
-    "Upcoming",
-    "InProgress",
-    "Completed",
-  ]);
-  assert.match(
-    classHtml,
-    /<option[^>]*value="InProgress"[^>]*selected=""[^>]*>Đang diễn ra<\/option>/,
-  );
+  // Class status uses CoordinatorSelectDropdown: closed, it renders only the trigger, so the
+  // API enum never reaches the markup and the selected status shows its Vietnamese label.
+  const classStatusTrigger = classHtml.match(
+    /<button[^>]*aria-haspopup="listbox"[^>]*aria-label="Trạng thái"[^>]*>[\s\S]*?<\/button>/,
+  )?.[0];
+  assert.ok(classStatusTrigger, "class status dropdown trigger is rendered");
+  assert.match(classStatusTrigger, /title="Đang diễn ra"/);
+  assert.match(classStatusTrigger, />Đang diễn ra</);
+  assert.doesNotMatch(classStatusTrigger, /InProgress/);
   const courseHtml = render(courseEditor.default, {
     course: {
       id: 1,

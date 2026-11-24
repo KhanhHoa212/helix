@@ -10,24 +10,22 @@ namespace Helix.UnitTests.Features.StudentProfile;
 public class UpdateProfileCommandHandlerTests
 {
     [Fact]
-    public async Task Handle_WhenOnlyGoalsAndSkillsAreSent_KeepsTheStoredLevelAndDevicesAndMarksTheProfileReviewed()
+    public async Task Handle_ReplacesGoalsAndSkills_TrimmingGoalsAndStoringNoSkillsAsAnEmptyArray()
     {
         // Arrange: the goals card on the proficiency page sends goals and focus skills only.
         var profile = new LearningProfile
         {
-            Id = 5, StudentId = 10, LearningGoals = "Old", SelfAssessedLevel = "A2", TargetSkills = "[1]", DeviceAvailability = "[\"Laptop\"]"
+            Id = 5, StudentId = 10, LearningGoals = "Old", TargetSkills = "[1]"
         };
         var (handler, _) = Create([profile]);
 
         // Act
-        var result = await handler.Handle(new UpdateProfileCommand("  Speak with confidence  ", null, "[]", null), CancellationToken.None);
+        var result = await handler.Handle(new UpdateProfileCommand("  Speak with confidence  ", "[]"), CancellationToken.None);
 
         // Assert
-        Assert.True(result.IsCompleted);
+        Assert.Equal(5, result.ProfileId);
         Assert.Equal("Speak with confidence", profile.LearningGoals);
         Assert.Equal("[]", profile.TargetSkills);
-        Assert.Equal("A2", profile.SelfAssessedLevel);
-        Assert.Equal("[\"Laptop\"]", profile.DeviceAvailability);
     }
 
     [Fact]
@@ -36,7 +34,7 @@ public class UpdateProfileCommandHandlerTests
         var profiles = new List<LearningProfile>();
         var (handler, db) = Create(profiles);
 
-        await handler.Handle(new UpdateProfileCommand("", null, "[3,1,3]", null), CancellationToken.None);
+        await handler.Handle(new UpdateProfileCommand("", "[3,1,3]"), CancellationToken.None);
 
         var created = Assert.Single(profiles);
         Assert.Equal((10L, (string?)null, "[1,3]"), (created.StudentId, created.LearningGoals, created.TargetSkills));

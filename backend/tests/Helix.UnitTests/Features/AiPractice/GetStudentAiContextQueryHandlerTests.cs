@@ -65,8 +65,9 @@ public class GetStudentAiContextQueryHandlerTests
         Assert.Equal(82, result.StrongestSkill.Percent);
         Assert.Equal("Grammar", result.WeakestSkill!.Name);
         Assert.Equal(41, result.WeakestSkill.Percent);
-        Assert.Equal(["Travel"], result.LearningGoals);
-        Assert.Equal(["Phone"], result.DeviceAvailability);
+        // The memory's core profile is no longer read: goals come from the learning profile, and nothing records devices.
+        Assert.Empty(result.LearningGoals);
+        Assert.Empty(result.DeviceAvailability);
         Assert.Equal(["Past tense"], result.ActiveWeaknesses);
         // An old copy frozen in memory (it held the student's answers) is ignored.
         Assert.Null(result.LastMentorFeedback);
@@ -193,14 +194,14 @@ public class GetStudentAiContextQueryHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenTheLearningProfileIsEmpty_KeepsTheMemoryGoalsAndNoTargetSkills()
+    public async Task Handle_WhenTheLearningProfileIsEmpty_HasNoGoalsAndNoTargetSkills_EvenWithAnOldMemoryProfile()
     {
         var memory = new StudentAiMemory { StudentId = 10, CoreProfileJson = """{"Goals":["Travel"]}""" };
         var profiles = new List<LearningProfile> { new() { StudentId = 10, LearningGoals = "  ", TargetSkills = "[]" } };
 
         var result = await Create([memory], profiles: profiles).Handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
 
-        Assert.Equal(["Travel"], result.LearningGoals);
+        Assert.Empty(result.LearningGoals);
         Assert.Empty(result.TargetSkills!);
     }
 

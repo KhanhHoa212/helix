@@ -4500,6 +4500,38 @@
         "basedOn_other": "based on {{count}} tests",
         "overall": "Overall",
         "overallHelp": "The overall level is the average of your measured skills. It describes your whole profile, not each skill.",
+        "canDoTitle": "Practical capability",
+        "canDo": {
+          "PreA1": "Start getting familiar with basic English vocabulary and greetings.",
+          "A1": "Understand and use familiar everyday expressions, introduce yourself simply.",
+          "A2": "Communicate in familiar situations, exchange basic everyday information.",
+          "B1": "Confidently express opinions, understand main ideas about work, study, and leisure.",
+          "B2": "Communicate fluently with native speakers, grasp complex technical topics.",
+          "C1": "Use English flexibly and effectively for academic and professional purposes.",
+          "C2": "Fully proficient, easily understand and express any context like a native speaker."
+        },
+        "levelTitle": {
+          "PreA1": "Starter",
+          "A1": "Basic",
+          "A2": "Elementary",
+          "B1": "Intermediate",
+          "B2": "Upper Intermediate",
+          "C1": "Advanced",
+          "C2": "Proficient"
+        },
+        "matrixTitle": "7-Skill English Matrix",
+        "matrixHelp": "A comprehensive view of your language proficiency across all dimensions.",
+        "actionPlanTitle": "Recommended action plan from AI",
+        "practiceAction": "Practice now",
+        "unmeasuredPrompt": "Practice with AI assistant to evaluate and unlock this skill.",
+        "goalsSetupPrompt": "Set learning goals and target skills so AI can personalize the most suitable lessons for you.",
+        "goalsSetupButton": "Set learning goals now",
+        "coreVerified": "3/3 core skills verified",
+        "currentMilestone": "You are here",
+        "nextMilestone": "Next goal",
+        "stageProgress": "Level {{current}}/{{total}} ({{level}})",
+        "unlockedBadge": "Unlocked",
+        "lockedBadge": "Locked",
         "skillsTitle": "Skills",
         "skillsHelp": "Each skill is shown at the level your tests support. A skill without enough evidence is not given a level.",
         "otherSkillsTitle": "Not measured yet",
@@ -4586,7 +4618,26 @@
             "topic": "{{skill}} – \"{{topic}}\": {{correct}}/{{total}} right",
             "band": "{{skill}} at {{level}} questions: {{correct}}/{{total}} right",
             "speaking": "Repeated in speaking practice: {{pattern}}"
-          }
+          },
+          "picksIdle": "This is what the system picked from your results; the AI review appears here when it is ready."
+        },
+        "review": {
+          "verdict": {
+            "Strong": "Strength",
+            "OnTrack": "On track",
+            "NeedsWork": "Priority",
+            "NotEnoughEvidence": "Not enough data"
+          },
+          "canDo": "You can",
+          "workOn": "To work on",
+          "nextGoal": "Next goal",
+          "basisTitle": "What this is based on",
+          "band": "{{level}} questions: {{correct}}/{{total}} right",
+          "strongTopics": "Done well: {{topics}}",
+          "weakTopics": "Often wrong: {{topics}}",
+          "strongest": "Strength: {{skill}}",
+          "priority": "Priority: {{skill}}",
+          "practice": "Practise"
         }
       },
       "noSkillsData": "No skill data yet. Complete the placement test to unlock your skill breakdown.",

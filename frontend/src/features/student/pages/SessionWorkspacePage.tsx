@@ -355,7 +355,7 @@ function ClassSessionSpace({
       className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col overflow-y-auto bg-transparent pb-28 md:pb-6"
     >
       {/* 1 · Class header */}
-      <header className="relative z-10 mx-4 mt-1 mb-4 flex shrink-0 flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-white px-4 py-3.5 sm:mx-5 sm:px-5 lg:mx-6">
+      <header className="relative z-10 mb-2 flex shrink-0 flex-wrap items-center justify-between gap-4 px-4 py-2 sm:px-5 lg:px-6">
         <div className="min-w-0">
           <nav
             aria-label={t("breadcrumb")}
@@ -376,7 +376,7 @@ function ClassSessionSpace({
               to="/student/courses"
               aria-label={t("switchClass")}
               title={t("switchClass")}
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink-subtle hover:bg-slate-100 hover:text-ink"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink-subtle hover:bg-white hover:text-ink"
             >
               <ChevronsUpDown className="h-4 w-4" aria-hidden="true" />
             </Link>
@@ -390,7 +390,7 @@ function ClassSessionSpace({
           </p>
         </div>
         <div
-          className="flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-line bg-surface-muted p-1"
+          className="flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-line bg-white p-1"
           aria-label={t("classSections")}
         >
           {(

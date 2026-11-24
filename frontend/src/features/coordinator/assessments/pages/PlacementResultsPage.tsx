@@ -11,13 +11,22 @@ import {
   RotateCcw,
   Search,
   X,
+  Users,
+  Clock,
+  Info,
+  BarChart3,
 } from "lucide-react";
 import { Button, Modal, buttonClassName } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
+import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
 import { formatUiMessage, normalizeUiError } from "@/shared/i18n/message";
 import { formatNumber, formatPercentageValue } from "@/shared/i18n/formatting";
 import { formatDate, formatDateTime } from "@/shared/utils/date";
+import {
+  CoordinatorSelectDropdown,
+  type DropdownOption,
+} from "@/features/coordinator/components/CoordinatorSelectDropdown";
 import { useProgramOptions } from "@/features/coordinator/hooks/useProgramOptions";
 import { assessmentAdminApi } from "../api/assessmentAdminApi";
 import {
@@ -29,6 +38,33 @@ import {
 import type { PlacementOverviewRow, PlacementProgressStatus } from "../types";
 
 type ResultView = "HasResult" | "All" | PlacementProgressStatus;
+
+function getCefrBadgeStyle(level: string) {
+  if (level.includes("C")) {
+    return "bg-purple-50 text-purple-800 border-purple-200/90";
+  }
+  if (level.includes("B")) {
+    return "bg-sky-50 text-sky-800 border-sky-200/90";
+  }
+  if (level.includes("A2")) {
+    return "bg-emerald-50 text-emerald-800 border-emerald-200/90";
+  }
+  return "bg-amber-50 text-amber-800 border-amber-200/90";
+}
+
+function getCefrDotColor(level: string) {
+  if (level.includes("C")) return "bg-purple-500";
+  if (level.includes("B")) return "bg-sky-500";
+  if (level.includes("A2")) return "bg-emerald-500";
+  return "bg-amber-500";
+}
+
+function getCefrBarColor(level: string) {
+  if (level.includes("C")) return "bg-purple-500";
+  if (level.includes("B")) return "bg-sky-500";
+  if (level.includes("A2")) return "bg-emerald-500";
+  return "bg-amber-400";
+}
 
 function Score({
   row,
@@ -47,7 +83,7 @@ function Score({
   const { t } = useTranslation();
   if (!row.hasResult || !isResultNumber(row.percent))
     return (
-      <span className="text-sm text-slate-500">
+      <span className="text-xs font-medium text-slate-400">
         {t("assessments:resultsView.noScore")}
       </span>
     );
@@ -55,33 +91,49 @@ function Score({
     isResultNumber(row.totalScore) &&
     isResultNumber(row.maxScore) &&
     row.maxScore > 0;
+  const cefr = row.currentCefr ?? row.estimatedCefr;
   return (
     <div className="space-y-1">
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 tabular-nums">
-        <strong className="text-base text-slate-900">
+      <div className="flex items-baseline gap-1.5 tabular-nums">
+        <strong className="text-sm sm:text-base font-bold text-slate-900">
           {raw
             ? `${formatNumber(row.totalScore!)} / ${formatNumber(row.maxScore!)}`
             : formatPercentageValue(row.percent)}
         </strong>
         {raw && (
-          <span className="text-xs text-slate-500">
-            {formatPercentageValue(row.percent)}
+          <span className="text-xs font-semibold text-slate-500">
+            ({formatPercentageValue(row.percent)})
           </span>
         )}
       </div>
-      {(row.currentCefr ?? row.estimatedCefr) && (
-        <span className="inline-flex rounded-md bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800">
-          {t("assessments:adaptive.provisionalBand", {
-            level: row.currentCefr ?? row.estimatedCefr,
-          })}
-        </span>
+      {cefr && (
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span
+              className={cn(
+                "inline-flex items-center justify-center rounded-md px-2 py-0.5 text-xs font-bold border shadow-2xs",
+                getCefrBadgeStyle(cefr),
+              )}
+            >
+              {cefr}
+            </span>
+            <span className="text-[11.5px] font-medium text-slate-500">
+              {t("assessments:adaptive.provisionalBand", {
+                level: cefr,
+              })}
+            </span>
+          </div>
+        </div>
       )}
       {row.levelHolding && row.estimatedCefr && (
-        <span data-level-holding className="text-xs text-amber-800">
-          {t("assessments:adaptive.overviewHolding", {
-            latest: row.estimatedCefr,
-          })}
-        </span>
+        <p data-level-holding className="text-[11px] font-medium text-amber-700 flex items-center gap-1 mt-0.5">
+          <span className="size-1.5 rounded-full bg-amber-500 shrink-0" />
+          <span>
+            {t("assessments:adaptive.overviewHolding", {
+              latest: row.estimatedCefr,
+            })}
+          </span>
+        </p>
       )}
     </div>
   );
@@ -115,8 +167,8 @@ function Skills({
     <div
       className={
         compact
-          ? "grid grid-cols-2 gap-x-4 gap-y-3"
-          : "grid gap-4 sm:grid-cols-2"
+          ? "grid grid-cols-2 gap-x-4 gap-y-2.5"
+          : "grid gap-3.5 sm:grid-cols-2"
       }
     >
       {common.map(({ code, score }) => (
@@ -129,11 +181,11 @@ function Skills({
               : undefined
           }
         >
-          <div className="mb-1 flex items-baseline justify-between gap-2 text-xs">
-            <span className="text-slate-600">
+          <div className="mb-1 flex items-baseline justify-between gap-1.5 text-xs">
+            <span className="text-slate-600 font-medium truncate">
               {t(`assessments:catalog.shortSkillName.${code}`)}
             </span>
-            <span className="shrink-0 font-semibold tabular-nums text-slate-800">
+            <span className="shrink-0 font-bold tabular-nums text-slate-800">
               {score?.percent != null
                 ? formatPercentageValue(score.percent)
                 : "—"}
@@ -143,10 +195,17 @@ function Skills({
             <>
               <div
                 aria-hidden="true"
-                className="h-1.5 overflow-hidden rounded-full bg-slate-100"
+                className="h-2 overflow-hidden rounded-full bg-slate-100"
               >
                 <div
-                  className="h-full rounded-full bg-brand-500"
+                  className={cn(
+                    "h-full rounded-full transition-all duration-300",
+                    score.percent >= 60
+                      ? "bg-emerald-500"
+                      : score.percent >= 40
+                        ? "bg-brand-500"
+                        : "bg-amber-500",
+                  )}
                   style={{ width: `${score.percent}%` }}
                 />
               </div>
@@ -255,32 +314,55 @@ export function PlacementResultsPage() {
     queryFn: () => adaptivePlacementApi.result(attemptId!),
     enabled: selected?.hasResult === true && attemptId !== null,
   });
+  const historyOptions: DropdownOption<number>[] = (historyItems ?? []).map(
+    (item) => ({
+      value: item.attemptId,
+      label: `${formatDateTime(item.testedAt)} · ${item.assessmentTitle} · ${
+        item.estimatedCefr ?? t("assessments:adaptive.notEnoughEvidence")
+      }`,
+    }),
+  );
+
   const historyControl =
     (historyItems?.length ?? 0) > 1 || historyQuery.hasNextPage ? (
       <div className="space-y-2">
-        <label className="block">
-          <span className="mb-2 block text-sm font-medium text-slate-700">
+        <div>
+          <span className="mb-1.5 block text-xs font-semibold text-slate-700">
             {t("assessments:resultsView.attempt")}
           </span>
-          <select
-            className="h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm"
-            value={attemptId ?? ""}
-            onChange={(e) => setAttemptId(Number(e.target.value))}
-          >
-            {historyItems?.map((item) => (
-              <option key={item.attemptId} value={item.attemptId}>
-                {formatDateTime(item.testedAt)} · {item.assessmentTitle} ·{" "}
-                {item.estimatedCefr ??
-                  t("assessments:adaptive.notEnoughEvidence")}
-              </option>
-            ))}
-          </select>
-        </label>
+          <div className="relative">
+            <CoordinatorSelectDropdown<number>
+              ariaLabel={t("assessments:resultsView.attempt")}
+              value={attemptId ?? 0}
+              onChange={(val) => setAttemptId(val)}
+              options={historyOptions}
+              buttonClassName="!h-10 rounded-xl border-slate-200 text-sm font-medium"
+              matchTriggerWidth
+            />
+            <select
+              aria-label={t("assessments:resultsView.attempt")}
+              value={attemptId ?? ""}
+              onChange={(e) => setAttemptId(Number(e.target.value))}
+              className="sr-only"
+              tabIndex={-1}
+            >
+              {historyItems?.map((item) => (
+                <option key={item.attemptId} value={item.attemptId}>
+                  {formatDateTime(item.testedAt)} · {item.assessmentTitle} ·{" "}
+                  {item.estimatedCefr ??
+                    t("assessments:adaptive.notEnoughEvidence")}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
         {historyQuery.hasNextPage && (
           <Button
             variant="outline"
+            size="sm"
             isLoading={historyQuery.isFetchingNextPage}
             onClick={() => void historyQuery.fetchNextPage()}
+            className="rounded-xl text-xs font-semibold"
           >
             {t("assessments:adaptive.moreHistory")}
           </Button>
@@ -316,6 +398,32 @@ export function PlacementResultsPage() {
     const value = summary?.[key];
     return isResultNumber(value) ? formatNumber(value) : "—";
   };
+  const cefrCounts = items.reduce<Record<string, number>>((acc, row) => {
+    const level = row.currentCefr ?? row.estimatedCefr;
+    if (level && row.hasResult) {
+      acc[level] = (acc[level] ?? 0) + 1;
+    }
+    return acc;
+  }, {});
+  const cefrLevels = Object.entries(cefrCounts).sort(([a], [b]) => a.localeCompare(b));
+  const totalCefrStudents = cefrLevels.reduce((sum, [, count]) => sum + count, 0);
+
+  const programOptions: DropdownOption<string | number>[] = [
+    { value: "All", label: t("assessments:allPrograms") },
+    ...(programsQuery.data ?? []).map((p) => ({
+      value: p.id,
+      label: p.name,
+    })),
+  ];
+
+  const viewOptions: DropdownOption<ResultView>[] = [
+    { value: "HasResult", label: t("assessments:resultsView.withResults") },
+    { value: "InProgress", label: t("assessments:progress.InProgress") },
+    { value: "NotStarted", label: t("assessments:progress.NotStarted") },
+    { value: "Expired", label: t("assessments:progress.Expired") },
+    { value: "All", label: t("assessments:allStatuses") },
+  ];
+
   return (
     <div className="space-y-4" data-placement-results>
       <header className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
@@ -352,43 +460,161 @@ export function PlacementResultsPage() {
             </Button>
           </div>
         </div>
+
         <div
-          className="mt-4 grid grid-cols-3 gap-2 sm:gap-3"
+          className="mt-4 grid grid-cols-3 gap-2.5 sm:gap-3.5"
           aria-busy={overviewQuery.isLoading}
         >
-          {(
-            [
-              ["resultCount", "resultsCount"],
-              ["inProgressCount", "takingCount"],
-              ["totalStudents", "scopeStudents"],
-            ] as const
-          ).map(([key, label]) => (
-            <div
-              key={key}
-              data-placement-metric={key}
-              className="min-w-0 rounded-xl bg-slate-50 px-3 py-3 sm:px-4"
-            >
-              <p className="min-h-10 text-xs font-medium leading-5 text-slate-600 sm:min-h-0 sm:text-sm">
-                {t(`assessments:resultsView.${label}`)}
-              </p>
-              <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
-                {overviewQuery.isLoading ? (
-                  <span className="inline-block h-7 w-12 animate-pulse rounded bg-slate-200" />
-                ) : (
-                  metric(key)
-                )}
-              </p>
+          <div
+            data-placement-metric="resultCount"
+            className="min-w-0 rounded-2xl border border-emerald-100/90 bg-emerald-50/40 p-3.5 sm:p-4 shadow-2xs transition-all hover:shadow-xs"
+          >
+            <div className="flex items-center justify-between gap-1 text-emerald-800 text-xs sm:text-sm font-semibold">
+              <span className="truncate">{t("assessments:resultsView.resultsCount")}</span>
+              <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
             </div>
-          ))}
+            <p className="mt-2 text-2xl sm:text-3xl font-extrabold tabular-nums text-emerald-950">
+              {overviewQuery.isLoading ? (
+                <span className="inline-block h-8 w-12 animate-pulse rounded bg-emerald-200/60" />
+              ) : (
+                metric("resultCount")
+              )}
+            </p>
+            {summary && isResultNumber(summary.totalStudents) && summary.totalStudents > 0 && isResultNumber(summary.resultCount) && (
+              <div className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
+                <span className="font-bold">
+                  {Math.round((summary.resultCount / summary.totalStudents) * 100)}%
+                </span>
+                <span>{t("assessments:resultsView.completedRate")}</span>
+              </div>
+            )}
+          </div>
+
+          <div
+            data-placement-metric="inProgressCount"
+            className="min-w-0 rounded-2xl border border-amber-100/90 bg-amber-50/40 p-3.5 sm:p-4 shadow-2xs transition-all hover:shadow-xs"
+          >
+            <div className="flex items-center justify-between gap-1 text-amber-800 text-xs sm:text-sm font-semibold">
+              <span className="truncate">{t("assessments:resultsView.takingCount")}</span>
+              <Clock size={16} className="text-amber-600 shrink-0" />
+            </div>
+            <p className="mt-2 text-2xl sm:text-3xl font-extrabold tabular-nums text-amber-950">
+              {overviewQuery.isLoading ? (
+                <span className="inline-block h-8 w-12 animate-pulse rounded bg-amber-200/60" />
+              ) : (
+                metric("inProgressCount")
+              )}
+            </p>
+            {summary && isResultNumber(summary.totalStudents) && summary.totalStudents > 0 && isResultNumber(summary.inProgressCount) ? (
+              <div className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-amber-700">
+                <span className="font-bold">
+                  {Math.round((summary.inProgressCount / summary.totalStudents) * 100)}%
+                </span>
+                <span>{t("assessments:resultsView.inProgressHint")}</span>
+              </div>
+            ) : (
+              <p className="mt-2 text-[11px] font-medium text-amber-700 truncate">
+                {t("assessments:resultsView.inProgressHint")}
+              </p>
+            )}
+          </div>
+
+          <div
+            data-placement-metric="totalStudents"
+            className="min-w-0 rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5 sm:p-4 shadow-2xs transition-all hover:shadow-xs"
+          >
+            <div className="flex items-center justify-between gap-1 text-slate-700 text-xs sm:text-sm font-semibold">
+              <span className="truncate">{t("assessments:resultsView.scopeStudents")}</span>
+              <Users size={16} className="text-brand-600 shrink-0" />
+            </div>
+            <p className="mt-2 text-2xl sm:text-3xl font-extrabold tabular-nums text-slate-900">
+              {overviewQuery.isLoading ? (
+                <span className="inline-block h-8 w-12 animate-pulse rounded bg-slate-200" />
+              ) : (
+                metric("totalStudents")
+              )}
+            </p>
+            <p className="mt-2 text-[11px] font-medium text-slate-500 truncate">
+              {t("assessments:resultsView.cohortScope")}
+            </p>
+          </div>
         </div>
-        <p className="mt-3 text-xs leading-5 text-slate-500">
-          {t("assessments:resultsView.summaryHelp")}
-        </p>
-        {(summary?.resultCount ?? 0) > 0 && (
-          <p className="mt-2 text-xs leading-5 text-sky-800">
-            {t("assessments:adaptive.scoreLimit")}
-          </p>
+
+        {cefrLevels.length > 0 && (
+          <div className="mt-3.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <BarChart3 size={15} className="text-brand-600 shrink-0" />
+                <span className="text-xs font-bold text-slate-700 uppercase tracking-wide">
+                  {t("assessments:resultsView.cefrBreakdown")}
+                </span>
+              </div>
+              <span className="text-xs font-medium text-slate-500">
+                {t("assessments:resultsView.listCount", { count: totalCefrStudents })}
+              </span>
+            </div>
+
+            {/* Visual stacked multi-color bar */}
+            <div className="h-2.5 w-full flex overflow-hidden rounded-full bg-slate-200/70 shadow-inner">
+              {cefrLevels.map(([level, count]) => {
+                const percent =
+                  totalCefrStudents > 0
+                    ? (count / totalCefrStudents) * 100
+                    : 0;
+                return (
+                  <div
+                    key={level}
+                    style={{ width: `${percent}%` }}
+                    className={cn(
+                      "h-full transition-all duration-300 first:rounded-l-full last:rounded-r-full",
+                      getCefrBarColor(level),
+                    )}
+                    title={`${level}: ${count} (${Math.round(percent)}%)`}
+                  />
+                );
+              })}
+            </div>
+
+            {/* Legend pills below the bar */}
+            <div className="flex items-center gap-2 flex-wrap pt-0.5">
+              {cefrLevels.map(([level, count]) => {
+                const percent =
+                  totalCefrStudents > 0
+                    ? Math.round((count / totalCefrStudents) * 100)
+                    : 0;
+                return (
+                  <span
+                    key={level}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-slate-200/90 text-slate-800 shadow-2xs"
+                  >
+                    <span
+                      className={cn(
+                        "size-2 rounded-full shrink-0",
+                        getCefrDotColor(level),
+                      )}
+                    />
+                    <span className="font-bold">{level}</span>
+                    <span className="text-slate-400 font-normal">·</span>
+                    <span className="font-extrabold text-slate-900">{count}</span>
+                    <span className="text-[11px] text-slate-400">({percent}%)</span>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
         )}
+
+        <div className="mt-3.5 rounded-xl border border-sky-100 bg-sky-50/60 p-3 sm:p-3.5 text-xs leading-relaxed text-sky-900 flex items-start gap-2.5">
+          <Info size={16} className="text-sky-700 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p>{t("assessments:resultsView.summaryHelp")}</p>
+            {(summary?.resultCount ?? 0) > 0 && (
+              <p className="font-semibold text-sky-950">
+                {t("assessments:adaptive.scoreLimit")}
+              </p>
+            )}
+          </div>
+        </div>
       </header>
 
       <div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4">
@@ -409,9 +635,21 @@ export function PlacementResultsPage() {
               />
             </div>
           </label>
-          <label className="min-w-0 md:w-60">
-            <span className="sr-only">{t("assessments:programCohort")}</span>
+          <div className="relative min-w-0 md:w-60">
+            <CoordinatorSelectDropdown<string | number>
+              ariaLabel={t("assessments:programCohort")}
+              disabled={programsQuery.loading}
+              value={programId}
+              onChange={(val) => {
+                setPage(1);
+                setProgramId(val === "All" ? "All" : Number(val));
+              }}
+              options={programOptions}
+              buttonClassName="!h-10 rounded-xl border-slate-200 text-sm font-medium"
+              matchTriggerWidth
+            />
             <select
+              aria-label={t("assessments:programCohort")}
               value={programId}
               disabled={programsQuery.loading}
               onChange={(e) => {
@@ -420,7 +658,8 @@ export function PlacementResultsPage() {
                   e.target.value === "All" ? "All" : Number(e.target.value),
                 );
               }}
-              className="h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm"
+              className="sr-only"
+              tabIndex={-1}
             >
               <option value="All">{t("assessments:allPrograms")}</option>
               {programsQuery.data?.map((p) => (
@@ -429,16 +668,28 @@ export function PlacementResultsPage() {
                 </option>
               ))}
             </select>
-          </label>
-          <label className="min-w-0 md:w-48">
-            <span className="sr-only">{t("assessments:resultsView.show")}</span>
+          </div>
+          <div className="relative min-w-0 md:w-52">
+            <CoordinatorSelectDropdown<ResultView>
+              ariaLabel={t("assessments:resultsView.show")}
+              value={view}
+              onChange={(val) => {
+                setPage(1);
+                setView(val);
+              }}
+              options={viewOptions}
+              buttonClassName="!h-10 rounded-xl border-slate-200 text-sm font-medium"
+              matchTriggerWidth
+            />
             <select
+              aria-label={t("assessments:resultsView.show")}
               value={view}
               onChange={(e) => {
                 setPage(1);
                 setView(e.target.value as ResultView);
               }}
-              className="h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm"
+              className="sr-only"
+              tabIndex={-1}
             >
               <option value="HasResult">
                 {t("assessments:resultsView.withResults")}
@@ -454,7 +705,7 @@ export function PlacementResultsPage() {
               </option>
               <option value="All">{t("assessments:allStatuses")}</option>
             </select>
-          </label>
+          </div>
           {hasFilters && (
             <Button
               size="sm"
@@ -557,111 +808,174 @@ export function PlacementResultsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {items.map((row) => (
-                  <tr
-                    key={row.studentId}
-                    data-placement-student={row.studentId}
-                    className="hover:bg-slate-50/50"
-                  >
-                    <td className="px-4 py-4">
-                      <p className="max-w-60 break-words font-semibold text-slate-900">
-                        {row.fullName}
-                      </p>
-                      <p className="mt-0.5 max-w-60 break-all text-xs text-slate-500">
-                        {row.email}
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {statusText(row)}
-                      </p>
-                    </td>
-                    <td className="px-4 py-4">
-                      <Score row={row} />
-                    </td>
-                    <td className="hidden px-4 py-4 lg:table-cell">
-                      {row.hasResult ? (
-                        <Skills
-                          lookupState={
-                            areasQuery.isLoading
-                              ? "loading"
-                              : areasQuery.isError
-                                ? "error"
-                                : "ready"
-                          }
-                          compact
-                          scores={parsePlacementSkills(
-                            row.skillScores,
-                            areasQuery.data,
-                          )}
-                        />
-                      ) : (
-                        <span className="text-xs text-slate-400">
-                          {t("assessments:resultsView.notAssessed")}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-4 text-xs tabular-nums text-slate-600">
-                      {row.testedAt ? formatDate(row.testedAt) : "—"}
-                    </td>
-                    <td className="px-4 py-4 text-right">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => openResult(row)}
-                        aria-label={t("assessments:resultsView.openFor", {
-                          name: row.fullName,
-                        })}
-                      >
-                        {t(
-                          row.hasResult
-                            ? "assessments:resultsView.open"
-                            : "assessments:viewDetails",
+                {items.map((row) => {
+                  const initials =
+                    row.fullName
+                      .split(" ")
+                      .filter(Boolean)
+                      .slice(-2)
+                      .map((n) => n[0])
+                      .join("")
+                      .toUpperCase() || "ST";
+                  return (
+                    <tr
+                      key={row.studentId}
+                      data-placement-student={row.studentId}
+                      className="hover:bg-slate-50/60 transition-colors"
+                    >
+                      <td className="px-4 py-3.5">
+                        <div className="flex items-start gap-3">
+                          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 font-bold text-xs border border-brand-200/60 shadow-2xs mt-0.5">
+                            {initials}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="max-w-60 break-words font-bold text-slate-900 leading-snug">
+                              {row.fullName}
+                            </p>
+                            <p className="mt-0.5 max-w-60 break-all text-xs text-slate-500">
+                              {row.email}
+                            </p>
+                            <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+                              <span
+                                className={cn(
+                                  "inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border shadow-2xs",
+                                  row.hasResult && row.status === "InProgress"
+                                    ? "bg-amber-50 text-amber-700 border-amber-200/70"
+                                    : row.hasResult
+                                      ? "bg-emerald-50 text-emerald-700 border-emerald-200/70"
+                                      : "bg-slate-50 text-slate-600 border-slate-200/70",
+                                )}
+                              >
+                                <span
+                                  className={cn(
+                                    "size-1.5 rounded-full shrink-0",
+                                    row.hasResult && row.status === "InProgress"
+                                      ? "bg-amber-500"
+                                      : row.hasResult
+                                        ? "bg-emerald-500"
+                                        : "bg-slate-400",
+                                  )}
+                                />
+                                {statusText(row)}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <Score row={row} />
+                      </td>
+                      <td className="hidden px-4 py-3.5 lg:table-cell">
+                        {row.hasResult ? (
+                          <Skills
+                            lookupState={
+                              areasQuery.isLoading
+                                ? "loading"
+                                : areasQuery.isError
+                                  ? "error"
+                                  : "ready"
+                            }
+                            compact
+                            scores={parsePlacementSkills(
+                              row.skillScores,
+                              areasQuery.data,
+                            )}
+                          />
+                        ) : (
+                          <span className="text-xs text-slate-400 font-medium">
+                            {t("assessments:resultsView.notAssessed")}
+                          </span>
                         )}
-                        <ArrowUpRight size={14} />
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="px-4 py-3.5 text-xs tabular-nums text-slate-600 font-medium">
+                        {row.testedAt ? formatDate(row.testedAt) : "—"}
+                      </td>
+                      <td className="px-4 py-3.5 text-right">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => openResult(row)}
+                          aria-label={t("assessments:resultsView.openFor", {
+                            name: row.fullName,
+                          })}
+                          className="h-8.5 px-3 rounded-xl border-slate-200 bg-white hover:bg-brand-50 hover:border-brand-200 hover:text-brand-700 text-xs font-semibold shadow-2xs flex items-center gap-1.5 transition-colors"
+                        >
+                          <span>
+                            {t(
+                              row.hasResult
+                                ? "assessments:resultsView.open"
+                                : "assessments:viewDetails",
+                            )}
+                          </span>
+                          <ArrowUpRight size={13} />
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
           <div className="divide-y divide-slate-100 md:hidden">
-            {items.map((row) => (
-              <article
-                key={row.studentId}
-                data-placement-mobile-student={row.studentId}
-                className="space-y-3 p-4"
-              >
-                <div>
-                  <h2 className="break-words font-semibold text-slate-900">
-                    {row.fullName}
-                  </h2>
-                  <p className="mt-0.5 break-all text-xs text-slate-500">
-                    {row.email}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <Score row={row} />
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => openResult(row)}
-                    aria-label={t("assessments:resultsView.openFor", {
-                      name: row.fullName,
-                    })}
-                  >
-                    {t(
-                      row.hasResult
-                        ? "assessments:resultsView.open"
-                        : "assessments:viewDetails",
-                    )}
-                  </Button>
-                </div>
-                <p className="text-xs text-slate-500">
-                  {statusText(row)}
-                  {row.testedAt ? ` · ${formatDate(row.testedAt)}` : ""}
-                </p>
-              </article>
-            ))}
+            {items.map((row) => {
+              const initials =
+                row.fullName
+                  .split(" ")
+                  .filter(Boolean)
+                  .slice(-2)
+                  .map((n) => n[0])
+                  .join("")
+                  .toUpperCase() || "ST";
+              return (
+                <article
+                  key={row.studentId}
+                  data-placement-mobile-student={row.studentId}
+                  className="space-y-3 p-4"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 font-bold text-xs border border-brand-200/60 shadow-2xs">
+                      {initials}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h2 className="break-words font-bold text-slate-900 leading-snug">
+                        {row.fullName}
+                      </h2>
+                      <p className="mt-0.5 break-all text-xs text-slate-500">
+                        {row.email}
+                      </p>
+                      <div className="mt-1 flex items-center gap-2">
+                        <span className="text-[11px] font-semibold text-slate-600">
+                          {statusText(row)}
+                        </span>
+                        {row.testedAt && (
+                          <span className="text-[11px] text-slate-400">
+                            · {formatDate(row.testedAt)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100">
+                    <Score row={row} />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => openResult(row)}
+                      aria-label={t("assessments:resultsView.openFor", {
+                        name: row.fullName,
+                      })}
+                      className="h-8.5 px-3 rounded-xl border-slate-200 bg-white hover:bg-brand-50 hover:text-brand-700 text-xs font-semibold"
+                    >
+                      {t(
+                        row.hasResult
+                          ? "assessments:resultsView.open"
+                          : "assessments:viewDetails",
+                      )}
+                    </Button>
+                  </div>
+                </article>
+              );
+            })}
           </div>
           <div className="border-t border-slate-100 p-3">
             <Pagination

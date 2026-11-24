@@ -6162,8 +6162,6 @@
     "fileReady_other": "{{count}} records · Download available until {{time}}"
   },
   "studentAssignments": {
-    "classNoAssignedWork": "Your teacher has not assigned any work here yet.",
-    "classClearFilters": "Clear filters",
     "classMoreFilters": "More filters",
     "classWorkType": "Work type",
     "classAnyType": "All types",
@@ -8306,20 +8304,6 @@
     }
   },
   "classSpace": {
-    "attendancePendingShort": "Not recorded",
-    "noAttendanceMatches": "No lessons have this attendance status.",
-    "attendanceNote": "Attendance note",
-    "allLessons": "All lessons",
-    "attendanceRecordedHint": "Only attendance recorded by your teacher is shown. Select a category to filter lessons.",
-    "materialCount": "{{count}} materials · {{lessons}} lessons",
-    "searchClassMaterials": "Search materials…",
-    "materialFormat": "Format",
-    "allMaterialFormats": "All formats",
-    "materialLink": "Link",
-    "materialBeforeLesson": "Before lesson",
-    "materialAfterLesson": "After lesson",
-    "noMatchingMaterials": "No materials match these filters.",
-    "clearFilters": "Clear filters",
     "attendanceReadError": "Could not load attendance.",
     "retryAttendance": "Retry",
     "attendanceNoClasses": "No enrolled classes",
@@ -8350,7 +8334,7 @@
     "breadcrumb": "Breadcrumb",
     "myClasses": "My classes",
     "switchClass": "Switch class",
-    "headerMeta": "Mentor {{mentor}} · {{done}}/{{total}} sessions completed",
+    "headerMeta": "Mentor {{mentor}} · attended {{done}}/{{total}} sessions",
     "progressLabel": "Course progress {{percent}}%",
     "monthShort": "Mon {{month}}",
     "monthLabel": "Month {{month}} · {{year}}",
@@ -8383,7 +8367,7 @@
       "startsInHours": "Starts in {{count}} h"
     },
     "railTitle": "Course sessions",
-    "railProgress": "Completed {{done}}/{{total}}",
+    "railProgress": "Attended {{done}}/{{total}}",
     "railFilter": "Filter sessions",
     "railFilters": {
       "all": "All",
@@ -8447,11 +8431,11 @@
       "ended": "This session is done, nice work! Review the materials once more so it sticks.",
       "endedRecording": "Class is over. Missed a part? Rewatch the recording.",
       "default": "This is session {{number}}. Check the to-do list so you come to class prepared.",
-      "tip": "Tip: open the attendance report to see the status recorded by your teacher for each lesson."
+      "tip": "Tip: the red dot in the session list means you still owe work for that session."
     },
     "guide": {
       "railTitle": "Every session of the course",
-      "railBody": "Pick any session here. A green check means present, a red cross means absent. An empty circle has no present/absent record.",
+      "railBody": "Pick any session here. A green check means it is done, a red dot means you still owe work.",
       "joinTitle": "Join class in one tap",
       "joinBody": "This button opens 15 minutes before class. After class it turns into the recording when your mentor shares one.",
       "checklistTitle": "Your to-do list",

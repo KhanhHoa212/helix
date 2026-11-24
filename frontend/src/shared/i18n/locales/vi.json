@@ -6165,8 +6165,6 @@
     "fileReady_other": "{{count}} bản ghi · Có thể tải đến {{time}}"
   },
   "studentAssignments": {
-    "classNoAssignedWork": "Giảng viên chưa giao bài tập cho mục này.",
-    "classClearFilters": "Xóa bộ lọc",
     "classMoreFilters": "Lọc thêm",
     "classWorkType": "Hình thức",
     "classAnyType": "Tất cả hình thức",
@@ -8309,20 +8307,6 @@
     }
   },
   "classSpace": {
-    "attendancePendingShort": "Chưa ghi nhận",
-    "noAttendanceMatches": "Không có buổi học mang trạng thái điểm danh này.",
-    "attendanceNote": "Ghi chú điểm danh",
-    "allLessons": "Tất cả buổi",
-    "attendanceRecordedHint": "Chỉ hiển thị trạng thái do giảng viên ghi nhận. Chọn một mục để lọc buổi học.",
-    "materialCount": "{{count}} tài liệu · {{lessons}} buổi học",
-    "searchClassMaterials": "Tìm tài liệu…",
-    "materialFormat": "Định dạng",
-    "allMaterialFormats": "Tất cả định dạng",
-    "materialLink": "Liên kết",
-    "materialBeforeLesson": "Trước buổi học",
-    "materialAfterLesson": "Sau buổi học",
-    "noMatchingMaterials": "Không có tài liệu phù hợp với bộ lọc.",
-    "clearFilters": "Xóa bộ lọc",
     "attendanceReadError": "Chưa tải được điểm danh.",
     "retryAttendance": "Thử lại",
     "attendanceNoClasses": "Chưa có lớp học",
@@ -8450,11 +8434,11 @@
       "ended": "Buổi này xong rồi, giỏi lắm! Ôn lại tài liệu một lượt cho nhớ lâu nhé.",
       "endedRecording": "Buổi học đã xong. Lỡ đoạn nào thì xem lại bản ghi nhé.",
       "default": "Đây là buổi {{number}}. Xem danh sách việc cần làm để vào lớp thật sẵn sàng nhé.",
-      "tip": "Mẹo: mở báo cáo điểm danh để xem trạng thái giảng viên đã ghi nhận cho từng buổi."
+      "tip": "Mẹo: chấm đỏ trong danh sách buổi nghĩa là bạn còn nợ bài của buổi đó."
     },
     "guide": {
       "railTitle": "Mọi buổi của khoá",
-      "railBody": "Chọn buổi bất kỳ ở đây. Dấu tích xanh là có mặt, dấu X đỏ là vắng. Vòng tròn trống chưa có ghi nhận có mặt/vắng.",
+      "railBody": "Chọn buổi bất kỳ ở đây. Dấu tích xanh là đã học, chấm đỏ là còn nợ bài.",
       "joinTitle": "Vào lớp chỉ một chạm",
       "joinBody": "Nút này mở trước giờ học 15 phút. Học xong, nút chuyển thành xem lại bản ghi khi giảng viên chia sẻ.",
       "checklistTitle": "Danh sách việc của bạn",

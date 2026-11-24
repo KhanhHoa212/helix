@@ -737,7 +737,7 @@ function ClassSessionSpace({
         <section
           className={cn(
             card,
-            "mx-4 mb-5 min-w-0 overflow-hidden sm:mx-5 lg:mx-6",
+            "mx-4 mb-5 min-w-0 shrink-0 overflow-hidden sm:mx-5 lg:mx-6",
           )}
         >
           <header className="border-b border-line p-4 sm:px-5">

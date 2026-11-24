@@ -194,6 +194,22 @@ public class ExerciseWorkflowTests
         Assert.Null(f.Exercise.ProcessingStartedAt);
     }
 
+    [Theory]
+    [InlineData(true, null)]
+    [InlineData(false, 2)]
+    public async Task Extract_IncompleteCoverage_DoesNotSaveOrAdvanceBatch(bool partial, int? expected)
+    {
+        var f = new Fixture(); f.StartReading();
+        var before = f.Exercise.DraftJson;
+        f.Extractor.Setup(e => e.ExtractAsync(It.IsAny<ExerciseExtractionRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ExerciseExtractionResult("model", [new("Essay", "Write about your school.", "", null, null, "none", null, null, 1)],
+                partial, ExpectedQuestionCount: expected));
+        var error = await Assert.ThrowsAsync<ConflictException>(() => f.Extract().Handle(new(10, 0), default));
+        Assert.Equal("EXERCISE_AI_INVALID_OUTPUT", error.Code);
+        Assert.Equal(before, f.Exercise.DraftJson); Assert.Equal("processing", f.Exercise.Status);
+        Assert.Null(f.Exercise.ProcessingStartedAt);
+    }
+
     [Fact]
     public async Task Extract_AiFailure_ReleasesClaimAndKeepsReading()
     {

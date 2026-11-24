@@ -109,15 +109,17 @@ async function checkBatch(
 async function approve(
   bank: CatalogBankType,
   entry: CatalogEntryDto,
-  report: CatalogQualityCheck,
+  report?: CatalogQualityCheck,
   note = "",
+  skipAiCheck = false,
 ) {
   await client.post<SavedVersion>(
     `${base}/${bank}/entries/${encodeURIComponent(entry.id)}/approve`,
     {
       expectedUpdatedAt: record(entry).updatedAt,
-      qualityCheckId: report.id,
+      qualityCheckId: report?.id ?? 0,
       reviewComment: note,
+      skipAiCheck,
     },
   );
   return getEntry(bank, entry.id);
@@ -126,8 +128,9 @@ async function approve(
 export const MAX_APPROVE_BATCH = 20;
 export interface CatalogApprovalRequest {
   entry: CatalogEntryDto;
-  report: CatalogQualityCheck;
+  report?: CatalogQualityCheck;
   note?: string;
+  skipAiCheck?: boolean;
 }
 /** What happened to one requested entry: the approved entry as stored, or the error code that left it as it was. */
 export type CatalogApprovalOutcome =
@@ -143,11 +146,11 @@ async function approveOneByOne(
   items: CatalogApprovalRequest[],
 ): Promise<CatalogApprovalOutcome[]> {
   const outcomes: CatalogApprovalOutcome[] = [];
-  for (const { entry, report, note } of items) {
+  for (const { entry, report, note, skipAiCheck } of items) {
     try {
       outcomes.push({
         entryId: entry.id,
-        entry: await approve(bank, entry, report, note),
+        entry: await approve(bank, entry, report, note, Boolean(skipAiCheck)),
       });
     } catch (error) {
       outcomes.push({
@@ -176,11 +179,12 @@ async function approveBatch(
       const { data } = await client.post<ApprovalOutcomeDto[]>(
         `${base}/${bank}/entries/approve-batch`,
         {
-          items: group.map(({ entry, report, note }) => ({
+          items: group.map(({ entry, report, note, skipAiCheck }) => ({
             entryId: entry.id,
             expectedUpdatedAt: record(entry).updatedAt,
-            qualityCheckId: report.id,
+            qualityCheckId: report?.id ?? 0,
             reviewComment: note ?? "",
+            skipAiCheck: Boolean(skipAiCheck),
           })),
         },
       );
@@ -213,15 +217,15 @@ async function finishSave(
   let entry = await getEntry(bank, saved.entryId);
   if (options?.fastApprove) {
     try {
-      const report = await check(bank, entry.id);
-      if (
-        report.executionStatus === "Succeeded" &&
-        !report.findings.some((f) => f.severity === "blocker")
-      )
-        entry = await approve(bank, entry, report, options.reviewNotes);
+      entry = await approve(
+        bank,
+        entry,
+        undefined,
+        options.reviewNotes ?? "",
+        true,
+      );
     } catch {
       // The draft is already durable. Never turn an unsuccessful approval into an Approved toast.
-      // The list exposes the saved draft and lets the Coordinator inspect/retry its check.
     }
   }
   return entry;
@@ -322,6 +326,50 @@ export const catalogApi = {
         data: { expectedUpdatedAt: record(entry).updatedAt },
       },
     );
+  },
+  deleteEntriesBatch: async (
+    bank: CatalogBankType,
+    entries: CatalogEntryDto[],
+  ): Promise<{ deletedCount: number }> => {
+    if (entries.length === 0) return { deletedCount: 0 };
+    if (entries.length === 1) {
+      await catalogApi.deleteEntry(bank, entries[0]);
+      return { deletedCount: 1 };
+    }
+    let deletedCount = 0;
+    const chunkSize = 200;
+    for (let i = 0; i < entries.length; i += chunkSize) {
+      const group = entries.slice(i, i + chunkSize);
+      try {
+        const { data } = await client.post<{ deletedCount: number }>(
+          `${base}/${bank}/entries/delete-batch`,
+          {
+            items: group.map((entry) => ({
+              entryId: entry.id,
+              expectedUpdatedAt: record(entry).updatedAt,
+            })),
+          },
+        );
+        deletedCount += data.deletedCount;
+      } catch (error) {
+        if (normalizeApiError(error).status !== 404) throw error;
+        for (const entry of group) {
+          await catalogApi.deleteEntry(bank, entry);
+          deletedCount++;
+        }
+      }
+    }
+    return { deletedCount };
+  },
+  deleteAllDrafts: async (
+    bank: CatalogBankType,
+    skillCode?: string | null,
+  ): Promise<{ deletedCount: number }> => {
+    const { data } = await client.post<{ deletedCount: number }>(
+      `${base}/${bank}/drafts/delete-all`,
+      { skillCode: skillCode || null },
+    );
+    return data;
   },
   uploadAudio: async (bank: CatalogBankType, file: File) => {
     const body = new FormData();

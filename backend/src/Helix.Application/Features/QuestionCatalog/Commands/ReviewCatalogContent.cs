@@ -19,9 +19,15 @@ public sealed record CheckCatalogEntriesBatchCommand(BankType BankType, IReadOnl
 public sealed record CatalogCheckDto(long Id, string ContentFingerprint, string ExecutionStatus,
     IReadOnlyList<CatalogQualityFinding> Findings, string? ErrorCode);
 public sealed record ApproveCatalogEntryCommand(BankType BankType, string EntryId,
-    DateTimeOffset ExpectedUpdatedAt, long QualityCheckId, string? ReviewComment) : IRequest<CatalogMutationResult>;
+    DateTimeOffset ExpectedUpdatedAt, long QualityCheckId, string? ReviewComment, bool SkipAiCheck = false) : IRequest<CatalogMutationResult>;
 public sealed record DeleteCatalogEntryCommand(BankType BankType, string EntryId,
     DateTimeOffset ExpectedUpdatedAt) : IRequest;
+public sealed record CatalogDeleteItem(string EntryId, DateTimeOffset? ExpectedUpdatedAt = null);
+public sealed record CatalogBatchDeleteResult(int DeletedCount);
+public sealed record DeleteCatalogEntriesBatchCommand(BankType BankType, IReadOnlyList<CatalogDeleteItem> Items)
+    : IRequest<CatalogBatchDeleteResult>;
+public sealed record DeleteAllCatalogDraftsCommand(BankType BankType, string? SkillCode = null)
+    : IRequest<CatalogBatchDeleteResult>;
 
 internal sealed record ReviewTarget(QuestionSetVersion Set, QuestionContentVersion[] Questions,
     QuestionContentVersion? Standalone, ContentStimulusVersion? Stimulus)
@@ -392,7 +398,7 @@ public sealed class ApproveCatalogEntryHandler(IApplicationDbContext db,ICurrent
     {
         var actor=await CatalogAuthoringAccess.RequireAsync(db,user,token);
         var bank=await CatalogAuthoringAccess.BankAsync(db,request.BankType,token);
-        var item=new CatalogApprovalItem(request.EntryId,request.ExpectedUpdatedAt,request.QualityCheckId,request.ReviewComment);
+        var item=new CatalogApprovalItem(request.EntryId,request.ExpectedUpdatedAt,request.QualityCheckId,request.ReviewComment,request.SkipAiCheck);
         CatalogMutationResult result=null!;
         await db.ExecuteCatalogAuthoringAsync(async ct=>
         {
@@ -427,5 +433,206 @@ public sealed class DeleteCatalogEntryHandler(IApplicationDbContext db,ICurrentU
             }
             await db.SaveChangesAsync(ct);
         },token);
+    }
+}
+
+public sealed class DeleteCatalogEntriesBatchHandler(IApplicationDbContext db, ICurrentUserService user)
+    : IRequestHandler<DeleteCatalogEntriesBatchCommand, CatalogBatchDeleteResult>
+{
+    public const int MaxItems = 200;
+
+    public async Task<CatalogBatchDeleteResult> Handle(DeleteCatalogEntriesBatchCommand request, CancellationToken token)
+    {
+        var actor = await CatalogAuthoringAccess.RequireAsync(db, user, token);
+        var items = (request.Items ?? [])
+            .Where(i => !string.IsNullOrWhiteSpace(i.EntryId))
+            .Select(i => i with { EntryId = i.EntryId.Trim() })
+            .DistinctBy(i => i.EntryId, StringComparer.Ordinal)
+            .ToArray();
+        if (items.Length == 0) return new(0);
+        if (items.Length > MaxItems)
+            throw new ValidationException("Items", $"Delete at most {MaxItems} entries at a time.");
+
+        var deletedCount = 0;
+        await db.ExecuteCatalogAuthoringAsync(async ct =>
+        {
+            var bank = await CatalogAuthoringAccess.BankAsync(db, request.BankType, ct);
+            var setIds = new List<long>();
+            var standaloneQuestionVersionIds = new List<long>();
+            var expectedByEntryId = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
+            foreach (var item in items)
+            {
+                var (kind, id) = CatalogReader.ParseId(item.EntryId);
+                if (kind == "questionSet") setIds.Add(id);
+                else standaloneQuestionVersionIds.Add(id);
+                if (item.ExpectedUpdatedAt is DateTimeOffset expected)
+                    expectedByEntryId[item.EntryId] = expected;
+            }
+
+            var matchedSets = new List<QuestionSetVersion>();
+            if (setIds.Count > 0)
+            {
+                var found = await db.QuestionSetVersions
+                    .Include(s => s.Items).ThenInclude(i => i.QuestionVersion)
+                    .Where(s => s.BankId == bank.BankId && s.DeletedAt == null && setIds.Contains(s.Id))
+                    .ToArrayAsync(ct);
+                foreach (var set in found)
+                {
+                    var key = $"set-{set.Id}";
+                    if (expectedByEntryId.TryGetValue(key, out var expected))
+                        CatalogDraftWriter.CheckRevision(set.UpdatedAt, expected);
+                    matchedSets.Add(set);
+                }
+            }
+
+            if (standaloneQuestionVersionIds.Count > 0)
+            {
+                var found = await db.QuestionSetVersions
+                    .Include(s => s.Items).ThenInclude(i => i.QuestionVersion)
+                    .Where(s => s.BankId == bank.BankId && s.StimulusVersionId == null && s.DeletedAt == null
+                        && s.Items.Any(i => standaloneQuestionVersionIds.Contains(i.QuestionVersionId)))
+                    .ToArrayAsync(ct);
+                foreach (var set in found)
+                {
+                    var standalone = set.Items.Select(i => i.QuestionVersion)
+                        .FirstOrDefault(q => standaloneQuestionVersionIds.Contains(q.Id));
+                    if (standalone is null) continue;
+                    var key = $"q-{standalone.Id}";
+                    if (expectedByEntryId.TryGetValue(key, out var expected))
+                        CatalogDraftWriter.CheckRevision(standalone.UpdatedAt, expected);
+                    matchedSets.Add(set);
+                }
+            }
+
+            var setKeys = matchedSets.Select(s => s.SetKey).Distinct(StringComparer.Ordinal).ToArray();
+            if (setKeys.Length == 0) return;
+
+            var now = DateTimeOffset.UtcNow;
+            var allSets = await db.QuestionSetVersions
+                .Include(s => s.Items).ThenInclude(i => i.QuestionVersion)
+                .Where(s => s.BankId == bank.BankId && s.DeletedAt == null && setKeys.Contains(s.SetKey))
+                .ToArrayAsync(ct);
+            foreach (var set in allSets)
+            {
+                set.DeletedAt = now;
+                set.DeletedBy = actor.Id;
+                set.IsCurrentForSelection = false;
+            }
+
+            var questionIds = allSets
+                .SelectMany(s => s.Items.Select(i => i.QuestionVersion.QuestionId))
+                .Distinct()
+                .ToArray();
+            if (questionIds.Length > 0)
+            {
+                var sharedQuestionIds = (await db.QuestionSetItems.AsNoTracking()
+                    .Where(i => questionIds.Contains(i.QuestionVersion.QuestionId)
+                        && !setKeys.Contains(i.SetVersion.SetKey)
+                        && i.SetVersion.DeletedAt == null)
+                    .Select(i => i.QuestionVersion.QuestionId)
+                    .Distinct()
+                    .ToArrayAsync(ct)).ToHashSet();
+
+                var unsharedQuestionIds = questionIds.Where(id => !sharedQuestionIds.Contains(id)).ToArray();
+                if (unsharedQuestionIds.Length > 0)
+                {
+                    var versions = await db.QuestionContentVersions
+                        .Where(q => unsharedQuestionIds.Contains(q.QuestionId) && q.DeletedAt == null)
+                        .ToArrayAsync(ct);
+                    foreach (var version in versions)
+                    {
+                        version.DeletedAt = now;
+                        version.DeletedBy = actor.Id;
+                        version.IsCurrentForSelection = false;
+                    }
+                }
+            }
+
+            await db.SaveChangesAsync(ct);
+            deletedCount = setKeys.Length;
+        }, token);
+
+        return new(deletedCount);
+    }
+}
+
+public sealed class DeleteAllCatalogDraftsHandler(IApplicationDbContext db, ICurrentUserService user)
+    : IRequestHandler<DeleteAllCatalogDraftsCommand, CatalogBatchDeleteResult>
+{
+    public async Task<CatalogBatchDeleteResult> Handle(DeleteAllCatalogDraftsCommand request, CancellationToken token)
+    {
+        var actor = await CatalogAuthoringAccess.RequireAsync(db, user, token);
+        var deletedCount = 0;
+
+        await db.ExecuteCatalogAuthoringAsync(async ct =>
+        {
+            var bank = await CatalogAuthoringAccess.BankAsync(db, request.BankType, ct);
+            int? skillId = null;
+            if (!string.IsNullOrWhiteSpace(request.SkillCode))
+            {
+                var normalized = request.SkillCode.Trim();
+                skillId = await db.SkillAreas.AsNoTracking()
+                    .Where(x => x.Name == normalized)
+                    .Select(x => (int?)x.Id)
+                    .SingleOrDefaultAsync(ct);
+                if (skillId is null) return;
+            }
+
+            IQueryable<QuestionSetVersion> query = db.QuestionSetVersions
+                .Include(s => s.Items).ThenInclude(i => i.QuestionVersion)
+                .Where(s => s.BankId == bank.BankId && s.DeletedAt == null && s.ReviewStatus != "Approved" && s.ReviewStatus != "Retired");
+
+            if (skillId is int sid)
+                query = query.Where(s => s.Items.Any(i => i.QuestionVersion.SkillAreaId == sid));
+
+            var draftSets = await query.ToArrayAsync(ct);
+            if (draftSets.Length == 0) return;
+
+            var now = DateTimeOffset.UtcNow;
+            var deletedSetIds = draftSets.Select(s => s.Id).ToHashSet();
+            foreach (var set in draftSets)
+            {
+                set.DeletedAt = now;
+                set.DeletedBy = actor.Id;
+                set.IsCurrentForSelection = false;
+            }
+
+            var draftQuestionVersionIds = draftSets
+                .SelectMany(s => s.Items.Select(i => i.QuestionVersion))
+                .Where(q => q.DeletedAt == null && q.ReviewStatus != "Approved" && q.ReviewStatus != "Retired")
+                .Select(q => q.Id)
+                .Distinct()
+                .ToArray();
+
+            if (draftQuestionVersionIds.Length > 0)
+            {
+                var sharedVersionIds = (await db.QuestionSetItems.AsNoTracking()
+                    .Where(i => draftQuestionVersionIds.Contains(i.QuestionVersionId)
+                        && !deletedSetIds.Contains(i.SetVersionId)
+                        && i.SetVersion.DeletedAt == null)
+                    .Select(i => i.QuestionVersionId)
+                    .Distinct()
+                    .ToArrayAsync(ct)).ToHashSet();
+
+                var unsharedVersionIds = draftQuestionVersionIds.Where(id => !sharedVersionIds.Contains(id)).ToArray();
+                if (unsharedVersionIds.Length > 0)
+                {
+                    var versions = await db.QuestionContentVersions
+                        .Where(q => unsharedVersionIds.Contains(q.Id) && q.DeletedAt == null)
+                        .ToArrayAsync(ct);
+                    foreach (var version in versions)
+                    {
+                        version.DeletedAt = now;
+                        version.DeletedBy = actor.Id;
+                        version.IsCurrentForSelection = false;
+                    }
+                }
+            }
+
+            await db.SaveChangesAsync(ct);
+            deletedCount = draftSets.Length;
+        }, token);
+
+        return new(deletedCount);
     }
 }

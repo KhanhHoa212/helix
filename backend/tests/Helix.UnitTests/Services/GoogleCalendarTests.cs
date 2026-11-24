@@ -303,6 +303,50 @@ public sealed class GoogleCalendarTests
         Assert.Equal("PermissionDenied", error.Reason); Assert.Equal(1, transport.Count);
     }
 
+    [Theory]
+    [InlineData("verifier-only", "verifier-only", null)]
+    [InlineData("abc|meet:42", "abc", 42L)]
+    [InlineData("abc|meet:0", "abc", null)]
+    [InlineData("abc|meet:-5", "abc", null)]
+    [InlineData("abc|meet:not-a-number", "abc", null)]
+    public void Meet_target_travels_inside_the_protected_verifier(string raw, string verifier, long? session)
+    {
+        var (readVerifier, readSession) = GoogleCalendarService.UnpackVerifier(raw);
+        Assert.Equal(verifier, readVerifier);
+        Assert.Equal(session, readSession);
+    }
+
+    [Theory]
+    [InlineData(UserRole.Student)]
+    [InlineData(UserRole.Coordinator)]
+    [InlineData(UserRole.Admin)]
+    public async Task Only_mentors_can_start_a_Meet_connection_and_no_database_is_touched(UserRole role)
+    {
+        using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseNpgsql("Host=127.0.0.1;Port=1;Database=not_used;Username=none;Password=none").Options);
+        var transport = new FakeHttp(_ => throw new InvalidOperationException("Google must not be called"));
+        using var http = new HttpClient(transport);
+        var service = new GoogleCalendarService(db, Options, new(http, Options), new EphemeralDataProtectionProvider(), NullLogger<GoogleCalendarService>.Instance);
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.BeginAsync(new(1, role, UserStatus.Active), false, 42, default));
+        Assert.Equal(0, transport.Count);
+    }
+
+    [Fact]
+    public async Task Connect_passes_switch_account_and_meet_session_to_the_handler()
+    {
+        CalendarRequest? sent = null;
+        var sender = new Mock<ISender>();
+        sender.Setup(s => s.Send(It.IsAny<CalendarRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<object, CancellationToken>((request, _) => sent = (CalendarRequest)request)
+            .ReturnsAsync(new GoogleCalendarAuthorization("https://accounts.google.com/o/oauth2/v2/auth", "correlation"));
+        var controller = new GoogleCalendarController(sender.Object) { ControllerContext = new() { HttpContext = new DefaultHttpContext() } };
+        await controller.Connect(switchAccount: true, meetSessionId: 42);
+        Assert.NotNull(sent);
+        Assert.Equal(CalendarOperation.Connect, sent!.Operation);
+        Assert.True(sent.SwitchAccount);
+        Assert.Equal(42, sent.SessionId);
+    }
+
     [Fact]
     public async Task Token_endpoint_non_json_error_returns_google_unavailable()
     {

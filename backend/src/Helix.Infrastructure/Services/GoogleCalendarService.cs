@@ -45,9 +45,21 @@ public sealed class GoogleCalendarService(ApplicationDbContext db, GoogleCalenda
             JsonSerializer.Deserialize<Dictionary<string, ManagedCalendarEvent>>(row.ManagedEventsJson)?.Count ?? 0,
             row.CalendarId is null ? null : "https://calendar.google.com/calendar/u/0/r?cid=" + Uri.EscapeDataString(Convert.ToBase64String(Encoding.UTF8.GetBytes(row.CalendarId))), row.LastMeetError);
     }
-    public async Task<GoogleCalendarAuthorization> BeginAsync(AuthenticatedActor actor, CancellationToken token)
+    internal static (string Verifier, long? MeetSessionId) UnpackVerifier(string raw)
+    {
+        var sep = raw.IndexOf("|meet:", StringComparison.Ordinal);
+        if (sep < 0) return (raw, null);
+        return long.TryParse(raw[(sep + 6)..], out var id) && id > 0 ? (raw[..sep], id) : (raw[..sep], null);
+    }
+    public async Task<GoogleCalendarAuthorization> BeginAsync(AuthenticatedActor actor, bool switchAccount, long? meetSessionId, CancellationToken token)
     {
         Authorize(actor); RequireConfiguration();
+        if (meetSessionId is long sid)
+        {
+            if (actor.Role != UserRole.Mentor) throw new ForbiddenAccessException("Only assigned mentors can create Google Meet links.");
+            var owns = await db.Sessions.AsNoTracking().AnyAsync(s => s.Id == sid && s.MentorId == actor.Id && s.Status != SessionStatus.Cancelled, token);
+            if (!owns) throw new NotFoundException("Session", sid);
+        }
         var row = await db.GoogleCalendarConnections.SingleOrDefaultAsync(x => x.UserId == actor.Id, token);
         if (row is null)
         {
@@ -60,15 +72,15 @@ public sealed class GoogleCalendarService(ApplicationDbContext db, GoogleCalenda
                 row = await db.GoogleCalendarConnections.SingleAsync(x => x.UserId == actor.Id, token);
             }
         }
-        if (row.ProtectedRefreshToken is not null && !row.NeedsReconnect)
+        if (!switchAccount && row.ProtectedRefreshToken is not null && !row.NeedsReconnect)
             throw new ConflictException("Disconnect the current calendar before changing accounts.", "CALENDAR_ALREADY_CONNECTED");
         var state = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
         var verifier = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(64));
         var correlation = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
         var stateHash = GoogleCalendarEvent.Hash(state + ":" + correlation);
         var now = Now;
-        var protectedVerifier = protector.Protect(verifier);
-        var changed = await db.GoogleCalendarConnections.Where(x => x.Id == row.Id && (x.ProtectedRefreshToken == null || x.NeedsReconnect) && (x.LeaseUntil == null || x.LeaseUntil <= now))
+        var protectedVerifier = protector.Protect(meetSessionId is long targetId ? $"{verifier}|meet:{targetId}" : verifier);
+        var changed = await db.GoogleCalendarConnections.Where(x => x.Id == row.Id && (switchAccount || x.ProtectedRefreshToken == null || x.NeedsReconnect) && (x.LeaseUntil == null || x.LeaseUntil <= now))
             .ExecuteUpdateAsync(u => u.SetProperty(x => x.LeaseUntil, (DateTimeOffset?)null).SetProperty(x => x.PendingStateHash, stateHash)
                 .SetProperty(x => x.ProtectedVerifier, protectedVerifier).SetProperty(x => x.PendingExpiresAt, now.AddMinutes(10)), token);
         if (changed == 0) throw Busy();
@@ -86,9 +98,26 @@ public sealed class GoogleCalendarService(ApplicationDbContext db, GoogleCalenda
         var row = await db.GoogleCalendarConnections.AsNoTracking().Include(x => x.User)
             .SingleOrDefaultAsync(x => x.PendingStateHash == hash && x.PendingExpiresAt > now, token);
         if (row is null) return new(failureUrl);
-        var redirect = row.User.Role is UserRole.Admin or UserRole.Coordinator or UserRole.Mentor or UserRole.Student
-            ? options.FrontendBaseUrl + "/" + GoogleCalendarEvent.RolePath(row.User.Role) + "/timetable?googleCalendar="
-            : options.FrontendBaseUrl + "/login?googleCalendar=";
+        string? rawVerifier = null;
+        long? meetSessionId = null;
+        if (row.ProtectedVerifier is not null)
+        {
+            try { (rawVerifier, meetSessionId) = UnpackVerifier(protector.Unprotect(row.ProtectedVerifier)); }
+            catch (CryptographicException) { rawVerifier = null; }
+        }
+        CalendarLesson? meetLesson = null;
+        if (meetSessionId is long targetSessionId && row.User.Role == UserRole.Mentor)
+        {
+            meetLesson = await db.Sessions.AsNoTracking()
+                .Where(s => s.Id == targetSessionId && s.MentorId == row.UserId && s.Status != SessionStatus.Cancelled)
+                .Select(s => new CalendarLesson(s.Id, s.ClassId, s.Class.Name, s.Title, s.Mentor.FullName, s.SessionDate, s.StartTime, s.EndTime, s.MentorId, s.MeetingLink))
+                .SingleOrDefaultAsync(token);
+        }
+        var redirect = meetLesson is not null
+            ? $"{options.FrontendBaseUrl}/mentor/classes/{meetLesson.ClassId}/sessions/{meetLesson.Id}?view=session&googleMeet="
+            : row.User.Role is UserRole.Admin or UserRole.Coordinator or UserRole.Mentor or UserRole.Student
+                ? options.FrontendBaseUrl + "/" + GoogleCalendarEvent.RolePath(row.User.Role) + "/timetable?googleCalendar="
+                : options.FrontendBaseUrl + "/login?googleCalendar=";
         var lease = now.AddMinutes(3);
         if (await db.GoogleCalendarConnections.Where(x => x.Id == row.Id && x.PendingStateHash == hash && x.PendingExpiresAt > now && (x.LeaseUntil == null || x.LeaseUntil <= now))
             .ExecuteUpdateAsync(u => u.SetProperty(x => x.PendingStateHash, (string?)null).SetProperty(x => x.LeaseUntil, lease), token) == 0)
@@ -98,21 +127,37 @@ public sealed class GoogleCalendarService(ApplicationDbContext db, GoogleCalenda
         var ct = deadline.Token;
         try
         {
-            Authorize(new(row.UserId, row.User.Role, row.User.Status));
+            var actor = new AuthenticatedActor(row.UserId, row.User.Role, row.User.Status);
+            Authorize(actor);
             if (error is not null) return new(redirect + "cancelled");
-            if (string.IsNullOrWhiteSpace(code) || code.Length > 4096 || row.ProtectedVerifier is null) return new(redirect + "error");
-            var granted = await google.ExchangeAsync(code, protector.Unprotect(row.ProtectedVerifier), ct);
+            if (string.IsNullOrWhiteSpace(code) || code.Length > 4096 || string.IsNullOrWhiteSpace(rawVerifier)) return new(redirect + "error");
+            var granted = await google.ExchangeAsync(code, rawVerifier, ct);
+            // Enforce strict 1-to-1 binding: one Google account can only be actively linked to one HELIX account.
+            // Do not revoke the token here because Google revocation would also invalidate the other user's active session.
+            var inUseByOther = await db.GoogleCalendarConnections.AsNoTracking()
+                .AnyAsync(x => x.UserId != row.UserId && x.GoogleSubject == granted.Subject && x.ProtectedRefreshToken != null, ct);
+            if (inUseByOther) return new(redirect + "account_in_use");
             if (row.GoogleSubject != granted.Subject)
             {
                 if (row.ProtectedRefreshToken is not null)
                     await google.RevokeAsync(protector.Unprotect(row.ProtectedRefreshToken), ct);
                 row.CalendarId = null; row.ManagedEventsJson = "{}";
-                row.ConnectionKey = Guid.NewGuid().ToString("N"); row.LastSyncedAt = null;
+                row.ConnectionKey = Guid.NewGuid().ToString("N"); row.LastSyncedAt = null; row.LastMeetError = null;
             }
             row.GoogleSubject = granted.Subject; row.AccountEmail = granted.Email;
             row.ProtectedRefreshToken = protector.Protect(granted.RefreshToken);
             row.LastError = null; row.NeedsReconnect = false; row.NextSyncAt = Now;
             await SaveOwnedAsync(row, lease, ct);
+            if (meetLesson is not null)
+            {
+                if (!string.IsNullOrWhiteSpace(meetLesson.MeetingLink)) return new(redirect + "created");
+                if (!GoogleCalendarEvent.NeedsMeet(meetLesson, actor.Role, actor.Id, Now)) return new(redirect + "ended");
+                var meetResult = await EnsureMeetForLessonAsync(row, actor, meetLesson, granted.AccessToken, lease, ct);
+                if (meetResult.MeetingLink is not null) return new(redirect + "created");
+                if (meetResult.Pending) return new(redirect + "pending");
+                if (meetResult.Issue == "UnsupportedAccount") return new(redirect + "unsupported");
+                return new(redirect + "error");
+            }
             return new(redirect + "connected");
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { return new(redirect + "error"); }
@@ -157,49 +202,7 @@ public sealed class GoogleCalendarService(ApplicationDbContext db, GoogleCalenda
             if (row.ProtectedRefreshToken is null || row.NeedsReconnect)
                 throw new ConflictException("Connect Google Calendar first.", "CALENDAR_RECONNECT");
             var access = await google.RefreshAsync(protector.Unprotect(row.ProtectedRefreshToken), token);
-            if (row.CalendarId is null)
-            {
-                row.CalendarId = await google.CreateCalendarAsync(access, token);
-                await SaveOwnedAsync(row, lease, token);
-            }
-            if (!await google.SupportsMeetAsync(row.CalendarId, access, token))
-            {
-                row.LastMeetError = "UnsupportedAccount";
-                await SaveOwnedAsync(row, lease, token);
-                return new(null, false, "UnsupportedAccount");
-            }
-            var managed = JsonSerializer.Deserialize<Dictionary<string, ManagedCalendarEvent>>(row.ManagedEventsJson) ?? new();
-            var id = GoogleCalendarEvent.Id(row.ConnectionKey, lesson.Id);
-            var body = GoogleCalendarEvent.Body(lesson, row.ConnectionKey, options.FrontendBaseUrl, actor.Role);
-            var hash = GoogleCalendarEvent.Hash(JsonSerializer.Serialize(body));
-            var updatedETag = await google.UpsertAsync(row.CalendarId, id, body, managed.ContainsKey(id), access, token);
-            managed[id] = new(hash, updatedETag);
-            var meet = await google.EnsureMeetAsync(row.CalendarId, id, access, token);
-            if (meet.Pending && meet.Url is null)
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(1500), token);
-                meet = await google.EnsureMeetAsync(row.CalendarId, id, access, token);
-            }
-            if (meet.Url is not null)
-            {
-                var changedAt = Now;
-                await db.Sessions.Where(s => s.Id == lesson.Id && s.MentorId == actor.Id && s.Status != SessionStatus.Cancelled
-                    && (s.MeetingLink == null || s.MeetingLink == "") && s.SessionDate == lesson.Date
-                    && s.StartTime == lesson.Start && s.EndTime == lesson.End)
-                    .ExecuteUpdateAsync(u => u.SetProperty(s => s.MeetingLink, meet.Url).SetProperty(s => s.UpdatedAt, changedAt), token);
-                row.LastMeetError = null;
-            }
-            else if (meet.Error is not null)
-            {
-                row.LastMeetError = meet.Error;
-            }
-            else if (meet.Pending)
-            {
-                row.NextSyncAt = Now.AddSeconds(5);
-            }
-            row.ManagedEventsJson = JsonSerializer.Serialize(managed);
-            await SaveOwnedAsync(row, lease, token);
-            return new(meet.Url, meet.Pending, meet.Error);
+            return await EnsureMeetForLessonAsync(row, actor, lesson, access, lease, token);
         }
         catch (CalendarRemoteException e) when (e.Reason is "Reconnect" or "ConsentRequired" or "PermissionDenied" or "CalendarMissing")
         {
@@ -226,6 +229,49 @@ public sealed class GoogleCalendarService(ApplicationDbContext db, GoogleCalenda
                 : "Google Calendar is not responding. Try again shortly.", "CALENDAR_UNAVAILABLE");
         }
         finally { await ReleaseAsync(row.Id, lease); }
+    }
+    private async Task<GoogleCalendarMeetResult> EnsureMeetForLessonAsync(GoogleCalendarConnection row, AuthenticatedActor actor, CalendarLesson lesson, string access, DateTimeOffset lease, CancellationToken token)
+    {
+        if (row.CalendarId is null)
+        {
+            row.CalendarId = await google.CreateCalendarAsync(access, token);
+            await SaveOwnedAsync(row, lease, token);
+        }
+        if (!await google.SupportsMeetAsync(row.CalendarId, access, token))
+        {
+            row.LastMeetError = "UnsupportedAccount";
+            await SaveOwnedAsync(row, lease, token);
+            return new(null, false, "UnsupportedAccount");
+        }
+        var managed = JsonSerializer.Deserialize<Dictionary<string, ManagedCalendarEvent>>(row.ManagedEventsJson) ?? new();
+        var id = GoogleCalendarEvent.Id(row.ConnectionKey, lesson.Id);
+        var body = GoogleCalendarEvent.Body(lesson, row.ConnectionKey, options.FrontendBaseUrl, actor.Role);
+        var hash = GoogleCalendarEvent.Hash(JsonSerializer.Serialize(body));
+        var updatedETag = await google.UpsertAsync(row.CalendarId, id, body, managed.ContainsKey(id), access, token);
+        managed[id] = new(hash, updatedETag);
+        var meet = await google.EnsureMeetAsync(row.CalendarId, id, access, token);
+        // Nothing finishes a pending Meet later (the background sync no longer creates Meet links), so wait briefly here.
+        for (var attempt = 0; attempt < 3 && meet.Pending && meet.Url is null; attempt++)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(1500), token);
+            meet = await google.EnsureMeetAsync(row.CalendarId, id, access, token);
+        }
+        if (meet.Url is not null)
+        {
+            var changedAt = Now;
+            await db.Sessions.Where(s => s.Id == lesson.Id && s.MentorId == actor.Id && s.Status != SessionStatus.Cancelled
+                && (s.MeetingLink == null || s.MeetingLink == "") && s.SessionDate == lesson.Date
+                && s.StartTime == lesson.Start && s.EndTime == lesson.End)
+                .ExecuteUpdateAsync(u => u.SetProperty(s => s.MeetingLink, meet.Url).SetProperty(s => s.UpdatedAt, changedAt), token);
+            row.LastMeetError = null;
+        }
+        else if (meet.Error is not null)
+        {
+            row.LastMeetError = meet.Error;
+        }
+        row.ManagedEventsJson = JsonSerializer.Serialize(managed);
+        await SaveOwnedAsync(row, lease, token);
+        return new(meet.Url, meet.Pending, meet.Error);
     }
     public async Task DisconnectAsync(AuthenticatedActor actor, CancellationToken token)
     {

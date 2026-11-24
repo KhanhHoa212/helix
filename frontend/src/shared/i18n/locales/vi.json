@@ -46,7 +46,10 @@
     "automatic": "Đang tự động cập nhật. Bạn không cần bấm đồng bộ.",
     "mentorMeet": "Trong từng buổi học sắp diễn ra chưa có link, bấm Tạo link Google Meet để tạo riêng một phòng Meet đúng khung giờ buổi đó.",
     "meetUnsupported": "Lịch Google này chưa hỗ trợ tạo Google Meet. Thời khóa biểu vẫn được đồng bộ; bạn có thể gắn link trong buổi học.",
-    "meetFailed": "Google chưa tạo được link họp. Thời khóa biểu vẫn đồng bộ; bạn có thể gắn link trong buổi học."
+    "meetFailed": "Google chưa tạo được link họp. Thời khóa biểu vẫn đồng bộ; bạn có thể gắn link trong buổi học.",
+    "switchAccount": "Đổi tài khoản Google",
+    "switchingAccount": "Đang mở Google…",
+    "accountInUse": "Tài khoản Google này đang được kết nối với một tài khoản HELIX khác. Hãy ngắt kết nối ở tài khoản kia trước hoặc chọn tài khoản Google khác."
   },
   "common": {
     "selectNoOptions": "Không có lựa chọn phù hợp",
@@ -6158,12 +6161,14 @@
     "createGoogleMeet": "Tạo link Google Meet",
     "creatingGoogleMeet": "Đang tạo Meet…",
     "googleMeetCreated": "Đã tạo và lưu link Google Meet đúng khung giờ buổi học.",
-    "googleMeetPending": "Google đang tạo link Meet, hệ thống sẽ tự cập nhật sau vài giây.",
+    "googleMeetPending": "Google vẫn đang chuẩn bị link Meet. Vui lòng bấm Tạo link Google Meet lại sau vài giây.",
     "googleMeetConnectFirst": "Hãy kết nối Google Calendar ở trang Thời khóa biểu trước để tạo link Meet tự động.",
     "googleMeetUnsupported": "Tài khoản Google này không hỗ trợ tạo Google Meet tự động.",
     "googleMeetUnavailable": "Tính năng Google Calendar chưa được bật trên hệ thống.",
     "googleMeetSessionEnded": "Không thể tạo link Google Meet cho buổi học đã kết thúc.",
-    "googleMeetFailed": "Chưa thể tạo link Google Meet lúc này. Hãy thử lại hoặc dán link thủ công."
+    "googleMeetFailed": "Chưa thể tạo link Google Meet lúc này. Hãy thử lại hoặc dán link thủ công.",
+    "googleMeetAccountInUse": "Tài khoản Google này đang được kết nối với một tài khoản HELIX khác. Hãy ngắt kết nối ở tài khoản kia trước hoặc chọn tài khoản Google khác.",
+    "googleMeetCancelled": "Đã hủy kết nối Google. Chưa tạo link Google Meet."
   },
   "studentSession": {
     "back": "Về thời khóa biểu",

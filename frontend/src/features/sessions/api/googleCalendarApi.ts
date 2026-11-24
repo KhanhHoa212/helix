@@ -25,12 +25,24 @@ export const googleCalendarApi = {
         signal,
       })
     ).data,
-  connect: async () =>
-    (
+  connect: async (
+    options?: boolean | { switchAccount?: boolean; meetSessionId?: number },
+  ) => {
+    const params: Record<string, boolean | number> = {};
+    if (typeof options === "boolean") {
+      if (options) params.switchAccount = true;
+    } else if (options) {
+      if (options.switchAccount) params.switchAccount = true;
+      if (options.meetSessionId) params.meetSessionId = options.meetSessionId;
+    }
+    return (
       await client.post<{ authorizationUrl: string }>(
         "/google-calendar/connect",
+        undefined,
+        Object.keys(params).length > 0 ? { params } : undefined,
       )
-    ).data,
+    ).data;
+  },
   sync: async () =>
     (await client.post<GoogleCalendarStatus>("/google-calendar/sync")).data,
   createSessionMeet: async (sessionId: number) =>

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Calendar,
   Clock,
@@ -40,6 +41,8 @@ export function SessionOverviewTab({
   onSessionUpdated,
 }: Props) {
   const { t } = useTranslation("mentor");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const meetCallbackHandled = useRef(false);
   const canEdit = isSessionMentor && session.status !== "Cancelled";
   const editor = useSessionTeachingEditor(session, canEdit, false);
   const [editing, setEditing] = useState(false);
@@ -56,6 +59,31 @@ export function SessionOverviewTab({
     if (blocker.state === "blocked" && !editing && !editor.busy)
       blocker.proceed();
   }, [blocker, editing, editor.busy]);
+  useEffect(() => {
+    const result = searchParams.get("googleMeet");
+    if (!result || meetCallbackHandled.current) return;
+    meetCallbackHandled.current = true;
+    const next = new URLSearchParams(searchParams);
+    next.delete("googleMeet");
+    setSearchParams(next, { replace: true });
+    if (result === "created") {
+      toast.success(t("googleMeetCreated"), { id: "google-meet-connect" });
+      onSessionUpdated();
+    } else if (result === "pending") {
+      toast.info(t("googleMeetPending"), { id: "google-meet-connect" });
+      window.setTimeout(onSessionUpdated, 4000);
+    } else if (result === "unsupported") {
+      toast.error(t("googleMeetUnsupported"), { id: "google-meet-connect" });
+    } else if (result === "account_in_use") {
+      toast.error(t("googleMeetAccountInUse"), { id: "google-meet-connect" });
+    } else if (result === "cancelled") {
+      toast.info(t("googleMeetCancelled"), { id: "google-meet-connect" });
+    } else if (result === "ended") {
+      toast.error(t("googleMeetSessionEnded"), { id: "google-meet-connect" });
+    } else {
+      toast.error(t("googleMeetFailed"), { id: "google-meet-connect" });
+    }
+  }, [searchParams, setSearchParams, t, onSessionUpdated]);
   const close = () => {
     setEditing(false);
     editor.clearError();
@@ -63,9 +91,13 @@ export function SessionOverviewTab({
   const meeting = safeLink(session.meetingLink),
     recording = safeLink(session.recordingLink);
   const [nowMs] = useState(() => Date.now());
-  const slotEndMs = Date.parse(`${session.sessionDate}T${session.endTime}+07:00`);
+  const slotEndMs = Date.parse(
+    `${session.sessionDate}T${session.endTime}+07:00`,
+  );
   const canCreateMeet =
-    canEdit && !meeting && (!Number.isNaN(slotEndMs) ? slotEndMs > nowMs : true);
+    canEdit &&
+    !meeting &&
+    (!Number.isNaN(slotEndMs) ? slotEndMs > nowMs : true);
   const handleCreateMeet = async () => {
     if (creatingMeet) return;
     setCreatingMeet(true);
@@ -86,7 +118,9 @@ export function SessionOverviewTab({
       const code = normalizeApiError(e).code;
       if (code === "CALENDAR_RECONNECT") {
         try {
-          const auth = await googleCalendarApi.connect();
+          const auth = await googleCalendarApi.connect({
+            meetSessionId: session.id,
+          });
           const url = new URL(auth.authorizationUrl);
           if (
             url.origin !== "https://accounts.google.com" ||
@@ -183,10 +217,7 @@ export function SessionOverviewTab({
             icon: FileVideo,
           },
         ].map(({ key, label, url, empty, action, icon: Icon }) => (
-          <div
-            key={key}
-            className="min-w-0 rounded-xl border border-line p-4"
-          >
+          <div key={key} className="min-w-0 rounded-xl border border-line p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h4 className="flex items-center gap-2 text-sm font-medium text-ink">
                 <Icon className="size-4 shrink-0 text-brand-700" aria-hidden />

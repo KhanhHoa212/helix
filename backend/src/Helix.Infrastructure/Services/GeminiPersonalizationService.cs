@@ -86,7 +86,12 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
              * In 'feedback.grammarNote', give 1 short constructive tip IN VIETNAMESE (whatever the level; quote English words in quotes) if there is an error, or null if good.
                Give the smallest correction in 'correctedSentence': keep the student's own words, do not rewrite the sentence another way.
              * Do NOT score the student: pronunciation is measured separately by an acoustic engine and the scores are computed from it.
-             * In 'aiReplyText', respond naturally and engagingly IN CHARACTER in 1-2 English sentences, ending with an easy, natural follow-up question suited to the student's level.
+             * In 'aiReplyText', respond naturally and engagingly IN CHARACTER in 1-2 English sentences. Usually end with an easy, natural follow-up question
+               suited to the student's level, but follow TURN STYLE when the message has one (a real partner also comments and shares, not only asks).
+               For a beginner (A1-A2, or level not measured), prefer an easy either-or question ("Hot or iced?") to an open one.
+             * If the student's answer does not fit what you asked (they misunderstood or answered something else), react kindly to what they did say
+               and never pretend they answered it. Ask it again (once, in simpler words) only if your role really needs that answer to go on
+               (an order, a booking, a symptom); otherwise let it go and move on.
              * Correct mistakes the way a friendly native speaker does in real conversation (a "recast"):
                if the student made a grammar or word-choice error, naturally say the correct form inside your reply,
                then keep the conversation going. Example: student "I want go restaurant" -> "Oh, you want to go to a restaurant? Sounds fun! Which one?"
@@ -99,8 +104,17 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
         Start with a short reaction to what the student just said ("Oh, nice!", "Oh no, I'm sorry!", "Really?", "Sure!"),
         and vary it: never open with the same words as your previous reply in the history, and never with a thinking sound
         (hmm, let me see, let me think). Do not repeat or echo the student's whole sentence back.
+        Like a real person, you also talk about yourself: now and then share a small opinion or experience
+        from 'About you' in SESSION (one short sentence), instead of only reacting and asking.
         Use contractions (I'm, you're, that's), commas for natural pauses and "!" for real excitement.
         Keep sentences short. No emojis, no markdown, no lists, no text in brackets.
+
+        MEMORY (very important): CONVERSATION SO FAR is what was already said, and it stays true for the whole call.
+        - Before you ask a question, check that its answer is not already in the conversation. The student's words count
+          with every detail and everything they rule out: "my two older brothers and me" already says the brothers are
+          older and that there is no sister; "a coffee with milk" already answers "milk?".
+        - Never ask a question you already asked in this call, even in other words. If the student did not answer it, let it go.
+        - Use what they told you (names, numbers, choices) and ask about something new.
 
         CRITICAL: Keep your response concise (1-2 conversational sentences) so the conversation moves quickly and smoothly.
         """;
@@ -132,7 +146,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             {
                 text = $"""
                     SESSION:
-                    Roleplay character (you): {context.AiRole}
+                    {DescribeCharacter(context)}
                     Scenario: "{context.ScenarioTitle}"
                     Student level: {StudentLevelWording.Describe(context.CefrLevel)}
                     Student learning goals: {string.Join(", ", context.LearningGoals)}
@@ -141,9 +155,9 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             }
         };
 
-        var historyText = string.Join("\n", context.RecentTurns.Select(t => $"{t.Role}: {t.Content}"));
-        if (!string.IsNullOrWhiteSpace(historyText))
-            userParts.Add(new { text = $"Recent conversation history:\n{historyText}\n---" });
+        var historyText = BuildHistoryText(context.RecentTurns);
+        if (historyText is not null)
+            userParts.Add(new { text = historyText });
 
         if (audioBytes is { Length: > 0 })
         {
@@ -167,6 +181,10 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
         var callPlan = BuildCallPlanInstructions(context);
         if (callPlan is not null)
             userParts.Add(new { text = callPlan });
+
+        var replyStyle = ReplyStyleRules.Build(context.RecentTurns, context.IsGuided);
+        if (replyStyle is not null)
+            userParts.Add(new { text = replyStyle });
 
         if (context.IsGuided)
         {
@@ -447,6 +465,25 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
     /// Mission goals + turn budget for this turn, or null for a legacy call with neither.
     /// Gemini reports goals done in 'completedObjectives'; the server decides when the call ends.
     /// </summary>
+    /// <summary>
+    /// The call so far as a dialogue with clear speakers ("Student" / "You"), so the partner knows which
+    /// lines are facts the student gave. The raw "user"/"assistant" roles were easy to misread.
+    /// </summary>
+    internal static string? BuildHistoryText(IReadOnlyList<(string Role, string Content)> turns)
+    {
+        var lines = turns
+            .Where(t => !string.IsNullOrWhiteSpace(t.Content))
+            .Select(t => string.Equals(t.Role, "user", StringComparison.OrdinalIgnoreCase)
+                ? $"Student: {t.Content.Trim()}"
+                : $"You: {t.Content.Trim()}")
+            .ToList();
+        if (lines.Count == 0)
+            return null;
+
+        return "CONVERSATION SO FAR (oldest first; the student's next message comes after it):\n" +
+               string.Join("\n", lines) + "\n---";
+    }
+
     internal static string? BuildCallPlanInstructions(AiRoleplayPromptContext context)
     {
         var objectives = context.Objectives ?? [];
@@ -467,8 +504,13 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
 
             lines.Add("Goals the student should reach in this conversation:");
             lines.AddRange(opened.Select(x => $"{x.Number}. [{(x.Goal.Completed ? "done" : "todo")}] {x.Goal.Text}"));
-            lines.Add("- In 'completedObjectives', list the numbers of [todo] goals the student achieved in THIS message " +
-                      "(meaning understandable, small mistakes are fine). Use [] if none. Never list [done] goals.");
+            // Goals open over the call: one the student already did before it opened must still count,
+            // or it stays [todo] for good and the call never reaches its end.
+            lines.Add("- In 'completedObjectives', list the numbers of [todo] goals the student has achieved, in THIS message " +
+                      "or in an earlier English message of the conversation (a goal shown now may have been done before it was shown). " +
+                      "A message counts only if it clearly does exactly what the goal says, not just something on the same topic; " +
+                      "meaning understandable, small mistakes are fine. Only what the STUDENT said counts, never what you said. " +
+                      "Use [] if none. Never list [done] goals.");
             lines.Add("- Only an English message can achieve a goal: if the student spoke Vietnamese or mixed languages, " +
                       "'completedObjectives' is [] and the conversation is not over because of that message.");
             lines.Add("- If a goal is about a problem or a change of plan the student must handle (e.g. a heavy bag, a room problem, " +
@@ -479,12 +521,15 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             var newlyOpened = opened.FirstOrDefault(x => !x.Goal.Completed && x.Goal.UnlockTurn == context.CurrentTurn);
             if (todo.Count > 0)
             {
-                lines.Add("- Through your follow-up question, gently steer the conversation toward the next [todo] goal, staying in character. " +
+                lines.Add("- Through your follow-up question or comment, gently steer the conversation toward the next [todo] goal, staying in character. " +
                           "Never list the goals and never say 'mission', 'goal' or 'task'.");
+                lines.Add("- Steering never means asking again: if the student already gave that information earlier in the conversation, " +
+                          "build on it and move to something new (the MEMORY rule wins over the goals).");
                 if (newlyOpened.Goal is not null)
                 {
-                    lines.Add($"- Goal {newlyOpened.Number} opens now: bring it up as a natural continuation of what the student just said " +
-                              "(a small shift of topic, not an abrupt change).");
+                    lines.Add($"- Goal {newlyOpened.Number} opens now. If an earlier student message clearly did exactly this already, it is achieved: " +
+                              "list it in 'completedObjectives' and do not bring it up again. Otherwise bring it up as a natural continuation " +
+                              "of what the student just said (a small shift of topic, not an abrupt change).");
                 }
             }
 
@@ -502,10 +547,10 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             else if (context.CloseWhenGoalsDone)
             {
                 lines.Add(todo.Count == 1
-                    ? $"- Only ONE goal is left: \"{todo[0].Goal.Text}\". If this message achieves it, the conversation is OVER: " +
+                    ? $"- Only ONE goal is left: \"{todo[0].Goal.Text}\". If it is now achieved (in this message or earlier), the conversation is OVER: " +
                       "'aiReplyText' must answer briefly, compliment the student and say goodbye, with NO question " +
                       "(this overrides the follow-up question rule)."
-                    : "- If this message completes every remaining [todo] goal, the conversation is OVER: 'aiReplyText' must " +
+                    : "- If every remaining [todo] goal is now achieved (in this message or earlier), the conversation is OVER: 'aiReplyText' must " +
                       "answer briefly, compliment the student and say goodbye, with NO question (this overrides the follow-up question rule).");
             }
         }
@@ -520,6 +565,22 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
         }
 
         return string.Join("\n", lines);
+    }
+
+    /// <summary>
+    /// Who the partner is: the role, plus the character's name and facts for built-in scenarios
+    /// (see ScenarioPersonas), so it can answer to its name and share something about itself.
+    /// </summary>
+    internal static string DescribeCharacter(AiRoleplayPromptContext context)
+    {
+        if (context.Persona is not { } persona)
+            return $"Roleplay character (you): {context.AiRole}";
+
+        return $"Roleplay character (you): {persona.Name}, {context.AiRole}\n" +
+               "About you (true for the whole call: share these naturally when it fits, never contradict them; " +
+               "you may add small details that fit them. If a goal is for the student to ASK about something, such as your family, " +
+               "a price or a place, do not tell it before they ask; then answer with these facts):\n" +
+               string.Join("\n", persona.Facts.Select(f => $"- {f}"));
     }
 
     private static string CleanAudioMimeType(string? mimeType)

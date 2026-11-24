@@ -286,7 +286,7 @@ export default function ProfileSettingsPage() {
                     </div>
                   </div>
                   <Link
-                    to="/student/learning-profile"
+                    to="/student/proficiency"
                     className={buttonClassName({
                       variant: "outline",
                       size: "sm",

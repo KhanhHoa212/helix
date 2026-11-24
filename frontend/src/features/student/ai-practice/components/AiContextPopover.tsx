@@ -178,7 +178,7 @@ export function AiContextPopover({
         {/* Link to view Learning Profile */}
         <div className="border-t border-line pt-2.5 text-center">
           <Link
-            to="/student/learning-profile"
+            to="/student/proficiency"
             className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-700 hover:text-brand-900 hover:underline"
           >
             <span>{t("studentHome:aiContext.viewProfile")}</span>

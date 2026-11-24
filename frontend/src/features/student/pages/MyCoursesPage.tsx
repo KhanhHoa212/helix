@@ -229,7 +229,7 @@ export default function MyCoursesPage() {
               size="sm"
               variant="secondary"
               icon={BookOpen}
-              onClick={() => navigate("/student/learning-profile")}
+              onClick={() => navigate("/student/proficiency")}
             >
               {t("workspaceProfile")}
             </Button>
@@ -419,9 +419,7 @@ export default function MyCoursesPage() {
                   </Button>
                 ) : (
                   <div className="flex flex-wrap justify-center gap-2">
-                    <Button
-                      onClick={() => navigate("/student/learning-profile")}
-                    >
+                    <Button onClick={() => navigate("/student/proficiency")}>
                       {t("workspaceProfile")}
                     </Button>
                     <Button

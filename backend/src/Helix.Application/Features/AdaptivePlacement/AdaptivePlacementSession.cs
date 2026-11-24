@@ -15,6 +15,11 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db,ILogger?
 {
     // Attempts that got a saved result during this session's operations; their evidence is written once that has committed.
     private readonly List<long> finished=[];
+    /// <summary>Set when an operation showed the last unanswered question of a block: once committed, the group after it can be prepared
+    /// (<see cref="PlacementAccelerator"/>).</summary>
+    internal LookaheadKey? LastOfBlockShown { get; set; }
+    /// <summary>What the attempt's next answer needs, as this operation leaves it: kept once committed (<see cref="PlacementAccelerator"/>).</summary>
+    internal PlacementMemory? Memory { get; set; }
     internal sealed record Context(AssessmentAttempt Attempt,AttemptDeliverySnapshot Snapshot,PlacementPolicyInput Policy)
     {
         internal AlgorithmKind Kind => KindOf(Snapshot.AlgorithmVersion);

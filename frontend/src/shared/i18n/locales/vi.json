@@ -4473,6 +4473,38 @@
         "basedOn_other": "dựa trên {{count}} bài",
         "overall": "Tổng thể",
         "overallHelp": "Mức tổng thể là trung bình các kỹ năng đã đo. Nó mô tả toàn bộ hồ sơ của bạn, không phải từng kỹ năng.",
+        "canDoTitle": "Khả năng ứng dụng thực tế",
+        "canDo": {
+          "PreA1": "Bắt đầu làm quen với từ vựng và câu chào hỏi tiếng Anh cơ bản.",
+          "A1": "Hiểu và sử dụng các cụm từ quen thuộc hàng ngày, tự giới thiệu đơn giản.",
+          "A2": "Giao tiếp trong các tình huống quen thuộc, trao đổi thông tin cơ bản hàng ngày.",
+          "B1": "Tự tin diễn đạt ý kiến, hiểu các ý chính về công việc, học tập và sở thích.",
+          "B2": "Giao tiếp trôi chảy với người bản xứ, nắm bắt các chủ đề chuyên môn phức tạp.",
+          "C1": "Sử dụng tiếng Anh linh hoạt, hiệu quả trong học thuật và môi trường chuyên nghiệp.",
+          "C2": "Thành thạo toàn diện, dễ dàng hiểu và diễn đạt mọi ngữ cảnh như người bản xứ."
+        },
+        "levelTitle": {
+          "PreA1": "Khởi động",
+          "A1": "Cơ bản",
+          "A2": "Sơ cấp",
+          "B1": "Trung cấp",
+          "B2": "Trung cấp khá",
+          "C1": "Nâng cao",
+          "C2": "Thành thạo"
+        },
+        "matrixTitle": "Ma trận 7 kỹ năng tiếng Anh",
+        "matrixHelp": "Bức tranh toàn diện về năng lực ngôn ngữ của bạn trên tất cả các khía cạnh.",
+        "actionPlanTitle": "Kế hoạch hành động đề xuất từ AI",
+        "practiceAction": "Luyện tập ngay",
+        "unmeasuredPrompt": "Luyện tập cùng trợ lý AI để đánh giá và mở khóa kỹ năng này.",
+        "goalsSetupPrompt": "Thiết lập mục tiêu và kỹ năng ưu tiên để AI cá nhân hóa bài học phù hợp nhất với bạn.",
+        "goalsSetupButton": "Thiết lập mục tiêu ngay",
+        "coreVerified": "3/3 kỹ năng cốt lõi đạt chuẩn",
+        "currentMilestone": "Bạn đang ở đây",
+        "nextMilestone": "Mục tiêu kế tiếp",
+        "stageProgress": "Bậc {{current}}/{{total}} ({{level}})",
+        "unlockedBadge": "Đã mở khóa",
+        "lockedBadge": "Chưa mở khóa",
         "skillsTitle": "Kỹ năng",
         "skillsHelp": "Mỗi kỹ năng được hiện ở mức mà các bài kiểm tra của bạn cho thấy. Kỹ năng chưa đủ bằng chứng thì chưa có mức.",
         "otherSkillsTitle": "Chưa đo",
@@ -4559,7 +4591,26 @@
             "topic": "{{skill}} – \"{{topic}}\": đúng {{correct}}/{{total}} câu",
             "band": "{{skill}} ở câu mức {{level}}: đúng {{correct}}/{{total}} câu",
             "speaking": "Lỗi hay lặp khi luyện nói: {{pattern}}"
-          }
+          },
+          "picksIdle": "Đây là phần hệ thống tự tổng hợp từ kết quả của bạn; nhận xét của AI sẽ hiện ở đây khi sẵn sàng."
+        },
+        "review": {
+          "verdict": {
+            "Strong": "Thế mạnh",
+            "OnTrack": "Đúng tiến độ",
+            "NeedsWork": "Cần ưu tiên",
+            "NotEnoughEvidence": "Chưa đủ dữ liệu"
+          },
+          "canDo": "Bạn làm được",
+          "workOn": "Cần cải thiện",
+          "nextGoal": "Mục tiêu tiếp theo",
+          "basisTitle": "Căn cứ đánh giá",
+          "band": "câu mức {{level}}: đúng {{correct}}/{{total}}",
+          "strongTopics": "Làm tốt: {{topics}}",
+          "weakTopics": "Còn sai nhiều: {{topics}}",
+          "strongest": "Thế mạnh: {{skill}}",
+          "priority": "Ưu tiên: {{skill}}",
+          "practice": "Luyện tập"
         }
       },
       "noSkillsData": "Chưa có dữ liệu kỹ năng. Hãy hoàn thành bài kiểm tra để xem chi tiết.",

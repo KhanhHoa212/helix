@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Calendar,
   CheckCircle2,
+  Clock,
   ExternalLink,
   GraduationCap,
   History,
@@ -30,6 +31,7 @@ import { SkillLevelCard } from "../components/SkillLevelCard";
 import { SkillLevelTrack } from "../components/SkillLevelTrack";
 import { LearningGoalsCard } from "../components/LearningGoalsCard";
 import { ProficiencySummaryCard } from "../components/ProficiencySummaryCard";
+import { useProficiencySummary } from "../useProficiencySummary";
 
 const PAGE_SIZE = 10;
 
@@ -43,6 +45,11 @@ export default function ProficiencyProfilePage() {
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
   const student = user?.role === "Student";
+
+  // The AI review: its overview card, and each skill's assessment inside that skill's card.
+  const review = useProficiencySummary(student);
+  const reviewSkills = review.view?.content?.skills ?? [];
+  const reviewBasis = review.view?.skillBasis ?? [];
 
   const contextQuery = useQuery({
     queryKey: ["ai-practice", "context"],
@@ -168,36 +175,59 @@ export default function ProficiencyProfilePage() {
         </div>
       ) : (
         <>
-          {/* Hero Bento: Balanced 2-column layout */}
+          {/* Hero Bento: Fully Balanced Layout */}
           <section
             aria-labelledby="proficiency-current"
-            className="rounded-[24px] border border-[var(--blue-100)] bg-gradient-to-br from-brand-50/70 via-white to-sky-50/30 p-6 sm:p-7 shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]"
+            className="rounded-[24px] border border-[var(--blue-100)] bg-gradient-to-br from-brand-50/70 via-white to-sky-50/30 p-6 sm:p-7 shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)] space-y-6"
           >
-            <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-              {/* Left Column (Main Level & CEFR Pinpoint Gauge) */}
-              <div className={cn(hasTest ? "lg:col-span-7" : "lg:col-span-12", "space-y-4")}>
-                <div className="space-y-1">
+            {/* Top Row: Balanced 2-column header */}
+            <div className="grid gap-6 lg:grid-cols-12 lg:items-stretch">
+              {/* Left Column: Level Info & Can-Do Capability Statement */}
+              <div
+                className={cn(
+                  hasTest ? "lg:col-span-7" : "lg:col-span-12",
+                  "flex flex-col justify-between space-y-4",
+                )}
+              >
+                <div className="space-y-2">
                   <div className="inline-flex items-center gap-1.5 rounded-full bg-brand-100/70 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-brand-900 border border-brand-200/60">
                     <Trophy size={12} className="text-brand-700" aria-hidden />
                     <span id="proficiency-current">
                       {t("assessments:adaptive.profile.currentLevel")}
                     </span>
                   </div>
-                  <p
-                    data-current-level={level ?? "none"}
-                    className="text-3xl sm:text-4xl font-extrabold tracking-tight text-brand-950 pt-1"
-                  >
-                    {level
-                      ? t("assessments:adaptive.levelLabel", { level })
-                      : t("assessments:adaptive.profile.notMeasured")}
-                  </p>
-                  {level && evidence && (
-                    <p className="text-xs sm:text-sm text-slate-600 flex flex-wrap items-center gap-1.5 pt-0.5">
-                      <Calendar size={13} className="text-slate-400" aria-hidden />
-                      <span>
-                        {t("assessments:adaptive.profile.measuredOn", {
-                          date: formatDateTime(evidence.completedAt),
+
+                  <div className="flex flex-wrap items-baseline gap-3">
+                    <p
+                      data-current-level={level ?? "none"}
+                      className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900"
+                    >
+                      {level
+                        ? t("assessments:adaptive.levelLabel", { level })
+                        : t("assessments:adaptive.profile.notMeasured")}
+                    </p>
+                    {level && (
+                      <span className="text-sm sm:text-base font-bold text-brand-700 bg-brand-50 px-3 py-0.5 rounded-full border border-brand-100">
+                        {t(`assessments:adaptive.profile.levelTitle.${level}`, {
+                          defaultValue: level,
                         })}
+                      </span>
+                    )}
+                  </div>
+
+                  {level && evidence && (
+                    <div className="text-xs sm:text-sm text-slate-600 flex flex-wrap items-center gap-2 pt-0.5">
+                      <span className="flex items-center gap-1.5">
+                        <Calendar
+                          size={13}
+                          className="text-slate-400"
+                          aria-hidden
+                        />
+                        <span>
+                          {t("assessments:adaptive.profile.measuredOn", {
+                            date: formatDateTime(evidence.completedAt),
+                          })}
+                        </span>
                       </span>
                       {totalTests > 0 && (
                         <>
@@ -209,8 +239,30 @@ export default function ProficiencyProfilePage() {
                           </span>
                         </>
                       )}
-                    </p>
+                    </div>
                   )}
+
+                  {/* Holding Status Note - Contextual & Elegant (The ONLY yellow callout on the entire profile page) */}
+                  {holding && level && (
+                    <div
+                      role="note"
+                      data-level-holding
+                      className="flex items-center gap-2 rounded-xl border border-amber-200/90 bg-amber-50/80 px-3 py-2 text-xs text-amber-900 shadow-2xs mt-1"
+                    >
+                      <Clock
+                        size={14}
+                        className="shrink-0 text-amber-600"
+                        aria-hidden
+                      />
+                      <span className="font-medium leading-relaxed">
+                        {t("assessments:adaptive.levelHolding", {
+                          level,
+                          latest: availability?.latestLevel ?? "",
+                        })}
+                      </span>
+                    </div>
+                  )}
+
                   {!level && (
                     <p className="max-w-xl text-sm text-slate-600 leading-relaxed pt-1">
                       {t("assessments:adaptive.profile.notMeasuredHelp")}
@@ -218,35 +270,25 @@ export default function ProficiencyProfilePage() {
                   )}
                 </div>
 
-                {/* CEFR Level Track: Only exact level highlighted */}
+                {/* Practical Capability (Can-Do Statement) */}
                 {level && (
-                  <div className="space-y-2 pt-2">
-                    <SkillLevelTrack
-                      level={level}
-                      emphasis
-                      label={t("assessments:adaptive.profile.trackLabel", {
-                        skill: t("assessments:adaptive.profile.overall"),
-                        level,
+                  <div className="rounded-2xl border border-brand-100/90 bg-white/80 p-3.5 sm:p-4 shadow-2xs backdrop-blur-xs space-y-1">
+                    <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-brand-800">
+                      <Sparkles
+                        size={13}
+                        className="text-brand-600"
+                        aria-hidden
+                      />
+                      <span>
+                        {t("assessments:adaptive.profile.canDoTitle")}
+                      </span>
+                    </div>
+                    <p className="text-xs sm:text-sm text-slate-700 leading-relaxed font-medium">
+                      {t(`assessments:adaptive.profile.canDo.${level}`, {
+                        defaultValue: "",
                       })}
-                    />
-                    <p className="text-xs leading-5 text-slate-500">
-                      {t("assessments:adaptive.profile.overallHelp")}
                     </p>
                   </div>
-                )}
-
-                {/* Holding Warning Banner */}
-                {holding && level && (
-                  <p
-                    role="note"
-                    data-level-holding
-                    className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-2.5 text-xs leading-relaxed text-amber-900 shadow-2xs"
-                  >
-                    {t("assessments:adaptive.levelHolding", {
-                      level,
-                      latest: availability?.latestLevel ?? "",
-                    })}
-                  </p>
                 )}
 
                 {!level && !availability?.resumeAttemptId && (
@@ -263,35 +305,56 @@ export default function ProficiencyProfilePage() {
 
               {/* Right Column: Assessment Summary & Secondary Retake Panel */}
               {hasTest && (
-                <div className="lg:col-span-5 rounded-2xl border border-brand-100/80 bg-white/90 p-4.5 sm:p-5 shadow-2xs space-y-4">
+                <div className="lg:col-span-5 flex flex-col justify-between rounded-2xl border border-brand-100/80 bg-white/90 p-5 shadow-2xs space-y-4">
                   <div className="space-y-2">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
                       {t("assessments:adaptive.profile.skillsTitle")}
                     </span>
                     <div className="flex items-center gap-2 text-xs text-slate-700">
-                      <ShieldCheck size={16} className="text-emerald-600 shrink-0" />
+                      <ShieldCheck
+                        size={16}
+                        className="text-emerald-600 shrink-0"
+                      />
                       <span className="font-semibold">
                         {t("assessments:adaptive.profile.summaryEvidence")}
                       </span>
                     </div>
+                    <p className="text-[11px] text-slate-500 pt-1 leading-relaxed">
+                      {t("assessments:adaptive.profile.retakeSubtext")}
+                    </p>
                   </div>
 
                   {/* Secondary retake panel cleanly embedded */}
                   {availability && (
                     <div className="pt-2 border-t border-slate-100">
-                      <p className="text-[11px] text-slate-500 pb-2">
-                        {t("assessments:adaptive.profile.retakeSubtext")}
-                      </p>
                       <PlacementRetakePanel availability={availability} />
                     </div>
                   )}
                 </div>
               )}
             </div>
+
+            {/* Bottom Section: Full-Width CEFR Milestone Stepper Roadmap */}
+            {level && (
+              <div className="pt-2 space-y-2 border-t border-brand-100/60">
+                <SkillLevelTrack
+                  level={level}
+                  emphasis
+                  label={t("assessments:adaptive.profile.trackLabel", {
+                    skill: t("assessments:adaptive.profile.overall"),
+                    level,
+                  })}
+                />
+
+                <p className="text-xs leading-5 text-slate-500 pt-0.5">
+                  {t("assessments:adaptive.profile.overallHelp")}
+                </p>
+              </div>
+            )}
           </section>
 
-          {/* The overall review: an AI summary of strengths and points to work on, with its evidence. */}
-          {student && <ProficiencySummaryCard />}
+          {/* The overall review: headline, a tutor's summary, the skill to prioritise and next steps. */}
+          {student && <ProficiencySummaryCard state={review} />}
 
           {/* Section 1: Core Measured Skills (3-column balanced grid) */}
           <section aria-labelledby="proficiency-skills" className="space-y-4">
@@ -301,28 +364,40 @@ export default function ProficiencyProfilePage() {
                   id="proficiency-skills"
                   className="flex items-center gap-2 text-lg sm:text-xl font-bold text-slate-900"
                 >
-                  <CheckCircle2 size={19} className="text-brand-700" aria-hidden />
-                  <span>{t("assessments:adaptive.profile.skillsTitle")}</span>
+                  <CheckCircle2
+                    size={19}
+                    className="text-brand-700"
+                    aria-hidden
+                  />
+                  <span>{t("assessments:adaptive.profile.matrixTitle")}</span>
                   {measuredRows.length > 0 && (
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-100">
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-100">
                       {measuredRows.length}
                     </span>
                   )}
                 </h2>
                 <p className="mt-1 text-xs sm:text-sm text-slate-500">
-                  {t("assessments:adaptive.profile.skillsHelp")}
+                  {t("assessments:adaptive.profile.matrixHelp")}
                 </p>
               </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {measuredRows.map((row) => (
-                <SkillLevelCard key={row.skill} row={row} />
+                <SkillLevelCard
+                  key={row.skill}
+                  row={row}
+                  assessment={reviewSkills.find((a) => a.skill === row.skill)}
+                  basis={reviewBasis.find((b) => b.skill === row.skill)}
+                  writing={
+                    review.writing && review.view?.status !== "Unavailable"
+                  }
+                />
               ))}
             </div>
           </section>
 
-          {/* Section 2: Other Skills (Clean compact list row format) */}
+          {/* Section 2: Other Skills (4-column Bento grid format) */}
           <section
             aria-labelledby="proficiency-other"
             className="space-y-4"
@@ -335,9 +410,11 @@ export default function ProficiencyProfilePage() {
                   className="flex items-center gap-2 text-lg sm:text-xl font-bold text-slate-900"
                 >
                   <Layers size={19} className="text-slate-600" aria-hidden />
-                  <span>{t("assessments:adaptive.profile.otherSkillsTitle")}</span>
+                  <span>
+                    {t("assessments:adaptive.profile.otherSkillsTitle")}
+                  </span>
                   {otherRows.length > 0 && (
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
                       {otherRows.length}
                     </span>
                   )}
@@ -348,7 +425,7 @@ export default function ProficiencyProfilePage() {
               </div>
             </div>
 
-            <div className="rounded-[20px] border border-slate-200/80 bg-white shadow-2xs divide-y divide-slate-100 overflow-hidden">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {otherRows.map((row) => (
                 <SkillLevelCard key={row.skill} row={row} compact />
               ))}
@@ -363,21 +440,23 @@ export default function ProficiencyProfilePage() {
       {/* Section 3: Assessment History & Score Trend */}
       <section
         aria-labelledby="proficiency-history"
-        className={cn(BENTO_TILE, "p-5 sm:p-6 space-y-4")}
+        className={cn(BENTO_TILE, "p-4.5 sm:p-6 space-y-4")}
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <h2
             id="proficiency-history"
-            className="flex items-center gap-2 text-lg font-bold text-slate-900"
+            className="flex items-center gap-2 text-base sm:text-lg font-bold text-slate-900"
           >
-            <History size={18} className="text-brand-700" aria-hidden />
+            <span className="grid size-8 place-items-center rounded-xl bg-gradient-to-br from-brand-50 to-sky-50 text-brand-700 border border-brand-100 shadow-2xs">
+              <History size={16} aria-hidden />
+            </span>
             <span>{t("assessments:adaptive.profile.historyTitle")}</span>
           </h2>
 
           {historyItems.length > 0 && (
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-                <TrendingUp size={13} aria-hidden />
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 shadow-2xs">
+                <TrendingUp size={12} aria-hidden />
                 <span>
                   {isSteadyOrImproving
                     ? t("assessments:adaptive.profile.trendSteady")
@@ -415,51 +494,91 @@ export default function ProficiencyProfilePage() {
           </p>
         ) : (
           <>
-            <ul className="divide-y divide-slate-100" data-test-history>
-              {historyQuery.data.items.map((row) => (
-                <li
-                  key={row.attemptId}
-                  className="flex flex-wrap items-center justify-between gap-3 py-3.5 px-3 rounded-xl hover:bg-slate-50/80 transition-colors"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <p className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
-                      <Calendar size={13} className="text-slate-400" aria-hidden />
-                      <span>{formatDateTime(row.testedAt)}</span>
-                    </p>
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500">
-                      <AttemptStatusChip row={row} />
-                      {row.answeredItems !== null && (
-                        <span>
-                          {t("assessments:adaptive.historyAnswered", {
-                            count: row.answeredItems,
-                          })}
-                        </span>
-                      )}
-                      {row.totalScore !== null && row.maxScore !== null && (
-                        <span className="font-semibold text-slate-700">
-                          {t("assessments:adaptive.historyScore", {
-                            earned: row.totalScore,
-                            max: row.maxScore,
-                          })}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <Button
-                    variant="outline"
-                    className="gap-1.5 text-xs font-medium hover:border-brand-300 hover:text-brand-800"
-                    aria-label={`${t("assessments:adaptive.viewResult")} ${formatDate(row.testedAt)}`}
-                    onClick={() =>
-                      navigate(`/student/placement/adaptive/${row.attemptId}`)
-                    }
-                  >
-                    <ExternalLink size={13} aria-hidden />
-                    <span>{t("assessments:adaptive.viewResult")}</span>
-                  </Button>
-                </li>
-              ))}
-            </ul>
-            <div className="pt-2">
+            {/* Compact table-style list: fits ~5 items in view, cleanly scrollable if more */}
+            <div className="rounded-2xl border border-slate-200/80 bg-white overflow-hidden shadow-2xs max-h-[290px] overflow-y-auto">
+              <ul className="divide-y divide-slate-100" data-test-history>
+                {historyQuery.data.items.map((row) => {
+                  const scorePct =
+                    row.totalScore !== null && row.maxScore && row.maxScore > 0
+                      ? Math.round((row.totalScore / row.maxScore) * 100)
+                      : null;
+                  return (
+                    <li
+                      key={row.attemptId}
+                      className="group flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-3.5 py-2.5 sm:py-3 hover:bg-slate-50/80 transition-colors"
+                    >
+                      {/* Left: Date & Level/Status Chip */}
+                      <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+                        <p className="text-xs sm:text-sm font-semibold text-slate-800 flex items-center gap-1.5 shrink-0">
+                          <Calendar
+                            size={13}
+                            className="text-slate-400"
+                            aria-hidden
+                          />
+                          <span>{formatDateTime(row.testedAt)}</span>
+                        </p>
+                        <AttemptStatusChip row={row} />
+                      </div>
+
+                      {/* Middle: Answered Count & Score with mini progress bar */}
+                      <div className="flex items-center gap-3 text-xs text-slate-500">
+                        {row.answeredItems !== null && (
+                          <span className="hidden md:inline font-medium text-slate-500">
+                            {t("assessments:adaptive.historyAnswered", {
+                              count: row.answeredItems,
+                            })}
+                          </span>
+                        )}
+                        {row.totalScore !== null && row.maxScore !== null && (
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-slate-700">
+                              {t("assessments:adaptive.historyScore", {
+                                earned: row.totalScore,
+                                max: row.maxScore,
+                              })}
+                            </span>
+                            {scorePct !== null && (
+                              <div className="flex items-center gap-1.5">
+                                <div className="w-12 sm:w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                  <div
+                                    className="h-full bg-gradient-to-r from-brand-500 to-sky-500 rounded-full"
+                                    style={{
+                                      width: `${Math.min(100, Math.max(0, scorePct))}%`,
+                                    }}
+                                  />
+                                </div>
+                                <span className="font-bold text-brand-700 text-[11px]">
+                                  {scorePct}%
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Right: Compact Action Button */}
+                      <div className="shrink-0 ml-auto sm:ml-0">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2.5 text-xs font-medium gap-1 text-slate-600 hover:text-brand-700 hover:border-brand-300"
+                          aria-label={`${t("assessments:adaptive.viewResult")} ${formatDate(row.testedAt)}`}
+                          onClick={() =>
+                            navigate(
+                              `/student/placement/adaptive/${row.attemptId}`,
+                            )
+                          }
+                        >
+                          <ExternalLink size={12} aria-hidden />
+                          <span>{t("assessments:adaptive.viewResult")}</span>
+                        </Button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+            <div className="pt-1">
               <Pagination
                 page={page}
                 totalPages={historyQuery.data.totalPages}

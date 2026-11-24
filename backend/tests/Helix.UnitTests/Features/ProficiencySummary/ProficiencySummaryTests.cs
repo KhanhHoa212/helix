@@ -15,73 +15,109 @@ public class ProficiencySummaryTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 24, 3, 0, 0, TimeSpan.Zero);
 
-    private static ProficiencyEvidence Evidence(bool enough = true) => ProficiencyEvidenceRules.Build(new ProficiencyEvidenceInput(
-        null, enough ? [Now.AddDays(-1)] : [],
-        [
-            .. Enumerable.Repeat(new AnsweredItem("Vocabulary", "B1", "Phrasal verbs", false), 3), new("Vocabulary", "B1", "Phrasal verbs", true),
-            .. Enumerable.Repeat(new AnsweredItem("Grammar", "A2", "Inversion", true), 4), new("Grammar", "A2", "Inversion", false)
-        ],
-        ["articles"], null, null, new ActivityEvidence(2, 0, 0), ["Pass the exam"], [], Now));
+    private static ProficiencyEvidence Evidence(bool enough = true)
+    {
+        var ledger = new[]
+        {
+            new LearningEvidence(EvidenceSources.Placement, "1", "Grammar", null, 0.5m, EvidenceFinality.Final, 1m, "A1", Now.AddDays(-1)),
+            new LearningEvidence(EvidenceSources.Placement, "1", "Vocabulary", null, 0.8m, EvidenceFinality.Final, 1m, "A2", Now.AddDays(-1))
+        };
+        return ProficiencyEvidenceRules.Build(new ProficiencyEvidenceInput(
+            SkillMasteryProjector.Project(ledger, Now), enough ? [Now.AddDays(-1)] : [],
+            [
+                .. Enumerable.Repeat(new AnsweredItem("Vocabulary", "B1", "Phrasal verbs", false), 3), new("Vocabulary", "B1", "Phrasal verbs", true),
+                .. Enumerable.Repeat(new AnsweredItem("Grammar", "A2", "Inversion", true), 4), new("Grammar", "A2", "Inversion", false),
+                new("Grammar", "B1", "Past perfect and past simple", false, 11, "12. When we arrived, the film ___.", "already started", "had already started"),
+                new("Grammar", "A1", "Present simple", true, 12, "She ___ to school every day.", "goes", "goes")
+            ],
+            ["articles"], null, null, new ActivityEvidence(2, 0, 0), ["Pass the exam"], [], Now));
+    }
 
-    private static ProficiencySummaryPoint P(string text, params string[] ids) => new(text, ids);
+    private static ProficiencySkillAssessment Skill(string skill, string canDo = "You use the present simple for habits.",
+        string workOn = "You still mix up the past perfect and the past simple.", params string[] ids) =>
+        new(skill, canDo, workOn, "Use the past perfect for the earlier of two past actions.", ids.Length > 0 ? ids : [$"skill:{skill}"]);
 
-    private static ProficiencySummaryContent Content(ProficiencySummaryPoint[]? strengths = null, ProficiencySummaryPoint[]? improvements = null,
-        ProficiencySummaryPoint[]? next = null, string summary = "Grammar is going well; vocabulary needs work.") =>
-        new(summary, strengths ?? [P("You handle inversion well (4/5).", "topic:Grammar:inversion")],
-            improvements ?? [P("Phrasal verbs were hard (1/4).", "topic:Vocabulary:phrasal verbs")],
-            next ?? [P("Learn five phrasal verbs a day.")]);
+    private static ProficiencySummaryContent Content(ProficiencySkillAssessment[]? skills = null, ProficiencyNextStep[]? next = null,
+        string headline = "You are at A2 overall; grammar is the skill to focus on.",
+        string overview = "Your vocabulary is solid. Grammar needs more practice.") =>
+        new(headline, overview,
+            skills ?? [Skill("Grammar", ids: ["item:11", "skill:Grammar"]), Skill("Vocabulary", "You know everyday words.", "Phrasal verbs are still hard.")],
+            next ?? [new("Each day, write three sentences with 'had' + past participle.", "Grammar")], "You are building a strong base.");
+
+    // ---- the evidence pack: verdicts and examples
+
+    [Fact]
+    public void Build_DecidesEachSkillsVerdict_FromTheMeasuredLevels()
+    {
+        var skills = Evidence().Skills.ToDictionary(s => s.Skill, s => s.Verdict);
+
+        Assert.Equal(SkillVerdicts.NeedsWork, skills["Grammar"]);
+        Assert.Equal(SkillVerdicts.Strong, skills["Vocabulary"]);
+    }
+
+    [Fact]
+    public void Build_KeepsWrongAnswersAsExamples_WithTheQuestionAndBothAnswers_AndNoQuestionNumber()
+    {
+        var items = Evidence().Items;
+
+        var wrong = Assert.Single(items, i => i.Id == "item:11");
+        Assert.Equal(("Grammar", "When we arrived, the film ___.", "already started", "had already started", false),
+            (wrong.Skill, wrong.Question, wrong.StudentAnswer, wrong.CorrectAnswer, wrong.Correct));
+        Assert.Equal("Past perfect and past simple", wrong.Topic);
+        Assert.Contains(items, i => i.Id == "item:12" && i.Correct);
+    }
 
     // ---- what is accepted from a model
 
     [Fact]
-    public void Accept_KeepsPointsBackedByEvidence_AndRemovesIdsWrittenIntoTheText()
+    public void Accept_KeepsSkillAssessmentsBackedByEvidenceOfThatSkill_AndRemovesIdsFromTheText()
     {
-        var accepted = ProficiencySummaryPrompt.Accept(Content(
-            strengths: [P("Inversion is solid (topic:Grammar:inversion).", "topic:Grammar:inversion", "made-up"), P("No evidence here.")]), Evidence());
+        var accepted = ProficiencySummaryPrompt.Accept(Content(skills:
+        [
+            Skill("Grammar", "You use the present simple well (item:12).", ids: ["item:12", "made-up"]),
+            Skill("Vocabulary", ids: ["skill:Grammar"]),     // cites another skill's evidence only: dropped
+            Skill("Grammar", ids: ["skill:Grammar"]),        // a second Grammar entry: dropped
+            Skill("Writing")                                  // not assessed by the evidence: dropped
+        ]), Evidence());
 
         Assert.NotNull(accepted);
-        var strength = Assert.Single(accepted!.Strengths);
-        Assert.Equal("Inversion is solid.", strength.Text);
-        Assert.Equal(["topic:Grammar:inversion"], strength.EvidenceIds);
-        Assert.Single(accepted.NextSteps);
-    }
-
-    [Fact]
-    public void Accept_DropsAStrengthResting_OnATopicMostlyWrong_AndTheReverse()
-    {
-        var accepted = ProficiencySummaryPrompt.Accept(Content(
-            strengths: [P("Phrasal verbs are a strength.", "topic:Vocabulary:phrasal verbs")],
-            improvements: [P("Inversion needs work.", "topic:Grammar:inversion"), P("Watch your articles when speaking.", "speaking:1")]), Evidence());
-
-        Assert.Empty(accepted!.Strengths);
-        Assert.Equal(["speaking:1"], accepted.Improvements.Single().EvidenceIds);
+        var grammar = Assert.Single(accepted!.Skills);
+        Assert.Equal(("Grammar", "You use the present simple well.", "item:12"), (grammar.Skill, grammar.CanDo, grammar.EvidenceIds.Single()));
     }
 
     [Theory]
-    [InlineData("You got 3/4 on phrasal verbs.")]        // a count the evidence does not hold
-    [InlineData("You got 25% of phrasal verbs right.")]   // percentages are never computed
-    [InlineData("Your evidence ids show progress.")]     // internal wording
-    public void Accept_RefusesAnAnswerThatQuotesWhatTheEvidenceDoesNotSay(string summary)
+    [InlineData("You got 3/4 of the phrasal verbs.")]
+    [InlineData("You answered 3 out of 4 correctly.")]
+    [InlineData("Bạn đúng 3 trên 4 câu.")]
+    [InlineData("You got 25% right.")]
+    [InlineData("In question 3 you chose the wrong tense.")]
+    [InlineData("Bạn sai ở câu 3.")]
+    [InlineData("Your evidence ids show progress.")]
+    public void Accept_RefusesScoresQuestionNumbersAndInternalWords(string overview)
     {
-        Assert.Null(ProficiencySummaryPrompt.Accept(Content(summary: summary), Evidence()));
+        Assert.Null(ProficiencySummaryPrompt.Accept(Content(overview: overview), Evidence()));
     }
 
     [Fact]
-    public void Accept_RefusesAnAnswerWithoutSummaryOrNextStep()
+    public void Accept_RefusesAnAnswerWithoutHeadlineSkillsOrNextStep_AndDropsAnUnknownNextStepSkill()
     {
-        Assert.Null(ProficiencySummaryPrompt.Accept(Content(summary: " "), Evidence()));
+        Assert.Null(ProficiencySummaryPrompt.Accept(Content(headline: " "), Evidence()));
+        Assert.Null(ProficiencySummaryPrompt.Accept(Content(skills: []), Evidence()));
         Assert.Null(ProficiencySummaryPrompt.Accept(Content(next: []), Evidence()));
         Assert.Null(ProficiencySummaryPrompt.Accept(null, Evidence()));
+        var accepted = ProficiencySummaryPrompt.Accept(Content(next: [new("Read a short story each week.", "Writing")]), Evidence());
+        Assert.Null(accepted!.NextSteps.Single().Skill);
     }
 
     [Fact]
-    public void Build_GivesTheModelTheFactsWithTheirIds_AndNothingThatNamesTheStudent()
+    public void Build_GivesTheModelPerSkillFactsWithExamples_AndNothingThatNamesTheStudent()
     {
         var prompt = ProficiencySummaryPrompt.Build(Evidence(), "vi");
 
         Assert.Contains("OUTPUT_LANGUAGE=vi", prompt);
-        Assert.Contains("\"id\":\"topic:Vocabulary:phrasal verbs\"", prompt);
-        Assert.Contains("\"right\":\"1/4\"", prompt);
+        Assert.Contains("\"skill\":\"Grammar\"", prompt);
+        Assert.Contains("\"studentAnswer\":\"already started\"", prompt);
+        Assert.Contains("the student's weakest skill", prompt);
         Assert.Contains("Pass the exam", prompt);
         Assert.DoesNotContain("studentId", prompt, StringComparison.OrdinalIgnoreCase);
     }
@@ -89,7 +125,7 @@ public class ProficiencySummaryTests
     [Fact]
     public void Sources_NameWhereTheEvidenceComesFrom()
     {
-        Assert.Equal(["Placement", "Speaking", "Mentor"], ProficiencySummaryPrompt.Sources(["mentor", "speaking:1", "band:Grammar:B1", "topic:x"]));
+        Assert.Equal(["Placement", "Speaking", "Mentor"], ProficiencySummaryPrompt.Sources(["mentor", "speaking:1", "item:3", "topic:x"]));
         Assert.Empty(ProficiencySummaryPrompt.Sources(["other"]));
     }
 
@@ -130,11 +166,14 @@ public class ProficiencySummaryTests
                 { new() { Id = 1, AttemptId = 1, IsCurrent = true, MethodVersion = AdaptivePlacementPolicy.AlgorithmV3, CreatedAt = Now.AddDays(-1) } }.BuildMockDbSet().Object);
             Db.Setup(c => c.DeliveryBlocks).Returns(new List<DeliveryBlock> { new() { Id = 1, AssessmentAttemptId = 1 } }.BuildMockDbSet().Object);
             Db.Setup(c => c.DeliveryItems).Returns(new List<DeliveryItem> { new() { Id = 1, BlockId = 1, QuestionVersionId = 1, MaxPointsSnapshot = 1m } }.BuildMockDbSet().Object);
-            Db.Setup(c => c.DeliveryResponses).Returns(new List<DeliveryResponse> { new() { Id = 1, DeliveryItemId = 1 } }.BuildMockDbSet().Object);
+            Db.Setup(c => c.DeliveryResponses).Returns(new List<DeliveryResponse>
+                { new() { Id = 1, DeliveryItemId = 1, ResponsePayloadJson = "{\"selectedKeys\":[\"A\"]}" } }.BuildMockDbSet().Object);
             Db.Setup(c => c.ResponseEvaluations).Returns(new List<ResponseEvaluation>
                 { new() { Id = 1, ResponseId = 1, IsCurrent = true, State = "Published", EarnedPoints = 1m } }.BuildMockDbSet().Object);
             Db.Setup(c => c.QuestionContentVersions).Returns(new List<QuestionContentVersion>
-                { new() { Id = 1, QuestionId = 7, SkillAreaId = 6, TargetCefr = "A2" } }.BuildMockDbSet().Object);
+                { new() { Id = 1, QuestionId = 7, SkillAreaId = 6, TargetCefr = "A2", Prompt = "She ___ to school." } }.BuildMockDbSet().Object);
+            Db.Setup(c => c.QuestionVersionOptions).Returns(new List<QuestionVersionOption>
+                { new() { QuestionVersionId = 1, OptionKey = "A", Content = "goes", IsCorrect = true } }.BuildMockDbSet().Object);
             Db.Setup(c => c.QuestionDetailLabels).Returns(new List<QuestionDetailLabel>().BuildMockDbSet().Object);
             Db.Setup(c => c.SkillAreas).Returns(new List<SkillArea> { new() { Id = 6, Name = "Grammar" } }.BuildMockDbSet().Object);
             Db.Setup(c => c.Grades).Returns(new List<Grade>().BuildMockDbSet().Object);
@@ -168,8 +207,9 @@ public class ProficiencySummaryTests
         }
     }
 
-    private static readonly ProficiencySummaryContent Valid = new("Grammar went well in your test.",
-        [P("You answered the A2 grammar questions.", "skill:Grammar")], [], [P("Try a B1 grammar drill.")]);
+    private static readonly ProficiencySummaryContent Valid = new("You are at A2 in grammar.", "Grammar is going well.",
+        [new("Grammar", "You use the present simple for habits.", "Stretch towards the past simple.", "Tell short stories in the past.", ["skill:Grammar"])],
+        [new("Try a short past-simple drill.", "Grammar")], "Keep going.");
 
     [Fact]
     public async Task Get_WithoutTheTable_IsUnavailable_AndNeverAsks()
@@ -206,7 +246,10 @@ public class ProficiencySummaryTests
 
         Assert.Equal(ProficiencySummaryStatus.Ready, first.Status);
         Assert.Equal("vi", first.Language);
-        Assert.Equal(["Placement"], first.Content!.Strengths.Single().Sources);
+        var grammar = first.Content!.Skills.Single();
+        Assert.Equal(["Placement"], grammar.Sources);
+        Assert.Equal(("A2", SkillVerdicts.OnTrack), (grammar.Level, grammar.Verdict));
+        Assert.Equal("Grammar", Assert.Single(first.SkillBasis).Skill);
         var row = Assert.Single(f.Rows);
         Assert.Equal(("Completed", "model-x", ProficiencySummaryPrompt.Version), (row.Status, row.Model, row.PromptVersion));
         Assert.Null(row.LeaseUntil);
@@ -220,7 +263,7 @@ public class ProficiencySummaryTests
     {
         var f = new Fixture();
         f.Generator.Setup(g => g.GenerateAsync(It.IsAny<ProficiencyEvidence>(), "vi", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ProficiencySummaryGeneration("model-x", Valid with { Summary = "You got 9/10." }, null));
+            .ReturnsAsync(new ProficiencySummaryGeneration("model-x", Valid with { Overview = "You got 9/10." }, null));
 
         var view = await f.Generate();
 
@@ -249,20 +292,35 @@ public class ProficiencySummaryTests
     }
 
     [Fact]
-    public async Task Get_WhenTheEvidenceChanged_ShowsTheOlderSummaryAsStale()
+    public async Task Get_WhenTheEvidenceChanged_ShowsTheOlderSummaryAsStale_ButNotOneFromAnOlderPrompt()
     {
         var f = new Fixture();
-        f.Rows.Add(new StudentProficiencySummary
+        var row = new StudentProficiencySummary
         {
             StudentId = 10, Language = "vi", Status = "Completed", EvidenceFingerprint = "older", PromptVersion = ProficiencySummaryPrompt.Version,
             SummaryJson = System.Text.Json.JsonSerializer.Serialize(Valid, ProficiencySummaryPrompt.Json), FinishedAt = Now.AddDays(-3)
-        });
+        };
+        f.Rows.Add(row);
 
         var view = await f.Get();
 
         Assert.Equal(ProficiencySummaryStatus.Stale, view.Status);
-        Assert.Equal(Valid.Summary, view.Content!.Summary);
+        Assert.Equal(Valid.Headline, view.Content!.Headline);
         Assert.Equal(Now.AddDays(-3), view.GeneratedAt);
+        row.PromptVersion = "proficiency-summary-v1";
+        var older = await f.Get();
+        Assert.Equal((ProficiencySummaryStatus.Missing, (ProficiencySummaryContentView?)null), (older.Status, older.Content));
+    }
+
+    [Fact]
+    public async Task Generate_ReadsTheExampleAnswer_FromTheStoredResponseAndOptions()
+    {
+        var f = new Fixture();
+
+        var evidence = await ProficiencyEvidenceReader.ReadAsync(f.Db.Object, 10, Now, default);
+
+        var item = Assert.Single(evidence.Items);
+        Assert.Equal(("item:1", "She ___ to school.", "goes", "goes", true), (item.Id, item.Question, item.StudentAnswer, item.CorrectAnswer, item.Correct));
     }
 
     [Fact]

@@ -19,7 +19,10 @@ namespace Helix.Infrastructure.Services;
 public sealed class GoogleCalendarService(ApplicationDbContext db, GoogleCalendarOptions options,
     GoogleCalendarClient google, IDataProtectionProvider protection, ILogger<GoogleCalendarService> logger) : IGoogleCalendarService
 {
-    private readonly IDataProtector protector = protection.CreateProtector("HELIX.GoogleCalendar.Credentials.v1");
+    private readonly GoogleCalendarTokenProtector protector = new(options, protection);
+    // Connections whose stored credentials this server cannot read (written by another server before the shared token key
+    // existed). The worker skips them instead of marking them for reconnection: the server that wrote them can still sync.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, string> unreadable = new();
     private static DateTimeOffset Now => DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
     private static void Authorize(AuthenticatedActor actor)
     {
@@ -84,7 +87,9 @@ public sealed class GoogleCalendarService(ApplicationDbContext db, GoogleCalenda
             .ExecuteUpdateAsync(u => u.SetProperty(x => x.LeaseUntil, (DateTimeOffset?)null).SetProperty(x => x.PendingStateHash, stateHash)
                 .SetProperty(x => x.ProtectedVerifier, protectedVerifier).SetProperty(x => x.PendingExpiresAt, now.AddMinutes(10)), token);
         if (changed == 0) throw Busy();
-        var url = GoogleCalendarOAuth.Url(options, state, verifier);
+        // Reconnecting keeps the same Google account: Google preselects it and only asks for consent again.
+        var loginHint = !switchAccount && row.NeedsReconnect ? row.AccountEmail : null;
+        var url = GoogleCalendarOAuth.Url(options, state, verifier, loginHint);
         return new(url, correlation);
     }
     public async Task<GoogleCalendarCallback> CompleteAsync(string? code, string? state, string? correlation, string? error, CancellationToken token)
@@ -116,7 +121,7 @@ public sealed class GoogleCalendarService(ApplicationDbContext db, GoogleCalenda
         var redirect = meetLesson is not null
             ? $"{options.FrontendBaseUrl}/mentor/classes/{meetLesson.ClassId}/sessions/{meetLesson.Id}?view=session&googleMeet="
             : row.User.Role is UserRole.Admin or UserRole.Coordinator or UserRole.Mentor or UserRole.Student
-                ? options.FrontendBaseUrl + "/" + GoogleCalendarEvent.RolePath(row.User.Role) + "/timetable?googleCalendar="
+                ? options.FrontendBaseUrl + "/profile?tab=calendar&googleCalendar="
                 : options.FrontendBaseUrl + "/login?googleCalendar=";
         var lease = now.AddMinutes(3);
         if (await db.GoogleCalendarConnections.Where(x => x.Id == row.Id && x.PendingStateHash == hash && x.PendingExpiresAt > now && (x.LeaseUntil == null || x.LeaseUntil <= now))
@@ -140,7 +145,13 @@ public sealed class GoogleCalendarService(ApplicationDbContext db, GoogleCalenda
             if (row.GoogleSubject != granted.Subject)
             {
                 if (row.ProtectedRefreshToken is not null)
-                    await google.RevokeAsync(protector.Unprotect(row.ProtectedRefreshToken), ct);
+                {
+                    try { await google.RevokeAsync(protector.Unprotect(row.ProtectedRefreshToken), ct); }
+                    catch (Exception e) when (e is CalendarRemoteException or CryptographicException)
+                    {
+                        logger.LogWarning("Previous calendar token revoke skipped for {ConnectionId} ({ErrorType}).", row.Id, e.GetType().Name);
+                    }
+                }
                 row.CalendarId = null; row.ManagedEventsJson = "{}";
                 row.ConnectionKey = Guid.NewGuid().ToString("N"); row.LastSyncedAt = null; row.LastMeetError = null;
             }
@@ -201,7 +212,9 @@ public sealed class GoogleCalendarService(ApplicationDbContext db, GoogleCalenda
             row = await db.GoogleCalendarConnections.AsNoTracking().SingleAsync(x => x.Id == row.Id, token);
             if (row.ProtectedRefreshToken is null || row.NeedsReconnect)
                 throw new ConflictException("Connect Google Calendar first.", "CALENDAR_RECONNECT");
-            var access = await google.RefreshAsync(protector.Unprotect(row.ProtectedRefreshToken), token);
+            var refresh = protector.Unprotect(row.ProtectedRefreshToken);
+            if (protector.NeedsUpgrade(row.ProtectedRefreshToken)) row.ProtectedRefreshToken = protector.Protect(refresh);
+            var access = await google.RefreshAsync(refresh, token);
             return await EnsureMeetForLessonAsync(row, actor, lesson, access, lease, token);
         }
         catch (CalendarRemoteException e) when (e.Reason is "Reconnect" or "ConsentRequired" or "PermissionDenied" or "CalendarMissing")
@@ -300,8 +313,11 @@ public sealed class GoogleCalendarService(ApplicationDbContext db, GoogleCalenda
     public async Task<bool> RunNextAsync(CancellationToken token)
     {
         if (!options.Available) return false;
+        await ForgetReconnectedAsync(token);
+        var skip = unreadable.Keys.ToArray();
         var now = Now;
         var row = await db.GoogleCalendarConnections.AsNoTracking().Include(x => x.User)
+            .Where(x => !skip.Contains(x.Id))
             .Where(x => x.ProtectedRefreshToken != null && !x.NeedsReconnect && x.NextSyncAt <= now && (x.PendingExpiresAt == null || x.PendingExpiresAt <= now) && (x.LeaseUntil == null || x.LeaseUntil <= now))
             .OrderBy(x => x.NextSyncAt).ThenBy(x => x.Id).FirstOrDefaultAsync(token);
         if (row is null) return false;
@@ -316,7 +332,17 @@ public sealed class GoogleCalendarService(ApplicationDbContext db, GoogleCalenda
             var ct = deadline.Token;
             row = await db.GoogleCalendarConnections.AsNoTracking().Include(x => x.User).SingleAsync(x => x.Id == row.Id, ct);
             if (row.ProtectedRefreshToken is null || row.NeedsReconnect) return false;
-            var access = await google.RefreshAsync(protector.Unprotect(row.ProtectedRefreshToken!), ct);
+            string refresh;
+            try { refresh = protector.Unprotect(row.ProtectedRefreshToken); }
+            catch (CryptographicException)
+            {
+                // Written by another server's key ring: leave the connection untouched for that server to sync.
+                unreadable[row.Id] = GoogleCalendarEvent.Hash(row.ProtectedRefreshToken);
+                logger.LogWarning("Calendar connection {ConnectionId} is protected by another server's key; skipped here.", row.Id);
+                return true;
+            }
+            if (protector.NeedsUpgrade(row.ProtectedRefreshToken)) row.ProtectedRefreshToken = protector.Protect(refresh);
+            var access = await google.RefreshAsync(refresh, ct);
             if (row.CalendarId is null)
             {
                 row.CalendarId = await google.CreateCalendarAsync(access, ct);
@@ -378,6 +404,19 @@ public sealed class GoogleCalendarService(ApplicationDbContext db, GoogleCalenda
         }
         finally { await ReleaseAsync(row.Id, lease); }
         return true;
+    }
+    // A connection that was reconnected (new stored credentials) or disconnected is no longer skipped.
+    private async Task ForgetReconnectedAsync(CancellationToken token)
+    {
+        if (unreadable.IsEmpty) return;
+        var ids = unreadable.Keys.ToArray();
+        var current = await db.GoogleCalendarConnections.AsNoTracking().Where(x => ids.Contains(x.Id))
+            .Select(x => new { x.Id, x.ProtectedRefreshToken }).ToListAsync(token);
+        foreach (var id in ids)
+        {
+            var stored = current.FirstOrDefault(x => x.Id == id)?.ProtectedRefreshToken;
+            if (stored is null || GoogleCalendarEvent.Hash(stored) != unreadable.GetValueOrDefault(id)) unreadable.TryRemove(id, out _);
+        }
     }
     private async Task<DateTimeOffset> ClaimAsync(long id, CancellationToken token, bool ignorePending = false)
     {

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Globalization;
 using System.Net;
 using System.Text;
@@ -346,6 +347,73 @@ public sealed class GoogleCalendarTests
         Assert.True(sent.SwitchAccount);
         Assert.Equal(42, sent.SessionId);
     }
+
+    [Fact]
+    public void Reconnecting_preselects_the_linked_account_and_still_asks_for_consent()
+    {
+        var hinted = QueryHelpers.ParseQuery(new Uri(GoogleCalendarOAuth.Url(Options, "state", "verifier", "student1@helix.com")).Query);
+        Assert.Equal("student1@helix.com", hinted["login_hint"].ToString());
+        Assert.Equal("consent", hinted["prompt"].ToString());
+        Assert.Equal("offline", hinted["access_type"].ToString());
+
+        var chooser = QueryHelpers.ParseQuery(new Uri(GoogleCalendarOAuth.Url(Options, "state", "verifier")).Query);
+        Assert.False(chooser.ContainsKey("login_hint"));
+        Assert.Equal("consent select_account", chooser["prompt"].ToString());
+    }
+
+    private static GoogleCalendarOptions WithKey(string key) => new()
+    {
+        Enabled = true, ClientId = Options.ClientId, ClientSecret = Options.ClientSecret,
+        RedirectUri = Options.RedirectUri, FrontendBaseUrl = Options.FrontendBaseUrl, TokenKey = key
+    };
+
+    [Fact]
+    public void Shared_token_key_lets_every_server_on_the_database_read_the_same_connection()
+    {
+        var key = Convert.ToBase64String(Enumerable.Range(1, 32).Select(i => (byte)i).ToArray());
+        // Two servers: same shared key, different DataProtection key rings (the deployed API and a local API).
+        var deployed = new GoogleCalendarTokenProtector(WithKey(key), new EphemeralDataProtectionProvider());
+        var local = new GoogleCalendarTokenProtector(WithKey(key), new EphemeralDataProtectionProvider());
+        var stored = deployed.Protect("refresh-token");
+        Assert.StartsWith("g1:", stored);
+        Assert.DoesNotContain("refresh-token", stored);
+        Assert.Equal("refresh-token", local.Unprotect(stored));
+        Assert.False(local.NeedsUpgrade(stored));
+        Assert.NotEqual(stored, deployed.Protect("refresh-token"));
+    }
+
+    [Fact]
+    public void Credentials_from_before_the_shared_key_are_still_read_and_marked_for_rewrite()
+    {
+        var provider = new EphemeralDataProtectionProvider();
+        var before = new GoogleCalendarTokenProtector(Options, provider).Protect("refresh-token");
+        var after = new GoogleCalendarTokenProtector(WithKey(Convert.ToBase64String(new byte[32])), provider);
+        Assert.Equal("refresh-token", after.Unprotect(before));
+        Assert.True(after.NeedsUpgrade(before));
+        Assert.False(new GoogleCalendarTokenProtector(Options, provider).NeedsUpgrade(before));
+    }
+
+    [Fact]
+    public void A_different_key_or_an_altered_value_is_never_read_as_a_token()
+    {
+        var stored = new GoogleCalendarTokenProtector(WithKey(Convert.ToBase64String(new byte[32])), new EphemeralDataProtectionProvider()).Protect("refresh-token");
+        var otherKey = new GoogleCalendarTokenProtector(WithKey(Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray())), new EphemeralDataProtectionProvider());
+        Assert.ThrowsAny<CryptographicException>(() => otherKey.Unprotect(stored));
+        var noKey = new GoogleCalendarTokenProtector(Options, new EphemeralDataProtectionProvider());
+        Assert.ThrowsAny<CryptographicException>(() => noKey.Unprotect(stored));
+        Assert.ThrowsAny<CryptographicException>(() => noKey.Unprotect("g1:not-base64!"));
+        // Written by another server's own key ring: unreadable here, which the worker skips instead of marking reconnect.
+        var foreign = new GoogleCalendarTokenProtector(Options, new EphemeralDataProtectionProvider()).Protect("refresh-token");
+        Assert.ThrowsAny<CryptographicException>(() => noKey.Unprotect(foreign));
+    }
+
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", true)]
+    [InlineData("too-short", false)]
+    [InlineData("AAAA", false)]
+    public void An_invalid_token_key_keeps_the_integration_off_instead_of_writing_unreadable_tokens(string key, bool available) =>
+        Assert.Equal(available, WithKey(key).Available);
 
     [Fact]
     public async Task Token_endpoint_non_json_error_returns_google_unavailable()

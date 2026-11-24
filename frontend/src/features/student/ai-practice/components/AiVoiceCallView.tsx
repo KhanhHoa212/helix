@@ -76,6 +76,7 @@ interface AiVoiceCallViewProps {
   onHint?: () => void;
   onToggleSubtitles?: () => void;
   onOpenTranscript?: () => void;
+  isTranscriptOpen?: boolean;
   /** Mission goals and turn budget; null for older sessions. */
   callState?: AiCallState | null;
   /** "Keep talking" after the call ended (once per call). */
@@ -107,6 +108,7 @@ export function AiVoiceCallView({
   onHint,
   onToggleSubtitles,
   onOpenTranscript,
+  isTranscriptOpen = false,
   callState = null,
   onExtend,
   isExtending = false,
@@ -483,11 +485,19 @@ export function AiVoiceCallView({
               <button
                 type="button"
                 onClick={onOpenTranscript}
+                aria-pressed={isTranscriptOpen}
                 title="View conversation history & feedback"
                 aria-label="Conversation history"
                 className="flex cursor-pointer flex-col items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-800 transition outline-none"
               >
-                <span className="grid size-11 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-2xs hover:bg-slate-50 transition active:scale-95">
+                <span
+                  className={cn(
+                    "grid size-11 place-items-center rounded-full border shadow-2xs transition active:scale-95",
+                    isTranscriptOpen
+                      ? "border-brand-300 bg-brand-50 text-brand-700"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50",
+                  )}
+                >
                   <History size={18} />
                 </span>
                 <span className="text-[10px]">History</span>

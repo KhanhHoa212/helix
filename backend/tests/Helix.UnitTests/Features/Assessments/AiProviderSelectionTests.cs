@@ -119,6 +119,32 @@ public sealed class AiProviderSelectionTests
         }
     }
 
+    // ---- the proficiency review: its own setting, Gemini unless set otherwise
+
+    [Theory]
+    [InlineData(null, typeof(GeminiProficiencySummaryGenerator))]
+    [InlineData("", typeof(GeminiProficiencySummaryGenerator))]
+    [InlineData("Gemini", typeof(GeminiProficiencySummaryGenerator))]
+    [InlineData(" deepseek ", typeof(DeepSeekProficiencySummaryGenerator))]
+    public void TheProficiencyReview_UsesItsOwnSetting_AndGeminiByDefault(string? value, Type expected)
+    {
+        // The catalog stays on DeepSeek either way: the two settings never move each other.
+        using var provider = Build(value is null ? Config() : Config(("Ai:ProficiencyProvider", value)));
+
+        Assert.IsType(expected, provider.GetRequiredService<IProficiencySummaryGenerator>());
+        Assert.IsType<DeepSeekCatalogQuestionGenerator>(provider.GetRequiredService<ICatalogQuestionGenerator>());
+    }
+
+    [Fact]
+    public void TheProficiencyReview_HasItsOwnGeminiModelAndFallback_ByDefault()
+    {
+        using var provider = Build(Config(("Gemini:Model", "gemini-3.1-flash-lite")));
+        var gemini = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<GeminiOptions>>().Value;
+
+        Assert.Equal(("gemini-3.8-flash", "gemini-3.5-flash", "low"), (gemini.ProficiencyModel, gemini.ProficiencyFallbackModel, gemini.ProficiencyThinkingLevel));
+        Assert.Throws<InvalidOperationException>(() => Build(Config(("Ai:ProficiencyProvider", "Claude"))));
+    }
+
     // ---- the two practice question sets: their own setting
 
     private static ServiceProvider BuildPractice(IConfiguration configuration)

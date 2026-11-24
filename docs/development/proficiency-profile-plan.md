@@ -1,6 +1,6 @@
 # Hồ sơ năng lực: nhận xét tổng quan của AI và gộp Hồ sơ học tập
 
-> Trạng thái (2026-11-24): **PP1–PP3 đã làm, chưa commit** (xem mục 8). PP4–PP7 chưa làm. Dữ liệu hiện trạng đọc từ code và DB chung (chỉ đọc) cùng ngày.
+> Trạng thái (2026-11-24): **PP1–PP6 đã làm, chưa commit** (mục 8–10). Migration `AddProficiencySummariesAndDropOldProfileFields` đã nằm trong `src` (mục 10). Dữ liệu hiện trạng đọc từ code và DB chung (chỉ đọc) cùng ngày.
 
 ## 0. Mục tiêu
 
@@ -216,3 +216,107 @@ Mỗi bước dừng để chạy kiểm tra. Theo quy ước hiện tại, ch�
   - Prettier sạch cho các file vốn sạch; `ProficiencyProfilePage` và `SessionsPage` đã không sạch từ HEAD nên không định dạng lại;
   - `proficiency.browser.mjs`: 9/9 qua, có bước mới cho khối mục tiêu và chuyển hướng route cũ;
   - test i18n: 45/46 (ca `ClassEditorDialog` đã lỗi từ trước). Có lúc chạy ra 18 ca lỗi "useContext null", nhưng chạy lại không gặp nữa.
+
+## 9. Kết quả PP4–PP6 (2026-11-24, chưa commit)
+
+**Lưu trữ:** chọn bảng mới `student_proficiency_summaries` theo hướng ban đầu.
+- Cột: `student_id` (FK users, cascade), `language` (en/vi), `status` (Generating/Completed/Failed), `prompt_version`, `evidence_fingerprint`, `summary_json` (jsonb), `model`, `error_code`, `lease_until`, `finished_at`, `created_at`, `updated_at` (token chống ghi đè).
+- Unique `(student_id, language)`; check constraint cho language và status.
+- Mỗi học sinh, mỗi ngôn ngữ một dòng; viết lại thì ghi đè, không giữ lịch sử.
+
+**Migration `AddStudentProficiencySummaries`:**
+- Chỉ tạo đúng bảng này.
+- **Chưa đưa vào `src`**, vì `dotnet watch` đang chạy: API sẽ không khởi động (`DATABASE_SHARED_UPGRADE_REQUIRED`) cho đến khi DB chung được nâng cấp.
+- Ba file (migration, Designer, snapshot) nằm trong scratchpad của phiên, thư mục `proficiency-migration/`.
+- Khi chưa có migration trong `src`, 6 unit test kiểm tra model khớp snapshot sẽ lỗi. Đó là trạng thái tạm thời.
+
+**Khi bảng chưa có:** `HasProficiencySummarySchemaAsync` trả false, API trả `Unavailable`, thẻ hiện "chưa được bật trên máy chủ". Không có gì hỏng.
+
+**AI (PP4):**
+- `ProficiencySummaryPrompt` (Application) dùng chung cho DeepSeek và Gemini, theo `Ai:Provider` như nhận xét placement.
+- `Accept` (chạy trong handler):
+  - bỏ ý không có mã bằng chứng hợp lệ, trừ bước tiếp theo;
+  - bỏ "điểm mạnh" dựa vào chủ đề phần lớn sai, và ngược lại;
+  - xóa mã bằng chứng lọt vào câu;
+  - từ chối cả câu trả lời nếu có số "a/b" không có trong bằng chứng, có phần trăm, hoặc có từ nội bộ.
+- Sai thì hỏi lại một lần; vẫn sai thì lưu Failed.
+
+**API (PP5):**
+- `GET /api/student/proficiency-summary?language=vi|en`: không gọi AI. Trạng thái: Unavailable, NotEnoughEvidence, Missing, Stale, Generating, Ready hoặc Failed.
+- `POST` cùng đường dẫn (giới hạn tần suất `AiGeneration`): chỉ viết khi Missing, Stale hoặc Failed.
+- Kèm theo luôn có `fallback` (điểm mạnh/yếu hệ thống tự chọn) và `basis` (số bài kiểm tra, số lượt luyện tập 30 ngày).
+
+**Giao diện (PP6):** `ProficiencySummaryCard` nằm dưới thẻ mức hiện tại.
+- Khi thiếu hoặc cũ thì tự gọi POST một lần mỗi lượt vào trang.
+- Khi đang có yêu cầu khác viết thì hỏi lại mỗi 4 giây.
+- Mỗi ý có nhãn nguồn: Bài kiểm tra, Luyện nói hoặc Nhận xét của giáo viên.
+- Khi Failed thì hiện phần hệ thống tự chọn cùng nút "Thử viết lại".
+- Khi chưa có bài kiểm tra thì ẩn thẻ.
+
+**Kiểm tra:**
+- **Bản sao backend có migration:** `dotnet test` 4286/4286. Kịch bản native PostgreSQL qua: nhận xét lưu một lần, yêu cầu lặp lại không gọi AI, hai yêu cầu cùng lúc chỉ gọi AI 1 lần, DB từ chối dòng trùng và trạng thái lạ.
+- **`src` (chưa có migration):** 4280/4286, 6 ca lỗi đều là kiểm tra snapshot.
+- **Frontend:**
+  - typecheck và ESLint qua; test i18n 46/46;
+  - `proficiency.browser.mjs` 11/11, gồm hai bước mới: tự viết rồi hiển thị nguồn, không gọi lại khi đã có; lỗi thì hiện phần hệ thống tự chọn và nút thử lại.
+
+**Chưa thử:** gọi AI thật (DeepSeek/Gemini). Việc này cần migration trên DB chung và tài khoản học sinh thật.
+
+**Còn lại (PP7):**
+1. Đưa migration vào `src` (khi dừng `dotnet watch` hoặc chấp nhận API dừng đến lúc DB được nâng cấp).
+2. Áp dụng lên DB chung theo quy trình sao lưu, chạy thử, một giao dịch có kiểm tra (cần bạn đồng ý).
+3. Thử thật trên trình duyệt.
+4. Cập nhật `docs/architecture/current-state.md`.
+
+## 10. Migration cuối cùng và dọn schema (2026-11-24)
+
+Theo quyết định của người dùng, migration `20261124073612_AddProficiencySummariesAndDropOldProfileFields` làm các việc sau.
+- **Tạo** bảng `student_proficiency_summaries`.
+- **Xóa** 4 cột của `learning_profiles`: `SelfAssessedLevel`, `DeviceAvailability`, `PreferredSchedule`, `IsCompleted`.
+  - Kèm theo, xóa 3 API tra cứu `GET /api/lookups/learning-levels|device-options|schedule-options` và `LearningProfileLookups`.
+  - `UpdateProfileCommand` chỉ còn `(LearningGoals, TargetSkills)`; `LearningProfileDto` chỉ còn Id, StudentId, LearningGoals, TargetSkills.
+- **Xóa** bảng `monitoring_reports`, viết tay vì entity đã bị gỡ khỏi model từ trước nên EF không tự sinh. `Down` tạo lại bảng nhưng không khôi phục dữ liệu. Ba khóa tệp của 2 dòng cũ trên R2 không bị xóa.
+- **Giữ** cột `student_ai_memories.CoreProfileJson` (ngừng đọc). Lý do: cột nằm trong hợp đồng tương thích `RetainedMigrationHistory.SchemaGuard` và bảng dùng chung với luyện nói. Chỉ xóa sau khi mọi nhánh đã merge.
+- **Không đụng** 6 bảng lịch sử AI được giữ lại có chủ đích, cũng như `google_calendar_connections` và 2 migration Google Calendar của đồng đội.
+
+**Hệ quả với các nhánh khác:** nhánh nào chưa merge thì vẫn ánh xạ 4 cột đã xóa, nên truy vấn `learning_profiles` sẽ lỗi cho tới khi merge. Người dùng đã chấp nhận.
+
+## 11. Nhận xét kiểu người hướng dẫn, chạy bằng Gemini (2026-11-24, chưa commit)
+
+**Vấn đề của bản đầu:**
+- AI chỉ nhận bảng đếm số câu đúng, nên câu văn thường kiểu "đúng 4/4", nghe như chấm bài thay vì đánh giá năng lực.
+- Ba danh sách phẳng trộn lẫn các kỹ năng với nhau.
+- Nhãn "Bài kiểm tra" lặp lại ở mọi ý.
+
+**Thay đổi:**
+- **Gói bằng chứng:**
+  - Thêm `Items`: với mỗi kỹ năng, tối đa 6 câu sai và 3 câu đúng của các bài gần nhất, gồm câu hỏi, đáp án học sinh chọn, đáp án đúng và chủ đề. Lấy từ `delivery_responses.response_payload_json` và `question_version_options`.
+  - Thêm `Verdict` cho từng kỹ năng, **do hệ thống tự quyết**: Strong (mức cao nhất), NeedsWork (mức thấp nhất, khi các kỹ năng lệch nhau từ 1 mức trở lên), OnTrack, NotEnoughEvidence.
+- **Prompt v2** (`proficiency-summary-v2`): AI đóng vai người hướng dẫn, nhận xét năng lực chứ không nhận xét bài làm. Từ câu sai, nó suy ra điểm ngôn ngữ cụ thể (ví dụ thì quá khứ hoàn thành, collocation "make a decision").
+- **Đầu ra mới:** `headline`, `overview`, `skills[]` (mỗi kỹ năng có `canDo`, `workOn`, `nextGoal`, `evidenceIds`), `nextSteps[]` (kèm kỹ năng), `encouragement`.
+- **`Accept`:**
+  - bỏ phần đánh giá kỹ năng không trích bằng chứng của đúng kỹ năng đó;
+  - từ chối cả câu trả lời nếu có điểm số dưới mọi dạng ("3/4", "3 trên 4", "3 out of 4"), phần trăm, số thứ tự câu hỏi, hoặc từ nội bộ.
+- **Trả về cho trang:** mức và nhận định lấy từ bằng chứng hiện tại, không lấy từ AI. Kèm `skillBasis` để hiện dòng "căn cứ": số câu theo mức và chủ đề, nơi duy nhất còn hiện con số.
+- **Gemini:**
+  - Khóa cấu hình mới `Ai:ProficiencyProvider`, mặc định Gemini; `Ai:Provider` của ngân hàng câu hỏi giữ nguyên.
+  - `GeminiOptions`: `ProficiencyModel=gemini-3.8-flash`, `ProficiencyFallbackModel=gemini-3.5-flash`, `ProficiencyThinkingLevel=low`, `ProficiencyTimeoutSeconds=45`.
+  - Dùng `responseSchema` của Gemini, giới hạn tên kỹ năng trong số kỹ năng được đánh giá.
+- **Giao diện:**
+  - Thẻ tổng quan chỉ còn headline, đoạn tổng quan, nhãn "Thế mạnh" và "Ưu tiên", bước tiếp theo (có nút luyện tập) và lời động viên.
+  - Đánh giá từng kỹ năng nằm trong thẻ kỹ năng: nhãn nhận định, "Bạn làm được", "Cần cải thiện", "Mục tiêu tiếp theo", và phần "Căn cứ đánh giá" có thể mở ra.
+- **Nhận xét đã lưu theo prompt v1** sẽ không hiện nữa và được viết lại tự động khi học sinh mở trang.
+
+**Đo model** (cùng một prompt dựng từ học sinh giả lập, câu hỏi do người viết tự đặt, không có dữ liệu thật; mỗi model chạy 2 lần, cả 8 lần đều đúng cấu trúc JSON):
+
+| Model | Thời gian | Nhận xét |
+|---|---|---|
+| gemini-3.1-flash-lite | 3,7–4,6 s | chung chung |
+| gemini-3.5-flash-lite | 3,3 s | chép lại nguyên câu |
+| gemini-3.5-flash, thinking mặc định / thấp | 18–20 s / 7 s | cụ thể |
+| **gemini-3.8-flash, thinking thấp** | **11–12 s** | **cụ thể nhất, nhận ra cả thói quen đọc lướt** |
+| gemini-3.8-flash, thinking mặc định | 25–31 s | không hơn bản thấp |
+
+**Kiểm tra:**
+- **Backend:** `dotnet test` 4291/4291; kịch bản native PostgreSQL qua, gồm truy vấn đọc câu hỏi và đáp án.
+- **Frontend:** typecheck, ESLint, build qua; `proficiency.browser.mjs` qua hết, có kiểm tra đánh giá nằm trong thẻ kỹ năng; test i18n 46/46. Có những lần chạy ra 18 ca lỗi "useContext null", chạy lại với cùng file thì hết.

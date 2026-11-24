@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Check, X } from "lucide-react";
+import { ArrowUpRight, Check, X } from "lucide-react";
 import { DataTable, type DataTableColumn } from "@/components/ui";
 import { SelectControl } from "@/components/common/SelectControl";
 import {
@@ -34,6 +34,7 @@ export default function StudentAttendanceReport({
 }) {
   const { user } = useAuth();
   const { t } = useTranslation("classSpace");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [selected, setSelected] = useState<number | null>(null);
   const active =
     classes.find((c) => c.classId === (selected ?? initialClassId)) ||
@@ -69,25 +70,48 @@ export default function StudentAttendanceReport({
         a.id - b.id,
     );
   const records = resource.data ?? new Map<number, AttendanceHistoryRow>();
+  const visibleSessions = sessions.filter(
+    (s) =>
+      statusFilter === "all" ||
+      (statusFilter === "pending"
+        ? !records.has(s.id)
+        : records.get(s.id)?.status === statusFilter),
+  );
   const columns: DataTableColumn<Session>[] = [
     {
       key: "slot",
       label: t("classLessons"),
       render: (s) => (
-        <span className="font-semibold">
+        <div className="font-semibold text-ink">
           {t("sessionShort", {
             number: s.classSessionNumber ?? sessions.indexOf(s) + 1,
           })}
-        </span>
+          <p className="mt-1 text-xs font-normal text-ink-muted sm:hidden">
+            {formatDate(s.sessionDate, "DD/MM/YYYY")}
+            <br />
+            {s.startTime.slice(0, 5)}–{s.endTime.slice(0, 5)}
+          </p>
+        </div>
       ),
     },
     {
       key: "date",
+      className: "hidden sm:table-cell",
+      headerClassName: "hidden sm:table-cell",
       label: t("sessionDate"),
-      render: (s) => formatDate(s.sessionDate, "ddd, DD/MM/YYYY"),
+      render: (s) => (
+        <div>
+          {formatDate(s.sessionDate, "ddd, DD/MM/YYYY")}
+          <p className="mt-1 text-xs md:hidden">
+            {s.startTime.slice(0, 5)}–{s.endTime.slice(0, 5)}
+          </p>
+        </div>
+      ),
     },
     {
       key: "time",
+      className: "hidden md:table-cell",
+      headerClassName: "hidden md:table-cell",
       label: t("sessionTime"),
       render: (s) => (
         <span className="whitespace-nowrap tabular-nums">
@@ -101,19 +125,31 @@ export default function StudentAttendanceReport({
       render: (s) => {
         const status = records.get(s.id)?.status;
         return (
-          <span
-            className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-medium ${status === "Present" ? "bg-emerald-50 text-emerald-700" : status === "Absent" ? "bg-red-50 text-red-700" : "bg-surface-muted text-ink-muted"}`}
-          >
-            {status === "Present" && <Check size={14} aria-hidden />}
-            {status === "Absent" && <X size={14} aria-hidden />}
-            {status ? t(`attendance.${status}`) : t("attendance.pending")}
-          </span>
+          <div>
+            <span
+              title={
+                status ? t(`attendance.${status}`) : t("attendance.pending")
+              }
+              className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-medium ${status === "Present" ? "bg-emerald-50 text-emerald-700" : status === "Absent" ? "bg-red-50 text-red-700" : "bg-surface-muted text-ink-muted"}`}
+            >
+              {status === "Present" && <Check size={14} aria-hidden />}
+              {status === "Absent" && <X size={14} aria-hidden />}
+              {status ? t(`attendance.${status}`) : t("attendancePendingShort")}
+            </span>
+            {records.get(s.id)?.note && (
+              <p className="mt-1 max-w-48 whitespace-pre-wrap break-words text-xs text-ink-muted lg:hidden">
+                {records.get(s.id)?.note}
+              </p>
+            )}
+          </div>
         );
       },
     },
     {
       key: "note",
-      label: t("sessionNotes"),
+      className: "hidden lg:table-cell",
+      headerClassName: "hidden lg:table-cell",
+      label: t("attendanceNote"),
       render: (s) => (
         <p className="max-w-sm whitespace-pre-wrap break-words text-sm text-ink-muted">
           {records.get(s.id)?.note || "—"}
@@ -122,70 +158,121 @@ export default function StudentAttendanceReport({
     },
     {
       key: "open",
-      label: "",
+      label: t("openMaterialSlot"),
+      align: "right",
       render: (s) => (
         <Link
+          aria-label={`${t("openMaterialSlot")}: ${t("sessionShort", { number: s.classSessionNumber ?? sessions.indexOf(s) + 1 })}`}
           className="inline-flex min-h-9 items-center rounded-lg px-3 text-xs font-semibold text-brand-800 hover:bg-brand-50"
           to={`/student/classes/${active.classId}/sessions/${s.id}`}
         >
-          {t("openMaterialSlot")}
+          <span className="hidden sm:inline">{t("openMaterialSlot")}</span>
+          <ArrowUpRight size={14} className="ml-1" aria-hidden />
         </Link>
       ),
     },
   ];
   return (
     <section className="min-w-0 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="text-base font-semibold text-ink">
-            {active.className}
-          </h3>
-          <p className="mt-1 text-sm text-ink-muted">{active.mentorName}</p>
+      {showClassFilter && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-base font-semibold text-ink">
+              {active.className}
+            </h3>
+            <p className="mt-1 text-sm text-ink-muted">{active.mentorName}</p>
+          </div>
+          {showClassFilter && classes.length > 1 && (
+            <SelectControl
+              label={t("switchClass")}
+              value={String(active.classId)}
+              options={classes.map((c) => ({
+                value: String(c.classId),
+                label: c.className,
+              }))}
+              onChange={(value) => {
+                setSelected(Number(value));
+                setStatusFilter("all");
+              }}
+              className="w-full sm:w-64"
+            />
+          )}
         </div>
-        {showClassFilter && classes.length > 1 && (
-          <SelectControl
-            label={t("switchClass")}
-            value={String(active.classId)}
-            options={classes.map((c) => ({
-              value: String(c.classId),
-              label: c.className,
-            }))}
-            onChange={(value) => setSelected(Number(value))}
-            className="w-full sm:w-64"
-          />
-        )}
-      </div>
+      )}
       {resource.loading ? (
         <SkeletonState />
       ) : resource.error ? (
         <ErrorState error={resource.error} onRetry={resource.reload} />
       ) : (
         <>
-          <dl className="flex flex-wrap gap-x-6 gap-y-2 border-y border-line py-3 text-sm">
-            {(["Present", "Absent", "Late", "Excused", "pending"] as const).map(
-              (status) => (
-                <div key={status} className="flex items-center gap-2">
-                  <dt className="text-ink-muted">
-                    {t(`attendance.${status}`)}
-                  </dt>
-                  <dd className="font-semibold tabular-nums text-ink">
-                    {
-                      sessions.filter((s) =>
+          <div className="overflow-hidden rounded-xl border border-line">
+            <div
+              className="grid grid-cols-2 divide-x divide-line bg-surface-muted/60 sm:grid-cols-3 lg:grid-cols-6"
+              role="group"
+              aria-label={t("attendanceStatus")}
+            >
+              {(
+                [
+                  "all",
+                  "Present",
+                  "Absent",
+                  "Late",
+                  "Excused",
+                  "pending",
+                ] as const
+              ).map((status) => {
+                const count =
+                  status === "all"
+                    ? sessions.length
+                    : sessions.filter((s) =>
                         status === "pending"
                           ? !records.has(s.id)
                           : records.get(s.id)?.status === status,
-                      ).length
-                    }
-                  </dd>
-                </div>
-              ),
+                      ).length;
+                return (
+                  <button
+                    key={status}
+                    type="button"
+                    aria-pressed={statusFilter === status}
+                    onClick={() => setStatusFilter(status)}
+                    className={`relative min-w-0 px-4 py-3 text-left transition-colors hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600 ${statusFilter === status ? "bg-brand-50 after:absolute after:inset-x-4 after:bottom-0 after:h-0.5 after:bg-brand-600" : ""}`}
+                  >
+                    <span className="block text-xs text-ink-muted">
+                      {status === "all"
+                        ? t("allLessons")
+                        : status === "pending"
+                          ? t("attendancePendingShort")
+                          : t(`attendance.${status}`)}
+                    </span>
+                    <span
+                      className={`mt-1 block text-xl font-semibold tabular-nums ${status === "Absent" && count ? "text-red-700" : status === "Present" && count ? "text-emerald-700" : "text-ink"}`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <p className="text-xs text-ink-muted">
+            {t("attendanceRecordedHint")}
+          </p>
+          <div className="overflow-hidden rounded-xl border border-line [&_table]:min-w-0 [&_th]:bg-surface-muted [&_th]:text-xs [&_th]:font-medium [&_th]:normal-case [&_th]:tracking-normal [&_td]:h-14 [&_td]:py-2.5">
+            {visibleSessions.length ? (
+              <DataTable
+                rows={visibleSessions}
+                columns={columns}
+                emptyTitle={t("attendanceNoSessions")}
+                emptyText=""
+              />
+            ) : (
+              <p className="px-4 py-8 text-center text-sm text-ink-muted">
+                {sessions.length
+                  ? t("noAttendanceMatches")
+                  : t("attendanceNoSessions")}
+              </p>
             )}
-          </dl>
-          <DataTable
-            rows={sessions}
-            columns={columns}
-            emptyTitle={t("attendanceNoSessions")}
-          />
+          </div>
         </>
       )}
     </section>

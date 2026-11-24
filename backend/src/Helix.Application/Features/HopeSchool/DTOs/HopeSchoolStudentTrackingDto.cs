@@ -15,6 +15,6 @@ public sealed record HopeSchoolStudentTrackingDto(
     string Email,
     string? Phone,
     string AccountStatus,
-    long ImportBatchId,
-    DateTimeOffset ImportedAt,
+    long? ImportBatchId,
+    DateTimeOffset? ImportedAt,
     IReadOnlyList<HopeSchoolStudentPlacementDto> Placements);

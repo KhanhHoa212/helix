@@ -34,14 +34,6 @@ public class GetProfileQueryHandler : IRequestHandler<GetProfileQuery, LearningP
             return null;
         }
 
-        return new LearningProfileDto(
-            profile.Id,
-            profile.StudentId,
-            profile.LearningGoals,
-            profile.SelfAssessedLevel,
-            profile.TargetSkills,
-            profile.DeviceAvailability,
-            profile.IsCompleted
-        );
+        return new LearningProfileDto(profile.Id, profile.StudentId, profile.LearningGoals, profile.TargetSkills);
     }
 }

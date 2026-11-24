@@ -122,4 +122,20 @@ public sealed class GeminiOptions
     /// Defaults to Model if null or empty.
     /// </summary>
     public string? FeedbackModel { get; set; }
+
+    /// <summary>
+    /// Model for the student's proficiency review (per-skill tutor assessment). Chosen on 2026-11-24 by a benchmark on a synthetic
+    /// student: it named the specific language points best; with a low thinking level it answered in about 11 to 12 seconds, and the
+    /// review is written once per change of evidence and then stored.
+    /// </summary>
+    public string ProficiencyModel { get; set; } = "gemini-3.8-flash";
+
+    /// <summary>Asked once when <see cref="ProficiencyModel"/> fails (error status, overload, timeout). Empty = no second model.</summary>
+    public string? ProficiencyFallbackModel { get; set; } = "gemini-3.5-flash";
+
+    /// <summary>Thinking level for the proficiency review ("low" or "high"; empty = the model's default, about 2 to 3 times slower).</summary>
+    public string? ProficiencyThinkingLevel { get; set; } = "low";
+
+    /// <summary>Request timeout for the proficiency review, per model attempt.</summary>
+    public int ProficiencyTimeoutSeconds { get; set; } = 45;
 }

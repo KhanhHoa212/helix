@@ -4,6 +4,7 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolStudentsTracking;
+using Helix.Application.Features.Sessions;
 using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -82,9 +83,19 @@ public class ExportHopeSchoolStudentsQueryHandler(
                 ? unassigned
                 : string.Join("\n", s.Placements.Select(p => $"{p.ClassName} ({p.CourseName} · {p.ProgramName})")));
             sheet.Cell(row, 5).Style.Alignment.WrapText = true;
-            sheet.Cell(row, 6).SetValue($"#{s.ImportBatchId}");
-            sheet.Cell(row, 7).SetValue(s.ImportedAt.UtcDateTime);
-            sheet.Cell(row, 7).Style.DateFormat.Format = "yyyy-mm-dd";
+            if (s.ImportBatchId is { } batchId && s.ImportedAt is { } importedAt)
+            {
+                sheet.Cell(row, 6).SetValue($"#{batchId}");
+                // The date shown on screen is Vietnam-local, so the export writes that same date.
+                sheet.Cell(row, 7).SetValue(SessionJoinWindow.LocalNow(importedAt.UtcDateTime).Date);
+                sheet.Cell(row, 7).Style.DateFormat.Format = "yyyy-mm-dd";
+            }
+            else
+            {
+                // Students without an import row (admin-created or bulk-imported) have no list.
+                sheet.Cell(row, 6).SetValue("—");
+                sheet.Cell(row, 7).SetValue("—");
+            }
         }
 
         sheet.SheetView.FreezeRows(1);

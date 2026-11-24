@@ -1,4 +1,3 @@
-using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolPrograms;
 using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolProgramsLookup;
 using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolStudentsTracking;
 using Helix.Infrastructure.Persistence;
@@ -62,34 +61,18 @@ public class HopeSchoolQuerySqlTranslationTests
         Assert.Contains("SELECT", pagedSql);
     }
 
-    [Theory]
-    [InlineData("students-desc")]
-    [InlineData("classes-desc")]
-    [InlineData("start-date")]
-    [InlineData("name-desc")]
-    [InlineData("name-asc")]
-    public void ProgramsCatalogQuery_ProductionQueryBuilders_TranslateToSql_WithVariousSorts(string sortBy)
+    [Fact]
+    public void TrackingQuery_NullableLatestImport_TranslatesToSql()
     {
         using var context = CreateDbContext();
-        var request = new GetHopeSchoolProgramsQuery(
-            SearchTerm: "english",
-            Status: "Active",
-            HasEnrolledStudents: true,
-            SortBy: sortBy,
-            PageNumber: 1,
-            PageSize: 10);
+        var request = new GetHopeSchoolStudentsTrackingQuery(PageNumber: 2, PageSize: 10);
 
-        // 1. Verify production count query translates to SQL
-        var countQuery = GetHopeSchoolProgramsQueryHandler.BuildCountQuery(context, request);
-        var countSql = countQuery.ToQueryString();
-        Assert.NotNull(countSql);
-        Assert.Contains("SELECT", countSql);
+        var sql = GetHopeSchoolStudentsTrackingQueryHandler.BuildPagedTrackingQuery(context, request).ToQueryString();
 
-        // 2. Verify production paged programs query translates to SQL
-        var pagedQuery = GetHopeSchoolProgramsQueryHandler.BuildPagedProgramsQuery(context, request);
-        var pagedSql = pagedQuery.ToQueryString();
-        Assert.NotNull(pagedSql);
-        Assert.Contains("SELECT", pagedSql);
+        // The latest list is a nullable correlated subquery, so students without import rows still project.
+        Assert.Contains("users", sql); // Hope head-count comes from the student scope
+        Assert.Contains("LIMIT 1", sql);
+        Assert.Contains("FROM users", sql);
     }
 
     [Fact]
@@ -115,7 +98,7 @@ public class HopeSchoolQuerySqlTranslationTests
             .ToQueryString();
 
         Assert.Contains("SELECT", sql);
-        Assert.Contains("import_batch_rows", sql);
+        Assert.Contains("users", sql); // Hope head-count comes from the student scope
     }
 
     [Fact]

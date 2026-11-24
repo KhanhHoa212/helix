@@ -4,6 +4,7 @@ using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MockQueryable.Moq;
 using Moq;
+using Helix.UnitTests.Common;
 
 namespace Helix.UnitTests.Features.Programs;
 
@@ -27,7 +28,7 @@ public class GetProgramsQueryHandlerTests
         var programsMock = programList.BuildMockDbSet();
         _contextMock.Setup(c => c.Programs).Returns(programsMock.Object);
 
-        var handler = new GetProgramsQueryHandler(_contextMock.Object, Moq.Mock.Of<Helix.Application.Contracts.Services.IDateTimeService>(c => c.UtcNow == new DateTime(2026, 10, 20, 0, 0, 0, DateTimeKind.Utc)));
+        var handler = CreateHandler(_contextMock, UserRole.Coordinator);
         var query = new GetProgramsQuery(Status: ProgramStatus.Active, PageNumber: 1, PageSize: 10);
 
         // Act
@@ -53,7 +54,7 @@ public class GetProgramsQueryHandlerTests
         var programsMock = programList.BuildMockDbSet();
         _contextMock.Setup(c => c.Programs).Returns(programsMock.Object);
 
-        var handler = new GetProgramsQueryHandler(_contextMock.Object, Moq.Mock.Of<Helix.Application.Contracts.Services.IDateTimeService>(c => c.UtcNow == new DateTime(2026, 10, 20, 0, 0, 0, DateTimeKind.Utc)));
+        var handler = CreateHandler(_contextMock, UserRole.Coordinator);
         var query = new GetProgramsQuery(SearchTerm: "ielts", PageNumber: 1, PageSize: 10);
 
         // Act
@@ -120,7 +121,7 @@ public class GetProgramsQueryHandlerTests
         var programsMock = programList.BuildMockDbSet();
         _contextMock.Setup(c => c.Programs).Returns(programsMock.Object);
 
-        var handler = new GetProgramsQueryHandler(_contextMock.Object, Moq.Mock.Of<Helix.Application.Contracts.Services.IDateTimeService>(c => c.UtcNow == new DateTime(2026, 10, 20, 0, 0, 0, DateTimeKind.Utc)));
+        var handler = CreateHandler(_contextMock, UserRole.Coordinator);
 
         // Act
         var result = await handler.Handle(
@@ -137,4 +138,64 @@ public class GetProgramsQueryHandlerTests
         Assert.Equal(1, program.ClassesMissingMentorCount);
         Assert.Equal(1, program.ClassesMissingScheduleCount);
     }
+
+    [Theory]
+    [InlineData(UserRole.Student)]
+    [InlineData(UserRole.Mentor)]
+    [InlineData(UserRole.HopeSchoolRepresentative)]
+    public async Task Handle_WhenNonStaff_NeverReturnsDraftProgramsEvenWhenFilteredByDraft(UserRole role)
+    {
+        // Arrange
+        _contextMock.Setup(c => c.Programs).Returns(AllStatuses().BuildMockDbSet().Object);
+        var handler = CreateHandler(_contextMock, role);
+
+        // Act
+        var unfiltered = await handler.Handle(new GetProgramsQuery(PageNumber: 1, PageSize: 10), CancellationToken.None);
+        var draftOnly = await handler.Handle(
+            new GetProgramsQuery(Status: ProgramStatus.Draft, PageNumber: 1, PageSize: 10),
+            CancellationToken.None);
+
+        // Assert
+        Assert.Equal(3, unfiltered.TotalCount);
+        Assert.DoesNotContain(unfiltered.Items, item => item.Status == ProgramStatus.Draft);
+        Assert.Equal(
+            new[] { ProgramStatus.Archived, ProgramStatus.Completed, ProgramStatus.Active },
+            unfiltered.Items.Select(item => item.Status).ToArray());
+        Assert.Empty(draftOnly.Items);
+        Assert.Equal(0, draftOnly.TotalCount);
+    }
+
+    [Theory]
+    [InlineData(UserRole.Admin)]
+    [InlineData(UserRole.Coordinator)]
+    public async Task Handle_WhenAdminOrCoordinator_ReturnsDraftPrograms(UserRole role)
+    {
+        // Arrange
+        _contextMock.Setup(c => c.Programs).Returns(AllStatuses().BuildMockDbSet().Object);
+        var handler = CreateHandler(_contextMock, role);
+
+        // Act
+        var unfiltered = await handler.Handle(new GetProgramsQuery(PageNumber: 1, PageSize: 10), CancellationToken.None);
+        var draftOnly = await handler.Handle(
+            new GetProgramsQuery(Status: ProgramStatus.Draft, PageNumber: 1, PageSize: 10),
+            CancellationToken.None);
+
+        // Assert
+        Assert.Equal(4, unfiltered.TotalCount);
+        Assert.Equal(1, Assert.Single(draftOnly.Items).Id);
+    }
+
+    private static List<Program> AllStatuses() => new()
+    {
+        new() { Id = 1, Name = "Draft", Status = ProgramStatus.Draft, Courses = new List<Course>() },
+        new() { Id = 2, Name = "Active", Status = ProgramStatus.Active, Courses = new List<Course>() },
+        new() { Id = 3, Name = "Completed", Status = ProgramStatus.Completed, Courses = new List<Course>() },
+        new() { Id = 4, Name = "Archived", Status = ProgramStatus.Archived, Courses = new List<Course>() },
+    };
+
+    private static GetProgramsQueryHandler CreateHandler(Mock<IApplicationDbContext> context, UserRole role) =>
+        new(
+            context.Object,
+            Moq.Mock.Of<Helix.Application.Contracts.Services.IDateTimeService>(c => c.UtcNow == new DateTime(2026, 10, 20, 0, 0, 0, DateTimeKind.Utc)),
+            TestActors.CurrentUser(role).Object);
 }

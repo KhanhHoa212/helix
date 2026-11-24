@@ -18,21 +18,21 @@ internal static class AuditLogCsvBuilder
         int totalCount,
         DateTimeOffset exportedAt)
     {
-        builder.AppendLine("# HELIX SYSTEM AUDIT TRAIL REPORT");
-        builder.AppendLine($"# Exported At (UTC): {exportedAt.UtcDateTime.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)}");
-        builder.AppendLine($"# Filter Applied: {DescribeFilters(filters)}");
-        builder.AppendLine($"# Total Matching Records: {totalCount}");
+        builder.AppendLine("# BÁO CÁO NHẬT KÝ KIỂM TOÁN HỆ THỐNG HELIX");
+        builder.AppendLine($"# Thời điểm xuất (UTC): {exportedAt.UtcDateTime.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)}");
+        builder.AppendLine($"# Bộ lọc áp dụng: {DescribeFilters(filters)}");
+        builder.AppendLine($"# Tổng số bản ghi khớp: {totalCount}");
         builder.AppendLine("#");
 
         builder.AppendLine(string.Join(",",
-            "Event ID", "Date & Time (UTC)", "Action", "Operator", "Target", "Modifications", "Source IP"));
+            "Mã sự kiện", "Thời gian (UTC)", "Thao tác", "Người thực hiện", "Đối tượng", "Nội dung thay đổi", "IP nguồn"));
     }
 
     public static void AppendRows(StringBuilder builder, List<AuditLogDto> items)
     {
         foreach (var row in items)
         {
-            var action = AuditActionLabels.TryGetValue(row.Action, out var label) ? label : row.Action;
+            var action = AuditActionLabels.Resolve(row.Action);
             var details = (row.Details ?? "—").Replace(" -> ", " → ", StringComparison.Ordinal);
 
             builder.AppendLine(string.Join(",",
@@ -59,65 +59,6 @@ internal static class AuditLogCsvBuilder
         Buffer.BlockCopy(body, 0, result, preamble.Length, body.Length);
         return result;
     }
-
-    private static readonly Dictionary<string, string> AuditActionLabels = new()
-    {
-        ["User.Created"] = "Create account",
-        ["User.Updated"] = "Update account",
-        ["User.RoleChanged"] = "Change role",
-        ["User.StatusChanged"] = "Change status",
-        ["User.BulkImported"] = "Bulk import accounts",
-        ["User.ActivationResent"] = "Resend activation",
-        ["Program.Created"] = "Create program",
-        ["Program.Updated"] = "Update program",
-        ["Program.Archived"] = "Archive program",
-        ["Program.Restored"] = "Restore program",
-        ["Program.Deleted"] = "Delete program",
-        ["Program.Duplicated"] = "Duplicate program",
-        ["Course.Created"] = "Create course",
-        ["Course.Updated"] = "Update course",
-        ["Course.Archived"] = "Archive course",
-        ["Course.Restored"] = "Restore course",
-        ["Course.Deleted"] = "Delete course",
-        ["Course.Duplicated"] = "Duplicate course",
-        ["Course.AttendanceLimitChanged"] = "Change attendance limit",
-        ["Class.Created"] = "Create class",
-        ["Class.Updated"] = "Update class",
-        ["Class.Archived"] = "Archive class",
-        ["Class.Deleted"] = "Delete class",
-        ["Class.Duplicated"] = "Duplicate class",
-        ["Class.MentorAssigned"] = "Assign mentor to class",
-        ["Class.MentorRemoved"] = "Remove mentor from class",
-        ["Class.SessionsGenerated"] = "Generate class sessions",
-        ["Class.TimetableRebuilt"] = "Rebuild class timetable",
-        ["Enrollment.Transferred"] = "Transfer student",
-        ["Enrollment.Dropped"] = "Remove student from class",
-        ["User.GoogleUnlinked"] = "Unlink Google account",
-        ["StudentImport.Reviewed"] = "Review import batch rows",
-        ["Attendance.SheetSaved"] = "Save attendance sheet",
-        ["Assignment.Created"] = "Create assignment",
-        ["Assignment.StatusChanged"] = "Change assignment status",
-        ["Assignment.DeadlineChanged"] = "Change assignment deadline",
-        ["Assignment.Deleted"] = "Delete assignment",
-        ["Grade.Graded"] = "Grade submission",
-        ["Grade.Returned"] = "Return grade to student",
-        ["SubmissionAiFeedback.Approved"] = "Approve AI feedback",
-        ["Material.Deleted"] = "Delete material",
-        ["Catalog.DetailLabelChanged"] = "Change question label",
-        ["LearningEvidence.PlacementBackfilled"] = "Backfill placement evidence",
-        ["LearningState.Rebuilt"] = "Rebuild learning state",
-        ["StudentImport.EnrolledToClass"] = "Enroll students into class",
-        ["StudentImport.Submitted"] = "Submit import",
-        ["StudentImport.Approved"] = "Approve import",
-        ["StudentImport.Rejected"] = "Reject import",
-        ["StudentImport.Cancelled"] = "Cancel import",
-        ["Session.Created"] = "Create session",
-        ["Session.Rescheduled"] = "Reschedule session",
-        ["Session.Cancelled"] = "Cancel session",
-        ["Session.Completed"] = "Complete session",
-        ["Attendance.Recorded"] = "Record attendance",
-        ["Audit.Exported"] = "Export report",
-    };
 
     private static string DescribeFilters(ExportAuditLogsQuery filters) =>
         AuditLogQueryFilters.DescribeFilters(

@@ -6,10 +6,10 @@ import {
   Eye,
   FileText,
   Headphones,
+  Lightbulb,
   Lock,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
   Tag,
 } from "lucide-react";
 import { useTranslation } from "@/shared/i18n";
@@ -128,14 +128,14 @@ export function StimulusAndQuestionViewer({
     return (
       <div
         key={q.id}
-        className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xs space-y-4"
+        className="space-y-4 rounded-2xl border border-line bg-surface p-4 shadow-2xs sm:p-5"
       >
         {/* Question Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
           <div className="flex flex-wrap items-center gap-2">
             {total > 1 ? (
               <>
-                <span className="inline-flex items-center rounded-md bg-slate-900 px-2.5 py-0.5 text-xs font-bold text-white">
+                <span className="inline-flex items-center rounded-full bg-brand-700 px-2.5 py-0.5 text-xs font-bold tabular-nums text-white">
                   {t("assessments:catalog.editor.questionNumber", {
                     number: index + 1,
                   })}
@@ -145,10 +145,10 @@ export function StimulusAndQuestionViewer({
             ) : (
               <SkillBadge skill={q.skillCode} />
             )}
-            <span className="inline-flex items-center rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-700">
+            <span className="inline-flex items-center rounded-full border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-xs font-bold text-brand-800">
               {q.targetCefr ?? t("assessments:authoring.unclassified")}
             </span>
-            <span className="text-xs font-medium text-slate-500">
+            <span className="text-xs font-medium text-ink-subtle tabular-nums">
               {q.type === "MultipleChoice"
                 ? t("assessments:multipleChoices")
                 : t("assessments:singleChoice")}{" "}
@@ -157,15 +157,15 @@ export function StimulusAndQuestionViewer({
           </div>
 
           {perspective === "coordinator" && q.detailLabel && (
-            <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
-              <Tag className="h-3 w-3 text-slate-500" />
+            <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-muted px-2.5 py-0.5 text-[11px] font-semibold text-ink-muted">
+              <Tag className="h-3 w-3 text-ink-subtle" />
               {q.detailLabel}
             </span>
           )}
         </div>
 
         {/* Prompt */}
-        <p className="text-sm sm:text-base font-semibold text-slate-900 leading-relaxed">
+        <p className="text-sm font-semibold leading-relaxed text-ink sm:text-base">
           {q.prompt}
         </p>
 
@@ -195,36 +195,36 @@ export function StimulusAndQuestionViewer({
                   )
                 }
                 className={cn(
-                  "w-full flex items-start gap-3 rounded-lg border p-3 text-left text-sm transition-all",
+                  "flex w-full items-start gap-3 rounded-xl border p-3 text-left text-sm transition-all duration-150",
                   showCorrectHighlight
                     ? "border-emerald-300 bg-emerald-50/80 text-emerald-950"
                     : showWrongStudentSelection
                       ? "border-rose-300 bg-rose-50/80 text-rose-950"
                       : isSelectedByStudent
-                        ? "border-indigo-500 bg-indigo-50/60 text-slate-900 ring-1 ring-indigo-500"
-                        : "border-slate-200 bg-slate-50/50 text-slate-800 hover:bg-slate-100/70",
+                        ? "border-brand-600 bg-brand-50/70 text-ink ring-1 ring-brand-500"
+                        : "border-line bg-surface-muted/50 text-ink hover:border-line-dark hover:bg-surface-muted",
                   perspective === "coordinator" && "cursor-default",
                 )}
               >
                 <span
                   className={cn(
-                    "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold border",
+                    "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold",
                     showCorrectHighlight
                       ? "border-emerald-600 bg-emerald-600 text-white"
                       : showWrongStudentSelection
                         ? "border-rose-600 bg-rose-600 text-white"
                         : isSelectedByStudent
-                          ? "border-indigo-600 bg-indigo-600 text-white"
-                          : "border-slate-300 bg-white text-slate-700",
+                          ? "border-brand-600 bg-brand-600 text-white"
+                          : "border-line-dark bg-surface text-ink-muted",
                   )}
                 >
                   {opt.optionKey}
                 </span>
-                <span className="flex-1 font-medium leading-snug pt-0.5">
+                <span className="flex-1 pt-0.5 font-medium leading-snug">
                   {opt.content}
                 </span>
                 {showCorrectHighlight && (
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 mt-0.5" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                 )}
               </button>
             );
@@ -235,7 +235,7 @@ export function StimulusAndQuestionViewer({
         {perspective === "student" && !isPlacement && checkedInPractice && (
           <div
             className={cn(
-              "rounded-lg border px-3.5 py-2.5 text-xs font-semibold flex items-center gap-2",
+              "assessments-fade-enter flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold",
               isAnsweredCorrectly
                 ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                 : "border-amber-200 bg-amber-50 text-amber-900",
@@ -252,16 +252,16 @@ export function StimulusAndQuestionViewer({
 
         {/* Explanation & Evidence Box (Coordinator Mode OR Unlocked Practice Mode) */}
         {showAnswersAndExplanations && q.explanation?.rationale && (
-          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3.5 space-y-2 text-xs">
-            <div className="font-bold text-emerald-900 flex items-center gap-1.5">
-              <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+          <div className="space-y-2 rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3.5 text-xs">
+            <div className="flex items-center gap-1.5 font-bold text-emerald-900">
+              <Lightbulb className="h-3.5 w-3.5 text-emerald-600" />
               {t("assessments:catalog.viewer.rationaleTitle")}
             </div>
-            <p className="text-slate-700 leading-relaxed">
+            <p className="leading-relaxed text-ink-muted">
               {q.explanation.rationale}
             </p>
             {q.explanation.evidenceQuote && (
-              <div className="rounded-lg border border-emerald-200/60 bg-white/80 px-3 py-2 text-slate-700">
+              <div className="rounded-lg border border-emerald-200/60 bg-surface px-3 py-2 text-ink-muted">
                 <span className="font-semibold text-emerald-800">
                   {t("assessments:catalog.viewer.evidenceQuoteTitle")}:{" "}
                 </span>
@@ -271,7 +271,7 @@ export function StimulusAndQuestionViewer({
               </div>
             )}
             {q.explanation.commonMistakeNote && (
-              <div className="text-amber-800 bg-amber-50/80 border border-amber-200/60 rounded-lg px-3 py-1.5">
+              <div className="rounded-lg border border-amber-200/60 bg-amber-50/80 px-3 py-1.5 text-amber-800">
                 <span className="font-semibold">
                   {t("assessments:catalog.viewer.commonMistakeTitle")}:{" "}
                 </span>
@@ -285,7 +285,7 @@ export function StimulusAndQuestionViewer({
         {perspective === "coordinator" &&
           !compact &&
           (q.detailLabel || q.sourceDocumentName) && (
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5 text-[11px] text-ink-subtle">
               <div className="flex flex-wrap items-center gap-2">
                 {onUpdateDetailLabel ? (
                   <InlineDetailLabelEditor
@@ -299,7 +299,7 @@ export function StimulusAndQuestionViewer({
                 ) : (
                   q.detailLabel && (
                     <span className="inline-flex items-center gap-1">
-                      <Tag className="h-3 w-3 text-slate-400" />
+                      <Tag className="h-3 w-3 text-ink-subtle" />
                       {t("assessments:catalog.viewer.detailLabelTag", {
                         label: q.detailLabel,
                       })}
@@ -308,7 +308,7 @@ export function StimulusAndQuestionViewer({
                 )}
               </div>
               {q.sourceDocumentName && (
-                <span className="inline-flex items-center gap-1 text-indigo-700 font-medium">
+                <span className="inline-flex items-center gap-1 font-medium text-brand-700">
                   <FileText className="h-3 w-3" />
                   {q.sourceDocumentName}
                 </span>
@@ -322,21 +322,21 @@ export function StimulusAndQuestionViewer({
   return (
     <div className="space-y-4">
       {/* Perspective Switcher Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5">
-        <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
-          <Eye className="h-4 w-4 text-slate-500" />
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface-muted/60 px-3.5 py-2.5">
+        <div className="flex items-center gap-2 text-xs font-semibold text-ink-muted">
+          <Eye className="h-4 w-4 text-ink-subtle" />
           <span>{t("assessments:catalog.viewer.perspectiveLabel")}:</span>
         </div>
 
-        <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs">
+        <div className="inline-flex rounded-xl border border-line bg-surface p-1 shadow-2xs">
           <button
             type="button"
             onClick={() => setPerspective("coordinator")}
             className={cn(
-              "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
+              "rounded-lg px-3 py-1.5 text-xs font-bold transition-all duration-150",
               perspective === "coordinator"
-                ? "bg-slate-900 text-white"
-                : "text-slate-600 hover:text-slate-900",
+                ? "bg-brand-700 text-white shadow-2xs"
+                : "text-ink-muted hover:text-ink",
             )}
           >
             {t("assessments:catalog.viewer.coordinatorMode")}
@@ -348,10 +348,10 @@ export function StimulusAndQuestionViewer({
               resetSimulation();
             }}
             className={cn(
-              "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
+              "rounded-lg px-3 py-1.5 text-xs font-bold transition-all duration-150",
               perspective === "student"
-                ? "bg-indigo-600 text-white"
-                : "text-slate-600 hover:text-slate-900",
+                ? "bg-brand-700 text-white shadow-2xs"
+                : "text-ink-muted hover:text-ink",
             )}
           >
             {t("assessments:catalog.viewer.studentMode")}
@@ -361,13 +361,13 @@ export function StimulusAndQuestionViewer({
 
       {/* Placement Mode Security Banner when viewing as Student */}
       {perspective === "student" && isPlacement && (
-        <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-900">
-          <Lock className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
+        <div className="assessments-fade-enter flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-900">
+          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
           <div>
             <p className="font-semibold">
               {t("assessments:catalog.viewer.placementHiddenNotice")}
             </p>
-            <p className="text-amber-800 mt-0.5">
+            <p className="mt-0.5 text-amber-800">
               {t("assessments:answersHidden")}
             </p>
           </div>
@@ -376,8 +376,8 @@ export function StimulusAndQuestionViewer({
 
       {/* Student Self-Study Simulation Controls */}
       {perspective === "student" && !isPlacement && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200/80 bg-indigo-50/50 px-4 py-2.5">
-          <span className="text-xs font-medium text-indigo-950">
+        <div className="assessments-fade-enter flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-200/80 bg-brand-50/60 px-4 py-2.5">
+          <span className="text-xs font-medium text-brand-950">
             {t("assessments:catalog.isolationNoticePractice")}
           </span>
           <div className="flex items-center gap-2">
@@ -393,7 +393,7 @@ export function StimulusAndQuestionViewer({
                     [contextKey]: true,
                   }))
                 }
-                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-brand-700 disabled:opacity-40"
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
                 {t("assessments:catalog.viewer.checkAnswerStudent")}
@@ -402,7 +402,7 @@ export function StimulusAndQuestionViewer({
               <button
                 type="button"
                 onClick={resetSimulation}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line-dark bg-surface px-3 py-1.5 text-xs font-semibold text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 {t("assessments:catalog.viewer.resetStudentTry")}
@@ -414,24 +414,27 @@ export function StimulusAndQuestionViewer({
 
       {/* Main Content Layout: Split 2-Column for Stimulus Set, Single Column for Standalone */}
       {isSet ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div
+          key={perspective}
+          className="assessments-fade-enter grid grid-cols-1 items-start gap-5 lg:grid-cols-12"
+        >
           {/* Left Column: Shared Reading Passage or Listening Audio Stimulus */}
-          <div className="lg:col-span-5 lg:sticky lg:top-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-3">
+          <div className="space-y-4 rounded-2xl border border-line bg-surface-muted/60 p-4 sm:p-5 lg:sticky lg:top-4 lg:col-span-5">
+            <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
               <div className="flex items-center gap-2">
                 {entry.set.stimulus.kind === "Reading" ? (
-                  <BookOpen className="h-4 w-4 text-indigo-600" />
+                  <BookOpen className="h-4 w-4 text-brand-600" />
                 ) : (
-                  <Headphones className="h-4 w-4 text-indigo-600" />
+                  <Headphones className="h-4 w-4 text-brand-600" />
                 )}
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                <span className="text-xs font-bold uppercase tracking-wider text-ink-muted">
                   {entry.set.stimulus.kind === "Reading"
                     ? t("assessments:catalog.viewer.passageHeader")
                     : t("assessments:catalog.viewer.listeningHeader")}
                 </span>
               </div>
               {entry.set.stimulus.wordCount ? (
-                <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600 border border-slate-200">
+                <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-ink-muted">
                   {t("assessments:catalog.table.wordCount", {
                     count: entry.set.stimulus.wordCount,
                   })}
@@ -439,22 +442,22 @@ export function StimulusAndQuestionViewer({
               ) : null}
             </div>
 
-            <h4 className="text-base font-bold text-slate-900">
+            <h4 className="text-base font-bold text-ink">
               {entry.set.stimulus.title}
             </h4>
 
             {entry.set.stimulus.kind === "Reading" ? (
-              <div className="rounded-lg border border-slate-200/80 bg-white p-4 text-sm text-slate-800 leading-relaxed whitespace-pre-wrap break-words">
+              <div className="whitespace-pre-wrap break-words rounded-xl border border-line bg-surface p-4 text-sm leading-relaxed text-ink">
                 {entry.set.stimulus.text}
               </div>
             ) : (
               <div className="space-y-3">
-                <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3.5">
+                <div className="min-w-0 rounded-xl border border-line bg-surface p-3.5">
                   <CatalogAudioPlayer
                     key={entry.set.stimulus.audioUrl}
                     src={entry.set.stimulus.audioUrl}
                   />
-                  <p className="mt-2 text-xs leading-5 text-slate-500">
+                  <p className="mt-2 text-xs leading-5 text-ink-subtle">
                     {t("assessments:authoring.previewAudioHint")}
                   </p>
                 </div>
@@ -463,18 +466,18 @@ export function StimulusAndQuestionViewer({
                 {entry.set.stimulus.transcript && (
                   <div className="space-y-2">
                     {perspective === "coordinator" ? (
-                      <div className="rounded-lg border border-slate-200 bg-white p-3.5 text-xs space-y-1.5">
-                        <div className="font-bold text-slate-700">
+                      <div className="space-y-1.5 rounded-xl border border-line bg-surface p-3.5 text-xs">
+                        <div className="font-bold text-ink">
                           {t("assessments:catalog.viewer.transcriptLabel")}
                         </div>
-                        <p className="text-slate-600 leading-relaxed italic">
+                        <p className="italic leading-relaxed text-ink-muted">
                           &ldquo;{entry.set.stimulus.transcript}&rdquo;
                         </p>
                       </div>
                     ) : !isPlacement && checkedInPractice ? (
-                      <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs space-y-2">
+                      <div className="space-y-2 rounded-xl border border-line bg-surface p-3 text-xs">
                         <div className="flex items-center justify-between">
-                          <span className="font-semibold text-slate-700">
+                          <span className="font-semibold text-ink">
                             {t(
                               "assessments:catalog.viewer.transcriptStudentNote",
                             )}
@@ -482,7 +485,7 @@ export function StimulusAndQuestionViewer({
                           <button
                             type="button"
                             onClick={() => setShowStudentTranscript((s) => !s)}
-                            className="text-indigo-600 font-semibold hover:underline"
+                            className="font-semibold text-brand-700 hover:underline"
                           >
                             {showStudentTranscript
                               ? t("assessments:catalog.viewer.hideTranscript")
@@ -490,7 +493,7 @@ export function StimulusAndQuestionViewer({
                           </button>
                         </div>
                         {showStudentTranscript && (
-                          <p className="text-slate-600 leading-relaxed italic border-t border-slate-100 pt-2">
+                          <p className="border-t border-line pt-2 italic leading-relaxed text-ink-muted">
                             &ldquo;{entry.set.stimulus.transcript}&rdquo;
                           </p>
                         )}
@@ -503,7 +506,7 @@ export function StimulusAndQuestionViewer({
           </div>
 
           {/* Right Column: Grouped Child Questions */}
-          <div className="lg:col-span-7 space-y-4">
+          <div className="space-y-4 lg:col-span-7">
             {questions.map((q) =>
               renderQuestionCard(
                 q,
@@ -514,7 +517,7 @@ export function StimulusAndQuestionViewer({
           </div>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div key={perspective} className="assessments-fade-enter space-y-4">
           {questions.map((q) =>
             renderQuestionCard(
               q,
@@ -527,12 +530,12 @@ export function StimulusAndQuestionViewer({
 
       {/* Linter Warnings Summary in Coordinator Mode */}
       {perspective === "coordinator" && viewerIssues.length > 0 && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 space-y-1.5 text-xs">
-          <div className="font-bold text-amber-900 flex items-center gap-1.5">
+        <div className="space-y-1.5 rounded-xl border border-amber-200 bg-amber-50/80 p-3.5 text-xs">
+          <div className="flex items-center gap-1.5 font-bold text-amber-900">
             <AlertTriangle className="h-4 w-4 text-amber-600" />
             {t("assessments:catalog.editor.linterTitle")}
           </div>
-          <ul className="list-disc pl-5 space-y-1 text-amber-900">
+          <ul className="list-disc space-y-1 pl-5 text-amber-900">
             {viewerIssues.map((issue) => (
               <li key={`${issue.code}-${issue.field}`}>
                 {t(issue.i18nKey, {

@@ -3518,7 +3518,18 @@
         "batchReassignedToast": "Batch reassigned selected items.",
         "expandSet": "Show {{count, number}} grouped questions",
         "collapseSet": "Hide grouped questions",
-        "addContent": "Add content"
+        "addContent": "Add content",
+        "deleteAllDrafts": "Delete all drafts ({{count}})",
+        "deleteAllDraftsTitle": "Delete all drafts?",
+        "deleteAllDraftsDesc": "All {{count}} drafts in this view will be removed. Approved questions remain untouched.",
+        "deleteAllDraftsConfirm": "Delete all ({{count}})",
+        "deletingInBackground": "Deleting {{count}} items in background...",
+        "deletingSingleInBackground": "Deleting in background...",
+        "deletingAllDraftsInBackground": "Deleting all drafts in background...",
+        "deletedAllDraftsToast": "Deleted {{count}} drafts.",
+        "approvingInBackground": "Approving {{count}} items...",
+        "approveSelectedDirect": "Approve ({{count}})",
+        "approveDisplayedDirect": "Approve all on page ({{count}})"
       },
       "filters": {
         "searchPlaceholder": "Search prompt, passage title, objective code, or topic…",
@@ -3672,7 +3683,10 @@
         "allowPilotToggle": "Include Unscored Pilot Items (Max {{max, number}} per attempt)",
         "allowPilotHelp": "Allows newly Fast-Approved Pilot items to gather real student response data before promoting to Eligible.",
         "saveBlueprintBtn": "Save New Blueprint Version (v{{next, number}})",
-        "savedBlueprintToast": "Published Placement Blueprint policy v{{version, number}}."
+        "savedBlueprintToast": "Published Placement Blueprint policy v{{version, number}}.",
+        "stage1Anchor": "Stage 1 (Anchor)",
+        "stage2Adaptive": "Stage 2 (Adaptive)",
+        "stage3Refinement": "Stage 3 (Refinement)"
       },
       "results": {
         "referenceBannerTitle": "Reference Competency Evaluation · Connected to Self-Study",
@@ -3687,7 +3701,22 @@
       "bankPlacementShort": "Placement test",
       "cefrGroupLabel": "Filter by CEFR level",
       "sidebarAllCefr": "All",
-      "skillNeedsContent": "No approved content yet. The placement test needs every skill."
+      "skillNeedsContent": "No approved content yet. The placement test needs every skill.",
+      "tabs": {
+        "questions": "Questions",
+        "coverage": "Coverage & Health",
+        "deliverySettings": "Placement settings"
+      },
+      "navCount": "{{approved}}/{{total}} approved",
+      "backToNavigator": "Bank categories",
+      "navTitle": "Skills & CEFR",
+      "filterAll": "All",
+      "filterApproved": "Approved",
+      "filterDraft": "Drafts",
+      "showPanel": "Show skills",
+      "hidePanel": "Collapse panel",
+      "switchBank": "Switch bank",
+      "unitQuestion": "items"
     },
     "authoring": {
       "previewNotice": "Prototype with sample data. Changes stay in this tab and are lost on reload. No live data is updated.",
@@ -4142,7 +4171,44 @@
       "skippedWarningCount": "{{count, number}} items with warnings were left as drafts.",
       "skippedWarningCount_one": "{{count, number}} item with warnings was left as a draft.",
       "skippedWarningCount_other": "{{count, number}} items with warnings were left as drafts.",
-      "noChanges": "The selected content is already saved in this preview."
+      "noChanges": "The selected content is already saved in this preview.",
+      "backgroundProcessing": "Extracting document…",
+      "backgroundReady": "Document ready to review",
+      "continueInBackground": "Browse bank while processing",
+      "backgroundHint": "Extraction keeps running in the background. The question bank toolbar will update as soon as it is ready.",
+      "advancedSettingsToggle": "Advanced options",
+      "advancedSettingsSummary": "Automatically matched to file & active bank",
+      "stageReadFile": "Reading document structure & text",
+      "stageExtractQuestions": "Extracting questions, options & passages",
+      "stageVerifyAnswers": "Verifying answer keys & CEFR levels",
+      "processingSubtext": "You can return to the question bank anytime — extraction continues in the background.",
+      "tabs": {
+        "proposals": "Proposals",
+        "editor": "Edit question",
+        "setup": "Upload & Setup"
+      },
+      "railProposals": "Proposals",
+      "railSources": "Sources",
+      "selectProposalPrompt": "Select a proposal from the list on the left to review and edit.",
+      "confirmAnswerSingleLine": "AI-suggested answer — verify and confirm before approving.",
+      "shortConfirm": "AI-suggested answer — verify before approving.",
+      "shortConfirmBtn": "Verified",
+      "tabEdit": "Edit",
+      "tabPreview": "Student preview",
+      "tabSource": "Source text",
+      "prevItem": "Previous",
+      "nextItem": "Next",
+      "filterPending": "Pending",
+      "filterApproved": "Approved",
+      "showPanel": "Show proposals",
+      "hidePanel": "Collapse list",
+      "itemPosition": "Item {{number}} / {{total}}",
+      "selectAll": "Select all ({{count}})",
+      "selectedCountPill": "{{count}} selected",
+      "approveDirect": "Approve",
+      "approveDirectCount": "Approve ({{count}})",
+      "approvingNow": "Approving...",
+      "approveBlockedToast": "{{count}} items have missing required fields. Please edit before approving."
     },
     "reviewFlow": {
       "archiveTitle": "Archived Content",
@@ -4198,9 +4264,20 @@
       "skillsLoading": "Loading skills…",
       "skillsUnavailable": "Skills unavailable",
       "filteredResultsEmpty": "No results match these filters",
-      "scopeStudents": "Students in scope"
+      "scopeStudents": "Students in scope",
+      "tabs": {
+        "overview": "Overview",
+        "studentDetail": "Student detail"
+      },
+      "selectStudentHint": "Select a student from the list on the left to inspect detailed placement results.",
+      "backToList": "Student list",
+      "showStudents": "Show students",
+      "hideStudents": "Collapse list"
     },
     "live": {
+      "documentApprovedCount": "{{count, number}} questions approved and added to the question bank.",
+      "documentApprovedCount_one": "{{count, number}} questions approved and added to the question bank.",
+      "documentApprovedCount_other": "{{count, number}} questions approved and added to the question bank.",
       "title": "Question banks",
       "addFromDocument": "Add from document",
       "initialize": "Initialize shared question banks",
@@ -4875,6 +4952,10 @@
       }
     },
     "reviewQueue": {
+      "addAnotherDocument": "Add another document",
+      "completeHelpPractice": "They are now in the practice question bank and can be used for self-study. Approved questions keep their version history.",
+      "completeHelpPlacement": "They are now in the placement test question bank and can be chosen for placement tests. Approved questions keep their version history.",
+      "completeLive": "All {{count, number}} questions from this document are approved",
       "approve": "Approve",
       "approveQuestionLabel": "Approve question {{number, number}}",
       "approveSetLabel": "Approve set {{number, number}} with {{count, number}} questions",

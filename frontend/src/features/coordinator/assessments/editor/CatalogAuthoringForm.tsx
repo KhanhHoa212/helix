@@ -14,7 +14,6 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { UNSAFE_DataRouterContext, useBlocker } from "react-router-dom";
 import {
-  ArrowLeft,
   BookOpen,
   Check,
   ChevronLeft,
@@ -378,99 +377,102 @@ export function CatalogAuthoringForm({
         ref={root}
         noValidate
         onSubmit={(e) => e.preventDefault()}
-        className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white"
+        className={`flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${presentation === "page" ? "bg-transparent" : "bg-white"}`}
         aria-label={title}
         aria-busy={saving}
       >
         <div
-          className={`shrink-0 border-b border-slate-200 bg-white ${presentation === "page" ? "px-4 py-2.5 sm:px-6" : "px-5 pb-3 pt-4 sm:px-6"}`}
+          className={`shrink-0 ${presentation === "page" ? "px-4 py-2 sm:px-5 lg:px-6" : "border-b border-line bg-white px-5 pb-3 pt-4 sm:px-6"}`}
         >
           {presentation === "page" ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <button
-                  type="button"
-                  className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-colors"
-                  disabled={saving}
-                  onClick={close}
-                  data-authoring-close
-                  aria-label={t("assessments:authoring.backToBank")}
-                  title={t("assessments:authoring.backToBank")}
-                >
-                  <ArrowLeft size={18} />
-                </button>
-                <div className="h-5 w-px bg-slate-200" />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h1 className="truncate text-base font-bold text-slate-900 sm:text-lg">
-                      {draft.title.trim() || title}
-                    </h1>
-                    <span className="rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-800 shrink-0">
-                      {t(
-                        draft.bankType === "Placement"
-                          ? "assessments:catalog.bankPlacementTitle"
-                          : "assessments:catalog.bankPracticeTitle",
-                      )}
-                    </span>
-                    <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 shrink-0">
-                      {t("assessments:catalog.reviewStatus.Draft")}
-                    </span>
-                  </div>
+              <div className="min-w-0">
+                <div className="mb-1 flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={close}
+                    data-authoring-close
+                    className="inline-flex min-h-6 shrink-0 items-center gap-1 hover:text-brand-700"
+                  >
+                    <ChevronLeft className="size-4" />
+                    {t("assessments:authoring.backToBank")}
+                  </button>
+                  <span aria-hidden="true">/</span>
+                  <span className="truncate">
+                    {t(
+                      draft.bankType === "Placement"
+                        ? "assessments:catalog.bankPlacementTitle"
+                        : "assessments:catalog.bankPracticeTitle",
+                    )}
+                  </span>
+                </div>
+
+                <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+                  <h1 className="min-w-0 break-words text-xl font-semibold text-ink">
+                    {draft.title.trim() || title}
+                  </h1>
+                  <span className="inline-flex shrink-0 items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
+                    {t("assessments:catalog.reviewStatus.Draft")}
+                  </span>
                 </div>
               </div>
 
-              {/* Center Tablist */}
+              {/* Floating White Pill Nav matching Mentor TeachingWorkspacePage */}
               <div
-                className="flex items-center rounded-lg bg-slate-100 p-1"
+                className="flex min-w-0 items-center gap-1 rounded-xl border border-line bg-white p-1"
                 role="tablist"
                 aria-label={t("assessments:authoring.editorView")}
               >
-                {(["authoring", "preview"] as const).map((v) => (
-                  <button
-                    type="button"
-                    key={v}
-                    role="tab"
-                    id={`authoring-tab-${v}`}
-                    aria-selected={tab === v}
-                    tabIndex={tab === v ? 0 : -1}
-                    onKeyDown={(e) => {
-                      if (
-                        ["ArrowLeft", "ArrowRight", "Home", "End"].includes(
-                          e.key,
-                        )
-                      ) {
-                        e.preventDefault();
-                        const next =
-                          e.key === "Home"
-                            ? "authoring"
-                            : e.key === "End"
-                              ? "preview"
-                              : v === "preview"
-                                ? "authoring"
-                                : "preview";
-                        setTab(next);
-                        document
-                          .getElementById(`authoring-tab-${next}`)
-                          ?.focus();
-                      }
-                    }}
-                    aria-controls={`authoring-panel-${v}`}
-                    onClick={() => setTab(v)}
-                    disabled={saving}
-                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-all ${
-                      tab === v
-                        ? "bg-white text-slate-900 shadow-2xs"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    {v === "authoring" ? (
-                      <FilePenLine size={14} />
-                    ) : (
-                      <Eye size={14} />
-                    )}
-                    {t(`assessments:authoring.${v}`)}
-                  </button>
-                ))}
+                {(["authoring", "preview"] as const).map((v) => {
+                  const isActive = tab === v;
+                  return (
+                    <button
+                      type="button"
+                      key={v}
+                      role="tab"
+                      id={`authoring-tab-${v}`}
+                      aria-selected={isActive}
+                      tabIndex={isActive ? 0 : -1}
+                      onKeyDown={(e) => {
+                        if (
+                          ["ArrowLeft", "ArrowRight", "Home", "End"].includes(
+                            e.key,
+                          )
+                        ) {
+                          e.preventDefault();
+                          const next =
+                            e.key === "Home"
+                              ? "authoring"
+                              : e.key === "End"
+                                ? "preview"
+                                : v === "preview"
+                                  ? "authoring"
+                                  : "preview";
+                          setTab(next);
+                          document
+                            .getElementById(`authoring-tab-${next}`)
+                            ?.focus();
+                        }
+                      }}
+                      aria-controls={`authoring-panel-${v}`}
+                      onClick={() => setTab(v)}
+                      disabled={saving}
+                      className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs transition-colors ${
+                        isActive
+                          ? "bg-brand-50 font-semibold text-brand-800"
+                          : "text-ink-muted hover:bg-slate-100 hover:text-ink"
+                      }`}
+                    >
+                      {v === "authoring" ? (
+                        <FilePenLine className="size-4 shrink-0" />
+                      ) : (
+                        <Eye className="size-4 shrink-0" />
+                      )}
+                      {t(`assessments:authoring.${v}`)}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           ) : (
@@ -479,7 +481,7 @@ export function CatalogAuthoringForm({
                 <h1 className="text-lg font-bold leading-6 text-slate-900 truncate">
                   {title}
                 </h1>
-                <span className="rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-800 shrink-0">
+                <span className="rounded-md border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-800 rounded-full shrink-0">
                   {t(
                     draft.bankType === "Practice"
                       ? "assessments:catalog.bankPracticeTitle"
@@ -558,14 +560,14 @@ export function CatalogAuthoringForm({
           )}
 
           {!lookups.live && bannerVisible && (
-            <div className="mt-2.5 flex items-center justify-between rounded-lg bg-indigo-50/80 px-3 py-1.5 text-xs text-indigo-900">
+            <div className="mt-2.5 flex items-center justify-between rounded-lg bg-brand-50 px-3 py-1.5 text-xs text-brand-900">
               <span className="min-w-0 break-words leading-5">
                 {t("assessments:authoring.previewNotice")}
               </span>
               <button
                 type="button"
                 onClick={() => setBannerVisible(false)}
-                className="ml-2 rounded p-0.5 text-indigo-500 hover:bg-indigo-100 hover:text-indigo-800 shrink-0"
+                className="ml-2 rounded p-0.5 text-brand-600 hover:bg-brand-100 hover:text-brand-800 shrink-0"
                 aria-label={t("common:actions.close")}
               >
                 <X size={13} />
@@ -660,7 +662,7 @@ export function CatalogAuthoringForm({
               {isSet && (
                 <div
                   data-authoring-mobile-nav
-                  className="sticky top-0 z-10 flex gap-2 border-b border-slate-200 bg-white/95 px-4 py-2 backdrop-blur-sm lg:hidden"
+                  className="sticky top-0 z-10 flex gap-2 border-b border-line bg-white/95 px-4 py-2 backdrop-blur-sm lg:hidden"
                 >
                   <Button
                     type="button"
@@ -697,13 +699,15 @@ export function CatalogAuthoringForm({
                 className={isSet ? "min-w-0 lg:h-full" : "min-w-0"}
               >
                 {isSet ? (
-                  <div className="grid min-w-0 grid-cols-1 items-start lg:h-full lg:grid-cols-[minmax(340px,1fr)_minmax(0,1.25fr)]">
+                  <div
+                    className={`grid min-w-0 grid-cols-1 items-start lg:h-full lg:grid-cols-[minmax(330px,0.95fr)_minmax(0,1.3fr)] ${presentation === "page" ? "gap-3 px-4 pb-3 sm:px-5 lg:px-6" : ""}`}
+                  >
                     <section
                       data-authoring-source
-                      className="min-w-0 scroll-mt-14 border-b border-slate-200/90 bg-slate-50/60 p-4 sm:p-5 lg:h-full lg:overflow-y-auto lg:overscroll-contain lg:border-b-0 lg:border-r scrollbar-thin scrollbar-thumb-slate-200 hover:scrollbar-thumb-slate-300"
+                      className={`min-w-0 scroll-mt-14 bg-white p-4 sm:p-5 lg:h-full lg:overflow-y-auto lg:overscroll-contain scrollbar-thin scrollbar-thumb-slate-200 hover:scrollbar-thumb-slate-300 ${presentation === "page" ? "rounded-2xl border border-line/70" : "border-b border-line lg:border-b-0 lg:border-r"}`}
                     >
                       <div className="mb-3.5 flex items-center gap-2.5">
-                        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-sky-200/80 bg-sky-50 text-sky-600 shadow-2xs">
+                        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-brand-200 bg-brand-50 text-brand-600">
                           {draft.skillCode === "Listening" ? (
                             <Headphones size={15} />
                           ) : (
@@ -711,20 +715,13 @@ export function CatalogAuthoringForm({
                           )}
                         </span>
                         <div className="min-w-0">
-                          <h2 className="text-sm font-bold tracking-tight text-slate-900 truncate">
+                          <h2 className="truncate text-sm font-semibold tracking-tight text-ink">
                             {t(
                               draft.skillCode === "Listening"
                                 ? "assessments:authoring.listeningSharedContent"
                                 : "assessments:authoring.readingSharedContent",
                             )}
                           </h2>
-                          <p className="text-[11px] text-slate-500 truncate">
-                            {t(
-                              draft.skillCode === "Listening"
-                                ? "assessments:authoring.listeningSubtitle"
-                                : "assessments:authoring.readingSubtitle",
-                            )}
-                          </p>
                         </div>
                       </div>
                       <StimulusFields
@@ -738,9 +735,9 @@ export function CatalogAuthoringForm({
                     </section>
                     <section
                       data-authoring-question
-                      className="flex min-w-0 flex-col scroll-mt-14 bg-slate-50/40 lg:h-full lg:overflow-y-auto lg:overscroll-contain scrollbar-thin scrollbar-thumb-slate-200 hover:scrollbar-thumb-slate-300"
+                      className={`flex min-w-0 flex-col scroll-mt-14 lg:h-full lg:overflow-y-auto lg:overscroll-contain scrollbar-thin scrollbar-thumb-slate-200 hover:scrollbar-thumb-slate-300 ${presentation === "page" ? "overflow-hidden rounded-2xl border border-line/70 bg-white" : "bg-transparent"}`}
                     >
-                      <div className="sticky top-0 z-10 shrink-0 border-b border-slate-200/90 bg-white/95 px-4 py-2.5 backdrop-blur-xs sm:px-5 shadow-2xs">
+                      <div className="sticky top-0 z-10 shrink-0 border-b border-line/70 bg-white px-4 py-2.5 sm:px-5">
                         <CatalogQuestionNavigator
                           questions={draft.questions.map((q, i) => ({
                             key: q.clientId,
@@ -797,7 +794,7 @@ export function CatalogAuthoringForm({
                               defaultDetailLabel={draft.defaultDetailLabel}
                               onChange={updateQuestion}
                             />
-                            <div className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5 shadow-2xs">
+                            <div className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-line/80 bg-white px-3.5 py-2.5 shadow-2xs">
                               <Button
                                 type="button"
                                 size="sm"
@@ -858,10 +855,10 @@ export function CatalogAuthoringForm({
               role="tabpanel"
               id="authoring-panel-preview"
               aria-labelledby="authoring-tab-preview"
-              className="flex min-h-0 flex-1 flex-col overflow-hidden"
+              className="assessments-fade-enter flex min-h-0 flex-1 flex-col overflow-hidden"
             >
               {isSet && (
-                <div className="shrink-0 border-b border-slate-200 bg-white px-4 py-2.5 sm:px-6 z-10 shadow-2xs">
+                <div className="shrink-0 border-b border-line bg-white px-4 py-2.5 sm:px-6 z-10 shadow-2xs">
                   <CatalogQuestionNavigator
                     questions={draft.questions.map((q, i) => ({
                       key: q.clientId,
@@ -887,7 +884,7 @@ export function CatalogAuthoringForm({
           )}
         </div>
         <footer
-          className={`shrink-0 border-t border-slate-200 bg-slate-50 ${presentation === "page" ? "px-4 py-2 sm:px-6" : "px-4 py-3 sm:px-6"}`}
+          className={`shrink-0 ${presentation === "page" ? "mx-4 mb-3 rounded-2xl border border-line/70 bg-white px-4 py-2.5 sm:mx-5 lg:mx-6" : "border-t border-line bg-slate-50 px-4 py-3 sm:px-6"}`}
         >
           <div className="flex flex-col items-stretch justify-between gap-2 sm:flex-row sm:items-center sm:gap-3">
             <p
@@ -979,7 +976,7 @@ export function CatalogAuthoringForm({
               {t("assessments:authoring.reviewWarnings")}
             </p>
           )}
-          <label className="flex items-start gap-3 rounded-lg border border-slate-200 p-3">
+          <label className="flex items-start gap-3 rounded-lg border border-line p-3">
             <input
               type="checkbox"
               className="mt-1"
@@ -990,7 +987,7 @@ export function CatalogAuthoringForm({
             <span>{t("assessments:authoring.acknowledge")}</span>
           </label>
           {!lookups.live && (
-            <p className="text-xs text-indigo-700">
+            <p className="text-xs text-brand-700">
               {t("assessments:authoring.previewNotice")}
             </p>
           )}

@@ -12,20 +12,21 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/shared/utils/toast";
 import {
+  AlertCircle,
   ArrowDown,
-  ArrowLeft,
   ArrowUp,
+  CheckCircle2,
+  ChevronLeft,
+  Headphones,
   Pencil,
   Plus,
-  Send,
-  AlertCircle,
   RotateCcw,
-  CheckCircle2,
-  Headphones,
-  XCircle,
+  Send,
   Trash2,
+  XCircle,
 } from "lucide-react";
 import { Button, Card, ConfirmDialog, Input, Modal } from "@/components/ui";
+import { CoordinatorSelectDropdown } from "@/features/coordinator/components/CoordinatorSelectDropdown";
 import { assessmentAdminApi } from "../api/assessmentAdminApi";
 
 import { UiNotice, normalizeUiError } from "@/shared/i18n/message";
@@ -442,7 +443,9 @@ export function AssessmentDetailPage() {
     : [];
   const canPublish = publishChecks.every((check) => check.valid);
   if (detailQuery.isLoading) {
-    return <div className="h-48 bg-slate-200 rounded-3xl animate-pulse" />;
+    return (
+      <div className="h-48 rounded-2xl border border-line assessments-shimmer" />
+    );
   }
   if (detailQuery.isError || !detailQuery.data) {
     return (
@@ -461,244 +464,277 @@ export function AssessmentDetailPage() {
   const detail = detailQuery.data;
   const isDraft = detail.status === "Draft";
   return (
-    <div className="space-y-6 animate-in fade-in duration-200 text-left">
-      <Link to={assessmentRoutes.list}>
-        <Button
-          variant="ghost"
-          size="sm"
-          leadingIcon={<ArrowLeft className="w-4 h-4" />}
-        >
-          {t("assessments:back")}
-        </Button>
-      </Link>
+    <div className="flex h-full min-h-0 w-full flex-col overflow-y-auto bg-transparent text-left">
+      {/* Floating Transparent Top Bar on Canvas (exact Mentor TeachingWorkspacePage clone) */}
+      <header className="shrink-0 px-4 py-2 sm:px-5 lg:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="mb-1 flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
+              <Link
+                to={assessmentRoutes.list}
+                className="inline-flex min-h-6 shrink-0 items-center gap-1 hover:text-brand-700"
+              >
+                <ChevronLeft className="size-4" />
+                {t("assessments:back")}
+              </Link>
+              <span aria-hidden="true">/</span>
+              <span className="truncate">
+                {t(`assessments:purpose.${detail.purpose}`)}
+              </span>
+            </div>
 
-      <div className="rounded-3xl bg-white border border-slate-200/90 p-6 sm:p-8 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 mb-1">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-600">
-              {t(`assessments:purpose.${detail.purpose}`)} ·{" "}
-              {t(`assessments:status.${detail.status}`)}
-            </span>
-            {detail.programName ? (
-              <span className="inline-flex items-center font-medium text-sky-700 bg-sky-50 px-2 py-0.5 rounded-full text-[11px] border border-sky-200">
-                {t("assessments:programNamed", { name: detail.programName })}
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+              <h1 className="min-w-0 break-words text-xl font-semibold text-ink">
+                {detail.title}
+              </h1>
+              <span className="inline-flex items-center rounded-full border border-brand-200 bg-white px-2.5 py-0.5 text-xs font-medium text-brand-700">
+                {t(`assessments:status.${detail.status}`)}
               </span>
-            ) : (
-              <span className="inline-flex items-center font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full text-[11px]">
-                {t("assessments:generalPrograms")}
-              </span>
-            )}
+              {detail.programName && (
+                <span className="inline-flex items-center rounded-full border border-line bg-white px-2.5 py-0.5 text-xs text-ink-muted">
+                  {detail.programName}
+                </span>
+              )}
+            </div>
           </div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight break-words">
-            {detail.title}
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            {t("assessments:questionSummary", {
-              count: detail.questions.length,
-              minutes: detail.timeLimitMinutes,
-            })}
-            {detail.isStaged &&
-              t("assessments:stagedSummary", {
-                percent: formatPercentageValue(detail.branchThreshold),
+
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+            {isDraft && (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="bg-white"
+                  onClick={openSettings}
+                >
+                  {t("assessments:settings")}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="bg-white"
+                  leadingIcon={<Plus className="h-3.5 w-3.5" />}
+                  onClick={openAddQuestion}
+                >
+                  {t("assessments:addQuestion")}
+                </Button>
+                <Button
+                  size="sm"
+                  leadingIcon={<Send className="h-3.5 w-3.5" />}
+                  onClick={() => setConfirmPublish(true)}
+                  disabled={!canPublish}
+                  title={
+                    !canPublish
+                      ? t("assessments:publishChecksHelp")
+                      : t("assessments:publish")
+                  }
+                >
+                  {t("assessments:publish")}
+                </Button>
+              </>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              leadingIcon={<Trash2 className="h-3.5 w-3.5 text-rose-500" />}
+              onClick={() => setConfirmDelete(true)}
+              className="bg-rose-500/10 text-rose-700 hover:bg-rose-500/15"
+            >
+              {t("assessments:delete")}
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Floating Rounded-2xl White Card */}
+      <div className="mx-4 mb-5 flex min-w-0 flex-1 flex-col rounded-2xl border border-line/70 bg-white sm:mx-5 lg:mx-6">
+        <div className="flex flex-wrap items-start gap-3 border-b border-line/60 px-4 py-4 sm:px-5">
+          <div
+            aria-hidden="true"
+            className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-50 text-brand-800"
+          >
+            <strong className="text-lg font-semibold leading-6 tabular-nums">
+              {detail.questions.length}
+            </strong>
+            <span className="text-[10px] font-medium leading-3">
+              {t("assessments:catalog.unitQuestion")}
+            </span>
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-base font-semibold text-ink">
+              {t("assessments:catalog.tabs.questions")}
+            </h2>
+            <p className="mt-0.5 text-xs text-ink-muted">
+              {t("assessments:questionSummary", {
+                count: detail.questions.length,
+                minutes: detail.timeLimitMinutes,
               })}
-          </p>
+              {detail.isStaged &&
+                t("assessments:stagedSummary", {
+                  percent: formatPercentageValue(detail.branchThreshold),
+                })}
+              {detail.deadline && (
+                <span className="ml-2 font-medium text-amber-700">
+                  ·{" "}
+                  {t("assessments:deadlineAt", {
+                    date: formatDateTime(detail.deadline),
+                  })}
+                </span>
+              )}
+            </p>
+          </div>
+        </div>
+
+        <div className="min-w-0 space-y-4 p-4 sm:p-5">
           {detail.description && (
-            <p className="text-sm text-slate-600 mt-3 max-w-2xl whitespace-pre-wrap">
+            <p className="rounded-xl border border-line/80 bg-slate-50/50 p-3.5 text-sm text-ink-muted whitespace-pre-wrap">
               {detail.description}
             </p>
           )}
-          {detail.deadline && (
-            <p className="text-xs text-amber-700 mt-2">
-              {t("assessments:deadlineAt", {
-                date: formatDateTime(detail.deadline),
-              })}
-            </p>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+
           {isDraft && (
-            <>
-              <Button variant="ghost" onClick={openSettings}>
-                {t("assessments:settings")}
-              </Button>
-              <Button
-                variant="outline"
-                leadingIcon={<Plus className="w-4 h-4" />}
-                onClick={openAddQuestion}
-              >
-                {t("assessments:addQuestion")}
-              </Button>
-              <Button
-                leadingIcon={<Send className="w-4 h-4" />}
-                onClick={() => setConfirmPublish(true)}
-                disabled={!canPublish}
-                title={
-                  !canPublish
-                    ? t("assessments:publishChecksHelp")
-                    : t("assessments:publish")
-                }
-              >
-                {t("assessments:publish")}
-              </Button>
-            </>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {publishChecks.map((check) => (
+                <div
+                  key={check.label}
+                  className={cn(
+                    "flex items-start gap-2 rounded-xl border px-3 py-2 text-xs font-medium",
+                    check.valid
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : "border-amber-200 bg-amber-50 text-amber-800",
+                  )}
+                >
+                  {check.valid ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  ) : (
+                    <XCircle className="h-4 w-4 shrink-0" />
+                  )}
+                  <span>{check.label}</span>
+                </div>
+              ))}
+            </div>
           )}
-          <Button
-            variant="ghost"
-            leadingIcon={<Trash2 className="w-4 h-4 text-rose-500" />}
-            onClick={() => setConfirmDelete(true)}
-            className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-          >
-            {t("assessments:delete")}
-          </Button>
+
+          {detail.questions.length === 0 ? (
+            <div className="rounded-xl border border-line/80 bg-slate-50/40 p-10 text-center">
+              <p className="font-semibold text-ink">
+                {t("assessments:noQuestions")}
+              </p>
+              <p className="mt-1 text-xs text-ink-muted">
+                {t("assessments:minimumQuestion")}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {detail.questions.map((q, index) => (
+                <Card
+                  key={q.questionId}
+                  className="border-line/80 bg-white p-4"
+                >
+                  <div className="flex min-w-0 flex-wrap items-start gap-3">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-sm font-semibold text-brand-800">
+                      {formatNumber(index + 1)}
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <p className="break-words text-sm font-semibold text-ink">
+                        {q.content}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5 text-[11px] font-medium">
+                        <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-600">
+                          {q.type === "SingleChoice"
+                            ? t("assessments:singleChoice")
+                            : t("assessments:multipleChoices")}
+                        </span>
+                        <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-600">
+                          {skillName(q.skillAreaId)}
+                        </span>
+                        <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-600">
+                          {academicLevel(q.level)}
+                        </span>
+                        <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-700">
+                          {t("assessments:pointCount", { count: q.points })}
+                        </span>
+                        {detail.isStaged && (
+                          <span className="rounded-full border border-brand-200 bg-brand-50 px-2 py-0.5 text-brand-800">
+                            {t("assessments:stage", { number: q.stage })}
+                          </span>
+                        )}
+                        {q.hasAudio && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-teal-700">
+                            <Headphones className="h-3 w-3" />{" "}
+                            {t("assessments:listening")}
+                            {q.allowedPlays > 0 ? ` ×${q.allowedPlays}` : ""}
+                          </span>
+                        )}
+                      </div>
+                      <ol className="grid gap-1.5 sm:grid-cols-2">
+                        {q.options.map((o, oi) => (
+                          <li
+                            key={o.id}
+                            className="flex items-start gap-2 rounded-xl border border-line/80 bg-slate-50/60 px-3 py-2 text-xs text-ink-muted"
+                          >
+                            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white text-[11px] font-bold text-slate-500">
+                              {String.fromCharCode(65 + oi)}
+                            </span>
+                            <span className="min-w-0 break-words">
+                              {o.content}
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                      <p className="text-[11px] text-ink-subtle">
+                        {t("assessments:answersHidden")}
+                      </p>
+                    </div>
+                    {isDraft && (
+                      <div className="mt-2 flex w-full flex-wrap justify-end gap-1.5 border-t border-line/60 pt-2.5">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => moveQuestion(index, -1)}
+                          disabled={index === 0 || reorderMutation.isPending}
+                          title={t("assessments:moveUp")}
+                        >
+                          <ArrowUp className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => moveQuestion(index, 1)}
+                          disabled={
+                            index === detail.questions.length - 1 ||
+                            reorderMutation.isPending
+                          }
+                          title={t("assessments:moveDown")}
+                        >
+                          <ArrowDown className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => openEditQuestion(q)}
+                        >
+                          <Pencil className="h-4 w-4" />
+                          {t("assessments:edit")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setDeactivateTarget(q)}
+                          className="bg-rose-500/10 text-rose-700 hover:bg-rose-500/15"
+                        >
+                          <XCircle className="h-4 w-4" />
+                          {t("assessments:deactivateQuestion")}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
         </div>
       </div>
-
-      {isDraft && (
-        <Card className="p-5 border-slate-200 bg-slate-50/70 space-y-3">
-          <div>
-            <h2 className="font-bold text-slate-900">
-              {t("assessments:checklist")}
-            </h2>
-            <p className="text-xs text-slate-500 mt-1">
-              {t("assessments:serverChecks")}
-            </p>
-          </div>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {publishChecks.map((check) => (
-              <div
-                key={check.label}
-                className={cn(
-                  "rounded-xl border px-3 py-2 text-xs font-semibold flex items-start gap-2",
-                  check.valid
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                    : "border-amber-200 bg-amber-50 text-amber-800",
-                )}
-              >
-                {check.valid ? (
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                ) : (
-                  <XCircle className="w-4 h-4 shrink-0" />
-                )}
-                <span>{check.label}</span>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
-
-      {detail.questions.length === 0 ? (
-        <div className="rounded-3xl bg-white border border-slate-200 p-10 text-center">
-          <p className="font-semibold text-slate-900">
-            {t("assessments:noQuestions")}
-          </p>
-          <p className="text-sm text-slate-500 mt-1">
-            {t("assessments:minimumQuestion")}
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {detail.questions.map((q, index) => (
-            <Card key={q.questionId} className="p-5">
-              <div className="flex flex-wrap items-start gap-3 min-w-0">
-                <span className="shrink-0 w-8 h-8 rounded-full bg-sky-100 text-sky-700 font-bold text-sm flex items-center justify-center">
-                  {formatNumber(index + 1)}
-                </span>
-                <div className="flex-1 min-w-0 space-y-2">
-                  <p className="font-semibold text-slate-900 break-words">
-                    {q.content}
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
-                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-                      {q.type === "SingleChoice"
-                        ? t("assessments:singleChoice")
-                        : t("assessments:multipleChoices")}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-                      {skillName(q.skillAreaId)}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-                      {academicLevel(q.level)}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
-                      {t("assessments:pointCount", { count: q.points })}
-                    </span>
-                    {detail.isStaged && (
-                      <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                        {t("assessments:stage", { number: q.stage })}
-                      </span>
-                    )}
-                    {q.hasAudio && (
-                      <span className="px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200 inline-flex items-center gap-1">
-                        <Headphones className="w-3 h-3" />{" "}
-                        {t("assessments:listening")}
-                        {q.allowedPlays > 0 ? ` ×${q.allowedPlays}` : ""}
-                      </span>
-                    )}
-                  </div>
-                  <ol className="space-y-1.5">
-                    {q.options.map((o, oi) => (
-                      <li
-                        key={o.id}
-                        className="flex items-start gap-2.5 text-sm px-3 py-2 rounded-xl border border-slate-200 text-slate-700 bg-slate-50/60"
-                      >
-                        <span className="shrink-0 w-5 h-5 mt-0.5 rounded-md bg-white border border-slate-300 text-[11px] font-bold text-slate-500 flex items-center justify-center">
-                          {String.fromCharCode(65 + oi)}
-                        </span>
-                        <span className="break-words min-w-0">{o.content}</span>
-                      </li>
-                    ))}
-                  </ol>
-                  <p className="text-[11px] text-slate-400">
-                    {t("assessments:answersHidden")}
-                  </p>
-                </div>
-                {isDraft && (
-                  <div className="flex w-full flex-wrap justify-end gap-1.5 pt-3 mt-3 border-t border-slate-100">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => moveQuestion(index, -1)}
-                      disabled={index === 0 || reorderMutation.isPending}
-                      title={t("assessments:moveUp")}
-                    >
-                      <ArrowUp className="w-4 h-4" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => moveQuestion(index, 1)}
-                      disabled={
-                        index === detail.questions.length - 1 ||
-                        reorderMutation.isPending
-                      }
-                      title={t("assessments:moveDown")}
-                    >
-                      <ArrowDown className="w-4 h-4" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => openEditQuestion(q)}
-                    >
-                      <Pencil className="w-4 h-4" />
-                      {t("assessments:edit")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setDeactivateTarget(q)}
-                      className="text-red-600 hover:text-red-700"
-                    >
-                      <XCircle className="w-4 h-4" />
-                      {t("assessments:deactivateQuestion")}
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </Card>
-          ))}
-        </div>
-      )}
 
       <Modal
         open={showSettings}
@@ -818,65 +854,72 @@ export function AssessmentDetailPage() {
         <div className="space-y-4">
           <div className="grid grid-cols-1 items-start sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label className="text-sm font-semibold text-slate-700">
+              <span className="block text-sm font-semibold text-ink-muted">
                 {t("assessments:skill")}
-              </label>
-              <select
-                aria-label={t("assessments:skill")}
+              </span>
+              <CoordinatorSelectDropdown<string | number>
+                size="lg"
+                matchTriggerWidth
+                ariaLabel={t("assessments:skill")}
                 value={skillAreaId}
                 disabled={editingQuestionId !== null}
-                onChange={(e) =>
-                  setSkillAreaId(
-                    e.target.value === "" ? "" : Number(e.target.value),
-                  )
+                onChange={(val) =>
+                  setSkillAreaId(val === "" ? "" : Number(val))
                 }
-                className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
-              >
-                <option value="">{t("assessments:choose")}</option>
-                {(skillsQuery.data ?? []).map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
+                buttonClassName="rounded-xl border-line-dark"
+                options={[
+                  { value: "", label: t("assessments:choose") },
+                  ...(skillsQuery.data ?? []).map((s) => ({
+                    value: s.id,
+                    label: s.name,
+                  })),
+                ]}
+              />
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-semibold text-slate-700">
+              <span className="block text-sm font-semibold text-ink-muted">
                 {t("assessments:level")}
-              </label>
-              <select
+              </span>
+              <CoordinatorSelectDropdown<CourseLevel>
+                size="lg"
+                matchTriggerWidth
                 disabled={editingQuestionId !== null}
-                aria-label={t("assessments:level")}
+                ariaLabel={t("assessments:level")}
                 value={level}
-                onChange={(e) => setLevel(e.target.value as CourseLevel)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm disabled:bg-slate-50 disabled:text-slate-400"
-              >
-                <option value="Beginner">{academicLevel("Beginner")}</option>
-                <option value="Elementary">
-                  {academicLevel("Elementary")}
-                </option>
-                <option value="Intermediate">
-                  {academicLevel("Intermediate")}
-                </option>
-              </select>
+                onChange={(val) => setLevel(val)}
+                buttonClassName="rounded-xl border-line-dark"
+                options={[
+                  { value: "Beginner", label: academicLevel("Beginner") },
+                  { value: "Elementary", label: academicLevel("Elementary") },
+                  {
+                    value: "Intermediate",
+                    label: academicLevel("Intermediate"),
+                  },
+                ]}
+              />
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-semibold text-slate-700">
+              <span className="block text-sm font-semibold text-ink-muted">
                 {t("assessments:questionType")}
-              </label>
-              <select
-                aria-label={t("assessments:questionType")}
+              </span>
+              <CoordinatorSelectDropdown<QuestionType>
+                size="lg"
+                matchTriggerWidth
+                ariaLabel={t("assessments:questionType")}
                 value={type}
-                onChange={(e) => setType(e.target.value as QuestionType)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
-              >
-                <option value="SingleChoice">
-                  {t("assessments:singleChoiceOption")}
-                </option>
-                <option value="MultipleChoice">
-                  {t("assessments:multipleChoiceOption")}
-                </option>
-              </select>
+                onChange={(val) => setType(val)}
+                buttonClassName="rounded-xl border-line-dark"
+                options={[
+                  {
+                    value: "SingleChoice",
+                    label: t("assessments:singleChoiceOption"),
+                  },
+                  {
+                    value: "MultipleChoice",
+                    label: t("assessments:multipleChoiceOption"),
+                  },
+                ]}
+              />
             </div>
             <Input
               label={t("assessments:points")}

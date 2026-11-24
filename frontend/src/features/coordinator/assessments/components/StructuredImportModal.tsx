@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { CheckCircle2, FileSpreadsheet, ShieldCheck } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
+import { SkillBadge } from "./SkillBadge";
 import type {
   CatalogBankType,
   CatalogQuestionDraftPayload,
@@ -161,17 +162,20 @@ export function StructuredImportModal({
         </>
       }
     >
-      <div className="space-y-5 text-sm">
+      <div className="assessments-stage-enter space-y-5 text-sm">
         {error && (
-          <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-800">
+          <p
+            role="alert"
+            className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-rose-800"
+          >
             {t("assessments:authoring.saveError")}
           </p>
         )}
-        <p className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 leading-6 text-indigo-900">
+        <p className="rounded-2xl border border-brand-200 bg-brand-50 p-4 leading-6 text-brand-950">
           {t("assessments:catalog.structuredImport.sampleHelp")}
         </p>
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-slate-300 p-4">
-          <div className="flex min-w-0 items-center gap-2 text-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-line-dark bg-surface-muted/50 p-4">
+          <div className="flex min-w-0 items-center gap-2 text-ink">
             <FileSpreadsheet size={20} className="shrink-0 text-emerald-700" />
             <span className="break-all font-semibold">{SAMPLE_FILE_NAME}</span>
           </div>
@@ -189,8 +193,8 @@ export function StructuredImportModal({
           </Button>
         </div>
         {loaded && (
-          <div className="space-y-3">
-            <p className="flex items-center gap-2 font-semibold text-slate-800">
+          <div className="assessments-fade-enter space-y-3">
+            <p className="flex items-center gap-2 font-semibold text-ink">
               <CheckCircle2 size={16} className="text-emerald-700" />
               {t("assessments:catalog.structuredImport.previewRowsTitle", {
                 count: rows.length,
@@ -199,19 +203,15 @@ export function StructuredImportModal({
             {rows.map((row, index) => (
               <div
                 key={index}
-                className="space-y-2 rounded-xl border border-slate-200 p-4"
+                className="space-y-2 rounded-2xl border border-line bg-surface p-4"
               >
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="rounded bg-sky-50 px-2 py-1 font-semibold text-sky-800">
-                    {t(`assessments:catalog.skillName.${row.skillCode}`)}
-                  </span>
-                  <span className="rounded bg-slate-100 px-2 py-1 text-slate-700">
+                  <SkillBadge skill={row.skillCode} />
+                  <span className="rounded-full border border-brand-200 bg-brand-50 px-2.5 py-0.5 font-bold text-brand-800">
                     {row.targetCefr}
                   </span>
                 </div>
-                <p className="font-semibold leading-6 text-slate-900">
-                  {row.prompt}
-                </p>
+                <p className="font-semibold leading-6 text-ink">{row.prompt}</p>
                 <p className="text-sm leading-6 text-emerald-800">
                   {row.explanation.rationale}
                 </p>

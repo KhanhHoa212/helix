@@ -67,10 +67,10 @@ public sealed class QuestionCatalogController(IMediator mediator) : BaseApiContr
     public Task<IReadOnlyDictionary<string,CatalogCheckDto>> CheckBatch(BankType bankType,CheckBatchBody body,CancellationToken ct)
         =>mediator.Send(new CheckCatalogEntriesBatchCommand(bankType,body.EntryIds ?? []),ct);
 
-    public sealed record ApproveBody(DateTimeOffset ExpectedUpdatedAt,long QualityCheckId,string? ReviewComment);
+    public sealed record ApproveBody(DateTimeOffset ExpectedUpdatedAt,long QualityCheckId,string? ReviewComment,bool SkipAiCheck=false);
     [HttpPost("{bankType}/entries/{entryId}/approve")]
     public Task<CatalogMutationResult> Approve(BankType bankType,string entryId,ApproveBody body,CancellationToken ct)
-        =>mediator.Send(new ApproveCatalogEntryCommand(bankType,entryId,body.ExpectedUpdatedAt,body.QualityCheckId,body.ReviewComment),ct);
+        =>mediator.Send(new ApproveCatalogEntryCommand(bankType,entryId,body.ExpectedUpdatedAt,body.QualityCheckId,body.ReviewComment,body.SkipAiCheck),ct);
 
     public sealed record ApproveBatchBody(IReadOnlyList<CatalogApprovalItem>? Items);
     [HttpPost("{bankType}/entries/approve-batch")]
@@ -94,6 +94,16 @@ public sealed class QuestionCatalogController(IMediator mediator) : BaseApiContr
     [HttpDelete("{bankType}/entries/{entryId}")]
     public async Task<IActionResult> Delete(BankType bankType,string entryId,DeleteBody body,CancellationToken ct)
     { await mediator.Send(new DeleteCatalogEntryCommand(bankType,entryId,body.ExpectedUpdatedAt),ct); return NoContent(); }
+
+    public sealed record DeleteBatchBody(IReadOnlyList<CatalogDeleteItem>? Items);
+    [HttpPost("{bankType}/entries/delete-batch")]
+    public Task<CatalogBatchDeleteResult> DeleteBatch(BankType bankType,DeleteBatchBody body,CancellationToken ct)
+        =>mediator.Send(new DeleteCatalogEntriesBatchCommand(bankType,body.Items ?? []),ct);
+
+    public sealed record DeleteAllDraftsBody(string? SkillCode=null);
+    [HttpPost("{bankType}/drafts/delete-all")]
+    public Task<CatalogBatchDeleteResult> DeleteAllDrafts(BankType bankType,DeleteAllDraftsBody? body,CancellationToken ct)
+        =>mediator.Send(new DeleteAllCatalogDraftsCommand(bankType,body?.SkillCode),ct);
     [HttpPost("{bankType}/documents")]
     [RequestSizeLimit(22*1024*1024)]
     [Consumes("multipart/form-data")]

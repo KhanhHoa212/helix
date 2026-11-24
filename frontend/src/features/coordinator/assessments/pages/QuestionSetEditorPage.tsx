@@ -150,54 +150,52 @@ export default function QuestionSetEditorPage() {
     );
   return (
     <CatalogLookupContext.Provider value={lookups}>
-      <div className="mx-auto flex h-full min-h-0 max-w-[1600px] flex-col p-2 sm:p-3">
-        <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <CatalogAuthoringForm
-            key={`${bank}:${entryId ?? "new"}`}
-            initial={initial}
-            initialQuestionId={Number(params.get("question")) || null}
-            presentation="page"
-            onClose={close}
-            onSaved={close}
-            uploadAudio={
-              preview ? undefined : (file) => catalogApi.uploadAudio(bank, file)
-            }
-            onSaveQuestion={async () => {
-              throw new Error(
-                "Question set editor cannot save a standalone question.",
-              );
-            }}
-            onSaveQuestionSet={async (draft, action) => {
-              const saved = await (
-                preview ? catalogPreviewStore : catalogApi
-              ).saveQuestionSetDraft(draft, {
-                fastApprove: action === "fastApprove",
-              });
-              savedId.current = saved.id;
-              await queryClient.invalidateQueries({
-                queryKey: ["question-catalog"],
-              });
-              const approved = catalogRecord(saved).reviewStatus === "Approved";
-              (!preview && action === "fastApprove" && !approved
-                ? toast.warning
-                : toast.success)(
-                <UiNotice
-                  message={{
-                    key: preview
-                      ? action === "fastApprove"
-                        ? "assessments:authoring.approvedPreview"
-                        : "assessments:authoring.savedPreview"
-                      : action === "fastApprove" && !approved
-                        ? "assessments:live.savedDraftReviewPending"
-                        : approved
-                          ? "assessments:live.approved"
-                          : "assessments:live.draftSaved",
-                  }}
-                />,
-              );
-            }}
-          />
-        </div>
+      <div className="assessments-stage-enter flex h-full min-h-0 w-full flex-col overflow-hidden">
+        <CatalogAuthoringForm
+          key={`${bank}:${entryId ?? "new"}`}
+          initial={initial}
+          initialQuestionId={Number(params.get("question")) || null}
+          presentation="page"
+          onClose={close}
+          onSaved={close}
+          uploadAudio={
+            preview ? undefined : (file) => catalogApi.uploadAudio(bank, file)
+          }
+          onSaveQuestion={async () => {
+            throw new Error(
+              "Question set editor cannot save a standalone question.",
+            );
+          }}
+          onSaveQuestionSet={async (draft, action) => {
+            const saved = await (
+              preview ? catalogPreviewStore : catalogApi
+            ).saveQuestionSetDraft(draft, {
+              fastApprove: action === "fastApprove",
+            });
+            savedId.current = saved.id;
+            await queryClient.invalidateQueries({
+              queryKey: ["question-catalog"],
+            });
+            const approved = catalogRecord(saved).reviewStatus === "Approved";
+            (!preview && action === "fastApprove" && !approved
+              ? toast.warning
+              : toast.success)(
+              <UiNotice
+                message={{
+                  key: preview
+                    ? action === "fastApprove"
+                      ? "assessments:authoring.approvedPreview"
+                      : "assessments:authoring.savedPreview"
+                    : action === "fastApprove" && !approved
+                      ? "assessments:live.savedDraftReviewPending"
+                      : approved
+                        ? "assessments:live.approved"
+                        : "assessments:live.draftSaved",
+                }}
+              />,
+            );
+          }}
+        />
       </div>
     </CatalogLookupContext.Provider>
   );

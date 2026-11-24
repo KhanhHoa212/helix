@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Helix.Application.Features.QuestionCatalog.Commands;
 
-public sealed record CatalogApprovalItem(string EntryId, DateTimeOffset ExpectedUpdatedAt, long QualityCheckId, string? ReviewComment);
+public sealed record CatalogApprovalItem(string EntryId, DateTimeOffset ExpectedUpdatedAt, long QualityCheckId, string? ReviewComment, bool SkipAiCheck = false);
 public sealed record ApproveCatalogEntriesBatchCommand(BankType BankType, IReadOnlyList<CatalogApprovalItem> Items)
     : IRequest<IReadOnlyList<CatalogApprovalOutcome>>;
 /// <summary>The result for one requested entry: the approved entry as stored, or why it was left as it was.</summary>
@@ -70,12 +70,12 @@ internal static class CatalogApprovalCore
             });
 
         // One read for every check, matched to its entry exactly as the single query used to.
-        var candidates = slots.Where(s => s.Ready).ToArray();
-        if (candidates.Length > 0)
+        var checkedCandidates = slots.Where(s => s.Ready && !s.Item.SkipAiCheck).ToArray();
+        if (checkedCandidates.Length > 0)
         {
-            var reportIds = candidates.Select(s => s.Item.QualityCheckId).Distinct().ToArray();
+            var reportIds = checkedCandidates.Select(s => s.Item.QualityCheckId).Distinct().ToArray();
             var reports = await db.ContentQualityChecks.AsNoTracking().Where(r => reportIds.Contains(r.Id)).ToArrayAsync(ct);
-            foreach (var slot in candidates)
+            foreach (var slot in checkedCandidates)
                 await Guard(slot, () =>
                 {
                     var target = slot.Target!;
@@ -90,7 +90,7 @@ internal static class CatalogApprovalCore
                 });
         }
 
-        candidates = slots.Where(s => s.Ready).ToArray();
+        var candidates = slots.Where(s => s.Ready).ToArray();
         if (candidates.Length > 0)
         {
             var current = await CatalogReviewReader.FindingsForTargetsAsync(db, candidates.Select(s => s.Target!).ToArray(), bankId, ct,
@@ -101,13 +101,15 @@ internal static class CatalogApprovalCore
                 await Guard(slot, () =>
                 {
                     var target = slot.Target!;
-                    var findings = JsonSerializer.Deserialize<CatalogQualityFinding[]>(slot.Report!.FindingsJson) ?? [];
+                    var findings = slot.Report is null
+                        ? []
+                        : JsonSerializer.Deserialize<CatalogQualityFinding[]>(slot.Report.FindingsJson) ?? [];
                     var issues = findings.Concat(current[target.EntryId]).ToArray();
                     var duplicatesAGroupMember = target.Questions.Any(q => !string.IsNullOrEmpty(q.DuplicateFingerprint)
                         && approvedInGroup.TryGetValue(q.DuplicateFingerprint, out var otherQuestion) && otherQuestion != q.QuestionId);
                     if (duplicatesAGroupMember || issues.Any(f => f.Severity == "blocker"))
                         throw new ConflictException("Resolve the blocking issues before approving this content.", "CATALOG_REVIEW_BLOCKED");
-                    if (issues.Any(f => f.Severity == "warning") && string.IsNullOrWhiteSpace(slot.Item.ReviewComment))
+                    if (!slot.Item.SkipAiCheck && issues.Any(f => f.Severity == "warning") && string.IsNullOrWhiteSpace(slot.Item.ReviewComment))
                         throw new ConflictException("Review the warnings and record the reason for your decision.", "CATALOG_REVIEW_NOTE_REQUIRED");
                     foreach (var q in target.Questions)
                         if (!string.IsNullOrEmpty(q.DuplicateFingerprint)) approvedInGroup.TryAdd(q.DuplicateFingerprint, q.QuestionId);

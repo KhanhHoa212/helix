@@ -59,25 +59,25 @@ export function CatalogEntryPreview({
         </>
       }
     >
-      <div className="min-w-0 space-y-4">
-        <dl className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm sm:grid-cols-2">
+      <div className="assessments-stage-enter min-w-0 space-y-4">
+        <dl className="grid grid-cols-1 gap-3 rounded-2xl border border-line bg-surface-muted/70 px-4 py-3 text-sm sm:grid-cols-2">
           <div>
-            <dt className="text-xs text-slate-500">
+            <dt className="text-xs font-medium text-ink-subtle">
               {t(
                 entry.entryKind === "questionSet"
                   ? "assessments:directory.setCode"
                   : "assessments:directory.questionCode",
               )}
             </dt>
-            <dd className="mt-1 font-semibold tabular-nums text-slate-800">
+            <dd className="mt-1 font-semibold tabular-nums text-ink">
               {catalogEntryCode(entry)}
             </dd>
           </div>
           <div>
-            <dt className="text-xs text-slate-500">
+            <dt className="text-xs font-medium text-ink-subtle">
               {t("assessments:directory.versionLabel")}
             </dt>
-            <dd className="mt-1 font-semibold tabular-nums text-slate-800">
+            <dd className="mt-1 font-semibold tabular-nums text-ink">
               {t("assessments:directory.versionNumber", {
                 version: record.versionNumber,
               })}
@@ -85,7 +85,7 @@ export function CatalogEntryPreview({
           </div>
         </dl>
         {entry.entryKind === "questionSet" && (
-          <div className="rounded-xl border border-slate-200/90 bg-white p-2 shadow-2xs">
+          <div className="rounded-2xl border border-line bg-surface p-2.5 shadow-2xs">
             <CatalogQuestionNavigator
               questions={questions.map((q, i) => ({
                 key: String(q.id),
@@ -102,6 +102,7 @@ export function CatalogEntryPreview({
           </div>
         )}
         <StimulusAndQuestionViewer
+          key={activeId ?? entry.id}
           entry={entry}
           bankType={record.bankType}
           focusedQuestionId={activeId}

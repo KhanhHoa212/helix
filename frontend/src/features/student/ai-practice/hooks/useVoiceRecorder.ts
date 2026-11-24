@@ -16,7 +16,8 @@ import {
 const MAX_REMEMBERED_PAUSES = 30;
 
 /** Live values are rounded to this step so a steady signal does not re-render the call 10×/s. */
-const roundStep = (value: number, step = 0.05) => Math.round(value / step) * step;
+const roundStep = (value: number, step = 0.05) =>
+  Math.round(value / step) * step;
 
 export type RecorderStatus =
   | "idle"
@@ -70,12 +71,11 @@ export interface VadDebugInfo {
   sinceVoiceMs: number;
 }
 
-/** `?vadDebug=1` in the URL, or localStorage "helix-vad-debug" = "1". */
+/** `?vadDebug=1` in the URL enables live detector metrics. */
 function readVadDebugFlag(): boolean {
   if (typeof window === "undefined") return false;
   try {
-    if (new URLSearchParams(window.location.search).get("vadDebug") === "1") return true;
-    return window.localStorage.getItem("helix-vad-debug") === "1";
+    return new URLSearchParams(window.location.search).get("vadDebug") === "1";
   } catch {
     return false;
   }
@@ -350,7 +350,8 @@ export function useVoiceRecorder({
       setSilenceProgress(roundStep(detector.silenceProgress));
       setWaitingSeconds(Math.floor(detector.waitingMs / 1000));
       if (isVadDebug) {
-        sinceVoiceMs = avg >= detector.threshold ? 0 : sinceVoiceMs + ANALYSER_TICK_MS;
+        sinceVoiceMs =
+          avg >= detector.threshold ? 0 : sinceVoiceMs + ANALYSER_TICK_MS;
         setVadDebug({
           phase: detector.phase,
           level: Math.round(avg * 10) / 10,
@@ -363,7 +364,9 @@ export function useVoiceRecorder({
       }
 
       if (event === "end") {
-        pausesRef.current = [...pausesRef.current, ...detector.pauses].slice(-MAX_REMEMBERED_PAUSES);
+        pausesRef.current = [...pausesRef.current, ...detector.pauses].slice(
+          -MAX_REMEMBERED_PAUSES,
+        );
         stopRecording();
       } else if (event === "timeout") {
         cancelRecording();
@@ -401,7 +404,8 @@ export function useVoiceRecorder({
 
       // Cancelled (pause / leave) while waiting for permission
       if (isCancelledRef.current) {
-        if (!handsFreeRef.current && !keepMicOpenRef.current) releaseMicResources();
+        if (!handsFreeRef.current && !keepMicOpenRef.current)
+          releaseMicResources();
         return;
       }
 

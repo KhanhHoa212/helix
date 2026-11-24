@@ -42,6 +42,26 @@ interface ActionConfig {
 }
 
 const ACTION_CONFIGS: Record<string, ActionConfig> = {
+  "Auth.AccountLocked": {
+    className: "bg-rose-50 text-rose-700 border-rose-200/90",
+    icon: ShieldAlert,
+    iconColor: "text-rose-600",
+  },
+  "Auth.LoginFailed": {
+    className: "bg-amber-50 text-amber-700 border-amber-200/90",
+    icon: ShieldAlert,
+    iconColor: "text-amber-600",
+  },
+  "Auth.LoginSucceeded": {
+    className: "bg-emerald-50 text-emerald-700 border-emerald-200/90",
+    icon: UserCheck,
+    iconColor: "text-emerald-600",
+  },
+  "Auth.RefreshTokenReuse": {
+    className: "bg-rose-50 text-rose-700 border-rose-200/90",
+    icon: ShieldAlert,
+    iconColor: "text-rose-600",
+  },
   "User.Created": {
     className: "bg-emerald-50 text-emerald-700 border-emerald-200/90",
     icon: UserPlus,
@@ -146,6 +166,11 @@ const ACTION_CONFIGS: Record<string, ActionConfig> = {
     className: "bg-teal-50 text-teal-700 border-teal-200/90",
     icon: Mail,
     iconColor: "text-teal-600",
+  },
+  "SubmissionAiFeedback.ReEvaluationRequested": {
+    className: "bg-violet-50 text-violet-700 border-violet-200/90",
+    icon: FileCheck2,
+    iconColor: "text-violet-600",
   },
   "SubmissionAiFeedback.Approved": {
     className: "bg-violet-50 text-violet-700 border-violet-200/90",

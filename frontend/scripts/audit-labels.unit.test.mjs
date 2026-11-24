@@ -99,7 +99,15 @@ assert.ok(
 const authHandlers = [
   [
     "Features/Auth/Commands/Login/LoginCommandHandler.cs",
-    ["LoginFailed", "AccountLocked"],
+    ["LoginFailed", "AccountLocked", "LoginSucceeded"],
+  ],
+  [
+    "Features/Auth/Commands/GoogleLogin/GoogleLoginCommandHandler.cs",
+    ["LoginSucceeded"],
+  ],
+  [
+    "Features/Auth/Commands/RefreshSession/RefreshSessionCommandHandler.cs",
+    ["RefreshTokenReuseDetected"],
   ],
   [
     "Features/Auth/Commands/ResetPassword/ResetPasswordCommandHandler.cs",
@@ -116,6 +124,8 @@ const authAuditLog = await readFile(
 );
 const authActions = {
   LoginFailed: "Auth.LoginFailed",
+  LoginSucceeded: "Auth.LoginSucceeded",
+  RefreshTokenReuseDetected: "Auth.RefreshTokenReuse",
   AccountLocked: "Auth.AccountLocked",
   PasswordReset: "Auth.PasswordReset",
   AccountActivated: "Account.Activated",

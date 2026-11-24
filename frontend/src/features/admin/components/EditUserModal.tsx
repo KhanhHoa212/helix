@@ -103,7 +103,7 @@ export function EditUserModal({
 
   return createPortal(
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-150">
-      <div className="relative bg-white rounded-2xl sm:rounded-3xl w-full max-w-lg shadow-2xl border border-slate-100 flex flex-col max-h-[min(94vh,720px)] overflow-hidden my-auto animate-in zoom-in-95 duration-150">
+      <div className="relative bg-white rounded-2xl sm:rounded-3xl w-full max-w-xl shadow-2xl border border-slate-100 flex flex-col max-h-[min(94vh,720px)] overflow-hidden my-auto animate-in zoom-in-95 duration-150">
         {/* Fixed Modal Header */}
         <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0 bg-white">
           <div>
@@ -244,11 +244,11 @@ export function EditUserModal({
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleClose}
-              className="h-10 px-3.5 text-xs font-semibold rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition shadow-2xs"
+              className="h-10 px-3.5 text-xs font-semibold rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition shadow-2xs whitespace-nowrap shrink-0"
             >
               {t("userModal.cancel")}
             </button>
@@ -257,7 +257,7 @@ export function EditUserModal({
               form="edit-user-form"
               variant="primary"
               disabled={isSubmitting}
-              className="h-10 min-h-10 rounded-xl px-4 text-xs font-bold shadow-sm"
+              className="h-10 min-h-10 rounded-xl px-4 text-xs font-bold shadow-sm whitespace-nowrap shrink-0"
             >
               {isSubmitting
                 ? t("userModal.saving")

@@ -4,7 +4,8 @@ public record StudentQuestionFeedbackDto(
     string Explanation,
     string? SelectedOptionExplanation = null,
     string? CommonMisconceptions = null,
-    string? RelatedKnowledge = null
+    string? RelatedKnowledge = null,
+    string? Translation = null
 );
 
 public record SubmissionExerciseQuestionReviewDto(

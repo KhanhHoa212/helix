@@ -122,7 +122,7 @@ public class ApproveSubmissionAiFeedbackCommandHandler
                 submission.Assignment.ShowScoreImmediately,
                 submission.Assignment.ShowFeedbackImmediately)
             .StudentMaySeeAiEssayFeedback(AiFeedbackReviewStatus.Approved);
-        if (isFirstRelease && visibleToStudent)
+        if (request.NotifyStudent && isFirstRelease && visibleToStudent)
         {
             // Saved with the approval below, pushed only after it commits.
             _publisher.Enqueue(

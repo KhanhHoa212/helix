@@ -1,6 +1,7 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Classes.Common;
 using Helix.Application.Features.Classes.DTOs;
 using Helix.Domain.Entities;
@@ -14,17 +15,28 @@ namespace Helix.Application.Features.Classes.Commands.CreateClass;
 public class CreateClassCommandHandler : IRequestHandler<CreateClassCommand, ClassDto>
 {
     private readonly IApplicationDbContext _context;
+    private readonly IAppNotificationPublisher? _publisher;
     private readonly IAuditScope? _auditScope;
     private readonly ILogger<CreateClassCommandHandler>? _logger;
 
     public CreateClassCommandHandler(
         IApplicationDbContext context,
+        IAppNotificationPublisher? publisher = null,
         IAuditScope? auditScope = null,
         ILogger<CreateClassCommandHandler>? logger = null)
     {
         _context = context;
+        _publisher = publisher;
         _auditScope = auditScope;
         _logger = logger;
+    }
+
+    public CreateClassCommandHandler(
+        IApplicationDbContext context,
+        IAuditScope? auditScope,
+        ILogger<CreateClassCommandHandler>? logger = null)
+        : this(context, null, auditScope, logger)
+    {
     }
 
     public async Task<ClassDto> Handle(CreateClassCommand request, CancellationToken cancellationToken)
@@ -133,6 +145,17 @@ public class CreateClassCommandHandler : IRequestHandler<CreateClassCommand, Cla
         }
         _context.Classes.Add(newClass);
         await _context.SaveChangesAsync(cancellationToken);
+
+        if (request.MentorId.HasValue && _publisher is not null)
+        {
+            var notificationTitle = $"Phân công phụ trách lớp {newClass.Name}";
+            var notificationContent = $"Bạn đã được phân công làm Giảng viên phụ trách lớp {newClass.Name} thuộc khóa học {course.Name}.";
+            var notificationLink = $"/mentor/classes/{newClass.Id}";
+
+            _publisher.Enqueue(request.MentorId.Value, NotificationType.MentorAssigned, notificationTitle, notificationContent, notificationLink);
+            await _context.SaveChangesAsync(cancellationToken);
+            await _publisher.DispatchQueuedRealtimeAsync(cancellationToken);
+        }
 
         if (_auditScope?.Current is not null)
         {

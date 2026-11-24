@@ -85,9 +85,10 @@ public class RateLimitingExtensionsTests
     }
 
     [Fact]
-    public void CreateAuthPartition_WhenRemoteIpNull_FallsBackToForwardedForHeader()
+    public void CreateAuthPartition_WhenRemoteIpNull_IgnoresSpoofableForwardedForHeader()
     {
-        // Arrange
+        // Arrange - forwarded headers are resolved by UseForwardedHeaders (trusted proxies only);
+        // a raw client-supplied X-Forwarded-For must never choose the rate-limit bucket.
         var context = new DefaultHttpContext();
         context.Connection.RemoteIpAddress = null;
         context.Request.Headers["X-Forwarded-For"] = "203.0.113.195";
@@ -96,9 +97,9 @@ public class RateLimitingExtensionsTests
         var partition = RateLimitingExtensions.CreateAuthPartition(context, 10, 60, 3);
 
         // Assert
-        Assert.Equal("203.0.113.195", partition.PartitionKey);
+        Assert.Equal("unknown_client", partition.PartitionKey);
         Assert.NotNull(partition.Factory);
-        var limiter = partition.Factory("203.0.113.195");
+        var limiter = partition.Factory("unknown_client");
         Assert.NotNull(limiter);
     }
 

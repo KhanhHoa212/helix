@@ -265,6 +265,41 @@ public class AccountCommandHandlerTests
         Assert.Equal("H:new-refresh", Assert.Single(_refreshTokens, t => !t.IsRevoked).Token);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SignOutOtherDevices_AfterCommit_NotifiesDevicesAndSurvivesRealtimeFailure(bool realtimeThrows)
+    {
+        AddCurrentSession(new DateTimeOffset(Now).AddDays(10));
+        var realtime = new Mock<INotificationRealtimeService>();
+        if (realtimeThrows)
+        {
+            realtime.Setup(r => r.NotifySessionsRevokedAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new InvalidOperationException("hub down"));
+        }
+
+        var result = await new SignOutOtherDevicesCommandHandler(_context.Object, _currentUser.Object, _tokens.Object,
+                _clock.Object, Mock.Of<ILogger<SignOutOtherDevicesCommandHandler>>(), realtime.Object)
+            .Handle(new SignOutOtherDevicesCommand("current-refresh"), CancellationToken.None);
+
+        Assert.NotNull(result);
+        realtime.Verify(r => r.NotifySessionsRevokedAsync(7, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ChangePassword_AfterCommit_NotifiesDevices()
+    {
+        var realtime = new Mock<INotificationRealtimeService>();
+        var handler = new ChangePasswordCommandHandler(
+            _context.Object, _currentUser.Object, _identity.Object, _tokens.Object, _clock.Object, _outbox.Object,
+            Mock.Of<ILogger<ChangePasswordCommandHandler>>(), realtime.Object);
+
+        await handler.Handle(
+            new ChangePasswordCommand("OldPassword1", "NewPassword2", "current-refresh"), CancellationToken.None);
+
+        realtime.Verify(r => r.NotifySessionsRevokedAsync(7, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     // ── Avatar ──────────────────────────────────────────────────────────
 
     private UploadAvatarCommandHandler UploadHandler() => new(

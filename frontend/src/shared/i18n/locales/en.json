@@ -4076,6 +4076,9 @@
       "scopeStudents": "Students in scope"
     },
     "live": {
+      "documentApprovedCount": "{{count, number}} questions approved and added to the question bank.",
+      "documentApprovedCount_one": "{{count, number}} questions approved and added to the question bank.",
+      "documentApprovedCount_other": "{{count, number}} questions approved and added to the question bank.",
       "title": "Question banks",
       "addFromDocument": "Add from document",
       "initialize": "Initialize shared question banks",
@@ -4750,6 +4753,10 @@
       }
     },
     "reviewQueue": {
+      "addAnotherDocument": "Add another document",
+      "completeHelpPractice": "They are now in the practice question bank and can be used for self-study. Approved questions keep their version history.",
+      "completeHelpPlacement": "They are now in the placement test question bank and can be chosen for placement tests. Approved questions keep their version history.",
+      "completeLive": "All {{count, number}} questions from this document are approved",
       "approve": "Approve",
       "approveQuestionLabel": "Approve question {{number, number}}",
       "approveSetLabel": "Approve set {{number, number}} with {{count, number}} questions",

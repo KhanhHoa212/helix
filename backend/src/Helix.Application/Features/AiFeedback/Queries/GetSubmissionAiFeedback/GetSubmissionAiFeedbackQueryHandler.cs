@@ -92,7 +92,8 @@ public class GetSubmissionAiFeedbackQueryHandler
                 ReviewedByName: submission.ReviewerName,
                 ReleasedOverallFeedback: feedback.ReleasedOverallFeedback,
                 ReleasedPerQuestionJson: feedback.ReleasedPerQuestionJson,
-                UpdatedAt: feedback.UpdatedAt);
+                UpdatedAt: feedback.UpdatedAt,
+                Language: feedback.Language);
         }
 
         // Student: never the raw AI output and never an AI score (BR-29 — the mentor's grade is

@@ -30,5 +30,7 @@ public record SubmissionAiFeedbackDto(
     string? ReviewedByName = null,
     string? ReleasedOverallFeedback = null,
     string? ReleasedPerQuestionJson = null,
-    DateTimeOffset? UpdatedAt = null
+    DateTimeOffset? UpdatedAt = null,
+    // Language ("vi"/"en") the AI feedback was written in; mentor/admin view only, null for legacy rows.
+    string? Language = null
 );

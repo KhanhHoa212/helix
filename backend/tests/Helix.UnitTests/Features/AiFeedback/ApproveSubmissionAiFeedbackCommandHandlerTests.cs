@@ -167,6 +167,16 @@ public class ApproveSubmissionAiFeedbackCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_NotifyStudentFalse_FirstRelease_DoesNotNotify()
+    {
+        await Handler().Handle(Command() with { NotifyStudent = false }, CancellationToken.None);
+
+        _publisher.Verify(p => p.Enqueue(It.IsAny<long>(), It.IsAny<NotificationType>(), It.IsAny<string>(),
+            It.IsAny<string?>(), It.IsAny<string?>()), Times.Never);
+        Assert.Equal(AiFeedbackReviewStatus.Approved, _feedback.ReviewStatus);
+    }
+
+    [Fact]
     public async Task Handle_ReEditOfApprovedRelease_DoesNotNotifyAgain()
     {
         _feedback.ReviewStatus = AiFeedbackReviewStatus.Approved;

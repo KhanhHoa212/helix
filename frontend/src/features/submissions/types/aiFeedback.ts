@@ -12,6 +12,8 @@ export interface StudentQuestionFeedback {
   selectedOptionExplanation?: string | null;
   commonMisconceptions?: string | null;
   relatedKnowledge?: string | null;
+  /** Vietnamese translation of the sentence/question; choice questions. */
+  translation?: string | null;
 }
 
 export interface SubmissionExerciseQuestionReview {
@@ -42,6 +44,23 @@ export interface SubmissionExerciseReview {
   mentorFeedback?: string | null;
 }
 
+export interface EssayError {
+  /** Exact substring copied from the student's answer. */
+  original: string;
+  correction: string;
+  explanation: string;
+  /** Optional 0-based non-overlapping character span inside the raw student answer. */
+  startIndex?: number | null;
+  endIndex?: number | null;
+}
+
+export interface EssayCriteria {
+  content: string;
+  grammar: string;
+  vocabulary: string;
+  organization: string;
+}
+
 export interface EssayQuestionResult {
   questionId: string;
   /** AI points; null in mentor-released copies (students never get AI scores). */
@@ -53,6 +72,8 @@ export interface EssayQuestionResult {
   strengths: string[];
   improvements: string[];
   contentAnalysis?: string | null;
+  errors?: EssayError[] | null;
+  criteria?: EssayCriteria | null;
 }
 
 export interface SubmissionAiFeedback {
@@ -76,6 +97,8 @@ export interface SubmissionAiFeedback {
   releasedPerQuestionJson?: string | null;
   /** Mentor/Admin only: optimistic-concurrency version for approval. */
   updatedAt?: string | null;
+  /** Mentor/Admin only: language the AI feedback was written in; null for legacy rows. */
+  language?: "vi" | "en" | null;
 }
 
 export interface ReleasedEssayQuestionFeedback {
@@ -92,6 +115,8 @@ export interface ApproveSubmissionAiFeedbackRequest {
   overallFeedback: string | null;
   questions: ReleasedEssayQuestionFeedback[];
   expectedUpdatedAt: string;
+  /** false when the same save already notifies the student (grade return/update). Default true. */
+  notifyStudent?: boolean;
 }
 
 export interface SubmissionAiFeedbackReviewResult {

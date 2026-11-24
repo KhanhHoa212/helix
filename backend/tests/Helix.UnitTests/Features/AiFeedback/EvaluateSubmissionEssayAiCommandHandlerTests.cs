@@ -106,6 +106,7 @@ public class EvaluateSubmissionEssayAiCommandHandlerTests
             "Writing",
             null,
             null,
+            It.IsAny<string>(),
             It.IsAny<CancellationToken>()))
             .ReturnsAsync(essayResult);
 
@@ -118,7 +119,9 @@ public class EvaluateSubmissionEssayAiCommandHandlerTests
         Assert.Equal(9.0m, _aiFeedback.SuggestedScore);
         Assert.Equal(9.0m, _submission.ExerciseSuggestedScore);
         Assert.NotNull(_aiFeedback.OverallFeedback);
-        Assert.Contains("Question q2:", _aiFeedback.OverallFeedback);
+        Assert.Equal("Well-structured response with minor grammar issues.", _aiFeedback.OverallFeedback);
+        Assert.DoesNotContain("q2", _aiFeedback.OverallFeedback);
+        Assert.DoesNotContain("Question", _aiFeedback.OverallFeedback);
         Assert.NotNull(_aiFeedback.PerQuestionJson);
         Assert.Equal("gemini-2.5-flash", _aiFeedback.AiModel);
         Assert.NotNull(_aiFeedback.GeneratedAt);
@@ -127,6 +130,38 @@ public class EvaluateSubmissionEssayAiCommandHandlerTests
         Assert.Null(_aiFeedback.ClaimedAt);
 
         _context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.AtLeastOnce);
+    }
+
+    [Theory]
+    [InlineData(null, null, "vi")]
+    [InlineData("en", null, "en")]
+    [InlineData(null, "en", "en")]
+    [InlineData("vi", "en", "en")]
+    public async Task Handle_LanguageSources_FeedbackLanguageOverridesDraftAndIsPersisted(
+        string? draftLanguage, string? feedbackLanguage, string expected)
+    {
+        var draft = JsonSerializer.Deserialize<ExerciseDraftDto>(_assignment.Exercise!.DraftJson!)! with
+        {
+            AiFeedbackLanguage = draftLanguage
+        };
+        _assignment.Exercise.DraftJson = JsonSerializer.Serialize(draft);
+        _aiFeedback.Language = feedbackLanguage;
+        _aiService.Setup(s => s.AnalyzeEssaySubmissionAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<decimal>(),
+                It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<IReadOnlyList<string>?>(), It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new EssaySubmissionFeedbackDto(
+                SuggestedPoints: 5m, EvaluationSummary: "ok", GrammarIssues: [], VocabularyNotes: [],
+                Strengths: [], Improvements: [], ContentAnalysis: null));
+
+        var handler = new EvaluateSubmissionEssayAiCommandHandler(_context.Object, _aiService.Object, _logger.Object);
+        await handler.Handle(new EvaluateSubmissionEssayAiCommand(700), CancellationToken.None);
+
+        _aiService.Verify(s => s.AnalyzeEssaySubmissionAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<decimal>(),
+            It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<IReadOnlyList<string>?>(), expected,
+            It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal(expected, _aiFeedback.Language);
     }
 
     [Fact]
@@ -148,7 +183,7 @@ public class EvaluateSubmissionEssayAiCommandHandlerTests
 
         _aiService.Setup(s => s.AnalyzeEssaySubmissionAsync(
             It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<decimal>(),
-            It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<IReadOnlyList<string>?>(), It.IsAny<CancellationToken>()))
+            It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<IReadOnlyList<string>?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(essayResult);
 
         var handler = new EvaluateSubmissionEssayAiCommandHandler(_context.Object, _aiService.Object, _logger.Object);
@@ -166,7 +201,7 @@ public class EvaluateSubmissionEssayAiCommandHandlerTests
         _aiFeedback.AttemptCount = SubmissionEssayEvaluationPolicy.MaxAttempts;
         _aiService.Setup(s => s.AnalyzeEssaySubmissionAsync(
             It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<decimal>(),
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Gemini quota exceeded."));
 
         var handler = new EvaluateSubmissionEssayAiCommandHandler(_context.Object, _aiService.Object, _logger.Object);
@@ -197,7 +232,7 @@ public class EvaluateSubmissionEssayAiCommandHandlerTests
         Assert.Equal(AiFeedbackGenerationStatus.Generated, _aiFeedback.GenerationStatus);
         _aiService.Verify(s => s.AnalyzeEssaySubmissionAsync(
             It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<decimal>(),
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()),
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -229,7 +264,7 @@ public class EvaluateSubmissionEssayAiCommandHandlerTests
 
         _aiService.Setup(s => s.AnalyzeEssaySubmissionAsync(
             It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<decimal>(),
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new OperationCanceledException(cts.Token));
 
         var handler = new EvaluateSubmissionEssayAiCommandHandler(_context.Object, _aiService.Object, _logger.Object);
@@ -269,7 +304,7 @@ public class EvaluateSubmissionEssayAiCommandHandlerTests
 
         _aiService.Setup(s => s.AnalyzeEssaySubmissionAsync(
             "Essay 1", It.IsAny<string>(), It.IsAny<string>(), 8m,
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new EssaySubmissionFeedbackDto(
                 6.5m, "Good essay 1",
                 new List<string>(), new List<string>(),
@@ -278,7 +313,7 @@ public class EvaluateSubmissionEssayAiCommandHandlerTests
 
         _aiService.Setup(s => s.AnalyzeEssaySubmissionAsync(
             "Essay 2", It.IsAny<string>(), It.IsAny<string>(), 5m,
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Network failure"));
 
         var handler = new EvaluateSubmissionEssayAiCommandHandler(_context.Object, _aiService.Object, _logger.Object);
@@ -317,7 +352,7 @@ public class EvaluateSubmissionEssayAiCommandHandlerTests
         _aiService.Verify(
             s => s.AnalyzeEssaySubmissionAsync(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<decimal>(),
-                It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<IReadOnlyList<string>?>(), It.IsAny<CancellationToken>()),
+                It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<IReadOnlyList<string>?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -333,7 +368,7 @@ public class EvaluateSubmissionEssayAiCommandHandlerTests
 
         _aiService.Setup(s => s.AnalyzeEssaySubmissionAsync(
             It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<decimal>(),
-            It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<IReadOnlyList<string>?>(), It.IsAny<CancellationToken>()))
+            It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<IReadOnlyList<string>?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new EssaySubmissionFeedbackDto(
                 7m, "Late evaluation",
                 new List<string>(), new List<string>(), new List<string>(), new List<string>(), "Summary"));
@@ -376,7 +411,7 @@ public class EvaluateSubmissionEssayAiCommandHandlerTests
         _aiService.Verify(
             s => s.AnalyzeEssaySubmissionAsync(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<decimal>(),
-                It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<IReadOnlyList<string>?>(), It.IsAny<CancellationToken>()),
+                It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<IReadOnlyList<string>?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 }

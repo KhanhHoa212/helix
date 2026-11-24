@@ -367,7 +367,7 @@ public class ExerciseFeedbackHandlerTests
         aiService.Setup(s => s.GenerateQuestionExplanationAsync(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
                 It.IsAny<IReadOnlyList<ExerciseOptionDto>>(), It.IsAny<IReadOnlyList<string>>(),
-                It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QuestionExplanationDto(
                 Explanation: "New explanation",
                 IncorrectOptionExplanations: new Dictionary<string, string> { ["a"] = "Incorrect" },
@@ -400,7 +400,7 @@ public class ExerciseFeedbackHandlerTests
         aiService.Setup(s => s.GenerateQuestionExplanationAsync(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
                 It.IsAny<IReadOnlyList<ExerciseOptionDto>>(), It.IsAny<IReadOnlyList<string>>(),
-                It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QuestionExplanationDto(
                 Explanation: "Explanation",
                 IncorrectOptionExplanations: new Dictionary<string, string> { ["a"] = "No" },
@@ -416,6 +416,40 @@ public class ExerciseFeedbackHandlerTests
         Assert.Equal(0, result.QuestionsSkipped);
         Assert.Empty(result.FailedQuestionIds);
         Assert.Contains("q1", result.GeneratedQuestionIds);
+    }
+
+    [Theory]
+    [InlineData(null, "vi")]
+    [InlineData("vi", "vi")]
+    [InlineData("en", "en")]
+    public async Task GenerateExerciseFeedback_DraftLanguage_IsPassedToAiService(string? draftLanguage, string expectedLanguage)
+    {
+        var draft = ExerciseJson.Draft(_assignment.Exercise!.DraftJson) with { AiFeedbackLanguage = draftLanguage };
+        _assignment.Exercise!.DraftJson = ExerciseJson.Write(draft);
+        _context.SetupGet(c => c.ExerciseQuestionFeedbacks)
+            .Returns(MockDbSetFactory.Create(new List<ExerciseQuestionFeedback>()).Object);
+        _context.SetupGet(c => c.ExerciseQuestionFeedbackVersions)
+            .Returns(MockDbSetFactory.Create(new List<ExerciseQuestionFeedbackVersion>()).Object);
+
+        var aiService = new Mock<IAiFeedbackService>();
+        aiService.Setup(s => s.GenerateQuestionExplanationAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
+                It.IsAny<IReadOnlyList<ExerciseOptionDto>>(), It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QuestionExplanationDto(
+                Explanation: "Explanation",
+                IncorrectOptionExplanations: new Dictionary<string, string> { ["a"] = "No" },
+                RelatedKnowledge: "Grammar",
+                CommonMisconceptions: "None"));
+        var handler = new GenerateExerciseFeedbackCommandHandler(
+            _context.Object, _currentUser.Object, aiService.Object, new Mock<ILogger<GenerateExerciseFeedbackCommandHandler>>().Object);
+
+        await handler.Handle(new GenerateExerciseFeedbackCommand(10, new List<string> { "q1" }), CancellationToken.None);
+
+        aiService.Verify(s => s.GenerateQuestionExplanationAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
+            It.IsAny<IReadOnlyList<ExerciseOptionDto>>(), It.IsAny<IReadOnlyList<string>>(),
+            It.IsAny<string>(), It.IsAny<string?>(), expectedLanguage, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -452,7 +486,7 @@ public class ExerciseFeedbackHandlerTests
         aiService.Verify(s => s.GenerateQuestionExplanationAsync(
             It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
             It.IsAny<IReadOnlyList<ExerciseOptionDto>>(), It.IsAny<IReadOnlyList<string>>(),
-            It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
+            It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -528,7 +562,7 @@ public class ExerciseFeedbackHandlerTests
         aiService.Setup(s => s.GenerateQuestionExplanationAsync(
             It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
             It.IsAny<IReadOnlyList<ExerciseOptionDto>>(), It.IsAny<IReadOnlyList<string>>(),
-            It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new TimeoutException("AI generation timed out."));
 
         var logger = new Mock<ILogger<GenerateExerciseFeedbackCommandHandler>>();
@@ -602,7 +636,7 @@ public class ExerciseFeedbackHandlerTests
         aiService.Setup(s => s.GenerateQuestionExplanationAsync(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
                 It.IsAny<IReadOnlyList<ExerciseOptionDto>>(), It.IsAny<IReadOnlyList<string>>(),
-                It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QuestionExplanationDto(
                 Explanation: "Draft explanation",
                 IncorrectOptionExplanations: new Dictionary<string, string> { ["a"] = "No" }));
@@ -659,7 +693,7 @@ public class ExerciseFeedbackHandlerTests
         aiService.Setup(s => s.GenerateQuestionExplanationAsync(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
                 It.IsAny<IReadOnlyList<ExerciseOptionDto>>(), It.IsAny<IReadOnlyList<string>>(),
-                It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QuestionExplanationDto(
                 Explanation: "Regenerated draft explanation",
                 IncorrectOptionExplanations: new Dictionary<string, string> { ["a"] = "Wrong" }));

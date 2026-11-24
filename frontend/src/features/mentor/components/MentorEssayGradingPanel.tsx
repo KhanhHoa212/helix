@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { DolphinSpinner } from "@/components/common/DolphinMascot";
 import { MentorAiFeedbackReleaseEditor } from "@/features/mentor/components/MentorAiFeedbackReleaseEditor";
+import { MentorAiReEvaluateControl } from "@/features/mentor/components/MentorAiReEvaluateControl";
 
 interface MentorEssayGradingPanelProps {
   submissionId: number;
@@ -27,6 +28,10 @@ export const MentorEssayGradingPanel: React.FC<MentorEssayGradingPanelProps> = (
 }) => {
   const [isTakingLonger, setIsTakingLonger] = React.useState(false);
   const pollCountRef = React.useRef(0);
+  const restartPolling = () => {
+    pollCountRef.current = 0;
+    setIsTakingLonger(false);
+  };
   const { data: aiFeedback, isLoading, isError, error } = useQuery<SubmissionAiFeedback>({
     queryKey: ["submission-ai-feedback", submissionId],
     queryFn: ({ signal }) => {
@@ -83,6 +88,13 @@ export const MentorEssayGradingPanel: React.FC<MentorEssayGradingPanelProps> = (
             {aiFeedback.failureReason ||
               "AI could not analyze essay answers for this submission. Please grade manually."}
           </p>
+          <div className="mt-2">
+            <MentorAiReEvaluateControl
+              submissionId={submissionId}
+              aiFeedback={aiFeedback}
+              onReEvaluationRequested={restartPolling}
+            />
+          </div>
         </div>
       </div>
     );
@@ -144,6 +156,12 @@ export const MentorEssayGradingPanel: React.FC<MentorEssayGradingPanelProps> = (
           </Button>
         )}
       </div>
+
+      <MentorAiReEvaluateControl
+        submissionId={submissionId}
+        aiFeedback={aiFeedback}
+        onReEvaluationRequested={restartPolling}
+      />
 
       {aiFeedback.failureReason && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900 flex items-start gap-2">

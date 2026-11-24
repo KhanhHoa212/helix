@@ -3,6 +3,7 @@ using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Account.DTOs;
+using Helix.Application.Features.Auth.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -29,14 +30,17 @@ public sealed class SignOutOtherDevicesCommandHandler : IRequestHandler<SignOutO
     private readonly ITokenService _tokenService;
     private readonly IDateTimeService _clock;
     private readonly ILogger<SignOutOtherDevicesCommandHandler> _logger;
+    private readonly INotificationRealtimeService? _realtime;
 
     public SignOutOtherDevicesCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         ITokenService tokenService,
         IDateTimeService clock,
-        ILogger<SignOutOtherDevicesCommandHandler> logger)
+        ILogger<SignOutOtherDevicesCommandHandler> logger,
+        INotificationRealtimeService? realtime = null)
     {
+        _realtime = realtime;
         _context = context;
         _currentUser = currentUser;
         _tokenService = tokenService;
@@ -59,6 +63,8 @@ public sealed class SignOutOtherDevicesCommandHandler : IRequestHandler<SignOutO
             renewal = await AccountSessionRenewer.EndAllAndRenewAsync(
                 _context, _tokenService, user, request.CurrentRefreshToken, request.IpAddress, request.UserAgent, now, token);
         }, cancellationToken);
+
+        await SessionRevocationNotifier.TryNotifyAsync(_realtime, user.Id, _logger);
 
         _logger.LogInformation(
             "User {UserId} signed out of other devices; {Count} session(s) were ended.", user.Id, renewal!.OtherSessionsEnded);

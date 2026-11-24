@@ -192,7 +192,11 @@ export async function refreshSession(
   return retry;
 }
 
-function refreshAccessToken(): Promise<RefreshSession> {
+/**
+ * Single-flight session refresh: concurrent callers (the 401 interceptor, the
+ * proactive timer, the SignalR hub) share one in-flight POST /auth/refresh per tab.
+ */
+export function refreshAccessToken(): Promise<RefreshSession> {
   if (!refreshPromise) {
     const version = getAuthSessionVersion();
     const promise = refreshSession()

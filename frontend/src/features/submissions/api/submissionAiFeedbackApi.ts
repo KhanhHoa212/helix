@@ -40,4 +40,16 @@ export const submissionAiFeedbackApi = {
         request,
       )
     ).data,
+
+  /** Assigned mentor asks the AI to evaluate the essays again (defaults to Vietnamese). */
+  reEvaluate: async (
+    submissionId: number,
+    language: "vi" | "en" = "vi",
+  ): Promise<SubmissionAiFeedback> =>
+    (
+      await client.post<SubmissionAiFeedback>(
+        `/submissions/${submissionId}/ai-feedback/re-evaluate`,
+        { language },
+      )
+    ).data,
 };

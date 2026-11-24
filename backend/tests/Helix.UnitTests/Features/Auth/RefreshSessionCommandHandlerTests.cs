@@ -5,6 +5,7 @@ using Helix.Application.Features.Auth.Commands.RefreshSession;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using MockQueryable.Moq;
 using Moq;
 
@@ -14,6 +15,9 @@ public class RefreshSessionCommandHandlerTests
 {
     private readonly Mock<IApplicationDbContext> _contextMock = new();
     private readonly Mock<ITokenService> _tokenServiceMock = new();
+    private readonly Mock<ICurrentUserService> _currentUserMock = new();
+    private readonly Mock<INotificationRealtimeService> _realtimeMock = new();
+    private readonly List<AuditLog> _auditRows = new();
 
     private RefreshSessionCommandHandler CreateHandler(DateTimeOffset? utcNow = null)
     {
@@ -21,7 +25,15 @@ public class RefreshSessionCommandHandlerTests
         clockMock.Setup(c => c.UtcNow).Returns((utcNow ?? DateTimeOffset.UtcNow).UtcDateTime);
         _tokenServiceMock.Setup(s => s.HashRefreshToken(It.IsAny<string>()))
             .Returns((string token) => "HASH:" + token);
-        return new RefreshSessionCommandHandler(_contextMock.Object, _tokenServiceMock.Object, clockMock.Object);
+        var auditSet = _auditRows.BuildMockDbSet();
+        auditSet.Setup(a => a.Add(It.IsAny<AuditLog>())).Callback<AuditLog>(_auditRows.Add);
+        _contextMock.Setup(c => c.AuditLogs).Returns(auditSet.Object);
+        _contextMock.Setup(c => c.RevokeUserRefreshTokensAsync(
+                It.IsAny<long>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1);
+        return new RefreshSessionCommandHandler(
+            _contextMock.Object, _tokenServiceMock.Object, clockMock.Object, _currentUserMock.Object,
+            NullLogger<RefreshSessionCommandHandler>.Instance, _realtimeMock.Object);
     }
 
     [Theory]
@@ -128,7 +140,7 @@ public class RefreshSessionCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenRotatedTokenReplayedAfterGracePeriod_RevokesAllActiveTokensForUser()
+    public async Task Handle_WhenRotatedTokenReplayedAfterGracePeriodFromOtherClient_RevokesAllActiveTokensForUser()
     {
         // Arrange - attacker replays a rotated token long after the legitimate rotation,
         // while the user still has an active token.
@@ -175,15 +187,13 @@ public class RefreshSessionCommandHandlerTests
         await Assert.ThrowsAsync<UnauthorizedAccessException>(
             () => handler.Handle(command, CancellationToken.None));
 
-        // Legitimate active token of user 10 must be revoked.
-        // Reason must stay inside ck_refresh_tokens_revoked_reason + MaxLength(20).
-        Assert.True(activeToken.IsRevoked);
-        Assert.Equal("compromised", activeToken.RevokedReason);
-        Assert.NotNull(activeToken.RevokedAt);
-
-        // Other user's token must remain untouched
-        Assert.False(otherUserToken.IsRevoked);
-        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        // Set-based revocation (also bumps security_version); reason must stay inside
+        // ck_refresh_tokens_revoked_reason + MaxLength(20).
+        _contextMock.Verify(c => c.RevokeUserRefreshTokensAsync(
+            10, "compromised", now, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Single(_auditRows);
+        Assert.Equal("Auth.RefreshTokenReuse", _auditRows[0].Action);
+        _realtimeMock.Verify(r => r.NotifySessionsRevokedAsync(10, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -226,6 +236,8 @@ public class RefreshSessionCommandHandlerTests
         Assert.Equal("Phiên đăng nhập đã bị thu hồi hoặc đã hết hiệu lực.", ex.Message);
         Assert.False(winnerToken.IsRevoked);
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _contextMock.Verify(c => c.RevokeUserRefreshTokensAsync(
+            It.IsAny<long>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -432,5 +444,124 @@ public class RefreshSessionCommandHandlerTests
         Assert.Equal(sessionEnd, issued.SessionExpiresAt);
         Assert.Equal(sessionEnd, issued.ExpiresAt);
         Assert.Equal(sessionEnd, result.RefreshTokenExpiresAt);
+    }
+
+    private static readonly DateTimeOffset RecoveryNow = new(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
+
+    private (RefreshToken Rotated, RefreshToken Successor, List<RefreshToken> Tokens) SetupLostResponse(
+        TimeSpan sinceRotation, string? successorAgent = "Agent", bool successorRevoked = false)
+    {
+        var user = new User { Id = 10, Email = "s@helix.com", Status = UserStatus.Active, Role = UserRole.Student };
+        var rotated = new RefreshToken
+        {
+            Id = 1, UserId = 10, Token = "HASH:lost", User = user,
+            ExpiresAt = RecoveryNow.AddDays(1), SessionExpiresAt = RecoveryNow.AddDays(30),
+            IsRevoked = true, RevokedReason = "rotated", RevokedAt = RecoveryNow - sinceRotation,
+            ReplacedByToken = "HASH:successor"
+        };
+        var successor = new RefreshToken
+        {
+            Id = 2, UserId = 10, Token = "HASH:successor", User = user,
+            ExpiresAt = RecoveryNow.AddDays(7), SessionExpiresAt = RecoveryNow.AddDays(30),
+            IsRevoked = successorRevoked, RevokedReason = successorRevoked ? "rotated" : null,
+            UserAgent = successorAgent
+        };
+        var tokens = new List<RefreshToken> { rotated, successor };
+        var set = tokens.BuildMockDbSet();
+        set.Setup(x => x.Add(It.IsAny<RefreshToken>())).Callback<RefreshToken>(tokens.Add);
+        _contextMock.Setup(c => c.RefreshTokens).Returns(set.Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _tokenServiceMock.Setup(t => t.GenerateRefreshToken()).Returns("recovered");
+        _tokenServiceMock.Setup(t => t.GenerateAccessToken(10, user.Email, "Student", user.SecurityVersion)).Returns("access");
+        return (rotated, successor, tokens);
+    }
+
+    [Fact]
+    public async Task Handle_WhenRotatedTokenReplayedAfterLostResponse_RotatesUnusedSuccessor()
+    {
+        // Arrange - the rotation committed 2 minutes ago but the client never got the cookie.
+        var (rotated, successor, tokens) = SetupLostResponse(TimeSpan.FromMinutes(2));
+
+        // Act
+        var result = await CreateHandler(RecoveryNow).Handle(
+            new RefreshSessionCommand("lost", "127.0.0.1", "Agent"), CancellationToken.None);
+
+        // Assert
+        Assert.Equal("recovered", result.RefreshToken);
+        Assert.Equal("access", result.AccessToken);
+        Assert.True(successor.IsRevoked);
+        Assert.Equal("rotated", successor.RevokedReason);
+        Assert.Equal("HASH:recovered", successor.ReplacedByToken);
+        Assert.Equal(RecoveryNow.AddDays(7), result.RefreshTokenExpiresAt);
+        Assert.Equal(RecoveryNow.AddDays(30), tokens.Single(t => t.Token == "HASH:recovered").SessionExpiresAt);
+        Assert.Equal("HASH:successor", rotated.ReplacedByToken);
+        _contextMock.Verify(c => c.RevokeUserRefreshTokensAsync(
+            It.IsAny<long>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.Empty(_auditRows);
+    }
+
+    [Fact]
+    public async Task Handle_WhenLostResponseRecoveryRaceLosesConcurrently_ThrowsUnauthorizedAccessException()
+    {
+        SetupLostResponse(TimeSpan.FromMinutes(2));
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateConcurrencyException("rotated concurrently"));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => CreateHandler(RecoveryNow).Handle(
+            new RefreshSessionCommand("lost", "127.0.0.1", "Agent"), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Handle_WhenLostResponseSuccessorAlreadyUsed_TreatsReplayAsCompromise()
+    {
+        SetupLostResponse(TimeSpan.FromMinutes(2), successorRevoked: true);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => CreateHandler(RecoveryNow).Handle(
+            new RefreshSessionCommand("lost", "127.0.0.1", "Agent"), CancellationToken.None));
+
+        _contextMock.Verify(c => c.RevokeUserRefreshTokensAsync(
+            10, "compromised", RecoveryNow, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal("Auth.RefreshTokenReuse", Assert.Single(_auditRows).Action);
+    }
+
+    [Fact]
+    public async Task Handle_WhenLostResponseReplayComesFromDifferentUserAgent_TreatsReplayAsCompromise()
+    {
+        SetupLostResponse(TimeSpan.FromMinutes(2), successorAgent: "Agent");
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => CreateHandler(RecoveryNow).Handle(
+            new RefreshSessionCommand("lost", "127.0.0.1", "OtherAgent"), CancellationToken.None));
+
+        _contextMock.Verify(c => c.RevokeUserRefreshTokensAsync(
+            10, "compromised", RecoveryNow, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Single(_auditRows);
+    }
+
+    [Fact]
+    public async Task Handle_WhenRotatedTokenReplayedAfterRecoveryWindow_TreatsReplayAsCompromise()
+    {
+        var (_, successor, _) = SetupLostResponse(TimeSpan.FromMinutes(11));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => CreateHandler(RecoveryNow).Handle(
+            new RefreshSessionCommand("lost", "127.0.0.1", "Agent"), CancellationToken.None));
+
+        Assert.False(successor.IsRevoked);
+        _contextMock.Verify(c => c.RevokeUserRefreshTokensAsync(
+            10, "compromised", RecoveryNow, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Single(_auditRows);
+        _realtimeMock.Verify(r => r.NotifySessionsRevokedAsync(10, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WhenAuditAndRealtimeFailDuringReuse_StillRefusesWithUnauthorized()
+    {
+        SetupLostResponse(TimeSpan.FromMinutes(11));
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("audit store down"));
+        _realtimeMock.Setup(r => r.NotifySessionsRevokedAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("hub down"));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => CreateHandler(RecoveryNow).Handle(
+            new RefreshSessionCommand("lost", "127.0.0.1", "Agent"), CancellationToken.None));
     }
 }

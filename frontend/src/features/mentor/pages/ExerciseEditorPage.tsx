@@ -76,7 +76,7 @@ import type {
 import type { ApiError } from "@/shared/api/apiError";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { cn } from "@/shared/utils/cn";
-import { AiFeedbackPanel } from "@/features/exercises/components/AiFeedbackPanel";
+import { ExerciseAiFeedbackListView } from "@/features/exercises/components/ExerciseAiFeedbackListView";
 import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 function questionKinds(): { value: QuestionKind; label: string }[] {
@@ -529,8 +529,10 @@ function Editor({
   returnTo: string;
 }) {
   useTranslation("mentor");
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const cache = useQueryClient();
+  const [editorTab, setEditorTab] = useState<"questions" | "aiFeedback">("questions");
   const [draft, setDraft] = useState<ExerciseDraft>(data.draft);
   const [baseVersion, setBaseVersion] = useState(
     data.updatedAt ?? data.assignmentUpdatedAt,
@@ -1132,6 +1134,35 @@ function Editor({
               )}
             </p>
           </div>
+          {!preview && (
+            <div className="flex gap-1 rounded-xl bg-surface-muted p-1 text-xs font-semibold border border-line">
+              <button
+                type="button"
+                onClick={() => setEditorTab("questions")}
+                className={cn(
+                  "rounded-lg px-3 py-1.5 transition-colors cursor-pointer",
+                  editorTab === "questions"
+                    ? "bg-white text-ink shadow-2xs font-bold"
+                    : "text-ink-muted hover:text-ink",
+                )}
+              >
+                {t("aiFeedback.tabQuestions")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditorTab("aiFeedback")}
+                className={cn(
+                  "rounded-lg px-3 py-1.5 transition-colors flex items-center gap-1.5 cursor-pointer",
+                  editorTab === "aiFeedback"
+                    ? "bg-white text-ink shadow-2xs font-bold"
+                    : "text-ink-muted hover:text-ink",
+                )}
+              >
+                <Sparkles className="size-3 text-brand-600" />
+                <span>{t("aiFeedback.tabAiFeedback")}</span>
+              </button>
+            </div>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {!preview && (
@@ -1589,6 +1620,14 @@ function Editor({
             )}
           </section>
         </div>
+      ) : editorTab === "aiFeedback" ? (
+        <ExerciseAiFeedbackListView
+          assignmentId={data.assignmentId}
+          draft={draft}
+          readOnly={busy || writeBlocked}
+          exerciseStatus={data.status}
+          onEnsureSaved={ensureSavedForFeedback}
+        />
       ) : (
         <div
           className={cn(
@@ -2174,19 +2213,6 @@ function Editor({
                 readOnly={readOnly}
                 onChange={(audio) => update({ audio })}
                 onBusyChange={setBusy}
-              />
-            )}
-
-            {question && (
-              <AiFeedbackPanel
-                assignmentId={data.assignmentId}
-                currentQuestionId={question.id}
-                readOnly={busy || preview || syncError || staleVersion}
-                exerciseStatus={data.status}
-                questionKind={question.kind}
-                availableOptions={question.options}
-                acceptedAnswers={question.acceptedAnswers}
-                onEnsureSaved={ensureSavedForFeedback}
               />
             )}
           </section>

@@ -453,9 +453,9 @@ export default function SessionsPage() {
                 </Button>
                 <Button
                   variant="light"
-                  onClick={() => navigate("/student/learning-profile")}
+                  onClick={() => navigate("/student/proficiency")}
                 >
-                  Set up learning profile
+                  View proficiency profile
                 </Button>
               </div>
             ) : undefined

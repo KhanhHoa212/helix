@@ -16,10 +16,11 @@ public class UpdateProfileCommandValidator : AbstractValidator<UpdateProfileComm
             .Must(BeValidLevelOrEmpty)
             .WithMessage("Self assessed level is unknown. Fetch valid options from GET /api/lookups/learning-levels.");
 
+        // Optional since 2026-11-24: the goals card on the proficiency page lets a student choose no skill at all.
         RuleFor(x => x.TargetSkills)
-            .NotEmpty().WithMessage("Target skills are required.")
             .Must(BeValidSkillSelectionShape)
-            .WithMessage("Target skills must be a JSON array of skill IDs (e.g. [1,2]) or skill names with 1-10 items. Skill existence is verified against skill_areas.");
+            .When(x => !string.IsNullOrWhiteSpace(x.TargetSkills))
+            .WithMessage("Target skills must be a JSON array of skill IDs (e.g. [1,2]) or skill names with 0-10 items. Skill existence is verified against skill_areas.");
 
         RuleFor(x => x.DeviceAvailability)
             .Must(BeValidDeviceSelection)
@@ -88,7 +89,7 @@ public class UpdateProfileCommandValidator : AbstractValidator<UpdateProfileComm
                 }
             }
 
-            return count >= 1;
+            return true;
         }
         catch (JsonException)
         {

@@ -153,12 +153,14 @@ export function AdaptivePlacementResult({
                           </span>
                         </div>
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                          <div
-                            className="h-full rounded-full bg-sky-600"
-                            style={{
-                              width: `${Math.min(100, Math.max(5, percent))}%`,
-                            }}
-                          />
+                          {percent > 0 ? (
+                            <div
+                              className="h-full rounded-full bg-sky-600 transition-all duration-300"
+                              style={{
+                                width: `${Math.min(100, Math.max(8, percent))}%`,
+                              }}
+                            />
+                          ) : null}
                         </div>
                       </div>
                     );
@@ -169,85 +171,113 @@ export function AdaptivePlacementResult({
           );
         })}
       </div>
-      <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-4 text-sm leading-6 text-sky-950 space-y-2">
-        <p className="font-semibold text-base">
-          {result.estimatedCefr
-            ? t(
-                estimator
-                  ? "assessments:adaptive.estimatedOverall"
-                  : "assessments:adaptive.provisionalBand",
-                { level: result.estimatedCefr },
-              )
-            : result.notReachedLevel
-              ? t("assessments:adaptive.notReachedTitle", {
-                  level: result.notReachedLevel,
-                })
-              : t("assessments:adaptive.notEnoughEvidence")}
-        </p>
-        {result.estimatedCefr && (
-          <p className="text-sky-800 text-xs">
-            {t(
-              estimator
-                ? "assessments:adaptive.overallIsAverage"
-                : "assessments:adaptive.overallIsCautious",
+      <div className="rounded-2xl border border-sky-200/90 bg-sky-50/60 p-4 sm:p-5 text-sm leading-6 text-sky-950 space-y-3">
+        <div className="flex items-center gap-3">
+          {result.estimatedCefr && (
+            <span className="inline-flex size-9 items-center justify-center rounded-xl bg-sky-600 text-white font-extrabold text-sm shadow-xs shrink-0">
+              {result.estimatedCefr}
+            </span>
+          )}
+          <div>
+            <p className="font-bold text-base text-slate-900">
+              {result.estimatedCefr
+                ? t(
+                    estimator
+                      ? "assessments:adaptive.estimatedOverall"
+                      : "assessments:adaptive.provisionalBand",
+                    { level: result.estimatedCefr },
+                  )
+                : result.notReachedLevel
+                  ? t("assessments:adaptive.notReachedTitle", {
+                      level: result.notReachedLevel,
+                    })
+                  : t("assessments:adaptive.notEnoughEvidence")}
+            </p>
+            {result.estimatedCefr && (
+              <p className="text-slate-500 text-xs mt-0.5">
+                {t(
+                  estimator
+                    ? "assessments:adaptive.overallIsAverage"
+                    : "assessments:adaptive.overallIsCautious",
+                )}
+              </p>
             )}
+          </div>
+        </div>
+
+        <div className="space-y-1.5 pt-2 border-t border-sky-100 text-xs text-sky-900/90">
+          {farApart.length > 0 && (
+            <p
+              role="note"
+              data-skills-far-apart
+              className="font-medium text-amber-800 flex items-start gap-1.5"
+            >
+              <span className="size-1.5 rounded-full bg-amber-500 shrink-0 mt-1.5" />
+              <span>
+                {t("assessments:adaptive.skillsFarApart", {
+                  skills: farApart
+                    .map((skill) =>
+                      t("assessments:adaptive.skillAheadItem", {
+                        name: t(`assessments:adaptive.skills.${skill.skillCode}`),
+                        level: skill.supportedQuestionLevel,
+                      }),
+                    )
+                    .join(", "),
+                })}
+              </span>
+            </p>
+          )}
+          {!result.estimatedCefr && result.notReachedLevel && (
+            <p className="text-sky-800 flex items-start gap-1.5">
+              <span className="size-1.5 rounded-full bg-sky-500 shrink-0 mt-1.5" />
+              <span>
+                {t("assessments:adaptive.notReachedHelp", {
+                  level: result.notReachedLevel,
+                })}
+              </span>
+            </p>
+          )}
+          {ahead.length > 0 && (
+            <p className="text-sky-800 flex items-start gap-1.5">
+              <span className="size-1.5 rounded-full bg-sky-500 shrink-0 mt-1.5" />
+              <span>
+                {t("assessments:adaptive.skillsAhead", {
+                  skills: ahead
+                    .map((skill) =>
+                      t("assessments:adaptive.skillAheadItem", {
+                        name: t(`assessments:adaptive.skills.${skill.skillCode}`),
+                        level: skill.supportedQuestionLevel,
+                      }),
+                    )
+                    .join(", "),
+                })}
+              </span>
+            </p>
+          )}
+          <p className="text-slate-600 flex items-start gap-1.5">
+            <span className="size-1.5 rounded-full bg-slate-400 shrink-0 mt-1.5" />
+            <span>{t("assessments:adaptive.resultLimit")}</span>
           </p>
-        )}
-        {farApart.length > 0 && (
-          <p
-            role="note"
-            data-skills-far-apart
-            className="text-sky-800 text-xs font-medium"
-          >
-            {t("assessments:adaptive.skillsFarApart", {
-              skills: farApart
-                .map((skill) =>
-                  t("assessments:adaptive.skillAheadItem", {
-                    name: t(`assessments:adaptive.skills.${skill.skillCode}`),
-                    level: skill.supportedQuestionLevel,
-                  }),
-                )
-                .join(", "),
-            })}
+          {!!result.repeatedItems && (
+            <p className="text-sky-800 flex items-start gap-1.5">
+              <span className="size-1.5 rounded-full bg-sky-500 shrink-0 mt-1.5" />
+              <span>
+                {t("assessments:adaptive.repeatedHelp", {
+                  count: result.repeatedItems,
+                })}
+              </span>
+            </p>
+          )}
+          <p className="font-semibold text-sky-800 flex items-start gap-1.5">
+            <span className="size-1.5 rounded-full bg-sky-600 shrink-0 mt-1.5" />
+            <span>
+              {t(`assessments:adaptive.reasons.${result.completionReason}`, {
+                count: answered,
+                defaultValue: t("assessments:adaptive.finished"),
+              })}
+            </span>
           </p>
-        )}
-        {!result.estimatedCefr && result.notReachedLevel && (
-          <p className="text-sky-800 text-xs">
-            {t("assessments:adaptive.notReachedHelp", {
-              level: result.notReachedLevel,
-            })}
-          </p>
-        )}
-        {ahead.length > 0 && (
-          <p className="text-sky-800 text-xs">
-            {t("assessments:adaptive.skillsAhead", {
-              skills: ahead
-                .map((skill) =>
-                  t("assessments:adaptive.skillAheadItem", {
-                    name: t(`assessments:adaptive.skills.${skill.skillCode}`),
-                    level: skill.supportedQuestionLevel,
-                  }),
-                )
-                .join(", "),
-            })}
-          </p>
-        )}
-        <p className="text-xs text-sky-900/80">
-          {t("assessments:adaptive.resultLimit")}
-        </p>
-        {!!result.repeatedItems && (
-          <p className="text-xs text-sky-800">
-            {t("assessments:adaptive.repeatedHelp", {
-              count: result.repeatedItems,
-            })}
-          </p>
-        )}
-        <p className="text-xs font-medium text-sky-800">
-          {t(`assessments:adaptive.reasons.${result.completionReason}`, {
-            count: answered,
-            defaultValue: t("assessments:adaptive.finished"),
-          })}
-        </p>
+        </div>
       </div>
       <p className="text-xs leading-5 text-slate-500">
         {t("assessments:adaptive.scoreLimit")}

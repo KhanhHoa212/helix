@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui";
 import { cn } from "@/shared/utils/cn";
+import { useTranslation } from "@/shared/i18n";
 import { getScenarioPersona, type ScenarioPersona } from "../data/scenarios";
 import { formatMistakeTag } from "../utils/formatMistake";
 import { WORD_STYLE, colourLine, isWeak } from "../utils/wordColour";
@@ -253,6 +254,7 @@ export function AiSessionReportBody({
   onStartFixIt,
   onPracticeMistakes,
 }: ReportBodyProps) {
+  const { t } = useTranslation();
   const [tab, setTab] = useState<"focus" | "conversation">("focus");
   const items = buildFocusItems(summary);
   const [focusId, setFocusId] = useState<string | null>(items[0]?.id ?? null);
@@ -269,10 +271,10 @@ export function AiSessionReportBody({
 
   // Only the parts the call could measure; the overall score is their weighted mean (server side).
   const stats = [
-    { label: "Clear sounds", value: clarity },
-    { label: "Fluency", value: summary.fluencyScore },
-    { label: "Grammar", value: summary.accuracyScore },
-    { label: "Goals", value: summary.goalsScore },
+    { label: t("studentHome:report.clearSounds", "Clear sounds"), value: clarity },
+    { label: t("studentHome:report.fluency", "Fluency"), value: summary.fluencyScore },
+    { label: t("studentHome:report.grammar", "Grammar"), value: summary.accuracyScore },
+    { label: t("studentHome:report.goals", "Goals"), value: summary.goalsScore },
   ].filter(
     (stat): stat is { label: string; value: number } =>
       typeof stat.value === "number",
@@ -282,7 +284,7 @@ export function AiSessionReportBody({
     <div className="mt-4 grid gap-2.5">
       {canFixIt && (
         <Button variant="primary" icon={Mic} onClick={onStartFixIt}>
-          Fix it · 2 min
+          {t("studentHome:report.fixItButton", "Fix it · 2 min")}
         </Button>
       )}
       {canPractise && (
@@ -291,8 +293,10 @@ export function AiSessionReportBody({
           icon={canFixIt ? undefined : ArrowRight}
           onClick={onPracticeMistakes}
         >
-          Practise {mistakesCount}{" "}
-          {mistakesCount === 1 ? "mistake" : "mistakes"}
+          {t("studentHome:report.practiceMistakes", {
+            count: mistakesCount,
+            defaultValue: `Practise ${mistakesCount} ${mistakesCount === 1 ? "mistake" : "mistakes"}`,
+          })}
         </Button>
       )}
     </div>
@@ -305,10 +309,16 @@ export function AiSessionReportBody({
           {title}
         </h1>
         <p className="mt-1 text-[15px] text-ink-muted">
-          Call report · with {persona.name}, {persona.role}
+          {t("studentHome:report.callReportWith", {
+            name: persona.name,
+            role: persona.role,
+            defaultValue: `Call report · with ${persona.name}, ${persona.role}`,
+          })}
           {level ? ` · ${level}` : ""}
           {dateLabel ? ` · ${dateLabel}` : ""} · {userTurns}{" "}
-          {userTurns === 1 ? "turn" : "turns"}
+          {userTurns === 1
+            ? t("studentHome:report.turn", "turn")
+            : t("studentHome:report.turns", "turns")}
         </p>
         {summary.encouragingFeedback && (
           <p className="mt-3 max-w-3xl text-[15px] leading-relaxed text-ink">
@@ -372,8 +382,16 @@ export function AiSessionReportBody({
           >
             {(
               [
-                ["focus", items.length ? `Focus · ${items.length}` : "Focus"],
-                ["conversation", "Conversation"],
+                [
+                  "focus",
+                  items.length
+                    ? `${t("studentHome:report.tabFocus", "Focus")} · ${items.length}`
+                    : t("studentHome:report.tabFocus", "Focus"),
+                ],
+                [
+                  "conversation",
+                  t("studentHome:report.tabConversation", "Conversation"),
+                ],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -409,7 +427,7 @@ export function AiSessionReportBody({
             {goals.length > 0 && (
               <section className="rounded-2xl border border-line bg-white p-5 lg:hidden">
                 <h2 className="mb-3 text-lg font-semibold text-ink">
-                  Call goals
+                  {t("studentHome:report.callGoals", "Call goals")}
                 </h2>
                 <GoalList goals={goals} />
               </section>
@@ -459,6 +477,7 @@ export function ReportTranscript({
   /** What the learner picked under "Work on next": its words / line stand out. */
   highlight?: { phone?: string; excerpt?: string } | null;
 }) {
+  const { t } = useTranslation();
   const [playingUrl, setPlayingUrl] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [onlyImprove, setOnlyImprove] = useState(false);
@@ -503,11 +522,13 @@ export function ReportTranscript({
 
   return (
     <section
-      aria-label="Your conversation"
+      aria-label={t("studentHome:report.yourConversation", "Your conversation")}
       className="overflow-hidden rounded-2xl border border-line bg-white"
     >
       <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-        <h2 className="text-lg font-semibold text-ink">Your conversation</h2>
+        <h2 className="text-lg font-semibold text-ink">
+          {t("studentHome:report.yourConversation", "Your conversation")}
+        </h2>
         {improveCount > 0 && (
           <div
             role="group"
@@ -515,8 +536,14 @@ export function ReportTranscript({
             className="inline-flex gap-0.5 rounded-xl border border-line bg-brand-50 p-1"
           >
             {[
-              { value: false, label: "All lines" },
-              { value: true, label: `To improve · ${improveCount}` },
+              {
+                value: false,
+                label: t("studentHome:report.allLines", "All lines"),
+              },
+              {
+                value: true,
+                label: `${t("studentHome:report.toImprove", "To improve")} · ${improveCount}`,
+              },
             ].map((option) => (
               <button
                 key={option.label}
@@ -545,19 +572,29 @@ export function ReportTranscript({
                 aria-hidden
                 className="size-3.5 rounded bg-yellow-100 shadow-[inset_0_-2px_0_#e0a100]"
               />
-              Almost there
+              {t("studentHome:report.almostThere", "Almost there")}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span
                 aria-hidden
                 className="size-3.5 rounded bg-red-100 shadow-[inset_0_-2px_0_#b91c1c]"
               />
-              Needs work
+              {t("studentHome:report.needsWork", "Needs work")}
             </span>
-            <span>Tap a marked word to hear it and see why</span>
+            <span>
+              {t(
+                "studentHome:report.tapWordHint",
+                "Tap a marked word to hear it and see why",
+              )}
+            </span>
           </>
         ) : (
-          <span>Word scores appear when your voice was measured.</span>
+          <span>
+            {t(
+              "studentHome:report.noWordScores",
+              "Word scores appear when your voice was measured.",
+            )}
+          </span>
         )}
       </p>
 
@@ -588,7 +625,7 @@ export function ReportTranscript({
                   isAi ? "text-brand-800" : "text-ink",
                 )}
               >
-                {isAi ? persona.name : "You"}
+                {isAi ? persona.name : t("studentHome:report.you", "You")}
               </span>
               <div className="min-w-0 flex-1 space-y-1.5">
                 <p
@@ -640,7 +677,12 @@ export function ReportTranscript({
                   <div className="mt-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs sm:text-sm shadow-2xs">
                     <div className="flex items-center gap-1.5 font-bold text-emerald-900">
                       <Sparkles size={14} className="text-emerald-600" />
-                      <span>Suggested Native Expression:</span>
+                      <span>
+                        {t(
+                          "studentHome:report.suggestedExpression",
+                          "Suggested Native Expression:",
+                        )}
+                      </span>
                     </div>
                     <p className="mt-1 font-semibold text-slate-800 text-[15px]">
                       &ldquo;{feedback.correctedSentence}&rdquo;
@@ -718,6 +760,7 @@ export function AiSessionReportView({
   fixItCount = 0,
   onStartFixIt,
 }: AiSessionReportViewProps) {
+  const { t } = useTranslation();
   const persona = getScenarioPersona(scenario);
 
   if (summary.isAbandoned) {
@@ -727,10 +770,14 @@ export function AiSessionReportView({
           <div className="mx-auto grid size-14 place-items-center rounded-full bg-slate-100 text-ink-muted">
             <AlertCircle size={28} aria-hidden />
           </div>
-          <h2 className="text-lg font-semibold text-ink">Call ended early</h2>
+          <h2 className="text-lg font-semibold text-ink">
+            {t("studentHome:report.callEndedEarly", "Call ended early")}
+          </h2>
           <p className="text-sm leading-relaxed text-ink-muted">
-            Nothing was said in this call, so there is no report. Start again
-            whenever you are ready.
+            {t(
+              "studentHome:report.callEndedEarlyDesc",
+              "Nothing was said in this call, so there is no report. Start again whenever you are ready.",
+            )}
           </p>
           <div className="flex flex-col items-center justify-center gap-2 pt-2 sm:flex-row">
             <Button
@@ -738,14 +785,14 @@ export function AiSessionReportView({
               onClick={onChangeTopic}
               className="w-full sm:w-auto"
             >
-              Choose topic
+              {t("studentHome:report.chooseTopic", "Choose topic")}
             </Button>
             <Button
               variant="primary"
               onClick={onRestartSession}
               className="w-full sm:w-auto"
             >
-              Start speaking
+              {t("studentHome:report.startSpeaking", "Start speaking")}
             </Button>
           </div>
         </div>
@@ -757,14 +804,14 @@ export function AiSessionReportView({
     <div className="flex h-full flex-1 flex-col overflow-y-auto bg-canvas">
       <header className="sticky top-0 z-20 flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-white/95 px-4 backdrop-blur-md sm:px-6">
         <Button variant="ghost" size="sm" onClick={onBackToSpeakingHub}>
-          ← Speaking
+          ← {t("studentHome:report.speaking", "Speaking")}
         </Button>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={onChangeTopic}>
-            Change topic
+            {t("studentHome:report.changeTopic", "Change topic")}
           </Button>
           <Button variant="primary" size="sm" onClick={onRestartSession}>
-            Call again
+            {t("studentHome:report.callAgain", "Call again")}
           </Button>
         </div>
       </header>

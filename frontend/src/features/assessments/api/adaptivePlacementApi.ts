@@ -45,6 +45,8 @@ export interface PlacementConfiguration {
   algorithm?: string | null;
   /** Whether the database already accepts v3, so it can be published. */
   v3Available?: boolean;
+  /** False when the published v3 version runs with older estimator settings than the system's: publishing again applies the current ones. */
+  estimatorCurrent?: boolean;
 }
 
 /** True for results and versions made by the probability-based measurement (v3). */

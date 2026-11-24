@@ -42,7 +42,6 @@ import { NotificationErrorBoundary } from "@/features/notifications/components/N
 import { useAuth } from "@/features/auth/AuthContext";
 import { useAcademicCalendarRefresh } from "@/features/coordinator/hooks/useAcademicCalendarRefresh";
 import type { UserRole } from "@/features/auth/types";
-import { StudentLearningProfileGate } from "@/features/student/components/LearningProfileDialog";
 import { cn } from "@/shared/utils/cn";
 
 type PortalKey = "admin" | "coordinator" | "mentor" | "student" | "hope-school";
@@ -324,12 +323,12 @@ function buildNavigation(
         ],
       },
       {
-        to: "/student/learning-profile",
+        to: "/student/proficiency",
         label: t("profile"),
         icon: UserRound,
         children: [
           {
-            to: "/student/learning-profile",
+            to: "/student/proficiency",
             label: t("learningProfileTitle"),
             icon: UserRound,
             description: t("profileDescription"),
@@ -1098,9 +1097,7 @@ export default function AppShell({
                   {accountRole === "Student" && (
                     <button
                       className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-brand-700 transition-colors cursor-pointer"
-                      onClick={() =>
-                        navigateShared("/student/learning-profile")
-                      }
+                      onClick={() => navigateShared("/student/proficiency")}
                     >
                       <BookOpen size={15} className="text-slate-400" />
                       <span className="flex-1 text-left">
@@ -1250,7 +1247,7 @@ export default function AppShell({
             {accountRole === "Student" && (
               <NavLink
                 className="grid min-h-[51px] grid-cols-[auto_1fr_auto] items-center gap-3 border-b border-line px-[7px] text-sm font-bold text-ink-muted no-underline"
-                to="/student/learning-profile"
+                to="/student/proficiency"
                 onClick={() => setMobileOpen(false)}
               >
                 <BookOpen size={19} />
@@ -1311,8 +1308,6 @@ export default function AppShell({
           ))}
         </nav>
       ) : null}
-
-      {accountRole === "Student" ? <StudentLearningProfileGate /> : null}
     </div>
   );
 }

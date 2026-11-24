@@ -504,3 +504,110 @@ Làm đúng quy trình ở mục 8: sao lưu, diễn tập trên bản khôi ph�
 **Ngân sách** (kịch bản native khóa, `NativeAdaptivePlacementV3Acceptance`): trung bình mỗi câu ≤ 20, câu rẻ nhất ≤ 12, bắt đầu bài ≤ 26. Đừng để tăng lại.
 
 **Còn lại, chưa làm.** Câu nộp cuối (lưu kết quả) vẫn khoảng 23 lượt, trong đó khoảng 12 lượt là ghi sổ bằng chứng và cập nhật hồ sơ học lực sau khi đã lưu kết quả. Có thể làm sau khi trả lời (nền) nhưng khi đó hồ sơ học lực trễ vài giây so với màn kết quả; chưa làm vì đổi hành vi. Câu phải chọn nhóm mới chưa thể dưới khoảng 17 vì nhóm câu và các câu của nhóm phải ghi theo thứ tự mà trigger DB yêu cầu.
+
+## 13. Bỏ savepoint và chọn sẵn nhóm kế tiếp (2026-11-23)
+
+**Đo lại từng bước trên trình duyệt** (API cục bộ gọi DB chung, khoảng 85 ms mỗi lượt; log tạm đã xóa): câu cùng nhóm trung bình 1,33 giây, chuyển nhóm 3,19 giây, giao diện chỉ 10–20 ms. Khi chuyển nhóm, thời gian chia ra:
+- **savepoint ẩn của EF**: 0,89 giây (28%), mỗi `SaveChanges` trong transaction tốn thêm hai lượt;
+- **lấy nhóm ứng viên** (khoảng 575 dòng): khoảng 0,75 giây (24%);
+- ghi: 0,67 giây; các lượt đọc khác: 0,55 giây; kiểm tra tài khoản, khóa, COMMIT: 0,28 giây;
+- thuật toán chọn câu: 0–5 ms.
+
+Bộ đếm cũ không đếm savepoint, nên con số "17 lượt" ở mục 12 thật ra là khoảng 27.
+
+**Bước 1. Tắt savepoint trong transaction placement** (`ExecutePlacementSessionAsync`). An toàn vì không có chỗ nào trong phiên placement bắt lỗi ghi rồi chạy tiếp: lỗi nào cũng hủy cả transaction. Đo thử trên trình duyệt: chuyển nhóm còn trung vị 2,2 giây.
+
+**Bước 2. Chọn sẵn nhóm kế tiếp** (`PlacementLookahead`). Khi câu cuối của một nhóm hiện ra, server chạy nền:
+- đọc ngân hàng một lần, coi các câu và đoạn văn của nhóm đang mở như đã thấy (đúng như sau khi học sinh trả lời; xem tham số `pendingBlockId` của `AdaptivePlacementPool.Eligible`);
+- chạy bộ chọn hai lần trong bộ nhớ, giả định đúng và giả định sai;
+- nạp sẵn nội dung các nhóm được chọn.
+
+Lúc nộp, server lấy nhánh đúng với kết quả thật. Điều kiện dùng: lịch sử câu trả lời phải trùng tuyệt đối với lịch sử lúc chuẩn bị, và kết quả chưa quá 10 phút. Không thỏa, chưa xong sau 4 giây, API vừa khởi động lại hoặc request rơi vào máy chủ khác thì chọn tại chỗ như cũ. Thuật toán chọn câu (`PlacementPlanner`, `PlacementEstimator`) không đổi; `PlacementV3.AllocateAsync` chỉ được tách thành đọc ngân hàng, chọn (hàm thuần) và ghi.
+
+**Kiểm chứng** (kịch bản native, PostgreSQL 17): với học sinh yếu, hỗn hợp, đoán bừa và làm lại, trước mỗi câu cuối của nhóm, kịch bản chuẩn bị nhánh rồi nộp theo đường chọn tại chỗ. **103 lần chuyển nhóm, nhóm được phục vụ trùng hoàn toàn với nhóm đã chuẩn bị.** Khi có thời gian chuẩn bị, mọi nhóm mới đều lấy từ kết quả chuẩn bị (23/23).
+
+| Lượt gọi DB (đã tính savepoint) | Trước | Sau |
+|---|---|---|
+| Trung bình mỗi câu nộp | khoảng 21 | 13,5 |
+| Câu cùng nhóm | khoảng 14 | khoảng 10 |
+| Chuyển nhóm | khoảng 27 | 14 |
+
+**Ngân sách mới:** trung bình ≤ 15, câu rẻ nhất ≤ 11, bắt đầu bài ≤ 26; bộ đếm tính cả savepoint.
+
+**Chưa đo:** thời gian thật trên trình duyệt sau bước 2, và trên bản triển khai. Kết quả chuẩn bị nằm trong bộ nhớ của một máy chủ, nên nếu chạy nhiều máy chủ thì request rơi vào máy khác sẽ chọn tại chỗ.
+
+## 14. Nhớ khối đang mở và ghi một lượt (bước 3, 2026-11-24)
+
+**Không cần migration.** Thay cho hàm trong DB đã đề xuất, phần ghi dùng `NpgsqlBatch`: các câu lệnh đi trong một lượt và chạy lần lượt trong cùng transaction, nên mọi trigger vẫn thấy các dòng ghi trước nó như khi EF lưu từng entity. Không có thay đổi lược đồ, nên API không bị chặn lúc khởi động vì migration chưa áp lên DB chung.
+
+**`PlacementAccelerator`** (thay cho `PlacementLookahead`, một singleton cho mỗi máy chủ) gồm ba phần:
+- **Chọn sẵn nhóm kế tiếp:** như mục 13.
+- **Nhớ khối đang mở và lịch sử câu trả lời** của từng bài. Chỉ dùng khi số phiên bản tiến độ trong DB vẫn đúng như lúc nhớ; mọi thao tác ghi khác vào bài đều làm số này tăng, nên khi đó sẽ đọc lại.
+- **Ghi câu trả lời và phần tiếp theo trong một lượt:** `IApplicationDbContext.WritePlacementStepAsync`, phần thực thi ở `ApplicationDbContext.PlacementStep.cs`. Mỗi câu lệnh phải tác động đúng số dòng mong đợi. Lỗi trigger được đổi thành `DbUpdateException`, nên vẫn trả về 409 như cũ; dòng bị thay đổi giữa chừng thì báo `DbUpdateConcurrencyException`, giống EF. Các entity đang theo dõi được cập nhật giá trị mới; lưu ý EF Core trả giá trị về như cũ nếu chỉ đặt trạng thái Unchanged.
+
+Không có accelerator thì câu trả lời đi đường chuẩn (`PlacementAnswerPath.SubmitStandardAsync`); đường chuẩn này là mốc để đối chiếu. Câu trả lời kết thúc bài luôn đi đường chuẩn.
+
+**Kiểm chứng** (kịch bản native, PostgreSQL 17):
+- **Học sinh song sinh:** hai học sinh mới, cùng chuỗi đáp án (có đúng có sai); một em đi đường chuẩn, một em đi đường nhanh và kiểm tra phần nhớ với DB ở mỗi lần dùng. Kết quả: 40 câu trả lời, mọi trạng thái trả về giống nhau, và **286 dòng trong DB giống hệt nhau** (bỏ qua id và thời gian). Các dòng gồm khối, câu, câu được hiện, câu trả lời, lựa chọn, điểm, bản nháp, ghi nhận đã thấy, kết quả và sổ bằng chứng.
+- **Chọn sẵn:** 103/103 lần chuyển nhóm trùng với chọn tại chỗ.
+- **Bộ đếm:** đếm theo từng lượt Npgsql thực thi, nên batch tính là một lượt; lượt mở kết nối không tính. Bộ đếm này khớp với số lệnh EF trên mọi câu của đường chuẩn.
+
+| Lượt gọi DB mỗi câu nộp | Trước mục 13 | Sau mục 13 | Sau mục 14 |
+|---|---|---|---|
+| Câu cùng nhóm | khoảng 14 | 10 | **6** |
+| Chuyển nhóm | khoảng 27 | 14 | **6** |
+| Câu cuối (lưu kết quả) | | 23 | 23 |
+| Bắt đầu bài | | 22 | 22 |
+
+6 lượt gồm: kiểm tra tài khoản, BEGIN, khóa theo học sinh và bài làm, ghi một lượt, COMMIT; BEGIN và COMMIT được tính như các mục trước. Ở khoảng 85 ms mỗi lượt (đo trên máy cục bộ), phần server ước tính còn khoảng 0,5 giây. Chưa đo thời gian thật trên trình duyệt và trên bản triển khai.
+
+**Ngân sách mới:** trung bình ≤ 8, câu rẻ nhất ≤ 6, bắt đầu bài ≤ 26.
+
+**Còn lại:**
+- Câu cuối (khoảng 23 lượt, trong đó khoảng 12 là ghi sổ bằng chứng và hồ sơ học lực sau khi lưu kết quả) và bắt đầu bài vẫn đi đường EF.
+- Nếu chạy nhiều máy chủ, request rơi vào máy khác sẽ đọc lại và chọn tại chỗ: vẫn đúng, chỉ chậm hơn.
+
+## 15. Phần chọn sẵn nhanh hơn (2026-11-24)
+
+**Đo thật trước khi sửa** (bài 61, có log, API cục bộ gọi DB chung): mỗi lần bấm "Câu tiếp theo" trung vị 0,51 giây, gồm 4 lệnh DB và COMMIT. Phần chọn sẵn chạy nền mất khoảng 1,5–3 giây, riêng truy vấn tập ứng viên 0,6–2,3 giây. Nếu học sinh trả lời trước khi phần này xong, lần nộp phải chờ nốt.
+
+**a) Dùng lại dữ liệu vừa nhớ.** Khi lên lịch, request vừa commit truyền theo ngữ cảnh bài làm, câu cuối đang hiện và lịch sử câu trả lời (`PlacementAccelerator.Seed`). Phần chọn sẵn không đọc lại bài làm, khối câu và lịch sử. Nội dung các nhóm của hai nhánh đúng/sai được nạp chung trong 2 lượt (`PlacementV3.LoadChoicesAsync`) thay vì tối đa 4. Phần chọn sẵn còn: cấu hình ngân hàng (1), tập ứng viên (1), nội dung nhóm (2).
+
+**b) Truy vấn tập ứng viên.**
+- **Dùng chung điều kiện "đã thấy":** điều kiện này là một biểu thức chung (`AdaptivePlacementPool.SeenBy`), vừa dùng để loại nhóm đã thấy, vừa dùng để gắn cờ.
+- **Kiểm tra mỗi nhóm một lần:** mỗi nhóm được kiểm tra một lần thay vì hai, rồi gom ngay trong SQL theo (kỹ năng, chưa thấy/đã thấy, mức, kích thước): số nhóm và id nhỏ nhất. Đó là tất cả những gì bộ chọn đọc. Mức tính bằng số nguyên `(2*tổng + số câu) / (2*số câu)`, tức làm tròn nửa lên, bằng đúng cách C# làm tròn trung bình.
+- **Giữ cách lấy cũ để đối chiếu:** `PlacementV3.ReferenceOffersAsync` và `PlacementAccelerator.CheckOffersAsync` giữ lại chỉ để kiểm thử.
+
+**Kiểm chứng** (kịch bản native, PostgreSQL 17):
+- **Tập ứng viên:** 260 lần đối chiếu, trước mỗi câu trả lời của các học sinh mẫu, có và không coi khối đang mở như đã thấy. Kết quả cách mới và cách cũ giống hệt.
+- **Chọn sẵn:** 103/103 lần chuyển nhóm trùng với chọn tại chỗ.
+- **Song sinh:** 286 dòng trong DB giống hệt.
+- **Lượt gọi DB:** mỗi câu nộp vẫn 6 lượt.
+
+**Chưa đo:** thời gian thật của truy vấn mới trên DB chung. Ngân hàng của kịch bản kiểm thử quá nhỏ để đo tốc độ.
+
+## 16. Độ bất định ban đầu 2,0 (2026-11-24)
+
+**Đã đổi:** `PlacementEstimatorSettings.PriorSd` từ 1,6 thành 2,0, theo quyết định của người dùng.
+
+**Lý do (mô phỏng, 300 học sinh mỗi mức, năng lực rải đều trong dải, học sinh khác mô hình):** với khoảng 10 câu mỗi kỹ năng, giả định ban đầu hẹp giữ học sinh ở xa mức bắt đầu (A2) lại gần A2.
+
+| SD ban đầu | Đúng mức | C1 | C2 | Số câu TB | Dừng sớm | Năng lực thật nằm trong ±1 SD |
+|---|---|---|---|---|---|---|
+| 1,6 | 65% | 58% | 37% | 31,9 | 95% | 63% |
+| 2,0 | 69% | 63% | 50% | 33,3 | 90% | 66% |
+| 2,5 (đã xét, không chọn) | 71% | 63% | 61% | 33,8 | 86% | 67% |
+
+2,5 làm hỏng 8 test hiệu chỉnh, trong đó có độ ổn định qua nhiều lần làm (T12, T13) và tỷ lệ dừng sớm (T6). 2,0 chỉ vướng hai test:
+- **Khoảng của giả định ban đầu** (`Prior_IsCenteredOnTheStartingLevelAndRatherWide`): sửa theo giá trị mới, độ lệch chuẩn thực tế khoảng 1,66 do lưới bị cắt ở hai đầu.
+- **T14** (học sinh tụt từ B2 xuống B1): trên 12.000 học sinh, mức mới hiện ra trễ **1,05 bài** (trước 0,99–1,00), 24,0% được hiển thị cao hơn mức thật. Ngưỡng cho lượt 400 học sinh nới từ 1,05 lên 1,10 (biên nhiễu khoảng ±0,03). Đây là cái giá được chấp nhận để đổi lấy việc xếp đúng C1, C2.
+
+**Áp dụng cho bài thật:**
+- **Chính sách đang chạy chưa đổi:** bản đã công bố trên DB chung vẫn chạy với 1,6, vì mỗi bản chính sách lưu sẵn tham số của nó.
+- **Trước đây không có cách áp dụng:** màn Coordinator gửi lại tham số cũ và khóa nút công bố khi không có trường nào đổi.
+- **Cách sửa:**
+  - Cấu hình trả thêm `EstimatorCurrent`, bằng false khi bản đang chạy dùng tham số khác tham số hệ thống.
+  - Màn Coordinator hiện một dòng nhắc, mở nút công bố, và không gửi kèm tham số khi công bố, nên server dùng tham số hiện hành.
+  - Server vẫn chấp nhận tham số do API gửi lên như trước.
+- **Bài đang làm dở** giữ tham số của nó.
+- **Kiểm chứng:** kịch bản native công bố một bản với 1,6 (bị báo đã cũ), công bố lại không kèm tham số, và nhận bản mới với 2,0.

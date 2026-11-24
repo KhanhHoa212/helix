@@ -63,13 +63,34 @@ internal static partial class NativeAdaptivePlacementAcceptance
         }
     }
     private static void Require(bool condition,string text){if(!condition)throw new InvalidOperationException(text);}
-    /// <summary>Counts what one request asks of the database: every statement, plus a BEGIN and a COMMIT for each transaction. Against the
+    /// <summary>Counts what one request asks of the database: every statement, every savepoint EF creates or releases, plus a BEGIN and a COMMIT
+    /// for each transaction. Against the
     /// remote database each is a round trip of roughly 80 ms, so this number, not the work in each statement, is what a student waits for.</summary>
     private sealed class RoundTrips
     {
-        public int Statements,Transactions;
-        public int Total=>Statements+2*Transactions;
-        public void Reset(){Statements=0;Transactions=0;}
+        public int Statements,Savepoints,Transactions,Sent;
+        /// <summary>Commands EF sent, savepoints, and a BEGIN and a COMMIT per transaction.</summary>
+        public int Total=>Statements+Savepoints+2*Transactions;
+        /// <summary>The same with the commands counted by Npgsql itself, so that a batch of several statements (sent in one trip, past EF)
+        /// counts once.</summary>
+        public int Wire=>Sent+Savepoints+2*Transactions;
+        public void Reset(){Statements=0;Savepoints=0;Transactions=0;Sent=0;}
+    }
+    /// <summary>The counter of the operation running in this async flow. Work started in the background without it is not counted.</summary>
+    private static readonly AsyncLocal<RoundTrips?> Counting=new();
+    /// <summary>Npgsql reports every command or batch it executes as an activity: one per trip to the database. It also reports opening a
+    /// physical connection (CONNECT), which is not a trip of the operation: the tests open connections without a pool, the API reuses them.</summary>
+    private static readonly System.Diagnostics.ActivityListener Trips=Listen();
+    private static System.Diagnostics.ActivityListener Listen()
+    {
+        var listener=new System.Diagnostics.ActivityListener
+        {
+            ShouldListenTo=source=>source.Name=="Npgsql",
+            Sample=(ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> _)=>System.Diagnostics.ActivitySamplingResult.AllData,
+            ActivityStarted=a=>{if(Counting.Value is {} counter && !a.DisplayName.StartsWith("CONNECT",StringComparison.Ordinal)) Interlocked.Increment(ref counter.Sent);}
+        };
+        System.Diagnostics.ActivitySource.AddActivityListener(listener);
+        return listener;
     }
     private sealed class StatementCounter(RoundTrips counter):DbCommandInterceptor
     {
@@ -80,6 +101,10 @@ internal static partial class NativeAdaptivePlacementAcceptance
     private sealed class TransactionCounter(RoundTrips counter):DbTransactionInterceptor
     {
         public override ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(DbConnection c,TransactionStartingEventData e,InterceptionResult<DbTransaction> r,CancellationToken ct=default){counter.Transactions++;return base.TransactionStartingAsync(c,e,r,ct);}
+        // EF sends a savepoint around every save inside a transaction unless told not to: each is a round trip the counter must see.
+        public override ValueTask<InterceptionResult> CreatingSavepointAsync(DbTransaction t,TransactionEventData e,InterceptionResult r,CancellationToken ct=default){counter.Savepoints++;return base.CreatingSavepointAsync(t,e,r,ct);}
+        public override ValueTask<InterceptionResult> ReleasingSavepointAsync(DbTransaction t,TransactionEventData e,InterceptionResult r,CancellationToken ct=default){counter.Savepoints++;return base.ReleasingSavepointAsync(t,e,r,ct);}
+        public override ValueTask<InterceptionResult> RollingBackToSavepointAsync(DbTransaction t,TransactionEventData e,InterceptionResult r,CancellationToken ct=default){counter.Savepoints++;return base.RollingBackToSavepointAsync(t,e,r,ct);}
     }
     internal static async Task RunAsync(NpgsqlConnection admin)
     {

@@ -407,7 +407,7 @@ export function WelcomeSteps({
     {
       title: t("stepProfile"),
       hint: t("stepProfileHint"),
-      to: "/student/learning-profile",
+      to: "/student/proficiency",
     },
     {
       title: t("stepPlacement"),

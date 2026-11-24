@@ -11,7 +11,7 @@ using Npgsql;
 
 namespace Helix.Infrastructure.Persistence;
 
-public class ApplicationDbContext : DbContext, IApplicationDbContext
+public partial class ApplicationDbContext : DbContext, IApplicationDbContext
 {
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
         : base(options)
@@ -117,6 +117,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<StudySession> StudySessions => Set<StudySession>();
     public DbSet<PlacementItemPresentation> PlacementItemPresentations => Set<PlacementItemPresentation>();
     public DbSet<PlacementResultFeedback> PlacementResultFeedback => Set<PlacementResultFeedback>();
+    public DbSet<StudentProficiencySummary> StudentProficiencySummaries => Set<StudentProficiencySummary>();
     public DbSet<DeliveryBlock> DeliveryBlocks => Set<DeliveryBlock>();
     public DbSet<DeliveryItem> DeliveryItems => Set<DeliveryItem>();
     public DbSet<DeliveryResponseDraft> DeliveryResponseDrafts => Set<DeliveryResponseDraft>();
@@ -209,6 +210,19 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         return present;
     }
 
+    private static volatile bool proficiencySummarySchemaConfirmed;
+
+    public async Task<bool> HasProficiencySummarySchemaAsync(CancellationToken cancellationToken = default)
+    {
+        // The table is only ever added, so a positive answer holds until restart; a negative one is never cached, so applying the
+        // migration is noticed without a restart.
+        if (proficiencySummarySchemaConfirmed) return true;
+        var present = await Database.SqlQueryRaw<bool>(
+            "SELECT to_regclass('public.student_proficiency_summaries') IS NOT NULL AS \"Value\"").SingleAsync(cancellationToken);
+        if (present) proficiencySummarySchemaConfirmed = true;
+        return present;
+    }
+
     private static volatile bool catalogSchemaConfirmed;
 
     public async Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default)
@@ -283,6 +297,11 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
 
     public async Task ExecutePlacementSessionAsync(long studentId,Func<CancellationToken,Task> operation,CancellationToken cancellationToken=default)
     {
+        // EF wraps every SaveChanges inside a transaction in a savepoint (two extra round trips each), so that a failed save leaves the
+        // transaction usable. Nothing in a placement session carries on after a failed save: any failure ends the whole transaction, which is
+        // rolled back. The savepoints cost a student about a quarter of the wait after pressing Next, so they are off here.
+        var savepoints=Database.AutoSavepointsEnabled;
+        Database.AutoSavepointsEnabled=false;
         try
         {
             await ExecuteInTransactionAsync(async token=>
@@ -295,6 +314,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         catch(DbUpdateException e) when(e.InnerException is PostgresException p &&
             (p.SqlState is "23505" or "40001" or "40P01" || p.MessageText.StartsWith("DELIVERY_",StringComparison.Ordinal)))
         {throw new ConflictException("The test or question bank changed. Refresh the current test state and retry.","ADAPTIVE_CONTENT_CHANGED");}
+        finally{Database.AutoSavepointsEnabled=savepoints;}
     }
     public DbSet<QuestionContentVersion> QuestionContentVersions => Set<QuestionContentVersion>();
     public DbSet<QuestionDetailLabel> QuestionDetailLabels => Set<QuestionDetailLabel>();

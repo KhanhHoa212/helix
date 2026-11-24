@@ -40,16 +40,17 @@ public class UpdateProfileCommandHandler : IRequestHandler<UpdateProfileCommand,
             _context.LearningProfiles.Add(profile);
         }
 
-        profile.LearningGoals = request.LearningGoals;
-        profile.SelfAssessedLevel = request.SelfAssessedLevel;
-        profile.TargetSkills = await NormalizeTargetSkillsAsync(request.TargetSkills, cancellationToken);
-        profile.DeviceAvailability = request.DeviceAvailability;
+        // Goals and focus skills are what the goals card on the proficiency page edits, so they are always replaced. The self-assessed level
+        // and the devices are no longer asked for (placement measures the level): a request without them keeps what was stored.
+        profile.LearningGoals = string.IsNullOrWhiteSpace(request.LearningGoals) ? null : request.LearningGoals.Trim();
+        profile.TargetSkills = string.IsNullOrWhiteSpace(request.TargetSkills)
+            ? "[]"
+            : await NormalizeTargetSkillsAsync(request.TargetSkills, cancellationToken);
+        if (request.SelfAssessedLevel is not null) profile.SelfAssessedLevel = request.SelfAssessedLevel;
+        if (request.DeviceAvailability is not null) profile.DeviceAvailability = request.DeviceAvailability;
 
-        // Determine if completed
-        profile.IsCompleted = !string.IsNullOrWhiteSpace(profile.LearningGoals) &&
-                              !string.IsNullOrWhiteSpace(profile.SelfAssessedLevel) &&
-                              !string.IsNullOrWhiteSpace(profile.TargetSkills) &&
-                              profile.TargetSkills != "[]";
+        // A saved profile is a reviewed one. Nothing waits for it any more (the sign-in prompt was removed with the old page).
+        profile.IsCompleted = true;
 
         await _context.SaveChangesAsync(cancellationToken);
 

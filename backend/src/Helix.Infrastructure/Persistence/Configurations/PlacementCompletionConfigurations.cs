@@ -37,3 +37,27 @@ public sealed class PlacementResultFeedbackConfiguration : IEntityTypeConfigurat
         CatalogMapping.Columns(builder);
     }
 }
+
+public sealed class StudentProficiencySummaryConfiguration : IEntityTypeConfiguration<StudentProficiencySummary>
+{
+    public void Configure(EntityTypeBuilder<StudentProficiencySummary> builder)
+    {
+        CatalogMapping.Base(builder, "student_proficiency_summaries");
+        builder.Property(x => x.Language).HasMaxLength(2);
+        builder.Property(x => x.Status).HasMaxLength(20);
+        builder.Property(x => x.PromptVersion).HasMaxLength(100);
+        builder.Property(x => x.EvidenceFingerprint).HasMaxLength(64);
+        builder.Property(x => x.Model).HasMaxLength(100);
+        builder.Property(x => x.ErrorCode).HasMaxLength(120);
+        builder.Property(x => x.SummaryJson).HasColumnType("jsonb");
+        // A summary describes one student; it goes when the account row goes (accounts are archived, not deleted, in practice).
+        builder.HasOne<User>().WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(x => new { x.StudentId, x.Language }).IsUnique();
+        builder.ToTable(t =>
+        {
+            t.HasCheckConstraint("ck_student_proficiency_summaries_language", "language IN ('en','vi')");
+            t.HasCheckConstraint("ck_student_proficiency_summaries_status", "status IN ('Generating','Completed','Failed')");
+        });
+        CatalogMapping.Columns(builder);
+    }
+}

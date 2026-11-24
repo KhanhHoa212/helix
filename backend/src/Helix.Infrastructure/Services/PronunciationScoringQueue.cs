@@ -89,7 +89,7 @@ public sealed class PronunciationScoringQueue : IPronunciationScoringQueue
     }
 }
 
-/// <summary>Used when background jobs are opted out: no worker exists, so nothing is queued or awaited.</summary>
+/// <summary>Used when pronunciation scoring is turned off: no worker exists, so nothing is queued or awaited.</summary>
 public sealed class DisabledPronunciationScoringQueue : IPronunciationScoringQueue
 {
     public void Enqueue(PronunciationScoringJob job)

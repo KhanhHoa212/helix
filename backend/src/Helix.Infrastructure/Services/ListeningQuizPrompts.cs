@@ -1,130 +1,8 @@
-using System.Text.Json;
-using Helix.Application.Common.Exceptions;
-using Helix.Application.Contracts.Services;
-using Helix.Application.Features.AiPractice.DTOs;
-using Helix.Infrastructure.Options;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-
 namespace Helix.Infrastructure.Services;
 
-/// <summary>
-/// Writes and reviews listening comprehension questions with DeepSeek, pitched at the student's CEFR level. Both calls
-/// are text in, JSON out; the caller checks every question against the transcript before a student sees it.
-/// </summary>
-public sealed class DeepSeekListeningQuizWriter : IListeningQuizWriter
+/// <summary>Instructions for writing and reviewing listening comprehension questions from a video transcript.</summary>
+internal static class ListeningQuizPrompts
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-
-    private readonly HttpClient _http;
-    private readonly DeepSeekOptions _options;
-    private readonly ILogger<DeepSeekListeningQuizWriter> _logger;
-
-    public DeepSeekListeningQuizWriter(
-        HttpClient http, IOptions<DeepSeekOptions> options, ILogger<DeepSeekListeningQuizWriter> logger)
-    {
-        _http = http;
-        _options = options.Value;
-        _logger = logger;
-    }
-
-    public async Task<IReadOnlyList<GeneratedListeningQuestion>> GenerateAsync(
-        string videoTitle,
-        IReadOnlyList<TranscriptSentenceDto> sentences,
-        int questionCount,
-        string cefrLevel,
-        IReadOnlyList<string> avoidQuestions,
-        CancellationToken cancellationToken = default)
-    {
-        var transcript = string.Join("\n", sentences.Select(s =>
-            $"[{s.Id} {(int)s.StartSeconds / 60}:{(int)s.StartSeconds % 60:00}] {s.Text}"));
-        // Fixed instructions first (DeepSeek caches a repeated prefix); the level, title and transcript change.
-        var prompt = $"""
-            {GeneratePrompt}
-
-            Student level: {cefrLevel}
-            {LevelGuidance(cefrLevel)}
-
-            Video title: {videoTitle}
-            Write exactly {questionCount} questions.
-            {AvoidSection(avoidQuestions)}
-            Transcript:
-            {transcript}
-            """;
-
-        var reply = await SendAsync<GeneratedQuestions>(DeepSeekTask.Listening, prompt, "write", cancellationToken);
-        return reply.Questions ?? [];
-    }
-
-    public async Task<IReadOnlyList<ListeningQuestionReview>> ReviewAsync(
-        string videoTitle,
-        IReadOnlyList<TranscriptSentenceDto> sentences,
-        IReadOnlyList<ListeningQuizQuestionDto> questions,
-        string cefrLevel,
-        CancellationToken cancellationToken = default)
-    {
-        var transcript = string.Join("\n", sentences.Select(s => $"[{s.Id}] {s.Text}"));
-        var items = questions.Select(q => new
-        {
-            questionId = q.Id,
-            question = q.Question,
-            options = q.Options,
-            markedAnswer = q.Options[q.CorrectIndex],
-            evidence = q.EvidenceText
-        });
-        var prompt = $"""
-            {ReviewPrompt}
-
-            Student level: {cefrLevel}
-            {LevelGuidance(cefrLevel)}
-
-            Video title: {videoTitle}
-
-            Transcript:
-            {transcript}
-
-            Questions:
-            {JsonSerializer.Serialize(items, Json)}
-            """;
-
-        var reply = await SendAsync<QuestionReviews>(DeepSeekTask.Review, prompt, "review", cancellationToken);
-        return reply.Reviews ?? [];
-    }
-
-    private async Task<T> SendAsync<T>(DeepSeekTask task, string prompt, string step, CancellationToken cancellationToken)
-        where T : class
-    {
-        DeepSeekReply reply;
-        try
-        {
-            reply = await DeepSeekChat.SendJsonAsync(_http, _options, task, prompt, cancellationToken);
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            _logger.LogWarning("DeepSeek timed out while asked to {Step} a listening quiz.", step);
-            throw Unavailable("AI_TIMEOUT");
-        }
-
-        if (reply.Text is null)
-        {
-            _logger.LogWarning("DeepSeek could not {Step} a listening quiz: {Code}.", step, reply.ErrorCode);
-            throw reply.ErrorCode == "CATALOG_AI_RATE_LIMITED"
-                ? new AiQuotaExceededException(
-                    "The AI is busy right now. Please try again in a minute.", AiQuotaExceededException.RateLimitCode)
-                : Unavailable(reply.ErrorCode ?? "AI_UNAVAILABLE");
-        }
-
-        try
-        {
-            return JsonSerializer.Deserialize<T>(reply.Text, Json) ?? throw new JsonException("Empty answer.");
-        }
-        catch (JsonException ex)
-        {
-            _logger.LogWarning(ex, "DeepSeek answered a listening quiz {Step} request with JSON that cannot be read.", step);
-            throw Unavailable("CATALOG_AI_INVALID_OUTPUT");
-        }
-    }
-
     /// <summary>
     /// The student's last try at this video, so a new try asks about other points or from another angle instead of
     /// repeating the same questions.
@@ -135,9 +13,6 @@ public sealed class DeepSeekListeningQuizWriter : IListeningQuizWriter
             : "The student already answered these questions about this video last time. Do not ask them again, not even " +
               "reworded. Prefer other key points of the video; if you must use the same point, ask about a different " +
               "detail or from a different angle:\n" + string.Join("\n", avoidQuestions.Select(q => $"- {q}")) + "\n";
-
-    private static ServiceUnavailableException Unavailable(string code) =>
-        new("We could not write questions for this video right now. Please try again in a moment.", code);
 
     /// <summary>What questions should look like for a level, so a beginner and an advanced student get different quizzes.</summary>
     internal static string LevelGuidance(string cefrLevel) => cefrLevel switch
@@ -227,8 +102,4 @@ public sealed class DeepSeekListeningQuizWriter : IListeningQuizWriter
         Answer with one JSON object and nothing else, one item per question in the same order:
         {"reviews": [{"questionId": string, "keep": true or false, "reason": short English reason}, ...]}
         """;
-
-    private sealed record GeneratedQuestions(List<GeneratedListeningQuestion>? Questions);
-
-    private sealed record QuestionReviews(List<ListeningQuestionReview>? Reviews);
 }

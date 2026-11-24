@@ -4076,6 +4076,9 @@
       "scopeStudents": "Học viên trong phạm vi"
     },
     "live": {
+      "documentApprovedCount": "Đã duyệt {{count, number}} câu hỏi và đưa vào ngân hàng câu hỏi.",
+      "documentApprovedCount_one": "Đã duyệt {{count, number}} câu hỏi và đưa vào ngân hàng câu hỏi.",
+      "documentApprovedCount_other": "Đã duyệt {{count, number}} câu hỏi và đưa vào ngân hàng câu hỏi.",
       "title": "Ngân hàng câu hỏi",
       "addFromDocument": "Thêm từ tài liệu",
       "initialize": "Khởi tạo hai ngân hàng dùng chung",
@@ -4750,6 +4753,10 @@
       }
     },
     "reviewQueue": {
+      "addAnotherDocument": "Thêm tài liệu khác",
+      "completeHelpPractice": "Các câu này đã vào ngân hàng câu hỏi tự luyện và học viên có thể dùng để luyện tập. Lịch sử phiên bản vẫn được giữ.",
+      "completeHelpPlacement": "Các câu này đã vào ngân hàng câu hỏi kiểm tra xếp lớp và có thể được chọn cho bài kiểm tra xếp lớp. Lịch sử phiên bản vẫn được giữ.",
+      "completeLive": "Đã duyệt xong {{count, number}} câu hỏi của tài liệu này",
       "approve": "Duyệt",
       "approveQuestionLabel": "Duyệt câu {{number, number}}",
       "approveSetLabel": "Duyệt bộ {{number, number}} gồm {{count, number}} câu",

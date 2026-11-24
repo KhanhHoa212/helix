@@ -29,14 +29,39 @@ public sealed class GeminiCatalogReviewer(HttpClient client, IOptions<GeminiOpti
             (batch, token) => ReviewBatchAsync(batch, config, token), cancellationToken);
     }
 
+    /// <summary>
+    /// An unreadable or cut-off review is asked for once more on the same model; a model that is out of quota, unknown or
+    /// overloaded hands the batch to the next fallback model. Without this, one bad answer left a group of questions
+    /// "check failed" and the Coordinator had to start the approval again.
+    /// </summary>
     private async Task<CatalogAiCheckResult> ReviewBatchAsync(IReadOnlyList<CatalogReviewQuestion> questions,
         GeminiOptions config, CancellationToken cancellationToken)
+    {
+        CatalogAiCheckResult? last = null;
+        foreach (var model in GeminiCatalogQuestionGenerator.GenerationModels(config))
+        {
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                var result = await ReviewBatchOnceAsync(questions, config, model, cancellationToken);
+                if (result.ExecutionStatus == "Succeeded") return result;
+                last = result;
+                if (result.ErrorCode is "CATALOG_AI_INVALID_REVIEW" or "CATALOG_AI_INCOMPLETE_OUTPUT" && attempt == 0) continue;
+                if (result.ErrorCode is not ("CATALOG_AI_INVALID_REVIEW" or "CATALOG_AI_INCOMPLETE_OUTPUT" or "CATALOG_AI_QUOTA_EXHAUSTED"
+                    or "CATALOG_AI_RATE_LIMITED" or "CATALOG_AI_UNAVAILABLE" or "CATALOG_AI_MODEL_UNAVAILABLE")) return result;
+                break;
+            }
+        }
+        return last!;
+    }
+
+    private async Task<CatalogAiCheckResult> ReviewBatchOnceAsync(IReadOnlyList<CatalogReviewQuestion> questions,
+        GeminiOptions config, string model, CancellationToken cancellationToken)
     {
         var prompt=CatalogReviewerContent.SolvePrompt(questions);
         try
         {
             using var request=new HttpRequestMessage(HttpMethod.Post,
-                $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(config.Model)}:generateContent");
+                $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent");
             request.Headers.Add("x-goog-api-key",config.ApiKey);
             request.Content=JsonContent.Create(new
             {
@@ -44,33 +69,33 @@ public sealed class GeminiCatalogReviewer(HttpClient client, IOptions<GeminiOpti
                 generationConfig=new{temperature=0.0,responseMimeType="application/json"}
             });
             using var response=await client.SendAsync(request,cancellationToken);
-            if (!response.IsSuccessStatusCode) return await ProviderFailureAsync(config.Model, response, "solve", cancellationToken);
+            if (!response.IsSuccessStatusCode) return await ProviderFailureAsync(model, response, "solve", cancellationToken);
             using var document=await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken),cancellationToken:cancellationToken);
-            if (Incomplete(document.RootElement)) return Failed(config.Model,"CATALOG_AI_INCOMPLETE_OUTPUT");
+            if (Incomplete(document.RootElement)) return Failed(model,"CATALOG_AI_INCOMPLETE_OUTPUT");
             var parts=document.RootElement.GetProperty("candidates")[0].GetProperty("content").GetProperty("parts");
             var text=string.Concat(parts.EnumerateArray().Where(p=>p.TryGetProperty("text",out _)).Select(p=>p.GetProperty("text").GetString()));
             var solved=CatalogReviewerContent.EvaluateSolutions(questions,text);
-            if (solved is null) return Failed(config.Model,"CATALOG_AI_INVALID_REVIEW");
+            if (solved is null) return Failed(model,"CATALOG_AI_INVALID_REVIEW");
             var (solutions,findings)=solved.Value;
             // A second pass sees the proposed key/explanation only AFTER the independent solution.
             var critiquePrompt=CatalogReviewerContent.CritiquePrompt(questions,solutions);
             using var critiqueRequest=new HttpRequestMessage(HttpMethod.Post,
-                $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(config.Model)}:generateContent");
+                $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent");
             critiqueRequest.Headers.Add("x-goog-api-key",config.ApiKey);
             critiqueRequest.Content=JsonContent.Create(new{contents=new[]{new{role="user",parts=new[]{new{text=critiquePrompt}}}},generationConfig=new{temperature=0.0,responseMimeType="application/json"}});
             using var critiqueResponse=await client.SendAsync(critiqueRequest,cancellationToken);
-            if (!critiqueResponse.IsSuccessStatusCode) return await ProviderFailureAsync(config.Model, critiqueResponse, "critique", cancellationToken);
+            if (!critiqueResponse.IsSuccessStatusCode) return await ProviderFailureAsync(model, critiqueResponse, "critique", cancellationToken);
             using var critiqueRaw=await JsonDocument.ParseAsync(await critiqueResponse.Content.ReadAsStreamAsync(cancellationToken),cancellationToken:cancellationToken);
-            if (Incomplete(critiqueRaw.RootElement)) return Failed(config.Model,"CATALOG_AI_INCOMPLETE_OUTPUT");
+            if (Incomplete(critiqueRaw.RootElement)) return Failed(model,"CATALOG_AI_INCOMPLETE_OUTPUT");
             var critiqueText=string.Concat(critiqueRaw.RootElement.GetProperty("candidates")[0].GetProperty("content").GetProperty("parts").EnumerateArray().Where(p=>p.TryGetProperty("text",out _)).Select(p=>p.GetProperty("text").GetString()));
             if (!CatalogReviewerContent.AddCritiqueFindings(questions,critiqueText,findings))
-                return Failed(config.Model,"CATALOG_AI_INVALID_REVIEW");
-            return new("Succeeded",config.Model,PromptVersion,findings);
+                return Failed(model,"CATALOG_AI_INVALID_REVIEW");
+            return new("Succeeded",model,PromptVersion,findings);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return Failed(config.Model,"CATALOG_AI_TIMEOUT"); }
-        catch (HttpRequestException) { return Failed(config.Model,"CATALOG_AI_UNAVAILABLE"); }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return Failed(model,"CATALOG_AI_TIMEOUT"); }
+        catch (HttpRequestException) { return Failed(model,"CATALOG_AI_UNAVAILABLE"); }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException or IndexOutOfRangeException)
-        { return Failed(config.Model,"CATALOG_AI_INVALID_REVIEW"); }
+        { return Failed(model,"CATALOG_AI_INVALID_REVIEW"); }
     }
     private async Task<CatalogAiCheckResult> ProviderFailureAsync(string model, HttpResponseMessage response, string pass,
         CancellationToken cancellationToken)

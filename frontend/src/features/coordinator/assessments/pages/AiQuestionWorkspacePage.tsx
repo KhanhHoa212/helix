@@ -373,7 +373,9 @@ export default function AiQuestionWorkspacePage() {
                     ? approvedItem.draft.kind === "questionSet"
                       ? "assessments:reviewQueue.approvedSet"
                       : "assessments:reviewQueue.approvedQuestion"
-                    : "assessments:aiWorkspace.approvedCount",
+                    : run.live
+                      ? "assessments:live.documentApprovedCount"
+                      : "assessments:aiWorkspace.approvedCount",
               values: {
                 count: result.saved,
                 number: approvedItem
@@ -472,112 +474,73 @@ export default function AiQuestionWorkspacePage() {
             (issue) => issue.severity === "blocker",
           ),
       );
-      const chunkSize = 6;
-      for (let i = 0; i < pendingProposals.length; i += chunkSize) {
-        if (controller.signal.aborted) return;
-        const chunk = pendingProposals.slice(i, i + chunkSize);
-        const unsavedIds = chunk.filter((p) => !isSaved(p)).map((p) => p.id);
-        if (unsavedIds.length > 0) {
-          try {
-            await store.commit(run.id, unsavedIds, "draft");
-          } catch (error) {
-            if (controller.signal.aborted) return;
-            const code = normalizeApiError(error).code || "DEFAULT";
-            for (const p of chunk) {
-              reports = {
-                ...reports,
-                [p.id]: {
-                  id: 0,
-                  contentFingerprint: "",
-                  executionStatus: "Failed",
-                  findings: [],
-                  errorCode: code,
-                },
-              };
-            }
-            setQualityChecks({ ...reports });
-            continue;
-          }
-        }
-        if (controller.signal.aborted) return;
-        const latestRun = store.get(run.id);
-        if (!latestRun) return;
-        const savedMap = new Map<string, AiProposal>();
-        for (const p of chunk) {
-          const currentProp = latestRun.proposals.find(
-            (item) => item.id === p.id,
-          );
-          if (currentProp?.savedEntry) {
-            savedMap.set(currentProp.savedEntry.id, currentProp);
-          }
-        }
-        const entryIds = Array.from(savedMap.keys());
-        if (entryIds.length === 0) continue;
-
-        if (entryIds.length === 1) {
-          const entryId = entryIds[0];
-          const prop = savedMap.get(entryId)!;
-          let report: CatalogQualityCheck;
-          try {
-            report = await catalogApi.check(
-              run.bank,
-              entryId,
-              controller.signal,
-            );
-            if (report.executionStatus === "Succeeded")
-              checkedRevisions.current[prop.id] = prop.revision;
-          } catch (error) {
-            if (controller.signal.aborted) return;
-            report = {
-              id: 0,
-              contentFingerprint: "",
-              executionStatus: "Failed",
-              findings: [],
-              errorCode: normalizeApiError(error).code || "DEFAULT",
-            };
-          }
-          reports = { ...reports, [prop.id]: report };
+      const failed = (code: string): CatalogQualityCheck => ({
+        id: 0,
+        contentFingerprint: "",
+        executionStatus: "Failed",
+        findings: [],
+        errorCode: code,
+      });
+      // Every unsaved draft is saved in one go (the store groups them per request), then the checks run in small groups
+      // at the same time: the AI review of one group no longer waits for the previous one.
+      const unsavedIds = pendingProposals
+        .filter((p) => !isSaved(p))
+        .map((p) => p.id);
+      if (unsavedIds.length > 0) {
+        try {
+          await store.commit(run.id, unsavedIds, "draft");
+        } catch (error) {
+          if (controller.signal.aborted) return;
+          const code = normalizeApiError(error).code || "DEFAULT";
+          for (const id of unsavedIds)
+            reports = { ...reports, [id]: failed(code) };
           setQualityChecks({ ...reports });
-        } else {
-          try {
-            const batchResult = await catalogApi.checkBatch(
-              run.bank,
-              entryIds,
-              controller.signal,
-            );
-            if (controller.signal.aborted) return;
-            for (const [entryId, prop] of savedMap.entries()) {
-              const report = batchResult[entryId] ?? {
-                id: 0,
-                contentFingerprint: "",
-                executionStatus: "Failed",
-                findings: [],
-                errorCode: "DEFAULT",
-              };
-              if (report.executionStatus === "Succeeded")
-                checkedRevisions.current[prop.id] = prop.revision;
-              reports = { ...reports, [prop.id]: report };
-            }
-            setQualityChecks({ ...reports });
-          } catch (error) {
-            if (controller.signal.aborted) return;
-            const code = normalizeApiError(error).code || "DEFAULT";
-            for (const prop of savedMap.values()) {
-              reports = {
-                ...reports,
-                [prop.id]: {
-                  id: 0,
-                  contentFingerprint: "",
-                  executionStatus: "Failed",
-                  findings: [],
-                  errorCode: code,
-                },
-              };
-            }
-            setQualityChecks({ ...reports });
-          }
         }
       }
+      if (controller.signal.aborted) return;
+      const latestRun = store.get(run.id);
+      if (!latestRun) return;
+      const savedMap = new Map<string, AiProposal>();
+      for (const p of pendingProposals) {
+        if (reports[p.id]) continue;
+        const currentProp = latestRun.proposals.find(
+          (item) => item.id === p.id,
+        );
+        if (currentProp?.savedEntry)
+          savedMap.set(currentProp.savedEntry.id, currentProp);
+      }
+      const entryIds = Array.from(savedMap.keys());
+      const groupSize = 5;
+      const groups: string[][] = [];
+      for (let i = 0; i < entryIds.length; i += groupSize)
+        groups.push(entryIds.slice(i, i + groupSize));
+      await Promise.all(
+        groups.map(async (group) => {
+          let batchResult: Record<string, CatalogQualityCheck>;
+          try {
+            batchResult = await catalogApi.checkBatch(
+              run.bank,
+              group,
+              controller.signal,
+            );
+          } catch (error) {
+            if (controller.signal.aborted) return;
+            const code = normalizeApiError(error).code || "DEFAULT";
+            batchResult = Object.fromEntries(
+              group.map((id) => [id, failed(code)]),
+            );
+          }
+          if (controller.signal.aborted) return;
+          for (const entryId of group) {
+            const prop = savedMap.get(entryId)!;
+            const report = batchResult[entryId] ?? failed("DEFAULT");
+            if (report.executionStatus === "Succeeded")
+              checkedRevisions.current[prop.id] = prop.revision;
+            reports = { ...reports, [prop.id]: report };
+          }
+          setQualityChecks({ ...reports });
+        }),
+      );
       if (controller.signal.aborted || !singleId) return;
       const current = store
         .get(run.id)!
@@ -1219,18 +1182,37 @@ export default function AiQuestionWorkspacePage() {
                             className="rounded-xl border border-emerald-200 bg-emerald-50 p-6 text-center"
                           >
                             <h2 className="font-semibold text-emerald-950">
-                              {t("assessments:reviewQueue.complete")}
+                              {run.live
+                                ? t("assessments:reviewQueue.completeLive", {
+                                    count: approvedCount,
+                                  })
+                                : t("assessments:reviewQueue.complete")}
                             </h2>
-                            <p className="mt-2 text-sm text-emerald-900">
-                              {t("assessments:reviewQueue.completeHelp")}
+                            <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-emerald-900">
+                              {run.live
+                                ? t(
+                                    run.bank === "Placement"
+                                      ? "assessments:reviewQueue.completeHelpPlacement"
+                                      : "assessments:reviewQueue.completeHelpPractice",
+                                  )
+                                : t("assessments:reviewQueue.completeHelp")}
                             </p>
-                            <Button
-                              className="mt-4"
-                              variant="outline"
-                              onClick={() => openBank()}
-                            >
-                              {t("assessments:reviewQueue.openBank")}
-                            </Button>
+                            <div className="mt-4 flex flex-wrap justify-center gap-2">
+                              <Button onClick={() => openBank()}>
+                                {t("assessments:reviewQueue.openBank")}
+                              </Button>
+                              {run.live && (
+                                <Button
+                                  variant="outline"
+                                  disabled={run.busy}
+                                  onClick={() => startNewRun()}
+                                >
+                                  {t(
+                                    "assessments:reviewQueue.addAnotherDocument",
+                                  )}
+                                </Button>
+                              )}
+                            </div>
                           </div>
                         ) : (
                           !filtered.length && (

@@ -162,7 +162,7 @@ public sealed class DeepSeekListeningQuizWriter : IListeningQuizWriter
             """
     };
 
-    private const string GeneratePrompt = """
+    internal const string GeneratePrompt = """
         You write listening comprehension questions for a Vietnamese learner of English about a YouTube video. You get
         only its transcript, split into numbered sentences with the time they are said, like [s12 1:05]. The video
         pauses after the sentence that answers each question, so the student answers while watching. Pitch the
@@ -209,7 +209,7 @@ public sealed class DeepSeekListeningQuizWriter : IListeningQuizWriter
           "correctIndex": number, "evidenceSentenceIds": [string, ...], "explanation": string}, ...]}
         """;
 
-    private const string ReviewPrompt = """
+    internal const string ReviewPrompt = """
         You are a strict reviewer of listening comprehension questions for a Vietnamese learner of English. You get a
         video transcript and questions written about it, each with its marked answer and the sentences that are
         supposed to answer it.

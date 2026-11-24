@@ -184,11 +184,11 @@ public sealed class AiFeedbackProviderRegistrationTests
     }
 
     [Fact]
-    public void ByDefault_AssignmentFeedbackRunsOnDeepSeek()
+    public void ByDefault_AssignmentFeedbackRunsOnGemini()
     {
         using var provider = Build();
 
-        Assert.IsType<DeepSeekAiFeedbackService>(provider.GetRequiredService<IAiFeedbackService>());
+        Assert.IsType<GeminiPersonalizationService>(provider.GetRequiredService<IAiFeedbackService>());
         // AI Practice keeps Gemini regardless of the provider setting.
         Assert.IsType<GeminiPersonalizationService>(provider.GetRequiredService<IAiPersonalizationService>());
     }
@@ -204,10 +204,17 @@ public sealed class AiFeedbackProviderRegistrationTests
     [Fact]
     public void ChangingTheCatalogProvider_NeverMovesAssignmentFeedback()
     {
-        // The team decided on DeepSeek for feedback; the catalog/placement provider is still open.
-        using var provider = Build(("Ai:Provider", "Gemini"));
+        using var provider = Build(("Ai:Provider", "DeepSeek"));
+
+        Assert.IsType<GeminiPersonalizationService>(provider.GetRequiredService<IAiFeedbackService>());
+        Assert.IsType<DeepSeekCatalogReviewer>(provider.GetRequiredService<ICatalogAiReviewer>());
+    }
+
+    [Fact]
+    public void DeepSeekFeedbackProvider_CanStillBeSelected()
+    {
+        using var provider = Build(("Ai:FeedbackProvider", "DeepSeek"));
 
         Assert.IsType<DeepSeekAiFeedbackService>(provider.GetRequiredService<IAiFeedbackService>());
-        Assert.IsType<GeminiCatalogReviewer>(provider.GetRequiredService<ICatalogAiReviewer>());
     }
 }

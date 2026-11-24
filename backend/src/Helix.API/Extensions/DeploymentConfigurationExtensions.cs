@@ -46,7 +46,7 @@ public static class DeploymentConfigurationExtensions
         // AI-01: catalog generation/review and the placement summary send content to an external AI
         // provider, and the team has not chosen one for them yet. Production must name it explicitly
         // (Ai__Provider=DeepSeek|Gemini) instead of inheriting the code default. Assignment feedback
-        // has its own, decided setting (Ai__FeedbackProvider, DeepSeek by default).
+        // has its own, decided setting (Ai__FeedbackProvider, Gemini by default).
         if (string.IsNullOrWhiteSpace(configuration["Ai:Provider"]))
             throw new InvalidOperationException(
                 "Set Ai__Provider (DeepSeek or Gemini) explicitly outside Development: it selects where catalog and "

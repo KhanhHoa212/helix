@@ -6,9 +6,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Helix.UnitTests.Features.Assessments;
 
-// Catalog and placement run on the provider named by Ai:Provider (DeepSeek by default). The rest of AI Practice is registered
-// elsewhere and always uses Gemini, because it sends the student's recorded speech. The two practice question sets have their own
-// setting, Ai:PracticeProvider (DeepSeek by default).
+// Catalog, placement and listening run on the provider named by Ai:Provider (Gemini by default). The rest of AI Practice is
+// registered elsewhere and always uses Gemini, because it sends the student's recorded speech. The two practice question sets have
+// their own setting, Ai:PracticeProvider (Gemini by default). DeepSeek stays available through any of the settings.
 public sealed class AiProviderSelectionTests
 {
     private static IConfiguration Config(params (string Key, string? Value)[] values) =>
@@ -18,21 +18,23 @@ public sealed class AiProviderSelectionTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
-    [InlineData("DeepSeek")]
-    [InlineData("deepseek")]
-    [InlineData(" DEEPSEEK ")]
-    public void NoSettingOrDeepSeek_SelectsDeepSeek(string? value)
-    {
-        Assert.Equal(TextAiProvider.DeepSeek, AiProviderSelection.Resolve(Config(("Ai:Provider", value))));
-        Assert.Equal(TextAiProvider.DeepSeek, AiProviderSelection.Resolve(Config()));
-    }
-
-    [Theory]
     [InlineData("Gemini")]
     [InlineData("gemini")]
     [InlineData(" GEMINI ")]
-    public void Gemini_CanStillBeSelected(string value) =>
+    public void NoSettingOrGemini_SelectsGemini(string? value)
+    {
         Assert.Equal(TextAiProvider.Gemini, AiProviderSelection.Resolve(Config(("Ai:Provider", value))));
+        Assert.Equal(TextAiProvider.Gemini, AiProviderSelection.Resolve(Config()));
+        Assert.Equal(TextAiProvider.Gemini, AiProviderSelection.ResolveFeedback(Config()));
+        Assert.Equal(TextAiProvider.Gemini, AiProviderSelection.ResolvePractice(Config()));
+    }
+
+    [Theory]
+    [InlineData("DeepSeek")]
+    [InlineData("deepseek")]
+    [InlineData(" DEEPSEEK ")]
+    public void DeepSeek_CanStillBeSelected(string value) =>
+        Assert.Equal(TextAiProvider.DeepSeek, AiProviderSelection.Resolve(Config(("Ai:Provider", value))));
 
     [Theory]
     [InlineData("OpenAI")]
@@ -56,9 +58,21 @@ public sealed class AiProviderSelectionTests
     }
 
     [Fact]
-    public void ByDefault_AllFourServicesAreBackedByDeepSeek()
+    public void ByDefault_AllTextServicesAreBackedByGemini()
     {
         using var provider = Build(Config());
+
+        Assert.IsType<GeminiExerciseQuestionExtractor>(provider.GetRequiredService<IExerciseQuestionExtractor>());
+        Assert.IsType<GeminiCatalogQuestionGenerator>(provider.GetRequiredService<ICatalogQuestionGenerator>());
+        Assert.IsType<GeminiCatalogQuestionCompleter>(provider.GetRequiredService<ICatalogQuestionCompleter>());
+        Assert.IsType<GeminiCatalogReviewer>(provider.GetRequiredService<ICatalogAiReviewer>());
+        Assert.IsType<GeminiPlacementFeedbackGenerator>(provider.GetRequiredService<IPlacementFeedbackGenerator>());
+    }
+
+    [Fact]
+    public void DeepSeek_RestoresTheFormerRegistrations()
+    {
+        using var provider = Build(Config(("Ai:Provider", "DeepSeek")));
 
         Assert.IsType<DeepSeekCatalogQuestionGenerator>(provider.GetRequiredService<ICatalogQuestionGenerator>());
         Assert.IsType<DeepSeekCatalogQuestionCompleter>(provider.GetRequiredService<ICatalogQuestionCompleter>());
@@ -66,15 +80,21 @@ public sealed class AiProviderSelectionTests
         Assert.IsType<DeepSeekPlacementFeedbackGenerator>(provider.GetRequiredService<IPlacementFeedbackGenerator>());
     }
 
-    [Fact]
-    public void Gemini_RestoresTheFormerRegistrations()
+    [Theory]
+    [InlineData(null, typeof(GeminiListeningQuizWriter))]
+    [InlineData("Gemini", typeof(GeminiListeningQuizWriter))]
+    [InlineData("DeepSeek", typeof(DeepSeekListeningQuizWriter))]
+    public void ListeningQuestions_FollowTheTextProvider(string? value, Type expected)
     {
-        using var provider = Build(Config(("Ai:Provider", "Gemini")));
+        var configuration = Config(("Ai:Provider", value));
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.Configure<GeminiOptions>(configuration.GetSection(GeminiOptions.SectionName));
+        AiTextProviderRegistration.Add(services, configuration);
+        AiTextProviderRegistration.AddListening(services, configuration);
+        using var provider = services.BuildServiceProvider();
 
-        Assert.IsType<GeminiCatalogQuestionGenerator>(provider.GetRequiredService<ICatalogQuestionGenerator>());
-        Assert.IsType<GeminiCatalogQuestionCompleter>(provider.GetRequiredService<ICatalogQuestionCompleter>());
-        Assert.IsType<GeminiCatalogReviewer>(provider.GetRequiredService<ICatalogAiReviewer>());
-        Assert.IsType<GeminiPlacementFeedbackGenerator>(provider.GetRequiredService<IPlacementFeedbackGenerator>());
+        Assert.IsType(expected, provider.GetRequiredService<IListeningQuizWriter>());
     }
 
     [Fact]
@@ -133,12 +153,9 @@ public sealed class AiProviderSelectionTests
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("  ")]
     [InlineData("DeepSeek")]
     [InlineData(" deepseek ")]
-    public void ThePracticeSets_DefaultToDeepSeek(string? value)
+    public void ThePracticeSets_CanUseDeepSeek(string? value)
     {
         Assert.Equal(TextAiProvider.DeepSeek, AiProviderSelection.ResolvePractice(Config(("Ai:PracticeProvider", value))));
 
@@ -147,10 +164,12 @@ public sealed class AiProviderSelectionTests
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("")]
     [InlineData("Gemini")]
     [InlineData("gemini")]
     [InlineData(" GEMINI ")]
-    public void ThePracticeSets_CanGoBackToGemini_WhichIsTheServiceTheRestOfAiPracticeUses(string value)
+    public void ThePracticeSets_DefaultToGemini_WhichIsTheServiceTheRestOfAiPracticeUses(string? value)
     {
         using var provider = BuildPractice(Config(("Ai:PracticeProvider", value)));
 
@@ -173,19 +192,19 @@ public sealed class AiProviderSelectionTests
     [Fact]
     public void TheTwoSettings_AreIndependent()
     {
-        using var practiceOnGemini = BuildPractice(Config(("Ai:PracticeProvider", "Gemini")));
-        Assert.IsType<DeepSeekCatalogReviewer>(practiceOnGemini.GetRequiredService<ICatalogAiReviewer>());
-        Assert.IsType<GeminiPersonalizationService>(practiceOnGemini.GetRequiredService<IPracticeQuestionGenerator>());
+        using var practiceOnDeepSeek = BuildPractice(Config(("Ai:PracticeProvider", "DeepSeek")));
+        Assert.IsType<GeminiCatalogReviewer>(practiceOnDeepSeek.GetRequiredService<ICatalogAiReviewer>());
+        Assert.IsType<DeepSeekPracticeQuestionGenerator>(practiceOnDeepSeek.GetRequiredService<IPracticeQuestionGenerator>());
 
-        using var catalogOnGemini = BuildPractice(Config(("Ai:Provider", "Gemini")));
-        Assert.IsType<GeminiCatalogReviewer>(catalogOnGemini.GetRequiredService<ICatalogAiReviewer>());
-        Assert.IsType<DeepSeekPracticeQuestionGenerator>(catalogOnGemini.GetRequiredService<IPracticeQuestionGenerator>());
+        using var catalogOnDeepSeek = BuildPractice(Config(("Ai:Provider", "DeepSeek")));
+        Assert.IsType<DeepSeekCatalogReviewer>(catalogOnDeepSeek.GetRequiredService<ICatalogAiReviewer>());
+        Assert.IsType<GeminiPersonalizationService>(catalogOnDeepSeek.GetRequiredService<IPracticeQuestionGenerator>());
     }
 
     [Fact]
     public void ThePracticeSets_ShareTheDeepSeekSection_AndThinkingIsOffByDefault()
     {
-        using var provider = BuildPractice(Config(("DeepSeek:TimeoutSeconds", "45")));
+        using var provider = BuildPractice(Config(("DeepSeek:TimeoutSeconds", "45"), ("Ai:PracticeProvider", "DeepSeek")));
 
         // Resolving the generator builds its typed HttpClient, so a bad timeout setting would throw here.
         Assert.IsType<DeepSeekPracticeQuestionGenerator>(provider.GetRequiredService<IPracticeQuestionGenerator>());

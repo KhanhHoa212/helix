@@ -25,6 +25,7 @@ interface ApiErrorOptions {
   fieldErrors?: Record<string, string[]>;
   validationIssues?: ValidationIssue[];
   code?: string;
+  retryAfterSeconds?: number;
   originalError?: unknown;
 }
 
@@ -34,6 +35,8 @@ export class ApiError extends Error {
   readonly fieldErrors: Record<string, string[]>;
   readonly code: string;
   readonly validationIssues: ValidationIssue[];
+  /** Seconds from the `Retry-After` response header (rate-limited requests), when present. */
+  readonly retryAfterSeconds?: number;
   readonly originalError?: unknown;
 
   constructor({
@@ -43,6 +46,7 @@ export class ApiError extends Error {
     fieldErrors = {},
     validationIssues = [],
     code = "",
+    retryAfterSeconds,
     originalError,
   }: ApiErrorOptions) {
     super(message);
@@ -52,6 +56,7 @@ export class ApiError extends Error {
     this.fieldErrors = fieldErrors;
     this.validationIssues = validationIssues;
     this.code = code;
+    this.retryAfterSeconds = retryAfterSeconds;
     this.originalError = originalError;
   }
 }
@@ -64,6 +69,17 @@ const statusMessages: Record<number, string> = {
   409: "This information changed while you were editing it. Reload the latest version and try again.",
   429: "Too many requests. Please wait a moment and try again.",
 };
+
+function parseRetryAfterSeconds(headers: unknown): number | undefined {
+  if (!headers || typeof headers !== "object") return undefined;
+  const record = headers as Record<string, unknown>;
+  const raw =
+    typeof (headers as { get?: unknown }).get === "function"
+      ? (headers as { get: (name: string) => unknown }).get("retry-after")
+      : (record["retry-after"] ?? record["Retry-After"]);
+  const value = Number.parseInt(String(raw ?? ""), 10);
+  return Number.isFinite(value) && value >= 0 ? value : undefined;
+}
 
 export function normalizeApiError(
   error: unknown,
@@ -118,6 +134,7 @@ export function normalizeApiError(
     validationIssues: Array.isArray(data?.validationIssues)
       ? data.validationIssues
       : [],
+    retryAfterSeconds: parseRetryAfterSeconds(error.response?.headers),
     code:
       data?.code ||
       (!firstFieldError && !data?.detail && !data?.message && !data?.title

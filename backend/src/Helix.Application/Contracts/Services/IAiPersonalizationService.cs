@@ -45,6 +45,7 @@ public interface IAiPersonalizationService
         IReadOnlyList<string> acceptedAnswers,
         string skillAreaName,
         string? assignmentInstructions,
+        string language,
         CancellationToken cancellationToken = default);
 
     Task<EssaySubmissionFeedbackDto> AnalyzeEssaySubmissionAsync(
@@ -55,6 +56,7 @@ public interface IAiPersonalizationService
         string skillAreaName,
         string? scoringGuide,
         IReadOnlyList<string>? keyExpectedPoints,
+        string language,
         CancellationToken cancellationToken = default);
 
     Task<string> GenerateMisconceptionNoteAsync(

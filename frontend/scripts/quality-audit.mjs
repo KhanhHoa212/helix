@@ -69,6 +69,7 @@ const generalRules = [
 // are cross-tab/layout state, never business data.
 const sessionTransportFiles = new Set([
   "features/auth/sessionChannel.ts",
+  "features/auth/pendingLogout.ts",
   "shared/i18n/preferences.ts",
   "shared/ui/layoutPreferences.ts",
 ]);
@@ -85,6 +86,8 @@ for (const file of [...sourceFiles, ...documentationFiles]) {
           (sessionTransportFiles.has(relative) ||
             relative ===
               "features/student/ai-practice/components/AiRoleplayWorkspace.tsx" ||
+            relative ===
+              "features/student/ai-practice/hooks/useVoiceRecorder.ts" ||
             // An unfinished listening quiz is kept only in the student's browser so they can continue it; quizzes
             // are written fresh per start and never saved on the server, and grading uses the server's answer key.
             relative ===

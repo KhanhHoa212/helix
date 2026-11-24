@@ -1181,44 +1181,18 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
         IReadOnlyList<string> acceptedAnswers,
         string skillAreaName,
         string? assignmentInstructions,
+        string language,
         CancellationToken cancellationToken = default)
     {
         if (AiFeedbackPrompts.IsChoiceQuestion(questionKind))
         {
             var wrongOptionIds = AiFeedbackPrompts.WrongOptionIds(options, acceptedAnswers);
 
-            var schemaProperties = new Dictionary<string, object>
-            {
-                ["explanation"] = new { type = "STRING" }
-            };
-            var requiredFields = new List<string> { "explanation" };
-
-            if (wrongOptionIds.Count > 0)
-            {
-                var wrongOptionProps = wrongOptionIds.ToDictionary(
-                    id => id,
-                    _ => (object)new { type = "STRING" },
-                    StringComparer.Ordinal);
-
-                schemaProperties["incorrectOptionExplanations"] = new
-                {
-                    type = "OBJECT",
-                    properties = wrongOptionProps,
-                    required = wrongOptionIds.ToArray()
-                };
-                requiredFields.Add("incorrectOptionExplanations");
-            }
-
-            var mcqSchema = new
-            {
-                type = "OBJECT",
-                properties = schemaProperties,
-                required = requiredFields.ToArray()
-            };
+            var mcqSchema = AiFeedbackPrompts.ChoiceExplanationSchema(wrongOptionIds);
 
             return await SendGeminiStructuredRequestAsync<QuestionExplanationDto>(
                 GeminiCallKind.Analysis,
-                AiFeedbackPrompts.ChoiceExplanationSystem(questionKind, skillAreaName, assignmentInstructions),
+                AiFeedbackPrompts.ChoiceExplanationSystem(questionKind, skillAreaName, assignmentInstructions, language),
                 TextParts(AiFeedbackPrompts.ChoiceExplanationUser(questionKind, prompt, context, options, acceptedAnswers)),
                 mcqSchema,
                 cancellationToken,
@@ -1243,7 +1217,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
 
         return await SendGeminiStructuredRequestAsync<QuestionExplanationDto>(
             GeminiCallKind.Analysis,
-            AiFeedbackPrompts.OpenExplanationSystem(skillAreaName, assignmentInstructions),
+            AiFeedbackPrompts.OpenExplanationSystem(skillAreaName, assignmentInstructions, language),
             TextParts(AiFeedbackPrompts.OpenExplanationUser(questionKind, prompt, context, acceptedAnswers)),
             essayGuideSchema,
             cancellationToken,
@@ -1260,27 +1234,14 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
         string skillAreaName,
         string? scoringGuide,
         IReadOnlyList<string>? keyExpectedPoints,
+        string language,
         CancellationToken cancellationToken = default)
     {
-        var essaySubmissionSchema = new
-        {
-            type = "OBJECT",
-            properties = new
-            {
-                suggestedPoints = new { type = "NUMBER" },
-                evaluationSummary = new { type = "STRING" },
-                grammarIssues = new { type = "ARRAY", items = new { type = "STRING" } },
-                vocabularyNotes = new { type = "ARRAY", items = new { type = "STRING" } },
-                strengths = new { type = "ARRAY", items = new { type = "STRING" } },
-                improvements = new { type = "ARRAY", items = new { type = "STRING" } },
-                contentAnalysis = new { type = "STRING" }
-            },
-            required = new[] { "suggestedPoints", "evaluationSummary", "grammarIssues", "vocabularyNotes", "strengths", "improvements" }
-        };
+        var essaySubmissionSchema = AiFeedbackPrompts.EssaySchema();
 
         var rawResult = await SendGeminiStructuredRequestAsync<EssaySubmissionFeedbackDto>(
             GeminiCallKind.Analysis,
-            AiFeedbackPrompts.EssaySystem(skillAreaName),
+            AiFeedbackPrompts.EssaySystem(skillAreaName, language),
             TextParts(AiFeedbackPrompts.EssayUser(
                 questionPrompt, questionContext, studentAnswer, maxPoints, scoringGuide, keyExpectedPoints)),
             essaySubmissionSchema,
@@ -1289,7 +1250,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             modelOverride: EffectiveFeedbackModel,
             temperature: 0.3);
 
-        return AiFeedbackPrompts.ClampScore(rawResult, maxPoints);
+        return AiFeedbackPrompts.LimitEssayResult(AiFeedbackPrompts.ClampScore(rawResult, maxPoints));
     }
 
     private static List<object> TextParts(IEnumerable<string> lines) =>
@@ -1303,9 +1264,9 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
         CancellationToken cancellationToken = default)
     {
         var systemInstruction = """
-            You are a brief, encouraging English learning assistant.
-            Given a student's wrong answer, suggest ONE likely misconception in 1 sentence.
-            Write in English. Be encouraging, not critical.
+            You are an encouraging English learning assistant for Vietnamese students at Hope School (HELIX platform).
+            Given a student's wrong answer, suggest ONE likely misconception in 1 concise sentence.
+            Write in clear, encouraging VIETNAMESE (Tiếng Việt) so the student understands immediately.
             Output valid JSON only.
             """;
 

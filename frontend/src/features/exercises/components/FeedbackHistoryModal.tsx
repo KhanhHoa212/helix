@@ -6,8 +6,9 @@ import type {
   FeedbackVersion,
   QuestionExplanationContent,
 } from "@/features/exercises/types";
-import { History, Calendar, User } from "lucide-react";
+import { History, Calendar, User, Sparkles, CheckCircle2, XCircle } from "lucide-react";
 import { DolphinSpinner } from "@/components/common/DolphinMascot";
+import { useTranslation, getLocale } from "@/shared/i18n";
 
 interface FeedbackHistoryModalProps {
   assignmentId: number;
@@ -54,6 +55,7 @@ export const FeedbackHistoryModal: React.FC<FeedbackHistoryModalProps> = ({
   isOpen,
   onClose,
 }) => {
+  const { t } = useTranslation();
   const {
     data: versions = [],
     isLoading: loading,
@@ -69,8 +71,95 @@ export const FeedbackHistoryModal: React.FC<FeedbackHistoryModalProps> = ({
     error instanceof Error
       ? error.message
       : error
-        ? "Failed to load version history."
+        ? t("aiFeedback.loadError", { error: "Network error" })
         : null;
+
+  const getStatusBadge = (changeType: FeedbackVersion["changeType"]) => {
+    switch (changeType) {
+      case "Approved":
+        return {
+          label: t("aiFeedback.versionApproved"),
+          tone: "success" as const,
+          borderColor: "border-l-emerald-500",
+        };
+      case "AiGenerated":
+        return {
+          label: t("aiFeedback.versionAiGenerated"),
+          tone: "info" as const,
+          borderColor: "border-l-brand-500",
+        };
+      case "NeedsReview":
+        return {
+          label: t("aiFeedback.versionNeedsReview"),
+          tone: "warning" as const,
+          borderColor: "border-l-amber-500",
+        };
+      case "Rejected":
+        return {
+          label: t("aiFeedback.versionRejected"),
+          tone: "danger" as const,
+          borderColor: "border-l-rose-500",
+        };
+      default:
+        return {
+          label: t("aiFeedback.versionManual"),
+          tone: "neutral" as const,
+          borderColor: "border-l-slate-400",
+        };
+    }
+  };
+
+  const renderActorInfo = (ver: FeedbackVersion) => {
+    if (ver.changeType === "AiGenerated") {
+      return (
+        <div className="flex items-center gap-1.5 text-xs font-medium text-brand-700 bg-brand-50/70 border border-brand-200/60 rounded-md px-2 py-0.5">
+          <Sparkles size={12} className="text-brand-600 shrink-0" />
+          <span>
+            {t("aiFeedback.actorAiGenerated", {
+              name: ver.changedByName || t("common:roles.Mentor"),
+            })}
+          </span>
+        </div>
+      );
+    }
+
+    if (ver.changeType === "Approved") {
+      return (
+        <div className="flex items-center gap-1.5 text-xs text-emerald-800 bg-emerald-50/70 border border-emerald-200/60 rounded-md px-2 py-0.5">
+          <CheckCircle2 size={12} className="text-emerald-600 shrink-0" />
+          <span>
+            {t("aiFeedback.actorApproved", {
+              name: ver.changedByName || t("common:roles.Mentor"),
+            })}
+          </span>
+        </div>
+      );
+    }
+
+    if (ver.changeType === "Rejected") {
+      return (
+        <div className="flex items-center gap-1.5 text-xs text-rose-800 bg-rose-50/70 border border-rose-200/60 rounded-md px-2 py-0.5">
+          <XCircle size={12} className="text-rose-600 shrink-0" />
+          <span>
+            {t("aiFeedback.actorRejected", {
+              name: ver.changedByName || t("common:roles.Mentor"),
+            })}
+          </span>
+        </div>
+      );
+    }
+
+    if (ver.changedByName) {
+      return (
+        <div className="flex items-center gap-1.5 text-xs text-ink-muted">
+          <User size={12} className="shrink-0" />
+          <span>{t("aiFeedback.actorEdited", { name: ver.changedByName })}</span>
+        </div>
+      );
+    }
+
+    return null;
+  };
 
   return (
     <Modal
@@ -79,15 +168,15 @@ export const FeedbackHistoryModal: React.FC<FeedbackHistoryModalProps> = ({
       title={
         <div className="flex items-center gap-2">
           <History size={18} className="text-brand-600" />
-          <span>Version History — Question {questionId}</span>
+          <span>{t("aiFeedback.historyModalTitle", { id: questionId })}</span>
         </div>
       }
     >
-      <div className="space-y-4 max-h-[60vh] overflow-y-auto p-1">
+      <div className="space-y-4 max-h-[65vh] overflow-y-auto p-1">
         {loading ? (
           <div className="flex items-center justify-center p-8 text-ink-muted">
             <DolphinSpinner size={24} className="text-brand-600 mr-2" />
-            <span>Loading history...</span>
+            <span>{t("aiFeedback.loadingHistory")}</span>
           </div>
         ) : errorMessage ? (
           <p className="rounded-xl bg-red-50 p-4 text-sm text-red-700">
@@ -95,7 +184,7 @@ export const FeedbackHistoryModal: React.FC<FeedbackHistoryModalProps> = ({
           </p>
         ) : versions.length === 0 ? (
           <p className="p-6 text-center text-sm text-ink-muted">
-            No previous versions recorded.
+            {t("aiFeedback.noHistory")}
           </p>
         ) : (
           <div className="space-y-3">
@@ -113,71 +202,71 @@ export const FeedbackHistoryModal: React.FC<FeedbackHistoryModalProps> = ({
                     ([, exp]) => Boolean(exp?.trim()),
                   )
                 : [];
+              const statusMeta = getStatusBadge(ver.changeType);
 
               return (
                 <div
                   key={ver.versionNumber}
-                  className="rounded-xl border border-line bg-surface p-4 text-sm space-y-2"
+                  className={`rounded-xl border border-line bg-surface p-4 text-sm space-y-2.5 border-l-4 ${statusMeta.borderColor}`}
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-ink">
                         v{ver.versionNumber}
                       </span>
-                      <Badge
-                        tone={
-                          ver.changeType === "Approved"
-                            ? "success"
-                            : ver.changeType === "Rejected"
-                              ? "danger"
-                              : ver.changeType === "NeedsReview"
-                                ? "warning"
-                                : "info"
-                        }
-                      >
-                        {ver.changeType}
+                      <Badge tone={statusMeta.tone}>
+                        {statusMeta.label}
                       </Badge>
                     </div>
                     <div className="flex items-center gap-1.5 text-xs text-ink-muted">
                       <Calendar size={13} />
-                      <span>{new Date(ver.createdAt).toLocaleString()}</span>
+                      <span>{new Date(ver.createdAt).toLocaleString(getLocale())}</span>
                     </div>
                   </div>
 
-                  {ver.changedByName && (
-                    <div className="flex items-center gap-1.5 text-xs text-ink-muted">
-                      <User size={13} />
-                      <span>By: {ver.changedByName}</span>
-                    </div>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    {renderActorInfo(ver)}
+                  </div>
 
                   {ver.changeNote && (
                     <p className="text-xs italic text-ink-muted">
-                      Note: {ver.changeNote}
+                      {ver.changeNote === "Feedback approved by mentor"
+                        ? t("aiFeedback.noteApproved")
+                        : t("aiFeedback.note", { note: ver.changeNote })}
                     </p>
                   )}
 
                   {isUnchangedContent && prevVersion ? (
                     <p className="rounded-lg border border-line/70 bg-surface-muted/60 px-3 py-2 text-xs text-ink-muted">
-                      Status changed to <strong>{ver.changeType}</strong> — content unchanged from v{prevVersion.versionNumber}.
+                      {t("aiFeedback.statusChangedUnchanged", {
+                        status: statusMeta.label,
+                        version: prevVersion.versionNumber,
+                      })}
                     </p>
                   ) : parsed ? (
-                    <div className="mt-2 rounded-lg bg-surface-muted p-3 text-xs space-y-2">
+                    <div className="mt-2 rounded-lg bg-surface-muted p-3 text-xs space-y-2 border border-line/50">
                       <p className="text-ink leading-relaxed">
-                        <strong className="font-semibold">Explanation: </strong>
+                        <strong className="font-semibold text-emerald-800">
+                          {t("aiFeedback.explanationTitle")}:{" "}
+                        </strong>
                         {parsed.explanation}
                       </p>
                       {wrongEntries.length > 0 && (
-                        <ul className="space-y-1 border-t border-line/60 pt-2 text-ink-muted">
-                          {wrongEntries.map(([optKey, optExp]) => (
-                            <li key={optKey}>
-                              <strong className="font-semibold text-ink">
-                                Option {optKey}:{" "}
-                              </strong>
-                              <span>{optExp}</span>
-                            </li>
-                          ))}
-                        </ul>
+                        <div className="space-y-1 border-t border-line/60 pt-2 text-ink-muted">
+                          <span className="block text-[11px] font-semibold text-ink-muted uppercase tracking-wider mb-1">
+                            {t("aiFeedback.wrongOptionsTitle")}
+                          </span>
+                          <ul className="space-y-1">
+                            {wrongEntries.map(([optKey, optExp]) => (
+                              <li key={optKey} className="flex items-start gap-1.5">
+                                <span className="font-semibold text-ink shrink-0">
+                                  {t("aiFeedback.optionLabel", { key: optKey })}:
+                                </span>
+                                <span>{optExp}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
                       )}
                     </div>
                   ) : (
@@ -193,7 +282,7 @@ export const FeedbackHistoryModal: React.FC<FeedbackHistoryModalProps> = ({
 
         <div className="flex justify-end pt-2 border-t border-line">
           <Button variant="secondary" onClick={onClose}>
-            Close
+            {t("aiFeedback.close")}
           </Button>
         </div>
       </div>

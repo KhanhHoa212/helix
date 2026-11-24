@@ -679,17 +679,27 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
     // the successor token just before logout reads the old one. The recursive CTE walks
     // replaced_by_token, so both the presented token and any live successor are revoked in
     // the same statement. UNION (not UNION ALL) also makes a corrupted cycle harmless.
-    // security_version is bumped so the access token in hand dies with the session; the
-    // user's other devices keep their refresh tokens and silently fetch a new access token.
+    // The walk may only start from a live token or from one rotated within the lost-response
+    // window (the logout-vs-rotation race); an old rotated/terminal token that an attacker
+    // holds must not be able to touch the live successors or bump security_version.
+    // security_version is bumped only when the chain still had a live token (logging out an
+    // already-ended session is a no-op), so the access token in hand dies with the session;
+    // the user's other devices keep their refresh tokens and silently fetch a new access
+    // token. Data-modifying CTEs see the pre-statement snapshot, so the EXISTS below still
+    // sees the rows the UPDATE is about to revoke.
     public Task<int> RevokeRefreshTokenChainAsync(string tokenHash, string reason, DateTimeOffset now,
         CancellationToken cancellationToken = default)
     {
         var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        var recoveryCutoff = PersistenceTimestamp.ToDatabasePrecision(
+            (now - AuthSessionPolicy.LostResponseRecoveryWindow).ToUniversalTime());
         return Database.ExecuteSqlInterpolatedAsync($"""
             WITH RECURSIVE session_tokens AS (
                 SELECT token_id, replaced_by_token
                 FROM refresh_tokens
                 WHERE token = {tokenHash}
+                  AND (is_revoked = FALSE
+                       OR (revoked_reason = 'rotated' AND revoked_at >= {recoveryCutoff}))
                 UNION
                 SELECT rt.token_id, rt.replaced_by_token
                 FROM refresh_tokens rt
@@ -699,6 +709,11 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
                 UPDATE users
                 SET security_version = security_version + 1
                 WHERE user_id = (SELECT user_id FROM refresh_tokens WHERE token = {tokenHash})
+                  AND EXISTS (
+                      SELECT 1
+                      FROM session_tokens st
+                      INNER JOIN refresh_tokens live ON live.token_id = st.token_id
+                      WHERE live.is_revoked = FALSE)
             )
             UPDATE refresh_tokens
             SET is_revoked = TRUE,

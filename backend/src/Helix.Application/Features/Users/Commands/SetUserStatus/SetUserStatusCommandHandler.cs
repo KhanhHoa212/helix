@@ -2,6 +2,7 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Auth.Common;
 using Helix.Application.Features.Users.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -16,13 +17,16 @@ public class SetUserStatusCommandHandler : IRequestHandler<SetUserStatusCommand,
     private readonly ICurrentUserService _currentUser;
     private readonly IAuditScope _auditScope;
     private readonly IDateTimeService _clock;
+    private readonly INotificationRealtimeService? _realtime;
 
     public SetUserStatusCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IAuditScope auditScope,
-        IDateTimeService clock)
+        IDateTimeService clock,
+        INotificationRealtimeService? realtime = null)
     {
+        _realtime = realtime;
         _context = context;
         _currentUser = currentUser;
         _auditScope = auditScope;
@@ -84,6 +88,11 @@ public class SetUserStatusCommandHandler : IRequestHandler<SetUserStatusCommand,
         _auditScope.Enrich(request.Id.ToString(), $"Status: {oldStatus} -> {request.Status}");
         await UserAdminGuards.SaveWithAdminRosterGuardAsync(
             _context, request.Id, removesActiveAdmin ? "deactivate" : null, endSessions, cancellationToken);
+
+        if (endSessions is not null)
+        {
+            await SessionRevocationNotifier.TryNotifyAsync(_realtime, user.Id, logger: null);
+        }
 
         return ToDto(user);
     }

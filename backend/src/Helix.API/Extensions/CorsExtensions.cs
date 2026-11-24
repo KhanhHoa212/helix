@@ -17,7 +17,8 @@ public static class CorsExtensions
                     .WithOrigins(allowedOrigins)
                     .AllowAnyMethod()
                     .AllowAnyHeader()
-                    .WithExposedHeaders("Content-Disposition")
+                    // Retry-After lets the client wait exactly as long as a 429 asks (AI feedback batches).
+                    .WithExposedHeaders("Content-Disposition", "Retry-After")
                     .AllowCredentials();
             });
         });

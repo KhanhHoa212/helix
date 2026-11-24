@@ -82,11 +82,6 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
 
                 // Same timing as any failed login; the real hash is never checked while locked.
                 _identityService.SimulatePasswordVerification(request.Password);
-                await TryRecordAsync(
-                    [AuthAuditLog.ForAnonymous(
-                        AuthAuditLog.LoginFailed, user.Id,
-                        $"Account locked until {FormatUtc(user.LockoutEnd.Value)}", _currentUser)],
-                    cancellationToken);
                 throw new UnauthorizedAccessException("Invalid email or password.");
             }
 
@@ -115,28 +110,19 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
                     user.Id, user.Email, lockoutEnd, attempt.FailedLoginAttempts);
             }
 
-            var auditRows = new List<AuditLog>
-            {
-                AuthAuditLog.ForAnonymous(
-                    AuthAuditLog.LoginFailed, user.Id,
-                    attempt is null
-                        ? "Wrong password"
-                        : $"Wrong password (attempt {attempt.FailedLoginAttempts}/{MaxFailedAccessAttempts})",
-                    _currentUser)
-            };
-
-            // The attempt that crosses the threshold is the one that newly locks the account.
+            // Only audit when the failed attempts reach the threshold (5 attempts) and newly lock the account.
+            // Individual failed attempts (1-4) do not write to the audit log to avoid cluttering audit history.
             if (attempt is { LockoutEnd: { } newLockoutEnd }
                 && newLockoutEnd > now
                 && attempt.FailedLoginAttempts == MaxFailedAccessAttempts)
             {
-                auditRows.Add(AuthAuditLog.ForAnonymous(
-                    AuthAuditLog.AccountLocked, user.Id,
-                    $"Locked until {FormatUtc(newLockoutEnd)} after {MaxFailedAccessAttempts} failed sign-ins",
-                    _currentUser));
+                await TryRecordAsync(
+                    [AuthAuditLog.ForAnonymous(
+                        AuthAuditLog.AccountLocked, user.Id,
+                        $"Locked until {FormatUtc(newLockoutEnd)} after {MaxFailedAccessAttempts} failed sign-ins",
+                        _currentUser)],
+                    cancellationToken);
             }
-
-            await TryRecordAsync(auditRows, cancellationToken);
 
             // BR-04: generic message — announcing a fresh lockout would confirm the account exists.
             throw new UnauthorizedAccessException("Invalid email or password.");
@@ -190,6 +176,13 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
 
         _context.RefreshTokens.Add(refreshToken);
         await _context.SaveChangesAsync(cancellationToken);
+
+        // Separate best-effort save: the session already exists, so a failed audit write must
+        // never turn a successful sign-in into an error.
+        await TryRecordAsync(
+            [AuthAuditLog.ForAnonymous(
+                AuthAuditLog.LoginSucceeded, user.Id, "Signed in with password", _currentUser)],
+            cancellationToken);
 
         var userDto = new AuthUserDto(
             user.Id,

@@ -91,6 +91,7 @@ public class RegenerateQuestionFeedbackCommandHandler
             question.AcceptedAnswers,
             skillAreaName,
             assignment.Instructions,
+            AiFeedbackLanguages.Normalize(draft.AiFeedbackLanguage),
             cancellationToken);
 
         var aiContentJson = JsonSerializer.Serialize(explanation, JsonOptions);

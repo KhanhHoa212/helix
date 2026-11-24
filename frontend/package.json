@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit",
     "test:i18n": "node --test scripts/i18n.unit.test.mjs",
     "test:read-retry": "node --experimental-strip-types --test scripts/read-retry.unit.test.mjs",
+    "test:voice-activity": "node --experimental-strip-types --test scripts/voice-activity.unit.test.mjs",
     "test:mentor-i18n": "node scripts/mentor-i18n.browser.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "lint": "eslint .",

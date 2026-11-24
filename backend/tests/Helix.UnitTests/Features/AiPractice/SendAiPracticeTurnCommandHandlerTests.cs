@@ -7,10 +7,7 @@ using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiPractice.Commands.SendAiPracticeTurn;
 using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
-using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 using Helix.Domain.Entities;
-using MediatR;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using MockQueryable.Moq;
 using Moq;
@@ -372,8 +369,7 @@ public class SendAiPracticeTurnCommandHandlerTests
         GeminiRoleplayEvaluationResult? evaluationResult = null,
         Action<AiRoleplayPromptContext>? onEvaluateTurn = null,
         Mock<IPronunciationScoringQueue>? scoringQueue = null,
-        Mock<ISender>? sender = null,
-        IMemoryCache? cache = null,
+        Mock<IStudentAiContextCache>? studentContext = null,
         Mock<IFileStorageService>? storageMock = null)
     {
         var contextMock = new Mock<IApplicationDbContext>();
@@ -419,7 +415,7 @@ public class SendAiPracticeTurnCommandHandlerTests
             })
             .ReturnsAsync(defaultEvaluation);
 
-        sender ??= StudentContextSender();
+        studentContext ??= StudentContextCache();
         scoringQueue ??= new Mock<IPronunciationScoringQueue>();
 
         var handler = new SendAiPracticeTurnCommandHandler(
@@ -429,17 +425,16 @@ public class SendAiPracticeTurnCommandHandlerTests
             storage.Object,
             aiService.Object,
             scoringQueue.Object,
-            cache ?? new MemoryCache(new MemoryCacheOptions()),
-            sender.Object,
+            studentContext.Object,
             NullLogger<SendAiPracticeTurnCommandHandler>.Instance);
 
         return (handler, aiService, contextMock);
     }
 
-    private static Mock<ISender> StudentContextSender()
+    private static Mock<IStudentAiContextCache> StudentContextCache()
     {
-        var sender = new Mock<ISender>();
-        sender.Setup(s => s.Send(It.IsAny<GetStudentAiContextQuery>(), It.IsAny<CancellationToken>()))
+        var cache = new Mock<IStudentAiContextCache>();
+        cache.Setup(c => c.GetAsync(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new StudentAiContextSummaryDto(
                 EffectiveCefrLevel: "B1",
                 EffectiveCourseLevel: "Intermediate",
@@ -449,7 +444,7 @@ public class SendAiPracticeTurnCommandHandlerTests
                 WeakestSkill: null,
                 ActiveWeaknesses: [],
                 LastMentorFeedback: null));
-        return sender;
+        return cache;
     }
 
     private static AiPracticeSession ActiveSession() => new()
@@ -527,18 +522,15 @@ public class SendAiPracticeTurnCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_ConsecutiveTurns_LoadStudentContextOncePerSession()
+    public async Task Handle_ReadsStudentContextFromTheCallCache()
     {
-        var sender = StudentContextSender();
-        var cache = new MemoryCache(new MemoryCacheOptions());
-        var session = ActiveSession();
+        // Loading once per call (and the prefetch at call start) is IStudentAiContextCache's job:
+        // the turn asks it for this student's context in this call.
+        var studentContext = StudentContextCache();
+        var (handler, _, _) = CreateHandler([ActiveSession()], studentContext: studentContext);
 
-        var (first, _, _) = CreateHandler([session], sender: sender, cache: cache);
-        await first.Handle(new SendAiPracticeTurnCommand(1, "Hello", null, null, null, null), CancellationToken.None);
+        await handler.Handle(new SendAiPracticeTurnCommand(1, "Hello", null, null, null, null), CancellationToken.None);
 
-        var (second, _, _) = CreateHandler([session], sender: sender, cache: cache);
-        await second.Handle(new SendAiPracticeTurnCommand(1, "How are you?", null, null, null, null), CancellationToken.None);
-
-        sender.Verify(s => s.Send(It.IsAny<GetStudentAiContextQuery>(), It.IsAny<CancellationToken>()), Times.Once);
+        studentContext.Verify(c => c.GetAsync(10, 1, It.IsAny<CancellationToken>()), Times.Once);
     }
 }

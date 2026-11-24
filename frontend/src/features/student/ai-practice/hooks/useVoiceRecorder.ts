@@ -46,14 +46,46 @@ interface UseVoiceRecorderOptions {
    * stays open between turns (call `releaseMic` when the call pauses or ends).
    */
   handsFree?: HandsFreeOptions | null;
+  /**
+   * Keep the microphone open between turns in tap mode too (call `releaseMic` when the call pauses,
+   * ends or goes to the background). A fresh `getUserMedia` takes 0.2–2 s and its gain control and
+   * echo cancellation need time to settle, so the first word of a turn was lost or came out quiet.
+   */
+  keepMicOpen?: boolean;
 }
 
 const ANALYSER_TICK_MS = 100;
+
+/** Live numbers of the hands-free detector, shown on the call screen with `?vadDebug=1`. */
+export interface VadDebugInfo {
+  phase: VoicePhase;
+  /** Analyser level this tick (0–255 frequency average). */
+  level: number;
+  threshold: number;
+  floor: number;
+  /** Quiet time counted so far, and the wait before the turn is sent. */
+  quietMs: number;
+  silenceMs: number;
+  /** Time since the level was last at or above the threshold. */
+  sinceVoiceMs: number;
+}
+
+/** `?vadDebug=1` in the URL, or localStorage "helix-vad-debug" = "1". */
+function readVadDebugFlag(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    if (new URLSearchParams(window.location.search).get("vadDebug") === "1") return true;
+    return window.localStorage.getItem("helix-vad-debug") === "1";
+  } catch {
+    return false;
+  }
+}
 
 export function useVoiceRecorder({
   onSend,
   maxDurationSeconds = 60,
   handsFree = null,
+  keepMicOpen = false,
 }: UseVoiceRecorderOptions) {
   const [status, setStatus] = useState<RecorderStatus>(() => {
     if (
@@ -78,6 +110,8 @@ export function useVoiceRecorder({
   const [silenceProgress, setSilenceProgress] = useState(0);
   const [waitingSeconds, setWaitingSeconds] = useState(0);
   const [noiseFloor, setNoiseFloor] = useState(0);
+  const [isVadDebug] = useState(readVadDebugFlag);
+  const [vadDebug, setVadDebug] = useState<VadDebugInfo | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -93,13 +127,17 @@ export function useVoiceRecorder({
   const statusRef = useRef<RecorderStatus>(status);
   const onSendRef = useRef(onSend);
   const handsFreeRef = useRef(handsFree);
+  const keepMicOpenRef = useRef(keepMicOpen);
   const pausesRef = useRef<number[]>([]);
+  /** Room noise of the last finished turn on this open mic (null once the mic is closed). */
+  const lastFloorRef = useRef<number | null>(null);
 
   // Latest values for async callbacks (MediaRecorder / analyser timers outlive renders).
   useLayoutEffect(() => {
     statusRef.current = status;
     onSendRef.current = onSend;
     handsFreeRef.current = handsFree;
+    keepMicOpenRef.current = keepMicOpen;
   });
 
   const clearTimer = useCallback(() => {
@@ -128,15 +166,17 @@ export function useVoiceRecorder({
       audioContextRef.current = null;
     }
     analyserRef.current = null;
+    // A reopened mic may be in another room (or another device): calibrate from scratch.
+    lastFloorRef.current = null;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     }
   }, [stopVolumeLoop]);
 
-  /** End of one turn: keep the mic warm in hands-free mode, release it otherwise. */
+  /** End of one turn: hands-free (or keepMicOpen) keeps the mic warm, otherwise it is released. */
   const finishTurnResources = useCallback(() => {
-    if (handsFreeRef.current) {
+    if (handsFreeRef.current || keepMicOpenRef.current) {
       stopVolumeLoop();
     } else {
       releaseMicResources();
@@ -283,9 +323,11 @@ export function useVoiceRecorder({
       ? createVoiceActivityDetector({
           silenceMs: adaptiveSilenceMs(config.silenceMs, pausesRef.current),
           noSpeechTimeoutMs: config.noSpeechTimeoutMs,
+          previousFloor: lastFloorRef.current,
         })
       : null;
     const dataArray = new Uint8Array(analyserNode.frequencyBinCount);
+    let sinceVoiceMs = 0;
 
     volumeIntervalRef.current = window.setInterval(() => {
       analyserNode.getByteFrequencyData(dataArray);
@@ -296,14 +338,29 @@ export function useVoiceRecorder({
       setLevel(roundStep(Math.min(1, avg / 48)));
 
       if (!detector) return;
-      const wasCalibrating = detector.phase === "calibrating";
       const event = detector.push(avg, ANALYSER_TICK_MS);
-      if (wasCalibrating && detector.phase !== "calibrating") {
-        setNoiseFloor(detector.noiseFloor);
+      // The floor moves after calibration too (follows the room down, takes in steady noise).
+      if (detector.phase !== "calibrating") {
+        setNoiseFloor(roundStep(detector.noiseFloor, 1));
+      }
+      if (event === "end" || event === "timeout") {
+        lastFloorRef.current = detector.noiseFloor;
       }
       setVoicePhase(detector.phase);
       setSilenceProgress(roundStep(detector.silenceProgress));
       setWaitingSeconds(Math.floor(detector.waitingMs / 1000));
+      if (isVadDebug) {
+        sinceVoiceMs = avg >= detector.threshold ? 0 : sinceVoiceMs + ANALYSER_TICK_MS;
+        setVadDebug({
+          phase: detector.phase,
+          level: Math.round(avg * 10) / 10,
+          threshold: Math.round(detector.threshold * 10) / 10,
+          floor: Math.round(detector.noiseFloor * 10) / 10,
+          quietMs: Math.round(detector.silenceProgress * detector.silenceMs),
+          silenceMs: detector.silenceMs,
+          sinceVoiceMs,
+        });
+      }
 
       if (event === "end") {
         pausesRef.current = [...pausesRef.current, ...detector.pauses].slice(-MAX_REMEMBERED_PAUSES);
@@ -313,7 +370,7 @@ export function useVoiceRecorder({
         handsFreeRef.current?.onTimeout?.();
       }
     }, ANALYSER_TICK_MS);
-  }, [stopVolumeLoop, stopRecording, cancelRecording]);
+  }, [stopVolumeLoop, stopRecording, cancelRecording, isVadDebug]);
 
   const startRecording = useCallback(async () => {
     const current = statusRef.current;
@@ -344,7 +401,7 @@ export function useVoiceRecorder({
 
       // Cancelled (pause / leave) while waiting for permission
       if (isCancelledRef.current) {
-        if (!handsFreeRef.current) releaseMicResources();
+        if (!handsFreeRef.current && !keepMicOpenRef.current) releaseMicResources();
         return;
       }
 
@@ -513,6 +570,8 @@ export function useVoiceRecorder({
     waitingSeconds,
     /** Measured room noise (frequency average) from the latest calibration. */
     noiseFloor,
+    /** Live detector numbers, only with `?vadDebug=1` (null otherwise). */
+    vadDebug,
     startRecording,
     stopRecording,
     cancelRecording,

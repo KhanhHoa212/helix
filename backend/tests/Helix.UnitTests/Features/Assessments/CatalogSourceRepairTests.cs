@@ -108,4 +108,49 @@ public sealed class CatalogSourceRepairTests
         Assert.Equal(["She usually ___ to school by bus.", "I (A) have (B) went to Hue (C) three times (D) so far."],
             CatalogSourceRepair.ChoiceBlocks(lines).Select(b => b.Stem));
     }
+
+    [Fact]
+    public void LooseClozeBlanks_BecomeOneReadingSetWithTheirPassage_AndTheFilesKeys()
+    {
+        string[] lines = ["Read the passage and choose the word that best fits each blank.",
+            "There (1) ______ a big park in the centre. Last year the council (2) ______ a new library.",
+            "Question 1:", "A. is   B. are   C. be   D. been", "Question 2:", "A. builds   B. built   C. has built   D. building",
+            "ANSWER KEY", "1. A", "2. B"];
+        var lookups = new CatalogLookupDto([new(6, "Grammar", "Grammar", "SingleQuestion"), new(3, "Reading", "Reading", "Passage")]);
+        var blanks = new[]
+        {
+            Single("Question 1:", ("A", "is", false), ("B", "are", false), ("C", "be", false), ("D", "been", false)),
+            Single("Question 2:", ("A", "builds", false), ("B", "built", false), ("C", "has built", false), ("D", "building", false)),
+        };
+        var grouped = Assert.Single(CatalogSourceRepair.GroupClozeBlanks(blanks, lines, lookups));
+        Assert.Equal("questionSet", grouped.EntryKind);
+        Assert.Equal("Reading", grouped.Set!.SkillCode);
+        Assert.Contains("(1) ______ a big park", grouped.Set.Stimulus.Text);
+        Assert.All(grouped.Set.Questions, q => Assert.Equal(3, q.SkillAreaId));
+        var keyed = CatalogSourceRepair.Repair(grouped, lines).Set!.Questions;
+        Assert.Equal(["A", "B"], keyed.Select(q => Assert.Single(q.Options, o => o.IsCorrect).OptionKey));
+        Assert.True(CatalogSourceRepair.KeyMatchesSource(keyed[1], lines));
+    }
+
+    [Fact]
+    public void QuestionsWithTheirOwnSentence_AreNotGroupedAsCloze()
+    {
+        var lookups = new CatalogLookupDto([new(3, "Reading", "Reading", "Passage")]);
+        var proposals = new[]
+        {
+            Single("Question 2:", ("A", "are postponed", false), ("B", "were postponed", false), ("C", "be postponed", false), ("D", "have been postponed", false)),
+            Single("Question 5:", ("A", "do not discuss", false), ("B", "will not discuss", false), ("C", "did not discuss", false), ("D", "have not discussed", false)),
+        };
+        Assert.Equal(2, CatalogSourceRepair.GroupClozeBlanks(proposals, Lines, lookups).Count);
+    }
+
+    [Fact]
+    public void VietnameseAnswerLine_IsReadAsTheKey()
+    {
+        string[] lines = ["Câu 1: My father ___ coffee every morning.", "A. drink", "B. drinks", "C. drinking", "D. is drink", "Đáp án: B"];
+        var repaired = CatalogSourceRepair.Repair(Single("My father ___ coffee every morning.",
+            ("A", "drink", false), ("B", "drinks", false), ("C", "drinking", false), ("D", "is drink", false)), lines);
+        Assert.Equal("B", Assert.Single(repaired.Question!.Options, o => o.IsCorrect).OptionKey);
+        Assert.Equal("Đáp án: B", repaired.AnswerEvidenceQuote);
+    }
 }

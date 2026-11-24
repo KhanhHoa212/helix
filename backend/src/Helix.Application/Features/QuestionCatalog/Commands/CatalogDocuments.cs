@@ -415,7 +415,7 @@ public sealed class RunCatalogDocumentJobHandler(IApplicationDbContext db, ICurr
             var acceptedBefore = accepted.Count;
             // Labels are removed before fingerprints are taken, so duplicate detection sees the text that will be saved.
             IReadOnlyList<CatalogGeneratedProposal> proposals = isExtract
-                ? generated.Proposals.Select(StripOptionLabels).ToArray()
+                ? CatalogSourceRepair.GroupClozeBlanks(generated.Proposals.Select(StripOptionLabels).ToArray(), sourceLines, lookups)
                 : generated.Proposals;
             var candidateFingerprints = proposals
                 .Where(p => p is not null && (p.Question is not null || p.Set?.Questions is not null))
@@ -455,18 +455,22 @@ public sealed class RunCatalogDocumentJobHandler(IApplicationDbContext db, ICurr
                 if (isExtract)
                 {
                     var evidence = proposal.AnswerEvidenceQuote;
-                    var labelledKey = evidence is { Length: > 0 } && Regex.IsMatch(evidence, @"\b(answers?|key|correct)\b", RegexOptions.IgnoreCase) &&
+                    var labelledKey = evidence is { Length: > 0 } && Regex.IsMatch(evidence, @"\b(answers?|key|correct)\b|đáp\s*án|dap\s*an", RegexOptions.IgnoreCase) &&
                         CatalogDocumentJobs.NormalizeForMatch(evidence) is { Length: >= 3 } normalizedEvidence &&
                         sources.Any(s => CatalogDocumentJobs.NormalizeForMatch(s.Text).Contains(normalizedEvidence, StringComparison.Ordinal));
                     var hasSourceKey = labelledKey || evidence is { Length: > 0 } && CatalogDocumentJobs.KeyLineMatches(evidence, sourceKeyLines,
                         proposal.Question is not null ? [proposal.Question] : proposal.Set!.Questions);
-                    CatalogQuestionInput Extract(CatalogQuestionInput q) => q with
+                    CatalogQuestionInput Extract(CatalogQuestionInput q)
                     {
-                        Explanation = new(hasSourceKey && !string.IsNullOrWhiteSpace(q.Explanation.Rationale) &&
-                            CatalogEvidenceText.IsSupportedBy(sourceCorpus, q.Explanation.Rationale.Trim())
-                            ? q.Explanation.Rationale.Trim() : ""),
-                        Options = q.Options.Select(o => o with { IsCorrect = hasSourceKey && o.IsCorrect }).ToArray()
-                    };
+                        var keyed = hasSourceKey || CatalogSourceRepair.KeyMatchesSource(q, sourceLines);
+                        return q with
+                        {
+                            Explanation = new(keyed && !string.IsNullOrWhiteSpace(q.Explanation.Rationale) &&
+                                CatalogEvidenceText.IsSupportedBy(sourceCorpus, q.Explanation.Rationale.Trim())
+                                ? q.Explanation.Rationale.Trim() : ""),
+                            Options = q.Options.Select(o => o with { IsCorrect = keyed && o.IsCorrect }).ToArray()
+                        };
+                    }
                     var extractedQuestion = proposal.Question is null ? null : Extract(proposal.Question);
                     var extractedSet = proposal.Set is null ? null : proposal.Set with { Questions = proposal.Set.Questions.Select(Extract).ToArray() };
                     var extractedWarnings = proposal.Warnings.ToList();
@@ -474,7 +478,8 @@ public sealed class RunCatalogDocumentJobHandler(IApplicationDbContext db, ICurr
                     {
                         if (!extractedWarnings.Contains(code, StringComparer.Ordinal)) extractedWarnings.Add(code);
                     }
-                    AddExtractWarning(hasSourceKey ? "SOURCE_ANSWER_REVIEW_REQUIRED" : "MISSING_SOURCE_ANSWER");
+                    var extractedKeys = (extractedQuestion is not null ? [extractedQuestion] : extractedSet!.Questions).All(q => q.Options.Any(o => o.IsCorrect));
+                    AddExtractWarning(extractedKeys ? "SOURCE_ANSWER_REVIEW_REQUIRED" : "MISSING_SOURCE_ANSWER");
                     var extractedQuestions = extractedQuestion is not null ? [extractedQuestion] : extractedSet!.Questions;
                     if (extractedQuestions.Any(q => string.IsNullOrWhiteSpace(q.Explanation.Rationale)))
                         AddExtractWarning("EXPLANATION_REVIEW_REQUIRED");
@@ -1005,8 +1010,20 @@ public sealed class SaveCatalogDocumentProposalsBatchHandler(IApplicationDbConte
             var changed = false;
             long[]? sourceIds = null;
             var context = new CatalogSaveContext(bank); // what cannot change under the lock is asked of the database once
+            // New standalone questions are written together in a fixed number of round trips; anything else (a set, a
+            // proposal saved before) goes through the one-by-one save below, in the same transaction.
+            var bulk = r.Items.Where(i => CatalogBulkQuestionSaver.Accepts(manifest, i.ProposalId, i.Question, i.Set)).ToArray();
+            IReadOnlyDictionary<string, string> bulkIds = new Dictionary<string, string>();
+            if (bulk.Length > 1)
+            {
+                sourceIds ??= await db.ContentJobSources.Where(s => s.ContentJobId == job.Id).Select(s => s.DocumentVersionId).ToArrayAsync(token);
+                (bulkIds, manifest) = await CatalogBulkQuestionSaver.SaveAsync(db, actor, bank, r.BankType, job, manifest, sourceIds,
+                    bulk.Select(i => new CatalogBulkQuestionSaver.Item(i.ProposalId, i.Question!)).ToArray(), context, token);
+                changed = true;
+            }
             foreach (var item in r.Items)
             {
+                if (bulkIds.TryGetValue(item.ProposalId, out var bulkId)) { saved.Add((item.ProposalId, bulkId)); continue; }
                 var (id, next) = await CatalogProposalSaver.SaveAsync(db, actor, bank, r.BankType, job, manifest,
                     async () => sourceIds ??= await db.ContentJobSources.Where(s => s.ContentJobId == job.Id).Select(s => s.DocumentVersionId).ToArrayAsync(token),
                     item.ProposalId, item.Question, item.Set, token, context);

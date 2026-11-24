@@ -260,6 +260,85 @@ public class CatalogReviewRegressionTests
         reviewer.Verify(x => x.ReviewAsync(It.IsAny<IReadOnlyList<CatalogReviewQuestion>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task Approve_WithSkipAiCheck_ApprovesValidDraftWithoutQualityCheckReport()
+    {
+        var fixture = new Fixture();
+        fixture.ConfigureValidPublishableQuestion(fixture.Question, fixture.Set);
+        fixture.Db.Setup(x => x.ContentQualityChecks).Returns(Array.Empty<ContentQualityCheck>().BuildMockDbSet().Object);
+        fixture.Db.Setup(x => x.ReloadCatalogSealedContentAsync(It.IsAny<IReadOnlyCollection<long>>(), It.IsAny<CancellationToken>()))
+            .Callback(() =>
+            {
+                fixture.Set.SealedAt = DateTimeOffset.UtcNow;
+                fixture.Set.ContentHash = "hash-set";
+                fixture.Question.SealedAt = DateTimeOffset.UtcNow;
+                fixture.Question.ContentHash = "hash-q";
+            })
+            .Returns(Task.CompletedTask);
+
+        var result = await new ApproveCatalogEntryHandler(fixture.Db.Object, fixture.User.Object)
+            .Handle(new(BankType.Placement, "q-11", fixture.Question.UpdatedAt, 0, null, SkipAiCheck: true), default);
+
+        Assert.Equal("q-11", result.EntryId);
+        Assert.Equal("Approved", fixture.Set.ReviewStatus);
+        Assert.Equal("Approved", fixture.Question.ReviewStatus);
+        Assert.True(fixture.Question.IsCurrentForSelection);
+    }
+
+    [Fact]
+    public async Task DeleteBatch_SoftDeletesSelectedSetsAndUnsharedQuestionsInOnePass()
+    {
+        var fixture = new Fixture();
+        fixture.ConfigureValidPublishableQuestion(fixture.Question, fixture.Set);
+        fixture.Db.Setup(x => x.QuestionSetItems).Returns(fixture.Set.Items.ToArray().BuildMockDbSet().Object);
+
+        var res = await new DeleteCatalogEntriesBatchHandler(fixture.Db.Object, fixture.User.Object)
+            .Handle(new(BankType.Placement, [new CatalogDeleteItem("q-11", fixture.Question.UpdatedAt)]), default);
+
+        Assert.Equal(1, res.DeletedCount);
+        Assert.NotNull(fixture.Set.DeletedAt);
+        Assert.NotNull(fixture.Question.DeletedAt);
+        Assert.False(fixture.Set.IsCurrentForSelection);
+        Assert.False(fixture.Question.IsCurrentForSelection);
+    }
+
+    [Fact]
+    public async Task DeleteAllDrafts_SoftDeletesOnlyDraftsAndPreservesApprovedEntries()
+    {
+        var fixture = new Fixture();
+        fixture.ConfigureValidPublishableQuestion(fixture.Question, fixture.Set);
+
+        var approvedQuestion = new QuestionContentVersion
+        {
+            Id = 22, QuestionId = 202, BankId = 4, SkillAreaId = 6,
+            ReviewStatus = "Approved", IsCurrentForSelection = true
+        };
+        var approvedSet = new QuestionSetVersion
+        {
+            Id = 60, SetKey = "approved-set", BankId = 4,
+            ReviewStatus = "Approved", IsCurrentForSelection = true
+        };
+        approvedSet.Items.Add(new()
+        {
+            SetVersionId = approvedSet.Id, SetVersion = approvedSet,
+            QuestionVersionId = approvedQuestion.Id, QuestionVersion = approvedQuestion, BankId = 4
+        });
+
+        fixture.Db.Setup(x => x.QuestionSetVersions).Returns(new[] { fixture.Set, approvedSet }.BuildMockDbSet().Object);
+        fixture.Db.Setup(x => x.QuestionContentVersions).Returns(new[] { fixture.Question, approvedQuestion }.BuildMockDbSet().Object);
+        fixture.Db.Setup(x => x.QuestionSetItems).Returns(
+            fixture.Set.Items.Concat(approvedSet.Items).ToArray().BuildMockDbSet().Object);
+
+        var res = await new DeleteAllCatalogDraftsHandler(fixture.Db.Object, fixture.User.Object)
+            .Handle(new(BankType.Placement), default);
+
+        Assert.Equal(1, res.DeletedCount);
+        Assert.NotNull(fixture.Set.DeletedAt);
+        Assert.NotNull(fixture.Question.DeletedAt);
+        Assert.Null(approvedSet.DeletedAt);
+        Assert.Null(approvedQuestion.DeletedAt);
+    }
+
     private sealed class Fixture
     {
         public Mock<IApplicationDbContext> Db { get; } = new();

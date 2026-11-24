@@ -447,3 +447,36 @@ export interface ClassSchedulePreview {
   blockedReason: string | null;
   firstSessions: ClassSessionSummary[];
 }
+
+/** The kind of record a "delete with all content" starts from. Matches the backend enum names. */
+export type AcademicDeletionKind = "Program" | "Course" | "Class";
+
+/**
+ * What deleting a program, a course or a class together with its contents removes, what it only unlinks or keeps, and what
+ * is still running (for the warning).
+ */
+export interface AcademicDeletionImpact {
+  kind: AcademicDeletionKind;
+  id: number;
+  name: string;
+  courses: number;
+  classes: number;
+  enrolledStudents: number;
+  sessions: number;
+  attendanceRecords: number;
+  assignments: number;
+  submissions: number;
+  submittedStudentWork: number;
+  assessmentsDetached: number;
+  questionBanksDetached: number;
+  materialsKept: number;
+  operationalClasses: number;
+  upcomingSessions: number;
+  activeEnrollments: number;
+}
+
+export interface DeleteWithContentsResult {
+  success: boolean;
+  message: string;
+  impact: AcademicDeletionImpact;
+}

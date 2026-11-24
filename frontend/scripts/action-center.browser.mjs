@@ -527,7 +527,11 @@ try {
   await page.waitForURL("**/coordinator/classes/2/settings#mentor");
   const mentorDialog = page.getByRole("dialog");
   await mentorDialog.waitFor();
-  await mentorDialog.getByRole("combobox").selectOption("7");
+  // The mentor field is the shared dropdown, not a native select.
+  await mentorDialog
+    .getByRole("button", { name: "Mentor", exact: true })
+    .click();
+  await page.getByRole("option", { name: /Test Mentor/ }).click();
   await mentorDialog
     .getByRole("button", { name: "Save assignment", exact: true })
     .click();

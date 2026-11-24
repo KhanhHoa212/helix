@@ -163,6 +163,12 @@ public interface IApplicationDbContext
     Task ExecuteAttendanceSheetAsync(long actorId, long sessionId, Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAttendanceFinalizationAsync(long sessionId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Marks one still-Upcoming session Done, and moves its optimistic-concurrency token so a stale edit of it conflicts.
+    /// Touches nothing else; returns the number of rows changed (0 when it was no longer Upcoming).
+    /// </summary>
+    Task<int> CompleteEndedSessionAsync(long sessionId, DateTimeOffset completedAt,
+        CancellationToken cancellationToken = default);
     Task<int> InsertMissingAttendanceAsync(long sessionId, long[] studentIds, DateTimeOffset recordedAt,
         CancellationToken cancellationToken = default);
     Task ExecuteClassEnrollmentAsync(long actorId, long sourceClassId, long targetClassId,
@@ -175,6 +181,11 @@ public interface IApplicationDbContext
     Task ExecuteSubmissionAsync(long assignmentId, long studentId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAssignmentDeletionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Runs the "delete a program, course or class with its contents" work in one Serializable transaction. The caller maps a
+    /// serialization failure (40001/40P01) to a conflict; nothing is retried, because the entities may already be marked deleted.
+    /// </summary>
+    Task ExecuteAcademicDeletionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAssignmentRevisionAsync(long assignmentId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
     Task ExecuteScheduledPublicationAsync(long assignmentId, Func<CancellationToken, Task> operation,

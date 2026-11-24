@@ -115,6 +115,79 @@ public class StudentImportQueryTests
     }
 
     [Fact]
+    public async Task Detail_PendingBatchWithClass_ReturnsClassContextAndSeatsNeeded()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var targetClass = fixture.Classes.Single();
+        targetClass.Status = ClassStatus.InProgress;
+        targetClass.StartDate = new DateOnly(2026, 9, 1);
+        targetClass.EndDate = new DateOnly(2026, 12, 20);
+        targetClass.Mentor = new User { Id = 61, FullName = "Mentor Minh" };
+        targetClass.Enrollments =
+        [
+            new Enrollment { Id = 1, StudentId = 500, ClassId = targetClass.Id, Status = EnrollmentStatus.Active },
+            new Enrollment { Id = 2, StudentId = 501, ClassId = targetClass.Id, Status = EnrollmentStatus.Dropped },
+        ];
+        var batch = fixture.AddBatch(classId: targetClass.Id);
+        batch.Class = targetClass;
+        // Row 100 already has an Active enrollment in the class: it is skipped on approval and takes no seat.
+        batch.Rows.Single().MatchedUserId = 500;
+        batch.Rows.Add(new ImportBatchRow { Id = 101, SourceRowNumber = 3, FullName = "New Student", Email = "new@example.com" });
+        // A student whose earlier enrollment was dropped needs a seat again.
+        batch.Rows.Add(new ImportBatchRow { Id = 102, SourceRowNumber = 4, FullName = "Returning", Email = "back@example.com", MatchedUserId = 501 });
+        // Rows that were already decided never need a seat.
+        batch.Rows.Add(new ImportBatchRow
+        {
+            Id = 103, SourceRowNumber = 5, FullName = "Decided", Email = "done@example.com", ReviewStatus = ImportRowReviewStatus.Rejected
+        });
+        batch.TotalRecords = 4;
+
+        var result = await DetailHandler(fixture).Handle(new(batch.Id), CancellationToken.None);
+
+        Assert.Equal(targetClass.Id, result.ClassId);
+        Assert.Equal("ENG101-01", result.ClassName);
+        Assert.Equal("English 101", result.CourseName);
+        Assert.Equal("English Program", result.ProgramName);
+        Assert.Equal(ClassStatus.InProgress, result.ClassStatus);
+        Assert.Equal(new DateOnly(2026, 9, 1), result.ClassStartDate);
+        Assert.Equal(new DateOnly(2026, 12, 20), result.ClassEndDate);
+        Assert.Equal("Mentor Minh", result.MentorName);
+        Assert.Equal(30, result.ClassCapacity);
+        Assert.Equal(1, result.ClassActiveCount);
+        Assert.Equal(2, result.SeatsNeeded);
+    }
+
+    [Fact]
+    public async Task Detail_NonPendingBatchWithClass_ReturnsNoSeatsNeeded()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var targetClass = fixture.Classes.Single();
+        var batch = fixture.AddBatch(status: ImportBatchStatus.Rejected, classId: targetClass.Id);
+        batch.Class = targetClass;
+
+        var result = await DetailHandler(fixture).Handle(new(batch.Id), CancellationToken.None);
+
+        Assert.Equal("English 101", result.CourseName);
+        Assert.Null(result.MentorName);
+        Assert.Null(result.SeatsNeeded);
+    }
+
+    [Fact]
+    public async Task Detail_BatchWithoutClass_LeavesClassContextEmpty()
+    {
+        var fixture = new StudentImportTestFixture();
+        var batch = fixture.AddBatch();
+
+        var result = await DetailHandler(fixture).Handle(new(batch.Id), CancellationToken.None);
+
+        Assert.Null(result.ClassName);
+        Assert.Null(result.CourseName);
+        Assert.Null(result.ProgramName);
+        Assert.Null(result.ClassStatus);
+        Assert.Null(result.SeatsNeeded);
+    }
+
+    [Fact]
     public async Task Detail_Representative_CanReadBatchSubmittedByAnotherRepresentative()
     {
         // Shared Hope School dataset: representatives can open any Hope School batch.

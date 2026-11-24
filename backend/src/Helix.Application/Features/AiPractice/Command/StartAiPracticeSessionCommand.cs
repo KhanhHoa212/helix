@@ -60,17 +60,20 @@ public sealed class StartAiPracticeSessionCommandHandler
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
     private readonly IFileStorageService _storage;
+    private readonly IStudentAiContextCache _studentContext;
 
     public StartAiPracticeSessionCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IDateTimeService clock,
-        IFileStorageService storage)
+        IFileStorageService storage,
+        IStudentAiContextCache studentContext)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
         _storage = storage;
+        _studentContext = studentContext;
     }
 
     public async Task<AiPracticeSessionDto> Handle(StartAiPracticeSessionCommand request, CancellationToken cancellationToken)
@@ -98,6 +101,7 @@ public sealed class StartAiPracticeSessionCommandHandler
         if (latest is not null && !request.ForceNew)
         {
             await RetireAsync(activeSessions.Where(s => s.Id != latest.Id).ToList(), now, cancellationToken);
+            _studentContext.Prefetch(studentId, latest.Id);
             return ToDto(latest, await AiTurnMapper.ToDtosAsync(latest.Turns, _storage, cancellationToken));
         }
 
@@ -132,6 +136,9 @@ public sealed class StartAiPracticeSessionCommandHandler
         };
         _context.AiPracticeTurns.Add(openingTurn);
         await _context.SaveChangesAsync(cancellationToken);
+
+        // Loaded while the partner's greeting plays, so the learner's first turn does not wait on it.
+        _studentContext.Prefetch(studentId, session.Id);
 
         return ToDto(session,
         [

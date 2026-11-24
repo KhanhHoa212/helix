@@ -209,6 +209,20 @@ public class CallPlanPromptTests
     }
 
     [Fact]
+    public void GoalDoneBeforeItOpened_StillCounts_AndIsNotBroughtUpAgain()
+    {
+        var text = GeminiPersonalizationService.BuildCallPlanInstructions(AtTurn(6,
+            new("Ask about the costs", true, 1),
+            new("Point out a problem", false, 6)))!;
+
+        Assert.Contains("or in an earlier English message of the conversation", text);
+        Assert.Contains("If an earlier student message clearly did exactly this already, it is achieved", text);
+        Assert.Contains("not just something on the same topic", text);
+        Assert.Contains("If it is now achieved (in this message or earlier), the conversation is OVER", text);
+        Assert.DoesNotContain("achieved in THIS message", text);
+    }
+
+    [Fact]
     public void AllOpenedGoalsDone_ButMoreComeLater_KeepsChattingWithoutGoodbye()
     {
         var text = GeminiPersonalizationService.BuildCallPlanInstructions(AtTurn(4,
@@ -254,6 +268,45 @@ public class CallPlanPromptTests
         var text = GeminiPersonalizationService.BuildCallPlanInstructions(Context(null, left: 0))!;
         Assert.Contains("LAST turn", text);
         Assert.Contains("NO question", text);
+    }
+
+    [Fact]
+    public void HistoryText_LabelsSpeakersInOrder()
+    {
+        var text = GeminiPersonalizationService.BuildHistoryText(
+        [
+            ("assistant", "Who is in your family?"),
+            ("user", "I have two brothers and me."),
+            ("assistant", " Oh nice! How old are they? ")
+        ]);
+
+        Assert.NotNull(text);
+        var student = text!.IndexOf("Student: I have two brothers and me.", StringComparison.Ordinal);
+        Assert.True(text.IndexOf("You: Who is in your family?", StringComparison.Ordinal) is >= 0 and var first && first < student);
+        Assert.Contains("You: Oh nice! How old are they?", text);
+        Assert.DoesNotContain("assistant:", text);
+        Assert.DoesNotContain("user:", text);
+    }
+
+    [Fact]
+    public void HistoryText_IsNullWhenNothingWasSaid() =>
+        Assert.Null(GeminiPersonalizationService.BuildHistoryText([("assistant", " ")]));
+
+    [Fact]
+    public void TurnPrompt_ForbidsAskingAgain()
+    {
+        Assert.Contains("MEMORY", GeminiPersonalizationService.TurnSystemPrompt);
+        Assert.Contains("check that its answer is not already in the conversation", GeminiPersonalizationService.TurnSystemPrompt);
+        Assert.Contains("Never ask a question you already asked", GeminiPersonalizationService.TurnSystemPrompt);
+    }
+
+    [Fact]
+    public void CallPlan_SteeringNeverAsksAgain()
+    {
+        var text = GeminiPersonalizationService.BuildCallPlanInstructions(
+            Context([new("Talk about your family", false)], left: 5));
+
+        Assert.Contains("Steering never means asking again", text);
     }
 }
 
@@ -314,4 +367,5 @@ public class ExtendAiPracticeSessionCommandHandlerTests
         var ex = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(new ExtendAiPracticeSessionCommand(1), CancellationToken.None));
         Assert.Equal("AI_CALL_ALREADY_EXTENDED", ex.Code);
     }
+
 }

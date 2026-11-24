@@ -353,6 +353,31 @@ export interface ClassDetail {
   canDeletePermanently: boolean;
 }
 
+export interface ClassStudentSkillLevel {
+  skill: string;
+  level: string | null;
+  heldLevel: string | null;
+  status: string;
+  score: number | null;
+  confidence: number;
+  source: string | null;
+  measuredAt: string | null;
+}
+
+export interface ClassStudentProficiency {
+  classId: number;
+  className: string;
+  studentId: number;
+  studentName: string;
+  currentLevel: string | null;
+  latestLevel: string | null;
+  levelHolding: boolean;
+  measuredAt: string | null;
+  skillLevels: ClassStudentSkillLevel[];
+  learningGoals: string[];
+  targetSkills: string[];
+}
+
 export interface ProgramListParams extends PaginationParams {
   status?: ProgramStatus | "";
   search?: string;

@@ -18,7 +18,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=400&auto=format&fit=crop&q=80",
     aiRole: "Classmate",
-    voiceName: "en-US-BrianMultilingualNeural",
+    voiceName: "en-US-ChristopherNeural",
     description:
       "Catch up with a classmate about classes, hobbies, and weekend activities.",
     objectives: [
@@ -55,7 +55,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80",
     aiRole: "Friendly Barista",
-    voiceName: "en-US-EmmaMultilingualNeural",
+    voiceName: "en-US-JennyNeural",
     description:
       "Order your favorite drink, specify size, milk options, and ask for the price.",
     objectives: [
@@ -90,7 +90,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=400&auto=format&fit=crop&q=80",
     aiRole: "Close Friend",
-    voiceName: "en-US-AvaMultilingualNeural",
+    voiceName: "en-US-AvaNeural",
     description:
       "Talk about your upcoming weekend, outdoor activities, or relaxing at home.",
     objectives: [
@@ -128,7 +128,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=400&auto=format&fit=crop&q=80",
     aiRole: "Airline Check-in Agent",
-    voiceName: "en-US-EmmaMultilingualNeural",
+    voiceName: "en-US-JennyNeural",
     description:
       "Practice checking in for an international flight, handling luggage, and asking for a window seat.",
     objectives: [
@@ -164,7 +164,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=400&auto=format&fit=crop&q=80",
     aiRole: "Hotel Front Desk",
-    voiceName: "en-US-AvaMultilingualNeural",
+    voiceName: "en-US-AvaNeural",
     description:
       "Check in to a hotel room, ask about breakfast hours, Wi-Fi passwords, and local tours.",
     objectives: [
@@ -193,7 +193,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80",
     aiRole: "Local Resident",
-    voiceName: "en-AU-WilliamMultilingualNeural",
+    voiceName: "en-GB-RyanNeural",
     description:
       "Ask for directions to the city museum, subway stations, or local landmark spots.",
     objectives: [
@@ -223,7 +223,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&auto=format&fit=crop&q=80",
     aiRole: "HR Hiring Manager",
-    voiceName: "en-US-AndrewMultilingualNeural",
+    voiceName: "en-US-GuyNeural",
     description:
       "Practice introducing your background, strengths, and motivation for the role.",
     objectives: [
@@ -259,7 +259,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=400&auto=format&fit=crop&q=80",
     aiRole: "Scrum Master / Team Lead",
-    voiceName: "en-US-BrianMultilingualNeural",
+    voiceName: "en-US-ChristopherNeural",
     description:
       "Report on what you completed yesterday, what you are working on today, and any blockers.",
     objectives: [
@@ -288,7 +288,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=400&auto=format&fit=crop&q=80",
     aiRole: "Concerned Client",
-    voiceName: "en-US-AndrewMultilingualNeural",
+    voiceName: "en-US-GuyNeural",
     description:
       "Address a customer's urgent service complaint with professional patience and clear solutions.",
     objectives: [
@@ -326,7 +326,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=400&auto=format&fit=crop&q=80",
     aiRole: "Study Coach",
-    voiceName: "en-US-AvaMultilingualNeural",
+    voiceName: "en-US-AvaNeural",
     description:
       "Discuss your language learning milestones, time management, and exam preparation.",
     objectives: [
@@ -362,7 +362,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=400&auto=format&fit=crop&q=80",
     aiRole: "Research Partner",
-    voiceName: "en-US-BrianMultilingualNeural",
+    voiceName: "en-US-ChristopherNeural",
     description:
       "Exchange perspectives on artificial intelligence in education and defend your viewpoint.",
     objectives: [
@@ -401,7 +401,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400&auto=format&fit=crop&q=80",
     aiRole: "Music Club Friend",
-    voiceName: "en-US-BrianMultilingualNeural",
+    voiceName: "en-US-ChristopherNeural",
     description:
       "Share your favorite music tracks, movie genres, and why you find them entertaining.",
     objectives: [
@@ -438,7 +438,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=400&auto=format&fit=crop&q=80",
     aiRole: "Friendly Neighbor",
-    voiceName: "en-US-EmmaMultilingualNeural",
+    voiceName: "en-US-JennyNeural",
     description:
       "Introduce yourself to someone new in your apartment building or neighborhood.",
     objectives: [
@@ -468,7 +468,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=400&auto=format&fit=crop&q=80",
     aiRole: "New English Teacher",
-    voiceName: "en-US-AvaMultilingualNeural",
+    voiceName: "en-US-AvaNeural",
     description:
       "Meet your new English teacher and tell her a little about yourself.",
     objectives: [
@@ -502,7 +502,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400&auto=format&fit=crop&q=80",
     aiRole: "Shop Assistant",
-    voiceName: "en-US-EmmaMultilingualNeural",
+    voiceName: "en-US-JennyNeural",
     description:
       "Buy a T-shirt: say what you want, choose a size and color, and pay.",
     objectives: [
@@ -571,7 +571,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80",
     aiRole: "Family Doctor",
-    voiceName: "en-US-AndrewMultilingualNeural",
+    voiceName: "en-US-GuyNeural",
     description:
       "Explain how you feel, answer the doctor's questions, and understand the advice.",
     objectives: [
@@ -606,7 +606,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&auto=format&fit=crop&q=80",
     aiRole: "Landlord",
-    voiceName: "en-US-AndrewMultilingualNeural",
+    voiceName: "en-US-GuyNeural",
     description:
       "View a flat, raise its problems, and negotiate a fair rent and contract.",
     objectives: [
@@ -642,7 +642,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     avatarUrl:
       "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=400&auto=format&fit=crop&q=80",
     aiRole: "Debate Club Captain",
-    voiceName: "en-US-AvaMultilingualNeural",
+    voiceName: "en-US-AvaNeural",
     description:
       "Debate whether social media does more harm than good for teenagers.",
     objectives: [
@@ -856,4 +856,101 @@ export function getScenarioPersona(
     "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80";
 
   return { name, role, avatarUrl };
+}
+
+export const SCENARIO_TRANSLATIONS: Record<string, { titleVi: string; descriptionVi: string }> = {
+  "everyday-intro": {
+    titleVi: "Trường học & Bạn bè",
+    descriptionVi: "Trò chuyện với bạn cùng lớp về việc học, sở thích và các hoạt động cuối tuần.",
+  },
+  "cafe-order": {
+    titleVi: "Gọi món tại quán cà phê",
+    descriptionVi: "Thực hành gọi đồ uống yêu thích, chọn size, loại sữa và hỏi giá tiền.",
+  },
+  "weekend-hobbies": {
+    titleVi: "Kế hoạch cuối tuần & Sở thích",
+    descriptionVi: "Trò chuyện về kế hoạch cuối tuần sắp tới, các hoạt động ngoài trời hoặc thư giãn tại nhà.",
+  },
+  "airport-checkin": {
+    titleVi: "Làm thủ tục tại sân bay",
+    descriptionVi: "Thực hành làm thủ tục chuyến bay quốc tế, gửi hành lý và hỏi vị trí ghế ngồi.",
+  },
+  "hotel-inquiries": {
+    titleVi: "Đặt phòng & Nhận phòng khách sạn",
+    descriptionVi: "Hỏi thông tin đặt phòng, các tiện ích của khách sạn và giải quyết yêu cầu phòng.",
+  },
+  "asking-directions": {
+    titleVi: "Hỏi đường & Khám phá thành phố",
+    descriptionVi: "Hỏi đường đến điểm tham quan, trạm xe buýt và hiểu chỉ dẫn của người dân địa phương.",
+  },
+  "job-interview": {
+    titleVi: "Phỏng vấn xin việc đầu tiên",
+    descriptionVi: "Trả lời các câu hỏi phỏng vấn phổ biến về bản thân, kinh nghiệm và mục tiêu công việc.",
+  },
+  "team-standup": {
+    titleVi: "Họp nhanh đầu ngày cùng nhóm",
+    descriptionVi: "Cập nhật tiến độ công việc hôm qua, dự định hôm nay và khó khăn cần hỗ trợ.",
+  },
+  "client-support": {
+    titleVi: "Mô phỏng hỗ trợ khách hàng",
+    descriptionVi: "Lắng nghe vấn đề của khách hàng, thể hiện sự đồng cảm và đưa ra giải pháp rõ ràng.",
+  },
+  "school-grades": {
+    titleVi: "Mục tiêu học tập & Thói quen học",
+    descriptionVi: "Thảo luận về kết quả bài thi, cách cải thiện điểm số và kế hoạch ôn tập cùng gia sư.",
+  },
+  "science-debate": {
+    titleVi: "Tranh luận dự án nhóm",
+    descriptionVi: "Bảo vệ quan điểm, lắng nghe ý kiến phản biện và thống nhất giải pháp cho dự án nhóm.",
+  },
+  "music-movies": {
+    titleVi: "Nhạc & Phim ảnh yêu thích",
+    descriptionVi: "Chia sẻ về thể loại nhạc, bộ phim bạn thích và đề xuất những tác phẩm hay cho bạn bè.",
+  },
+  "neighbor-greeting": {
+    titleVi: "Làm quen với hàng xóm mới",
+    descriptionVi: "Giới thiệu bản thân, trò chuyện thân thiện và hỏi thăm về khu dân cư đang sống.",
+  },
+  "self-intro": {
+    titleVi: "Giới thiệu bản thân cơ bản",
+    descriptionVi: "Tự giới thiệu tên tuổi, quê quán, nghề nghiệp và sở thích bằng các mẫu câu đơn giản.",
+  },
+  "shopping-clothes": {
+    titleVi: "Mua sắm quần áo",
+    descriptionVi: "Hỏi kích cỡ, màu sắc, phòng thử đồ và thanh toán tại cửa hàng thời trang.",
+  },
+  "my-family": {
+    titleVi: "Kể về gia đình tôi",
+    descriptionVi: "Mô tả các thành viên trong gia đình, nghề nghiệp và những khoảnh khắc sum họp.",
+  },
+  "doctor-visit": {
+    titleVi: "Đi khám tại phòng khám",
+    descriptionVi: "Mô tả triệu chứng bệnh, trả lời câu hỏi của bác sĩ và lắng nghe lời khuyên điều trị.",
+  },
+  "apartment-negotiation": {
+    titleVi: "Hỏi thuê & Đàm phán giá phòng",
+    descriptionVi: "Hỏi thăm điều kiện căn hộ, các chi phí dịch vụ và thương lượng tiền thuê với chủ nhà.",
+  },
+  "social-media-debate": {
+    titleVi: "Mạng xã hội & Giới trẻ",
+    descriptionVi: "Thảo luận về lợi ích và tác hại của mạng xã hội đối với thói quen học tập của học sinh.",
+  },
+  "presentation-qa": {
+    titleVi: "Hỏi đáp sau bài thuyết trình",
+    descriptionVi: "Lắng nghe câu hỏi từ khán giả, trả lời tự tin và làm rõ các số liệu trong bài thuyết trình.",
+  },
+};
+
+export function getLocalizedScenario(
+  scenario: AiScenarioPreset,
+  isVi: boolean,
+): AiScenarioPreset {
+  if (!isVi) return scenario;
+  const trans = SCENARIO_TRANSLATIONS[scenario.id];
+  if (!trans) return scenario;
+  return {
+    ...scenario,
+    title: trans.titleVi || scenario.title,
+    description: trans.descriptionVi || scenario.description,
+  };
 }

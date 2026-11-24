@@ -348,10 +348,10 @@ function ClassSessionSpace({
   return (
     <div
       data-workspace-scroll
-      className="flex h-full min-h-0 w-full flex-col overflow-y-auto bg-transparent pb-28 md:pb-6"
+      className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col overflow-y-auto bg-transparent pb-28 md:pb-6"
     >
       {/* 1 · Class header */}
-      <header className="relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-4 px-4 py-2 sm:px-5 lg:px-6">
+      <header className="relative z-10 mx-4 mt-1 mb-4 flex shrink-0 flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-white px-4 py-3.5 sm:mx-5 sm:px-5 lg:mx-6">
         <div className="min-w-0">
           <nav
             aria-label={t("breadcrumb")}
@@ -365,7 +365,7 @@ function ClassSessionSpace({
             <span className="truncate">{current.className}</span>
           </nav>
           <div className="flex items-center gap-1.5">
-            <h1 className="min-w-0 truncate text-xl font-semibold text-ink">
+            <h1 className="min-w-0 truncate text-xl font-bold text-ink">
               {current.className}
             </h1>
             <Link
@@ -386,7 +386,7 @@ function ClassSessionSpace({
           </p>
         </div>
         <div
-          className="flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-line bg-white p-1"
+          className="flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-line bg-surface-muted p-1"
           aria-label={t("classSections")}
         >
           {(
@@ -737,7 +737,7 @@ function ClassSessionSpace({
         <section
           className={cn(
             card,
-            "mx-4 mb-5 min-w-0 overflow-hidden sm:mx-5 lg:mx-6",
+            "mx-4 mb-5 min-w-0 shrink-0 overflow-hidden sm:mx-5 lg:mx-6",
           )}
         >
           <header className="border-b border-line p-4 sm:px-5">

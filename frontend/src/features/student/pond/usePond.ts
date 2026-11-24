@@ -192,6 +192,8 @@ export function usePond({
       [store],
     ),
     () => store.pending,
+    // Server-rendered previews have no queued purchases yet; the client snapshot takes over on hydration.
+    () => store.pending,
   );
   const shown = useMemo(
     () =>

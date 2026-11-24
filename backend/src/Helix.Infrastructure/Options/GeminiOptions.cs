@@ -101,6 +101,18 @@ public sealed class GeminiOptions
     }
 
     /// <summary>
+    /// Model that reads exercise files into questions. Extraction mostly copies text, so a fast model keeps imports
+    /// quick without changing accuracy. Empty = <see cref="Model"/>.
+    /// </summary>
+    public string? ExtractModel { get; set; }
+
+    /// <summary>
+    /// Comma-separated models tried in order when the extraction model is out of quota or overloaded, so an import
+    /// still finishes on a free or busy plan. Empty = no fallback.
+    /// </summary>
+    public string? FallbackModels { get; set; }
+
+    /// <summary>
     /// Dedicated API key for assignment feedback generation if configured separately from main ApiKey.
     /// </summary>
     public string? FeedbackApiKey { get; set; }
@@ -110,4 +122,20 @@ public sealed class GeminiOptions
     /// Defaults to Model if null or empty.
     /// </summary>
     public string? FeedbackModel { get; set; }
+
+    /// <summary>
+    /// Model for the student's proficiency review (per-skill tutor assessment). Chosen on 2026-11-24 by a benchmark on a synthetic
+    /// student: it named the specific language points best; with a low thinking level it answered in about 11 to 12 seconds, and the
+    /// review is written once per change of evidence and then stored.
+    /// </summary>
+    public string ProficiencyModel { get; set; } = "gemini-3.8-flash";
+
+    /// <summary>Asked once when <see cref="ProficiencyModel"/> fails (error status, overload, timeout). Empty = no second model.</summary>
+    public string? ProficiencyFallbackModel { get; set; } = "gemini-3.5-flash";
+
+    /// <summary>Thinking level for the proficiency review ("low" or "high"; empty = the model's default, about 2 to 3 times slower).</summary>
+    public string? ProficiencyThinkingLevel { get; set; } = "low";
+
+    /// <summary>Request timeout for the proficiency review, per model attempt.</summary>
+    public int ProficiencyTimeoutSeconds { get; set; } = 45;
 }

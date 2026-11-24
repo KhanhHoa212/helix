@@ -19,6 +19,9 @@ public static class AiCallPlan
     private const double LastGoalOpensAt = 0.7;
     public const string NoSpeechTranscript = "[No speech detected]";
 
+    /// <summary>Messages of the call sent with each turn, so the partner remembers what was said.</summary>
+    public const int MaxHistoryMessages = 60;
+
     /// <summary>Younger / lower-level learners tire sooner; B1+ need room to develop ideas.</summary>
     public static int BaseTurnsForLevel(string? cefrLevel) => cefrLevel?.Trim().ToUpperInvariant() switch
     {

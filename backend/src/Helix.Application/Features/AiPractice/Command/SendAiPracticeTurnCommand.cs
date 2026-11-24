@@ -7,11 +7,9 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
-using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 using Helix.Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 
 namespace Helix.Application.Features.AiPractice.Commands.SendAiPracticeTurn;
@@ -52,12 +50,8 @@ public sealed class SendAiPracticeTurnCommandHandler
     private readonly IFileStorageService _storage;
     private readonly IAiPersonalizationService _aiService;
     private readonly IPronunciationScoringQueue _scoringQueue;
-    private readonly IMemoryCache _cache;
-    private readonly ISender _sender;
+    private readonly IStudentAiContextCache _studentContext;
     private readonly ILogger<SendAiPracticeTurnCommandHandler> _logger;
-
-    /// <summary>The student's context barely changes during one call; reload it at most this often.</summary>
-    private static readonly TimeSpan ContextCacheDuration = TimeSpan.FromMinutes(20);
 
     public SendAiPracticeTurnCommandHandler(
         IApplicationDbContext context,
@@ -66,8 +60,7 @@ public sealed class SendAiPracticeTurnCommandHandler
         IFileStorageService storage,
         IAiPersonalizationService aiService,
         IPronunciationScoringQueue scoringQueue,
-        IMemoryCache cache,
-        ISender sender,
+        IStudentAiContextCache studentContext,
         ILogger<SendAiPracticeTurnCommandHandler> logger)
     {
         _context = context;
@@ -76,8 +69,7 @@ public sealed class SendAiPracticeTurnCommandHandler
         _storage = storage;
         _aiService = aiService;
         _scoringQueue = scoringQueue;
-        _cache = cache;
-        _sender = sender;
+        _studentContext = studentContext;
         _logger = logger;
     }
 
@@ -132,7 +124,8 @@ public sealed class SendAiPracticeTurnCommandHandler
         var loadSessionMs = totalWatch.ElapsedMilliseconds;
 
         var contextWatch = Stopwatch.StartNew();
-        var studentContext = await GetStudentContextAsync(studentId, session.Id, cancellationToken);
+        // Prefetched when the call started, so normally already loaded (see IStudentAiContextCache).
+        var studentContext = await _studentContext.GetAsync(studentId, session.Id, cancellationToken);
         var contextMs = contextWatch.ElapsedMilliseconds;
 
         byte[]? audioBytes = null;
@@ -156,8 +149,10 @@ public sealed class SendAiPracticeTurnCommandHandler
                 ms => uploadMs = ms);
         }
 
+        // The whole call (a call is at most a few dozen short messages): with only the last few turns
+        // the partner forgot what the student had already told it and asked again.
         var recentHistory = session.Turns
-            .TakeLast(8)
+            .TakeLast(AiCallPlan.MaxHistoryMessages)
             .Select(t => (t.Role, t.Content))
             .ToList();
 
@@ -173,7 +168,8 @@ public sealed class SendAiPracticeTurnCommandHandler
             TurnsLeftAfterThis: session.MaxUserTurns > 0 ? Math.Max(0, session.MaxUserTurns - userTurnsBefore - 1) : null,
             CloseWhenGoalsDone: !session.IsExtended,
             IsGuided: AiCallPlan.IsGuided(studentContext.EffectiveCefrLevel, session.CefrLevel),
-            CurrentTurn: userTurnsBefore + 1);
+            CurrentTurn: userTurnsBefore + 1,
+            Persona: ScenarioPersonas.Find(session.ScenarioId));
 
         // Upload to storage concurrently while Gemini evaluates turn
         long geminiMs = 0;
@@ -278,9 +274,7 @@ public sealed class SendAiPracticeTurnCommandHandler
                 evaluation.StudentTranscript));
         }
 
-        string? presignedAudioUrl = uploadedStorageKey is not null
-            ? await _storage.GetPresignedUrlAsync(uploadedStorageKey, TimeSpan.FromMinutes(15), cancellationToken)
-            : null;
+        var presignedAudioUrl = await GetPlaybackUrlAsync(uploadedStorageKey, cancellationToken);
 
         _logger.LogInformation(
             "AI turn timings (session {SessionId}, turn {UserTurn}/{MaxTurns}): total={TotalMs}ms loadSession={LoadMs}ms context={ContextMs}ms gemini={GeminiMs}ms upload={UploadMs}ms save={SaveMs}ms audio={AudioKb}KB gopQueued={GopQueued}",
@@ -320,20 +314,6 @@ public sealed class SendAiPracticeTurnCommandHandler
         ];
     }
 
-    private async Task<StudentAiContextSummaryDto> GetStudentContextAsync(
-        long studentId,
-        long sessionId,
-        CancellationToken cancellationToken)
-    {
-        var cacheKey = $"ai-practice:context:{studentId}:{sessionId}";
-        if (_cache.TryGetValue(cacheKey, out StudentAiContextSummaryDto? cached) && cached is not null)
-            return cached;
-
-        var fresh = await _sender.Send(new GetStudentAiContextQuery(), cancellationToken);
-        _cache.Set(cacheKey, fresh, ContextCacheDuration);
-        return fresh;
-    }
-
     private static async Task<T> TimedAsync<T>(Func<Task<T>> action, Action<long> onElapsed)
     {
         var watch = Stopwatch.StartNew();
@@ -344,6 +324,25 @@ public sealed class SendAiPracticeTurnCommandHandler
         finally
         {
             onElapsed(watch.ElapsedMilliseconds);
+        }
+    }
+
+    /// <summary>
+    /// The turn is already saved when this runs: failing here would make the client drop the turn and
+    /// send it again, storing it twice. The playback link is optional (the client plays its own copy).
+    /// </summary>
+    private async Task<string?> GetPlaybackUrlAsync(string? storageKey, CancellationToken cancellationToken)
+    {
+        if (storageKey is null)
+            return null;
+        try
+        {
+            return await _storage.GetPresignedUrlAsync(storageKey, TimeSpan.FromMinutes(15), cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "Playback link for turn recording {StorageKey} could not be created.", storageKey);
+            return null;
         }
     }
 

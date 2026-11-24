@@ -70,6 +70,7 @@ public class GetClassLookupQueryHandlerTests
         // Assert
         var programResult = Assert.Single(result);
         var courseResult = Assert.Single(programResult.Courses);
+        Assert.Equal(ProgramStatus.Active, programResult.Status);
         Assert.Equal(new long[] { 100, 101 }, courseResult.Classes.Select(item => item.Id));
         Assert.Equal("CLS-100", courseResult.Classes[0].Code);
         Assert.Equal(2, courseResult.Classes[0].EnrolledCount);

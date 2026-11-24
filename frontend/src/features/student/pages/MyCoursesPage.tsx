@@ -17,13 +17,14 @@ import {
   SkeletonState,
 } from "@/components/common/AsyncStates";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
-import { coursesApi } from "@/features/coordinator/api/coursesApi";
+import { classesApi } from "@/features/coordinator/api/classesApi";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
+import type { ClassStatus } from "@/features/coordinator/types";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { collectPagedItems } from "@/shared/api/collectPagedItems";
 import StudentAttendanceReport from "@/features/student/components/StudentAttendanceReport";
 import { StudentWorkspaceHeader } from "@/features/student/components/StudentWorkspaceHeader";
-import { getLocale, useTranslation } from "@/shared/i18n";
+import { useTranslation } from "@/shared/i18n";
 import { sessionInstant } from "@/features/student/home/homeTime";
 import { formatDate } from "@/shared/utils/date";
 import type { Session } from "@/features/sessions/types";
@@ -31,7 +32,9 @@ import type { Session } from "@/features/sessions/types";
 interface EnrolledClassSummary {
   classId: number;
   className: string;
+  courseName: string;
   mentorName: string;
+  status?: ClassStatus | string;
   totalSessions: number;
   completedSessions: number;
   upcomingSessions: number;
@@ -49,18 +52,13 @@ export default function MyCoursesPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const tabParam = searchParams.get("tab");
   const classIdParam = Number(searchParams.get("classId")) || null;
-  const activeTab: "enrolled" | "attendance" | "curriculum" =
+  const activeTab: "enrolled" | "attendance" =
     location.pathname === "/student/attendance" || tabParam === "attendance"
       ? "attendance"
-      : tabParam === "curriculum"
-        ? "curriculum"
-        : "enrolled";
+      : "enrolled";
   const selectedAttendanceClassId = classIdParam;
 
-  const switchTab = (
-    nextTab: "enrolled" | "attendance" | "curriculum",
-    classId?: number,
-  ) => {
+  const switchTab = (nextTab: "enrolled" | "attendance", classId?: number) => {
     const nextParams = new URLSearchParams(searchParams);
     if (nextTab === "enrolled") {
       nextParams.delete("tab");
@@ -80,7 +78,7 @@ export default function MyCoursesPage() {
   };
 
   const resource = useApiResource(async (signal) => {
-    const [sessions, courses, assignments] = await Promise.all([
+    const [sessions, classes, assignments] = await Promise.all([
       collectPagedItems((pageNumber) =>
         sessionsApi.list(
           { pageNumber, pageSize: 100, excludeCancelled: true },
@@ -88,15 +86,34 @@ export default function MyCoursesPage() {
         ),
       ),
       collectPagedItems((pageNumber) =>
-        coursesApi.list({ pageNumber, pageSize: 100 }, { signal }),
+        classesApi.list({ pageNumber, pageSize: 100 }, { signal }),
       ),
       collectPagedItems((pageNumber) =>
         assignmentsApi.list({ pageNumber, pageSize: 100 }, { signal }),
       ),
     ]);
 
-    // Group sessions by classId to build enrolled class summaries
+    const classDetails = new Map(classes.map((item) => [item.id, item]));
+
+    // Seed from active enrollments first so newly-placed classes without sessions/assignments still appear.
     const classMap = new Map<number, EnrolledClassSummary>();
+
+    for (const cls of classes) {
+      classMap.set(cls.id, {
+        classId: cls.id,
+        className: cls.name || `${t("workspaceCourse")} #${cls.id}`,
+        courseName: cls.courseName ?? "",
+        mentorName: cls.mentorName || t("workspaceAssignedMentor"),
+        status: cls.status,
+        totalSessions: 0,
+        completedSessions: 0,
+        upcomingSessions: 0,
+        nextSession: null,
+        sessions: [],
+        assignmentsCount: 0,
+        pendingAssignmentsCount: 0,
+      });
+    }
 
     for (const session of sessions) {
       const existing = classMap.get(session.classId);
@@ -110,6 +127,7 @@ export default function MyCoursesPage() {
           classId: session.classId,
           className:
             session.className || `${t("workspaceCourse")} #${session.classId}`,
+          courseName: classDetails.get(session.classId)?.courseName ?? "",
           mentorName: session.mentorName || t("workspaceAssignedMentor"),
           totalSessions: 1,
           completedSessions: isCompleted ? 1 : 0,
@@ -150,6 +168,7 @@ export default function MyCoursesPage() {
         classMap.set(a.classId, {
           classId: a.classId,
           className: a.className || `${t("workspaceCourse")} #${a.classId}`,
+          courseName: classDetails.get(a.classId)?.courseName ?? "",
           mentorName: t("workspaceAssignedMentor"),
           totalSessions: 0,
           completedSessions: 0,
@@ -174,8 +193,6 @@ export default function MyCoursesPage() {
 
     return {
       enrolledClasses: Array.from(classMap.values()),
-      curriculumCourses: courses,
-      totalSessionsCount: sessions.length,
     };
   }, []);
 
@@ -187,34 +204,34 @@ export default function MyCoursesPage() {
     return <ErrorState error={resource.error} onRetry={resource.reload} />;
   }
 
-  const { enrolledClasses, curriculumCourses, totalSessionsCount } =
-    resource.data || {
-      enrolledClasses: [],
-      curriculumCourses: [],
-      totalSessionsCount: 0,
-    };
+  const { enrolledClasses } = resource.data || {
+    enrolledClasses: [],
+  };
 
   const filteredEnrolled = enrolledClasses.filter(
     (item) =>
       item.className.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      item.courseName.toLowerCase().includes(searchTerm.toLowerCase()) ||
       item.mentorName.toLowerCase().includes(searchTerm.toLowerCase()),
-  );
-
-  const filteredCurriculum = curriculumCourses.filter(
-    (course) =>
-      course.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (course.description &&
-        course.description.toLowerCase().includes(searchTerm.toLowerCase())),
   );
 
   const openClass = (item: EnrolledClassSummary) =>
     navigate(`/student/classes/${item.classId}`);
+  const headerTitle =
+    activeTab === "attendance"
+      ? t("workspaceAttendance")
+      : t("workspaceClasses");
+  const headerHint =
+    activeTab === "attendance"
+      ? t("workspaceAttendanceHint")
+      : t("workspaceClassesHint");
+  const headerCount = enrolledClasses.length;
   return (
-    <main className="min-w-0 space-y-4">
+    <main className="mx-auto min-w-0 max-w-6xl space-y-4">
       <StudentWorkspaceHeader
-        title={t("workspaceClasses")}
-        count={enrolledClasses.length}
-        hint={t("workspaceClassesHint")}
+        title={headerTitle}
+        count={headerCount}
+        hint={headerHint}
         actions={
           <>
             <Button
@@ -249,11 +266,7 @@ export default function MyCoursesPage() {
               },
               {
                 key: "attendance",
-                label: `${t("workspaceAttendance")} (${totalSessionsCount})`,
-              },
-              {
-                key: "curriculum",
-                label: `${t("workspaceCurriculum")} (${curriculumCourses.length})`,
+                label: t("workspaceAttendance"),
               },
             ]}
           />
@@ -267,16 +280,8 @@ export default function MyCoursesPage() {
               <input
                 type="search"
                 className="h-10 w-full min-w-0 rounded-xl border border-line bg-white pl-9 pr-3 text-sm text-ink outline-none focus:border-brand-700 focus:ring-2 focus:ring-brand-600/20"
-                aria-label={
-                  activeTab === "enrolled"
-                    ? t("workspaceSearchClasses")
-                    : t("workspaceSearchCourses")
-                }
-                placeholder={
-                  activeTab === "enrolled"
-                    ? t("workspaceSearchClasses")
-                    : t("workspaceSearchCourses")
-                }
+                aria-label={t("workspaceSearchClasses")}
+                placeholder={t("workspaceSearchClasses")}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
@@ -289,185 +294,150 @@ export default function MyCoursesPage() {
             initialClassId={selectedAttendanceClassId}
             showClassFilter
           />
-        ) : activeTab === "enrolled" ? (
-          filteredEnrolled.length ? (
-            <div className="grid min-w-0 grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-              {filteredEnrolled.map((item) => (
-                <article
-                  key={item.classId}
-                  className="group relative flex min-w-0 flex-col rounded-2xl border border-line bg-white p-5 transition-colors hover:border-brand-500"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <h2 className="min-w-0 break-words text-base font-bold text-ink group-hover:text-brand-700">
+        ) : filteredEnrolled.length ? (
+          <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {filteredEnrolled.map((item) => (
+              <article
+                key={item.classId}
+                className="group relative flex min-w-0 flex-col rounded-2xl border border-line bg-white p-5 transition-all hover:border-brand-400 hover:shadow-sm"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => openClass(item)}
+                      className="min-w-0 cursor-pointer break-words text-left text-base font-bold text-ink transition-colors group-hover:text-brand-700"
+                    >
                       {item.className}
-                    </h2>
-                    <StatusBadge status="Active" />
+                    </button>
+                    {item.courseName && (
+                      <p className="mt-1 break-words text-xs text-ink-muted">
+                        {item.courseName}
+                      </p>
+                    )}
                   </div>
-                  <p className="mt-2 flex min-w-0 items-center gap-2 text-sm text-ink-muted">
+                  <StatusBadge status={item.status || "Active"} />
+                </div>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-muted">
+                  <p className="flex min-w-0 items-center gap-2">
                     <UserCheck size={15} className="shrink-0 text-brand-700" />
                     <span className="truncate" title={item.mentorName}>
                       {item.mentorName}
                     </span>
                   </p>
-                  <div className="my-4 space-y-2 rounded-xl border border-line/80 bg-surface-muted p-3.5">
-                    <div className="flex justify-between gap-2 text-xs text-ink-muted">
-                      <span>{t("workspaceProgress")}</span>
-                      <span className="font-semibold tabular-nums text-ink">
-                        {item.completedSessions}/{item.totalSessions}
-                      </span>
-                    </div>
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-muted">
-                      <div
-                        className="h-full rounded-full bg-brand-600"
-                        style={{
-                          width: `${item.totalSessions ? (item.completedSessions / item.totalSessions) * 100 : 0}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                  <div className="mb-4 rounded-xl border border-brand-200/80 bg-brand-50/80 px-3 py-2 text-xs">
-                    <p className="flex items-center gap-2 font-medium text-brand-800">
-                      <Clock size={14} />
-                      {item.nextSession
-                        ? t("workspaceNext")
-                        : t("workspaceNoNext")}
-                    </p>
-                    {item.nextSession && (
-                      <p className="mt-1 pl-5 text-ink">
-                        {formatDate(item.nextSession.sessionDate)} ·{" "}
-                        {item.nextSession.startTime.slice(0, 5)}–
-                        {item.nextSession.endTime.slice(0, 5)}
-                      </p>
-                    )}
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {item.sessions.slice(0, 6).map((slot, idx) => (
-                      <button
-                        key={slot.id}
-                        type="button"
-                        onClick={() =>
-                          navigate(
-                            `/student/classes/${item.classId}/sessions/${slot.id}`,
-                          )
-                        }
-                        title={`${formatDate(slot.sessionDate)} · ${slot.startTime.slice(0, 5)}–${slot.endTime.slice(0, 5)}`}
-                        className={`min-h-8 rounded-lg border px-2 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand-600 ${slot.status === "Done" ? "border-line bg-surface-muted text-ink-muted hover:bg-brand-50" : "border-brand-200 bg-brand-50 text-brand-800 hover:bg-brand-100"}`}
-                      >
-                        {t("workspaceSession", {
-                          number: slot.classSessionNumber ?? idx + 1,
-                        })}
-                      </button>
-                    ))}
-                    {item.sessions.length > 6 && (
-                      <button
-                        type="button"
-                        onClick={() => openClass(item)}
-                        className="min-h-8 rounded-lg px-2 text-xs font-medium text-brand-800 hover:bg-brand-50"
-                      >
-                        +{item.sessions.length - 6}
-                      </button>
-                    )}
-                  </div>
-                  <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-                    <div className="flex flex-wrap gap-1">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        icon={ClipboardCheck}
-                        onClick={() => switchTab("attendance", item.classId)}
-                      >
-                        {t("workspaceAttendance")}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        icon={FileText}
-                        onClick={() =>
-                          navigate(`/student/classes/${item.classId}?tab=tasks`)
-                        }
-                      >
-                        {t("workspaceAssignments")} ({item.assignmentsCount})
-                      </Button>
-                    </div>
-                    <Button
-                      size="sm"
-                      icon={ArrowRight}
-                      onClick={() => openClass(item)}
-                    >
-                      {t("workspaceOpenClass")}
-                    </Button>
-                  </div>
                   {item.pendingAssignmentsCount > 0 && (
-                    <p className="mt-2 text-xs text-ink-muted">
-                      {t("workspacePending")}:{" "}
-                      <strong className="text-ink">
-                        {item.pendingAssignmentsCount}
-                      </strong>
+                    <span className="inline-flex shrink-0 items-center rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                      {t("workspacePending")}: {item.pendingAssignmentsCount}
+                    </span>
+                  )}
+                </div>
+                <div className="my-4 space-y-2 rounded-xl border border-line/80 bg-surface-muted p-3.5">
+                  <div className="flex justify-between gap-2 text-xs text-ink-muted">
+                    <span>{t("workspaceProgress")}</span>
+                    <span className="font-semibold tabular-nums text-ink">
+                      {item.completedSessions}/{item.totalSessions}
+                    </span>
+                  </div>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200/80">
+                    <div
+                      className="h-full rounded-full bg-brand-600"
+                      style={{
+                        width: `${item.totalSessions ? (item.completedSessions / item.totalSessions) * 100 : 0}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+                <div className="mb-3 rounded-xl border border-brand-200/80 bg-brand-50/70 px-3 py-2 text-xs">
+                  <p className="flex items-center gap-2 font-medium text-brand-800">
+                    <Clock size={14} />
+                    {item.nextSession
+                      ? t("workspaceNext")
+                      : t("workspaceNoNext")}
+                  </p>
+                  {item.nextSession && (
+                    <p className="mt-1 pl-5 text-ink">
+                      {formatDate(item.nextSession.sessionDate)} ·{" "}
+                      {item.nextSession.startTime.slice(0, 5)}–
+                      {item.nextSession.endTime.slice(0, 5)}
                     </p>
                   )}
-                </article>
-              ))}
-            </div>
-          ) : (
-            <EmptyState
-              title={t("workspaceNoClasses")}
-              description={t("workspaceNoClassesHint")}
-              action={
-                searchTerm ? (
-                  <Button variant="secondary" onClick={() => setSearchTerm("")}>
-                    {t("workspaceClear")}
-                  </Button>
-                ) : (
-                  <div className="flex flex-wrap justify-center gap-2">
-                    <Button onClick={() => navigate("/student/proficiency")}>
-                      {t("workspaceProfile")}
+                </div>
+                <div className="mb-4 flex flex-wrap gap-1.5">
+                  {item.sessions.slice(0, 4).map((slot, idx) => (
+                    <button
+                      key={slot.id}
+                      type="button"
+                      onClick={() =>
+                        navigate(
+                          `/student/classes/${item.classId}/sessions/${slot.id}`,
+                        )
+                      }
+                      title={`${formatDate(slot.sessionDate)} · ${slot.startTime.slice(0, 5)}–${slot.endTime.slice(0, 5)}`}
+                      className={`min-h-8 cursor-pointer rounded-lg border px-2 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand-600 ${slot.status === "Done" ? "border-line bg-surface-muted text-ink-muted hover:bg-brand-50" : "border-brand-200 bg-brand-50 text-brand-800 hover:bg-brand-100"}`}
+                    >
+                      {t("workspaceSession", {
+                        number: slot.classSessionNumber ?? idx + 1,
+                      })}
+                    </button>
+                  ))}
+                  {item.sessions.length > 4 && (
+                    <button
+                      type="button"
+                      onClick={() => openClass(item)}
+                      className="min-h-8 cursor-pointer rounded-lg px-2 text-xs font-medium text-brand-800 hover:bg-brand-50"
+                    >
+                      +{item.sessions.length - 4}
+                    </button>
+                  )}
+                </div>
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+                  <div className="flex flex-wrap gap-1">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon={ClipboardCheck}
+                      onClick={() => switchTab("attendance", item.classId)}
+                    >
+                      {t("workspaceAttendance")}
                     </Button>
                     <Button
-                      variant="secondary"
-                      onClick={() => switchTab("curriculum")}
+                      size="sm"
+                      variant="ghost"
+                      icon={FileText}
+                      onClick={() =>
+                        navigate(`/student/classes/${item.classId}?view=tasks`)
+                      }
                     >
-                      {t("workspaceCurriculum")}
+                      {t("workspaceAssignments")} ({item.assignmentsCount})
                     </Button>
                   </div>
-                )
-              }
-            />
-          )
-        ) : filteredCurriculum.length ? (
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {filteredCurriculum.map((course) => (
-              <article
-                key={course.id}
-                className="min-w-0 rounded-xl border border-line p-4"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <h2 className="min-w-0 break-words text-base font-semibold">
-                    {course.name}
-                  </h2>
-                  <StatusBadge status={course.level || "Elementary"} />
+                  <Button
+                    size="sm"
+                    icon={ArrowRight}
+                    onClick={() => openClass(item)}
+                  >
+                    {t("workspaceOpenClass")}
+                  </Button>
                 </div>
-                <p className="mt-2 text-xs text-brand-800">
-                  {course.programName}
-                </p>
-                <p className="mt-2 text-sm text-ink-muted">
-                  {course.description || course.goal}
-                </p>
-                <p className="mt-3 border-t border-line pt-3 text-xs text-ink-muted">
-                  {t("workspaceClasses")}:{" "}
-                  {course.classesCount.toLocaleString(getLocale())}
-                </p>
               </article>
             ))}
           </div>
         ) : (
           <EmptyState
-            title={t("workspaceNoCourses")}
+            title={t("workspaceNoClasses")}
+            description={t("workspaceNoClassesHint")}
             action={
               searchTerm ? (
                 <Button variant="secondary" onClick={() => setSearchTerm("")}>
                   {t("workspaceClear")}
                 </Button>
-              ) : undefined
+              ) : (
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button onClick={() => navigate("/student/proficiency")}>
+                    {t("workspaceProfile")}
+                  </Button>
+                </div>
+              )
             }
           />
         )}

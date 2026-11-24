@@ -441,33 +441,34 @@ export default function CoursesPage() {
     <>
       <div className="grid gap-4">
         <WorkspaceBackLink />
-        {/* 1. Header Banner (Page Hero Card) */}
+        {/* 1. Header Banner (Executive Page Hero Card) */}
         <header
           aria-labelledby="courses-page-heading"
           aria-busy={resource.loading || resource.refreshing}
-          className="flex min-w-0 flex-col gap-4 rounded-2xl border border-slate-200/90 bg-white p-4 sm:px-6 shadow-[0_4px_20px_rgb(6,43,74,0.03)] lg:flex-row lg:items-center lg:justify-between lg:gap-6"
+          className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-surface p-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between lg:gap-6 shadow-2xs"
         >
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="flex min-w-20 shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-brand-700 px-4 py-3 text-white">
+              <span className="text-xl font-semibold leading-none tabular-nums sm:text-2xl">
+                {!resource.loading && !resource.error
+                  ? totalCoursesCount.toLocaleString()
+                  : "—"}
+              </span>
+              <span className="text-xs font-medium">
+                {t("academic:courses.title")}
+              </span>
+            </div>
+            <div className="min-w-0">
               <h1
                 id="courses-page-heading"
                 className="text-xl sm:text-[22px] font-extrabold text-brand-950 tracking-tight"
               >
                 {t("academic:courses.title")}
               </h1>
-              {!resource.loading && !resource.error && (
-                <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700 border border-slate-200/80">
-                  {hasActiveFilters
-                    ? t("academic:fields.matching", {
-                        count: totalCoursesCount,
-                      })
-                    : t("academic:courses.count", { count: totalCoursesCount })}
-                </span>
-              )}
+              <p className="mt-1 text-sm text-ink-muted">
+                {t("academic:courses.intro")}
+              </p>
             </div>
-            <p className="mt-1 text-sm text-ink-muted">
-              {t("academic:courses.intro")}
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 lg:shrink-0">
@@ -820,11 +821,13 @@ export default function CoursesPage() {
                       {!isInspectorOpen ? (
                         <>
                           {/* Desktop xl+: 4 structured columns */}
-                          <div className="hidden xl:grid xl:grid-cols-[minmax(280px,1.8fr)_minmax(180px,1.1fr)_minmax(220px,1.3fr)_minmax(140px,0.9fr)_auto] xl:items-center xl:gap-4 w-full">
+                          <div className="hidden xl:grid xl:grid-cols-[minmax(230px,1.8fr)_minmax(150px,1.1fr)_minmax(190px,1.2fr)_minmax(120px,0.8fr)_auto] xl:items-center xl:gap-4 w-full">
                             {/* Col 1: Course Identity */}
                             <div className="flex items-center gap-2 min-w-0 pr-2">
                               {course.status !== "Active" && (
-                                <StatusBadge status={course.status} />
+                                <span className="shrink-0 whitespace-nowrap">
+                                  <StatusBadge status={course.status} />
+                                </span>
                               )}
                               <button
                                 id={`course-select-${course.id}`}
@@ -836,7 +839,7 @@ export default function CoursesPage() {
                                   selectCourse(course.id);
                                 }}
                                 className={cn(
-                                  "min-w-0 truncate border-0 bg-transparent p-0 text-left text-[14.5px] font-bold leading-snug transition-colors hover:underline focus-visible:outline focus-visible:outline-brand-600",
+                                  "min-w-0 flex-1 truncate border-0 bg-transparent p-0 text-left text-[14.5px] font-bold leading-snug transition-colors hover:underline focus-visible:outline focus-visible:outline-brand-600",
                                   isSelected
                                     ? "text-brand-900"
                                     : "text-brand-950",
@@ -962,7 +965,7 @@ export default function CoursesPage() {
                           {/* Mobile/Tablet (< xl): Compact 2-block */}
                           <div className="xl:hidden w-full flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                             <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
                                 <button
                                   type="button"
                                   data-course-id={course.id}
@@ -972,18 +975,21 @@ export default function CoursesPage() {
                                     selectCourse(course.id);
                                   }}
                                   className={cn(
-                                    "min-w-0 border-0 bg-transparent p-0 text-left text-[14.5px] font-bold leading-snug break-words transition-colors hover:underline focus-visible:outline focus-visible:outline-brand-600",
+                                    "min-w-0 flex-1 truncate border-0 bg-transparent p-0 text-left text-[14.5px] font-bold leading-snug transition-colors hover:underline focus-visible:outline focus-visible:outline-brand-600",
                                     isSelected
                                       ? "text-brand-900"
                                       : "text-brand-950",
                                   )}
+                                  title={course.name}
                                 >
                                   {course.name}
                                 </button>
                                 {course.status !== "Active" && (
-                                  <StatusBadge status={course.status} />
+                                  <span className="shrink-0 whitespace-nowrap">
+                                    <StatusBadge status={course.status} />
+                                  </span>
                                 )}
-                                <span className="rounded-md border border-slate-200/80 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600">
+                                <span className="shrink-0 rounded-md border border-slate-200/80 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600">
                                   {academicLevel(course.level)}
                                 </span>
                               </div>
@@ -1090,7 +1096,7 @@ export default function CoursesPage() {
                         /* Inspector Open: Always compact 2-block */
                         <div className="w-full flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                           <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
                               <button
                                 type="button"
                                 data-course-id={course.id}
@@ -1100,18 +1106,21 @@ export default function CoursesPage() {
                                   selectCourse(course.id);
                                 }}
                                 className={cn(
-                                  "min-w-0 border-0 bg-transparent p-0 text-left text-[14.5px] font-bold leading-snug break-words transition-colors hover:underline focus-visible:outline focus-visible:outline-brand-600",
+                                  "min-w-0 flex-1 truncate border-0 bg-transparent p-0 text-left text-[14.5px] font-bold leading-snug transition-colors hover:underline focus-visible:outline focus-visible:outline-brand-600",
                                   isSelected
                                     ? "text-brand-900"
                                     : "text-brand-950",
                                 )}
+                                title={course.name}
                               >
                                 {course.name}
                               </button>
                               {course.status !== "Active" && (
-                                <StatusBadge status={course.status} />
+                                <span className="shrink-0 whitespace-nowrap">
+                                  <StatusBadge status={course.status} />
+                                </span>
                               )}
-                              <span className="rounded-md border border-slate-200/80 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600">
+                              <span className="shrink-0 rounded-md border border-slate-200/80 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600">
                                 {academicLevel(course.level)}
                               </span>
                             </div>

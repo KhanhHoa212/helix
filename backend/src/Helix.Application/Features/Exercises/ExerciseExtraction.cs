@@ -90,6 +90,18 @@ public static partial class ExerciseExtraction
             _ => null
         };
 
+    [GeneratedRegex(@"^\W*(?:answer\s*keys?|answers?|keys?|đáp\s*án|dap\s*an|key\s*to\s*the\s*test)\W*$", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
+    private static partial Regex KeySectionHeading();
+
+    // The normalized quotation appears after the last answer-key heading of the batch.
+    private static bool InKeySection(string corpus, string normalizedQuote)
+    {
+        var headings = KeySectionHeading().Matches(corpus);
+        if (headings.Count == 0 || normalizedQuote.Length < 3) return false;
+        var section = CatalogEvidenceText.Normalize(corpus[headings[^1].Index..]);
+        return section.Contains(normalizedQuote, StringComparison.Ordinal);
+    }
+
     private static ExerciseQuestionDto? Shape(ExtractedExerciseQuestion raw, string normalizedCorpus, string corpus, int page)
     {
         var kind = NormalizeKind(raw.Kind);
@@ -155,9 +167,12 @@ public static partial class ExerciseExtraction
         {
             var quote = Clip(raw.AnswerEvidenceQuote, 2000);
             var normalizedQuote = CatalogEvidenceText.Normalize(quote);
+            // A key counts as the document's when the quotation names it as a key, or sits in the answer-key section
+            // ("ANSWER KEY", "Đáp án"...) at the end of the file, where lines like "12. B" carry no key word.
             var fromDocument = string.Equals(raw.AnswerSource, "document", StringComparison.OrdinalIgnoreCase) &&
-                normalizedQuote.Length >= 3 && KeyWord().IsMatch(quote) &&
-                (normalizedCorpus.Contains(normalizedQuote, StringComparison.Ordinal) || CatalogEvidenceText.IsSupportedBy(corpus, quote));
+                normalizedQuote.Length >= 3 &&
+                (KeyWord().IsMatch(quote) && (normalizedCorpus.Contains(normalizedQuote, StringComparison.Ordinal) || CatalogEvidenceText.IsSupportedBy(corpus, quote))
+                    || InKeySection(corpus, normalizedQuote));
             origin = fromDocument ? OriginSource : OriginAi;
             evidence = fromDocument ? quote : null;
         }

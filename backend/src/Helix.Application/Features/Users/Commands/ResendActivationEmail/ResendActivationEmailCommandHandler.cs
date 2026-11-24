@@ -2,6 +2,7 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.HopeSchool;
 using Helix.Application.Features.Notifications;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -51,6 +52,20 @@ public class ResendActivationEmailCommandHandler : IRequestHandler<ResendActivat
         {
             throw new ConflictException(
                 $"Only pending users awaiting activation can receive a new activation email. This account is currently {user.Status}.", UserConflictCodes.ActivationNotPending);
+        }
+
+        // A Pending account created by a Hope School import is waiting for the coordinator's review,
+        // not for its own activation. Sending the link would let the student activate it without
+        // the coordinator ever accepting the list (or after it was rejected or cancelled).
+        var createdByImport = await _context.ImportBatchRows
+            .AnyAsync(r => r.CreatedUserId == user.Id, cancellationToken);
+        if (createdByImport
+            && !await HopeSchoolStudentScope.AcceptedRows(_context)
+                .AnyAsync(r => r.CreatedUserId == user.Id, cancellationToken))
+        {
+            throw new ConflictException(
+                "This account comes from a Hope School student list that a coordinator has not accepted. Accept it in import review first; the activation email is sent after acceptance.",
+                UserConflictCodes.ActivationImportUnreviewed);
         }
 
         // Each resend replaces the token, so the link in the previous email stops working.

@@ -39,6 +39,15 @@ public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, UserD
             throw new NotFoundException(nameof(User), request.Id);
         }
 
+        // The edit form carries status and role, so a form opened before another admin changed the
+        // account (for example deactivated it) must not write its stale values back. Checked before
+        // any guard so a stale request has no side effects.
+        if (user.UpdatedAt != request.ExpectedUpdatedAt)
+        {
+            throw new ConflictException(
+                "This account was changed by someone else. Reload it and try again.", UserConflictCodes.Changed);
+        }
+
         var isSelf = UserAdminGuards.IsSelf(_currentUser, request.Id);
         var removesActiveAdmin = UserAdminGuards.RemovesActiveAdmin(user.Role, user.Status, request.Role, request.Status);
         Func<CancellationToken, Task>? endSessions = null;

@@ -45,7 +45,20 @@ internal static class ImportBatchProjection
                     row.MatchedUser == null ? null : row.MatchedUser.Status.ToString(),
                     row.MatchedUser != null && !string.Equals(row.FullName, row.MatchedUser.FullName, StringComparison.Ordinal),
                     row.MatchedUser != null && !string.IsNullOrWhiteSpace(row.Phone) && !string.Equals(row.Phone, row.MatchedUser.Phone, StringComparison.Ordinal)
-                )).ToList());
+                )).ToList(),
+            batch.Class == null ? null : batch.Class.Course.Name,
+            batch.Class == null ? null : batch.Class.Course.Program.Name,
+            batch.Class == null ? (ClassStatus?)null : batch.Class.Status,
+            batch.Class == null ? (DateOnly?)null : batch.Class.StartDate,
+            batch.Class == null ? (DateOnly?)null : batch.Class.EndDate,
+            batch.Class == null || batch.Class.Mentor == null ? null : batch.Class.Mentor.FullName,
+            // Same rule as the review handler: a pending row whose student already has an Active
+            // enrollment in the class is skipped on approval and takes no seat.
+            batch.Status == ImportBatchStatus.Pending && batch.Class != null
+                ? batch.Rows.Count(row => row.ReviewStatus == ImportRowReviewStatus.Pending
+                    && !batch.Class.Enrollments.Any(e => e.Status == EnrollmentStatus.Active
+                        && e.StudentId == (row.CreatedUserId ?? row.MatchedUserId)))
+                : (int?)null);
 
     public static ImportBatchDetailDto ToDetail(ImportBatch batch, string? reviewerName = null, Class? targetClass = null)
     {
@@ -55,6 +68,22 @@ internal static class ImportBatchProjection
         var activeEnrollmentCount = targetClass != null
             ? targetClass.Enrollments.Count(e => e.Status == EnrollmentStatus.Active)
             : (batch.Class != null ? batch.Class.Enrollments.Count(e => e.Status == EnrollmentStatus.Active) : (int?)null);
+
+        var detailClass = targetClass ?? batch.Class;
+        int? seatsNeeded = null;
+        if (detailClass != null && batch.Status == ImportBatchStatus.Pending)
+        {
+            var activeStudentIds = detailClass.Enrollments
+                .Where(e => e.Status == EnrollmentStatus.Active)
+                .Select(e => e.StudentId)
+                .ToHashSet();
+            seatsNeeded = batch.Rows.Count(row =>
+            {
+                var rowUserId = row.CreatedUserId ?? row.MatchedUserId;
+                return row.ReviewStatus == ImportRowReviewStatus.Pending
+                    && !(rowUserId.HasValue && activeStudentIds.Contains(rowUserId.Value));
+            });
+        }
 
         var rows = batch.Rows.OrderBy(row => row.SourceRowNumber).ThenBy(row => row.Id)
             .Select(row => new ImportBatchRowDto(
@@ -95,6 +124,13 @@ internal static class ImportBatchProjection
             className,
             capacity,
             activeEnrollmentCount,
-            rows);
+            rows,
+            detailClass?.Course?.Name,
+            detailClass?.Course?.Program?.Name,
+            detailClass?.Status,
+            detailClass?.StartDate,
+            detailClass?.EndDate,
+            detailClass?.Mentor?.FullName,
+            seatsNeeded);
     }
 }

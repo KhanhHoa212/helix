@@ -486,15 +486,15 @@ test("Vietnamese editor options keep API enums and the selected status unchanged
       sessionsCount: 0,
     },
   });
-  assert.deepEqual(optionValues(classHtml), [
-    "Upcoming",
-    "InProgress",
-    "Completed",
-  ]);
-  assert.match(
-    classHtml,
-    /<option[^>]*value="InProgress"[^>]*selected=""[^>]*>Đang diễn ra<\/option>/,
-  );
+  // Class status uses CoordinatorSelectDropdown: closed, it renders only the trigger, so the
+  // API enum never reaches the markup and the selected status shows its Vietnamese label.
+  const classStatusTrigger = classHtml.match(
+    /<button[^>]*aria-haspopup="listbox"[^>]*aria-label="Trạng thái"[^>]*>[\s\S]*?<\/button>/,
+  )?.[0];
+  assert.ok(classStatusTrigger, "class status dropdown trigger is rendered");
+  assert.match(classStatusTrigger, /title="Đang diễn ra"/);
+  assert.match(classStatusTrigger, />Đang diễn ra</);
+  assert.doesNotMatch(classStatusTrigger, /InProgress/);
   const courseHtml = render(courseEditor.default, {
     course: {
       id: 1,
@@ -819,6 +819,9 @@ test("the real timetable localizes each role without changing filters, session o
   const { default: Configuration } = await vite.ssrLoadModule(
     "/src/features/sessions/components/TimetableConfigurationDialog.tsx",
   );
+  const { AuthProvider } = await vite.ssrLoadModule(
+    "/src/features/auth/AuthContext.tsx",
+  );
   const configuration = {
     version: "v1",
     slots: [{ number: 1, startTime: "17:00:00", endTime: "18:00:00" }],
@@ -849,7 +852,11 @@ test("the real timetable localizes each role without changing filters, session o
         React.createElement(
           MemoryRouter,
           { initialEntries: [entry] },
-          React.createElement(Component, props),
+          React.createElement(
+            AuthProvider,
+            { restore: false },
+            React.createElement(Component, props),
+          ),
         ),
       ),
     );
@@ -890,6 +897,7 @@ test("the real timetable localizes each role without changing filters, session o
     await runtime.changeLanguage("en");
     const en = render(Timetable, { role });
     assert.ok(en.includes("Session 8"));
+    assert.ok(en.includes("Google Calendar"));
     await runtime.changeLanguage("vi");
     const vi = render(Timetable, { role });
     assert.ok(vi.includes(viTitles[role]));
@@ -2413,7 +2421,10 @@ test("merged notification detail translates controls while preserving authored m
     );
   }
   assert.equal(helpers.isSafeInternalRoute("//example.test"), false);
-  assert.equal(helpers.isSafeInternalRoute("https://example.test/update"), false);
+  assert.equal(
+    helpers.isSafeInternalRoute("https://example.test/update"),
+    false,
+  );
   assert.equal(helpers.isSafeInternalRoute("javascript:alert(1)"), false);
   await runtime.changeLanguage("en");
 });

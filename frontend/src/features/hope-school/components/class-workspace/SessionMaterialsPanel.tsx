@@ -14,7 +14,7 @@ function formatSize(bytes: number | null) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function MaterialRow({
+export function MaterialRow({
   classId,
   material,
 }: {

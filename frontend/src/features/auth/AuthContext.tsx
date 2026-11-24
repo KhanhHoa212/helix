@@ -61,7 +61,6 @@ const roleRoutes: Record<UserRole, string> = {
 const sharedRouteRoots = new Set(["/profile", "/notifications"]);
 
 const dismissibleStorageKeys = [
-  "helix_learning_profile_dismissed",
   "helix_placement_remind_dismissed",
 ];
 

@@ -24,7 +24,7 @@ internal static partial class NativeAdaptivePlacementAcceptance
         ProficiencySummaryView view;
         await using (var db = open())
             view = await new GenerateProficiencySummaryHandler(db, student, new Clock(), provider).Handle(new("vi"), default);
-        Require(view.Status == ProficiencySummaryStatus.Ready && view.Content!.Strengths.Length == 1 && provider.Calls == 1,
+        Require(view.Status == ProficiencySummaryStatus.Ready && view.Content!.Skills.Length == 1 && provider.Calls == 1,
             $"The first summary was not written and stored: {view.Status}, {view.ErrorCode}, {provider.Calls} calls.");
         await using (var db = open())
         {
@@ -72,8 +72,9 @@ internal static partial class NativeAdaptivePlacementAcceptance
             Interlocked.Increment(ref calls);
             if (Delay > TimeSpan.Zero) await Task.Delay(Delay, ct);
             var skill = evidence.Skills.First();
-            return new("acceptance", new ProficiencySummaryContent($"{skill.Skill} is your measured skill.",
-                [new($"Your {skill.Skill} level is {skill.Level}.", [skill.Id])], [], [new("Keep practising.", [])]), null);
+            return new("acceptance", new ProficiencySummaryContent($"{skill.Skill} is your measured skill.", "You are making progress.",
+                [new(skill.Skill, $"You work at {skill.Level} in {skill.Skill}.", "Keep stretching yourself.", "Aim for the next level.", [skill.Id])],
+                [new("Keep practising.", skill.Skill)], "Well done."), null);
         }
     }
 }

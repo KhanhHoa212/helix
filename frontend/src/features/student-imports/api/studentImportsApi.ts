@@ -1,4 +1,5 @@
 import client from "@/shared/api/client";
+import { apiErrorFromBlobResponse } from "@/shared/api/apiError";
 import type { ApiRequestConfig, PagedResponse } from "@/shared/types/api";
 import type {
   ImportBatchDetail,
@@ -12,24 +13,34 @@ import type {
 const root = "/student-imports";
 
 export const studentImportsApi = {
-  template: async (config: ApiRequestConfig = {}): Promise<Blob> =>
-    (
-      await client.get<Blob>(`${root}/template`, {
-        ...config,
-        responseType: "blob",
-      })
-    ).data,
+  template: async (config: ApiRequestConfig = {}): Promise<Blob> => {
+    try {
+      return (
+        await client.get<Blob>(`${root}/template`, {
+          ...config,
+          responseType: "blob",
+        })
+      ).data;
+    } catch (error) {
+      throw await apiErrorFromBlobResponse(error);
+    }
+  },
   /** Import template pre-filled with the batch's rejected students. */
   rejectedRows: async (
     id: number,
     config: ApiRequestConfig = {},
-  ): Promise<Blob> =>
-    (
-      await client.get<Blob>(`${root}/${id}/rejected-rows`, {
-        ...config,
-        responseType: "blob",
-      })
-    ).data,
+  ): Promise<Blob> => {
+    try {
+      return (
+        await client.get<Blob>(`${root}/${id}/rejected-rows`, {
+          ...config,
+          responseType: "blob",
+        })
+      ).data;
+    } catch (error) {
+      throw await apiErrorFromBlobResponse(error);
+    }
+  },
   validate: async (
     file: File,
     classId?: number | null,

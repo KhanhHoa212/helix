@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useBlocker, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, GraduationCap, Clock, BookOpen, Sparkles, Loader2, ArrowRight, LogOut } from "lucide-react";
+import { ArrowLeft, GraduationCap, Clock, BookOpen, Loader2, ArrowRight, LogOut } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import { formatNumber } from "@/shared/i18n/formatting";
@@ -346,11 +346,11 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
     expiredOnce.current = true;
     mutate("finish");
   }, [remaining, isPending, mutate]);
-  function run(intent: Intent) {
+  const run = useCallback((intent: Intent) => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
     mutation.mutate(intent);
-  }
-  function choose(item: number, key: string, multiple: boolean) {
+  }, [mutation]);
+  const choose = useCallback((item: number, key: string, multiple: boolean) => {
     if (mutation.isError) mutation.reset();
     const existing = answersRef.current[item] ?? [];
     const keys = multiple
@@ -361,7 +361,7 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
     const next = { ...answersRef.current, [item]: keys };
     answersRef.current = next;
     setAnswers(next);
-  }
+  }, [mutation]);
   const allAnswered = block.questions.every(
     (q) => (answers[q.itemId] ?? []).length > 0,
   );
@@ -391,7 +391,7 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [allAnswered, isPending, remaining, block.questions]);
+  }, [allAnswered, isPending, remaining, block.questions, choose, run]);
 
   // Choosing the next question is the slow step (several seconds on a remote database), so say what is happening instead
   // of only greying the page out. Per-item attempts no longer autosave, so "unsaved"/"saved" would be misleading there:

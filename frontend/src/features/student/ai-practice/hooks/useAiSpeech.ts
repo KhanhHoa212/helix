@@ -258,7 +258,7 @@ export function useAiSpeech() {
         }
       }
     };
-  }, []);
+  }, [stopFiller]);
 
   // Browser SpeechSynthesis fallback if Neural service is offline
   const fallbackSpeak = useCallback(

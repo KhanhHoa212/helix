@@ -28,6 +28,7 @@ export const importErrorKeys = {
   IMPORT_CHANGED: "imports:validation.IMPORT_CHANGED",
   IMPORT_PROGRAM_NOT_PUBLISHED:
     "imports:validation.IMPORT_PROGRAM_NOT_PUBLISHED",
+  IMPORT_COURSE_ARCHIVED: "imports:validation.IMPORT_COURSE_ARCHIVED",
   IMPORT_CLASS_CLOSED: "imports:validation.IMPORT_CLASS_CLOSED",
   IMPORT_CLASS_NOT_FOUND: "imports:validation.IMPORT_CLASS_NOT_FOUND",
   IMPORT_CLASS_REQUIRED: "imports:validation.IMPORT_CLASS_REQUIRED",

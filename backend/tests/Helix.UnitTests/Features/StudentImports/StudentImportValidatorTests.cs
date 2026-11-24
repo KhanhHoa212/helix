@@ -1,5 +1,4 @@
-using Helix.Application.Features.StudentImports.Commands.ApproveImportBatch;
-using Helix.Application.Features.StudentImports.Commands.RejectImportBatch;
+using Helix.Application.Features.StudentImports.Commands.ReviewImportBatch;
 using Helix.Application.Features.StudentImports.Commands.SubmitImportBatch;
 
 namespace Helix.UnitTests.Features.StudentImports;
@@ -130,38 +129,52 @@ public class StudentImportValidatorTests
         Assert.False(_submit.Validate(command).IsValid);
     }
 
+    private static ReviewImportBatchCommand ReviewCommand(long batchId = 10, DateTimeOffset? expected = null,
+        IReadOnlyList<ReviewImportBatchRowDecision>? decisions = null, string? defaultReason = null)
+        => new(batchId, expected ?? StudentImportTestFixture.Now,
+            decisions ?? [new ReviewImportBatchRowDecision(1, true)], defaultReason);
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
     public void Review_NonPositiveBatchId_IsInvalid(long batchId)
     {
-        Assert.False(new ApproveImportBatchCommandValidator().Validate(new ApproveImportBatchCommand(batchId, StudentImportTestFixture.Now)).IsValid);
-        Assert.False(new RejectImportBatchCommandValidator().Validate(new RejectImportBatchCommand(batchId, StudentImportTestFixture.Now, "Incorrect students")).IsValid);
+        Assert.False(new ReviewImportBatchCommandValidator().Validate(ReviewCommand(batchId: batchId)).IsValid);
     }
 
     [Fact]
     public void Review_MissingExpectedVersion_IsInvalid()
     {
-        Assert.False(new ApproveImportBatchCommandValidator().Validate(new ApproveImportBatchCommand(10, default)).IsValid);
-        Assert.False(new RejectImportBatchCommandValidator().Validate(new RejectImportBatchCommand(10, default, "Incorrect students")).IsValid);
+        Assert.False(new ReviewImportBatchCommandValidator().Validate(ReviewCommand(expected: default(DateTimeOffset))).IsValid);
+    }
+
+    [Fact]
+    public void Review_NoRowDecisions_IsInvalid()
+    {
+        Assert.False(new ReviewImportBatchCommandValidator().Validate(ReviewCommand(decisions: [])).IsValid);
+    }
+
+    [Fact]
+    public void Review_DuplicateRowDecisions_IsInvalid()
+    {
+        var decisions = new[] { new ReviewImportBatchRowDecision(1, true), new ReviewImportBatchRowDecision(1, false) };
+        Assert.False(new ReviewImportBatchCommandValidator().Validate(ReviewCommand(decisions: decisions)).IsValid);
     }
 
     [Theory]
-    [InlineData(0, false)]
-    [InlineData(1, true)]
+    [InlineData(0, true)]
     [InlineData(500, true)]
     [InlineData(501, false)]
-    public void Reject_ReasonAtBoundaries_RequiresOneToFiveHundredCharacters(int length, bool expected)
+    public void Review_DefaultReasonLength_AllowsUpToFiveHundredCharacters(int length, bool expected)
     {
-        var result = new RejectImportBatchCommandValidator().Validate(
-            new RejectImportBatchCommand(10, StudentImportTestFixture.Now, new string('a', length)));
+        var result = new ReviewImportBatchCommandValidator().Validate(ReviewCommand(defaultReason: new string('a', length)));
 
         Assert.Equal(expected, result.IsValid);
     }
 
     [Fact]
-    public void Reject_WhitespaceReason_IsInvalid()
+    public void Review_ValidRequest_IsValid()
     {
-        Assert.False(new RejectImportBatchCommandValidator().Validate(new RejectImportBatchCommand(10, StudentImportTestFixture.Now, "   ")).IsValid);
+        Assert.True(new ReviewImportBatchCommandValidator().Validate(ReviewCommand()).IsValid);
     }
 }

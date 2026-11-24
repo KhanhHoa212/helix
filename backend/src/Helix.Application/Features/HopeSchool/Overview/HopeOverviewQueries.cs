@@ -281,8 +281,9 @@ public class GetHopeStudentAttendanceQueryHandler(
 public sealed record GetHopeStudentGradebookQuery(long StudentId) : IRequest<HopeStudentGradebookDto>;
 
 /// <summary>
-/// Results of a Hope student, class by class: completion over the assignments due since they
-/// joined, each result as the student may see it, plus valid placement test results.
+/// Results of a Hope student, class by class: completion over the assignments due while
+/// the student was in the class (assignments due after a transfer out are not counted), each result
+/// as the student may see it, plus valid placement test results.
 /// </summary>
 public class GetHopeStudentGradebookQueryHandler(
     IApplicationDbContext context, ICurrentUserService currentUser, IDateTimeService clock)
@@ -296,7 +297,6 @@ public class GetHopeStudentGradebookQueryHandler(
         await HopeSchoolClassAccess.RequireActorAsync(context, currentUser, cancellationToken);
         var enrollments = await HopeStudentHistory.LoadEnrollmentsAsync(context, request.StudentId, cancellationToken);
         var classIds = enrollments.Select(e => e.ClassId).Distinct().ToArray();
-        var joinedByClass = enrollments.GroupBy(e => e.ClassId).ToDictionary(g => g.Key, g => g.Min(e => e.EnrolledAt));
         var now = new DateTimeOffset(DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc));
 
         var assignments = await context.Assignments.AsNoTracking()
@@ -320,7 +320,7 @@ public class GetHopeStudentGradebookQueryHandler(
         var classes = new List<HopeClassGradebookDto>();
         foreach (var classId in HopeStudentHistory.OrderClasses(enrollments))
         {
-            var joined = joinedByClass[classId];
+            var classEnrollments = enrollments.Where(e => e.ClassId == classId).ToList();
             int due = 0, submitted = 0;
             var rows = new List<HopeGradebookRowDto>();
             foreach (var a in assignments.Where(a => a.ClassId == classId))
@@ -331,8 +331,11 @@ public class GetHopeStudentGradebookQueryHandler(
                     ?? attempts.FirstOrDefault();
                 var counted = latest is not null
                     && HopeSchoolProgramReportBuilder.CountedSubmissionStatuses.Contains(latest.Status);
-                var isDue = a.Deadline <= now && a.Deadline >= joined;
-                // Only what is the student's: submitted, or due since they joined the class.
+                // Due only when the student was a member of the class at the deadline (same rule as
+                // attendance), so assignments due after a transfer out are not theirs.
+                var isDue = a.Deadline <= now
+                    && classEnrollments.Any(e => AttendanceRoster.Includes(e, a.Deadline));
+                // Only what is the student's: submitted, or due while they were in the class.
                 if (!counted && !isDue) continue;
                 if (isDue) { due++; if (counted) submitted++; }
 

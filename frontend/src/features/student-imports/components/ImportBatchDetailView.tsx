@@ -20,7 +20,6 @@ import {
   Download,
   FileSpreadsheet,
   RefreshCw,
-  School,
   Search,
   Square,
   UserCheck,
@@ -29,6 +28,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { Button, DataTable, Field, InlineNotice, Modal } from "@/components/ui";
+import Pagination from "@/components/common/Pagination";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import {
   useCancelImportBatch,
@@ -36,6 +36,8 @@ import {
   useReviewBatchDecisions,
 } from "@/features/student-imports/hooks/useStudentImports";
 import ImportBatchStatusBadge from "@/features/student-imports/components/ImportBatchStatusBadge";
+import ImportRejectionNotice from "@/features/student-imports/components/ImportRejectionNotice";
+import ImportTargetClassCard from "@/features/student-imports/components/ImportTargetClassCard";
 import ImportRequestError from "@/features/student-imports/components/ImportRequestError";
 import type { ImportBatchRow } from "@/features/student-imports/types";
 import { normalizeApiError } from "@/shared/api/apiError";
@@ -78,9 +80,21 @@ export default function ImportBatchDetailView({
   // so cancelling the dialog leaves the coordinator's checkboxes as they were.
   const [rejectAllMode, setRejectAllMode] = useState(false);
 
-  // Table filters
+  // Table filters & pagination
   const [rowSearch, setRowSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "Accepted" | "Rejected" | "Skipped" | "Pending">("all");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  const handleRowSearch = (val: string) => {
+    setRowSearch(val);
+    setPage(1);
+  };
+
+  const handleStatusFilter = (val: "all" | "Accepted" | "Rejected" | "Skipped" | "Pending") => {
+    setStatusFilter(val);
+    setPage(1);
+  };
 
   const actionInFlight = useRef(false);
 
@@ -144,6 +158,15 @@ export default function ImportBatchDetailView({
     () => batch?.rows.filter((row) => row.reviewStatus === "Skipped").length ?? 0,
     [batch?.rows],
   );
+
+  const activeStatusCount = useMemo(() => {
+    return [
+      acceptedCount > 0,
+      rejectedCount > 0,
+      skippedCount > 0,
+      pendingRows.length > 0,
+    ].filter(Boolean).length;
+  }, [acceptedCount, rejectedCount, skippedCount, pendingRows.length]);
 
   function isRowSelected(rowId: number) {
     return !deselectedRowIds.has(rowId);
@@ -308,6 +331,13 @@ export default function ImportBatchDetailView({
     });
   }, [batch, statusFilter, rowSearch]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const pagedRows = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredRows.slice(start, start + pageSize);
+  }, [filteredRows, safePage, pageSize]);
+
   if (!Number.isSafeInteger(id) || id < 1) {
     return (
       <div className="space-y-4">
@@ -429,39 +459,15 @@ export default function ImportBatchDetailView({
 
       {/* Rejection Notice Banner */}
       {batch.status === "Rejected" && batch.rejectionReason && (
-        <InlineNotice tone="danger" title={t("imports:reasonLabel")}>
-          {batch.rejectionReason}
-        </InlineNotice>
+        <ImportRejectionNotice
+          reason={batch.rejectionReason}
+          reviewedByName={batch.reviewedByName}
+          reviewedAt={batch.reviewedAt}
+        />
       )}
 
       {/* Target Class Info Banner */}
-      {batch.className && (
-        <div className="rounded-2xl border border-brand-200 bg-brand-50/50 p-4 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex min-w-0 flex-1 items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white shadow-xs">
-                <School className="h-5 w-5" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-xs font-semibold text-brand-800">{t("imports:targetClassLabel")}</div>
-                <div className="break-words text-base font-bold text-brand-950">{batch.className}</div>
-              </div>
-            </div>
-
-            {batch.classCapacity && (
-              <div className="flex items-center gap-2 rounded-xl border border-brand-100 bg-white px-3 py-1.5 text-xs text-ink shadow-2xs">
-                <Users className="h-4 w-4 text-brand-600" />
-                <span>
-                  {t("imports:classActiveCount", {
-                    active: batch.classActiveCount ?? 0,
-                    capacity: batch.classCapacity,
-                  })}
-                </span>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      <ImportTargetClassCard batch={batch} review={review} />
 
       {/* Conflict notice */}
       {conflict && (
@@ -531,13 +537,9 @@ export default function ImportBatchDetailView({
               ? t("imports:cancelledAt", {
                   date: formatDateTime(batch.updatedAt),
                 })
-              : batch.reviewedAt
-                ? t("imports:reviewedRelative", {
-                    time: fromNow(batch.reviewedAt),
-                  })
-                : batch.status === "Pending"
-                  ? t("imports:awaitingDecision")
-                  : t("imports:reviewCompleted")}
+              : skippedCount > 0
+                ? t("imports:statusAlreadyEnrolled")
+                : t("imports:statusNoSkipped")}
           </span>
         </div>
       </div>
@@ -591,46 +593,59 @@ export default function ImportBatchDetailView({
               </Button>
             )}
 
-            <div className="flex items-center gap-1 rounded-xl border border-line bg-surface-2 p-1 text-xs">
-              <button
-                type="button"
-                onClick={() => setStatusFilter("all")}
-                className={`rounded-lg px-2.5 py-1 font-semibold transition-colors ${
-                  statusFilter === "all" ? "bg-white text-ink shadow-xs" : "text-ink-muted hover:text-ink"
-                }`}
-              >
-                {t("imports:rowsAll", { count: batch.rows.length })}
-              </button>
-              {acceptedCount > 0 && (
+            {activeStatusCount > 1 && (
+              <div className="flex items-center gap-1 rounded-xl border border-line bg-surface-2 p-1 text-xs">
                 <button
                   type="button"
-                  onClick={() => setStatusFilter("Accepted")}
+                  onClick={() => handleStatusFilter("all")}
                   className={`rounded-lg px-2.5 py-1 font-semibold transition-colors ${
-                    statusFilter === "Accepted" ? "bg-emerald-600 text-white shadow-xs" : "text-emerald-700 hover:bg-emerald-50"
+                    statusFilter === "all" ? "bg-white text-ink shadow-xs" : "text-ink-muted hover:text-ink"
                   }`}
                 >
-                  {t("imports:filterAccepted", { count: acceptedCount })}
+                  {t("imports:rowsAll", { count: batch.rows.length })}
                 </button>
-              )}
-              {rejectedCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setStatusFilter("Rejected")}
-                  className={`rounded-lg px-2.5 py-1 font-semibold transition-colors ${
-                    statusFilter === "Rejected" ? "bg-rose-600 text-white shadow-xs" : "text-rose-700 hover:bg-rose-50"
-                  }`}
-                >
-                  {t("imports:filterRejected", { count: rejectedCount })}
-                </button>
-              )}
-            </div>
+                {acceptedCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleStatusFilter("Accepted")}
+                    className={`rounded-lg px-2.5 py-1 font-semibold transition-colors ${
+                      statusFilter === "Accepted" ? "bg-emerald-600 text-white shadow-xs" : "text-emerald-700 hover:bg-emerald-50"
+                    }`}
+                  >
+                    {t("imports:filterAccepted", { count: acceptedCount })}
+                  </button>
+                )}
+                {rejectedCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleStatusFilter("Rejected")}
+                    className={`rounded-lg px-2.5 py-1 font-semibold transition-colors ${
+                      statusFilter === "Rejected" ? "bg-rose-600 text-white shadow-xs" : "text-rose-700 hover:bg-rose-50"
+                    }`}
+                  >
+                    {t("imports:filterRejected", { count: rejectedCount })}
+                  </button>
+                )}
+                {skippedCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleStatusFilter("Skipped")}
+                    className={`rounded-lg px-2.5 py-1 font-semibold transition-colors ${
+                      statusFilter === "Skipped" ? "bg-slate-600 text-white shadow-xs" : "text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    {t("imports:skippedBadge")} ({skippedCount})
+                  </button>
+                )}
+              </div>
+            )}
 
             <div className="relative min-w-0 w-full sm:w-auto sm:min-w-[200px]">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-ink-subtle" />
               <input
                 type="search"
                 value={rowSearch}
-                onChange={(e) => setRowSearch(e.target.value)}
+                onChange={(e) => handleRowSearch(e.target.value)}
                 placeholder={t("imports:searchStudents")}
                 aria-label={t("imports:searchStudents")}
                 className="h-9 w-full rounded-xl border border-line bg-white pl-9 pr-3 text-xs text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none"
@@ -640,9 +655,9 @@ export default function ImportBatchDetailView({
         </div>
 
         {/* Data Table */}
-        <div className="max-h-[38rem] overflow-auto rounded-xl border border-line bg-white shadow-xs">
+        <div className="overflow-auto rounded-xl border border-line bg-white shadow-xs">
           <DataTable<ImportBatchRow>
-            rows={filteredRows}
+            rows={pagedRows}
             rowKey="id"
             emptyTitle={t("imports:noMatchingRows")}
             emptyText={t("imports:noMatchingRowsHelp")}
@@ -792,8 +807,12 @@ export default function ImportBatchDetailView({
                             <XCircle className="h-3 w-3 text-rose-600" />
                             {t("imports:rejectedBadge")}
                           </span>
-                          {row.rejectionReason && (
-                            <span className="text-[10px] text-rose-700 italic max-w-xs truncate" title={row.rejectionReason}>
+                          {/* Show row-level reason if different from batch-level reason */}
+                          {row.rejectionReason && row.rejectionReason !== batch.rejectionReason && (
+                            <span
+                              className="max-w-xs truncate text-[10px] italic text-rose-700"
+                              title={row.rejectionReason}
+                            >
                               {row.rejectionReason}
                             </span>
                           )}
@@ -818,6 +837,21 @@ export default function ImportBatchDetailView({
                 },
               },
             ]}
+          />
+        </div>
+
+        {/* Pagination */}
+        <div className="pt-2">
+          <Pagination
+            page={safePage}
+            totalPages={totalPages}
+            totalCount={filteredRows.length}
+            pageSize={pageSize}
+            onChange={setPage}
+            onPageSizeChange={(newSize) => {
+              setPageSize(newSize);
+              setPage(1);
+            }}
           />
         </div>
       </section>

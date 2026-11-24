@@ -22,12 +22,13 @@ public class ImportTemplateLanguageTests
             .Handle(new(RequiresApproval: true, Language: language), CancellationToken.None);
         using var stream = new MemoryStream(result.FileBytes);
         using var workbook = new XLWorkbook(stream);
-        Assert.Equal("Students", workbook.Worksheet(1).Name);
-        Assert.Equal("Instructions", workbook.Worksheet(2).Name);
-        Assert.Equal("Full Name *", workbook.Worksheet(1).Cell(1, 1).GetString());
-        Assert.Equal("Email *", workbook.Worksheet(1).Cell(1, 2).GetString());
-        Assert.Equal("Phone", workbook.Worksheet(1).Cell(1, 3).GetString());
-        var guide = string.Join("\n", workbook.Worksheet(2).CellsUsed().Select(cell => cell.GetString()));
+        // The guide is the first sheet (named in the template's language); data entry is second.
+        Assert.Equal(vietnamese ? "Hướng dẫn" : "Instructions", workbook.Worksheet(1).Name);
+        Assert.Equal("Students", workbook.Worksheet(2).Name);
+        Assert.Equal("Full Name *", workbook.Worksheet(2).Cell(1, 1).GetString());
+        Assert.Equal("Email *", workbook.Worksheet(2).Cell(1, 2).GetString());
+        Assert.Equal("Phone", workbook.Worksheet(2).Cell(1, 3).GetString());
+        var guide = string.Join("\n", workbook.Worksheet(1).CellsUsed().Select(cell => cell.GetString()));
         Assert.Contains(vietnamese ? "Hướng dẫn mẫu danh sách học viên" : "Student Import Template Instructions", guide);
         Assert.Contains(vietnamese ? "Điều phối viên hoặc Quản trị viên duyệt toàn bộ danh sách" : "Coordinator or Admin approves the entire list", guide);
         Assert.Contains(vietnamese ? "tối đa 20 ký tự" : "Max 20 chars", guide);

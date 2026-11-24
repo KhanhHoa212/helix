@@ -128,9 +128,9 @@ try
         return Results.Ok();
     });
     var student = new User { FullName = "Pond verification", Email = $"pond-{Guid.NewGuid():N}@example.test", Role = UserRole.Student, PasswordHash = BCrypt.Net.BCrypt.HashPassword(password, 10),
-        LearningProfile = new LearningProfile { LearningGoals = "Practice English", SelfAssessedLevel = "A2", TargetSkills = "[]", IsCompleted = true } };
+        LearningProfile = new LearningProfile { LearningGoals = "Practice English", TargetSkills = "[]" } };
     var other = new User { FullName = "Other student", Email = $"other-{Guid.NewGuid():N}@example.test", Role = UserRole.Student, PasswordHash = student.PasswordHash,
-        LearningProfile = new LearningProfile { LearningGoals = "Practice English", SelfAssessedLevel = "A2", TargetSkills = "[]", IsCompleted = true } };
+        LearningProfile = new LearningProfile { LearningGoals = "Practice English", TargetSkills = "[]" } };
     var mentor = new User { FullName = "Pond mentor", Email = $"mentor-{Guid.NewGuid():N}@example.test", Role = UserRole.Mentor, PasswordHash = student.PasswordHash };
     using (var scope = app.Services.CreateScope())
     {
@@ -141,7 +141,7 @@ try
     await app.StartAsync();
     using var http = new HttpClient { BaseAddress = new("http://127.0.0.1:5258"), Timeout = TimeSpan.FromSeconds(60) };
     var tokenService = app.Services.GetRequiredService<ITokenService>();
-    string Token(User user) => tokenService.GenerateAccessToken(user.Id, user.Email, user.Role.ToString());
+    string Token(User user) => tokenService.GenerateAccessToken(user.Id, user.Email, user.Role.ToString(), user.SecurityVersion);
     var studentToken = Token(student);
     async Task<HttpResponseMessage> Send(HttpMethod method, string path, object? body = null, string? token = null)
     {

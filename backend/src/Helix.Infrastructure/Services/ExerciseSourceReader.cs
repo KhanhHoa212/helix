@@ -19,11 +19,18 @@ public sealed class ExerciseSourceReader(ICatalogDocumentReader catalogReader, I
         void Add(string text, IReadOnlyList<string> warnings)
         {
             text = text.Replace("\0", "").Trim();
-            for (var offset = 0; offset < text.Length; offset += SectionCharacters)
+            for (var offset = 0; offset < text.Length;)
             {
                 if (pages.Count >= ExerciseRules.MaxPages) throw Invalid("EXERCISE_DOCUMENT_TOO_LONG", "This file is too long. Split it into smaller files.");
-                pages.Add(new(pages.Count + 1, text.Substring(offset, Math.Min(SectionCharacters, text.Length - offset)),
+                var length = Math.Min(SectionCharacters, text.Length - offset);
+                if (offset + length < text.Length)
+                {
+                    var boundary = text.LastIndexOf('\n', offset + length - 1, length);
+                    if (boundary >= offset) length = boundary - offset + 1;
+                }
+                pages.Add(new(pages.Count + 1, text.Substring(offset, length),
                     ExerciseExtraction.TextMethod, offset == 0 ? warnings : [], ""));
+                offset += length;
             }
         }
 

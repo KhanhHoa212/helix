@@ -69,6 +69,16 @@ public class BulkImportUsersCommandHandlerTests
             Mock.Of<ILogger<BulkImportUsersCommandHandler>>());
     }
 
+    private static Course ActiveCourse(
+        ProgramStatus programStatus = ProgramStatus.Active,
+        CourseStatus courseStatus = CourseStatus.Active) => new()
+    {
+        Id = 5,
+        Name = "IELTS Course",
+        Status = courseStatus,
+        Program = new Helix.Domain.Entities.Program { Id = 3, Name = "Hope English 2026", Status = programStatus }
+    };
+
     private static List<User> UsersWithAdmin() => new()
     {
         new() { Id = ActorId, Email = "admin@helix.local", Role = UserRole.Admin, Status = UserStatus.Active }
@@ -228,6 +238,7 @@ public class BulkImportUsersCommandHandlerTests
 
         var targetClass = new Class
         {
+            Course = ActiveCourse(),
             Id = 20,
             Name = "IELTS K18",
             Capacity = 5,
@@ -311,6 +322,7 @@ public class BulkImportUsersCommandHandlerTests
 
         var targetClass = new Class
         {
+            Course = ActiveCourse(),
             Id = 21,
             Name = "IELTS K19",
             Capacity = 3,
@@ -352,6 +364,7 @@ public class BulkImportUsersCommandHandlerTests
 
         var targetClass = new Class
         {
+            Course = ActiveCourse(),
             Id = 22,
             Name = "IELTS K17",
             Capacity = 30,
@@ -392,6 +405,7 @@ public class BulkImportUsersCommandHandlerTests
 
         var targetClass = new Class
         {
+            Course = ActiveCourse(),
             Id = 23,
             Name = "IELTS K20",
             Capacity = 3,
@@ -449,6 +463,7 @@ public class BulkImportUsersCommandHandlerTests
 
         var targetClass = new Class
         {
+            Course = ActiveCourse(),
             Id = 24,
             Name = "IELTS K16",
             Capacity = 30,
@@ -470,6 +485,74 @@ public class BulkImportUsersCommandHandlerTests
 
         // Assert
         Assert.Equal("CLASS_NOT_OPEN", exception.Code);
+        _contextMock.Verify(c => c.Users.AddRange(It.IsAny<IEnumerable<User>>()), Times.Never);
+        _contextMock.Verify(c => c.Enrollments.AddRange(It.IsAny<IEnumerable<Enrollment>>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenProgramIsDraft_ThrowsConflictWithProgramNotPublishedCode()
+    {
+        // Arrange
+        _contextMock.Setup(c => c.Users).Returns(UsersWithAdmin().BuildMockDbSet().Object);
+
+        var targetClass = new Class
+        {
+            Id = 26,
+            Name = "IELTS K19",
+            Capacity = 30,
+            Status = ClassStatus.Upcoming,
+            EndDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30)),
+            Course = ActiveCourse(ProgramStatus.Draft, CourseStatus.Active),
+            Enrollments = new List<Enrollment>()
+        };
+        _contextMock.Setup(c => c.Classes)
+            .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.Enrollments)
+            .Returns(new List<Enrollment>().BuildMockDbSet().Object);
+
+        var rows = new List<BulkImportUserRow> { new("Nguyen Van A", "a@helix.local", null) };
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ConflictException>(() => _handler.Handle(
+            new BulkImportUsersCommand(Guid.NewGuid(), rows, null, targetClass.Id),
+            CancellationToken.None));
+
+        // Assert
+        Assert.Equal("IMPORT_PROGRAM_NOT_PUBLISHED", exception.Code);
+        _contextMock.Verify(c => c.Users.AddRange(It.IsAny<IEnumerable<User>>()), Times.Never);
+        _contextMock.Verify(c => c.Enrollments.AddRange(It.IsAny<IEnumerable<Enrollment>>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenCourseIsArchived_ThrowsConflictWithCourseArchivedCode()
+    {
+        // Arrange
+        _contextMock.Setup(c => c.Users).Returns(UsersWithAdmin().BuildMockDbSet().Object);
+
+        var targetClass = new Class
+        {
+            Id = 26,
+            Name = "IELTS K19",
+            Capacity = 30,
+            Status = ClassStatus.Upcoming,
+            EndDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30)),
+            Course = ActiveCourse(ProgramStatus.Active, CourseStatus.Archived),
+            Enrollments = new List<Enrollment>()
+        };
+        _contextMock.Setup(c => c.Classes)
+            .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.Enrollments)
+            .Returns(new List<Enrollment>().BuildMockDbSet().Object);
+
+        var rows = new List<BulkImportUserRow> { new("Nguyen Van A", "a@helix.local", null) };
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ConflictException>(() => _handler.Handle(
+            new BulkImportUsersCommand(Guid.NewGuid(), rows, null, targetClass.Id),
+            CancellationToken.None));
+
+        // Assert
+        Assert.Equal("IMPORT_COURSE_ARCHIVED", exception.Code);
         _contextMock.Verify(c => c.Users.AddRange(It.IsAny<IEnumerable<User>>()), Times.Never);
         _contextMock.Verify(c => c.Enrollments.AddRange(It.IsAny<IEnumerable<Enrollment>>()), Times.Never);
     }
@@ -506,6 +589,7 @@ public class BulkImportUsersCommandHandlerTests
 
         var targetClass = new Class
         {
+            Course = ActiveCourse(),
             Id = 25,
             Name = "IELTS K21",
             Capacity = 5,

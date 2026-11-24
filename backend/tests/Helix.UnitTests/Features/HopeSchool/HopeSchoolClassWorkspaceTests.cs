@@ -37,7 +37,7 @@ public class HopeSchoolClassWorkspaceTests
         {
             new() { Id = 10, FullName = "Actor", Role = actorRole, Status = UserStatus.Active },
             new() { Id = 101, FullName = "Hope Student", Email = "hope@example.com", Role = UserRole.Student, Status = UserStatus.Active },
-            new() { Id = 200, FullName = "Other Student", Email = "other@example.com", Role = UserRole.Student, Status = UserStatus.Active },
+            new() { Id = 200, FullName = "Other Student", Email = "other@example.com", Role = UserRole.Student, Status = UserStatus.Pending },
             mentor,
         }.BuildMockDbSet().Object);
 
@@ -361,6 +361,29 @@ public class HopeSchoolClassWorkspaceTests
     }
 
     [Fact]
+    public async Task StudentGradebook_TransferredOutClass_IgnoresAssignmentsDueAfterTransfer()
+    {
+        Arrange();
+        var transferredAt = new DateTimeOffset(2026, 11, 6, 0, 0, 0, TimeSpan.Zero);
+        var enrollment = _context.Object.Enrollments.First(e => e.Id == 1);
+        enrollment.Status = EnrollmentStatus.Transferred;
+        enrollment.UnenrolledAt = transferredAt;
+        var assignments = _context.Object.Assignments.ToList();
+        assignments.Add(new Assignment { Id = 3, ClassId = 25, SessionId = 1, Title = "Before transfer", Status = AssignmentStatus.Closed, Deadline = transferredAt.AddDays(-1), MaxScore = 10 });
+        assignments.Add(new Assignment { Id = 4, ClassId = 25, SessionId = 1, Title = "After transfer", Status = AssignmentStatus.Closed, Deadline = transferredAt.AddDays(2), MaxScore = 10 });
+        _context.Setup(c => c.Assignments).Returns(assignments.BuildMockDbSet().Object);
+
+        var book = await new GetHopeStudentGradebookQueryHandler(_context.Object, _currentUser.Object, _clock.Object)
+            .Handle(new GetHopeStudentGradebookQuery(101), CancellationToken.None);
+
+        var cls = Assert.Single(book.Classes);
+        Assert.Equal(2, cls.Totals.Due); // the graded essay and the unsubmitted one before the transfer
+        Assert.Equal(1, cls.Totals.Submitted);
+        Assert.Equal("Missing", Assert.Single(cls.Assignments, r => r.AssignmentId == 3).Status);
+        Assert.DoesNotContain(cls.Assignments, r => r.AssignmentId == 4);
+    }
+
+    [Fact]
     public async Task StudentHistory_NotAHopeStudent_IsNotFound()
     {
         Arrange();
@@ -406,6 +429,103 @@ public class HopeSchoolClassWorkspaceTests
         var unassigned = await handler.Handle(new GetHopeSchoolStudentsTrackingQuery(null, "Unassigned", null, null, 1, 10), CancellationToken.None);
         Assert.Empty(placed.Items);
         Assert.Single(unassigned.Items);
+    }
+
+    [Fact]
+    public async Task ClassMaterials_ListsLessonAndClassMaterialsWithSessionRefs()
+    {
+        Arrange();
+        // A second material attached to lesson 3 (later lesson, listed after lesson 1's).
+        var sessions = _context.Object.Sessions.ToList();
+        var late = new Material { Id = 73, Title = "Late handout", FileType = FileType.Pdf, FileUrl = "materials/late.pdf" };
+        var lateLink = new SessionMaterial { SessionId = 3, Session = sessions.Single(s => s.Id == 3), MaterialId = 73, Material = late };
+        late.SessionMaterials = new List<SessionMaterial> { lateLink };
+        var links = _context.Object.SessionMaterials.ToList();
+        links.Add(lateLink);
+        _context.Setup(c => c.SessionMaterials).Returns(links.BuildMockDbSet().Object);
+
+        var materials = await new GetHopeClassMaterialsQueryHandler(_context.Object, _currentUser.Object)
+            .Handle(new GetHopeClassMaterialsQuery(25), CancellationToken.None);
+
+        Assert.Equal(new long[] { 70, 73, 71 }, materials.Select(m => m.MaterialId)); // class-wide last
+        var first = materials[0];
+        Assert.Equal("Session", first.Scope);
+        Assert.Equal(1, first.SessionId);
+        Assert.Equal(1, first.SessionNumber);
+        Assert.Equal(new DateOnly(2026, 11, 3), first.SessionDate);
+        Assert.Equal(3, materials[1].SessionNumber);
+        var shared = materials[2];
+        Assert.Equal("Class", shared.Scope);
+        Assert.Null(shared.SessionId);
+        Assert.Null(shared.SessionNumber);
+        Assert.DoesNotContain(materials, m => m.MaterialId == 72); // belongs to another class
+    }
+
+    [Fact]
+    public async Task ClassAssignments_ListsPublishedAssignmentsWithResults()
+    {
+        Arrange();
+
+        var assignments = await new GetHopeClassAssignmentsQueryHandler(_context.Object, _currentUser.Object, _clock.Object)
+            .Handle(new GetHopeClassAssignmentsQuery(25), CancellationToken.None);
+
+        var assignment = Assert.Single(assignments); // the draft is hidden
+        Assert.Equal("Submission", assignment.Kind);
+        Assert.Equal(1, assignment.SessionId);
+        Assert.Equal(1, assignment.SessionNumber);
+        Assert.Equal(1, assignment.SubmittedCount);
+        Assert.Equal(2, assignment.StudentCount);
+        var graded = assignment.Results.Single(r => r.StudentId == 101);
+        Assert.Equal(7, graded.Score);
+        Assert.Equal("Good", graded.Feedback);
+        Assert.Equal("Missing", assignment.Results.Single(r => r.StudentId == 200).Status);
+    }
+
+    [Fact]
+    public async Task ClassAssignments_HidesScoreTheStudentCannotSeeYet()
+    {
+        Arrange();
+        _graded.ShowScoreImmediately = false;
+        _graded.ShowFeedbackImmediately = false;
+
+        var assignments = await new GetHopeClassAssignmentsQueryHandler(_context.Object, _currentUser.Object, _clock.Object)
+            .Handle(new GetHopeClassAssignmentsQuery(25), CancellationToken.None);
+
+        var graded = Assert.Single(assignments).Results.Single(r => r.StudentId == 101);
+        Assert.Equal("Graded", graded.Status);
+        Assert.Null(graded.Score);
+        Assert.Null(graded.Feedback);
+    }
+
+    [Theory]
+    [InlineData(26)] // no Hope student
+    [InlineData(27)] // archived
+    [InlineData(99)] // missing
+    public async Task ClassLists_NotVisibleClass_IsNotFound(long classId)
+    {
+        Arrange();
+
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            new GetHopeClassMaterialsQueryHandler(_context.Object, _currentUser.Object)
+                .Handle(new GetHopeClassMaterialsQuery(classId), CancellationToken.None));
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            new GetHopeClassAssignmentsQueryHandler(_context.Object, _currentUser.Object, _clock.Object)
+                .Handle(new GetHopeClassAssignmentsQuery(classId), CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData(UserRole.Student)]
+    [InlineData(UserRole.Mentor)]
+    public async Task ClassLists_OtherRoles_AreForbidden(UserRole role)
+    {
+        Arrange(role);
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+            new GetHopeClassMaterialsQueryHandler(_context.Object, _currentUser.Object)
+                .Handle(new GetHopeClassMaterialsQuery(25), CancellationToken.None));
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+            new GetHopeClassAssignmentsQueryHandler(_context.Object, _currentUser.Object, _clock.Object)
+                .Handle(new GetHopeClassAssignmentsQuery(25), CancellationToken.None));
     }
 
     [Fact]

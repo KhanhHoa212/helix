@@ -50,6 +50,8 @@ export interface UpdateUserInput {
   phone?: string | null;
   role: UserRole;
   status: UserStatus;
+  /** `updatedAt` of the account version the form was opened on (optimistic concurrency). */
+  expectedUpdatedAt: string;
 }
 
 export interface AuditLog {
@@ -123,6 +125,7 @@ export interface UpdateUserRequest {
   phone?: string | null;
   role: UserRole;
   status: UserStatus;
+  expectedUpdatedAt: string;
 }
 
 export interface SetUserStatusRequest {
@@ -154,6 +157,8 @@ export type AuditAction =
   | "User.GoogleUnlinked"
   | "StudentImport.Reviewed"
   | "Attendance.SheetSaved"
+  | "Attendance.LegacyReviewRequired"
+  | "HopeSchoolReport.SharingChanged"
   | "Assignment.Created"
   | "Assignment.StatusChanged"
   | "Assignment.DeadlineChanged"
@@ -175,17 +180,20 @@ export type AuditAction =
   | "Program.Archived"
   | "Program.Restored"
   | "Program.Deleted"
+  | "Program.DeletedWithContents"
   | "Program.Duplicated"
   | "Course.Created"
   | "Course.Updated"
   | "Course.Archived"
   | "Course.Restored"
   | "Course.Deleted"
+  | "Course.DeletedWithContents"
   | "Course.Duplicated"
   | "Class.Created"
   | "Class.Updated"
   | "Class.Archived"
   | "Class.Deleted"
+  | "Class.DeletedWithContents"
   | "Class.Duplicated"
   | "Class.MentorAssigned"
   | "Class.MentorRemoved"
@@ -195,7 +203,18 @@ export type AuditAction =
   | "Session.Rescheduled"
   | "Session.Cancelled"
   | "Session.Completed"
-  | "Audit.Exported";
+  | "Audit.Exported"
+  | "Account.ProfileUpdated"
+  | "Account.AvatarUpdated"
+  | "Account.AvatarRemoved"
+  | "Account.PasswordChanged"
+  | "Account.PasswordSet"
+  | "Account.OtherSessionsEnded"
+  | "Account.Activated"
+  | "Auth.LoginFailed"
+  | "Auth.AccountLocked"
+  | "Auth.PasswordReset"
+  | "Assessment.Deleted";
 
 export interface AuditActionGroup {
   label: string;
@@ -213,6 +232,16 @@ export const AUDIT_ACTION_GROUPS: AuditActionGroup[] = [
       "User.ActivationResent",
       "User.BulkImported",
       "User.GoogleUnlinked",
+      "Account.ProfileUpdated",
+      "Account.AvatarUpdated",
+      "Account.AvatarRemoved",
+      "Account.PasswordChanged",
+      "Account.PasswordSet",
+      "Account.OtherSessionsEnded",
+      "Account.Activated",
+      "Auth.LoginFailed",
+      "Auth.AccountLocked",
+      "Auth.PasswordReset",
     ],
   },
   {
@@ -223,12 +252,14 @@ export const AUDIT_ACTION_GROUPS: AuditActionGroup[] = [
       "Program.Archived",
       "Program.Restored",
       "Program.Deleted",
+      "Program.DeletedWithContents",
       "Program.Duplicated",
       "Course.Created",
       "Course.Updated",
       "Course.Archived",
       "Course.Restored",
       "Course.Deleted",
+      "Course.DeletedWithContents",
       "Course.Duplicated",
     ],
   },
@@ -239,6 +270,7 @@ export const AUDIT_ACTION_GROUPS: AuditActionGroup[] = [
       "Class.Updated",
       "Class.Archived",
       "Class.Deleted",
+      "Class.DeletedWithContents",
       "Class.Duplicated",
       "Class.MentorAssigned",
       "Class.MentorRemoved",
@@ -258,6 +290,7 @@ export const AUDIT_ACTION_GROUPS: AuditActionGroup[] = [
       "Session.Cancelled",
       "Session.Completed",
       "Attendance.SheetSaved",
+      "Attendance.LegacyReviewRequired",
     ],
   },
   {
@@ -269,6 +302,7 @@ export const AUDIT_ACTION_GROUPS: AuditActionGroup[] = [
       "StudentImport.Cancelled",
       "StudentImport.EnrolledToClass",
       "StudentImport.Reviewed",
+      "HopeSchoolReport.SharingChanged",
     ],
   },
   {
@@ -282,6 +316,7 @@ export const AUDIT_ACTION_GROUPS: AuditActionGroup[] = [
       "Grade.Returned",
       "SubmissionAiFeedback.Approved",
       "Material.Deleted",
+      "Assessment.Deleted",
     ],
   },
   {
@@ -377,9 +412,12 @@ export interface ClassLookupCourse {
   classes: ClassLookupClass[];
 }
 
+export type AdminProgramStatus = "Draft" | "Active" | "Completed" | "Archived";
+
 export interface ClassLookupProgram {
   id: number;
   name: string;
+  status: AdminProgramStatus;
   courses: ClassLookupCourse[];
 }
 

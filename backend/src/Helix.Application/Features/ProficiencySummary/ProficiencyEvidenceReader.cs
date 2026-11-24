@@ -51,12 +51,30 @@ public static class ProficiencyEvidenceReader
                     orderby block.AssessmentAttemptId, block.SequenceNo, item.SequenceNo
                     select new
                     {
+                        ItemId = item.Id, AttemptId = block.AssessmentAttemptId!.Value, VersionId = question.Id, question.Prompt,
                         question.SkillAreaId, question.TargetCefr, Label = label == null ? null : label.Label,
-                        evaluation.EarnedPoints, item.MaxPointsSnapshot
+                        evaluation.EarnedPoints, item.MaxPointsSnapshot, response.ResponsePayloadJson
                     })
                 .ToListAsync(ct);
-            answers = rows.Select(r => new AnsweredItem(skillOf.GetValueOrDefault(r.SkillAreaId, "Other"), r.TargetCefr, r.Label,
-                    r.MaxPointsSnapshot > 0 && r.EarnedPoints >= r.MaxPointsSnapshot))
+            // The options of those questions, so an example can say what the student chose and what was right.
+            var versionIds = rows.Select(r => r.VersionId).Distinct().ToList();
+            var options = (await db.QuestionVersionOptions.AsNoTracking()
+                    .Where(o => versionIds.Contains(o.QuestionVersionId))
+                    .Select(o => new { o.QuestionVersionId, o.OptionKey, o.Content, o.IsCorrect, o.DisplayOrder })
+                    .ToListAsync(ct))
+                .GroupBy(o => o.QuestionVersionId).ToDictionary(g => g.Key, g => g.OrderBy(o => o.DisplayOrder).ToList());
+            var order = window.Select((id, index) => (id, index)).ToDictionary(x => x.id, x => x.index);
+            answers = rows.Select(r =>
+                {
+                    var choices = options.GetValueOrDefault(r.VersionId) ?? [];
+                    var selected = SelectedKeys(r.ResponsePayloadJson);
+                    string? Join(IEnumerable<string> texts) { var list = texts.ToList(); return list.Count == 0 ? null : string.Join(" / ", list); }
+                    return new AnsweredItem(skillOf.GetValueOrDefault(r.SkillAreaId, "Other"), r.TargetCefr, r.Label,
+                        r.MaxPointsSnapshot > 0 && r.EarnedPoints >= r.MaxPointsSnapshot, r.ItemId, r.Prompt,
+                        Join(choices.Where(o => selected.Contains(o.OptionKey)).Select(o => o.Content)),
+                        Join(choices.Where(o => o.IsCorrect).Select(o => o.Content)),
+                        order.GetValueOrDefault(r.AttemptId));
+                })
                 .ToList();
         }
 
@@ -89,6 +107,22 @@ public static class ProficiencyEvidenceReader
     {
         var shares = CompanionSkills.FromSkillArea(areaName);
         return shares.Count == 1 ? shares[0].Skill : areaName;
+    }
+
+    /// <summary>The option keys a stored placement answer chose (<c>{"selectedKeys":[...]}</c>); none when it cannot be read.</summary>
+    private static HashSet<string> SelectedKeys(string? payload)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(payload) ? "{}" : payload);
+            foreach (var property in document.RootElement.EnumerateObject())
+                if (property.NameEquals("selectedKeys") || property.Name.Equals("SelectedKeys", StringComparison.OrdinalIgnoreCase))
+                    return property.Value.ValueKind == JsonValueKind.Array
+                        ? property.Value.EnumerateArray().Where(k => k.ValueKind == JsonValueKind.String).Select(k => k.GetString()!).ToHashSet()
+                        : [];
+        }
+        catch (JsonException) { }
+        return [];
     }
 
     private static T? Read<T>(string? json) where T : class

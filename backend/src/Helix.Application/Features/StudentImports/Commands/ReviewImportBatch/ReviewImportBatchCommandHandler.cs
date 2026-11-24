@@ -25,6 +25,9 @@ public class ReviewImportBatchCommandHandler : IRequestHandler<ReviewImportBatch
     private readonly IAppNotificationPublisher _publisher;
     private readonly ILogger<ReviewImportBatchCommandHandler> _logger;
 
+    // Same text the submit step records for students who are already in the class.
+    private const string AlreadyEnrolledReason = "Học viên đã tham gia lớp học này.";
+
     public ReviewImportBatchCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
@@ -86,6 +89,8 @@ public class ReviewImportBatchCommandHandler : IRequestHandler<ReviewImportBatch
         var newlyEnrolledStudentIds = new List<long>();
         var acceptedCount = 0;
         var rejectedCount = 0;
+        var alreadyEnrolledCount = 0;
+        var removedAccountCount = 0;
         Class? targetClass = null;
 
         try
@@ -95,6 +100,7 @@ public class ReviewImportBatchCommandHandler : IRequestHandler<ReviewImportBatch
             {
                 targetClass = await _context.Classes
                     .Include(c => c.Course).ThenInclude(c => c.Program)
+                    .Include(c => c.Mentor)
                     .Include(c => c.Enrollments)
                     .FirstOrDefaultAsync(c => c.Id == targetClassId, transactionToken)
                     ?? throw new NotFoundException(nameof(Class), targetClassId, "IMPORT_CLASS_NOT_FOUND");
@@ -109,14 +115,30 @@ public class ReviewImportBatchCommandHandler : IRequestHandler<ReviewImportBatch
                 if (newlyAcceptedRows.Count > 0)
                     StudentImportAccess.RequirePublishedProgram(targetClass.Course.Program.Status);
 
-                var currentActiveCount = targetClass.Enrollments.Count(e => e.Status == EnrollmentStatus.Active);
+                var activeEnrollments = targetClass.Enrollments.Where(e => e.Status == EnrollmentStatus.Active).ToList();
+                var currentActiveCount = activeEnrollments.Count;
                 var remainingCapacity = targetClass.Capacity - currentActiveCount;
 
-                if (newlyAcceptedRows.Count > remainingCapacity)
+                // A student can reach the target class after the list was submitted (a second list,
+                // or a transfer). Accepting such a row must not enroll again (one active enrollment
+                // per student and class), so it is skipped like the submit step does, and it does
+                // not use a seat.
+                var activeStudentIds = activeEnrollments.Select(e => e.StudentId).ToHashSet();
+                var alreadyEnrolledRowIds = newlyAcceptedRows
+                    .Where(r =>
+                    {
+                        var rowUserId = r.CreatedUserId ?? r.MatchedUserId;
+                        return rowUserId.HasValue && activeStudentIds.Contains(rowUserId.Value);
+                    })
+                    .Select(r => r.Id)
+                    .ToHashSet();
+                var seatsNeeded = newlyAcceptedRows.Count - alreadyEnrolledRowIds.Count;
+
+                if (seatsNeeded > remainingCapacity)
                 {
                     throw new ConflictException(
                         $"Class '{targetClass.Name}' capacity exceeded. Capacity is {targetClass.Capacity}, currently has {currentActiveCount} active students. " +
-                        $"Attempted to enroll {newlyAcceptedRows.Count} students, but only {remainingCapacity} seats are remaining.",
+                        $"Attempted to enroll {seatsNeeded} students, but only {remainingCapacity} seats are remaining.",
                         "CLASS_CAPACITY_EXCEEDED");
                 }
 
@@ -154,7 +176,19 @@ public class ReviewImportBatchCommandHandler : IRequestHandler<ReviewImportBatch
                 {
                     var isAccepted = decisionsByRowId.TryGetValue(row.Id, out var decision) && decision.Accept;
 
-                    if (isAccepted)
+                    if (isAccepted && alreadyEnrolledRowIds.Contains(row.Id))
+                    {
+                        // Already actively enrolled: leave the account and enrollments untouched,
+                        // send no email or notification, and record the same outcome as at submit.
+                        row.ReviewStatus = ImportRowReviewStatus.Skipped;
+                        row.RejectionReason = AlreadyEnrolledReason;
+                        row.ReviewedById = actor.Id;
+                        row.ReviewedAt = now;
+                        row.PendingEmail = null;
+                        row.UpdatedAt = now;
+                        alreadyEnrolledCount++;
+                    }
+                    else if (isAccepted)
                     {
                         var userId = row.CreatedUserId ?? row.MatchedUserId;
                         if (!userId.HasValue || !usersById.TryGetValue(userId.Value, out var user))
@@ -330,9 +364,19 @@ public class ReviewImportBatchCommandHandler : IRequestHandler<ReviewImportBatch
                     _context.OutboxEmailJobs.AddRange(outboxJobs);
                 }
 
+                // Decided exception to BR-41: a Pending account this import created for a rejected row
+                // was never accepted or activated, so it is removed in the same save as the review.
+                // The user rows were locked above, before their status was read.
+                var rejectedCreatedUserIds = pendingRows
+                    .Where(r => r.ReviewStatus == ImportRowReviewStatus.Rejected && r.CreatedUserId.HasValue)
+                    .Select(r => r.CreatedUserId!.Value)
+                    .ToList();
+                removedAccountCount = await UnusedImportAccountCleanup.RemoveAsync(
+                    _context, batch, rejectedCreatedUserIds, transactionToken);
+
                 // Enrich before this save so the audit row commits with the review it describes,
                 // instead of depending on the later, best-effort notification save.
-                _auditScope.Enrich(batch.Id.ToString(), $"Review completed: {acceptedCount} accepted, {rejectedCount} rejected; batch status: {batch.Status}.");
+                _auditScope.Enrich(batch.Id.ToString(), $"Review completed: {acceptedCount} accepted, {rejectedCount} rejected, {alreadyEnrolledCount} skipped (already enrolled); batch status: {batch.Status}{UnusedImportAccountCleanup.RemovedSuffix(removedAccountCount)}.");
                 await _context.SaveChangesAsync(transactionToken);
             }, cancellationToken);
         }

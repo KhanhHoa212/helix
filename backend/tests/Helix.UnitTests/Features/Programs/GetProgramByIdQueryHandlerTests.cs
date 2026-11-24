@@ -1,3 +1,4 @@
+using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.Programs.Queries.GetProgramById;
 using Helix.Domain.Entities;
@@ -62,7 +63,7 @@ public class GetProgramByIdQueryHandlerTests
             .Returns(new List<Program> { program }.BuildMockDbSet().Object);
         context.SetupGet(item => item.Courses)
             .Returns(new List<Course> { course }.BuildMockDbSet().Object);
-        var handler = new GetProgramByIdQueryHandler(context.Object, new FrozenClock());
+        var handler = new GetProgramByIdQueryHandler(context.Object, new FrozenClock(), TestActors.CurrentUser(UserRole.Coordinator).Object);
 
         // Act
         var result = await handler.Handle(new GetProgramByIdQuery(program.Id), CancellationToken.None);
@@ -96,13 +97,74 @@ public class GetProgramByIdQueryHandlerTests
         context.SetupGet(c => c.Programs).Returns(new List<Program> { program }.BuildMockDbSet().Object);
         context.SetupGet(c => c.Courses).Returns(courses.BuildMockDbSet().Object);
 
-        var result = await new GetProgramByIdQueryHandler(context.Object, new FrozenClock()).Handle(new(1), default);
+        var result = await new GetProgramByIdQueryHandler(context.Object, new FrozenClock(), TestActors.CurrentUser(UserRole.Coordinator).Object).Handle(new(1), default);
 
         Assert.Equal(7, result.CoursesCount);
         Assert.Equal(7, result.ClassesCount);
         Assert.Equal(70, result.TotalCapacity);
         Assert.Equal(5, result.Courses.Count);
         Assert.Equal(3, result.ReadinessIssues.Count);
+    }
+
+    [Theory]
+    [InlineData(UserRole.Student)]
+    [InlineData(UserRole.Mentor)]
+    [InlineData(UserRole.HopeSchoolRepresentative)]
+    public async Task Handle_WhenNonStaffAndProgramIsDraft_ThrowsNotFoundException(UserRole role)
+    {
+        // Arrange
+        var handler = CreateHandler(ContextWithProgram(ProgramStatus.Draft), role);
+
+        // Act
+        var act = () => handler.Handle(new GetProgramByIdQuery(1), CancellationToken.None);
+
+        // Assert
+        await Assert.ThrowsAsync<NotFoundException>(act);
+    }
+
+    [Theory]
+    [InlineData(UserRole.Admin)]
+    [InlineData(UserRole.Coordinator)]
+    public async Task Handle_WhenStaffAndProgramIsDraft_ReturnsProgram(UserRole role)
+    {
+        // Arrange
+        var handler = CreateHandler(ContextWithProgram(ProgramStatus.Draft), role);
+
+        // Act
+        var result = await handler.Handle(new GetProgramByIdQuery(1), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(1, result.Id);
+        Assert.Equal(ProgramStatus.Draft, result.Status);
+    }
+
+    [Theory]
+    [InlineData(UserRole.Student, ProgramStatus.Active)]
+    [InlineData(UserRole.Mentor, ProgramStatus.Completed)]
+    [InlineData(UserRole.HopeSchoolRepresentative, ProgramStatus.Archived)]
+    public async Task Handle_WhenNonStaffAndProgramIsNotDraft_ReturnsProgram(UserRole role, ProgramStatus status)
+    {
+        // Arrange
+        var handler = CreateHandler(ContextWithProgram(status), role);
+
+        // Act
+        var result = await handler.Handle(new GetProgramByIdQuery(1), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(1, result.Id);
+        Assert.Equal(status, result.Status);
+    }
+
+    private static GetProgramByIdQueryHandler CreateHandler(Mock<IApplicationDbContext> context, UserRole role) =>
+        new(context.Object, new FrozenClock(), TestActors.CurrentUser(role).Object);
+
+    private static Mock<IApplicationDbContext> ContextWithProgram(ProgramStatus status)
+    {
+        var program = new Program { Id = 1, Name = "Program", Status = status, Courses = new List<Course>() };
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(item => item.Programs).Returns(new List<Program> { program }.BuildMockDbSet().Object);
+        context.SetupGet(item => item.Courses).Returns(new List<Course>().BuildMockDbSet().Object);
+        return context;
     }
 
     private static Class CreateClass(long id, Course course, ClassStatus status) => new()

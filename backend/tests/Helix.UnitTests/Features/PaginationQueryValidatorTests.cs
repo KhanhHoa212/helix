@@ -4,7 +4,6 @@ using Helix.Application.Features.Audit.Queries.GetAuditLogs;
 using Helix.Application.Features.Classes.Queries.GetClasses;
 using Helix.Application.Features.Courses.Queries.GetCourses;
 using Helix.Application.Features.Enrollments.Queries.GetClassEnrollments;
-using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolPrograms;
 using Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolStudentsTracking;
 using Helix.Application.Features.Programs.Queries.GetPrograms;
 using Helix.Application.Features.Users.Queries.GetUsers;
@@ -63,16 +62,6 @@ public class PaginationQueryValidatorTests
     {
         var result = new GetHopeSchoolStudentsTrackingQueryValidator()
             .TestValidate(new GetHopeSchoolStudentsTrackingQuery(PageNumber: OverflowingPageNumber, PageSize: 100));
-
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, error => error.ErrorMessage.Contains("outside the supported range"));
-    }
-
-    [Fact]
-    public void GetHopeSchoolProgramsQuery_WhenPageOffsetOverflowsInt_HasValidationError()
-    {
-        var result = new GetHopeSchoolProgramsQueryValidator()
-            .TestValidate(new GetHopeSchoolProgramsQuery(PageNumber: OverflowingPageNumber, PageSize: 100));
 
         Assert.False(result.IsValid);
         Assert.Contains(result.Errors, error => error.ErrorMessage.Contains("outside the supported range"));

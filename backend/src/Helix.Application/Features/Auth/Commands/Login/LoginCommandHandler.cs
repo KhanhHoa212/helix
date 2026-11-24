@@ -2,6 +2,7 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Auth.Common;
 using Helix.Application.Features.Auth.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -20,6 +21,7 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
     private readonly IIdentityService _identityService;
     private readonly ITokenService _tokenService;
     private readonly IDateTimeService _clock;
+    private readonly ICurrentUserService _currentUser;
     private readonly ILogger<LoginCommandHandler> _logger;
 
     public LoginCommandHandler(
@@ -27,12 +29,14 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
         IIdentityService identityService,
         ITokenService tokenService,
         IDateTimeService clock,
+        ICurrentUserService currentUser,
         ILogger<LoginCommandHandler> logger)
     {
         _context = context;
         _identityService = identityService;
         _tokenService = tokenService;
         _clock = clock;
+        _currentUser = currentUser;
         _logger = logger;
     }
 
@@ -51,6 +55,17 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
             // BR-04: spend the same BCrypt work as a real check, otherwise the response time
             // tells an attacker which emails have an account.
             _identityService.SimulatePasswordVerification(request.Password);
+
+            // Only an existing account is audited; an unknown email writes nothing so the
+            // request text is never stored.
+            if (user != null)
+            {
+                await TryRecordAsync(
+                    [AuthAuditLog.ForAnonymous(
+                        AuthAuditLog.LoginFailed, user.Id, "Account has no password set", _currentUser)],
+                    cancellationToken);
+            }
+
             throw new UnauthorizedAccessException("Invalid email or password.");
         }
 
@@ -67,12 +82,18 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
 
                 // Same timing as any failed login; the real hash is never checked while locked.
                 _identityService.SimulatePasswordVerification(request.Password);
+                await TryRecordAsync(
+                    [AuthAuditLog.ForAnonymous(
+                        AuthAuditLog.LoginFailed, user.Id,
+                        $"Account locked until {FormatUtc(user.LockoutEnd.Value)}", _currentUser)],
+                    cancellationToken);
                 throw new UnauthorizedAccessException("Invalid email or password.");
             }
 
-            // Lockout period has elapsed — clear lockout state and reset failed count
-            user.LockoutEnd = null;
-            user.FailedLoginAttempts = 0;
+            // Lockout period has elapsed. The tracked user is intentionally left untouched here:
+            // RegisterFailedLoginAttemptAsync resets an expired lockout itself, the success and
+            // inactive paths below clear it, and the audit SaveChanges on a failed sign-in must
+            // not overwrite the atomic counter with a stale in-memory value.
         }
 
         var isPasswordValid = _identityService.VerifyPassword(user.PasswordHash, request.Password);
@@ -94,6 +115,29 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
                     user.Id, user.Email, lockoutEnd, attempt.FailedLoginAttempts);
             }
 
+            var auditRows = new List<AuditLog>
+            {
+                AuthAuditLog.ForAnonymous(
+                    AuthAuditLog.LoginFailed, user.Id,
+                    attempt is null
+                        ? "Wrong password"
+                        : $"Wrong password (attempt {attempt.FailedLoginAttempts}/{MaxFailedAccessAttempts})",
+                    _currentUser)
+            };
+
+            // The attempt that crosses the threshold is the one that newly locks the account.
+            if (attempt is { LockoutEnd: { } newLockoutEnd }
+                && newLockoutEnd > now
+                && attempt.FailedLoginAttempts == MaxFailedAccessAttempts)
+            {
+                auditRows.Add(AuthAuditLog.ForAnonymous(
+                    AuthAuditLog.AccountLocked, user.Id,
+                    $"Locked until {FormatUtc(newLockoutEnd)} after {MaxFailedAccessAttempts} failed sign-ins",
+                    _currentUser));
+            }
+
+            await TryRecordAsync(auditRows, cancellationToken);
+
             // BR-04: generic message — announcing a fresh lockout would confirm the account exists.
             throw new UnauthorizedAccessException("Invalid email or password.");
         }
@@ -106,6 +150,11 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
                 user.LockoutEnd = null;
                 await _context.SaveChangesAsync(cancellationToken);
             }
+
+            await TryRecordAsync(
+                [AuthAuditLog.ForAnonymous(
+                    AuthAuditLog.LoginFailed, user.Id, $"Account not active ({user.Status})", _currentUser)],
+                cancellationToken);
 
             // BR-04: same public answer as a wrong password; the real reason stays in the log.
             _logger.LogWarning(
@@ -152,5 +201,29 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
         );
 
         return new LoginResponse(accessToken, refreshTokenString, expiresAt, userDto);
+    }
+
+    private static string FormatUtc(DateTimeOffset value) =>
+        value.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Best-effort audit write for a rejected sign-in: a failure is logged and swallowed so the
+    /// caller still answers with the same generic error (BR-04), never a different exception.
+    /// </summary>
+    private async Task TryRecordAsync(IReadOnlyCollection<AuditLog> rows, CancellationToken cancellationToken)
+    {
+        try
+        {
+            foreach (var row in rows)
+            {
+                _context.AuditLogs.Add(row);
+            }
+
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not write the sign-in audit record ({Action}).", rows.First().Action);
+        }
     }
 }

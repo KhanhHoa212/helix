@@ -25,4 +25,5 @@ public sealed record ClassLookupCourseDto(
 public sealed record ClassLookupProgramDto(
     long Id,
     string Name,
-    IReadOnlyList<ClassLookupCourseDto> Courses);
+    IReadOnlyList<ClassLookupCourseDto> Courses,
+    ProgramStatus Status);

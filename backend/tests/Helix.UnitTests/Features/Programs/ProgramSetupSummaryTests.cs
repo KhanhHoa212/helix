@@ -58,9 +58,9 @@ public class ProgramSetupSummaryTests
         context.SetupGet(c => c.Programs).Returns(new List<Program> { program }.BuildMockDbSet().Object);
         context.SetupGet(c => c.Courses).Returns(program.Courses.AsQueryable().BuildMockDbSet().Object);
 
-        var directory = await new GetProgramsQueryHandler(context.Object, new FrozenClock())
+        var directory = await new GetProgramsQueryHandler(context.Object, new FrozenClock(), TestActors.CurrentUser(UserRole.Coordinator).Object)
             .Handle(new GetProgramsQuery(), CancellationToken.None);
-        var detail = await new GetProgramByIdQueryHandler(context.Object, new FrozenClock())
+        var detail = await new GetProgramByIdQueryHandler(context.Object, new FrozenClock(), TestActors.CurrentUser(UserRole.Coordinator).Object)
             .Handle(new GetProgramByIdQuery(1), CancellationToken.None);
 
         var summary = Assert.Single(directory.Items);

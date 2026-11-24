@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { ArrowRight, CheckCircle2, Loader2, Mic, Square, Volume2, X } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
+import { useTranslation } from "@/shared/i18n";
 import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import { useVoiceRecorder } from "../hooks/useVoiceRecorder";
@@ -23,6 +24,7 @@ interface FixItViewProps {
 }
 
 export function FixItView({ items, onSpeak, onClose }: FixItViewProps) {
+  const { t } = useTranslation();
   const [index, setIndex] = useState(0);
   const [attempt, setAttempt] = useState(1);
   const [result, setResult] = useState<FixItAttemptResult | null>(null);
@@ -166,11 +168,17 @@ export function FixItView({ items, onSpeak, onClose }: FixItViewProps) {
         <div className="w-full max-w-xl space-y-5">
           <div className="rounded-2xl border border-line bg-white p-6 text-center shadow-xs">
             <p className="text-xs font-bold uppercase tracking-wide text-ink-muted">
-              {item.kind === "sound" ? `Practice the /${item.phone ?? "?"}/ sound` : "Fix it from memory"}
+              {item.kind === "sound"
+                ? t("studentHome:fixIt.practiceSound", {
+                    phone: item.phone ?? "?",
+                    defaultValue: `Practice the /${item.phone ?? "?"}/ sound`,
+                  })
+                : t("studentHome:fixIt.fixFromMemory", "Fix it from memory")}
             </p>
             {item.original && (
               <p className="mt-3 text-sm text-ink-muted">
-                You said: <span className="line-through">{item.original}</span>
+                {t("studentHome:fixIt.youSaid", "You said:")}{" "}
+                <span className="line-through">{item.original}</span>
               </p>
             )}
             {item.kind === "sentence" && item.tipVi && (
@@ -181,7 +189,9 @@ export function FixItView({ items, onSpeak, onClose }: FixItViewProps) {
             )}
             {item.kind === "sound" && item.pairs.length > 0 && (
               <div className="mt-4">
-                <p className="text-xs font-semibold text-ink-muted">Hear the difference</p>
+                <p className="text-xs font-semibold text-ink-muted">
+                  {t("studentHome:fixIt.hearDifference", "Hear the difference")}
+                </p>
                 <div className="mt-2 flex flex-wrap justify-center gap-2">
                   {item.pairs.map((pair) => (
                     <span
@@ -207,7 +217,9 @@ export function FixItView({ items, onSpeak, onClose }: FixItViewProps) {
                     </span>
                   ))}
                 </div>
-                <p className="mt-4 text-xs font-semibold text-ink-muted">Now say these words</p>
+                <p className="mt-4 text-xs font-semibold text-ink-muted">
+                  {t("studentHome:fixIt.nowSayWords", "Now say these words")}
+                </p>
               </div>
             )}
             {showTarget ? (
@@ -219,18 +231,20 @@ export function FixItView({ items, onSpeak, onClose }: FixItViewProps) {
                   className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-line px-4 py-1.5 text-sm font-semibold text-brand-700 transition hover:bg-brand-50 cursor-pointer"
                 >
                   <Volume2 size={15} />
-                  Listen
+                  {t("studentHome:fixIt.listen", "Listen")}
                 </button>
               </>
             ) : (
               <>
-                <p className="mt-4 text-base font-semibold text-ink">Say the whole sentence the correct way.</p>
+                <p className="mt-4 text-base font-semibold text-ink">
+                  {t("studentHome:fixIt.sayWholeSentence", "Say the whole sentence the correct way.")}
+                </p>
                 <button
                   type="button"
                   onClick={() => setRevealed(true)}
                   className="mt-3 inline-flex items-center rounded-full border border-line px-4 py-1.5 text-sm font-semibold text-ink-muted transition hover:bg-surface-muted cursor-pointer"
                 >
-                  Show answer
+                  {t("studentHome:fixIt.showAnswer", "Show answer")}
                 </button>
               </>
             )}
@@ -245,7 +259,7 @@ export function FixItView({ items, onSpeak, onClose }: FixItViewProps) {
                   result.passed ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-950",
                 )}
               >
-                {result.passed ? "Great! That sounded clear." : failedText}
+                {result.passed ? t("studentHome:fixIt.clearSound", "Great! That sounded clear.") : failedText}
               </p>
               {item.kind === "sentence" && result.isFinal && (
                 <p className="text-center text-xs text-ink-muted">
@@ -281,7 +295,9 @@ export function FixItView({ items, onSpeak, onClose }: FixItViewProps) {
             onClick={handleNext}
             className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-brand-600 px-8 text-sm font-bold text-white shadow-md transition hover:bg-brand-700 cursor-pointer"
           >
-            {index + 1 >= items.length ? "Finish" : "Next"}
+            {index + 1 >= items.length
+              ? t("studentHome:fixIt.finish", "Finish")
+              : t("studentHome:fixIt.nextMistake", "Next")}
             <ArrowRight size={16} />
           </button>
         ) : (
@@ -305,7 +321,17 @@ export function FixItView({ items, onSpeak, onClose }: FixItViewProps) {
               )}
             </button>
             <p className="text-sm font-semibold text-ink-muted" role="status">
-              {isChecking ? "Checking…" : isRecording ? "Listening… tap ■ when you're done" : "Tap the mic and say it"}
+              {isChecking
+                ? t("studentHome:call.finishing", "Checking…")
+                : isRecording
+                  ? t(
+                      "studentHome:call.listeningTap",
+                      "Listening… tap ■ when you're done",
+                    )
+                  : t(
+                      "studentHome:fixIt.sayWholeSentence",
+                      "Tap the mic and say it",
+                    )}
             </p>
           </>
         )}

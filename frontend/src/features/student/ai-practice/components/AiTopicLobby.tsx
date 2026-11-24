@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+﻿import { useId, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -27,6 +27,7 @@ import {
   DEFAULT_SCENARIOS,
   cefrDistance,
   recommendScenario,
+  getLocalizedScenario,
 } from "../data/scenarios";
 import { AiSessionHistoryView } from "./AiSessionHistoryView";
 import { statedLevel } from "../utils/studentLevel";
@@ -38,7 +39,6 @@ import type {
 } from "../types";
 
 type StartOptions = { forceNew?: boolean };
-type DynamicTranslate = (key: string, options?: Record<string, unknown>) => string;
 
 interface AiTopicLobbyProps {
   scenarios?: AiScenarioPreset[];
@@ -114,7 +114,7 @@ function getVoiceAccentKey(voiceName?: string): "us" | "uk" | "au" {
 function formatRecommendationReason(
   reason: string | undefined,
   scenario: AiScenarioPreset,
-  t: (key: string, options?: Record<string, unknown>) => string,
+  t: ReturnType<typeof useTranslation>["t"],
 ): string {
   if (!reason) return scenario.description || "";
   if (reason.includes("completed every")) {
@@ -141,7 +141,7 @@ function personaLine(scenario: AiScenarioPreset) {
 }
 
 export function AiTopicLobby({
-  scenarios = DEFAULT_SCENARIOS,
+  scenarios: rawScenarios = DEFAULT_SCENARIOS,
   context,
   currentScenarioId,
   hasUserTurns = false,
@@ -151,8 +151,13 @@ export function AiTopicLobby({
   onNavigateToWorkout,
   onCancelChange,
 }: AiTopicLobbyProps) {
-  const { t } = useTranslation();
-  const translate = t as unknown as DynamicTranslate;
+  const { t, i18n } = useTranslation();
+  const isVi = i18n.language.startsWith("vi");
+  // Scenario titles and descriptions follow the UI language.
+  const scenarios = useMemo(
+    () => rawScenarios.map((s) => getLocalizedScenario(s, isVi)),
+    [rawScenarios, isVi],
+  );
   const titleId = useId();
   const [activeTab, setActiveTab] = useState<"topics" | "history">("topics");
   const [searchQuery, setSearchQuery] = useState("");
@@ -437,7 +442,7 @@ export function AiTopicLobby({
               <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
                 {CATEGORIES.map((cat) => {
                   const active = selectedCategory === cat.id;
-                  const labelKey = `studentHome:roleplay.categories.${cat.id}`;
+                  const labelKey = `studentHome:roleplay.categories.${cat.id}` as const;
                   return (
                     <button
                       key={cat.id}
@@ -456,7 +461,7 @@ export function AiTopicLobby({
                         size={14}
                         className={active ? "text-brand-600" : "text-slate-400"}
                       />
-                      <span>{translate(labelKey)}</span>
+                      <span>{t(labelKey)}</span>
                     </button>
                   );
                 })}
@@ -600,10 +605,9 @@ function RecommendedHeroCard({
   onStart: () => void;
 }) {
   const { t } = useTranslation();
-  const translate = t as unknown as DynamicTranslate;
   const accentKey = getVoiceAccentKey(scenario.voiceName);
-  const accentLabel = translate(`studentHome:roleplay.accents.${accentKey}`);
-  const localizedReason = formatRecommendationReason(reason, scenario, translate);
+  const accentLabel = t(`studentHome:roleplay.accents.${accentKey}`);
+  const localizedReason = formatRecommendationReason(reason, scenario, t);
 
   return (
     <article className="rounded-[22px] border border-sky-200/80 bg-gradient-to-br from-white via-sky-50/40 to-indigo-50/25 p-5 sm:p-6 shadow-[0_1px_3px_rgb(8,46,79,0.04),0_10px_24px_rgb(8,46,79,0.05)] h-full flex flex-col justify-between gap-4">
@@ -615,7 +619,7 @@ function RecommendedHeroCard({
             <span>{t("studentHome:roleplay.hero.recommendedForYou")}</span>
           </span>
           <span className="text-xs font-bold text-slate-600 bg-white/80 px-2.5 py-0.5 rounded-full border border-slate-200/70 shadow-2xs">
-            {translate("studentHome:roleplay.hero.levelAccent", {
+            {t("studentHome:roleplay.hero.levelAccent", {
               level: scenario.cefrLevel,
               accent: accentLabel,
             })}
@@ -664,8 +668,12 @@ function RecommendedHeroCard({
               count: scenario.estimatedMinutes ?? 5,
             })}
           </span>
-          <span>·</span>
-          <span>{translate(`studentHome:roleplay.categories.${scenario.category}`)}</span>
+          {scenario.category && (
+            <>
+              <span>·</span>
+              <span>{t(`studentHome:roleplay.categories.${scenario.category}`)}</span>
+            </>
+          )}
         </div>
 
         <Button
@@ -699,12 +707,11 @@ function ContinueCard({
   onStartOver: () => void;
 }) {
   const { t } = useTranslation();
-  const translate = t as unknown as DynamicTranslate;
   const max = session.maxUserTurns ?? 0;
   const turns = Math.min(max || Infinity, Math.floor(session.turnsCount / 2));
   const goalsTotal = session.goalsTotal ?? 0;
   const accentKey = getVoiceAccentKey(scenario.voiceName);
-  const accentLabel = translate(`studentHome:roleplay.accents.${accentKey}`);
+  const accentLabel = t(`studentHome:roleplay.accents.${accentKey}`);
 
   return (
     <article className="rounded-[22px] border border-emerald-200/80 bg-gradient-to-br from-white via-emerald-50/30 to-teal-50/20 p-5 sm:p-6 shadow-[0_1px_3px_rgb(8,46,79,0.04),0_10px_24px_rgb(8,46,79,0.05)] h-full flex flex-col justify-between gap-4">
@@ -716,7 +723,7 @@ function ContinueCard({
             <span>{t("studentHome:roleplay.hero.sessionInProgress")}</span>
           </span>
           <span className="text-xs font-bold text-slate-600 bg-white/80 px-2.5 py-0.5 rounded-full border border-slate-200/70 shadow-2xs">
-            {translate("studentHome:roleplay.hero.levelAccent", {
+            {t("studentHome:roleplay.hero.levelAccent", {
               level: scenario.cefrLevel,
               accent: accentLabel,
             })}
@@ -816,9 +823,8 @@ function ScenarioCard({
   onSelect: () => void;
 }) {
   const { t } = useTranslation();
-  const translate = t as unknown as DynamicTranslate;
   const accentKey = getVoiceAccentKey(scenario.voiceName);
-  const accentLabel = translate(`studentHome:roleplay.accents.${accentKey}`);
+  const accentLabel = t(`studentHome:roleplay.accents.${accentKey}`);
   const isCompleted = progress?.state === "done";
   const score = progress?.score;
 
@@ -835,7 +841,7 @@ function ScenarioCard({
         {/* Top Metadata Row: Level badge & Completion state */}
         <div className="flex items-center justify-between text-xs text-slate-500">
           <span className="font-semibold text-slate-600 bg-slate-50 px-2.5 py-0.5 rounded-full border border-slate-200/70">
-            {translate("studentHome:roleplay.hero.levelAccent", {
+            {t("studentHome:roleplay.hero.levelAccent", {
               level: scenario.cefrLevel,
               accent: accentLabel,
             })}

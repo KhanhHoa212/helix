@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui";
+import { useTranslation } from "@/shared/i18n";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import { useVoiceRecorder } from "../hooks/useVoiceRecorder";
 import { useAiSpeech } from "../hooks/useAiSpeech";
 import { NOISY_ROOM_FLOOR, silenceMsForLevel } from "../hooks/voiceActivity";
-import { getScenarioPersona } from "../data/scenarios";
+import { getLocalizedScenario, getScenarioPersona } from "../data/scenarios";
 import { AiSpeakingHeader } from "./AiSpeakingHeader";
 import {
   AiVoiceCallView,
@@ -114,6 +115,8 @@ export function AiRoleplayWorkspace({
   isExtendingCall = false,
   onExtendCall,
 }: AiRoleplayWorkspaceProps) {
+  const { t, i18n } = useTranslation();
+  const isVi = i18n.language.startsWith("vi");
   const [isChangingTopic, setIsChangingTopic] = useState(false);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
   const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
@@ -188,7 +191,13 @@ export function AiRoleplayWorkspace({
         isElementary,
         speedMultiplier: playbackSpeed,
       }),
-    [speakAiVoice, selectedScenario?.voiceName, cefrLevel, isElementary, playbackSpeed],
+    [
+      speakAiVoice,
+      selectedScenario?.voiceName,
+      cefrLevel,
+      isElementary,
+      playbackSpeed,
+    ],
   );
 
   const lastSpokenTurnIdRef = useRef<string | null>(null);
@@ -325,8 +334,7 @@ export function AiRoleplayWorkspace({
     !isPaused &&
     !hasCallEnded &&
     !isCompletingSession &&
-    !isOverlayOpen &&
-    !isTranscriptOpen;
+    !isOverlayOpen;
 
   useEffect(() => {
     if (
@@ -486,6 +494,15 @@ export function AiRoleplayWorkspace({
     ? lastTurn!.suggestedReplies!
     : (selectedScenario?.suggestedStarters ?? []);
   const canHint = callStatus === "yourTurn" && suggestions.length > 0;
+
+  // History panel: once the learner's line is in the list the wait is on the
+  // AI's reply; before that (recording still uploading) it is on the learner.
+  const transcriptPending: "user" | "ai" | null =
+    callStatus !== "thinking" || lastTurn?.isProvisional
+      ? null
+      : lastTurn?.role === "user"
+        ? "ai"
+        : "user";
 
   let helper: CallHelper | null = null;
   if (hasCallEnded) {
@@ -698,10 +715,16 @@ export function AiRoleplayWorkspace({
 
   // The live call is a focused stage: it covers the app navigation so nothing competes with the
   // conversation, and "Leave call" in the header is the way out.
+  const localizedPreset = selectedScenario
+    ? getLocalizedScenario(selectedScenario, isVi)
+    : null;
+  const currentScenarioTitle =
+    localizedPreset?.title || selectedScenario?.title || session.scenarioTitle;
+
   return (
     <div className="fixed inset-0 z-[70] flex flex-col overflow-hidden bg-white text-ink">
       <AiSpeakingHeader
-        currentScenarioTitle={selectedScenario?.title || session.scenarioTitle}
+        currentScenarioTitle={currentScenarioTitle}
         cefrLevel={cefrLevel}
         hasActiveSession={true}
         hasUserTurns={hasUserTurns}
@@ -727,9 +750,14 @@ export function AiRoleplayWorkspace({
       {isExitConfirmOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/40 backdrop-blur-sm p-4">
           <div className="w-full max-w-[400px] rounded-2xl border border-line bg-white p-6 shadow-xl space-y-3">
-            <h3 className="text-base font-bold text-ink">Leave the call?</h3>
+            <h3 className="text-base font-bold text-ink">
+              {t("studentHome:header.confirmLeaveTitle", "Leave the call?")}
+            </h3>
             <p className="text-sm text-ink-muted leading-relaxed">
-              What you said so far is saved in your practice history.
+              {t(
+                "studentHome:header.confirmLeaveDesc",
+                "What you said so far is saved in your practice history.",
+              )}
             </p>
             <div className="flex items-center justify-end gap-2.5 pt-2">
               <Button
@@ -737,7 +765,7 @@ export function AiRoleplayWorkspace({
                 size="sm"
                 onClick={() => setIsExitConfirmOpen(false)}
               >
-                Stay
+                {t("studentHome:header.stay", "Stay")}
               </Button>
               <Button
                 variant="primary"
@@ -745,7 +773,7 @@ export function AiRoleplayWorkspace({
                 onClick={handleConfirmExit}
                 className="font-bold"
               >
-                Leave
+                {t("studentHome:header.leave", "Leave")}
               </Button>
             </div>
           </div>
@@ -756,9 +784,14 @@ export function AiRoleplayWorkspace({
       {isResetConfirmOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/40 backdrop-blur-sm p-4">
           <div className="w-full max-w-[400px] rounded-2xl border border-line bg-white p-6 shadow-xl space-y-3">
-            <h3 className="text-base font-bold text-ink">Start over?</h3>
+            <h3 className="text-base font-bold text-ink">
+              {t("studentHome:header.confirmStartOverTitle", "Start over?")}
+            </h3>
             <p className="text-sm text-ink-muted leading-relaxed">
-              This conversation will restart from the beginning.
+              {t(
+                "studentHome:header.confirmStartOverDesc",
+                "This conversation will restart from the beginning.",
+              )}
             </p>
             <div className="flex items-center justify-end gap-2.5 pt-2">
               <Button
@@ -766,10 +799,10 @@ export function AiRoleplayWorkspace({
                 size="sm"
                 onClick={() => setIsResetConfirmOpen(false)}
               >
-                Cancel
+                {t("studentHome:lobby.cancel", "Cancel")}
               </Button>
               <Button variant="primary" size="sm" onClick={handleConfirmReset}>
-                Start over
+                {t("studentHome:header.startOver", "Start over")}
               </Button>
             </div>
           </div>
@@ -778,42 +811,46 @@ export function AiRoleplayWorkspace({
 
       {topicOverlay}
 
-      <CallTranscriptDrawer
-        open={isTranscriptOpen}
-        personaName={persona.name}
-        turns={turns}
-        onClose={() => setIsTranscriptOpen(false)}
-        onSpeak={handleSpeakHint}
-      />
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
+        <main className="flex-1 min-h-0 min-w-0 overflow-hidden">
+          <AiVoiceCallView
+            scenario={selectedScenario}
+            turns={turns}
+            status={callStatus}
+            mode={mode}
+            speakingText={speakingText}
+            showSubtitles={showSubtitles}
+            micLevel={micLevel}
+            silenceProgress={silenceProgress}
+            helper={helper}
+            showIntro={!callStarted}
+            onStartCall={handleStartCall}
+            onPrimary={handlePrimary}
+            onAvatarTap={handleAvatarTap}
+            onEndCall={onCompleteSession ? handleEndCall : undefined}
+            onSpeak={handleSpeakHint}
+            onHint={canHint ? () => setHintText(suggestions[0]) : undefined}
+            onToggleSubtitles={handleToggleSubtitles}
+            onOpenTranscript={() => setIsTranscriptOpen((open) => !open)}
+            isTranscriptOpen={isTranscriptOpen}
+            callState={callState}
+            onExtend={onExtendCall ? handleExtendCall : undefined}
+            isExtending={isExtendingCall}
+            showVietnamese={isGuided}
+            speechSpeed={playbackSpeed}
+            onChangeSpeechSpeed={setPlaybackSpeed}
+          />
+        </main>
 
-      <main className="flex-1 min-h-0 overflow-hidden">
-        <AiVoiceCallView
-          scenario={selectedScenario}
+        <CallTranscriptDrawer
+          open={isTranscriptOpen}
+          personaName={persona.name}
           turns={turns}
-          status={callStatus}
-          mode={mode}
-          speakingText={speakingText}
-          showSubtitles={showSubtitles}
-          micLevel={micLevel}
-          silenceProgress={silenceProgress}
-          helper={helper}
-          showIntro={!callStarted}
-          onStartCall={handleStartCall}
-          onPrimary={handlePrimary}
-          onAvatarTap={handleAvatarTap}
-          onEndCall={onCompleteSession ? handleEndCall : undefined}
+          onClose={() => setIsTranscriptOpen(false)}
           onSpeak={handleSpeakHint}
-          onHint={canHint ? () => setHintText(suggestions[0]) : undefined}
-          onToggleSubtitles={handleToggleSubtitles}
-          onOpenTranscript={() => setIsTranscriptOpen(true)}
-          callState={callState}
-          onExtend={onExtendCall ? handleExtendCall : undefined}
-          isExtending={isExtendingCall}
-          showVietnamese={isGuided}
-          speechSpeed={playbackSpeed}
-          onChangeSpeechSpeed={setPlaybackSpeed}
+          pending={transcriptPending}
         />
-      </main>
+      </div>
     </div>
   );
 }

@@ -10,6 +10,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
+import { useTranslation } from "@/shared/i18n";
 import type { SpeakingMode } from "./AiVoiceCallView";
 
 interface CallMenuProps {
@@ -46,6 +47,7 @@ export function CallMenu({
   onChangeTopic,
   onOpenContext,
 }: CallMenuProps) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -78,8 +80,8 @@ export function CallMenu({
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label="Call options"
-        title="Call options"
+        aria-label={t("studentHome:callMenu.options", "Call options")}
+        title={t("studentHome:callMenu.options", "Call options")}
         className="grid size-11 cursor-pointer place-items-center rounded-xl border border-line bg-white text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <MoreHorizontal size={20} />
@@ -90,22 +92,68 @@ export function CallMenu({
           role="menu"
           className="absolute right-0 top-11 z-40 w-64 overflow-hidden rounded-2xl border border-line bg-white py-1.5 shadow-xl"
         >
-          <ToggleItem icon={Captions} label="Subtitles" checked={showSubtitles} onClick={run(onToggleSubtitles)} />
-          <ToggleItem icon={Volume2} label={`${personaName}'s voice`} checked={voiceEnabled} onClick={run(onToggleVoice)} />
+          <ToggleItem
+            icon={Captions}
+            label={t("studentHome:callMenu.subtitles", "Subtitles")}
+            checked={showSubtitles}
+            onClick={run(onToggleSubtitles)}
+          />
+          <ToggleItem
+            icon={Volume2}
+            label={t("studentHome:callMenu.personaVoice", {
+              name: personaName,
+              defaultValue: `${personaName}'s voice`,
+            })}
+            checked={voiceEnabled}
+            onClick={run(onToggleVoice)}
+          />
           <ToggleItem
             icon={Hand}
-            label="Hands-free talking"
-            hint={mode === "handsFree" ? "Sends when you stop talking" : "Tap the mic to talk"}
+            label={t("studentHome:callMenu.handsFree", "Hands-free talking")}
+            hint={
+              mode === "handsFree"
+                ? t(
+                    "studentHome:callMenu.handsFreeHint",
+                    "Sends when you stop talking",
+                  )
+                : t("studentHome:callMenu.tapHint", "Tap the mic to talk")
+            }
             checked={mode === "handsFree"}
             onClick={run(onToggleMode)}
           />
 
           <div className="my-1.5 h-px bg-line" />
 
-          {hasTurns && <ActionItem icon={History} label="Conversation so far" onClick={run(onOpenTranscript)} />}
-          <ActionItem icon={Repeat} label="Change topic" onClick={run(onChangeTopic)} disabled={disabled} />
-          <ActionItem icon={RotateCcw} label="Start over" onClick={run(onRestart)} disabled={disabled} />
-          <ActionItem icon={Info} label="What the AI knows about me" onClick={run(onOpenContext)} />
+          {hasTurns && (
+            <ActionItem
+              icon={History}
+              label={t(
+                "studentHome:callMenu.conversationSoFar",
+                "Conversation so far",
+              )}
+              onClick={run(onOpenTranscript)}
+            />
+          )}
+          <ActionItem
+            icon={Repeat}
+            label={t("studentHome:callMenu.changeTopic", "Change topic")}
+            onClick={run(onChangeTopic)}
+            disabled={disabled}
+          />
+          <ActionItem
+            icon={RotateCcw}
+            label={t("studentHome:callMenu.startOver", "Start over")}
+            onClick={run(onRestart)}
+            disabled={disabled}
+          />
+          <ActionItem
+            icon={Info}
+            label={t(
+              "studentHome:callMenu.aiContext",
+              "What the AI knows about me",
+            )}
+            onClick={run(onOpenContext)}
+          />
         </div>
       )}
     </div>

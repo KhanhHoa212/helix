@@ -205,7 +205,9 @@ public sealed record AiRoleplayPromptContext(
     bool IsGuided = false,
     int? CurrentTurn = null,
     // Call report only: the measured scores, so the feedback text agrees with the numbers shown.
-    Common.SessionScores? MeasuredScores = null);
+    Common.SessionScores? MeasuredScores = null,
+    // The character's name and a few facts about them (built-in scenarios only).
+    Common.ScenarioPersona? Persona = null);
 
 public sealed record GeminiRoleplayEvaluationResult(
     string StudentTranscript,

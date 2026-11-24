@@ -407,7 +407,7 @@ export default function ProficiencyProfilePage() {
             </div>
           </section>
 
-          {/* Section 2: Other Skills (4-column Bento grid format) */}
+          {/* Section 2: Other Skills (Clean compact list row format) */}
           <section
             aria-labelledby="proficiency-other"
             className="space-y-4"
@@ -424,7 +424,7 @@ export default function ProficiencyProfilePage() {
                     {t("assessments:adaptive.profile.otherSkillsTitle")}
                   </span>
                   {otherRows.length > 0 && (
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
                       {otherRows.length}
                     </span>
                   )}
@@ -435,7 +435,7 @@ export default function ProficiencyProfilePage() {
               </div>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-[20px] border border-slate-200/80 bg-white shadow-2xs divide-y divide-slate-100 overflow-hidden">
               {otherRows.map((row) => (
                 <SkillLevelCard key={row.skill} row={row} compact />
               ))}

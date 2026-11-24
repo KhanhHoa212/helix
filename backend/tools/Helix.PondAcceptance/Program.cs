@@ -141,7 +141,7 @@ try
     await app.StartAsync();
     using var http = new HttpClient { BaseAddress = new("http://127.0.0.1:5258"), Timeout = TimeSpan.FromSeconds(60) };
     var tokenService = app.Services.GetRequiredService<ITokenService>();
-    string Token(User user) => tokenService.GenerateAccessToken(user.Id, user.Email, user.Role.ToString());
+    string Token(User user) => tokenService.GenerateAccessToken(user.Id, user.Email, user.Role.ToString(), user.SecurityVersion);
     var studentToken = Token(student);
     async Task<HttpResponseMessage> Send(HttpMethod method, string path, object? body = null, string? token = null)
     {

@@ -13,16 +13,45 @@ export type ProficiencySummaryStatus =
 
 export type ProficiencySummarySource = "Placement" | "Speaking" | "Mentor";
 
-export interface ProficiencySummaryPoint {
-  text: string;
+/** Decided by the server from the measured levels, never by the model. */
+export type SkillVerdict =
+  | "Strong"
+  | "OnTrack"
+  | "NeedsWork"
+  | "NotEnoughEvidence";
+
+/** A tutor's assessment of one skill. */
+export interface ProficiencySkillAssessment {
+  skill: string;
+  level: string | null;
+  verdict: SkillVerdict;
+  canDo: string;
+  workOn: string;
+  nextGoal: string;
   sources: ProficiencySummarySource[];
 }
 
+export interface ProficiencyNextStep {
+  text: string;
+  skill: string | null;
+}
+
 export interface ProficiencySummaryContent {
-  summary: string;
-  strengths: ProficiencySummaryPoint[];
-  improvements: ProficiencySummaryPoint[];
-  nextSteps: ProficiencySummaryPoint[];
+  headline: string;
+  overview: string;
+  skills: ProficiencySkillAssessment[];
+  nextSteps: ProficiencyNextStep[];
+  encouragement: string | null;
+}
+
+/** What the evidence itself says about one skill: the basis line under its assessment. */
+export interface ProficiencySkillBasis {
+  skill: string;
+  level: string | null;
+  verdict: SkillVerdict;
+  bands: { level: string; correct: number; total: number }[];
+  strongTopics: string[];
+  weakTopics: string[];
 }
 
 /** A strength or point to work on the system picked by itself, worded on the page. */
@@ -52,6 +81,7 @@ export interface ProficiencySummaryView {
     dictationGames: number;
     hasMentorFeedback: boolean;
   };
+  skillBasis: ProficiencySkillBasis[];
 }
 
 export const proficiencySummaryApi = {

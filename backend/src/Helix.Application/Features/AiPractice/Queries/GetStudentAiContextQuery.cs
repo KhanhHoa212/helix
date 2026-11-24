@@ -63,7 +63,6 @@ public sealed class GetStudentAiContextQueryHandler
             .FirstOrDefaultAsync(m => m.StudentId == studentId, cancellationToken);
 
         var memoryData = DeserializeSafe<MemoryPayload>(memory?.LearningMemoryJson ?? string.Empty) ?? new MemoryPayload();
-        var profileData = DeserializeSafe<CoreProfilePayload>(memory?.CoreProfileJson ?? string.Empty) ?? new CoreProfilePayload();
         var masteryData = DeserializeSafe<SkillMasteryPayload>(memory?.SkillMasteryJson ?? string.Empty) ?? new SkillMasteryPayload();
         // The same row, read once: the per-skill levels come from the state the ledger built, not from a second query.
         var skillLevels = LearningStateReader.Read(memory?.SkillMasteryJson)?.Skills
@@ -72,8 +71,8 @@ public sealed class GetStudentAiContextQueryHandler
             .ToList();
 
         // What the student wrote in their learning profile: the goals (one per line) and the skills they want to focus on. The memory's
-        // core profile is never written by any feature, so it is only a fallback for goals kept there by an older build.
-        IReadOnlyList<string> goals = profileData.Goals;
+        // CoreProfileJson is no longer read (nothing writes it; the column stays because the retained schema contract lists it).
+        IReadOnlyList<string> goals = [];
         IReadOnlyList<string>? targetSkills = null;
         if (_context.LearningProfiles is not null)
         {
@@ -82,8 +81,7 @@ public sealed class GetStudentAiContextQueryHandler
                 .Where(p => p.StudentId == studentId)
                 .Select(p => new { p.LearningGoals, p.TargetSkills })
                 .FirstOrDefaultAsync(cancellationToken);
-            var written = LearningProfileText.Goals(learningProfile?.LearningGoals);
-            if (written.Count > 0) goals = written;
+            goals = LearningProfileText.Goals(learningProfile?.LearningGoals);
             if (!string.IsNullOrWhiteSpace(learningProfile?.TargetSkills) && learningProfile.TargetSkills != "[]")
             {
                 var areas = await _context.SkillAreas.AsNoTracking()
@@ -165,7 +163,8 @@ public sealed class GetStudentAiContextQueryHandler
             EffectiveCefrLevel: memory?.EffectiveCefrLevel ?? StudentLevelWording.DefaultCefr,
             EffectiveCourseLevel: (memory?.EffectiveCourseLevel ?? CourseLevel.Beginner).ToString(),
             LearningGoals: goals,
-            DeviceAvailability: profileData.Devices,
+            // Nothing records devices any more; the field stays in the prompts' contract.
+            DeviceAvailability: [],
             StrongestSkill: masteryData.StrongestSkill,
             WeakestSkill: masteryData.WeakestSkill,
             ActiveWeaknesses: memoryData.ActiveWeaknesses,
@@ -186,11 +185,6 @@ public sealed class GetStudentAiContextQueryHandler
         catch { return null; }
     }
 
-    private sealed class CoreProfilePayload
-    {
-        public List<string> Goals { get; set; } = [];
-        public List<string> Devices { get; set; } = [];
-    }
 
     private sealed class SkillMasteryPayload
     {

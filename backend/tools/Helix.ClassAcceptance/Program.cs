@@ -65,7 +65,7 @@ try
     });
     builder.Logging.ClearProviders(); // Avoid logging private payloads, tokens or provider connection details.
     builder.Services.AddApplicationServices();
-    builder.Services.AddInfrastructureServices(builder.Configuration);
+    builder.Services.AddInfrastructureServices(builder.Configuration, builder.Environment);
     builder.Services.AddApiServices();
     builder.Services.AddRateLimitingPolicy(builder.Configuration);
     builder.Services.AddSignalR();

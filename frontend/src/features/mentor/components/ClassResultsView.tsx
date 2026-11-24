@@ -33,6 +33,8 @@ export function ClassResultsView({
   currentClass,
 }: {
   currentClass: ClassRecord;
+  /** Admin reads the summary only: keep the prop contract without exposing mentor grading links. */
+  readOnly?: boolean;
 }) {
   useTranslation("mentor");
   const [onlyAttention, setOnlyAttention] = useState(false);

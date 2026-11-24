@@ -8,6 +8,8 @@ public static class ProficiencySummaryFallbackRules
 {
     /// <summary>A question level only counts as held (or as where a skill breaks) with this many answers at it.</summary>
     public const int MinBandAnswers = 3;
+    /// <summary>At most this many strengths and points to work on.</summary>
+    public const int MaxPicks = 3;
 
     private static readonly string[] CefrOrder = ["PreA1", "A1", "A2", "B1", "B2", "C1", "C2"];
 
@@ -24,7 +26,7 @@ public static class ProficiencySummaryFallbackRules
                 .GroupBy(b => b.Skill).Select(g => g.OrderByDescending(b => Rank(b.Cefr)).First())
                 .OrderByDescending(b => Rank(b.Cefr)).ThenBy(b => b.Id, StringComparer.Ordinal)
                 .Select(b => new ProficiencyFallbackItem("Band", b.Skill, b.Cefr, b.Correct, b.Total)))
-            .Take(ProficiencySummaryPrompt.MaxPoints)
+            .Take(MaxPicks)
             .ToArray();
 
         var improvements = evidence.Topics.Where(t => t.Signal == TopicSignal.Weak)
@@ -36,7 +38,7 @@ public static class ProficiencySummaryFallbackRules
                 .OrderBy(b => Rank(b.Cefr)).ThenBy(b => b.Id, StringComparer.Ordinal)
                 .Select(b => new ProficiencyFallbackItem("Band", b.Skill, b.Cefr, b.Correct, b.Total)))
             .Concat(evidence.SpeakingPatterns.Select(p => new ProficiencyFallbackItem("Speaking", null, p.Tag, null, null)))
-            .Take(ProficiencySummaryPrompt.MaxPoints)
+            .Take(MaxPicks)
             .ToArray();
 
         return new ProficiencySummaryFallback(strengths, improvements);

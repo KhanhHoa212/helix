@@ -164,7 +164,7 @@ try
     app.MapPost("/acceptance/finish", (HttpRequest request) => { if (request.Headers["X-Acceptance-Key"] != finishKey) return Results.Unauthorized(); finish.Cancel(); return Results.Ok(); });
     await app.StartAsync();
     using var http = new HttpClient { BaseAddress = new Uri("http://127.0.0.1:4254"), Timeout = TimeSpan.FromSeconds(45) };
-    string Token(User actor) { using var scope = app.Services.CreateScope(); return scope.ServiceProvider.GetRequiredService<ITokenService>().GenerateAccessToken(actor.Id, actor.Email, actor.Role.ToString()); }
+    string Token(User actor) { using var scope = app.Services.CreateScope(); return scope.ServiceProvider.GetRequiredService<ITokenService>().GenerateAccessToken(actor.Id, actor.Email, actor.Role.ToString(), actor.SecurityVersion); }
     var mentorToken = Token(mentor); var studentToken = Token(student); var outsiderToken = Token(outsider);
     async Task<JsonNode?> Request(HttpMethod method, string path, string token, object? body = null, HttpStatusCode expected = HttpStatusCode.OK)
     {

@@ -1,4 +1,5 @@
 using Helix.Application.Common.Responses;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Classes.Common;
@@ -13,18 +14,30 @@ public class GetProgramsQueryHandler : IRequestHandler<GetProgramsQuery, PagedRe
 {
     private readonly IApplicationDbContext _context;
     private readonly IDateTimeService _clock;
+    private readonly ICurrentUserService _currentUser;
 
-    public GetProgramsQueryHandler(IApplicationDbContext context, IDateTimeService clock)
+    public GetProgramsQueryHandler(
+        IApplicationDbContext context,
+        IDateTimeService clock,
+        ICurrentUserService currentUser)
     {
         _context = context;
         _clock = clock;
+        _currentUser = currentUser;
     }
 
     public async Task<PagedResponse<ProgramDto>> Handle(GetProgramsQuery request, CancellationToken cancellationToken)
     {
+        var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         var query = _context.Programs
             .AsNoTracking()
             .AsQueryable();
+
+        // Draft programs are staff-only, whatever status filter the caller passes.
+        if (actor.Role is not (UserRole.Admin or UserRole.Coordinator))
+        {
+            query = query.Where(p => p.Status != ProgramStatus.Draft);
+        }
 
         if (request.Status.HasValue)
         {

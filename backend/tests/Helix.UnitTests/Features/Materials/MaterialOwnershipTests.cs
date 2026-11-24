@@ -13,10 +13,12 @@ namespace Helix.UnitTests.Features.Materials;
 
 public class MaterialOwnershipTests
 {
-    [Fact]
-    public async Task GetMaterials_Coordinator_GeneralResourceScopeIsAppliedBeforePaging()
+    [Theory]
+    [InlineData(UserRole.Coordinator)]
+    [InlineData(UserRole.Admin)]
+    public async Task GetMaterials_CoordinatorOrAdmin_GeneralResourceScopeIsAppliedBeforePaging(UserRole role)
     {
-        var actor = new User { Id = 50, Role = UserRole.Coordinator, Status = UserStatus.Active };
+        var actor = new User { Id = 50, Role = role, Status = UserStatus.Active };
         var classEntity = new Class { Id = 10, MentorId = 2 };
         var skill = new SkillArea { Id = 1, Name = "Reading" };
         var materials = Enumerable.Range(1, 25).Select(id => CreateMaterial(id, 2, 10, skill)).ToList();
@@ -44,6 +46,24 @@ public class MaterialOwnershipTests
         Assert.Equal(25, general.TotalCount);
         Assert.Equal(5, general.Items.Count);
         Assert.All(general.Items, item => Assert.InRange(item.Id, 1, 25));
+    }
+
+    [Fact]
+    public void GetMaterials_HttpBoundary_AllowsAdminRead()
+    {
+        var attributes = typeof(MaterialsController).GetMethod(nameof(MaterialsController.GetMaterials))!
+            .GetCustomAttributes<AuthorizeAttribute>();
+        Assert.Contains(attributes, attribute => attribute.Roles?.Split(',').Contains(Helix.Shared.Constants.Roles.Admin) == true);
+    }
+
+    [Fact]
+    public void MaterialWrites_HttpBoundary_DoNotAllowAdmin()
+    {
+        foreach (var name in new[] { nameof(MaterialsController.Create), nameof(MaterialsController.Delete) })
+        {
+            var attributes = typeof(MaterialsController).GetMethod(name)!.GetCustomAttributes<AuthorizeAttribute>();
+            Assert.DoesNotContain(attributes, attribute => attribute.Roles?.Split(',').Contains(Helix.Shared.Constants.Roles.Admin) == true);
+        }
     }
 
     [Fact]

@@ -43,6 +43,15 @@ public class CancelImportBatchCommandHandler : IRequestHandler<CancelImportBatch
         if (batch.Status != ImportBatchStatus.Pending || batch.UpdatedAt != request.ExpectedUpdatedAt)
             throw new ConflictException("The batch has already been processed or changed. Refresh and try again.", "IMPORT_CHANGED");
 
+        // Pending accounts this import created for rows that stay unreviewed (candidates are read
+        // before the rows are changed).
+        var candidateUserIds = batch.Rows
+            .Where(row => row.ReviewStatus == ImportRowReviewStatus.Pending && row.CreatedUserId.HasValue)
+            .Select(row => row.CreatedUserId!.Value)
+            .Distinct()
+            .OrderBy(id => id)
+            .ToArray();
+
         batch.Status = ImportBatchStatus.Cancelled;
         foreach (var row in batch.Rows)
         {
@@ -53,8 +62,6 @@ public class CancelImportBatchCommandHandler : IRequestHandler<CancelImportBatch
                 row.RejectionReason = "Cancelled by Hope School representative";
             }
         }
-
-        _auditScope.Enrich(batch.Id.ToString(), $"Student rows: {batch.TotalRecords}; status: Cancelled by Hope School representative.");
 
         // The Coordinators were told when this list was submitted; tell them it no longer needs a
         // review. Saved with the status change, so a failed or conflicting cancel notifies nobody.
@@ -78,7 +85,17 @@ public class CancelImportBatchCommandHandler : IRequestHandler<CancelImportBatch
 
         try
         {
-            await _context.SaveChangesAsync(cancellationToken);
+            // Decided exception to BR-41: a Pending account created for a row that is cancelled was
+            // never accepted or activated, so it is removed in the same transaction as the cancel.
+            // The user rows are locked before their status is read, like the review does.
+            await _context.ExecuteInTransactionAsync(async transactionToken =>
+            {
+                await _context.LockUsersAsync(candidateUserIds, transactionToken);
+                var removedAccountCount = await UnusedImportAccountCleanup.RemoveAsync(
+                    _context, batch, candidateUserIds, transactionToken);
+                _auditScope.Enrich(batch.Id.ToString(), $"Student rows: {batch.TotalRecords}; status: Cancelled by Hope School representative{UnusedImportAccountCleanup.RemovedSuffix(removedAccountCount)}.");
+                await _context.SaveChangesAsync(transactionToken);
+            }, cancellationToken);
         }
         catch (DbUpdateConcurrencyException exception)
         {

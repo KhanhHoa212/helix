@@ -517,7 +517,7 @@ export function SearchField({
       <input
         className={cn(
           isSm
-            ? "h-[38px] w-full rounded-md border border-line bg-white pl-9 text-xs font-medium text-ink placeholder:text-ink-subtle transition-colors shadow-2xs hover:border-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/15 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-ink-subtle"
+            ? "h-[38px] w-full rounded-xl border border-line bg-white pl-9 text-xs font-medium text-ink placeholder:text-ink-subtle transition-colors shadow-2xs hover:border-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/15 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-ink-subtle"
             : `${fieldControlClassName} pl-10`,
           value && isSm && "pr-8",
           inputClassName,

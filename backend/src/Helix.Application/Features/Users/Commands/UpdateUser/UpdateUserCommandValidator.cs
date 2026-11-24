@@ -26,5 +26,8 @@ public class UpdateUserCommandValidator : AbstractValidator<UpdateUserCommand>
 
         RuleFor(x => x.Status)
             .IsInEnum().WithMessage("Invalid status selected.");
+
+        RuleFor(x => x.ExpectedUpdatedAt)
+            .NotEmpty().WithMessage("The account version is required. Reload the account and try again.");
     }
 }

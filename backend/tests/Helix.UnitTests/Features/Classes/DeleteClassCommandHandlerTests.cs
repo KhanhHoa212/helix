@@ -106,12 +106,46 @@ public class DeleteClassCommandHandlerTests
         _context.Verify(item => item.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task Handle_ClassReferencedByImportBatch_ThrowsConflictAndDoesNotDelete()
+    {
+        var targetClass = new Class { Id = 40, Status = ClassStatus.Upcoming };
+        ConfigureContext(
+            targetClass,
+            importBatches: [new ImportBatch { Id = 1, ClassId = targetClass.Id, Status = ImportBatchStatus.Rejected }]);
+        var handler = new DeleteClassCommandHandler(_context.Object);
+
+        await Assert.ThrowsAsync<ConflictException>(
+            () => handler.Handle(new DeleteClassCommand(targetClass.Id), CancellationToken.None));
+
+        _context.Verify(item => item.Classes.Remove(It.IsAny<Class>()), Times.Never);
+        _context.Verify(item => item.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_ClassReferencedByAttendanceExport_ThrowsConflictAndDoesNotDelete()
+    {
+        var targetClass = new Class { Id = 40, Status = ClassStatus.Archived };
+        ConfigureContext(
+            targetClass,
+            attendanceExports: [new AttendanceExport { Id = 1, ClassId = targetClass.Id }]);
+        var handler = new DeleteClassCommandHandler(_context.Object);
+
+        await Assert.ThrowsAsync<ConflictException>(
+            () => handler.Handle(new DeleteClassCommand(targetClass.Id), CancellationToken.None));
+
+        _context.Verify(item => item.Classes.Remove(It.IsAny<Class>()), Times.Never);
+        _context.Verify(item => item.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     private void ConfigureContext(
         Class? targetClass = null,
         IReadOnlyCollection<Enrollment>? enrollments = null,
         IReadOnlyCollection<Session>? sessions = null,
         IReadOnlyCollection<Assignment>? assignments = null,
-        IReadOnlyCollection<Material>? materials = null)
+        IReadOnlyCollection<Material>? materials = null,
+        IReadOnlyCollection<ImportBatch>? importBatches = null,
+        IReadOnlyCollection<AttendanceExport>? attendanceExports = null)
     {
         var classes = targetClass == null ? new List<Class>() : [targetClass];
         _context.SetupGet(item => item.Classes).Returns(classes.BuildMockDbSet().Object);
@@ -123,6 +157,10 @@ public class DeleteClassCommandHandlerTests
             .Returns((assignments ?? []).AsQueryable().BuildMockDbSet().Object);
         _context.SetupGet(item => item.Materials)
             .Returns((materials ?? []).AsQueryable().BuildMockDbSet().Object);
+        _context.SetupGet(item => item.ImportBatches)
+            .Returns((importBatches ?? []).AsQueryable().BuildMockDbSet().Object);
+        _context.SetupGet(item => item.AttendanceExports)
+            .Returns((attendanceExports ?? []).AsQueryable().BuildMockDbSet().Object);
         _context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         AcademicTestData.ConfigureScheduleLock(_context);
     }

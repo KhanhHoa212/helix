@@ -57,32 +57,33 @@ public class GetHopeSchoolStudentsTrackingQueryHandler(
         var acceptedRows = HopeSchoolStudentScope.AcceptedRows(context);
         var visibleClassIds = HopeSchoolClassAccess.VisibleClassIds(context);
 
-        // One line per student; the batch shown is the student's most recent accepted import.
+        // One line per student; the batch shown is the student's most recent accepted import,
+        // or null for students that have no import row (admin-created or bulk-imported).
         return BuildFilteredStudentsQuery(context, request)
             .OrderBy(u => u.FullName)
             .ThenBy(u => u.Id)
             .Skip((request.PageNumber - 1) * request.PageSize)
             .Take(request.PageSize)
-            .Select(u => new
-            {
-                User = u,
-                LatestRow = acceptedRows
-                    .Where(r => (r.CreatedUserId ?? r.MatchedUserId) == u.Id)
+            .Select(u => new HopeSchoolStudentTrackingDto(
+                u.Id,
+                u.FullName,
+                u.Email,
+                u.Phone,
+                u.Status.ToString(),
+                acceptedRows
+                    .Where(r => r.CreatedUserId == u.Id || r.MatchedUserId == u.Id)
                     .OrderByDescending(r => r.ImportBatch.CreatedAt)
                     .ThenByDescending(r => r.Id)
-                    .Select(r => new { r.ImportBatchId, r.ImportBatch.CreatedAt })
-                    .First()
-            })
-            .Select(x => new HopeSchoolStudentTrackingDto(
-                x.User.Id,
-                x.User.FullName,
-                x.User.Email,
-                x.User.Phone,
-                x.User.Status.ToString(),
-                x.LatestRow.ImportBatchId,
-                x.LatestRow.CreatedAt,
+                    .Select(r => (long?)r.ImportBatchId)
+                    .FirstOrDefault(),
+                acceptedRows
+                    .Where(r => r.CreatedUserId == u.Id || r.MatchedUserId == u.Id)
+                    .OrderByDescending(r => r.ImportBatch.CreatedAt)
+                    .ThenByDescending(r => r.Id)
+                    .Select(r => (DateTimeOffset?)r.ImportBatch.CreatedAt)
+                    .FirstOrDefault(),
                 context.Enrollments.AsNoTracking()
-                    .Where(e => e.StudentId == x.User.Id && e.Status == EnrollmentStatus.Active
+                    .Where(e => e.StudentId == u.Id && e.Status == EnrollmentStatus.Active
                         && visibleClassIds.Contains(e.ClassId))
                     .OrderByDescending(e => e.EnrolledAt)
                     .Select(e => new HopeSchoolStudentPlacementDto(

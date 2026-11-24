@@ -102,3 +102,33 @@ public sealed record HopeSessionDetailDto(
     IReadOnlyList<HopeSessionAttendanceRowDto> Attendance,
     IReadOnlyList<HopeSessionAssignmentDto> Assignments,
     IReadOnlyList<HopeMaterialDto> Materials);
+
+/// <summary>
+/// A material of the class: attached to a lesson (SessionId set, one row per lesson link) or
+/// shared by the whole class (no lesson). Same values as <see cref="HopeMaterialDto"/>.
+/// </summary>
+public sealed record HopeClassMaterialDto(
+    long MaterialId,
+    string Title,
+    string FileType,
+    long? FileSize,
+    DateTimeOffset UploadedAt,
+    string Scope,
+    bool IsPostSession,
+    long? SessionId,
+    int? SessionNumber,
+    DateOnly? SessionDate);
+
+/// <param name="Kind">Exercise or Submission.</param>
+/// <param name="StudentCount">Students the representative sees in the class: the denominator of SubmittedCount.</param>
+public sealed record HopeClassAssignmentDto(
+    long AssignmentId,
+    string Title,
+    string Kind,
+    DateTimeOffset Deadline,
+    decimal MaxScore,
+    long? SessionId,
+    int? SessionNumber,
+    int SubmittedCount,
+    int StudentCount,
+    IReadOnlyList<HopeAssignmentResultDto> Results);

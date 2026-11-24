@@ -3,6 +3,7 @@ import { getLanguage } from "@/shared/i18n";
 import { usersApi } from "../api/usersApi";
 import { ADMIN_USERS_QUERY_KEY } from "./useUsers";
 import type { BulkImportRowInput } from "../types";
+import { invalidateAcademicOperations } from "@/features/coordinator/queryKeys";
 import { downloadBlob } from "@/shared/utils/downloadFile";
 
 export const CLASS_LOOKUP_QUERY_KEY = ["admin", "class-lookup"] as const;
@@ -44,6 +45,16 @@ export function useConfirmBulkImport() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: [ADMIN_USERS_QUERY_KEY] });
       void queryClient.invalidateQueries({ queryKey: CLASS_LOOKUP_QUERY_KEY });
+      // Make the class roster and academic views show the new students immediately.
+      for (const queryKey of [
+        ["class-enrollments"],
+        ["enrollments"],
+        ["classes"],
+        ["hope-school"],
+      ]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+      void invalidateAcademicOperations(queryClient);
     },
   });
 }

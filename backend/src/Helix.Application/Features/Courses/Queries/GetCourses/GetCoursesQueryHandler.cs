@@ -1,4 +1,5 @@
 using Helix.Application.Common.Responses;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Sessions;
@@ -13,21 +14,34 @@ public class GetCoursesQueryHandler : IRequestHandler<GetCoursesQuery, PagedResp
 {
     private readonly IApplicationDbContext _context;
     private readonly IDateTimeService _clock;
+    private readonly ICurrentUserService _currentUser;
 
-    public GetCoursesQueryHandler(IApplicationDbContext context, IDateTimeService clock)
+    public GetCoursesQueryHandler(
+        IApplicationDbContext context,
+        IDateTimeService clock,
+        ICurrentUserService currentUser)
     {
         _context = context;
         _clock = clock;
+        _currentUser = currentUser;
     }
 
     public async Task<PagedResponse<CourseDto>> Handle(GetCoursesQuery request, CancellationToken cancellationToken)
     {
+        var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         var localNow = SessionJoinWindow.LocalNow(_clock.UtcNow);
         var today = DateOnly.FromDateTime(localNow);
         var time = TimeOnly.FromDateTime(localNow);
         var query = _context.Courses
             .AsNoTracking()
             .AsQueryable();
+
+        // Courses have no draft state of their own: a course of a Draft program is the draft case.
+        // Only Admin and Coordinator see it, whatever filters the caller passes.
+        if (actor.Role is not (UserRole.Admin or UserRole.Coordinator))
+        {
+            query = query.Where(c => c.Program.Status != ProgramStatus.Draft);
+        }
 
         if (request.ProgramId.HasValue)
         {

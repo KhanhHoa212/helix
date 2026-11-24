@@ -7,8 +7,9 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
+import AdminLayout from "@/layouts/AdminLayout";
 import AppShell from "@/layouts/AppShell";
-import { AuthProvider } from "@/features/auth/AuthContext";
+import { AuthProvider, useAuth } from "@/features/auth/AuthContext";
 import ProtectedRoute from "@/features/auth/ProtectedRoute";
 import {
   LoadingState,
@@ -174,6 +175,9 @@ const HopeSchoolStudentsPage = lazy(
 const HopeSchoolClassesPage = lazy(
   () => import("@/features/hope-school/pages/HopeSchoolClassesPage"),
 );
+const AdminClassWorkspacePage = lazy(
+  () => import("@/features/admin/pages/AdminClassWorkspacePage"),
+);
 const HopeClassWorkspacePage = lazy(
   () => import("@/features/hope-school/pages/HopeClassWorkspacePage"),
 );
@@ -235,6 +239,7 @@ const roles: Record<string, UserRole[]> = {
   mentor: ["Mentor"],
   student: ["Student"],
   hopeSchool: ["HopeSchoolRepresentative"],
+  hopeSchoolStudents: ["HopeSchoolRepresentative", "Coordinator", "Admin"],
   academicManagers: ["Admin", "Coordinator"],
 };
 
@@ -252,20 +257,33 @@ const Shell = ({ children, view }: { children: ReactNode; view: string }) => {
   const isContained =
     view === "coordinator-classes" ||
     view === "admin-academic-classes" ||
+    view === "admin-class-workspace" ||
     view === "mentor-teaching-workspace" ||
     view === "student-class-workspace" ||
+    view === "hope-school-class" ||
+    view === "hope-school-class-session" ||
     view === "coordinator-content-editor";
   // coordinator-classes is a full-viewport 2-column workspace — no max-width centering
   const isFullBleed =
     view === "mentor-teaching-workspace" ||
     view === "coordinator-classes" ||
     view === "admin-academic-classes" ||
+    view === "admin-class-workspace" ||
     view === "student-class-workspace" ||
+    view === "hope-school-class" ||
+    view === "hope-school-class-session" ||
     view === "coordinator-content-editor";
+
+  const { role } = useAuth();
+  // Admin keeps its sidebar layout on the shared account pages too.
+  const usesAdminLayout =
+    view.startsWith("admin-") ||
+    (role === "Admin" && view.startsWith("shared-"));
+  const Layout = usesAdminLayout ? AdminLayout : AppShell;
 
   return (
     <StudentPondGate>
-      <AppShell containedContent={isContained}>
+      <Layout containedContent={isContained}>
         <div
           className={
             isFullBleed
@@ -276,7 +294,7 @@ const Shell = ({ children, view }: { children: ReactNode; view: string }) => {
         >
           {children}
         </div>
-      </AppShell>
+      </Layout>
     </StudentPondGate>
   );
 };
@@ -482,10 +500,20 @@ function AppRoutes() {
           </Guarded>
         }
       />
+      <Route
+        path="/admin/academic/classes"
+        element={
+          <Guarded allow={roles.admin} view="admin-academic-classes">
+            <AcademicRoutesProvider base="/admin/academic">
+              <ClassesPage />
+            </AcademicRoutesProvider>
+          </Guarded>
+        }
+      />
       {[
-        "/admin/academic/classes",
         "/admin/academic/classes/:classId",
         "/admin/academic/classes/:classId/sessions",
+        "/admin/academic/classes/:classId/sessions/:sessionId",
         "/admin/academic/classes/:classId/settings",
         "/admin/academic/classes/:classId/setup",
         "/admin/academic/classes/:classId/schedule",
@@ -496,9 +524,9 @@ function AppRoutes() {
           key={path}
           path={path}
           element={
-            <Guarded allow={roles.admin} view="admin-academic-classes">
+            <Guarded allow={roles.admin} view="admin-class-workspace">
               <AcademicRoutesProvider base="/admin/academic">
-                <ClassesPage />
+                <AdminClassWorkspacePage />
               </AcademicRoutesProvider>
             </Guarded>
           }
@@ -506,13 +534,7 @@ function AppRoutes() {
       ))}
       <Route
         path="/admin/academic/enrollment"
-        element={
-          <Guarded allow={roles.admin} view="admin-academic-enrollment">
-            <AcademicRoutesProvider base="/admin/academic">
-              <EnrollmentPage />
-            </AcademicRoutesProvider>
-          </Guarded>
-        }
+        element={<Navigate to="/admin/academic/classes" replace />}
       />
       <Route
         path="/admin/config"
@@ -1132,7 +1154,7 @@ function AppRoutes() {
       <Route
         path="/hope-school-rep/students"
         element={
-          <Guarded allow={roles.hopeSchool} view="hope-school-students">
+          <Guarded allow={roles.hopeSchoolStudents} view="hope-school-students">
             <HopeSchoolStudentsPage />
           </Guarded>
         }

@@ -1,4 +1,5 @@
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Classes.Common;
@@ -14,15 +15,22 @@ public class GetProgramByIdQueryHandler : IRequestHandler<GetProgramByIdQuery, P
 {
     private readonly IApplicationDbContext _context;
     private readonly IDateTimeService _clock;
+    private readonly ICurrentUserService _currentUser;
 
-    public GetProgramByIdQueryHandler(IApplicationDbContext context, IDateTimeService clock)
+    public GetProgramByIdQueryHandler(
+        IApplicationDbContext context,
+        IDateTimeService clock,
+        ICurrentUserService currentUser)
     {
         _context = context;
         _clock = clock;
+        _currentUser = currentUser;
     }
 
     public async Task<ProgramDetailDto> Handle(GetProgramByIdQuery request, CancellationToken cancellationToken)
     {
+        var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
+        var isStaff = actor.Role is UserRole.Admin or UserRole.Coordinator;
         var localNow = SessionJoinWindow.LocalNow(_clock.UtcNow);
         var today = DateOnly.FromDateTime(localNow);
         var time = TimeOnly.FromDateTime(localNow);
@@ -30,7 +38,8 @@ public class GetProgramByIdQueryHandler : IRequestHandler<GetProgramByIdQuery, P
         var scopedClasses = scopedCourses.SelectMany(course => course.Classes);
         var program = await _context.Programs
             .AsNoTracking()
-            .Where(program => program.Id == request.Id)
+            .Where(program => program.Id == request.Id
+                && (isStaff || program.Status != ProgramStatus.Draft))
             .Select(program => new
             {
                 program.Id,

@@ -1,6 +1,4 @@
 using Helix.Application.Features.Files.Commands.UploadFile;
-using Helix.Application.Features.Files.Queries.GetFileAccessUrl;
-using Helix.Shared.Constants;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -49,22 +47,5 @@ public class FilesController : BaseApiController
         var result = await _mediator.Send(command, cancellationToken);
 
         return Ok(result);
-    }
-
-    /// <summary>
-    /// Mints a short-lived read URL for a private object (default 15 minutes).
-    /// </summary>
-    [HttpGet("access-url")]
-    [Authorize(Roles = Roles.Admin)]
-    public async Task<IActionResult> GetAccessUrl(
-        [FromQuery] string storageKey,
-        [FromQuery] int? expiryMinutes,
-        CancellationToken cancellationToken)
-    {
-        var url = await _mediator.Send(
-            new GetFileAccessUrlQuery(storageKey, expiryMinutes),
-            cancellationToken);
-
-        return Ok(new { storageKey, url, expiryMinutes = expiryMinutes ?? 15 });
     }
 }

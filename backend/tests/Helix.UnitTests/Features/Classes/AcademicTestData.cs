@@ -55,6 +55,10 @@ internal static class AcademicTestData
             mock.SetupGet(c => c.Assessments).Returns(new List<Assessment>().BuildMockDbSet().Object);
         if (mock.Object.QuestionBanks is null)
             mock.SetupGet(c => c.QuestionBanks).Returns(new List<QuestionBank>().BuildMockDbSet().Object);
+        if (mock.Object.ImportBatches is null)
+            mock.SetupGet(c => c.ImportBatches).Returns(new List<ImportBatch>().BuildMockDbSet().Object);
+        if (mock.Object.AttendanceExports is null)
+            mock.SetupGet(c => c.AttendanceExports).Returns(new List<AttendanceExport>().BuildMockDbSet().Object);
         mock.Setup(c => c.ExecuteProgramConfigurationAsync(It.IsAny<long>(), It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
             .Returns<long, Func<CancellationToken, Task>, CancellationToken>((_, operation, token) => operation(token));
         if (mock.Object.AttendanceRecords is null)

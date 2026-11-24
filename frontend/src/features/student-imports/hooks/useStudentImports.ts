@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/features/auth/AuthContext";
 import { studentImportsApi } from "@/features/student-imports/api/studentImportsApi";
+import { invalidateAcademicOperations } from "@/features/coordinator/queryKeys";
 import type {
   ImportBatchListParams,
   ReviewImportBatchInput,
@@ -68,6 +69,8 @@ export function useReviewBatchDecisions(id: number) {
       void client.invalidateQueries({ queryKey: ["admin-users"] });
       void client.invalidateQueries({ queryKey: ["classes"] });
       void client.invalidateQueries({ queryKey: ["enrollments"] });
+      void client.invalidateQueries({ queryKey: ["class-enrollments"] });
+      void invalidateAcademicOperations(client);
     },
   });
 }

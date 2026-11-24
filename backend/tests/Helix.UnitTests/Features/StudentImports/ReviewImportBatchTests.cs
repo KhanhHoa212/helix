@@ -248,7 +248,7 @@ public class ReviewImportBatchTests
     }
 
     [Fact]
-    public async Task Handle_CoordinatorRejectsUnselectedPendingRows_MarksRowsRejectedAndPreservesAccount()
+    public async Task Handle_CoordinatorRejectsUnselectedPendingRows_MarksRowsRejectedAndRemovesRejectedPendingAccount()
     {
         // Arrange (Q3: Selected accounts are accepted; unselected Pending rows become Rejected)
         var fixture = new StudentImportTestFixture(UserRole.Coordinator);
@@ -295,8 +295,13 @@ public class ReviewImportBatchTests
         Assert.Equal(fixture.Actor.Id, row2.ReviewedById);
         Assert.Equal(StudentImportTestFixture.Now, row2.ReviewedAt);
 
-        // Preserves the rejected user account in Pending status for future reuse
-        Assert.Equal(UserStatus.Pending, user2.Status);
+        // The rejected row's never-activated account is removed; the accepted one is kept and active
+        Assert.DoesNotContain(user2, fixture.Users);
+        Assert.Null(row2.CreatedUserId);
+        Assert.Null(row2.CreatedUser);
+        Assert.Contains(user1, fixture.Users);
+        Assert.Equal(UserStatus.Active, user1.Status);
+        Assert.Contains("1 pending accounts removed", fixture.AuditScope.Current!.Details);
         Assert.Single(fixture.Enrollments, e => e.StudentId == user1.Id);
         Assert.DoesNotContain(fixture.Enrollments, e => e.StudentId == user2.Id);
     }
@@ -811,6 +816,425 @@ public class ReviewImportBatchTests
         Assert.Null(row.PendingEmail); // Reservation released
         Assert.Empty(fixture.Enrollments);
         Assert.Empty(fixture.OutboxJobs);
+    }
+
+    [Fact]
+    public async Task Handle_AcceptedStudentAlreadyActivelyEnrolled_SkipsRowAndStillEnrollsOtherAcceptedStudent()
+    {
+        // Arrange: the same student was on two lists for this class; the first list was reviewed already
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var targetClass = fixture.AddClass(id: 70, name: "ENG101-SKIP", capacity: 30);
+        var batch = fixture.AddBatch(id: 80, ownerId: 42, classId: targetClass.Id);
+        batch.TotalRecords = 2;
+
+        var enrolledRow = Assert.Single(batch.Rows);
+        enrolledRow.FullName = "Tên Mới Từ Danh Sách";
+        enrolledRow.Phone = "0988888888";
+        var enrolledUpdatedAt = StudentImportTestFixture.Now.AddDays(-3);
+        var enrolledUser = new User
+        {
+            Id = 700,
+            Email = enrolledRow.Email,
+            FullName = "Tên Cũ",
+            Phone = "0911111111",
+            Role = UserRole.Student,
+            Status = UserStatus.Active,
+            UpdatedAt = enrolledUpdatedAt
+        };
+        fixture.Users.Add(enrolledUser);
+        enrolledRow.MatchedUserId = enrolledUser.Id;
+        var existingEnrollment = new Enrollment
+        {
+            Id = 70,
+            ClassId = targetClass.Id,
+            StudentId = enrolledUser.Id,
+            Status = EnrollmentStatus.Active
+        };
+        fixture.Enrollments.Add(existingEnrollment);
+        targetClass.Enrollments.Add(existingEnrollment);
+
+        var newRow = new ImportBatchRow
+        {
+            Id = 802,
+            ImportBatchId = batch.Id,
+            ImportBatch = batch,
+            SourceRowNumber = 3,
+            FullName = "Học Viên Mới",
+            Email = "new-student@example.com",
+            PendingEmail = "new-student@example.com",
+            ReviewStatus = ImportRowReviewStatus.Pending
+        };
+        var newUser = new User { Id = 701, Email = newRow.Email, FullName = newRow.FullName, Role = UserRole.Student, Status = UserStatus.Pending };
+        fixture.Users.Add(newUser);
+        newRow.CreatedUserId = newUser.Id;
+        batch.Rows.Add(newRow);
+        fixture.Rows.Add(newRow);
+
+        var command = new ReviewImportBatchCommand(
+            BatchId: batch.Id,
+            ExpectedUpdatedAt: batch.UpdatedAt,
+            RowDecisions:
+            [
+                new ReviewImportBatchRowDecision(enrolledRow.Id, Accept: true, UpdateName: true, UpdatePhone: true),
+                new ReviewImportBatchRowDecision(newRow.Id, Accept: true)
+            ]);
+
+        // Act
+        await Handler(fixture).Handle(command, CancellationToken.None);
+
+        // Assert: the already enrolled row is skipped with the submit-time reason
+        Assert.Equal(ImportRowReviewStatus.Skipped, enrolledRow.ReviewStatus);
+        Assert.Equal("Học viên đã tham gia lớp học này.", enrolledRow.RejectionReason);
+        Assert.Equal(fixture.Actor.Id, enrolledRow.ReviewedById);
+        Assert.Equal(StudentImportTestFixture.Now, enrolledRow.ReviewedAt);
+        Assert.Equal(StudentImportTestFixture.Now, enrolledRow.UpdatedAt);
+        Assert.Null(enrolledRow.PendingEmail);
+        Assert.Null(enrolledRow.Enrollment);
+
+        // No second enrollment and the account is untouched
+        Assert.Single(fixture.Enrollments, e => e.StudentId == enrolledUser.Id);
+        Assert.Equal("Tên Cũ", enrolledUser.FullName);
+        Assert.Equal("0911111111", enrolledUser.Phone);
+        Assert.Equal(UserStatus.Active, enrolledUser.Status);
+        Assert.Null(enrolledUser.ActivationToken);
+        Assert.Equal(enrolledUpdatedAt, enrolledUser.UpdatedAt);
+
+        // The other accepted row is still activated and enrolled; only it gets an email
+        Assert.Equal(ImportRowReviewStatus.Accepted, newRow.ReviewStatus);
+        Assert.Single(fixture.Enrollments, e => e.StudentId == newUser.Id && e.ClassId == targetClass.Id);
+        Assert.Equal(UserStatus.Active, newUser.Status);
+        var job = Assert.Single(fixture.OutboxJobs);
+        Assert.Equal(newUser.Email, job.ToEmail);
+        Assert.Equal(ImportBatchStatus.Approved, batch.Status);
+
+        // Only the newly placed student is notified of the class
+        fixture.Publisher.Verify(p => p.EnqueueMany(
+            It.Is<IEnumerable<long>>(ids => ids.SequenceEqual(new long[] { newUser.Id })),
+            NotificationType.Enrollment,
+            It.IsAny<string>(),
+            It.IsAny<string>(),
+            It.IsAny<string>()), Times.Once);
+        fixture.Publisher.Verify(p => p.Enqueue(
+            batch.SubmittedById,
+            NotificationType.Enrollment,
+            It.IsAny<string>(),
+            It.Is<string>(c => c.Contains("1 chấp thuận")),
+            It.IsAny<string>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_FullClassWhereOnlyAcceptedRowIsAlreadyEnrolled_DoesNotThrowCapacityExceeded()
+    {
+        // Arrange: capacity 1, and the single seat is held by the student being accepted again
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var targetClass = fixture.AddClass(id: 71, name: "ENG101-FULL", capacity: 1);
+        var batch = fixture.AddBatch(id: 81, ownerId: 42, classId: targetClass.Id);
+        var row = Assert.Single(batch.Rows);
+        var user = new User { Id = 710, Email = row.Email, FullName = row.FullName, Role = UserRole.Student, Status = UserStatus.Active };
+        fixture.Users.Add(user);
+        row.MatchedUserId = user.Id;
+        var existingEnrollment = new Enrollment
+        {
+            Id = 71,
+            ClassId = targetClass.Id,
+            StudentId = user.Id,
+            Status = EnrollmentStatus.Active
+        };
+        fixture.Enrollments.Add(existingEnrollment);
+        targetClass.Enrollments.Add(existingEnrollment);
+
+        var command = new ReviewImportBatchCommand(
+            BatchId: batch.Id,
+            ExpectedUpdatedAt: batch.UpdatedAt,
+            RowDecisions: [new ReviewImportBatchRowDecision(row.Id, Accept: true)]);
+
+        // Act
+        await Handler(fixture).Handle(command, CancellationToken.None);
+
+        // Assert
+        Assert.Equal(ImportRowReviewStatus.Skipped, row.ReviewStatus);
+        Assert.Single(fixture.Enrollments);
+        Assert.Empty(fixture.OutboxJobs);
+    }
+
+    [Fact]
+    public async Task Handle_AllAcceptedRowsAlreadyEnrolled_BatchEndsRejectedWithNonEmptyReason()
+    {
+        // Arrange
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var targetClass = fixture.AddClass(id: 72, name: "ENG101-ALL", capacity: 30);
+        var batch = fixture.AddBatch(id: 82, ownerId: 42, classId: targetClass.Id);
+        var row = Assert.Single(batch.Rows);
+        var user = new User { Id = 720, Email = row.Email, FullName = row.FullName, Role = UserRole.Student, Status = UserStatus.Active };
+        fixture.Users.Add(user);
+        row.MatchedUserId = user.Id;
+        var existingEnrollment = new Enrollment
+        {
+            Id = 72,
+            ClassId = targetClass.Id,
+            StudentId = user.Id,
+            Status = EnrollmentStatus.Active
+        };
+        fixture.Enrollments.Add(existingEnrollment);
+        targetClass.Enrollments.Add(existingEnrollment);
+
+        var command = new ReviewImportBatchCommand(
+            BatchId: batch.Id,
+            ExpectedUpdatedAt: batch.UpdatedAt,
+            RowDecisions: [new ReviewImportBatchRowDecision(row.Id, Accept: true)]);
+
+        // Act
+        await Handler(fixture).Handle(command, CancellationToken.None);
+
+        // Assert: no accepted row remains, so the batch is Rejected with a reason (ck_import_batches_review)
+        Assert.Equal(ImportRowReviewStatus.Skipped, row.ReviewStatus);
+        Assert.Equal(ImportBatchStatus.Rejected, batch.Status);
+        Assert.False(string.IsNullOrWhiteSpace(batch.RejectionReason));
+        Assert.Equal(fixture.Actor.Id, batch.ReviewedById);
+        Assert.Equal(StudentImportTestFixture.Now, batch.ReviewedAt);
+        Assert.Single(fixture.Enrollments);
+        Assert.Empty(fixture.OutboxJobs);
+        fixture.OutboxProcessor.Verify(p => p.Trigger(), Times.Never);
+    }
+
+    private static ReviewImportBatchCommand AcceptFirstRow(ImportBatch batch, DateTimeOffset? expected = null) => new(
+        batch.Id, expected ?? batch.UpdatedAt, [new ReviewImportBatchRowDecision(batch.Rows.First().Id, Accept: true)]);
+
+    [Theory]
+    [InlineData(UserStatus.Inactive)]
+    [InlineData(UserStatus.Pending)]
+    public async Task Handle_ReviewerIsNotActive_ThrowsForbiddenWithoutWriting(UserStatus status)
+    {
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        fixture.Actor.Status = status;
+        var targetClass = fixture.AddClass(id: 5);
+        var batch = fixture.AddBatch(ownerId: 42, classId: targetClass.Id);
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => Handler(fixture).Handle(AcceptFirstRow(batch), CancellationToken.None));
+
+        fixture.VerifyNoSave();
+    }
+
+    [Fact]
+    public async Task Handle_BatchDoesNotExist_ThrowsNotFound()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var command = new ReviewImportBatchCommand(999, StudentImportTestFixture.Now, [new ReviewImportBatchRowDecision(1, true)]);
+
+        await Assert.ThrowsAsync<NotFoundException>(() => Handler(fixture).Handle(command, CancellationToken.None));
+
+        fixture.VerifyNoSave();
+    }
+
+    [Theory]
+    [InlineData(ImportBatchStatus.Approved)]
+    [InlineData(ImportBatchStatus.Rejected)]
+    [InlineData(ImportBatchStatus.Cancelled)]
+    public async Task Handle_BatchAlreadyDecided_ConflictsWithoutChangingDecision(ImportBatchStatus status)
+    {
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var targetClass = fixture.AddClass(id: 5);
+        var batch = fixture.AddBatch(ownerId: 42, status: status, classId: targetClass.Id);
+
+        await Assert.ThrowsAsync<ConflictException>(() => Handler(fixture).Handle(AcceptFirstRow(batch), CancellationToken.None));
+
+        Assert.Equal(status, batch.Status);
+        Assert.Null(batch.ReviewedById);
+        Assert.Empty(fixture.Enrollments);
+        Assert.Empty(fixture.OutboxJobs);
+        fixture.OutboxProcessor.Verify(p => p.Trigger(), Times.Never);
+        fixture.VerifyNoSave();
+    }
+
+    [Fact]
+    public async Task Handle_ExpectedVersionIsStale_ConflictsWithoutEnrolling()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var targetClass = fixture.AddClass(id: 5);
+        var batch = fixture.AddBatch(ownerId: 42, classId: targetClass.Id);
+
+        await Assert.ThrowsAsync<ConflictException>(() => Handler(fixture).Handle(
+            AcceptFirstRow(batch, batch.UpdatedAt.AddSeconds(-1)), CancellationToken.None));
+
+        Assert.Equal(ImportBatchStatus.Pending, batch.Status);
+        Assert.Empty(fixture.Enrollments);
+        fixture.VerifyNoSave();
+    }
+
+    [Fact]
+    public async Task Handle_DatabaseDetectsConcurrentReview_ReportsConflictAndDoesNotSendEmails()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var targetClass = fixture.AddClass(id: 5);
+        var batch = fixture.AddBatch(ownerId: 42, classId: targetClass.Id);
+        var row = Assert.Single(batch.Rows);
+        var user = new User { Id = 100, Email = row.Email, FullName = row.FullName, Role = UserRole.Student, Status = UserStatus.Pending };
+        fixture.Users.Add(user);
+        row.CreatedUserId = user.Id;
+        row.CreatedUser = user;
+        fixture.Context.Setup(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateConcurrencyException("Another reviewer won."));
+
+        await Assert.ThrowsAnyAsync<ConflictException>(() => Handler(fixture).Handle(AcceptFirstRow(batch), CancellationToken.None));
+
+        fixture.OutboxProcessor.Verify(p => p.Trigger(), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_RejectedRowWithUnusedCreatedAccount_RemovesAccountClearsRowLinkAndAuditsCount()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var targetClass = fixture.AddClass(id: 60);
+        var batch = fixture.AddBatch(id: 60, ownerId: 42, classId: targetClass.Id);
+        var row = Assert.Single(batch.Rows);
+        var user = new User { Id = 160, Email = row.Email, FullName = row.FullName, Role = UserRole.Student, Status = UserStatus.Pending };
+        fixture.Users.Add(user);
+        row.CreatedUserId = user.Id;
+        row.CreatedUser = user;
+
+        await Handler(fixture).Handle(new ReviewImportBatchCommand(batch.Id, batch.UpdatedAt,
+            [new ReviewImportBatchRowDecision(row.Id, Accept: false)], "No"), CancellationToken.None);
+
+        Assert.DoesNotContain(user, fixture.Users);
+        Assert.Null(row.CreatedUserId);
+        Assert.Null(row.CreatedUser);
+        Assert.Equal(ImportRowReviewStatus.Rejected, row.ReviewStatus);
+        Assert.Equal("Nguyễn Văn An", row.FullName);
+        Assert.Equal("student60@example.com", row.Email);
+        var details = fixture.AuditScope.Current!.Details!;
+        Assert.Contains("1 pending accounts removed", details);
+        Assert.DoesNotContain("@", details);
+        Assert.DoesNotContain("Nguyễn", details);
+    }
+
+    [Fact]
+    public async Task Handle_RejectedRowWhoseAccountIsReferencedByAnotherPendingRow_KeepsAccount()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var targetClass = fixture.AddClass(id: 61);
+        var batch = fixture.AddBatch(id: 61, ownerId: 42, classId: targetClass.Id);
+        var row = Assert.Single(batch.Rows);
+        var user = new User { Id = 161, Email = row.Email, FullName = row.FullName, Role = UserRole.Student, Status = UserStatus.Pending };
+        fixture.Users.Add(user);
+        row.CreatedUserId = user.Id;
+        row.CreatedUser = user;
+        var other = fixture.AddBatch(id: 62, ownerId: 42, classId: targetClass.Id);
+        var otherRow = Assert.Single(other.Rows);
+        otherRow.MatchedUserId = user.Id;
+        otherRow.MatchedUser = user;
+
+        await Handler(fixture).Handle(new ReviewImportBatchCommand(batch.Id, batch.UpdatedAt,
+            [new ReviewImportBatchRowDecision(row.Id, Accept: false)], "No"), CancellationToken.None);
+
+        Assert.Contains(user, fixture.Users);
+        Assert.Equal(user.Id, row.CreatedUserId);
+        Assert.Equal(user.Id, otherRow.MatchedUserId);
+        Assert.DoesNotContain("pending accounts removed", fixture.AuditScope.Current!.Details);
+    }
+
+    [Fact]
+    public async Task Handle_RejectedRowWhoseAccountOnlyHasHistoricalRows_RemovesAccountAndClearsAllLinks()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var targetClass = fixture.AddClass(id: 63);
+        var batch = fixture.AddBatch(id: 63, ownerId: 42, classId: targetClass.Id);
+        var row = Assert.Single(batch.Rows);
+        var user = new User { Id = 163, Email = row.Email, FullName = row.FullName, Role = UserRole.Student, Status = UserStatus.Pending };
+        fixture.Users.Add(user);
+        row.CreatedUserId = user.Id;
+        row.CreatedUser = user;
+        var other = fixture.AddBatch(id: 64, ownerId: 42, classId: targetClass.Id, status: ImportBatchStatus.Cancelled);
+        var otherRow = Assert.Single(other.Rows);
+        otherRow.ReviewStatus = ImportRowReviewStatus.Skipped;
+        otherRow.MatchedUserId = user.Id;
+        otherRow.MatchedUser = user;
+
+        await Handler(fixture).Handle(new ReviewImportBatchCommand(batch.Id, batch.UpdatedAt,
+            [new ReviewImportBatchRowDecision(row.Id, Accept: false)], "No"), CancellationToken.None);
+
+        Assert.DoesNotContain(user, fixture.Users);
+        Assert.Null(row.CreatedUserId);
+        Assert.Null(otherRow.MatchedUserId);
+    }
+
+    [Fact]
+    public async Task Handle_RejectedRowWhoseAccountHasEnrollment_KeepsAccount()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var targetClass = fixture.AddClass(id: 65);
+        var batch = fixture.AddBatch(id: 65, ownerId: 42, classId: targetClass.Id);
+        var row = Assert.Single(batch.Rows);
+        var enrolled = new User { Id = 165, Email = row.Email, FullName = row.FullName, Role = UserRole.Student, Status = UserStatus.Pending };
+        fixture.Users.Add(enrolled);
+        row.CreatedUserId = enrolled.Id;
+        row.CreatedUser = enrolled;
+        fixture.Enrollments.Add(new Enrollment { Id = 1, StudentId = enrolled.Id, ClassId = 999, Status = EnrollmentStatus.Dropped });
+
+        await Handler(fixture).Handle(new ReviewImportBatchCommand(batch.Id, batch.UpdatedAt,
+            [new ReviewImportBatchRowDecision(row.Id, Accept: false)], "No"), CancellationToken.None);
+
+        Assert.Contains(enrolled, fixture.Users);
+        Assert.Equal(enrolled.Id, row.CreatedUserId);
+    }
+
+    [Fact]
+    public async Task Handle_RejectedRowWhoseAccountHasGoogleId_KeepsAccount()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var targetClass = fixture.AddClass(id: 66);
+        var batch = fixture.AddBatch(id: 66, ownerId: 42, classId: targetClass.Id);
+        var row = Assert.Single(batch.Rows);
+        var google = new User { Id = 166, Email = row.Email, FullName = row.FullName, Role = UserRole.Student, Status = UserStatus.Pending, GoogleId = "g-1" };
+        fixture.Users.Add(google);
+        row.CreatedUserId = google.Id;
+        row.CreatedUser = google;
+
+        await Handler(fixture).Handle(new ReviewImportBatchCommand(batch.Id, batch.UpdatedAt,
+            [new ReviewImportBatchRowDecision(row.Id, Accept: false)], "No"), CancellationToken.None);
+
+        Assert.Contains(google, fixture.Users);
+        Assert.Equal(google.Id, row.CreatedUserId);
+    }
+
+    [Fact]
+    public async Task Handle_RejectedRowMatchedToExistingAccount_LeavesAccountUntouched()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var targetClass = fixture.AddClass(id: 67);
+        var batch = fixture.AddBatch(id: 67, ownerId: 42, classId: targetClass.Id);
+        var row = Assert.Single(batch.Rows);
+        var existing = new User { Id = 167, Email = row.Email, FullName = row.FullName, Role = UserRole.Student, Status = UserStatus.Pending };
+        fixture.Users.Add(existing);
+        row.MatchedUserId = existing.Id;
+        row.MatchedUser = existing;
+
+        await Handler(fixture).Handle(new ReviewImportBatchCommand(batch.Id, batch.UpdatedAt,
+            [new ReviewImportBatchRowDecision(row.Id, Accept: false)], "No"), CancellationToken.None);
+
+        Assert.Contains(existing, fixture.Users);
+        Assert.Equal(existing.Id, row.MatchedUserId);
+        Assert.Null(row.CreatedUserId);
+        Assert.DoesNotContain("pending accounts removed", fixture.AuditScope.Current!.Details);
+    }
+
+    [Fact]
+    public async Task Handle_AcceptedRow_KeepsAccountAndActivatesIt()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var targetClass = fixture.AddClass(id: 68);
+        var batch = fixture.AddBatch(id: 68, ownerId: 42, classId: targetClass.Id);
+        var row = Assert.Single(batch.Rows);
+        var user = new User { Id = 168, Email = row.Email, FullName = row.FullName, Role = UserRole.Student, Status = UserStatus.Pending };
+        fixture.Users.Add(user);
+        row.CreatedUserId = user.Id;
+        row.CreatedUser = user;
+
+        await Handler(fixture).Handle(AcceptFirstRow(batch), CancellationToken.None);
+
+        Assert.Contains(user, fixture.Users);
+        Assert.Equal(UserStatus.Active, user.Status);
+        Assert.Equal(user.Id, row.CreatedUserId);
+        Assert.DoesNotContain("pending accounts removed", fixture.AuditScope.Current!.Details);
     }
 
     private static ReviewImportBatchCommandHandler Handler(StudentImportTestFixture fixture, ILogger<ReviewImportBatchCommandHandler>? logger = null) => new(

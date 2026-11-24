@@ -50,6 +50,8 @@ internal sealed class StudentImportTestFixture
         UserSet = MockDbSetFactory.Create(Users);
         UserSet.Setup(set => set.AddRange(It.IsAny<IEnumerable<User>>()))
             .Callback<IEnumerable<User>>(users => Users.AddRange(users));
+        UserSet.Setup(set => set.Remove(It.IsAny<User>()))
+            .Callback<User>(user => Users.Remove(user));
         BatchSet = MockDbSetFactory.Create(Batches);
         BatchSet.Setup(set => set.Add(It.IsAny<ImportBatch>()))
             .Callback<ImportBatch>(batch =>
@@ -78,6 +80,21 @@ internal sealed class StudentImportTestFixture
         Context.SetupGet(context => context.OutboxEmailJobs).Returns(OutboxSet.Object);
         Context.SetupGet(context => context.Classes).Returns(ClassSet.Object);
         Context.SetupGet(context => context.Enrollments).Returns(EnrollmentSet.Object);
+
+        // Empty sets for the tables the unused-account cleanup checks before deleting a user.
+        EmptySet(context => context.Submissions);
+        EmptySet(context => context.AttendanceRecords);
+        EmptySet(context => context.AttendanceExports);
+        EmptySet(context => context.AssessmentAttempts);
+        EmptySet(context => context.AssessmentResults);
+        EmptySet(context => context.ExerciseResponseDrafts);
+        EmptySet(context => context.DictationGameAttempts);
+        EmptySet(context => context.StudentContentExposures);
+        EmptySet(context => context.LearningEvidenceLedger);
+        EmptySet(context => context.StudentLearningPlans);
+        EmptySet(context => context.PracticeDecks);
+        EmptySet(context => context.StudySessions);
+        EmptySet(context => context.GradeComments);
 
         UrlService.Setup(service => service.GetLoginUrl()).Returns("https://helix.test/login");
         UrlService.Setup(service => service.GetActivationUrl(It.IsAny<string>()))
@@ -118,6 +135,10 @@ internal sealed class StudentImportTestFixture
         CurrentUser.SetupGet(current => current.UserId).Returns(Actor.Id.ToString());
         Clock.SetupGet(clock => clock.UtcNow).Returns(Now.UtcDateTime);
     }
+
+    private void EmptySet<T>(System.Linq.Expressions.Expression<Func<IApplicationDbContext, DbSet<T>>> property)
+        where T : class
+        => Context.Setup(property).Returns(MockDbSetFactory.Create(new List<T>()).Object);
 
     public Class AddClass(long id = 1, string name = "ENG101-01", short capacity = 30, ClassStatus status = ClassStatus.Upcoming)
     {

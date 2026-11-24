@@ -235,10 +235,12 @@ public class GetAssignmentsTests
         Assert.All(result.Items, item => Assert.Null(item.SessionId));
     }
 
-    [Fact]
-    public async Task Handle_AsCoordinator_CanListAssignments()
+    [Theory]
+    [InlineData(UserRole.Coordinator)]
+    [InlineData(UserRole.Admin)]
+    public async Task Handle_AsCoordinatorOrAdmin_CanListAssignments(UserRole role)
     {
-        var coordinator = new User { Id = 99, Role = UserRole.Coordinator, Status = UserStatus.Active };
+        var coordinator = new User { Id = 99, Role = role, Status = UserStatus.Active };
         var group = new Class { Id = 10, Name = "Class A", MentorId = 2 };
         var skill = new SkillArea { Id = 1, Name = "Writing" };
         var assignments = new List<Assignment>

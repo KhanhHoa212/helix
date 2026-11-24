@@ -39,8 +39,8 @@ public class CourseSetupSummaryTests
         context.SetupGet(c => c.Courses).Returns(new List<Course> { course }.BuildMockDbSet().Object);
         context.SetupGet(c => c.Classes).Returns(course.Classes.AsQueryable().BuildMockDbSet().Object);
         var clock = new FrozenClock();
-        var list = await new GetCoursesQueryHandler(context.Object, clock).Handle(new GetCoursesQuery(), CancellationToken.None);
-        var detail = await new GetCourseByIdQueryHandler(context.Object, clock).Handle(new GetCourseByIdQuery(1), CancellationToken.None);
+        var list = await new GetCoursesQueryHandler(context.Object, clock, TestActors.CurrentUser(UserRole.Coordinator).Object).Handle(new GetCoursesQuery(), CancellationToken.None);
+        var detail = await new GetCourseByIdQueryHandler(context.Object, clock, TestActors.CurrentUser(UserRole.Coordinator).Object).Handle(new GetCourseByIdQuery(1), CancellationToken.None);
         var summary = Assert.Single(list.Items);
         Assert.Equal(5, summary.ClassesCount);
         Assert.Equal(5, detail.ClassesCount);

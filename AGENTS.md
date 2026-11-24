@@ -246,7 +246,8 @@ Current implementation status:
   reset/activation), users, audit query, programs, courses, classes, mentor assignment,
   session scheduling, attendance, materials/files, assignments, exercises, submissions,
   grading/history, learning profile, skill/lookups, student import approval (shared
-  representative dataset), batch class enrollment/transfer, notifications (REST +
+  representative dataset; the import review is the only way to enroll in bulk), class
+  transfer/removal, notifications (REST +
   SignalR), Hope School dashboard reads and read-only class workspace (no sharing
   switch: classes holding Hope students are visible automatically) with placement-change
   notifications, and placement/assessment workflows.
@@ -313,6 +314,9 @@ Known implementation gaps that require explicit attention:
   protected by database triggers that refuse DELETE, so do not disable those triggers to extend
   this delete. Archive stays the normal path for finished records; a record that is still
   running gets a warning in the dialog, not a block.
+- Third decided exception: when a student import row is rejected by review or skipped by
+  cancellation, the Pending account that import created for it is hard-deleted, but only if it
+  was never activated and nothing else references it (`UnusedImportAccountCleanup`).
 
 Do not silently resolve these gaps while working on an unrelated task.
 

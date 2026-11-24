@@ -115,7 +115,7 @@ internal static class AuditLogQueryFilters
     }
 
     /// <summary>
-    /// Human-readable filter summary shared by CSV/XLSX metadata headers and
+    /// Human-readable (Vietnamese) filter summary shared by CSV/XLSX metadata headers and
     /// export telemetry. Safe metadata only — values are length-capped upstream.
     /// </summary>
     public static string DescribeFilters(
@@ -127,17 +127,17 @@ internal static class AuditLogQueryFilters
     {
         var parts = new List<string>
         {
-            string.IsNullOrWhiteSpace(action) ? "All Actions" : $"Action: {action.Trim()}",
-            string.IsNullOrWhiteSpace(entityType) ? "All Entities" : $"Entity: {entityType.Trim()}",
+            string.IsNullOrWhiteSpace(action) ? "Tất cả thao tác" : $"Thao tác: {AuditActionLabels.Resolve(action.Trim())}",
+            string.IsNullOrWhiteSpace(entityType) ? "Tất cả thực thể" : $"Thực thể: {AuditActionLabels.ResolveEntity(entityType.Trim())}",
         };
 
         if (!string.IsNullOrWhiteSpace(searchTerm))
         {
-            parts.Add($"Search: \"{searchTerm.Trim()}\"");
+            parts.Add($"Tìm kiếm: \"{searchTerm.Trim()}\"");
         }
 
         parts.Add(from.HasValue || to.HasValue
-            ? $"Date: {from:dd/MM/yyyy} - {to:dd/MM/yyyy}" : "All Time");
+            ? $"Ngày: {from:dd/MM/yyyy} - {to:dd/MM/yyyy}" : "Tất cả thời gian");
 
         return string.Join(", ", parts);
     }
@@ -148,18 +148,18 @@ internal static class AuditLogQueryFilters
     /// </summary>
     public static string FormatOperator(AuditLogDto row)
     {
-        var name = row.ActorName ?? "System";
+        var name = row.ActorName ?? "Hệ thống";
         if (!string.IsNullOrWhiteSpace(row.ActorEmail))
         {
             return $"{name} ({row.ActorEmail})";
         }
 
-        return row.ActorUserId.HasValue ? $"{name} (User #{row.ActorUserId.Value})" : name;
+        return row.ActorUserId.HasValue ? $"{name} (Người dùng #{row.ActorUserId.Value})" : name;
     }
 
     public static string FormatTarget(AuditLogDto row)
     {
-        var name = row.EntityName ?? row.EntityEmail ?? (row.EntityId is not null ? $"Account #{row.EntityId}" : "System");
+        var name = row.EntityName ?? row.EntityEmail ?? (row.EntityId is not null ? $"Tài khoản #{row.EntityId}" : "Hệ thống");
         if (!string.IsNullOrWhiteSpace(row.EntityEmail) && !string.IsNullOrWhiteSpace(row.EntityName))
         {
             return $"{name} ({row.EntityEmail})";
@@ -175,7 +175,7 @@ internal static class AuditLogQueryFilters
             return "—";
         }
 
-        return ip is "::1" or "127.0.0.1" ? "Localhost (server)" : ip;
+        return ip is "::1" or "127.0.0.1" ? "Localhost (máy chủ)" : ip;
     }
 
     /// <summary>

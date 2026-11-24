@@ -4,7 +4,8 @@ namespace Helix.Application.Features.Users.Queries.GenerateImportTemplate;
 
 /// <summary>
 /// Builds a styled, well-proportioned .xlsx template for bulk student import.
-/// Two sheets: "Students" (data entry) and "Instructions" (format guide).
+/// Two sheets: the guide first ("Hướng dẫn" in Vietnamese, "Instructions" in English),
+/// then "Students" (data entry). The import parser finds "Students" by name, not position.
 /// Follows HELIX design tokens (Deep sapphire navy #0C4A7A, Segoe UI typography, balanced column widths).
 /// </summary>
 internal static class ImportTemplateXlsxBuilder
@@ -28,11 +29,12 @@ internal static class ImportTemplateXlsxBuilder
     {
         using var workbook = new XLWorkbook();
 
-        BuildStudentsSheet(workbook);
-        BuildInstructionsSheet(workbook, requiresApproval, string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase));
+        var vietnamese = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase);
 
-        // Ensure "Students" sheet is active when the user opens the file.
-        workbook.Worksheet("Students").SetTabActive();
+        // The guide is the first sheet and the one shown when the file opens.
+        var instructions = BuildInstructionsSheet(workbook, requiresApproval, vietnamese);
+        BuildStudentsSheet(workbook);
+        instructions.SetTabActive();
 
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
@@ -131,9 +133,12 @@ internal static class ImportTemplateXlsxBuilder
         sheet.SheetView.FreezeRows(1);
     }
 
-    private static void BuildInstructionsSheet(XLWorkbook workbook, bool requiresApproval, bool vietnamese)
+    public const string InstructionsSheetNameVi = "Hướng dẫn";
+    public const string InstructionsSheetNameEn = "Instructions";
+
+    private static IXLWorksheet BuildInstructionsSheet(XLWorkbook workbook, bool requiresApproval, bool vietnamese)
     {
-        var sheet = workbook.Worksheets.Add("Instructions");
+        var sheet = workbook.Worksheets.Add(vietnamese ? InstructionsSheetNameVi : InstructionsSheetNameEn);
         sheet.ShowGridLines = true;
 
         string T(string text) => vietnamese ? ImportTemplateVietnamese.Translate(text) : text;
@@ -267,5 +272,6 @@ internal static class ImportTemplateXlsxBuilder
         sheet.Column(2).Width = 12;
         sheet.Column(3).Width = 72;
         sheet.Column(4).Width = 24;
+        return sheet;
     }
 }

@@ -15,7 +15,9 @@ public static class AcademicDeletionPolicy
         && !db.Materials.Any(m => m.ClassId == c.Id)
         && !db.ClassMaterials.Any(link => link.ClassId == c.Id)
         && !db.Assessments.Any(assessment => assessment.ClassId == c.Id)
-        && !db.QuestionBanks.Any(bank => bank.ClassId == c.Id));
+        && !db.QuestionBanks.Any(bank => bank.ClassId == c.Id)
+        && !db.ImportBatches.Any(batch => batch.ClassId == c.Id)
+        && !db.AttendanceExports.Any(export => export.ClassId == c.Id));
 
     public static IQueryable<Domain.Entities.Program> DeletablePrograms(IApplicationDbContext db) => db.Programs.Where(p =>
         !db.Courses.Any(c => c.ProgramId == p.Id)

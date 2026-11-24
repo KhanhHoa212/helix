@@ -109,6 +109,11 @@ export function useUpdateUser() {
     mutationFn: ({ id, payload }: { id: number; payload: UpdateUserRequest }) =>
       usersApi.updateUser(id, payload),
     onSuccess: () => invalidate(),
+    // Someone else changed the account after the form was opened: refetch so the
+    // admin sees the current status and role instead of the stale row.
+    onError: (error) => {
+      if (normalizeApiError(error).code === "USER_CHANGED") invalidate();
+    },
   });
 }
 

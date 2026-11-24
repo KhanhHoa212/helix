@@ -24,7 +24,7 @@ public class GetHopeSchoolSummaryQueryHandler(
             throw new ForbiddenAccessException("Only Hope School Representatives, Coordinators, or Admins can view this summary.", "HOPE_WORKSPACE_FORBIDDEN");
         }
 
-        // Accepted Hope School students (see HopeSchoolStudentScope). All Hope School
+        // Hope School students: every non-pending student account (see HopeSchoolStudentScope). All Hope School
         // accounts share one dataset, so every representative sees the same metrics.
         var scopedBatches = context.ImportBatches.AsNoTracking();
 

@@ -15,5 +15,6 @@ public static class UserConflictCodes
     public const string StudentStillEnrolled = "USER_STUDENT_STILL_ENROLLED";
     public const string ActivationNotPending = "USER_ACTIVATION_NOT_PENDING";
     public const string ActivationRecentlySent = "USER_ACTIVATION_RECENTLY_SENT";
-    public const string GoogleNotLinked = "USER_GOOGLE_NOT_LINKED";
+    public const string Changed = "USER_CHANGED";
+    public const string ActivationImportUnreviewed = "USER_ACTIVATION_IMPORT_UNREVIEWED";
 }

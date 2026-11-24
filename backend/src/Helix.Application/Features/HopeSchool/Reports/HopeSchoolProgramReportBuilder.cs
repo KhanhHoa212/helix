@@ -18,7 +18,7 @@ public static class HopeSchoolProgramReportBuilder
     /// <param name="onlyClassId">Restricts the report to one class of the program (class workspace, student detail).</param>
     /// <param name="wholeClass">
     /// Reports every student enrolled in the class (class workspace, its export and student detail).
-    /// Otherwise only students from accepted Hope School lists (<see cref="HopeSchoolStudentScope"/>).
+    /// Otherwise every non-pending student account (<see cref="HopeSchoolStudentScope"/>).
     /// </param>
     public static async Task<ProgramReportDto> BuildAsync(
         IApplicationDbContext context, Program program, DateTime utcNow, CancellationToken cancellationToken,

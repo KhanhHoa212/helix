@@ -1,11 +1,8 @@
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiPractice.Commands.StartAiPracticeSession;
-using Helix.Application.Features.AiPractice.DTOs;
-using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
-using MediatR;
 using MockQueryable.Moq;
 using Moq;
 
@@ -52,7 +49,7 @@ public class StartAiPracticeSessionCommandHandlerTests
             }
         };
 
-        var (handler, _, _) = CreateHandler([existingSession]);
+        var (handler, _, studentContext) = CreateHandler([existingSession]);
         var command = new StartAiPracticeSessionCommand("everyday-intro", ForceNew: false);
 
         // Act
@@ -65,6 +62,8 @@ public class StartAiPracticeSessionCommandHandlerTests
         Assert.Equal(2, result.Turns.Count);
         Assert.Equal("Hello! How was your week?", result.Turns[0].Content);
         Assert.Equal("It was great, thank you!", result.Turns[1].Content);
+        // The resumed call's next turn should not wait on the student's context either.
+        studentContext.Verify(c => c.Prefetch(StudentId, 100), Times.Once);
     }
 
     [Fact]
@@ -163,7 +162,7 @@ public class StartAiPracticeSessionCommandHandlerTests
     public async Task Handle_NoActiveSessionExists_CreatesNewSession()
     {
         // Arrange
-        var (handler, _, _) = CreateHandler([]);
+        var (handler, _, studentContext) = CreateHandler([]);
         var command = new StartAiPracticeSessionCommand(
             ScenarioId: "music-movies",
             ScenarioTitle: "Favorite Music & Movies",
@@ -180,9 +179,11 @@ public class StartAiPracticeSessionCommandHandlerTests
         Assert.Equal("Active", result.Status);
         Assert.Single(result.Turns);
         Assert.Equal("assistant", result.Turns[0].Role);
+        // Loaded in the background while the greeting plays, so the first turn does not wait on it.
+        studentContext.Verify(c => c.Prefetch(StudentId, It.IsAny<long>()), Times.Once);
     }
 
-    private static (StartAiPracticeSessionCommandHandler Handler, Mock<IApplicationDbContext> Context, Mock<ISender> Sender) CreateHandler(
+    private static (StartAiPracticeSessionCommandHandler Handler, Mock<IApplicationDbContext> Context, Mock<IStudentAiContextCache> StudentContext) CreateHandler(
         List<AiPracticeSession> sessions)
     {
         var studentUser = new User
@@ -210,26 +211,15 @@ public class StartAiPracticeSessionCommandHandlerTests
         storage.Setup(s => s.GetPresignedUrlAsync(It.IsAny<string>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync("https://cdn.helix.local/presigned/sample.webm");
 
-        var sender = new Mock<ISender>();
-        sender.Setup(s => s.Send(It.IsAny<GetStudentAiContextQuery>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new StudentAiContextSummaryDto(
-                EffectiveCefrLevel: "A2",
-                EffectiveCourseLevel: "Elementary",
-                StrongestSkill: null,
-                WeakestSkill: null,
-                ActiveWeaknesses: [],
-                LearningGoals: ["Speaking fluently"],
-                DeviceAvailability: ["Laptop"],
-                LastMentorFeedback: null,
-                StreakDays: 1,
-                WeeklyActiveDays: [1, 2]));
+        var studentContext = new Mock<IStudentAiContextCache>();
 
         var handler = new StartAiPracticeSessionCommandHandler(
             contextMock.Object,
             currentUser.Object,
             clock.Object,
-            storage.Object);
+            storage.Object,
+            studentContext.Object);
 
-        return (handler, contextMock, sender);
+        return (handler, contextMock, studentContext);
     }
 }

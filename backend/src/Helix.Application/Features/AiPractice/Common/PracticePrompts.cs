@@ -5,9 +5,8 @@ using Helix.Application.Features.LearningCompanion;
 namespace Helix.Application.Features.AiPractice.Common;
 
 /// <summary>
-/// What the two practice-question generators ask the model, whichever provider answers. Pure text: nothing here calls a provider, so
-/// Gemini and DeepSeek are asked the same thing and only the way the answer is requested and read differs. Lines end with a line feed on
-/// every machine.
+/// What the two practice-question generators ask the model. Pure text: nothing here calls the provider. Lines end with a line feed
+/// on every machine.
 /// </summary>
 public static class PracticePrompts
 {

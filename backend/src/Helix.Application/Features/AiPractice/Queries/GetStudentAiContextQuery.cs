@@ -15,7 +15,11 @@ using Helix.Application.Features.StudentProfile;
 
 namespace Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 
-public sealed record GetStudentAiContextQuery : IRequest<StudentAiContextSummaryDto>;
+/// <param name="StudentId">
+/// Server-side callers only: the AI Speaking context prefetch, which runs outside the student's request
+/// and so has no signed-in user. No endpoint binds it; without it the signed-in student is used.
+/// </param>
+public sealed record GetStudentAiContextQuery(long? StudentId = null) : IRequest<StudentAiContextSummaryDto>;
 
 public sealed class GetStudentAiContextQueryHandler
     : IRequestHandler<GetStudentAiContextQuery, StudentAiContextSummaryDto>
@@ -38,7 +42,10 @@ public sealed class GetStudentAiContextQueryHandler
         GetStudentAiContextQuery request,
         CancellationToken cancellationToken)
     {
-        if (!_currentUser.IsAuthenticated || !long.TryParse(_currentUser.UserId, out var studentId))
+        long studentId;
+        if (request.StudentId is { } requestedStudentId)
+            studentId = requestedStudentId;
+        else if (!_currentUser.IsAuthenticated || !long.TryParse(_currentUser.UserId, out studentId))
             throw new UnauthorizedAccessException();
 
         var student = await _context.Users

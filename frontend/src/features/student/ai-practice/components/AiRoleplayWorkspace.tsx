@@ -60,6 +60,13 @@ interface AiRoleplayWorkspaceProps {
   onExtendCall?: () => Promise<unknown>;
 }
 
+/**
+ * Hands-free talking (voice activity detection sends the turn) is switched off for now: the wait
+ * before a turn is sent is too long. Calls use tap to talk and the mode switch is hidden; the
+ * hands-free code stays in place. Set VITE_AI_HANDS_FREE=true to bring it back.
+ */
+const HANDS_FREE_ENABLED = import.meta.env.VITE_AI_HANDS_FREE === "true";
+
 const MODE_KEY = "helix-ai-speaking-mode";
 const SUBTITLES_KEY = "helix-ai-subtitles";
 const INTRO_KEY = "helix-ai-call-intro-seen";
@@ -153,7 +160,7 @@ export function AiRoleplayWorkspace({
 
   // Call preferences (remembered per browser)
   const [mode, setMode] = useState<SpeakingMode>(() =>
-    readStorage(MODE_KEY) === "tap" ? "tap" : "handsFree",
+    !HANDS_FREE_ENABLED || readStorage(MODE_KEY) === "tap" ? "tap" : "handsFree",
   );
   const [subtitlesPref, setSubtitlesPref] = useState<boolean | null>(() => {
     const saved = readStorage(SUBTITLES_KEY);
@@ -237,6 +244,7 @@ export function AiRoleplayWorkspace({
     silenceProgress,
     waitingSeconds,
     noiseFloor,
+    vadDebug,
     startRecording,
     stopRecording,
     cancelRecording,
@@ -257,6 +265,8 @@ export function AiRoleplayWorkspace({
             onTimeout: () => setIsPaused(true),
           }
         : null,
+    // The call keeps the mic open in tap mode too: reopening it on every tap cut the first word.
+    keepMicOpen: true,
   });
 
   const hasUserTurns = turns.some((t) => t.role === "user");
@@ -276,6 +286,9 @@ export function AiRoleplayWorkspace({
   else if (recorderStatus === "sending" || isSendingTurn)
     callStatus = "thinking";
   else if (hasCallEnded) callStatus = "ended";
+  // The mic is still opening (first turn, permission prompt): nothing is recorded yet, so the
+  // learner must not be told to speak.
+  else if (recorderStatus === "requesting") callStatus = "connecting";
   else if (isRecorderActive) {
     callStatus =
       voicePhase === "speaking"
@@ -393,6 +406,18 @@ export function AiRoleplayWorkspace({
       document.removeEventListener("visibilitychange", handleVisibility);
   }, [mode, callStarted, stopAiVoice]);
 
+  // Tap mode keeps the mic open between turns: close it when the learner leaves the tab, unless a
+  // turn is being recorded (that one is kept; the mic reopens on the next tap).
+  useEffect(() => {
+    if (mode !== "tap" || !callStarted || isRecorderActive) return;
+    const handleVisibility = () => {
+      if (document.hidden) releaseMic();
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () =>
+      document.removeEventListener("visibilitychange", handleVisibility);
+  }, [mode, callStarted, isRecorderActive, releaseMic]);
+
   // When the call moves to another state, the idle counter restarts and a shown hint goes away.
   const [prevCallStatus, setPrevCallStatus] = useState(callStatus);
   if (prevCallStatus !== callStatus) {
@@ -455,6 +480,7 @@ export function AiRoleplayWorkspace({
   };
 
   const handleToggleMode = () => {
+    if (!HANDS_FREE_ENABLED) return;
     const next: SpeakingMode = mode === "handsFree" ? "tap" : "handsFree";
     releaseMic();
     setIsPaused(false);
@@ -839,6 +865,8 @@ export function AiRoleplayWorkspace({
             showVietnamese={isGuided}
             speechSpeed={playbackSpeed}
             onChangeSpeechSpeed={setPlaybackSpeed}
+            onToggleMode={HANDS_FREE_ENABLED ? handleToggleMode : undefined}
+            vadDebug={mode === "handsFree" ? vadDebug : null}
           />
         </main>
 

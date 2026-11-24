@@ -11,6 +11,37 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { ApiError, normalizeApiError } from "@/shared/api/apiError";
 import type { AuthUser, UserRole } from "@/features/auth/types";
 import { DolphinSpinner } from "@/components/common/DolphinMascot";
+import { googleCalendarApi } from "@/features/sessions/api/googleCalendarApi";
+
+const calendarRoles = new Set<UserRole>([
+  "Admin",
+  "Coordinator",
+  "Mentor",
+  "Student",
+]);
+
+/**
+ * Right after a Google sign-in, offer Google Calendar once for that same Google account: Google preselects the account and
+ * only asks for consent. Returns false (sign-in continues normally) when it was already offered, is not set up, or fails.
+ */
+async function offerGoogleCalendar(user: AuthUser): Promise<boolean> {
+  if (!calendarRoles.has(user.role)) return false;
+  try {
+    const { authorizationUrl } = await googleCalendarApi.connect({
+      afterGoogleSignIn: true,
+    });
+    const url = new URL(authorizationUrl);
+    if (
+      url.origin !== "https://accounts.google.com" ||
+      url.pathname !== "/o/oauth2/v2/auth"
+    )
+      return false;
+    window.location.assign(authorizationUrl);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const routeRole: Record<string, UserRole> = {
   "/admin": "Admin",
@@ -102,13 +133,18 @@ export default function LoginPage() {
       replace: true,
     });
   };
-  const runLogin = async (operation: () => Promise<AuthUser>) => {
+  const runLogin = async (
+    operation: () => Promise<AuthUser>,
+    viaGoogle = false,
+  ) => {
     if (loginInFlight.current || isRestoring) return;
     loginInFlight.current = true;
     setLoading(true);
     setError(null);
     try {
-      finish(await operation());
+      const user = await operation();
+      if (viaGoogle && (await offerGoogleCalendar(user))) return;
+      finish(user);
     } catch (nextError) {
       setError(
         normalizeApiError(nextError, "Sign-in failed. Please try again."),
@@ -276,11 +312,7 @@ export default function LoginPage() {
           disabled={!email.trim() || !password}
           aria-disabled={busy || undefined}
           aria-busy={busy || undefined}
-          leadingIcon={
-            busy ? (
-              <DolphinSpinner size={18} />
-            ) : undefined
-          }
+          leadingIcon={busy ? <DolphinSpinner size={18} /> : undefined}
         >
           {t("auth:signIn")}
         </Button>
@@ -309,7 +341,7 @@ export default function LoginPage() {
                 );
                 return;
               }
-              void runLogin(() => loginWithGoogle(credential));
+              void runLogin(() => loginWithGoogle(credential), true);
             }}
             onError={() =>
               setError(

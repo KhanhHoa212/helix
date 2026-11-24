@@ -348,6 +348,33 @@ public sealed class GoogleCalendarTests
     }
 
     [Fact]
+    public void After_Google_sign_in_the_same_account_is_preselected_and_consent_is_still_asked()
+    {
+        var hinted = QueryHelpers.ParseQuery(new Uri(GoogleCalendarOAuth.Url(Options, "state", "verifier", "student1@helix.com")).Query);
+        Assert.Equal("student1@helix.com", hinted["login_hint"].ToString());
+        Assert.Equal("consent", hinted["prompt"].ToString());
+        Assert.Equal("offline", hinted["access_type"].ToString());
+
+        var chooser = QueryHelpers.ParseQuery(new Uri(GoogleCalendarOAuth.Url(Options, "state", "verifier")).Query);
+        Assert.False(chooser.ContainsKey("login_hint"));
+        Assert.Equal("consent select_account", chooser["prompt"].ToString());
+    }
+
+    [Fact]
+    public async Task Connect_passes_the_after_Google_sign_in_offer_to_the_handler()
+    {
+        CalendarRequest? sent = null;
+        var sender = new Mock<ISender>();
+        sender.Setup(s => s.Send(It.IsAny<CalendarRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<object, CancellationToken>((request, _) => sent = (CalendarRequest)request)
+            .ReturnsAsync(new GoogleCalendarAuthorization("https://accounts.google.com/o/oauth2/v2/auth", "correlation"));
+        var controller = new GoogleCalendarController(sender.Object) { ControllerContext = new() { HttpContext = new DefaultHttpContext() } };
+        await controller.Connect(afterGoogleSignIn: true);
+        Assert.True(sent!.AfterGoogleSignIn);
+        Assert.False(sent.SwitchAccount);
+    }
+
+    [Fact]
     public async Task Token_endpoint_non_json_error_returns_google_unavailable()
     {
         var transport = new FakeHttp(_ => new HttpResponseMessage(HttpStatusCode.BadGateway) { Content = new StringContent("<html>502 Bad Gateway</html>", Encoding.UTF8, "text/html") });

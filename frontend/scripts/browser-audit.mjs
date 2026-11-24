@@ -241,7 +241,7 @@ try {
     "/mentor/grading",
     "/student",
     "/student/courses",
-    "/student/learning-profile",
+    "/student/proficiency",
     "/student/sessions",
     "/student/assignments",
     "/hope-school-rep",

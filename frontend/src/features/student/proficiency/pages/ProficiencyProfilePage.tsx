@@ -28,6 +28,8 @@ import { cn } from "@/shared/utils/cn";
 import { skillRows, splitSkills } from "../proficiencyModel";
 import { SkillLevelCard } from "../components/SkillLevelCard";
 import { SkillLevelTrack } from "../components/SkillLevelTrack";
+import { LearningGoalsCard } from "../components/LearningGoalsCard";
+import { ProficiencySummaryCard } from "../components/ProficiencySummaryCard";
 
 const PAGE_SIZE = 10;
 
@@ -288,6 +290,9 @@ export default function ProficiencyProfilePage() {
             </div>
           </section>
 
+          {/* The overall review: an AI summary of strengths and points to work on, with its evidence. */}
+          {student && <ProficiencySummaryCard />}
+
           {/* Section 1: Core Measured Skills (3-column balanced grid) */}
           <section aria-labelledby="proficiency-skills" className="space-y-4">
             <div className="flex items-baseline justify-between gap-2">
@@ -351,6 +356,9 @@ export default function ProficiencyProfilePage() {
           </section>
         </>
       )}
+
+      {/* The student's goals: focus skills and what they want English for (was the learning profile page). */}
+      {student && user && <LearningGoalsCard userId={user.id} />}
 
       {/* Section 3: Assessment History & Score Trend */}
       <section

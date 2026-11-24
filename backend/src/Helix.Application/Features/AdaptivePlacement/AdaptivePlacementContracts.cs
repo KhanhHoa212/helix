@@ -21,7 +21,10 @@ public sealed record PlacementCapacity(string SkillCode,int QuestionCount,int Gr
 public sealed record PlacementConfiguration(long? PublishedId,int? VersionNumber,DateTimeOffset? PublishedAt,
     bool LegacyRetired,PlacementPolicyInput? Policy,IReadOnlyList<PlacementCapacity> Capacity,string[] Skills,
     // Which measurement the published version uses, and whether the database already accepts v3 (so it can be published).
-    string? Algorithm=null,bool V3Available=false);
+    string? Algorithm=null,bool V3Available=false,
+    // False when the published v3 version runs with estimator settings other than the system's current ones: publishing again (without
+    // settings, which Coordinators do not edit) gives new tests the current settings. Tests already started keep theirs.
+    bool EstimatorCurrent=true);
 public sealed record GetPlacementConfigurationQuery : IRequest<PlacementConfiguration>;
 public sealed record PreviewPlacementPolicyQuery(PlacementPolicyInput Policy) : IRequest<IReadOnlyList<PlacementCapacity>>;
 /// <param name="Algorithm">Which measurement the new version uses (v2 or v3). Null picks v3 once the database accepts it, v2 before that.

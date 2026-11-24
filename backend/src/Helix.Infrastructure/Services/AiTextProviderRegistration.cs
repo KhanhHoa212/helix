@@ -42,7 +42,7 @@ internal static class AiProviderSelection
     }
 }
 
-// The question catalog (extraction, generation, completion, quality review), the placement summary and the assignment
+// The question catalog (extraction, generation, completion, quality review), the placement and proficiency summaries and the assignment
 // AI feedback for Mentors (question explanations, essay evaluation) are text-in, JSON-out, so they run on the provider
 // chosen by Ai:Provider. The rest of AI Practice is not registered here: it sends the student's recorded speech, which
 // only the Gemini integration accepts. The two practice question sets are text in, JSON out as well, and run on the
@@ -105,6 +105,8 @@ internal static class AiTextProviderRegistration
         });
         services.AddHttpClient<IPlacementFeedbackGenerator, GeminiPlacementFeedbackGenerator>((sp, client) =>
             client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<GeminiOptions>>().Value.TimeoutSeconds, 10, 180)));
+        services.AddHttpClient<IProficiencySummaryGenerator, GeminiProficiencySummaryGenerator>((sp, client) =>
+            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<GeminiOptions>>().Value.TimeoutSeconds, 10, 180)));
         services.AddHttpClient<ICatalogAiReviewer, GeminiCatalogReviewer>((sp, client) =>
             client.Timeout = TimeSpan.FromSeconds(sp.GetRequiredService<IOptions<GeminiOptions>>().Value.TimeoutSeconds));
     }
@@ -118,6 +120,8 @@ internal static class AiTextProviderRegistration
         services.AddHttpClient<ICatalogQuestionCompleter, DeepSeekCatalogQuestionCompleter>((sp, client) =>
             client.Timeout = GenerationTimeout(sp.GetRequiredService<IOptions<DeepSeekOptions>>().Value));
         services.AddHttpClient<IPlacementFeedbackGenerator, DeepSeekPlacementFeedbackGenerator>((sp, client) =>
+            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<DeepSeekOptions>>().Value.TimeoutSeconds, 10, 180)));
+        services.AddHttpClient<IProficiencySummaryGenerator, DeepSeekProficiencySummaryGenerator>((sp, client) =>
             client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<DeepSeekOptions>>().Value.TimeoutSeconds, 10, 180)));
         services.AddHttpClient<ICatalogAiReviewer, DeepSeekCatalogReviewer>((sp, client) =>
             client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<DeepSeekOptions>>().Value.TimeoutSeconds, 10, 180)));

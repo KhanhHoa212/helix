@@ -13,6 +13,9 @@ export type FeedbackChangeType =
   | "NeedsReview";
 
 export interface QuestionExplanationContent {
+  /** Natural Vietnamese translation of the sentence/question; choice questions. */
+  translation?: string;
+  /** The core explanation and grammar analysis part for choice questions. */
   explanation: string;
   incorrectOptionExplanations?: Record<string, string>;
   relatedKnowledge?: string;

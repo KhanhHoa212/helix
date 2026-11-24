@@ -86,7 +86,7 @@ public class LoginCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenPasswordWrongForExistingAccount_WritesOneLoginFailedAuditRowAndKeepsGenericError()
+    public async Task Handle_WhenPasswordWrongBelowLockoutThreshold_WritesNoAuditRowAndKeepsGenericError()
     {
         // Arrange
         var user = ExistingUser(31, failedAttempts: 2);
@@ -96,25 +96,18 @@ public class LoginCommandHandlerTests
         var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
             () => handler.Handle(new LoginCommand(user.Email, "wrong-password"), CancellationToken.None));
 
-        // Assert — BR-04: the visible answer is unchanged.
+        // Assert — BR-04: the visible answer is unchanged, and attempts 1-4 are not audited.
         Assert.Equal("Invalid email or password.", ex.Message);
-        var row = Assert.Single(_auditLogs);
-        Assert.Equal("Auth.LoginFailed", row.Action);
-        Assert.Equal("User", row.EntityType);
-        Assert.Equal("31", row.EntityId);
-        Assert.Null(row.ActorUserId);
-        Assert.Equal("203.0.113.7", row.IpAddress);
-        Assert.Equal("Wrong password (attempt 3/5)", row.Details);
-        Assert.DoesNotContain("wrong-password", row.Details);
+        Assert.Empty(_auditLogs);
     }
 
     [Fact]
-    public async Task Handle_WhenIpAndUserAgentExceedColumnLimits_FailedSignInRowIsTruncated()
+    public async Task Handle_WhenIpAndUserAgentExceedColumnLimits_AccountLockedRowIsTruncated()
     {
         // Arrange
         _currentUserMock.SetupGet(u => u.IpAddress).Returns(new string('1', 60));
         _currentUserMock.SetupGet(u => u.UserAgent).Returns(new string('u', 600));
-        var user = ExistingUser(38);
+        var user = ExistingUser(38, failedAttempts: 4);
         var handler = ArrangeWrongPassword(user);
 
         // Act
@@ -123,12 +116,13 @@ public class LoginCommandHandlerTests
 
         // Assert
         var row = Assert.Single(_auditLogs);
+        Assert.Equal("Auth.AccountLocked", row.Action);
         Assert.Equal(45, row.IpAddress!.Length);
         Assert.Equal(500, row.UserAgent!.Length);
     }
 
     [Fact]
-    public async Task Handle_WhenAttemptNewlyLocksAccount_WritesLoginFailedAndAccountLockedRows()
+    public async Task Handle_WhenAttemptNewlyLocksAccount_WritesAccountLockedAuditRow()
     {
         // Arrange
         var now = new DateTime(2026, 1, 15, 10, 0, 0, DateTimeKind.Utc);
@@ -142,17 +136,15 @@ public class LoginCommandHandlerTests
 
         // Assert
         Assert.Equal("Invalid email or password.", ex.Message);
-        Assert.Equal(2, _auditLogs.Count);
-        Assert.Equal("Auth.LoginFailed", _auditLogs[0].Action);
-        Assert.Equal("Wrong password (attempt 5/5)", _auditLogs[0].Details);
-        Assert.Equal("Auth.AccountLocked", _auditLogs[1].Action);
-        Assert.Equal("Locked until 2026-01-15 10:30:00 UTC after 5 failed sign-ins", _auditLogs[1].Details);
-        Assert.All(_auditLogs, r => Assert.Equal("32", r.EntityId));
+        var row = Assert.Single(_auditLogs);
+        Assert.Equal("Auth.AccountLocked", row.Action);
+        Assert.Equal("Locked until 2026-01-15 10:30:00 UTC after 5 failed sign-ins", row.Details);
+        Assert.Equal("32", row.EntityId);
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public async Task Handle_WhenAccountIsLockedAtAttemptTime_WritesLoginFailedWithLockoutDetailAndNoLockedRow()
+    public async Task Handle_WhenAccountIsLockedAtAttemptTime_WritesNoAuditRow()
     {
         // Arrange
         var now = new DateTime(2026, 1, 15, 10, 0, 0, DateTimeKind.Utc);
@@ -166,9 +158,7 @@ public class LoginCommandHandlerTests
             () => CreateHandler().Handle(new LoginCommand(user.Email, "whatever"), CancellationToken.None));
 
         // Assert
-        var row = Assert.Single(_auditLogs);
-        Assert.Equal("Auth.LoginFailed", row.Action);
-        Assert.Equal("Account locked until 2026-01-15 10:12:00 UTC", row.Details);
+        Assert.Empty(_auditLogs);
     }
 
     [Theory]
@@ -244,7 +234,7 @@ public class LoginCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenSignInSucceeds_WritesNoAuditRow()
+    public async Task Handle_WhenSignInSucceeds_WritesOnlyTheLoginSucceededAuditRow()
     {
         // Arrange
         var user = ExistingUser(37);
@@ -260,8 +250,8 @@ public class LoginCommandHandlerTests
         // Act
         await CreateHandler().Handle(new LoginCommand(user.Email, "right-password"), CancellationToken.None);
 
-        // Assert
-        Assert.Empty(_auditLogs);
+        // Assert - no failure/lockout rows; the one row is the successful sign-in itself.
+        Assert.Equal("Auth.LoginSucceeded", Assert.Single(_auditLogs).Action);
     }
 
     [Fact]
@@ -370,8 +360,8 @@ public class LoginCommandHandlerTests
         Assert.Equal("Invalid email or password.", ex.Message);
         Assert.Equal(3, user.FailedLoginAttempts);
         Assert.Null(user.LockoutEnd);
-        // Only the audit row is saved; the atomic counter is never overwritten by SaveChanges.
-        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        // No audit row is saved below the lockout threshold; the atomic counter is never overwritten by SaveChanges.
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -443,7 +433,7 @@ public class LoginCommandHandlerTests
         // identical to a wrong password (BR-04).
         _identityServiceMock.Verify(s => s.VerifyPassword(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
         _identityServiceMock.Verify(s => s.SimulatePasswordVerification("correct-password"), Times.Once);
-        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -600,7 +590,7 @@ public class LoginCommandHandlerTests
         Assert.NotNull(result);
         Assert.Null(user.LockoutEnd);
         Assert.Equal(0, user.FailedLoginAttempts);
-        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2)); // session save + best-effort sign-in audit save
     }
 
     [Theory]
@@ -683,7 +673,8 @@ public class LoginCommandHandlerTests
         Assert.Equal(0, user.FailedLoginAttempts);
         Assert.Null(user.LockoutEnd);
 
-        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        // One save stores the session, a second best-effort one stores the sign-in audit row.
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
     [Fact]
@@ -727,5 +718,40 @@ public class LoginCommandHandlerTests
         Assert.NotNull(stored);
         Assert.Equal("HASHED-REFRESH-TOKEN", stored.Token);
         Assert.NotEqual("plaintext-refresh-token", stored.Token);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Handle_WhenSignInSucceeds_WritesLoginSucceededAuditAndSurvivesAuditFailure(bool auditSaveFails)
+    {
+        // Arrange
+        var user = ExistingUser(61);
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.RefreshTokens).Returns(new List<RefreshToken>().BuildMockDbSet().Object);
+        _identityServiceMock.Setup(s => s.VerifyPassword("valid-hash", "Password123!")).Returns(true);
+        _tokenServiceMock.Setup(t => t.GenerateRefreshToken()).Returns("raw-refresh");
+        _tokenServiceMock.Setup(t => t.HashRefreshToken("raw-refresh")).Returns("HASHED");
+        _tokenServiceMock.Setup(t => t.GenerateAccessToken(user.Id, user.Email, "Student", user.SecurityVersion))
+            .Returns("access");
+        var saves = 0;
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                saves++;
+                // The first save stores the session; the second one is the audit row.
+                if (auditSaveFails && saves == 2) throw new InvalidOperationException("audit store down");
+                return 1;
+            });
+
+        // Act
+        var result = await CreateHandler().Handle(new LoginCommand(user.Email, "Password123!"), CancellationToken.None);
+
+        // Assert - the sign-in is audited and an audit failure never fails it.
+        Assert.Equal("access", result.AccessToken);
+        var row = Assert.Single(_auditLogs);
+        Assert.Equal("Auth.LoginSucceeded", row.Action);
+        Assert.Equal("61", row.EntityId);
+        Assert.Contains("password", row.Details, StringComparison.OrdinalIgnoreCase);
     }
 }

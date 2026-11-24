@@ -81,16 +81,17 @@ public class StudentAiContextCacheTests
     [Fact]
     public async Task FailedPrefetch_IsRetriedByTheTurn()
     {
+        var firstCall = new TaskCompletionSource<StudentAiContextSummaryDto>(TaskCreationOptions.RunContinuationsAsynchronously);
         var calls = 0;
         var sender = new Mock<ISender>();
         sender.Setup(s => s.Send(It.IsAny<GetStudentAiContextQuery>(), It.IsAny<CancellationToken>()))
-            .Returns(() => ++calls == 1
-                ? Task.FromException<StudentAiContextSummaryDto>(new TimeoutException("database busy"))
-                : Task.FromResult(Context));
+            .Returns(() => ++calls == 1 ? firstCall.Task : Task.FromResult(Context));
         var cache = CreateCache(sender);
 
         cache.Prefetch(10, 1);
-        await Assert.ThrowsAsync<TimeoutException>(() => cache.GetAsync(10, 1, CancellationToken.None));
+        var turn = cache.GetAsync(10, 1, CancellationToken.None);
+        firstCall.SetException(new TimeoutException("database busy"));
+        await Assert.ThrowsAsync<TimeoutException>(() => turn);
 
         Assert.Same(Context, await cache.GetAsync(10, 1, CancellationToken.None));
         Assert.Equal(2, calls);

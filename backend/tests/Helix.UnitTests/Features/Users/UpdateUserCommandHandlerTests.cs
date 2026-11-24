@@ -347,4 +347,54 @@ public class UpdateUserCommandHandlerTests
         Assert.Equal("New Name", user.FullName);
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task Handle_WhenDeactivatingActiveUser_NotifiesDevicesAfterRevocation()
+    {
+        var user = new User
+        {
+            UpdatedAt = Stamp, Id = 2, FullName = "Mentor", Role = UserRole.Mentor,
+            Status = UserStatus.Active, PasswordHash = "hashed-password"
+        };
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _currentUserMock.Setup(c => c.UserId).Returns("1");
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _contextMock.Setup(c => c.RevokeUserRefreshTokensAsync(
+                It.IsAny<long>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1);
+        var realtime = new Mock<INotificationRealtimeService>();
+        realtime.Setup(r => r.NotifySessionsRevokedAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("hub down"));
+        var handler = new UpdateUserCommandHandler(
+            _contextMock.Object, _currentUserMock.Object, Mock.Of<IAuditScope>(), _clockMock.Object, realtime.Object);
+
+        var result = await handler.Handle(
+            new UpdateUserCommand(2, "Mentor", null, UserRole.Mentor, UserStatus.Inactive, Stamp),
+            CancellationToken.None);
+
+        Assert.Equal(UserStatus.Inactive, result.Status);
+        realtime.Verify(r => r.NotifySessionsRevokedAsync(2, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WhenSessionsAreNotEnded_DoesNotNotifyDevices()
+    {
+        var user = new User
+        {
+            UpdatedAt = Stamp, Id = 2, FullName = "Mentor", Role = UserRole.Mentor,
+            Status = UserStatus.Active, PasswordHash = "hashed-password"
+        };
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _currentUserMock.Setup(c => c.UserId).Returns("1");
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        var realtime = new Mock<INotificationRealtimeService>();
+        var handler = new UpdateUserCommandHandler(
+            _contextMock.Object, _currentUserMock.Object, Mock.Of<IAuditScope>(), _clockMock.Object, realtime.Object);
+
+        await handler.Handle(
+            new UpdateUserCommand(2, "Renamed", null, UserRole.Mentor, UserStatus.Active, Stamp),
+            CancellationToken.None);
+
+        realtime.Verify(r => r.NotifySessionsRevokedAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
 }

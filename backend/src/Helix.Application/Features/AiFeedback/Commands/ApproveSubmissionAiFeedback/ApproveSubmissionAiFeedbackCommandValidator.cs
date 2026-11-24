@@ -4,7 +4,7 @@ namespace Helix.Application.Features.AiFeedback.Commands.ApproveSubmissionAiFeed
 
 public class ApproveSubmissionAiFeedbackCommandValidator : AbstractValidator<ApproveSubmissionAiFeedbackCommand>
 {
-    public const int MaxOverallLength = 4000;
+    public const int MaxOverallLength = 8000;
     public const int MaxSummaryLength = 2000;
     public const int MaxQuestions = 50;
     public const int MaxListItems = 15;

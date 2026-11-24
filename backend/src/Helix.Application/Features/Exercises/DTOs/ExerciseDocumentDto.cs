@@ -18,7 +18,9 @@ public record ExerciseDraftDto(
     IReadOnlyList<ExerciseQuestionDto> Questions,
     IReadOnlyList<int>? ReviewedPages = null,
     string? CoverageNotes = null,
-    int? ExtractedBatches = null);
+    int? ExtractedBatches = null,
+    // Language ("vi" or "en") of AI feedback for this assignment; null means the default (vi).
+    string? AiFeedbackLanguage = null);
 
 // Deliberately separate public contract: no answer keys, explanations or raw OCR/source URLs during active test.
 public record StudentExerciseQuestionDto(

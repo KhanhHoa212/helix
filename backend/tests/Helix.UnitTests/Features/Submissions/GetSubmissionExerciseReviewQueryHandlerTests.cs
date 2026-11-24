@@ -247,13 +247,10 @@ public class GetSubmissionExerciseReviewQueryHandlerTests
         Assert.False(result.ScoreVisible);
         Assert.False(result.FeedbackVisible);
         Assert.Null(result.EarnedPoints);
-        Assert.All(result.Questions, q =>
-        {
-            Assert.Null(q.EarnedPoints);
-            Assert.Null(q.IsCorrect);
-            Assert.Equal("PendingMentor", q.Status);
-            Assert.Null(q.Feedback);
-        });
+        Assert.Null(result.OfficialScore);
+        Assert.Null(result.MentorFeedback);
+        // No review while the score is hidden: not even the student's own answers come back.
+        Assert.Empty(result.Questions);
     }
 
     [Fact]
@@ -297,6 +294,36 @@ public class GetSubmissionExerciseReviewQueryHandlerTests
         var q2Review = result.Questions.Single(q => q.QuestionId == "q2");
         Assert.False(q2Review.IsCorrect);
         Assert.NotNull(q2Review.Feedback);
+    }
+
+    [Fact]
+    public async Task Handle_ReturnedWithCurrentGrade_ExposesOfficialScoreAndMentorFeedback()
+    {
+        _currentUser.SetupGet(u => u.IsAuthenticated).Returns(true);
+        _currentUser.SetupGet(u => u.UserId).Returns("20");
+        _context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create(new List<User> { _student }).Object);
+
+        _assignment.ShowScoreImmediately = false;
+        _assignment.ShowFeedbackImmediately = false;
+        _submission.Status = SubmissionStatus.Returned;
+        _submission.Grades.Add(new Grade
+        {
+            Id = 900,
+            SubmissionId = 500,
+            Score = 8.5m,
+            Feedback = "Well-written essay, review Q2 multiplication.",
+            IsCurrent = true,
+            GradedAt = DateTimeOffset.UtcNow
+        });
+
+        var handler = new GetSubmissionExerciseReviewQueryHandler(_context.Object, _currentUser.Object);
+        var result = await handler.Handle(new GetSubmissionExerciseReviewQuery(500), CancellationToken.None);
+
+        Assert.True(result.ScoreVisible);
+        Assert.True(result.FeedbackVisible);
+        Assert.Equal(8.5m, result.OfficialScore);
+        Assert.Equal("Returned", result.SubmissionStatus);
+        Assert.Equal("Well-written essay, review Q2 multiplication.", result.MentorFeedback);
     }
 
     [Fact]

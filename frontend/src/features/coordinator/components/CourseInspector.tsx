@@ -1,5 +1,9 @@
 import { useCanHardDeleteAcademic } from "@/features/coordinator/hooks/useCanHardDeleteAcademic";
 import {
+  offersDeleteWithContents,
+  useCanDeleteWithContents,
+} from "@/features/coordinator/hooks/useCanDeleteWithContents";
+import {
   academicLevel,
   academicStatus,
 } from "@/features/coordinator/utils/academicMessage";
@@ -42,6 +46,7 @@ export interface CourseInspectorProps {
   onArchive: (course: CourseDetail) => void;
   onRestore: (course: CourseDetail) => void;
   onDelete: (course: CourseDetail) => void;
+  onDeleteWithContents: (course: CourseDetail) => void;
   onCreateClass: (course: CourseDetail) => void;
   className?: string;
 }
@@ -111,12 +116,14 @@ export default function CourseInspector({
   onArchive,
   onRestore,
   onDelete,
+  onDeleteWithContents,
   onCreateClass,
   className,
 }: CourseInspectorProps) {
   const { t } = useTranslation();
   const routes = useAcademicRoutes();
   const canHardDelete = useCanHardDeleteAcademic();
+  const canDeleteWithContents = useCanDeleteWithContents();
   const resource = useApiResource(
     (signal) => coursesApi.get(courseId, { signal }),
     [courseId],
@@ -218,6 +225,20 @@ export default function CourseInspector({
             icon: Trash2,
             tone: "danger" as const,
             onSelect: () => onDelete(course),
+          },
+        ]
+      : []),
+    ...(offersDeleteWithContents(
+      canDeleteWithContents,
+      canHardDelete,
+      course.classesCount > 0,
+    )
+      ? [
+          {
+            label: t("academic:deleteAll.menu.course"),
+            icon: Trash2,
+            tone: "danger" as const,
+            onSelect: () => onDeleteWithContents(course),
           },
         ]
       : []),
@@ -448,7 +469,14 @@ export default function CourseInspector({
         )}
       </div>
 
-      {/* ── 3. Classes in this course ────────────────────────────────────── */}
+      {/* ── 3. Attendance Policy Setting ─────────────────────────────────── */}
+      <CourseAttendancePolicySection
+        key={course.id}
+        courseId={course.id}
+        archived={course.status === "Archived"}
+      />
+
+      {/* ── 4. Classes in this course ────────────────────────────────────── */}
       <div id="classes" className="flex scroll-mt-24 flex-col gap-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -557,13 +585,6 @@ export default function CourseInspector({
           </div>
         )}
       </div>
-
-      {/* ── 4. Attendance Policy Card ────────────────────────────────────── */}
-      <CourseAttendancePolicySection
-        key={course.id}
-        courseId={course.id}
-        archived={course.status === "Archived"}
-      />
     </aside>
   );
 }

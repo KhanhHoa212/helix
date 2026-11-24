@@ -56,6 +56,9 @@ const POND_CSS = `
 
 type Tab = "upgrade" | "shop" | "wardrobe" | "collection" | "earn";
 
+// Actions no longer wait for the server, so no item is ever shown as busy.
+const NO_BUSY_ITEMS: ReadonlySet<string> = new Set();
+
 export default function PondPage() {
   const { t } = useTranslation("pond");
   const pond = usePond({ loadLeaderboard: false });
@@ -284,8 +287,6 @@ function PondHome({
   const state = pond.state!;
   const [tab, setTab] = useState<Tab>("shop");
   const [tryOn, setTryOn] = useState<PondItem | null>(null);
-  const [busyKey, setBusyKey] = useState<string | null>(null);
-  const actionPending = useRef(false);
   const panels = useRef<HTMLElement>(null);
   const [fx, setFx] = useState<{
     id: number;
@@ -298,10 +299,6 @@ function PondHome({
     ReadonlyMap<number, FoodDrop>
   >(new Map());
   const consumeQueue = useRef(Promise.resolve());
-  const purchaseKeys = useRef(new Set<string>());
-  const [busyPurchases, setBusyPurchases] = useState<ReadonlySet<string>>(
-    new Set(),
-  );
   const current = useRef({ pond, dolphin });
   useEffect(() => {
     current.current = { pond, dolphin };
@@ -421,70 +418,59 @@ function PondHome({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pond.mode]);
 
-  const buy = async (item: PondItem, quantity = 1) => {
-    if (purchaseKeys.current.has(item.key)) return false;
-    purchaseKeys.current.add(item.key);
-    setBusyPurchases(new Set(purchaseKeys.current));
-    try {
-      await pond.buy(item.key, quantity);
-      if (!mounted.current) return true;
-      if (item.category === "food") {
-        toast.success(
-          t(quantity > 1 ? "locker.storedBulk" : "locker.stored", {
-            item: t(`items.${item.key}`, { defaultValue: item.key }),
-            count: quantity,
-          }),
-          feedback,
-        );
-      } else if (item.category === "material") {
-        toast.success(
-          t(
-            quantity > 1
-              ? "upgrade.materialBoughtBulk"
-              : "upgrade.materialBought",
-            {
-              item: t(`items.${item.key}`, { defaultValue: item.key }),
-              count: quantity,
-            },
-          ),
-          feedback,
-        );
-      } else {
-        try {
-          await pond.equip(item.category as WearSlot, item.key);
-        } catch {
-          toast.warning(
-            t("notifications.purchased", {
-              item: t(`items.${item.key}`, { defaultValue: item.key }),
-            }),
-            {
-              ...feedback,
-              duration: 3000,
-              description: t("notifications.equipFailed"),
-            },
-          );
-          return true;
-        }
-        if (item.category === "skin") setCelebrate((n) => n + 1);
-        cheer();
-        toast.success(
-          t("notifications.purchased", {
-            item: t(`items.${item.key}`, { defaultValue: item.key }),
-          }),
-          {
-            ...feedback,
-            description: t("notifications.equipped"),
-          },
-        );
-      }
-      return true;
-    } catch (e) {
-      fail(e);
-      return false;
-    } finally {
-      purchaseKeys.current.delete(item.key);
-      if (mounted.current) setBusyPurchases(new Set(purchaseKeys.current));
+  // The purchase shows at once (coins, inventory, outfit) and is confirmed in the
+  // background. A wearable is put on in the same queue right behind its purchase. If the
+  // server refuses, the view rolls back on its own and the student is told why.
+  const buy = (item: PondItem, quantity = 1): Promise<boolean> => {
+    const name = t(`items.${item.key}`, { defaultValue: item.key });
+    const purchase = pond.buy(item.key, quantity);
+    const wearable = item.category !== "food" && item.category !== "material";
+    const wearing = wearable
+      ? pond.equip(item.category as WearSlot, item.key)
+      : null;
+    if (item.category === "food") {
+      toast.success(
+        t(quantity > 1 ? "locker.storedBulk" : "locker.stored", {
+          item: name,
+          count: quantity,
+        }),
+        feedback,
+      );
+    } else if (item.category === "material") {
+      toast.success(
+        t(
+          quantity > 1
+            ? "upgrade.materialBoughtBulk"
+            : "upgrade.materialBought",
+          { item: name, count: quantity },
+        ),
+        feedback,
+      );
+    } else {
+      if (item.category === "skin") setCelebrate((n) => n + 1);
+      cheer();
+      toast.success(t("notifications.purchased", { item: name }), {
+        ...feedback,
+        description: t("notifications.equipped"),
+      });
     }
+    void purchase.then(
+      () =>
+        wearing?.catch(() => {
+          if (!mounted.current) return;
+          toast.warning(t("notifications.purchased", { item: name }), {
+            ...feedback,
+            duration: 3000,
+            description: t("notifications.equipFailed"),
+          });
+        }),
+      (e) => {
+        // The queued "wear" fails too once the purchase is refused; one message is enough.
+        wearing?.catch(() => undefined);
+        if (mounted.current) fail(e);
+      },
+    );
+    return Promise.resolve(true);
   };
 
   // Reserve locally on drop; only the mouth collision consumes server inventory.
@@ -562,26 +548,19 @@ function PondHome({
       : item,
   );
 
-  const equip = async (slot: WearSlot, key: string | null) => {
-    if (actionPending.current) return;
-    actionPending.current = true;
-    setBusyKey(key ?? slot);
-    try {
-      await pond.equip(slot, key);
-      toast.success(
-        t(key ? "notifications.equippedItem" : "notifications.removedItem", {
-          item: key
-            ? t(`items.${key}`, { defaultValue: key })
-            : t(`categories.${slot}`),
-        }),
-        feedback,
-      );
-    } catch (e) {
-      fail(e);
-    } finally {
-      actionPending.current = false;
-      setBusyKey(null);
-    }
+  // Wearing and removing items show at once; the server confirms in the background.
+  const equip = (slot: WearSlot, key: string | null) => {
+    toast.success(
+      t(key ? "notifications.equippedItem" : "notifications.removedItem", {
+        item: key
+          ? t(`items.${key}`, { defaultValue: key })
+          : t(`categories.${slot}`),
+      }),
+      feedback,
+    );
+    void pond.equip(slot, key).catch((e) => {
+      if (mounted.current) fail(e);
+    });
   };
 
   const shown: PondEquipment =
@@ -697,7 +676,6 @@ function PondHome({
           </div>
           <button
             type="button"
-            disabled={busyKey !== null}
             onClick={openUpgrade}
             className="min-h-8 shrink-0 rounded-lg bg-amber-200 px-3 text-xs font-semibold hover:bg-amber-300 disabled:opacity-50"
           >
@@ -745,7 +723,7 @@ function PondHome({
             <ShopPanel
               dolphin={dolphin}
               items={state.items}
-              busyKeys={busyPurchases}
+              busyKeys={NO_BUSY_ITEMS}
               onBuy={buy}
               onTryOn={setTryOn}
             />
@@ -754,7 +732,7 @@ function PondHome({
             <WardrobePanel
               dolphin={dolphin}
               items={state.items}
-              busyKey={busyKey}
+              busyKey={null}
               onEquip={equip}
               onOpenShop={() => setTab("shop")}
             />

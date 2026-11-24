@@ -3,6 +3,8 @@ import type {
   ExerciseAnswer,
   ExerciseAudio,
   ExerciseDraft,
+  ExerciseExtractionProgress,
+  ExerciseImportResult,
   ExerciseReview,
   StudentExercise,
 } from "@/features/exercises/types";
@@ -55,12 +57,12 @@ export const exercisesApi = {
     file: File,
     onProgress: (percent: number) => void,
     expectedUpdatedAt?: string,
-  ): Promise<{ updatedAt: string }> => {
+  ): Promise<ExerciseImportResult> => {
     const data = new FormData();
     data.append("file", file);
     if (expectedUpdatedAt) data.append("expectedUpdatedAt", expectedUpdatedAt);
     return (
-      await client.post<{ updatedAt: string }>(`${path(id)}/import`, data, {
+      await client.post<ExerciseImportResult>(`${path(id)}/import`, data, {
         onUploadProgress: (e) =>
           onProgress(e.total ? Math.round((e.loaded / e.total) * 100) : 0),
       })
@@ -78,9 +80,21 @@ export const exercisesApi = {
       approve,
     });
   },
-  retry: async (id: number, expectedUpdatedAt: string) => {
-    await client.post(`${path(id)}/retry`, { expectedUpdatedAt });
-  },
+  // One AI batch per request; the server keeps each one under its 200 s budget.
+  extract: async (id: number, batch: number, signal?: AbortSignal) =>
+    (
+      await client.post<ExerciseExtractionProgress>(
+        `${path(id)}/extract/${batch}`,
+        undefined,
+        { timeout: 230000, signal },
+      )
+    ).data,
+  finishExtraction: async (id: number) =>
+    (
+      await client.post<ExerciseExtractionProgress>(
+        `${path(id)}/extract/finish`,
+      )
+    ).data,
   student: async (id: number, signal?: AbortSignal) =>
     (await client.get<StudentExercise>(path(id), { signal })).data,
   saveResponse: async (

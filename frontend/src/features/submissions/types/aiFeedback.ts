@@ -1,4 +1,8 @@
-export type AiFeedbackGenerationStatus = "Pending" | "Processing" | "Generated" | "Failed";
+export type AiFeedbackGenerationStatus =
+  | "Pending"
+  | "Processing"
+  | "Generated"
+  | "Failed";
 
 /** Mentor review gate: students only see AI essay feedback a mentor approved. */
 export type AiFeedbackReviewStatus = "Pending" | "Approved";
@@ -33,6 +37,9 @@ export interface SubmissionExerciseReview {
   questions: SubmissionExerciseQuestionReview[];
   scoreVisible?: boolean;
   feedbackVisible?: boolean;
+  officialScore?: number | null;
+  submissionStatus?: string | null;
+  mentorFeedback?: string | null;
 }
 
 export interface EssayQuestionResult {
@@ -93,4 +100,3 @@ export interface SubmissionAiFeedbackReviewResult {
   reviewedAt: string;
   updatedAt: string;
 }
-

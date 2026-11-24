@@ -10,8 +10,9 @@ import { useTranslation } from "@/shared/i18n";
 
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
+  ArrowLeft,
   ArrowRight,
   BookOpen,
   CheckCheck,
@@ -90,6 +91,15 @@ function GradingWorkspace() {
   const [analyticsRevision, setAnalyticsRevision] = useState(0);
   const [queueStatus, setQueueStatus] = useState<SubmissionStatus | "">("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const navigate = useNavigate();
+  // Links from the class workspace open one student's work and lead back to that class.
+  const returnParam = searchParams.get("returnTo") ?? "";
+  const returnTo =
+    returnParam.startsWith("/mentor/") && !returnParam.startsWith("//")
+      ? returnParam
+      : null;
+  const linkedSubmissionId = positiveId(searchParams.get("submissionId") || "");
+  const openedLinkedSubmission = useRef(false);
   const [returning, setReturning] = useState<Submission | null>(null);
   const [historyFor, setHistoryFor] = useState<Submission | null>(null);
   const [busy, setBusy] = useState(false);
@@ -346,6 +356,12 @@ function GradingWorkspace() {
     },
     { key: "actions", label: mentorText("actions"), render: renderActions },
   ];
+  useEffect(() => {
+    if (!queueEnabled || !linkedSubmissionId || openedLinkedSubmission.current)
+      return;
+    openedLinkedSubmission.current = true;
+    setSelectedId(linkedSubmissionId);
+  }, [queueEnabled, linkedSubmissionId]);
   return (
     <div className="flex min-h-[calc(100dvh-170px)] min-w-0 flex-col gap-5">
       <header className="flex items-start justify-between gap-4 border-b border-line/60 pb-4">
@@ -363,34 +379,46 @@ function GradingWorkspace() {
                 : mentorText("chooseAClassThenAnAssignmentToStartGrading")}
           </p>
         </div>
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={RefreshCw}
-          disabled={
-            busy ||
-            (assignmentId
-              ? single.loading || single.refreshing || submissions.refreshing
-              : classId
-                ? classDetail.loading ||
-                  classDetail.refreshing ||
-                  assignments.refreshing
-                : classes.loading || classes.refreshing) ||
-            invalidSelection ||
-            classMismatch
-          }
-          onClick={() => {
-            if (assignmentId) {
-              single.reload();
-              if (queueEnabled) submissions.reload();
-            } else if (classId) {
-              classDetail.reload();
-              assignments.reload();
-            } else classes.reload();
-          }}
-        >
-          {mentorText("refresh")}{" "}
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          {returnTo && (
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={ArrowLeft}
+              onClick={() => navigate(returnTo)}
+            >
+              {mentorText("backToClass")}
+            </Button>
+          )}
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={RefreshCw}
+            disabled={
+              busy ||
+              (assignmentId
+                ? single.loading || single.refreshing || submissions.refreshing
+                : classId
+                  ? classDetail.loading ||
+                    classDetail.refreshing ||
+                    assignments.refreshing
+                  : classes.loading || classes.refreshing) ||
+              invalidSelection ||
+              classMismatch
+            }
+            onClick={() => {
+              if (assignmentId) {
+                single.reload();
+                if (queueEnabled) submissions.reload();
+              } else if (classId) {
+                classDetail.reload();
+                assignments.reload();
+              } else classes.reload();
+            }}
+          >
+            {mentorText("refresh")}{" "}
+          </Button>
+        </div>
       </header>
       {(classId > 0 || assignmentId || invalidSelection) && (
         <nav

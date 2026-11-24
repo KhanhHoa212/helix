@@ -24,6 +24,7 @@ export const namespaces = [
   "errors",
   "academic",
   "notifications",
+  "account",
   "materials",
   "timetable",
   "overview",

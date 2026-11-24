@@ -49,8 +49,8 @@ public class DeleteAssignmentCommandHandler(IApplicationDbContext context, ICurr
             throw new ConflictException("The assignment changed. Refresh before deleting it.");
 
         var exercise = await context.AssignmentExercises.SingleOrDefaultAsync(x => x.AssignmentId == assignment.Id, cancellationToken);
-        if (exercise?.Status == "processing")
-            throw new ConflictException("File conversion is running. Wait for it to finish before deleting this assignment.");
+        if (exercise is not null && Exercises.Commands.ExtractExercise.ExerciseExtractionState.IsRunning(exercise))
+            throw new ConflictException("The exercise file is being read. Wait for it to finish before deleting this assignment.");
 
         var submissions = await context.Submissions.Where(x => x.AssignmentId == assignment.Id)
             .Include(x => x.Files).ToListAsync(cancellationToken);
@@ -70,10 +70,7 @@ public class DeleteAssignmentCommandHandler(IApplicationDbContext context, ICurr
         var keys = attachments.Select(x => x.FileUrl).Concat(submissions.SelectMany(x => x.Files).Select(x => x.FileUrl)).ToList();
         if (exercise is not null)
         {
-            keys.Add(exercise.SourceKey);
-            keys.AddRange(ExerciseJson.Pages(exercise.PagesJson).Select(x => x.ImageKey));
-            if (exercise.QuestionImagesJson is not null)
-                keys.AddRange(ExerciseJson.Read<Dictionary<string, string>>(exercise.QuestionImagesJson).Values);
+            keys.AddRange(AssignmentFileKeys.OfExercise(exercise));
             context.AssignmentExercises.Remove(exercise);
         }
         // One SaveChanges transaction: the FK cascades remove grades, comments and

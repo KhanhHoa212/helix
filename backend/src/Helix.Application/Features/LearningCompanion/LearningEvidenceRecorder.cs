@@ -54,6 +54,36 @@ public static class LearningEvidenceRecorder
         return true;
     }
 
+    /// <summary>
+    /// Adds several rows at once, with one read for all their keys instead of one per row. Same rules as <see cref="AddAsync"/>: a row whose key
+    /// is already recorded is skipped. Returns how many were added.
+    /// </summary>
+    public static async Task<int> AddManyAsync(
+        IApplicationDbContext db,
+        IEnumerable<LearningEvidenceDraft> drafts,
+        DateTimeOffset now,
+        CancellationToken cancellationToken,
+        CompanionEvidencePolicy? policy = null)
+    {
+        var rows = drafts.Select(d => ToRow(d, now, policy ?? CompanionEvidencePolicy.Default)).ToList();
+        if (rows.Count == 0 || !await db.HasLearningLedgerSchemaAsync(cancellationToken)) return 0;
+
+        var keys = rows.Select(r => r.IdempotencyKey).Distinct().ToArray();
+        var recorded = (await db.LearningEvidenceLedger.AsNoTracking().Where(e => keys.Contains(e.IdempotencyKey))
+            .Select(e => e.IdempotencyKey).ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
+        // Rows added earlier in the same unit of work are not in the database yet.
+        var pending = db.LearningEvidenceLedger.Local;
+        var added = 0;
+        foreach (var row in rows)
+        {
+            if (recorded.Contains(row.IdempotencyKey) || pending is not null && pending.Any(e => e.IdempotencyKey == row.IdempotencyKey)) continue;
+            db.LearningEvidenceLedger.Add(row);
+            recorded.Add(row.IdempotencyKey);
+            added++;
+        }
+        return added;
+    }
+
     /// <summary>Checks a draft against the rules the database also enforces, and turns it into a row with the policy's weight.</summary>
     internal static StudentLearningEvidence ToRow(LearningEvidenceDraft d, DateTimeOffset now, CompanionEvidencePolicy policy)
     {

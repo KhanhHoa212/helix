@@ -177,7 +177,7 @@ try {
     await panel
       .getByRole("link", { name: new RegExp(labels.earn.practice) })
       .getAttribute("href"),
-    "/student/ai",
+    "/student/learning",
   );
   assert.equal(await panel.getByText("Đi học", { exact: true }).count(), 0);
   assert.equal(

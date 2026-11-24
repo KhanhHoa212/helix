@@ -42,7 +42,7 @@ import {
 import {
   MentorNoteTile,
   QuestsTile,
-  WordOfDayTile,
+  QuoteOfDayTile,
   type Quest,
 } from "@/features/student/home/HomeExtras";
 import {
@@ -409,13 +409,13 @@ export default function StudentDashboardPage() {
                   tasks={openTasks}
                   today={today}
                   onOpen={openTask}
-                  onViewAll={() => navigate("/student/assignments")}
+                  onViewAll={() => navigate("/student/courses")}
                 />,
               ),
               cell(
                 "plan",
                 "col-span-2 md:col-span-3 xl:col-span-4",
-                <WordOfDayTile dayIndex={dayIndex} />,
+                <QuoteOfDayTile dayIndex={dayIndex} />,
               ),
               cell(
                 "plan",

@@ -74,12 +74,18 @@ interface DictationQuestLobbyPageProps {
   defaultCefr?: string;
   onBackToHub?: () => void;
   embedded?: boolean;
+  /**
+   * The game was chosen on the Arcade page (`?shooter=`): skip the game step, hide the
+   * stats the Arcade page already shows, and send "change game" back to the Arcade page.
+   */
+  modeLocked?: boolean;
 }
 
 export default function DictationQuestLobbyPage({
   defaultCefr = "A2",
   onBackToHub,
   embedded = false,
+  modeLocked = false,
 }: DictationQuestLobbyPageProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -87,8 +93,13 @@ export default function DictationQuestLobbyPage({
   const queryClient = useQueryClient();
 
   // Wizard state: 1. Mode selection -> 2. Topic deck selection -> 3. Difficulty & launch
-  const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
-  const [unlockedStep, setUnlockedStep] = useState<1 | 2 | 3>(1);
+  const startAtDeck = modeLocked && searchParams.has("shooter");
+  const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(
+    startAtDeck ? 2 : 1,
+  );
+  const [unlockedStep, setUnlockedStep] = useState<1 | 2 | 3>(
+    startAtDeck ? 2 : 1,
+  );
   const [subMode, setSubMode] = useState<ShooterSubMode>(() =>
     parseShooterMode(searchParams.get("shooter")),
   );
@@ -134,6 +145,11 @@ export default function DictationQuestLobbyPage({
     navigate(`/student/ai/dictation/${selectedDeck.id}?${query.toString()}`);
   };
 
+  const backToGameChoice = () => {
+    if (modeLocked) navigate("/student/games");
+    else setCurrentStep(1);
+  };
+
   const selectModeAndAdvance = (mode: ShooterSubMode) => {
     setSubMode(mode);
     setUnlockedStep(2);
@@ -172,7 +188,7 @@ export default function DictationQuestLobbyPage({
             <button
               type="button"
               onClick={() =>
-                onBackToHub ? onBackToHub() : navigate("/student/ai")
+                onBackToHub ? onBackToHub() : navigate("/student/learning")
               }
               className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-extrabold text-slate-700 hover:bg-slate-50 shadow-2xs cursor-pointer"
             >
@@ -181,16 +197,30 @@ export default function DictationQuestLobbyPage({
             </button>
           )}
           <div>
-            <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-widest text-brand-700">
-              <Gamepad2 size={12} />
-              {t("dictation.lobby.eyebrow")}
-            </span>
-            {embedded ? (
-              <h2 className="text-xl sm:text-2xl font-black text-slate-900 m-0">
+            {!modeLocked && (
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700">
+                <Gamepad2 size={12} />
+                {t("dictation.lobby.eyebrow")}
+              </span>
+            )}
+            {modeLocked ? (
+              <h1 className="text-xl font-bold text-slate-900 m-0">
+                {t(
+                  subMode === "sound"
+                    ? "dictation.shooter.modeSoundLobbyTitle"
+                    : subMode === "meaning"
+                      ? "dictation.shooter.modeMeaningLobbyTitle"
+                      : subMode === "meteor"
+                        ? "dictation.shooter.modeMeteorLobbyTitle"
+                        : "dictation.shooter.modeWordLobbyTitle",
+                )}
+              </h1>
+            ) : embedded ? (
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 m-0">
                 {t("dictation.shooter.arcadeTitle")}
               </h2>
             ) : (
-              <h1 className="text-xl sm:text-2xl font-black text-slate-900 m-0">
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 m-0">
                 {t("dictation.shooter.arcadeTitle")}
               </h1>
             )}
@@ -217,90 +247,94 @@ export default function DictationQuestLobbyPage({
         </div>
       </div>
 
-      {/* Quick Player Stats Banner */}
-      <section className="rounded-2xl border border-slate-200 bg-gradient-to-r from-white via-sky-50/70 to-brand-50/60 p-4 sm:p-5 text-slate-900 shadow-2xs">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-sky-600 text-xl font-black text-white shadow-xs">
-              L{stats?.level ?? 1}
+      {/* Quick Player Stats Banner (the Arcade page shows these when the game is pre-chosen) */}
+      {!modeLocked && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 text-slate-900 shadow-2xs">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-600 text-xl font-bold text-white shadow-xs">
+                L{stats?.level ?? 1}
+              </div>
+              <div>
+                <p className="text-xs font-bold text-brand-700 m-0">
+                  {t("dictation.lobby.playerRankTitle")}
+                </p>
+                <h2 className="text-base sm:text-lg font-bold text-slate-900 m-0">
+                  {t("dictation.shooter.arcadeHeroDesc")}
+                </h2>
+              </div>
             </div>
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-brand-700 m-0">
-                {t("dictation.lobby.playerRankTitle")}
-              </p>
-              <h2 className="text-base sm:text-lg font-bold text-slate-900 m-0">
-                {t("dictation.shooter.arcadeHeroDesc")}
-              </h2>
-            </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 text-xs font-semibold text-slate-700">
-            <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 shadow-2xs">
-              <Star size={14} className="fill-amber-400 text-amber-500" />
-              <span>
-                {t("dictation.shooter.starsCount", {
-                  count: stats?.totalStars ?? 0,
-                })}
+            <div className="flex flex-wrap items-center gap-2.5 text-xs font-semibold text-slate-700">
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 shadow-2xs">
+                <Star size={14} className="fill-amber-400 text-amber-500" />
+                <span>
+                  {t("dictation.shooter.starsCount", {
+                    count: stats?.totalStars ?? 0,
+                  })}
+                </span>
               </span>
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 shadow-2xs">
-              <Flame size={14} className="text-orange-500" />
-              <span>
-                {t("dictation.shooter.maxCombo", {
-                  count: stats?.bestCombo ?? 0,
-                })}
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 shadow-2xs">
+                <Flame size={14} className="text-orange-500" />
+                <span>
+                  {t("dictation.shooter.maxCombo", {
+                    count: stats?.bestCombo ?? 0,
+                  })}
+                </span>
               </span>
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 shadow-2xs">
-              <Trophy size={14} className="text-emerald-600" />
-              <span>
-                {t("dictation.shooter.completedDecks", {
-                  count: stats?.stagesCleared ?? 0,
-                })}
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 shadow-2xs">
+                <Trophy size={14} className="text-emerald-600" />
+                <span>
+                  {t("dictation.shooter.completedDecks", {
+                    count: stats?.stagesCleared ?? 0,
+                  })}
+                </span>
               </span>
-            </span>
-            {!embedded && (
-              <Link
-                to="/student/pond"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 px-3 py-1.5 text-amber-800 transition-all cursor-pointer"
-              >
-                <Coins size={14} className="text-amber-600" />
-                <span>{t("dictation.victory.visitPond")}</span>
-              </Link>
-            )}
+              {!embedded && (
+                <Link
+                  to="/student/pond"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 px-3 py-1.5 text-amber-800 transition-all cursor-pointer"
+                >
+                  <Coins size={14} className="text-amber-600" />
+                  <span>{t("dictation.victory.visitPond")}</span>
+                </Link>
+              )}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* Step Progress Navigation Bar */}
       <nav
         aria-label="Arcade wizard steps"
-        className="grid grid-cols-3 gap-2 sm:gap-3 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xs"
+        className={`grid ${modeLocked ? "grid-cols-2" : "grid-cols-3"} gap-2 sm:gap-3 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xs`}
       >
-        <button
-          type="button"
-          onClick={() => setCurrentStep(1)}
-          className={`flex items-center justify-center gap-2 rounded-xl py-2.5 px-3 text-xs font-bold transition-all cursor-pointer ${
-            currentStep === 1
-              ? "bg-brand-600 text-white shadow-xs"
-              : currentStep > 1
-                ? "bg-brand-50 text-brand-700 hover:bg-brand-100"
-                : "text-slate-500 hover:bg-slate-50 hover:text-slate-700"
-          }`}
-        >
-          <span
-            className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold ${
+        {!modeLocked && (
+          <button
+            type="button"
+            onClick={() => setCurrentStep(1)}
+            className={`flex items-center justify-center gap-2 rounded-xl py-2.5 px-3 text-xs font-bold transition-all cursor-pointer ${
               currentStep === 1
-                ? "bg-white/20 text-white"
+                ? "bg-brand-600 text-white shadow-xs"
                 : currentStep > 1
-                  ? "bg-brand-100 text-brand-700"
-                  : "bg-slate-100 text-slate-600"
+                  ? "bg-brand-50 text-brand-700 hover:bg-brand-100"
+                  : "text-slate-500 hover:bg-slate-50 hover:text-slate-700"
             }`}
           >
-            {currentStep > 1 ? "✓" : "1"}
-          </span>
-          <span className="truncate">{t("dictation.shooter.step1Nav")}</span>
-        </button>
+            <span
+              className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold ${
+                currentStep === 1
+                  ? "bg-white/20 text-white"
+                  : currentStep > 1
+                    ? "bg-brand-100 text-brand-700"
+                    : "bg-slate-100 text-slate-600"
+              }`}
+            >
+              {currentStep > 1 ? "✓" : "1"}
+            </span>
+            <span className="truncate">{t("dictation.shooter.step1Nav")}</span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -327,9 +361,13 @@ export default function DictationQuestLobbyPage({
                   : "bg-slate-100 text-slate-500"
             }`}
           >
-            {currentStep > 2 ? "✓" : "2"}
+            {currentStep > 2 ? "✓" : modeLocked ? "1" : "2"}
           </span>
-          <span className="truncate">{t("dictation.shooter.step2Nav")}</span>
+          <span className="truncate">
+            {modeLocked
+              ? t("pond:games.typing.stepDeck")
+              : t("dictation.shooter.step2Nav")}
+          </span>
         </button>
 
         <button
@@ -353,14 +391,18 @@ export default function DictationQuestLobbyPage({
                 : "bg-slate-100 text-slate-500"
             }`}
           >
-            3
+            {modeLocked ? "2" : "3"}
           </span>
-          <span className="truncate">{t("dictation.shooter.step3Nav")}</span>
+          <span className="truncate">
+            {modeLocked
+              ? t("pond:games.typing.stepPlay")
+              : t("dictation.shooter.step3Nav")}
+          </span>
         </button>
       </nav>
 
       {/* ================= STEP 1: CHOOSE SHOOTER MODE ================= */}
-      {currentStep === 1 && (
+      {currentStep === 1 && !modeLocked && (
         <section className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
@@ -377,7 +419,7 @@ export default function DictationQuestLobbyPage({
           </div>
 
           {/* Daily Pet Quests Banner - Pet Training Core Trio */}
-          <div className="relative overflow-hidden rounded-2xl border border-sky-200 bg-gradient-to-r from-sky-50/90 via-white to-brand-50/70 p-5 sm:p-6 text-slate-900 shadow-2xs">
+          <div className="relative overflow-hidden rounded-2xl border border-sky-200 bg-white p-5 sm:p-6 text-slate-900 shadow-2xs">
             <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
               <div className="space-y-2 max-w-2xl">
                 <div className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">
@@ -646,18 +688,22 @@ export default function DictationQuestLobbyPage({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-lg font-black text-slate-900 m-0">
-                  {t("dictation.shooter.step2Title")}
+                <h2 className="text-lg font-bold text-slate-900 m-0">
+                  {modeLocked
+                    ? t("pond:games.typing.stepDeckTitle")
+                    : t("dictation.shooter.step2Title")}
                 </h2>
-                <span className="rounded-lg bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-xs font-black text-indigo-800">
-                  {subMode === "sound"
-                    ? t("dictation.shooter.soundBadge")
-                    : subMode === "meaning"
-                      ? t("dictation.shooter.meaningBadge")
-                      : subMode === "meteor"
-                        ? t("dictation.shooter.meteorBadge")
-                        : t("dictation.shooter.wordBadge")}
-                </span>
+                {!modeLocked && (
+                  <span className="rounded-lg bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-xs font-bold text-indigo-800">
+                    {subMode === "sound"
+                      ? t("dictation.shooter.soundBadge")
+                      : subMode === "meaning"
+                        ? t("dictation.shooter.meaningBadge")
+                        : subMode === "meteor"
+                          ? t("dictation.shooter.meteorBadge")
+                          : t("dictation.shooter.wordBadge")}
+                  </span>
+                )}
               </div>
               <p className="text-xs text-slate-500 m-0">
                 {t("dictation.shooter.step2Desc")}
@@ -665,21 +711,23 @@ export default function DictationQuestLobbyPage({
             </div>
 
             <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                icon={Plus}
-                onClick={() => setCustomModalOpen(true)}
-                className="text-xs font-bold border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-              >
-                {t("dictation.shooter.openCustomModalBtn")}
-              </Button>
+              {!modeLocked && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={Plus}
+                  onClick={() => setCustomModalOpen(true)}
+                  className="text-xs font-bold border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                >
+                  {t("dictation.shooter.openCustomModalBtn")}
+                </Button>
+              )}
 
               <Button
                 variant="outline"
                 size="sm"
                 icon={ArrowLeft}
-                onClick={() => setCurrentStep(1)}
+                onClick={backToGameChoice}
                 className="text-xs font-bold"
               >
                 {t("dictation.shooter.backToStep1")}
@@ -737,17 +785,17 @@ export default function DictationQuestLobbyPage({
                       <span className="text-2xl">{icon}</span>
                       <div className="flex items-center gap-1.5">
                         {isCustom && (
-                          <span className="rounded-lg bg-indigo-600 px-2 py-0.5 text-[10px] font-black text-white shadow-2xs">
+                          <span className="rounded-lg bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-2xs">
                             {t("dictation.shooter.customDeckTag")}
                           </span>
                         )}
                         {isAi && (
-                          <span className="rounded-lg bg-violet-600 px-2 py-0.5 text-[10px] font-black text-white shadow-2xs">
+                          <span className="rounded-lg bg-violet-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-2xs">
                             {t("dictation.lobby.aiBadge")}
                           </span>
                         )}
                         <span
-                          className={`inline-flex items-center rounded-lg border px-2 py-0.5 text-[10px] font-black ${cefrClass}`}
+                          className={`inline-flex items-center rounded-lg border px-2 py-0.5 text-[10px] font-bold ${cefrClass}`}
                         >
                           {deck.cefrLevel}
                         </span>
@@ -759,7 +807,7 @@ export default function DictationQuestLobbyPage({
                       </div>
                     </div>
 
-                    <h3 className="mt-2 text-sm font-black text-slate-900 group-hover:text-brand-700 transition-colors m-0">
+                    <h3 className="mt-2 text-sm font-bold text-slate-900 group-hover:text-brand-700 transition-colors m-0">
                       {deck.title}
                     </h3>
                     <p className="text-xs font-bold text-sky-700 mt-0.5 mb-1">
@@ -792,7 +840,7 @@ export default function DictationQuestLobbyPage({
             <Button
               variant="outline"
               icon={ArrowLeft}
-              onClick={() => setCurrentStep(1)}
+              onClick={backToGameChoice}
               className="text-xs font-bold"
             >
               {t("dictation.shooter.backToStep1")}
@@ -818,7 +866,9 @@ export default function DictationQuestLobbyPage({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold text-slate-900 m-0">
-                {t("dictation.shooter.step3Title")}
+                {modeLocked
+                  ? t("pond:games.typing.stepPlayTitle")
+                  : t("dictation.shooter.step3Title")}
               </h2>
               <p className="text-xs text-slate-500 m-0">
                 {t("dictation.shooter.step3Desc")}
@@ -838,7 +888,7 @@ export default function DictationQuestLobbyPage({
 
           {/* Mission Briefing Card */}
           <div className="rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xs space-y-6">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-brand-700">
+            <div className="flex items-center gap-2 text-xs font-bold text-brand-700">
               <Sparkles size={14} />
               {t("dictation.shooter.missionBriefing")}
             </div>
@@ -846,7 +896,7 @@ export default function DictationQuestLobbyPage({
             {/* Deck & Mode Summary Cards */}
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <span className="text-[10px] font-bold text-slate-500">
                   {t("dictation.shooter.selectedMode")}
                 </span>
                 <div className="flex items-center gap-3">
@@ -895,7 +945,7 @@ export default function DictationQuestLobbyPage({
               </div>
 
               <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <span className="text-[10px] font-bold text-slate-500">
                   {t("dictation.shooter.selectedDeck")}
                 </span>
                 {selectedDeck ? (
@@ -927,7 +977,7 @@ export default function DictationQuestLobbyPage({
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 pt-4 border-t border-slate-200">
               {/* Question Count Knob */}
               <div className="space-y-2">
-                <label className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                   <Target size={14} className="text-brand-600" />
                   {t("dictation.shooter.questionCountLabel")}
                 </label>
@@ -951,7 +1001,7 @@ export default function DictationQuestLobbyPage({
 
               {/* Order / Shuffle Knob */}
               <div className="space-y-2">
-                <label className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                   <Shuffle size={14} className="text-brand-600" />
                   {t("dictation.shooter.orderLabel")}
                 </label>
@@ -984,7 +1034,7 @@ export default function DictationQuestLobbyPage({
 
               {/* Speed Knob */}
               <div className="space-y-2">
-                <label className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                   <Gauge size={14} className="text-sky-600" />
                   {t("dictation.shooter.speedLabel")}
                 </label>
@@ -1012,7 +1062,7 @@ export default function DictationQuestLobbyPage({
 
               {/* Lives Knob */}
               <div className="space-y-2">
-                <label className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                   <Heart size={14} className="text-rose-500" />
                   {t("dictation.shooter.livesLabel")}
                 </label>

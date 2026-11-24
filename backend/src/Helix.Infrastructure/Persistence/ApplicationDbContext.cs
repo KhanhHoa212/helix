@@ -382,6 +382,30 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         });
     }
 
+    // Serializable for the same reason as an assignment delete, over a whole subtree: the storage-key snapshot and the
+    // set-based deletes must see the same rows. The disposed transaction rolls back on any failure. A serialization failure
+    // or deadlock (40001/40P01) is mapped here, inside the strategy: a set-based ExecuteDelete runs through EF's default
+    // strategy, which wraps these transient errors in an InvalidOperationException, so the provider error may be the inner
+    // one. A Restrict key tripped by a concurrent insert (23503) is not transient and is mapped by the handler.
+    public async Task ExecuteAcademicDeletionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default)
+    {
+        await Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+            try
+            {
+                await operation(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
+            catch (Exception exception) when ((exception as PostgresException ?? exception.InnerException as PostgresException)
+                is { SqlState: "40001" or "40P01" })
+            {
+                throw new ConflictException("The record changed while it was being deleted. Refresh and try again.", exception,
+                    Helix.Application.Features.Academic.Deletion.AcademicDeletionConflictCodes.Changed);
+            }
+        });
+    }
+
     public async Task ExecuteSubmissionAsync(long assignmentId, long studentId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default)
     {
@@ -478,6 +502,15 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM enrollments WHERE class_id = (SELECT class_id FROM sessions WHERE session_id = {sessionId}) ORDER BY enrollment_id FOR SHARE", token);
             await operation(token);
         }, cancellationToken);
+
+    public Task<int> CompleteEndedSessionAsync(long sessionId, DateTimeOffset completedAt,
+        CancellationToken cancellationToken = default)
+    {
+        var now = PersistenceTimestamp.ToDatabasePrecision(completedAt.ToUniversalTime());
+        return Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE sessions SET status = 'done', updated_at = {now} WHERE session_id = {sessionId} AND status = 'upcoming'",
+            cancellationToken);
+    }
 
     public Task<int> InsertMissingAttendanceAsync(long sessionId, long[] studentIds, DateTimeOffset recordedAt,
         CancellationToken cancellationToken = default)

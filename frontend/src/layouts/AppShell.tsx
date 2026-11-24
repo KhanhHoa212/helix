@@ -22,7 +22,6 @@ import {
   LogOut,
   Layers3,
   School,
-  ListChecks,
   Search,
   ChevronRight,
   ScrollText,
@@ -30,7 +29,6 @@ import {
   Fish,
   type LucideIcon,
   ClipboardList,
-  Sparkles,
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
 import FullscreenToggle from "@/components/common/FullscreenToggle";
@@ -302,7 +300,7 @@ function buildNavigation(
     ],
     student: [
       { to: "/student", label: t("overview"), icon: LayoutDashboard },
-      { to: "/student/learning", label: t("learningHub"), icon: Sparkles },
+      { to: "/student/learning", label: t("learningHub"), icon: BookOpen },
       { to: "/student/pond", label: t("dolphinPond"), icon: Fish },
       {
         to: "/student/courses",
@@ -324,32 +322,6 @@ function buildNavigation(
             accent: "blue",
           },
         ],
-      },
-      {
-        to: "/student/assignments",
-        label: t("assessment"),
-        icon: ClipboardCheck,
-        children: [
-          {
-            to: "/student/assignments",
-            label: t("assignments"),
-            icon: ListChecks,
-            description: t("studentAssignmentsDescription"),
-            accent: "amber",
-          },
-          {
-            to: "/student/grades",
-            label: t("gradesFeedback"),
-            icon: FileCheck2,
-            description: t("gradesDescription"),
-            accent: "emerald",
-          },
-        ],
-      },
-      {
-        to: "/student/ai",
-        label: t("aiPractice"),
-        icon: Sparkles,
       },
       {
         to: "/student/learning-profile",
@@ -408,11 +380,21 @@ const roleKeys: Record<UserRole, PortalKey> = {
   HopeSchoolRepresentative: "hope-school",
 };
 
+function isStudentClassContent(pathname: string) {
+  return [
+    "/student/classes/",
+    "/student/assignments/",
+    "/student/grades/",
+  ].some((prefix) => pathname.startsWith(prefix));
+}
+
 function isChildItemActive(
   pathname: string,
   childTo: string,
   siblingChildren?: Array<{ to: string }>,
 ): boolean {
+  if (childTo === "/student/courses" && isStudentClassContent(pathname))
+    return true;
   if (pathname === childTo) return true;
   if (!pathname.startsWith(`${childTo}/`)) return false;
   const hasMoreSpecificSibling = siblingChildren?.some(
@@ -506,6 +488,8 @@ function DesktopNavigation({ nav }: { nav: NavItem[] }) {
         const hasChildren = Boolean(item.children && item.children.length > 0);
         const isRoot = item.to === rootPath;
         const isItemActive =
+          (item.to === "/student/courses" &&
+            isStudentClassContent(location.pathname)) ||
           location.pathname === item.to ||
           (!isRoot && location.pathname.startsWith(item.to)) ||
           ((item.to === "/student/timetable" ||
@@ -726,6 +710,8 @@ export default function AppShell({
     () =>
       nav.find(
         (item) =>
+          (item.to === "/student/courses" &&
+            isStudentClassContent(location.pathname)) ||
           location.pathname === item.to ||
           (item.to !== rootPath && location.pathname.startsWith(item.to)) ||
           ((item.to === "/student/timetable" ||
@@ -1181,6 +1167,8 @@ export default function AppShell({
               const hasChildren = Boolean(children && children.length > 0);
               const isRoot = to === rootPath;
               const isItemActive =
+                (to === "/student/courses" &&
+                  isStudentClassContent(location.pathname)) ||
                 location.pathname === to ||
                 (!isRoot && location.pathname.startsWith(to)) ||
                 ((to === "/student/timetable" || to === "/student/sessions") &&

@@ -10,7 +10,11 @@ import { cn } from "@/shared/utils/cn";
 import { sessionPhase } from "../utils/sessionWorkflow";
 import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 
-export type WorkspaceViewMode = "assignments" | "session" | "materials";
+export type WorkspaceViewMode =
+  | "assignments"
+  | "session"
+  | "materials"
+  | "results";
 
 function formatSlotDate(dateStr?: string): string {
   if (!dateStr) return "";

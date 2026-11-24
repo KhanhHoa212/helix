@@ -41,6 +41,10 @@ interface AuthContextValue {
   loginWithGoogle: (credential: string) => Promise<AuthUser>;
   loginWithCredentials: (email: string, password: string) => Promise<AuthUser>;
   logout: () => Promise<void>;
+  /** Refresh the displayed name/avatar after the user edits their own profile. */
+  updateUserProfile: (
+    patch: Partial<Pick<AuthUser, "fullName" | "avatarUrl">>,
+  ) => void;
   getDefaultRouteForRole: typeof getDefaultRouteForRole;
 }
 
@@ -348,6 +352,15 @@ export function AuthProvider({
     }
   }, [applyUser, queryClient]);
 
+  const updateUserProfile = useCallback(
+    (patch: Partial<Pick<AuthUser, "fullName" | "avatarUrl">>) => {
+      const current = userRef.current;
+      if (!current) return;
+      applyUser({ ...current, ...patch });
+    },
+    [applyUser],
+  );
+
   const value = useMemo(
     () => ({
       user,
@@ -357,9 +370,17 @@ export function AuthProvider({
       loginWithGoogle,
       loginWithCredentials,
       logout,
+      updateUserProfile,
       getDefaultRouteForRole,
     }),
-    [user, isRestoring, loginWithGoogle, loginWithCredentials, logout],
+    [
+      user,
+      isRestoring,
+      loginWithGoogle,
+      loginWithCredentials,
+      logout,
+      updateUserProfile,
+    ],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

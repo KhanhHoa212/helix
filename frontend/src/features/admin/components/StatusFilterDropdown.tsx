@@ -80,7 +80,7 @@ export function StatusFilterDropdown({
   };
 
   return (
-    <div className="relative inline-block text-left" ref={containerRef}>
+    <div className="relative inline-flex items-center text-left" ref={containerRef}>
       {/* Trigger Button */}
       <button
         type="button"

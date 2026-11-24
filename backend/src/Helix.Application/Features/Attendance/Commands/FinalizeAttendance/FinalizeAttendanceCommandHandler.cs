@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Sessions;
@@ -37,6 +38,29 @@ public class FinalizeAttendanceCommandHandler(IApplicationDbContext context, IDa
                 if (studentIds.Length > 0)
                     created += await context.InsertMissingAttendanceAsync(id, studentIds, new DateTimeOffset(now), token);
             }, cancellationToken);
+        }
+        // A session whose end time has passed is Done, so every screen and count agrees with the clock instead of waiting for
+        // someone to complete it by hand. Separate from the attendance work above: if one session cannot be updated, the rest
+        // of the batch (and the attendance already written) still go through.
+        foreach (var id in ids)
+        {
+            try
+            {
+                await context.ExecuteAttendanceFinalizationAsync(id, async token =>
+                {
+                    var now = DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc);
+                    var session = await context.Sessions.AsNoTracking().SingleOrDefaultAsync(item => item.Id == id, token);
+                    if (session is null || session.Status != SessionStatus.Upcoming
+                        || !SessionJoinWindow.HasEnded(session.SessionDate, session.EndTime, now)) return;
+                    await context.CompleteEndedSessionAsync(id, new DateTimeOffset(now), token);
+                }, cancellationToken);
+            }
+            // Old data that overlaps another session trips the schedule guard on any status change; skip that one session
+            // (it stays Upcoming, as before) rather than stall the batch.
+            catch (Exception exception) when ((exception as DbException ?? exception.InnerException as DbException)
+                is { SqlState: "23505" })
+            {
+            }
         }
         return new FinalizeAttendanceResult(ids.LastOrDefault(), created);
     }

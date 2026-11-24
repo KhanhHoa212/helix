@@ -207,30 +207,11 @@ public class AuthController : BaseApiController
     internal static string? Truncate(string? value, int maxLength) =>
         string.IsNullOrEmpty(value) ? null : value.Length <= maxLength ? value : value[..maxLength];
 
-    private void SetRefreshTokenCookie(string refreshToken, DateTimeOffset expiresAt)
-    {
-        var cookieOptions = new CookieOptions
-        {
-            HttpOnly = true,
-            Secure = IsSecureCookieRequired(),
-            SameSite = SameSiteMode.Lax,
-            Expires = expiresAt.UtcDateTime,
-            Path = "/"
-        };
+    private void SetRefreshTokenCookie(string refreshToken, DateTimeOffset expiresAt) =>
+        RefreshTokenCookie.Append(Response, refreshToken, expiresAt, IsSecureCookieRequired());
 
-        Response.Cookies.Append("refreshToken", refreshToken, cookieOptions);
-    }
-
-    private void DeleteRefreshTokenCookie()
-    {
-        Response.Cookies.Delete("refreshToken", new CookieOptions
-        {
-            HttpOnly = true,
-            Secure = IsSecureCookieRequired(),
-            SameSite = SameSiteMode.Lax,
-            Path = "/"
-        });
-    }
+    private void DeleteRefreshTokenCookie() =>
+        RefreshTokenCookie.Delete(Response, IsSecureCookieRequired());
 
     // Production (any non-Development environment) always marks the refresh cookie Secure —
     // even if a TLS-terminating proxy drops/misconfigures X-Forwarded-Proto. Local development

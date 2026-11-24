@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import {
   type QueryClient,
   keepPreviousData,
@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { pondApi } from "./pondApi";
+import { applyIntents, type PondIntent } from "./pondOptimistic";
 import { VOCAB_KEY } from "../vocab/vocabApi";
 import type { VocabOverview } from "../vocab/vocabTypes";
 import type {
@@ -124,6 +125,33 @@ function enqueue<T>(client: QueryClient, action: () => Promise<T>): Promise<T> {
   return result;
 }
 
+// Actions the student already sees but the server has not confirmed yet, per query cache.
+// The displayed state is the latest server snapshot with these applied on top, so a
+// confirmed response or a rejection updates the view without any waiting state.
+interface PendingIntent {
+  id: number;
+  intent: PondIntent;
+}
+interface IntentStore {
+  pending: readonly PendingIntent[];
+  listeners: Set<() => void>;
+}
+const intentStores = new WeakMap<QueryClient, IntentStore>();
+let intentSequence = 0;
+function intentStore(client: QueryClient): IntentStore {
+  let store = intentStores.get(client);
+  if (!store) {
+    store = { pending: [], listeners: new Set() };
+    intentStores.set(client, store);
+  }
+  return store;
+}
+function setPending(client: QueryClient, pending: readonly PendingIntent[]) {
+  const store = intentStore(client);
+  store.pending = pending;
+  store.listeners.forEach((listener) => listener());
+}
+
 /** The server owns ordering and the viewer's rank; the page displays at most ten. */
 export function usePondLeaderboard(enabled = true) {
   return useQuery({
@@ -154,13 +182,43 @@ export function usePond({
       ? "live"
       : "error";
   const board = usePondLeaderboard(loadLeaderboard && mode === "live");
+  const store = intentStore(queryClient);
+  const pending = useSyncExternalStore(
+    useCallback(
+      (listener: () => void) => {
+        store.listeners.add(listener);
+        return () => store.listeners.delete(listener);
+      },
+      [store],
+    ),
+    () => store.pending,
+  );
+  const shown = useMemo(
+    () =>
+      pond.data && pending.length
+        ? applyIntents(
+            pond.data,
+            pending.map((p) => p.intent),
+          )
+        : (pond.data ?? null),
+    [pond.data, pending],
+  );
 
   const applyLive = useCallback(
-    async (next: PondState) => {
+    async (next: PondState, confirmedIntent?: number) => {
       // Cancel an older GET (for example a window-focus refresh) before writing the
       // confirmed mutation snapshot. Axios receives its abort signal below.
       await queryClient.cancelQueries({ queryKey: POND_KEY, exact: true });
       const old = queryClient.getQueryData<PondState>(POND_KEY);
+      // The snapshot now contains the confirmed action: stop applying it locally in the
+      // same render, so it is never shown twice.
+      if (confirmedIntent !== undefined)
+        setPending(
+          queryClient,
+          intentStore(queryClient).pending.filter(
+            (p) => p.id !== confirmedIntent,
+          ),
+        );
       queryClient.setQueryData(POND_KEY, next);
       queryClient.setQueryData<VocabOverview>(VOCAB_KEY, (previous) =>
         previous && next.dolphin
@@ -205,6 +263,45 @@ export function usePond({
           throw toActionError(error);
         }
       }),
+    [applyLive, queryClient],
+  );
+  // Shown at once, confirmed in the background in order. A rejection removes the action
+  // from the view and is reported to the caller.
+  const runOptimistic = useCallback(
+    (intent: PondIntent, action: () => Promise<PondState>) => {
+      const id = ++intentSequence;
+      setPending(queryClient, [
+        ...intentStore(queryClient).pending,
+        { id, intent },
+      ]);
+      // An older GET must not land after this and hide the action.
+      void queryClient.cancelQueries({ queryKey: POND_KEY, exact: true });
+      return enqueue(queryClient, async () => {
+        try {
+          const query = queryClient
+            .getQueryCache()
+            .find({ queryKey: POND_KEY, exact: true });
+          const next = await action();
+          if (
+            queryClient
+              .getQueryCache()
+              .find({ queryKey: POND_KEY, exact: true }) !== query
+          )
+            throw new PondActionError("changed");
+          await applyLive(next, id);
+          return next;
+        } catch (error) {
+          throw toActionError(error);
+        } finally {
+          const left = intentStore(queryClient).pending;
+          if (left.some((p) => p.id === id))
+            setPending(
+              queryClient,
+              left.filter((p) => p.id !== id),
+            );
+        }
+      });
+    },
     [applyLive, queryClient],
   );
   const adopt = useCallback(
@@ -256,13 +353,15 @@ export function usePond({
     async (itemKey: string, quantity = 1) => {
       if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 999)
         throw new PondActionError("invalidQuantity");
-      await run(() => pondApi.buy(itemKey, quantity));
+      await runOptimistic({ kind: "buy", itemKey, quantity }, () =>
+        pondApi.buy(itemKey, quantity),
+      );
       const item = queryClient
         .getQueryData<PondState>(POND_KEY)
         ?.items.find((i) => i.key === itemKey)?.category;
       if (item !== "food" && item !== "material") collectBonuses();
     },
-    [run, collectBonuses, queryClient],
+    [runOptimistic, collectBonuses, queryClient],
   );
   const feed = useCallback(
     (itemKey: string) => run(() => pondApi.feed(itemKey)),
@@ -271,9 +370,11 @@ export function usePond({
   const digest = useCallback(() => run(() => pondApi.digest()), [run]);
   const equip = useCallback(
     async (slot: WearSlot, itemKey: string | null) => {
-      await run(() => pondApi.equip(slot, itemKey));
+      await runOptimistic({ kind: "equip", slot, itemKey }, () =>
+        pondApi.equip(slot, itemKey),
+      );
     },
-    [run],
+    [runOptimistic],
   );
   const upgrade = useCallback(
     async (requestId: string, expectedLevel: number) => {
@@ -302,7 +403,7 @@ export function usePond({
   return {
     mode,
     retry: () => void pond.refetch(),
-    state: pond.data ?? null,
+    state: shown,
     leaderboard: board.data ?? null,
     leaderboardLoading: board.isPending,
     leaderboardError: board.isError,

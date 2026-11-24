@@ -95,7 +95,9 @@ for (const file of [...sourceFiles, ...documentationFiles]) {
           rule.name === "vietnamese-copy" &&
           (relative === "components/common/LanguageSelector.tsx" ||
             relative ===
-              "features/student/ai-practice/data/listeningLessons.ts")
+              "features/student/ai-practice/data/listeningLessons.ts" ||
+            relative ===
+              "features/student/ai-practice/data/scenarios.ts")
         ),
     ),
   );

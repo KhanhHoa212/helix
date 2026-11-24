@@ -130,7 +130,9 @@ function resolveVoice(options: SpeakOptions) {
     : browserRate * speed;
 
   return {
-    voice: options.voiceName || "en-US-AvaMultilingualNeural",
+    // Standard voices only: the Multilingual ones were 2-5× slower to the first audio (see
+    // pronunciation-service tts_service.CURATED_VOICES).
+    voice: options.voiceName || "en-US-AvaNeural",
     rate: effectiveRate,
     browserRate: resolvedBrowserRate,
   };
@@ -258,7 +260,7 @@ export function useAiSpeech() {
         }
       }
     };
-  }, []);
+  }, [stopFiller]);
 
   // Browser SpeechSynthesis fallback if Neural service is offline
   const fallbackSpeak = useCallback(

@@ -7,7 +7,7 @@ namespace Helix.Infrastructure.Services;
 // no invented evidence) but returns every exercise question type and proposes keys the file does not state.
 internal static class ExerciseExtractionContent
 {
-    internal const string Version = "exercise-extract-v2";
+    internal const string Version = "exercise-extract-v4";
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { PropertyNameCaseInsensitive = true };
 
     internal static string BuildPrompt(ExerciseExtractionRequest r)
@@ -48,6 +48,9 @@ internal static class ExerciseExtractionContent
               short exact quotation from SOURCE_DATA that contains the key and its label or mark.
             - Otherwise solve the item yourself: answerSource="ai", acceptedAnswers = your answer, answerEvidenceQuote=null.
             - When an open item has no single answer (most Essay items), answerSource="none" and acceptedAnswers=[].
+            - SOURCE_DATA may be one part of a longer test followed by the whole test's answer key. Extract only the
+              items of this part (never the key lines themselves), and take each item's key from the line with the same
+              number as the item has in the source; quote that line as answerEvidenceQuote.
             explanation: one or two short sentences in Vietnamese saying why the answer is right (copy the source's own
             explanation when it has one). null for Essay.
             sourcePage: the "page" number of the SOURCE_DATA entry the item comes from.

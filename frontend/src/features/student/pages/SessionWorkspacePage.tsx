@@ -11,14 +11,18 @@ import {
   X,
   ClipboardCheck,
   BookOpen,
+  Calendar,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
   Clock,
+  ExternalLink,
   FileText,
+  FileVideo,
   PenLine,
   PlayCircle,
+  User,
   Video,
 } from "lucide-react";
 import {
@@ -623,56 +627,92 @@ function ClassSessionSpace({
                 </h3>
                 <dl className="grid gap-3 sm:grid-cols-3">
                   {[
-                    [
-                      t("sessionDate"),
-                      `${weekdayLabel(current.sessionDate, "long")} ${shortDayMonth(current.sessionDate)}`,
-                    ],
-                    [
-                      t("sessionTime"),
-                      `${current.startTime.slice(0, 5)}–${current.endTime.slice(0, 5)}`,
-                    ],
-                    [t("sessionMentor"), current.mentorName],
-                  ].map(([label, value]) => (
+                    {
+                      label: t("sessionDate"),
+                      value: `${weekdayLabel(current.sessionDate, "long")} ${shortDayMonth(current.sessionDate)}`,
+                      icon: Calendar,
+                    },
+                    {
+                      label: t("sessionTime"),
+                      value: `${current.startTime.slice(0, 5)}–${current.endTime.slice(0, 5)}`,
+                      icon: Clock,
+                    },
+                    {
+                      label: t("sessionMentor"),
+                      value: current.mentorName,
+                      icon: User,
+                    },
+                  ].map(({ label, value, icon: Icon }) => (
                     <div
                       key={label}
-                      className="min-w-0 rounded-xl border border-line bg-surface-muted p-4"
+                      className="flex min-w-0 items-center gap-3 rounded-xl border border-line bg-surface-muted p-3"
                     >
-                      <dt className="text-xs text-ink-muted">{label}</dt>
-                      <dd className="mt-1 break-words text-sm font-medium text-ink">
-                        {value}
-                      </dd>
+                      <Icon
+                        className="size-4 shrink-0 text-brand-700"
+                        aria-hidden
+                      />
+                      <div className="min-w-0">
+                        <dt className="text-xs text-ink-muted">{label}</dt>
+                        <dd className="mt-1 break-words text-sm font-medium text-ink [overflow-wrap:anywhere]">
+                          {value}
+                        </dd>
+                      </div>
                     </div>
                   ))}
                 </dl>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <section className="min-w-0 border-t border-line pt-4">
-                    <h4 className="text-sm font-medium">
-                      {t("sessionMeeting")}
-                    </h4>
-                    <p className="mt-2 break-all text-sm text-ink-muted">
+                <div className="grid gap-3 md:grid-cols-2">
+                  <section className="min-w-0 rounded-xl border border-line p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <h4 className="flex items-center gap-2 text-sm font-medium text-ink">
+                        <Video
+                          className="size-4 shrink-0 text-brand-700"
+                          aria-hidden
+                        />
+                        {t("sessionMeeting")}
+                      </h4>
+                      {isMeetingLink(current.meetingLink) && joinable && (
+                        <button
+                          type="button"
+                          onClick={join}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line-dark px-3 py-1.5 text-xs font-medium text-brand-700 hover:bg-brand-50"
+                        >
+                          <ExternalLink className="size-3.5" aria-hidden />
+                          {t("join")}
+                        </button>
+                      )}
+                    </div>
+                    <p className="mt-2 break-words text-sm leading-5 text-ink-muted [overflow-wrap:anywhere]">
                       {isMeetingLink(current.meetingLink)
                         ? current.meetingLink
                         : t("noLinkYet")}
                     </p>
                   </section>
-                  <section className="min-w-0 border-t border-line pt-4">
-                    <h4 className="text-sm font-medium">
-                      {t("sessionRecording")}
-                    </h4>
-                    {isMeetingLink(current.recordingLink) ? (
-                      <a
-                        href={current.recordingLink!}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mt-2 inline-block break-all text-sm text-brand-800 hover:underline"
-                      >
-                        {t("watchRecording")}
-                      </a>
-                    ) : (
-                      <p className="mt-2 text-sm text-ink-muted">
-                        {t("noRecording")}
-                      </p>
-                    )}
+                  <section className="min-w-0 rounded-xl border border-line p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <h4 className="flex items-center gap-2 text-sm font-medium text-ink">
+                        <FileVideo
+                          className="size-4 shrink-0 text-brand-700"
+                          aria-hidden
+                        />
+                        {t("sessionRecording")}
+                      </h4>
+                      {isMeetingLink(current.recordingLink) && (
+                        <a
+                          href={current.recordingLink!}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line-dark px-3 py-1.5 text-xs font-medium text-brand-700 hover:bg-brand-50"
+                        >
+                          <ExternalLink className="size-3.5" aria-hidden />
+                          {t("watchRecording")}
+                        </a>
+                      )}
+                    </div>
+                    <p className="mt-2 break-words text-sm leading-5 text-ink-muted [overflow-wrap:anywhere]">
+                      {isMeetingLink(current.recordingLink)
+                        ? current.recordingLink
+                        : t("noRecording")}
+                    </p>
                   </section>
                 </div>
                 {current.notes && (

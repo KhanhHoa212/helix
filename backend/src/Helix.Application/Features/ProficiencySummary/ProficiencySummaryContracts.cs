@@ -8,17 +8,21 @@ public sealed record GetProficiencySummaryQuery(string? Language) : IRequest<Pro
 /// <summary>Writes the summary when the stored one is missing, out of date or failed. A current summary is returned as it is.</summary>
 public sealed record GenerateProficiencySummaryCommand(string? Language) : IRequest<ProficiencySummaryView>;
 
-/// <summary>One point of a summary as the model writes it: the sentence and the ids of the evidence that supports it.</summary>
-public sealed record ProficiencySummaryPoint(string Text, string[] EvidenceIds);
+/// <summary>The model's assessment of one skill, in a tutor's words: what the student can already do, what holds them back (named language
+/// points, not scores), and what to master next. <see cref="EvidenceIds"/> must cite evidence of that skill.</summary>
+public sealed record ProficiencySkillAssessment(string Skill, string CanDo, string WorkOn, string NextGoal, string[] EvidenceIds);
 
-/// <summary>What the model writes and what is stored (<c>summary_json</c>).</summary>
+/// <summary>One concrete thing to do next, for one skill when it is about one.</summary>
+public sealed record ProficiencyNextStep(string Text, string? Skill);
+
+/// <summary>What the model writes and what is stored (<c>summary_json</c>), prompt version 2.</summary>
 public sealed record ProficiencySummaryContent(
-    string Summary, ProficiencySummaryPoint[] Strengths, ProficiencySummaryPoint[] Improvements, ProficiencySummaryPoint[] NextSteps);
+    string Headline, string Overview, ProficiencySkillAssessment[] Skills, ProficiencyNextStep[] NextSteps, string? Encouragement);
 
 /// <summary>
 /// What the page shows. <see cref="Status"/> is one of <see cref="ProficiencySummaryStatus"/>. <see cref="Content"/> is the stored summary
-/// (also while it is out of date, until a new one replaces it). <see cref="Fallback"/> is always filled when there is evidence: the page shows
-/// it while a summary is being written, when writing failed, and when there is none.
+/// (also while it is out of date, until a new one replaces it). <see cref="Fallback"/> and <see cref="SkillBasis"/> come from the evidence
+/// itself: the page shows them while a summary is being written, when writing failed, and next to each skill as its basis.
 /// </summary>
 public sealed record ProficiencySummaryView(
     string Status,
@@ -27,13 +31,22 @@ public sealed record ProficiencySummaryView(
     string? ErrorCode,
     DateTimeOffset? GeneratedAt,
     ProficiencySummaryFallback Fallback,
-    ProficiencySummaryBasis Basis);
+    ProficiencySummaryBasis Basis,
+    ProficiencySkillBasis[] SkillBasis);
 
 public sealed record ProficiencySummaryContentView(
-    string Summary, ProficiencySummaryPointView[] Strengths, ProficiencySummaryPointView[] Improvements, ProficiencySummaryPointView[] NextSteps);
+    string Headline, string Overview, ProficiencySkillAssessmentView[] Skills, ProficiencyNextStep[] NextSteps, string? Encouragement);
 
-/// <summary>A point with where its evidence comes from (Placement, Speaking, Mentor), not the internal ids.</summary>
-public sealed record ProficiencySummaryPointView(string Text, string[] Sources);
+/// <param name="Verdict">Decided by the system from the measured levels (<see cref="SkillVerdicts"/>), never by the model.</param>
+/// <param name="Sources">Where the cited evidence comes from: Placement, Speaking, Mentor.</param>
+public sealed record ProficiencySkillAssessmentView(
+    string Skill, string? Level, string Verdict, string CanDo, string WorkOn, string NextGoal, string[] Sources);
+
+/// <summary>What the evidence says about one skill, for the small "basis" line under its assessment.</summary>
+public sealed record ProficiencySkillBasis(
+    string Skill, string? Level, string Verdict, ProficiencyBandBasis[] Bands, string[] StrongTopics, string[] WeakTopics);
+
+public sealed record ProficiencyBandBasis(string Level, int Correct, int Total);
 
 /// <summary>Strengths and points to work on picked by the system itself, for the page to word in the student's language.</summary>
 public sealed record ProficiencySummaryFallback(ProficiencyFallbackItem[] Strengths, ProficiencyFallbackItem[] Improvements);

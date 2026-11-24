@@ -23,6 +23,12 @@ internal static class AiProviderSelection
     /// </summary>
     internal const string FeedbackConfigKey = "Ai:FeedbackProvider";
 
+    /// <summary>
+    /// The student's proficiency review. Gemini unless set otherwise (decided 2026-11-24): it is asked for a structured per-skill
+    /// assessment, which Gemini's response schema enforces. Separate from <see cref="ConfigKey"/> so the catalog keeps its provider.
+    /// </summary>
+    internal const string ProficiencyConfigKey = "Ai:ProficiencyProvider";
+
     // DeepSeek unless the setting says otherwise. A value that names no provider stops the application at startup:
     // quietly falling back would send questions to a provider the operator did not choose.
     internal static TextAiProvider Resolve(IConfiguration configuration) => Resolve(configuration, ConfigKey);
@@ -31,10 +37,13 @@ internal static class AiProviderSelection
 
     internal static TextAiProvider ResolvePractice(IConfiguration configuration) => Resolve(configuration, PracticeConfigKey);
 
-    private static TextAiProvider Resolve(IConfiguration configuration, string key)
+    internal static TextAiProvider ResolveProficiency(IConfiguration configuration) =>
+        Resolve(configuration, ProficiencyConfigKey, TextAiProvider.Gemini);
+
+    private static TextAiProvider Resolve(IConfiguration configuration, string key, TextAiProvider whenUnset = TextAiProvider.DeepSeek)
     {
         var value = configuration[key];
-        if (string.IsNullOrWhiteSpace(value)) return TextAiProvider.DeepSeek;
+        if (string.IsNullOrWhiteSpace(value)) return whenUnset;
         // Letters only: Enum.TryParse would read "1" as the second provider.
         var name = value.Trim();
         if (name.All(char.IsLetter) && Enum.TryParse<TextAiProvider>(name, ignoreCase: true, out var provider) && Enum.IsDefined(provider)) return provider;
@@ -42,7 +51,7 @@ internal static class AiProviderSelection
     }
 }
 
-// The question catalog (extraction, generation, completion, quality review), the placement and proficiency summaries and the assignment
+// The question catalog (extraction, generation, completion, quality review), the placement summary and the assignment
 // AI feedback for Mentors (question explanations, essay evaluation) are text-in, JSON-out, so they run on the provider
 // chosen by Ai:Provider. The rest of AI Practice is not registered here: it sends the student's recorded speech, which
 // only the Gemini integration accepts. The two practice question sets are text in, JSON out as well, and run on the
@@ -57,6 +66,19 @@ internal static class AiTextProviderRegistration
 
         if (AiProviderSelection.ResolveFeedback(configuration) == TextAiProvider.Gemini) AddGeminiFeedback(services);
         else AddDeepSeekFeedback(services);
+
+        AddProficiency(services, configuration);
+    }
+
+    /// <summary>The proficiency review: Gemini by default (its own model and timeout, see GeminiOptions), DeepSeek when chosen.</summary>
+    internal static void AddProficiency(IServiceCollection services, IConfiguration configuration)
+    {
+        if (AiProviderSelection.ResolveProficiency(configuration) == TextAiProvider.Gemini)
+            // The per-attempt timeout is enforced inside the generator; this bound only covers two attempts in a row.
+            services.AddHttpClient<IProficiencySummaryGenerator, GeminiProficiencySummaryGenerator>(client => client.Timeout = TimeSpan.FromSeconds(180));
+        else
+            services.AddHttpClient<IProficiencySummaryGenerator, DeepSeekProficiencySummaryGenerator>((sp, client) =>
+                client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<DeepSeekOptions>>().Value.TimeoutSeconds, 10, 180)));
     }
 
     // The Gemini AI Practice client also implements assignment feedback (FeedbackModel / FeedbackApiKey).
@@ -105,8 +127,6 @@ internal static class AiTextProviderRegistration
         });
         services.AddHttpClient<IPlacementFeedbackGenerator, GeminiPlacementFeedbackGenerator>((sp, client) =>
             client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<GeminiOptions>>().Value.TimeoutSeconds, 10, 180)));
-        services.AddHttpClient<IProficiencySummaryGenerator, GeminiProficiencySummaryGenerator>((sp, client) =>
-            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<GeminiOptions>>().Value.TimeoutSeconds, 10, 180)));
         services.AddHttpClient<ICatalogAiReviewer, GeminiCatalogReviewer>((sp, client) =>
             client.Timeout = TimeSpan.FromSeconds(sp.GetRequiredService<IOptions<GeminiOptions>>().Value.TimeoutSeconds));
     }
@@ -120,8 +140,6 @@ internal static class AiTextProviderRegistration
         services.AddHttpClient<ICatalogQuestionCompleter, DeepSeekCatalogQuestionCompleter>((sp, client) =>
             client.Timeout = GenerationTimeout(sp.GetRequiredService<IOptions<DeepSeekOptions>>().Value));
         services.AddHttpClient<IPlacementFeedbackGenerator, DeepSeekPlacementFeedbackGenerator>((sp, client) =>
-            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<DeepSeekOptions>>().Value.TimeoutSeconds, 10, 180)));
-        services.AddHttpClient<IProficiencySummaryGenerator, DeepSeekProficiencySummaryGenerator>((sp, client) =>
             client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<DeepSeekOptions>>().Value.TimeoutSeconds, 10, 180)));
         services.AddHttpClient<ICatalogAiReviewer, DeepSeekCatalogReviewer>((sp, client) =>
             client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<DeepSeekOptions>>().Value.TimeoutSeconds, 10, 180)));

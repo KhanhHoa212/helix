@@ -55,16 +55,20 @@ public class GetCoordinatorLearningQueryHandler(IApplicationDbContext db, ICurre
         var classes = MonitoringQueries.Classes(db, request).Where(c => attendance.Any(r => r.ClassId == c.Id) || assignments.Any(r => r.ClassId == c.Id));
         var totalClasses = await classes.CountAsync(ct);
         var page = classes.OrderBy(c => c.Name).ThenBy(c => c.Id).Skip((request.PageNumber - 1) * request.PageSize).Take(request.PageSize);
-        var rows = await (from c in page
-                          join a in classAttendance on c.Id equals a.Id into ag
-                          from a in ag.DefaultIfEmpty()
-                          join w in classAssignments on c.Id equals w.Id into wg
-                          from w in wg.DefaultIfEmpty()
-                          orderby c.Name, c.Id
-                          select new ClassLearningDto(c.Id, c.Name, c.Course.Name, c.Course.Program.Name,
-                              new(a == null ? 0 : a.Present, a == null ? 0 : a.Late, a == null ? 0 : a.Absent, a == null ? 0 : a.Excused, a == null ? 0 : a.Unrecorded),
-                              new(w == null ? 0 : w.Missing, w == null ? 0 : w.AwaitingGrade, w == null ? 0 : w.Unreleased, w == null ? 0 : w.Returned)))
-            .ToListAsync(ct);
+        // The page and its per-class counts are read separately and joined in memory: a left join onto
+        // grouped subqueries makes the provider read NULL into non-nullable counts for classes without rows.
+        var pageClasses = await page.Select(c => new { c.Id, c.Name, Course = c.Course.Name, Program = c.Course.Program.Name }).ToListAsync(ct);
+        var pageIds = pageClasses.Select(c => c.Id).ToList();
+        var attendanceByClass = await classAttendance.Where(a => pageIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, ct);
+        var workByClass = await classAssignments.Where(w => pageIds.Contains(w.Id)).ToDictionaryAsync(w => w.Id, ct);
+        var rows = pageClasses.Select(c =>
+        {
+            var a = attendanceByClass.GetValueOrDefault(c.Id);
+            var w = workByClass.GetValueOrDefault(c.Id);
+            return new ClassLearningDto(c.Id, c.Name, c.Course, c.Program,
+                new(a?.Present ?? 0, a?.Late ?? 0, a?.Absent ?? 0, a?.Excused ?? 0, a?.Unrecorded ?? 0),
+                new(w?.Missing ?? 0, w?.AwaitingGrade ?? 0, w?.Unreleased ?? 0, w?.Returned ?? 0));
+        }).ToList();
         var ids = MonitoringQueries.Classes(db, request).Select(c => c.Id);
         // Queue follows grading-handler eligibility: deadline reached and no newer attempt (even a withdrawn attempt).
         var queue = db.Submissions.AsNoTracking().Where(s => ids.Contains(s.Assignment.ClassId)

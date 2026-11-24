@@ -22,7 +22,7 @@ public sealed record ExtractedExerciseQuestion(
     int SourcePage);
 
 public sealed record ExerciseExtractionResult(string Model, IReadOnlyList<ExtractedExerciseQuestion> Questions,
-    bool Partial, string? ErrorCode = null);
+    bool Partial, string? ErrorCode = null, int? ExpectedQuestionCount = null);
 
 // Same AI provider as the question catalog import (Ai:Provider), with a prompt for every exercise question type.
 public interface IExerciseQuestionExtractor

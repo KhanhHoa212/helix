@@ -51,9 +51,18 @@ public sealed class GoogleCalendarService(ApplicationDbContext db, GoogleCalenda
         if (sep < 0) return (raw, null);
         return long.TryParse(raw[(sep + 6)..], out var id) && id > 0 ? (raw[..sep], id) : (raw[..sep], null);
     }
-    public async Task<GoogleCalendarAuthorization> BeginAsync(AuthenticatedActor actor, bool switchAccount, long? meetSessionId, CancellationToken token)
+    public async Task<GoogleCalendarAuthorization> BeginAsync(AuthenticatedActor actor, bool switchAccount, long? meetSessionId, CancellationToken token, bool afterGoogleSignIn = false)
     {
         Authorize(actor); RequireConfiguration();
+        string? loginHint = null;
+        if (afterGoogleSignIn)
+        {
+            // Offered once, right after a Google sign-in, for the same Google account. Anyone who has ever started a connection
+            // (connected, cancelled the consent or disconnected) is never asked again automatically.
+            if (switchAccount || meetSessionId is not null || await db.GoogleCalendarConnections.AnyAsync(x => x.UserId == actor.Id, token))
+                throw new ConflictException("Google Calendar was already offered to this account.", "CALENDAR_AUTO_SKIPPED");
+            loginHint = await db.Users.AsNoTracking().Where(u => u.Id == actor.Id).Select(u => u.Email).SingleAsync(token);
+        }
         if (meetSessionId is long sid)
         {
             if (actor.Role != UserRole.Mentor) throw new ForbiddenAccessException("Only assigned mentors can create Google Meet links.");
@@ -84,7 +93,7 @@ public sealed class GoogleCalendarService(ApplicationDbContext db, GoogleCalenda
             .ExecuteUpdateAsync(u => u.SetProperty(x => x.LeaseUntil, (DateTimeOffset?)null).SetProperty(x => x.PendingStateHash, stateHash)
                 .SetProperty(x => x.ProtectedVerifier, protectedVerifier).SetProperty(x => x.PendingExpiresAt, now.AddMinutes(10)), token);
         if (changed == 0) throw Busy();
-        var url = GoogleCalendarOAuth.Url(options, state, verifier);
+        var url = GoogleCalendarOAuth.Url(options, state, verifier, loginHint);
         return new(url, correlation);
     }
     public async Task<GoogleCalendarCallback> CompleteAsync(string? code, string? state, string? correlation, string? error, CancellationToken token)

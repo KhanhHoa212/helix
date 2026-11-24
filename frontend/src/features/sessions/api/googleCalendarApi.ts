@@ -26,7 +26,13 @@ export const googleCalendarApi = {
       })
     ).data,
   connect: async (
-    options?: boolean | { switchAccount?: boolean; meetSessionId?: number },
+    options?:
+      | boolean
+      | {
+          switchAccount?: boolean;
+          meetSessionId?: number;
+          afterGoogleSignIn?: boolean;
+        },
   ) => {
     const params: Record<string, boolean | number> = {};
     if (typeof options === "boolean") {
@@ -34,6 +40,7 @@ export const googleCalendarApi = {
     } else if (options) {
       if (options.switchAccount) params.switchAccount = true;
       if (options.meetSessionId) params.meetSessionId = options.meetSessionId;
+      if (options.afterGoogleSignIn) params.afterGoogleSignIn = true;
     }
     return (
       await client.post<{ authorizationUrl: string }>(

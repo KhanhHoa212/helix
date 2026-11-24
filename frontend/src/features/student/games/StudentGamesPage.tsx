@@ -20,31 +20,25 @@ import { dictationPracticeApi } from "../dictation-practice/api/dictationPractic
 import { GameModeCardCover } from "../dictation-practice/components/GameModeCardCover";
 import type { ShooterSubMode } from "../dictation-practice/utils/wordShooterTargets";
 
-/** Typing games from the dictation arcade, in the order a learner meets them. */
+/** The 3 core typing games with custom artwork, in the order a learner meets them. */
 const TYPING_GAMES = [
-  {
-    mode: "word",
-    title: "games.typing.wordTitle",
-    body: "games.typing.wordBody",
-    reward: [15, 30],
-  },
   {
     mode: "sound",
     title: "games.typing.soundTitle",
     body: "games.typing.soundBody",
-    reward: [25, 40],
+    reward: [15, 40],
   },
   {
     mode: "meaning",
     title: "games.typing.meaningTitle",
     body: "games.typing.meaningBody",
-    reward: [25, 40],
+    reward: [15, 40],
   },
   {
     mode: "meteor",
     title: "games.typing.meteorTitle",
     body: "games.typing.meteorBody",
-    reward: [20, 40],
+    reward: [15, 40],
   },
 ] as const satisfies readonly {
   mode: ShooterSubMode;
@@ -207,7 +201,7 @@ export default function StudentGamesPage() {
             </ul>
           )}
         </div>
-        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {TYPING_GAMES.map((game) => {
             const title = t(game.title);
             const href = `/student/games/arcade?shooter=${game.mode}`;

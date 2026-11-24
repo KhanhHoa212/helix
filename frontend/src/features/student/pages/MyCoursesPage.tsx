@@ -217,12 +217,21 @@ export default function MyCoursesPage() {
 
   const openClass = (item: EnrolledClassSummary) =>
     navigate(`/student/classes/${item.classId}`);
+  const headerTitle =
+    activeTab === "attendance"
+      ? t("workspaceAttendance")
+      : t("workspaceClasses");
+  const headerHint =
+    activeTab === "attendance"
+      ? t("workspaceAttendanceHint")
+      : t("workspaceClassesHint");
+  const headerCount = enrolledClasses.length;
   return (
-    <main className="min-w-0 space-y-4">
+    <main className="mx-auto min-w-0 max-w-6xl space-y-4">
       <StudentWorkspaceHeader
-        title={t("workspaceClasses")}
-        count={enrolledClasses.length}
-        hint={t("workspaceClassesHint")}
+        title={headerTitle}
+        count={headerCount}
+        hint={headerHint}
         actions={
           <>
             <Button
@@ -286,17 +295,21 @@ export default function MyCoursesPage() {
             showClassFilter
           />
         ) : filteredEnrolled.length ? (
-          <div className="grid min-w-0 grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {filteredEnrolled.map((item) => (
               <article
                 key={item.classId}
-                className="group relative flex min-w-0 flex-col rounded-2xl border border-line bg-white p-5 transition-colors hover:border-brand-500"
+                className="group relative flex min-w-0 flex-col rounded-2xl border border-line bg-white p-5 transition-all hover:border-brand-400 hover:shadow-sm"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h2 className="break-words text-base font-bold text-ink group-hover:text-brand-700">
+                    <button
+                      type="button"
+                      onClick={() => openClass(item)}
+                      className="min-w-0 cursor-pointer break-words text-left text-base font-bold text-ink transition-colors group-hover:text-brand-700"
+                    >
                       {item.className}
-                    </h2>
+                    </button>
                     {item.courseName && (
                       <p className="mt-1 break-words text-xs text-ink-muted">
                         {item.courseName}
@@ -305,12 +318,19 @@ export default function MyCoursesPage() {
                   </div>
                   <StatusBadge status={item.status || "Active"} />
                 </div>
-                <p className="mt-2 flex min-w-0 items-center gap-2 text-sm text-ink-muted">
-                  <UserCheck size={15} className="shrink-0 text-brand-700" />
-                  <span className="truncate" title={item.mentorName}>
-                    {item.mentorName}
-                  </span>
-                </p>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-muted">
+                  <p className="flex min-w-0 items-center gap-2">
+                    <UserCheck size={15} className="shrink-0 text-brand-700" />
+                    <span className="truncate" title={item.mentorName}>
+                      {item.mentorName}
+                    </span>
+                  </p>
+                  {item.pendingAssignmentsCount > 0 && (
+                    <span className="inline-flex shrink-0 items-center rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                      {t("workspacePending")}: {item.pendingAssignmentsCount}
+                    </span>
+                  )}
+                </div>
                 <div className="my-4 space-y-2 rounded-xl border border-line/80 bg-surface-muted p-3.5">
                   <div className="flex justify-between gap-2 text-xs text-ink-muted">
                     <span>{t("workspaceProgress")}</span>
@@ -318,7 +338,7 @@ export default function MyCoursesPage() {
                       {item.completedSessions}/{item.totalSessions}
                     </span>
                   </div>
-                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-muted">
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200/80">
                     <div
                       className="h-full rounded-full bg-brand-600"
                       style={{
@@ -327,7 +347,7 @@ export default function MyCoursesPage() {
                     />
                   </div>
                 </div>
-                <div className="mb-4 rounded-xl border border-brand-200/80 bg-brand-50/80 px-3 py-2 text-xs">
+                <div className="mb-3 rounded-xl border border-brand-200/80 bg-brand-50/70 px-3 py-2 text-xs">
                   <p className="flex items-center gap-2 font-medium text-brand-800">
                     <Clock size={14} />
                     {item.nextSession
@@ -342,8 +362,8 @@ export default function MyCoursesPage() {
                     </p>
                   )}
                 </div>
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {item.sessions.slice(0, 6).map((slot, idx) => (
+                <div className="mb-4 flex flex-wrap gap-1.5">
+                  {item.sessions.slice(0, 4).map((slot, idx) => (
                     <button
                       key={slot.id}
                       type="button"
@@ -353,20 +373,20 @@ export default function MyCoursesPage() {
                         )
                       }
                       title={`${formatDate(slot.sessionDate)} · ${slot.startTime.slice(0, 5)}–${slot.endTime.slice(0, 5)}`}
-                      className={`min-h-8 rounded-lg border px-2 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand-600 ${slot.status === "Done" ? "border-line bg-surface-muted text-ink-muted hover:bg-brand-50" : "border-brand-200 bg-brand-50 text-brand-800 hover:bg-brand-100"}`}
+                      className={`min-h-8 cursor-pointer rounded-lg border px-2 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand-600 ${slot.status === "Done" ? "border-line bg-surface-muted text-ink-muted hover:bg-brand-50" : "border-brand-200 bg-brand-50 text-brand-800 hover:bg-brand-100"}`}
                     >
                       {t("workspaceSession", {
                         number: slot.classSessionNumber ?? idx + 1,
                       })}
                     </button>
                   ))}
-                  {item.sessions.length > 6 && (
+                  {item.sessions.length > 4 && (
                     <button
                       type="button"
                       onClick={() => openClass(item)}
-                      className="min-h-8 rounded-lg px-2 text-xs font-medium text-brand-800 hover:bg-brand-50"
+                      className="min-h-8 cursor-pointer rounded-lg px-2 text-xs font-medium text-brand-800 hover:bg-brand-50"
                     >
-                      +{item.sessions.length - 6}
+                      +{item.sessions.length - 4}
                     </button>
                   )}
                 </div>
@@ -385,7 +405,7 @@ export default function MyCoursesPage() {
                       variant="ghost"
                       icon={FileText}
                       onClick={() =>
-                        navigate(`/student/classes/${item.classId}?tab=tasks`)
+                        navigate(`/student/classes/${item.classId}?view=tasks`)
                       }
                     >
                       {t("workspaceAssignments")} ({item.assignmentsCount})
@@ -399,14 +419,6 @@ export default function MyCoursesPage() {
                     {t("workspaceOpenClass")}
                   </Button>
                 </div>
-                {item.pendingAssignmentsCount > 0 && (
-                  <p className="mt-2 text-xs text-ink-muted">
-                    {t("workspacePending")}:{" "}
-                    <strong className="text-ink">
-                      {item.pendingAssignmentsCount}
-                    </strong>
-                  </p>
-                )}
               </article>
             ))}
           </div>

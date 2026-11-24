@@ -56,6 +56,13 @@ export default function ClassEntryPage() {
   if (resource.error)
     return <ErrorState error={resource.error} onRetry={resource.reload} />;
   if (!resource.data) return <SkeletonState />;
+  const requestedView = params.get("view");
+  const view =
+    requestedView === "materials" ||
+    requestedView === "tasks" ||
+    requestedView === "attendance"
+      ? requestedView
+      : null;
   const tab =
     params.get("tab") === "grades"
       ? "grades"
@@ -65,13 +72,13 @@ export default function ClassEntryPage() {
   if (resource.data.target)
     return (
       <Navigate
-        to={`/student/classes/${classId}/sessions/${resource.data.target.id}?tab=${tab}`}
+        to={`/student/classes/${classId}/sessions/${resource.data.target.id}?${view ? `view=${view}` : `tab=${tab}`}`}
         replace
       />
     );
   const { classDetail, tasks } = resource.data;
   return (
-    <section className="overflow-hidden rounded-2xl border border-line bg-white">
+    <section className="mx-auto max-w-6xl overflow-hidden rounded-2xl border border-line bg-white">
       <header className="border-b border-line p-5">
         <h1 className="text-xl font-semibold">
           {classDetail?.name || tasks[0]?.className || t("workspaceClasses")}

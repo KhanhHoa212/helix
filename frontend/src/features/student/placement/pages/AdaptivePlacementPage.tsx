@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useBlocker, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, GraduationCap, Clock, BookOpen, Sparkles, Loader2, ArrowRight, LogOut } from "lucide-react";
+import { ArrowLeft, GraduationCap, Clock, BookOpen, Loader2, ArrowRight, LogOut } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import { formatNumber } from "@/shared/i18n/formatting";

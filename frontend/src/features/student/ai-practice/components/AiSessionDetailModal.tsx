@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, X } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
+import { useTranslation } from "@/shared/i18n";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import { DEFAULT_SCENARIOS, getScenarioPersona } from "../data/scenarios";
 import { useAiSpeech } from "../hooks/useAiSpeech";
@@ -26,6 +27,7 @@ export function AiSessionDetailModal({
   onClose,
   onPracticeMistakes,
 }: AiSessionDetailModalProps) {
+  const { t } = useTranslation();
   const [isFixItOpen, setIsFixItOpen] = useState(false);
   const { speak } = useAiSpeech();
 
@@ -85,7 +87,9 @@ export function AiSessionDetailModal({
       <div className="flex min-h-full flex-col">
         <header className="sticky top-0 z-10 flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-white/95 px-4 backdrop-blur-md sm:px-6">
           <p className="truncate text-[15px] font-semibold text-ink">
-            {isFixItOpen ? `Fix it · ${title}` : "Call report"}
+            {isFixItOpen
+              ? `Fix it · ${title}`
+              : t("studentHome:report.callReport", "Call report")}
           </p>
           <div className="flex items-center gap-2">
             {isFixItOpen && (
@@ -94,7 +98,7 @@ export function AiSessionDetailModal({
                 size="sm"
                 onClick={() => setIsFixItOpen(false)}
               >
-                Back to report
+                {t("studentHome:report.backToReport", "Back to report")}
               </Button>
             )}
             <button
@@ -111,16 +115,24 @@ export function AiSessionDetailModal({
         {isLoading ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 py-24 text-center">
             <DolphinSpinner size={30} className="text-brand-600" />
-            <p className="text-sm text-ink-muted">Loading your report…</p>
+            <p className="text-sm text-ink-muted">
+              {t("studentHome:report.loadingReport", "Loading your report…")}
+            </p>
           </div>
         ) : error || !session ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-2 py-24 text-center">
             <AlertCircle size={30} className="text-rose-600" aria-hidden />
             <p className="text-base font-semibold text-ink">
-              Could not load this report
+              {t(
+                "studentHome:report.loadReportError",
+                "Could not load this report",
+              )}
             </p>
             <p className="text-sm text-ink-muted">
-              It may have been removed, or you may not have access to it.
+              {t(
+                "studentHome:report.loadReportErrorDesc",
+                "It may have been removed, or you may not have access to it.",
+              )}
             </p>
           </div>
         ) : isFixItOpen ? (
@@ -153,11 +165,16 @@ export function AiSessionDetailModal({
               <>
                 <section className="space-y-1.5 rounded-2xl border border-dashed border-line-dark bg-white p-6 text-center">
                   <p className="text-base font-semibold text-ink">
-                    This call has no report
+                    {t(
+                      "studentHome:report.noReportTitle",
+                      "This call has no report",
+                    )}
                   </p>
                   <p className="text-sm text-ink-muted">
-                    It was closed before it finished, so there are no scores.
-                    You can still read what was said.
+                    {t(
+                      "studentHome:report.noReportDesc",
+                      "It was closed before it finished, so there are no scores. You can still read what was said.",
+                    )}
                   </p>
                 </section>
                 <ReportTranscript

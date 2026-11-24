@@ -18,6 +18,10 @@ import {
 import { Button } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
 import { useAuth } from "@/features/auth/AuthContext";
+import {
+  DATABASE_BUSY_RETRY_DELAY,
+  shouldRetryDatabaseBusy,
+} from "@/shared/api/apiError";
 import { adaptivePlacementApi } from "@/features/assessments/api/adaptivePlacementApi";
 import { aiPracticeApi } from "@/features/student/ai-practice/api/aiPracticeApi";
 import { AttemptStatusChip } from "@/features/student/placement/components/AttemptStatusChip";
@@ -56,12 +60,16 @@ export default function ProficiencyProfilePage() {
     queryFn: () => aiPracticeApi.getContextSummary(),
     enabled: student,
     staleTime: 30000,
+    retry: shouldRetryDatabaseBusy,
+    retryDelay: DATABASE_BUSY_RETRY_DELAY,
   });
   const availabilityQuery = useQuery({
     queryKey: ["adaptive-placement", "availability"],
     queryFn: adaptivePlacementApi.availability,
     enabled: student,
     staleTime: 30000,
+    retry: shouldRetryDatabaseBusy,
+    retryDelay: DATABASE_BUSY_RETRY_DELAY,
   });
   const historyQuery = useQuery({
     queryKey: ["placement-history", user?.id, page],
@@ -69,6 +77,8 @@ export default function ProficiencyProfilePage() {
     enabled: student,
     staleTime: 60000,
     placeholderData: (previous) => previous,
+    retry: shouldRetryDatabaseBusy,
+    retryDelay: DATABASE_BUSY_RETRY_DELAY,
   });
 
   const context = contextQuery.data;

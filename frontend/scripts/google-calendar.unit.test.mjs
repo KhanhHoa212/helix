@@ -20,9 +20,10 @@ const vite = await createServer({
   server: { middlewareMode: true },
 });
 after(() => vite.close());
-const { default: Panel } = await vite.ssrLoadModule(
-  "/src/features/sessions/components/GoogleCalendarConnection.tsx",
-);
+const { default: Shortcut, GoogleCalendarPanel: Panel } =
+  await vite.ssrLoadModule(
+    "/src/features/sessions/components/GoogleCalendarConnection.tsx",
+  );
 const { AuthProvider } = await vite.ssrLoadModule(
   "/src/features/auth/AuthContext.tsx",
 );
@@ -31,7 +32,7 @@ const { changeLanguage } = await vite.ssrLoadModule(
 );
 const h = React.createElement;
 
-async function render(status, role = "Student") {
+async function render(status, role = "Student", component = Panel) {
   await changeLanguage("vi");
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -44,9 +45,7 @@ async function render(status, role = "Student") {
       h(
         MemoryRouter,
         {
-          initialEntries: [
-            `/${role.toLowerCase()}/timetable?googleCalendar=connected`,
-          ],
+          initialEntries: ["/profile?tab=calendar&googleCalendar=connected"],
         },
         h(
           AuthProvider,
@@ -61,7 +60,7 @@ async function render(status, role = "Student") {
               },
             },
           },
-          h(Panel),
+          h(component),
         ),
       ),
     ),
@@ -124,8 +123,38 @@ test("a revoked grant asks for reconnection rather than reporting success", asyn
     email: "student@example.test",
   });
   assert.match(html, /Kết nối lại/);
-  assert.match(html, /Quyền truy cập Google đã hết hạn hoặc bị thay đổi/);
+  assert.match(html, /Google cần bạn xác nhận lại quyền truy cập lịch/);
+  // The heading says what is needed instead of claiming the account is connected.
+  assert.match(html, /Cần kết nối lại/);
+  assert.doesNotMatch(html, /Đã kết nối/);
   assert.doesNotMatch(html, />Đồng bộ ngay</);
+});
+
+test("the timetable shortcut opens the profile tab and flags a needed reconnection", async () => {
+  const connected = await render(
+    {
+      ...disconnected,
+      connected: true,
+      phase: "Connected",
+      email: "student@example.test",
+    },
+    "Student",
+    Shortcut,
+  );
+  assert.match(connected, /href="\/profile\?tab=calendar"/);
+  assert.match(connected, /aria-label="Đã kết nối"/);
+  const expired = await render(
+    {
+      ...disconnected,
+      connected: true,
+      phase: "Reconnect",
+      email: "student@example.test",
+    },
+    "Student",
+    Shortcut,
+  );
+  assert.match(expired, /aria-label="Cần kết nối lại"/);
+  assert.doesNotMatch(expired, /aria-label="Đã kết nối"/);
 });
 
 test("queued work reports pending progress instead of a completed synchronization", async () => {

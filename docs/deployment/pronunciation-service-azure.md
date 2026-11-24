@@ -115,5 +115,5 @@ Pronunciation Service cũng phục vụ giọng đọc cho AI Speaking (`GET /ap
   `https://<APP_HELIX>/api/tts/synthesize?text=Hello%20from%20Azure` phải trả về file MP3. Gọi thẳng service (`https://<TEN_WEBAPP>.azurewebsites.net/api/v1/tts/synthesize?...`) chỉ được khi chưa bật khoá nội bộ (Bước 5), hoặc khi gửi kèm header `X-Internal-Key`.
 - **Khi Edge lỗi**: backend trả `503`, trình duyệt tự đọc bằng giọng `speechSynthesis` có sẵn và tạm dùng giọng này 60 giây trước khi thử lại giọng neural. Câu nào sau 8 giây chưa phát được cũng chuyển sang giọng trình duyệt.
 - **Khi Microsoft đổi giao thức** (lỗi 403 hàng loạt): nâng `edge-tts` trong `requirements.txt` rồi deploy lại service.
-- **Tuỳ chọn** trên Web App: `TTS_DEFAULT_VOICE` (mặc định `en-US-AvaMultilingualNeural`), `TTS_CACHE_MAX_FILES` (mặc định `3000` file MP3 trong `/app/cache/tts`; cache mất khi container khởi động lại, không sao).
+- **Tuỳ chọn** trên Web App: `TTS_DEFAULT_VOICE` (mặc định `en-US-AvaNeural`; tránh các giọng Multilingual vì chậm và hay lỗi), `TTS_CACHE_MAX_FILES` (mặc định `3000` file MP3 trong `/app/cache/tts`; cache mất khi container khởi động lại, không sao).
 - **Giới hạn** trên App Service `Helix`: endpoint `/api/tts/*` ẩn danh (thẻ `<audio>` không gửi được bearer token), giới hạn theo IP bằng `RateLimiting__TextToSpeech__PermitLimit` (mặc định `600` request mỗi 60 giây).

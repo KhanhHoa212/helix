@@ -176,6 +176,7 @@ public static class DependencyInjection
 
         // Per-session caches (e.g. the student's AI context during a speaking call).
         services.AddMemoryCache();
+        services.AddSingleton<IStudentAiContextCache, StudentAiContextCache>();
 
         // Cloudflare R2 Storage (S3-compatible). Fail-fast on misconfiguration
         // instead of silently running with dummy credentials.

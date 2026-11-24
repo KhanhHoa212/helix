@@ -3393,7 +3393,18 @@
         "batchReassignedToast": "Đã phân loại lại các mục đã chọn.",
         "expandSet": "Xem {{count, number}} câu hỏi trong bộ",
         "collapseSet": "Thu gọn danh sách câu hỏi",
-        "addContent": "Thêm nội dung"
+        "addContent": "Thêm nội dung",
+        "deleteAllDrafts": "Xóa tất cả bản nháp ({{count}})",
+        "deleteAllDraftsTitle": "Xóa tất cả bản nháp?",
+        "deleteAllDraftsDesc": "Toàn bộ {{count}} bản nháp trong mục này sẽ bị xóa khỏi danh sách. Các câu hỏi đã duyệt vẫn được giữ nguyên.",
+        "deleteAllDraftsConfirm": "Xóa tất cả ({{count}})",
+        "deletingInBackground": "Đang xóa {{count}} mục ở nền...",
+        "deletingSingleInBackground": "Đang xóa ở nền...",
+        "deletingAllDraftsInBackground": "Đang xóa tất cả bản nháp ở nền...",
+        "deletedAllDraftsToast": "Đã xóa {{count}} bản nháp.",
+        "approvingInBackground": "Đang duyệt {{count}} mục...",
+        "approveSelectedDirect": "Duyệt ({{count}})",
+        "approveDisplayedDirect": "Duyệt tất cả trang này ({{count}})"
       },
       "filters": {
         "searchPlaceholder": "Tìm theo nội dung câu hỏi, tiêu đề bài đọc, mã mục tiêu hoặc chủ đề…",
@@ -3547,7 +3558,10 @@
         "allowPilotToggle": "Cho phép chèn câu hỏi Thử nghiệm — Pilot (Tối đa {{max, number}} câu/lượt)",
         "allowPilotHelp": "Giúp các câu hỏi mới Duyệt nhanh ở chế độ Pilot thu thập dữ liệu độ khó thực tế mà không ảnh hưởng điểm của học viên.",
         "saveBlueprintBtn": "Lưu phiên bản cấu hình mới (v{{next, number}})",
-        "savedBlueprintToast": "Đã lưu cấu hình Placement Test phiên bản v{{version, number}}."
+        "savedBlueprintToast": "Đã lưu cấu hình Placement Test phiên bản v{{version, number}}.",
+        "stage1Anchor": "Giai đoạn 1 (Mốc đầu)",
+        "stage2Adaptive": "Giai đoạn 2 (Thích ứng)",
+        "stage3Refinement": "Giai đoạn 3 (Tinh chỉnh)"
       },
       "results": {
         "referenceBannerTitle": "Hồ sơ năng lực tham khảo · Liên thông Tự học cá nhân hóa",
@@ -3562,7 +3576,22 @@
       "bankPlacementShort": "Kiểm tra đầu vào",
       "cefrGroupLabel": "Lọc theo mức CEFR",
       "sidebarAllCefr": "Tất cả",
-      "skillNeedsContent": "Chưa có nội dung đã duyệt. Bài kiểm tra đầu vào cần đủ mọi kỹ năng."
+      "skillNeedsContent": "Chưa có nội dung đã duyệt. Bài kiểm tra đầu vào cần đủ mọi kỹ năng.",
+      "tabs": {
+        "questions": "Danh sách câu hỏi",
+        "coverage": "Độ phủ & Sức khỏe",
+        "deliverySettings": "Thiết lập xếp lớp"
+      },
+      "navCount": "{{approved}}/{{total}} đã duyệt",
+      "backToNavigator": "Danh mục ngân hàng",
+      "navTitle": "Kỹ năng & CEFR",
+      "filterAll": "Tất cả",
+      "filterApproved": "Đã duyệt",
+      "filterDraft": "Nháp",
+      "showPanel": "Hiện danh mục kỹ năng",
+      "hidePanel": "Thu gọn danh mục",
+      "switchBank": "Đổi ngân hàng",
+      "unitQuestion": "mục"
     },
     "authoring": {
       "previewNotice": "Bản mẫu dùng dữ liệu minh họa. Thay đổi chỉ giữ trong tab này và mất khi tải lại. Dữ liệu thật không bị cập nhật.",
@@ -4017,7 +4046,44 @@
       "skippedWarningCount": "{{count, number}} mục có cảnh báo vẫn là bản nháp.",
       "skippedWarningCount_one": "{{count, number}} mục có cảnh báo vẫn là bản nháp.",
       "skippedWarningCount_other": "{{count, number}} mục có cảnh báo vẫn là bản nháp.",
-      "noChanges": "Các mục đã chọn đã được lưu trong bản mẫu."
+      "noChanges": "Các mục đã chọn đã được lưu trong bản mẫu.",
+      "backgroundProcessing": "Đang trích xuất tệp…",
+      "backgroundReady": "Tệp đã sẵn sàng rà soát",
+      "continueInBackground": "Quay lại ngân hàng trong khi chờ",
+      "backgroundHint": "Hệ thống vẫn tiếp tục xử lý ngầm. Thanh công cụ ngân hàng câu hỏi sẽ hiển thị trạng thái ngay khi xong.",
+      "advancedSettingsToggle": "Tùy chỉnh nâng cao",
+      "advancedSettingsSummary": "Tự động theo cấu trúc tệp & ngân hàng hiện tại",
+      "stageReadFile": "Đọc cấu trúc & văn bản tài liệu",
+      "stageExtractQuestions": "Tách câu hỏi, phương án & đoạn đọc",
+      "stageVerifyAnswers": "Đối chiếu đáp án nguồn & bậc CEFR",
+      "processingSubtext": "Bạn có thể quay về ngân hàng câu hỏi để làm việc khác — tiến trình vẫn chạy ngầm.",
+      "tabs": {
+        "proposals": "Danh sách đề xuất",
+        "editor": "Chỉnh sửa câu",
+        "setup": "Tải lên & Cấu hình"
+      },
+      "railProposals": "Đề xuất",
+      "railSources": "Tài liệu",
+      "selectProposalPrompt": "Chọn một câu đề xuất ở danh sách bên trái để xem và chỉnh sửa.",
+      "confirmAnswerSingleLine": "Đáp án AI gợi ý — hãy kiểm tra và xác nhận trước khi duyệt.",
+      "shortConfirm": "Đáp án AI gợi ý — kiểm tra trước khi duyệt.",
+      "shortConfirmBtn": "Đã kiểm tra",
+      "tabEdit": "Chỉnh sửa",
+      "tabPreview": "Xem như học sinh",
+      "tabSource": "Tài liệu gốc",
+      "prevItem": "Câu trước",
+      "nextItem": "Câu tiếp",
+      "filterPending": "Chờ duyệt",
+      "filterApproved": "Đã duyệt",
+      "showPanel": "Hiện danh sách đề xuất",
+      "hidePanel": "Thu gọn danh sách",
+      "itemPosition": "Câu {{number}} / {{total}}",
+      "selectAll": "Chọn tất cả ({{count}})",
+      "selectedCountPill": "Đã chọn {{count}}",
+      "approveDirect": "Duyệt",
+      "approveDirectCount": "Duyệt ({{count}})",
+      "approvingNow": "Đang duyệt...",
+      "approveBlockedToast": "Có {{count}} câu còn thiếu thông tin bắt buộc. Hãy chỉnh sửa trước khi duyệt."
     },
     "reviewFlow": {
       "archiveTitle": "Nội dung đã lưu trữ",
@@ -4073,7 +4139,15 @@
       "skillsLoading": "Đang tải kỹ năng…",
       "skillsUnavailable": "Chưa tải được kỹ năng",
       "filteredResultsEmpty": "Chưa có kết quả phù hợp với bộ lọc",
-      "scopeStudents": "Học viên trong phạm vi"
+      "scopeStudents": "Học viên trong phạm vi",
+      "tabs": {
+        "overview": "Tổng quan",
+        "studentDetail": "Chi tiết học viên"
+      },
+      "selectStudentHint": "Chọn một học viên ở danh sách bên trái để xem chi tiết kết quả và lịch sử làm bài.",
+      "backToList": "Danh sách học viên",
+      "showStudents": "Hiện danh sách học viên",
+      "hideStudents": "Thu gọn danh sách"
     },
     "live": {
       "documentApprovedCount": "Đã duyệt {{count, number}} câu hỏi và đưa vào ngân hàng câu hỏi.",
@@ -5148,7 +5222,6 @@
     "classCourse": "Lớp & Khóa học",
     "matching": "Khớp bộ lọc",
     "onThisPage": "Tổng trên trang này",
-    "status": "Trạng thái",
     "gridView": "Dạng thẻ",
     "tableView": "Dạng bảng",
     "classesIntro": "Các lớp đang có học viên Hope School. Mở một lớp để xem từng buổi học, điểm danh, bài tập và tài liệu (chỉ xem).",

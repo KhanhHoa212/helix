@@ -13,6 +13,7 @@ type Adapter = Pick<
   | "fastApproveBatch"
   | "deleteEntry"
   | "deleteEntriesBatch"
+  | "deleteAllDrafts"
   | "archiveEntry"
   | "importStructuredDrafts"
 >;
@@ -47,47 +48,21 @@ export function createCatalogLiveAdapter(
       await catalogApi.deleteEntry(bank, find(id));
     },
     deleteEntriesBatch: async (bank, ids) => {
-      let deletedCount = 0;
-      for (const id of new Set(ids)) {
-        await catalogApi.deleteEntry(bank, find(id));
-        deletedCount++;
-      }
-      return { deletedCount };
+      const uniqueEntries = Array.from(new Set(ids)).map((id) => find(id));
+      return catalogApi.deleteEntriesBatch(bank, uniqueEntries);
     },
+    deleteAllDrafts: async (bank, skillCode) =>
+      catalogApi.deleteAllDrafts(bank, skillCode),
     fastApproveBatch: async (payload) => {
-      let approvedCount = 0;
+      const uniqueIds = Array.from(new Set(payload.entryIds));
+      const drafts: CatalogEntryDto[] = [];
       const failures: Array<{ entryId: string; code: string }> = [];
-      for (const id of new Set(payload.entryIds)) {
+      for (const id of uniqueIds) {
         try {
           const entry = find(id);
-          if (current(entry).reviewStatus !== "Draft") continue;
-          const report =
-            getChecks()[id] ?? (await catalogApi.check(payload.bankType, id));
-          if (report.executionStatus !== "Succeeded")
-            throw new ApiError({
-              message: "The check did not finish.",
-              code: report.errorCode ?? "CATALOG_CHECK_FAILED",
-            });
-          if (report.findings.some((f) => f.severity === "blocker"))
-            throw new ApiError({
-              message: "Resolve the blocking findings.",
-              code: "CATALOG_REVIEW_BLOCKED",
-            });
-          if (
-            payload.onlyZeroWarningItems &&
-            report.findings.some((f) => f.severity === "warning")
-          )
-            throw new ApiError({
-              message: "Review the warnings before approving this content.",
-              code: "CATALOG_REVIEW_NOTE_REQUIRED",
-            });
-          await catalogApi.approve(
-            payload.bankType,
-            entry,
-            report,
-            payload.reviewComment,
-          );
-          approvedCount++;
+          if (current(entry).reviewStatus === "Draft") {
+            drafts.push(entry);
+          }
         } catch (error) {
           failures.push({
             entryId: id,
@@ -95,9 +70,31 @@ export function createCatalogLiveAdapter(
           });
         }
       }
+      const outcomes = drafts.length
+        ? await catalogApi.approveBatch(
+            payload.bankType,
+            drafts.map((entry) => ({
+              entry,
+              report: getChecks()[entry.id],
+              note: payload.reviewComment ?? "",
+              skipAiCheck: true,
+            })),
+          )
+        : [];
+      let approvedCount = 0;
+      for (const outcome of outcomes) {
+        if (outcome.entry) {
+          approvedCount++;
+        } else {
+          failures.push({
+            entryId: outcome.entryId,
+            code: outcome.errorCode || "DEFAULT",
+          });
+        }
+      }
       return {
         approvedCount,
-        skippedCount: payload.entryIds.length - approvedCount,
+        skippedCount: uniqueIds.length - approvedCount,
         sealedTimestampUtc: new Date().toISOString(),
         targetEligibility: approvedCatalogEligibility,
         failures,

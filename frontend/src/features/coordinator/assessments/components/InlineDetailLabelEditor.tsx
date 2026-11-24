@@ -105,15 +105,15 @@ export function InlineDetailLabelEditor({
           (current ? (
             <span
               data-question-detail-label={questionId}
-              className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+              className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-muted px-2.5 py-0.5 text-[11px] font-medium text-ink-muted"
             >
-              <Tag className="h-3 w-3 text-slate-400" />
+              <Tag className="h-3 w-3 text-ink-subtle" />
               <span>{current}</span>
             </span>
           ) : emptyText ? (
             <span
               data-question-detail-label={questionId}
-              className="text-[11px] text-slate-400"
+              className="text-[11px] text-ink-subtle"
             >
               {emptyText}
             </span>
@@ -126,7 +126,7 @@ export function InlineDetailLabelEditor({
             aria-label={t("assessments:catalog.actions.editDetailLabel")}
             title={t("assessments:catalog.actions.editDetailLabel")}
             onClick={startEditing}
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-slate-500 hover:bg-slate-100 hover:text-indigo-700 transition-colors"
+            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-ink-subtle transition-colors duration-150 hover:bg-brand-50 hover:text-brand-700"
           >
             <Pencil className="h-3 w-3" />
             {(!compact || !current) && (
@@ -141,7 +141,7 @@ export function InlineDetailLabelEditor({
   return (
     <div
       data-detail-label-editor={questionId}
-      className="inline-flex flex-col gap-1 max-w-full"
+      className="assessments-fade-enter inline-flex max-w-full flex-col gap-1"
     >
       <div className="flex flex-wrap items-center gap-1.5">
         <input
@@ -158,7 +158,7 @@ export function InlineDetailLabelEditor({
           aria-label={t("assessments:authoring.detailLabel")}
           placeholder={t("assessments:authoring.detailLabelPlaceholder")}
           autoFocus
-          className="w-52 max-w-full rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-xs text-slate-800 shadow-2xs focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+          className="w-52 max-w-full rounded-lg border border-brand-400 bg-surface px-2.5 py-1 text-xs text-ink shadow-2xs outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
         />
         {suggestions.length > 0 && (
           <datalist id={datalistId}>
@@ -173,7 +173,7 @@ export function InlineDetailLabelEditor({
           disabled={saving}
           onClick={() => void handleSave()}
           aria-label={t("assessments:catalog.actions.saveDetailLabel")}
-          className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2 py-1 text-[11px] font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+          className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-2.5 py-1 text-[11px] font-bold text-white transition-colors hover:bg-brand-700 disabled:opacity-50"
         >
           <Check className="h-3 w-3" />
           <span>{t("common:actions.save")}</span>
@@ -184,7 +184,7 @@ export function InlineDetailLabelEditor({
           disabled={saving}
           onClick={cancelEditing}
           aria-label={t("common:actions.cancel")}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+          className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2 py-1 text-[11px] font-medium text-ink-muted transition-colors hover:bg-surface-muted disabled:opacity-50"
         >
           <X className="h-3 w-3" />
           <span>{t("common:actions.cancel")}</span>
@@ -192,7 +192,7 @@ export function InlineDetailLabelEditor({
       </div>
 
       {errorMsg && (
-        <p role="alert" className="text-[11px] font-medium text-red-700">
+        <p role="alert" className="text-[11px] font-medium text-rose-700">
           {errorMsg}
         </p>
       )}

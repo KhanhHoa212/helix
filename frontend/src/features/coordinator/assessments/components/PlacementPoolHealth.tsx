@@ -90,14 +90,14 @@ export function PlacementPoolHealth() {
       .join(", ");
 
   return (
-    <div className="space-y-2">
+    <div className="assessments-fade-enter space-y-2">
       {(broken.length > 0 || thin.length > 0) && (
         <p
           role="alert"
           className={
             broken.length
-              ? "flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 p-3 text-sm leading-6 text-red-800"
-              : "flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-800"
+              ? "flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50/90 px-4 py-3 text-xs leading-5 text-rose-800"
+              : "flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs leading-5 text-amber-800"
           }
         >
           <AlertTriangle
@@ -119,7 +119,7 @@ export function PlacementPoolHealth() {
         <p
           role="note"
           data-retake-depth
-          className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-800"
+          className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs leading-5 text-amber-800"
         >
           <AlertTriangle
             aria-hidden="true"

@@ -807,6 +807,16 @@ export const aiWorkspaceStore = {
       ),
     }));
   },
+  confirmAiAnswersBatch(id: string, proposalIds: string[]) {
+    const idSet = new Set(proposalIds);
+    if (!idSet.size) return runs.get(resolve(id));
+    return update(id, (r) => ({
+      ...r,
+      proposals: r.proposals.map((p) =>
+        idSet.has(p.id) ? { ...p, aiAnswersConfirmed: true } : p,
+      ),
+    }));
+  },
   showIssues(id: string, ids: string[]) {
     return update(id, (r) => ({
       ...r,
@@ -904,6 +914,7 @@ export const aiWorkspaceStore = {
     reviewComment = "",
     expectedRevisions?: Record<string, number>,
     qualityChecks?: Record<string, CatalogQualityCheck>,
+    skipAiCheck = false,
   ) {
     if (locked.has(id)) return { saved: 0, skipped: 0 };
     locked.add(id);
@@ -970,6 +981,7 @@ export const aiWorkspaceStore = {
           !(
             initial.live &&
             mode === "approve" &&
+            !skipAiCheck &&
             (!qualityChecks?.[p.id] ||
               qualityChecks[p.id].executionStatus !== "Succeeded" ||
               proposalReviewIssues(
@@ -1125,8 +1137,9 @@ export const aiWorkspaceStore = {
           initial.bank,
           awaitingApproval.map(({ p, entry }) => ({
             entry,
-            report: qualityChecks![p.id],
+            report: qualityChecks?.[p.id],
             note: reviewComment,
+            skipAiCheck,
           })),
         );
         awaitingApproval.forEach(({ p }, index) => {

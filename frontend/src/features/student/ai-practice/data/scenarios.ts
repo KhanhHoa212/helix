@@ -857,3 +857,100 @@ export function getScenarioPersona(
 
   return { name, role, avatarUrl };
 }
+
+export const SCENARIO_TRANSLATIONS: Record<string, { titleVi: string; descriptionVi: string }> = {
+  "everyday-intro": {
+    titleVi: "Trường học & Bạn bè",
+    descriptionVi: "Trò chuyện với bạn cùng lớp về việc học, sở thích và các hoạt động cuối tuần.",
+  },
+  "cafe-order": {
+    titleVi: "Gọi món tại quán cà phê",
+    descriptionVi: "Thực hành gọi đồ uống yêu thích, chọn size, loại sữa và hỏi giá tiền.",
+  },
+  "weekend-hobbies": {
+    titleVi: "Kế hoạch cuối tuần & Sở thích",
+    descriptionVi: "Trò chuyện về kế hoạch cuối tuần sắp tới, các hoạt động ngoài trời hoặc thư giãn tại nhà.",
+  },
+  "airport-checkin": {
+    titleVi: "Làm thủ tục tại sân bay",
+    descriptionVi: "Thực hành làm thủ tục chuyến bay quốc tế, gửi hành lý và hỏi vị trí ghế ngồi.",
+  },
+  "hotel-inquiries": {
+    titleVi: "Đặt phòng & Nhận phòng khách sạn",
+    descriptionVi: "Hỏi thông tin đặt phòng, các tiện ích của khách sạn và giải quyết yêu cầu phòng.",
+  },
+  "asking-directions": {
+    titleVi: "Hỏi đường & Khám phá thành phố",
+    descriptionVi: "Hỏi đường đến điểm tham quan, trạm xe buýt và hiểu chỉ dẫn của người dân địa phương.",
+  },
+  "job-interview": {
+    titleVi: "Phỏng vấn xin việc đầu tiên",
+    descriptionVi: "Trả lời các câu hỏi phỏng vấn phổ biến về bản thân, kinh nghiệm và mục tiêu công việc.",
+  },
+  "team-standup": {
+    titleVi: "Họp nhanh đầu ngày cùng nhóm",
+    descriptionVi: "Cập nhật tiến độ công việc hôm qua, dự định hôm nay và khó khăn cần hỗ trợ.",
+  },
+  "client-support": {
+    titleVi: "Mô phỏng hỗ trợ khách hàng",
+    descriptionVi: "Lắng nghe vấn đề của khách hàng, thể hiện sự đồng cảm và đưa ra giải pháp rõ ràng.",
+  },
+  "school-grades": {
+    titleVi: "Mục tiêu học tập & Thói quen học",
+    descriptionVi: "Thảo luận về kết quả bài thi, cách cải thiện điểm số và kế hoạch ôn tập cùng gia sư.",
+  },
+  "science-debate": {
+    titleVi: "Tranh luận dự án nhóm",
+    descriptionVi: "Bảo vệ quan điểm, lắng nghe ý kiến phản biện và thống nhất giải pháp cho dự án nhóm.",
+  },
+  "music-movies": {
+    titleVi: "Nhạc & Phim ảnh yêu thích",
+    descriptionVi: "Chia sẻ về thể loại nhạc, bộ phim bạn thích và đề xuất những tác phẩm hay cho bạn bè.",
+  },
+  "neighbor-greeting": {
+    titleVi: "Làm quen với hàng xóm mới",
+    descriptionVi: "Giới thiệu bản thân, trò chuyện thân thiện và hỏi thăm về khu dân cư đang sống.",
+  },
+  "self-intro": {
+    titleVi: "Giới thiệu bản thân cơ bản",
+    descriptionVi: "Tự giới thiệu tên tuổi, quê quán, nghề nghiệp và sở thích bằng các mẫu câu đơn giản.",
+  },
+  "shopping-clothes": {
+    titleVi: "Mua sắm quần áo",
+    descriptionVi: "Hỏi kích cỡ, màu sắc, phòng thử đồ và thanh toán tại cửa hàng thời trang.",
+  },
+  "my-family": {
+    titleVi: "Kể về gia đình tôi",
+    descriptionVi: "Mô tả các thành viên trong gia đình, nghề nghiệp và những khoảnh khắc sum họp.",
+  },
+  "doctor-visit": {
+    titleVi: "Đi khám tại phòng khám",
+    descriptionVi: "Mô tả triệu chứng bệnh, trả lời câu hỏi của bác sĩ và lắng nghe lời khuyên điều trị.",
+  },
+  "apartment-negotiation": {
+    titleVi: "Hỏi thuê & Đàm phán giá phòng",
+    descriptionVi: "Hỏi thăm điều kiện căn hộ, các chi phí dịch vụ và thương lượng tiền thuê với chủ nhà.",
+  },
+  "social-media-debate": {
+    titleVi: "Mạng xã hội & Giới trẻ",
+    descriptionVi: "Thảo luận về lợi ích và tác hại của mạng xã hội đối với thói quen học tập của học sinh.",
+  },
+  "presentation-qa": {
+    titleVi: "Hỏi đáp sau bài thuyết trình",
+    descriptionVi: "Lắng nghe câu hỏi từ khán giả, trả lời tự tin và làm rõ các số liệu trong bài thuyết trình.",
+  },
+};
+
+export function getLocalizedScenario(
+  scenario: AiScenarioPreset,
+  isVi: boolean,
+): AiScenarioPreset {
+  if (!isVi) return scenario;
+  const trans = SCENARIO_TRANSLATIONS[scenario.id];
+  if (!trans) return scenario;
+  return {
+    ...scenario,
+    title: trans.titleVi || scenario.title,
+    description: trans.descriptionVi || scenario.description,
+  };
+}

@@ -15,6 +15,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
+import { useTranslation } from "@/shared/i18n";
 import { getScenarioPersona } from "../data/scenarios";
 import type {
   AiCallState,
@@ -87,22 +88,6 @@ interface AiVoiceCallViewProps {
   onChangeSpeechSpeed?: (speed: number) => void;
 }
 
-const STATUS_TEXT: Record<
-  CallStatus,
-  (name: string, mode: SpeakingMode) => string
-> = {
-  aiSpeaking: (name) => `${name} is speaking…`,
-  yourTurn: (_, mode) =>
-    mode === "handsFree" ? "Your turn to speak" : "Tap the mic and speak",
-  listening: (_, mode) =>
-    mode === "handsFree" ? "Listening to your voice…" : "Listening… tap ■ to send",
-  finishing: () => "Processing your response…",
-  thinking: (name) => `${name} is thinking…`,
-  paused: () => "Paused · tap ▶ to resume",
-  completing: () => "Analyzing your conversation…",
-  ended: () => "Call completed",
-};
-
 export function AiVoiceCallView({
   scenario,
   turns,
@@ -129,8 +114,40 @@ export function AiVoiceCallView({
   speechSpeed = 1.0,
   onChangeSpeechSpeed,
 }: AiVoiceCallViewProps) {
+  const { t } = useTranslation();
   const persona = getScenarioPersona(scenario);
   const [isConfirmEndOpen, setIsConfirmEndOpen] = useState(false);
+
+  const getStatusText = (): string => {
+    switch (status) {
+      case "aiSpeaking":
+        return t("studentHome:call.aiSpeaking", {
+          name: persona.name,
+          defaultValue: `${persona.name} is speaking…`,
+        });
+      case "yourTurn":
+        return mode === "handsFree"
+          ? t("studentHome:call.yourTurnHandsFree", "Your turn to speak")
+          : t("studentHome:call.yourTurnTap", "Tap the mic and speak");
+      case "listening":
+        return mode === "handsFree"
+          ? t("studentHome:call.listeningHandsFree", "Listening to your voice…")
+          : t("studentHome:call.listeningTap", "Listening… tap ■ to send");
+      case "finishing":
+        return t("studentHome:call.finishing", "Processing your response…");
+      case "thinking":
+        return t("studentHome:call.thinking", {
+          name: persona.name,
+          defaultValue: `${persona.name} is thinking…`,
+        });
+      case "paused":
+        return t("studentHome:call.paused", "Paused · tap ▶ to resume");
+      case "completing":
+        return t("studentHome:call.completing", "Analyzing your conversation…");
+      case "ended":
+        return t("studentHome:call.ended", "Call completed");
+    }
+  };
 
   const lastAiTurn = [...turns].reverse().find((t) => t.role === "assistant");
   const subtitle =
@@ -292,11 +309,14 @@ export function AiVoiceCallView({
               <div className="flex flex-col items-center gap-2">
                 <div className="inline-flex items-center gap-2 rounded-full bg-slate-50 border border-slate-200/80 px-4 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs">
                   <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>{STATUS_TEXT[status](persona.name, mode)}</span>
+                  <span>{getStatusText()}</span>
                 </div>
                 {!showSubtitles && (
                   <p className="text-[11px] text-slate-400">
-                    Captions hidden · Open menu to enable
+                    {t(
+                      "studentHome:call.captionsHidden",
+                      "Captions hidden · Open menu to enable",
+                    )}
                   </p>
                 )}
               </div>
@@ -503,11 +523,13 @@ export function AiVoiceCallView({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
           <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl space-y-3">
             <h4 className="text-base font-bold text-slate-900">
-              Finish this speaking session?
+              {t("studentHome:call.confirmEndTitle", "Finish this speaking session?")}
             </h4>
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              We&rsquo;ll analyze your turns and create your personalized pronunciation
-              &amp; coaching report.
+              {t(
+                "studentHome:call.confirmEndDesc",
+                "Your conversation, pronunciation scores, and personalized feedback will be compiled into your session report.",
+              )}
             </p>
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
@@ -515,7 +537,7 @@ export function AiVoiceCallView({
                 onClick={() => setIsConfirmEndOpen(false)}
                 className="rounded-lg px-3.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
               >
-                Continue speaking
+                {t("studentHome:call.keepPracticing", "Continue speaking")}
               </button>
               <button
                 type="button"
@@ -525,7 +547,7 @@ export function AiVoiceCallView({
                 }}
                 className="rounded-lg bg-rose-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-rose-700 shadow-sm cursor-pointer"
               >
-                End &amp; Review
+                {t("studentHome:call.endCallNow", "End & Review")}
               </button>
             </div>
           </div>
@@ -1048,15 +1070,21 @@ function EndCard({
   onSeeFeedback?: () => void;
   onExtend?: () => void;
 }) {
+  const { t } = useTranslation();
+
   return (
     <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 text-center shadow-xl">
       <div className="mx-auto mb-2 grid size-12 place-items-center rounded-2xl bg-emerald-50 text-emerald-600">
         <CheckCircle2 size={26} />
       </div>
-      <h3 className="text-lg font-bold text-slate-900">Great session!</h3>
+      <h3 className="text-lg font-bold text-slate-900">
+        {t("studentHome:call.ended", "Great session!")}
+      </h3>
       <p className="mt-1 text-xs sm:text-sm text-slate-600 leading-relaxed">
-        You had an engaging conversation with {personaName}. Ready to see your
-        evaluation?
+        {t(
+          "studentHome:call.confirmEndDesc",
+          `You had an engaging conversation with ${personaName}. Ready to see your evaluation?`,
+        )}
       </p>
 
       <div className="mt-5 flex flex-col gap-2.5">
@@ -1066,7 +1094,7 @@ function EndCard({
           className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 text-sm font-bold text-white shadow-md transition hover:bg-brand-700 active:scale-[0.98]"
         >
           <Sparkles size={16} />
-          View pronunciation &amp; feedback report
+          {t("studentHome:report.overallScore", "View pronunciation & feedback report")}
         </button>
 
         {onExtend && (
@@ -1077,7 +1105,7 @@ function EndCard({
             className="inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition"
           >
             {isExtending ? <Loader2 size={13} className="animate-spin" /> : null}
-            Continue talking (extend session)
+            {t("studentHome:call.keepTalking", "Continue talking (extend session)")}
           </button>
         )}
       </div>

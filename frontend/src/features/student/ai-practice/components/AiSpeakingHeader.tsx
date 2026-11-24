@@ -1,6 +1,7 @@
 import { ArrowLeft, CheckCircle2, Info, Loader2, RotateCcw } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
 import { Button } from "@/components/ui";
+import { useTranslation } from "@/shared/i18n";
 
 interface AiSpeakingHeaderProps {
   currentScenarioTitle?: string;
@@ -40,6 +41,8 @@ export function AiSpeakingHeader({
   infoButtonRef,
   callMenu: _callMenu,
 }: AiSpeakingHeaderProps) {
+  const { t } = useTranslation();
+
   if (hasActiveSession) {
     return (
       <header className="relative z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-line/60 bg-white/95 px-3 sm:px-6 shadow-2xs backdrop-blur-md [@media(max-height:500px)]:h-14">
@@ -47,12 +50,12 @@ export function AiSpeakingHeader({
         <button
           type="button"
           onClick={onExitToSpeakingHub ?? onBackToHub}
-          aria-label="Leave call"
-          title="Leave call and return to Speaking Hub"
+          aria-label={t("studentHome:header.leave", "Leave")}
+          title={t("studentHome:header.leaveTitle", "Leave call and return to Speaking Hub")}
           className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 text-xs font-semibold text-ink-muted shadow-2xs transition hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 cursor-pointer"
         >
           <ArrowLeft size={16} />
-          <span className="hidden sm:inline">Leave</span>
+          <span className="hidden sm:inline">{t("studentHome:header.leave", "Leave")}</span>
         </button>
 
         {/* Center: Title + CEFR Level (Centered on screen) */}
@@ -75,7 +78,7 @@ export function AiSpeakingHeader({
               disabled={isSending || isCompleting}
               className="rounded-lg border border-line bg-surface-muted px-2 py-1 text-[11px] font-semibold text-brand-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-900 disabled:opacity-50 cursor-pointer shrink-0 max-sm:hidden"
             >
-              Change
+              {t("studentHome:header.change", "Change")}
             </button>
           )}
         </div>
@@ -86,8 +89,8 @@ export function AiSpeakingHeader({
             <button
               type="button"
               onClick={onResetSession}
-              aria-label="Start over"
-              title="Start conversation over from the beginning"
+              aria-label={t("studentHome:header.startOver", "Start over")}
+              title={t("studentHome:header.startOver", "Start over")}
               className="inline-flex size-10 items-center justify-center rounded-xl border border-line bg-white text-ink-muted shadow-2xs transition hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 cursor-pointer"
             >
               <RotateCcw size={16} />
@@ -98,8 +101,8 @@ export function AiSpeakingHeader({
             ref={infoButtonRef}
             type="button"
             onClick={onToggleContext}
-            aria-label="What the AI knows about me"
-            title="What the AI knows about me (AI Memory)"
+            aria-label={t("studentHome:header.aiMemory", "AI Memory")}
+            title={t("studentHome:header.aiMemory", "AI Memory")}
             className={cn(
               "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold shadow-2xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 cursor-pointer",
               isContextOpen
@@ -108,7 +111,7 @@ export function AiSpeakingHeader({
             )}
           >
             <Info size={16} className={isContextOpen ? "text-brand-600" : "text-ink-muted"} />
-            <span className="hidden md:inline">AI Memory</span>
+            <span className="hidden md:inline">{t("studentHome:header.aiMemory", "AI Memory")}</span>
           </button>
         </div>
       </header>
@@ -125,10 +128,10 @@ export function AiSpeakingHeader({
             size="sm"
             icon={ArrowLeft}
             onClick={onExitToSpeakingHub ?? onBackToHub}
-            title="Return to Speaking Hub"
+            title={t("studentHome:header.speakingHub", "Speaking Hub")}
             className="font-bold text-ink hover:text-brand-900 cursor-pointer shrink-0"
           >
-            <span>Speaking Hub</span>
+            <span>{t("studentHome:header.speakingHub", "Speaking Hub")}</span>
           </Button>
         ) : (
           <Button
@@ -138,7 +141,7 @@ export function AiSpeakingHeader({
             onClick={onBackToHub}
             className="font-bold text-ink hover:text-brand-900 cursor-pointer"
           >
-            <span className="max-sm:hidden">AI Practice</span>
+            <span className="max-sm:hidden">{t("studentHome:header.aiPractice", "AI Practice")}</span>
           </Button>
         )}
 

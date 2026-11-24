@@ -1,5 +1,6 @@
 import { MessageSquare, Sparkles, Volume2, X } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
+import { useTranslation } from "@/shared/i18n";
 import type { AiConversationTurn } from "../types";
 
 interface CallTranscriptDrawerProps {
@@ -17,6 +18,7 @@ export function CallTranscriptDrawer({
   onClose,
   onSpeak,
 }: CallTranscriptDrawerProps) {
+  const { t } = useTranslation();
   if (!open) return null;
 
   return (
@@ -26,7 +28,7 @@ export function CallTranscriptDrawer({
     >
       <div
         role="dialog"
-        aria-label="Conversation history"
+        aria-label={t("studentHome:transcript.title", "Conversation History")}
         className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl animate-in slide-in-from-right duration-200"
         onClick={(e) => e.stopPropagation()}
       >
@@ -38,10 +40,13 @@ export function CallTranscriptDrawer({
             </div>
             <div>
               <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-                Conversation History
+                {t("studentHome:transcript.title", "Conversation History")}
               </h3>
               <p className="text-xs text-slate-500 font-medium">
-                {turns.length} turns exchanged
+                {t("studentHome:transcript.turnsExchanged", {
+                  count: turns.length,
+                  defaultValue: `${turns.length} turns exchanged`,
+                })}
               </p>
             </div>
           </div>
@@ -49,7 +54,7 @@ export function CallTranscriptDrawer({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t("studentHome:transcript.close", "Close")}
             className="grid size-9 place-items-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition cursor-pointer"
           >
             <X size={18} />
@@ -61,9 +66,14 @@ export function CallTranscriptDrawer({
           {turns.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center text-center text-slate-400 p-6">
               <Sparkles size={28} className="mb-2 text-slate-300" />
-              <p className="text-sm font-semibold">No turns yet</p>
+              <p className="text-sm font-semibold">
+                {t("studentHome:transcript.noTurns", "No turns yet")}
+              </p>
               <p className="text-xs text-slate-400 mt-0.5">
-                Start speaking and your conversation will appear here.
+                {t(
+                  "studentHome:transcript.startSpeakingPrompt",
+                  "Start speaking and your conversation will appear here.",
+                )}
               </p>
             </div>
           ) : (

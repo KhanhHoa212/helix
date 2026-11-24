@@ -16,15 +16,16 @@ import {
   Search,
   Users,
   X,
-  type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui";
 import { cn } from "@/shared/utils/cn";
+import { useTranslation } from "@/shared/i18n";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import {
   DEFAULT_SCENARIOS,
   cefrDistance,
   recommendScenario,
+  getLocalizedScenario,
 } from "../data/scenarios";
 import { AiSessionHistoryView } from "./AiSessionHistoryView";
 import { statedLevel } from "../utils/studentLevel";
@@ -48,15 +49,6 @@ interface AiTopicLobbyProps {
   onNavigateToWorkout?: (sessionId: number) => void;
   onCancelChange?: () => void;
 }
-
-const CATEGORIES: { id: AiTopicCategory; label: string; icon: LucideIcon }[] = [
-  { id: "All", label: "All Topics", icon: Globe },
-  { id: "Daily Life", label: "Daily Life", icon: Coffee },
-  { id: "Travel", label: "Travel & Hospitality", icon: Plane },
-  { id: "Workplace", label: "Workplace & Career", icon: Briefcase },
-  { id: "Academic", label: "Academic & Study", icon: GraduationCap },
-  { id: "Social", label: "Social & Friends", icon: Users },
-];
 
 /** What the learner has already done with one topic, from the latest of their calls. */
 interface TopicProgress {
@@ -99,15 +91,21 @@ function CategoryGlyph({
   return <Coffee size={size} className={className} />;
 }
 
-function getVoiceAccentBadge(voiceName?: string) {
-  if (!voiceName) return { flag: "🇺🇸", label: "US Accent" };
+function getVoiceAccentBadge(
+  voiceName: string | undefined,
+  t: (key: string, def?: string) => string,
+) {
+  const us = t("studentHome:lobby.accentUS", "US Accent");
+  const uk = t("studentHome:lobby.accentUK", "UK Accent");
+  const au = t("studentHome:lobby.accentAU", "AU Accent");
+  if (!voiceName) return { flag: "🇺🇸", label: us };
   if (voiceName.includes("GB") || voiceName.includes("UnitedKingdom")) {
-    return { flag: "🇬🇧", label: "UK Accent" };
+    return { flag: "🇬🇧", label: uk };
   }
   if (voiceName.includes("AU") || voiceName.includes("Australia")) {
-    return { flag: "🇦🇺", label: "AU Accent" };
+    return { flag: "🇦🇺", label: au };
   }
-  return { flag: "🇺🇸", label: "US Accent" };
+  return { flag: "🇺🇸", label: us };
 }
 
 function personaLine(scenario: AiScenarioPreset) {
@@ -128,6 +126,26 @@ export function AiTopicLobby({
   onNavigateToWorkout,
   onCancelChange,
 }: AiTopicLobbyProps) {
+  const { t, i18n } = useTranslation();
+  const isVi = i18n.language.startsWith("vi");
+
+  const localizedScenarios = useMemo(
+    () => scenarios.map((s) => getLocalizedScenario(s, isVi)),
+    [scenarios, isVi],
+  );
+
+  const categories = useMemo(
+    () => [
+      { id: "All" as const, label: t("studentHome:lobby.catAll", "All Topics"), icon: Globe },
+      { id: "Daily Life" as const, label: t("studentHome:lobby.catDailyLife", "Daily Life"), icon: Coffee },
+      { id: "Travel" as const, label: t("studentHome:lobby.catTravel", "Travel & Hospitality"), icon: Plane },
+      { id: "Workplace" as const, label: t("studentHome:lobby.catWorkplace", "Workplace & Career"), icon: Briefcase },
+      { id: "Academic" as const, label: t("studentHome:lobby.catAcademic", "Academic & Study"), icon: GraduationCap },
+      { id: "Social" as const, label: t("studentHome:lobby.catSocial", "Social & Friends"), icon: Users },
+    ],
+    [t],
+  );
+
   const titleId = useId();
   const [activeTab, setActiveTab] = useState<"topics" | "history">("topics");
   const [searchQuery, setSearchQuery] = useState("");
@@ -148,8 +166,8 @@ export function AiTopicLobby({
   );
 
   const recommendation = useMemo(
-    () => recommendScenario(context, scenarios, sessions),
-    [context, scenarios, sessions],
+    () => recommendScenario(context, localizedScenarios, sessions),
+    [context, localizedScenarios, sessions],
   );
   const progress = useMemo(() => buildProgress(sessions), [sessions]);
 
@@ -157,18 +175,18 @@ export function AiTopicLobby({
     if (currentScenarioId) return null;
     const session = sessions.find(
       (s) =>
-        s.status === "Active" && scenarios.some((x) => x.id === s.scenarioId),
+        s.status === "Active" && localizedScenarios.some((x) => x.id === s.scenarioId),
     );
     if (!session) return null;
     return {
       session,
-      scenario: scenarios.find((x) => x.id === session.scenarioId)!,
+      scenario: localizedScenarios.find((x) => x.id === session.scenarioId)!,
     };
-  }, [sessions, scenarios, currentScenarioId]);
+  }, [sessions, localizedScenarios, currentScenarioId]);
 
   const filteredScenarios = useMemo(() => {
     const query = searchQuery.toLowerCase().trim();
-    return scenarios
+    return localizedScenarios
       .filter((s) => {
         if (selectedCategory !== "All" && s.category !== selectedCategory) {
           return false;
@@ -193,7 +211,7 @@ export function AiTopicLobby({
       )
       .map(({ scenario }) => scenario);
   }, [
-    scenarios,
+    localizedScenarios,
     selectedCategory,
     selectedCefr,
     searchQuery,
@@ -244,11 +262,13 @@ export function AiTopicLobby({
               id={titleId}
               className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900"
             >
-              Speaking Practice
+              {t("studentHome:lobby.title", "Speaking Practice")}
             </h1>
             <p className="mt-1 max-w-xl text-sm text-slate-600 leading-relaxed">
-              Practice realistic English conversations with AI partners and receive
-              structured pronunciation and grammar coaching.
+              {t(
+                "studentHome:lobby.subtitle",
+                "Practice realistic English conversations with AI partners and receive structured pronunciation and grammar coaching.",
+              )}
             </p>
           </div>
 
@@ -259,8 +279,16 @@ export function AiTopicLobby({
           >
             {(
               [
-                ["topics", "Roleplay Scenarios", scenarios.length],
-                ["history", "Practice History", undefined],
+                [
+                  "topics",
+                  t("studentHome:lobby.tabScenarios", "Roleplay Scenarios"),
+                  localizedScenarios.length,
+                ],
+                [
+                  "history",
+                  t("studentHome:lobby.tabHistory", "Practice History"),
+                  undefined,
+                ],
               ] as const
             ).map(([id, label, count]) => (
               <button
@@ -362,7 +390,10 @@ export function AiTopicLobby({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search by topic, AI role, or keywords…"
+                    placeholder={t(
+                      "studentHome:lobby.searchPlaceholder",
+                      "Search by topic, AI role, or keywords…",
+                    )}
                     className="h-9 sm:h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-8 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 shadow-2xs transition"
                   />
                   {searchQuery && (
@@ -393,7 +424,9 @@ export function AiTopicLobby({
                             : "text-slate-600 hover:text-slate-900",
                         )}
                       >
-                        {lvl === "All" ? "All Levels" : lvl}
+                        {lvl === "All"
+                          ? t("studentHome:lobby.allLevels", "All Levels")
+                          : lvl}
                       </button>
                     );
                   })}
@@ -402,7 +435,7 @@ export function AiTopicLobby({
 
               {/* Category Filter Tabs */}
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                {CATEGORIES.map((cat) => {
+                {categories.map((cat) => {
                   const active = selectedCategory === cat.id;
                   return (
                     <button
@@ -430,11 +463,21 @@ export function AiTopicLobby({
 
               <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
                 <span>
-                  Showing {filteredScenarios.length} {filteredScenarios.length === 1 ? "scenario" : "scenarios"}
+                  {t("studentHome:lobby.showingCount", {
+                    count: filteredScenarios.length,
+                    item:
+                      filteredScenarios.length === 1
+                        ? t("studentHome:lobby.scenario_one", "scenario")
+                        : t("studentHome:lobby.scenario_other", "scenarios"),
+                    defaultValue: `Showing ${filteredScenarios.length} scenarios`,
+                  })}
                 </span>
                 {statedLevel(context) && (
                   <span className="text-slate-600">
-                    Target level: <strong className="font-semibold text-slate-900">{statedLevel(context)}</strong>
+                    {t("studentHome:lobby.targetLevel", "Target level:")}{" "}
+                    <strong className="font-semibold text-slate-900">
+                      {statedLevel(context)}
+                    </strong>
                   </span>
                 )}
               </div>
@@ -446,10 +489,16 @@ export function AiTopicLobby({
                     <Search size={18} />
                   </div>
                   <p className="text-sm font-semibold text-slate-900">
-                    No matching scenarios found
+                    {t(
+                      "studentHome:lobby.noMatchingTitle",
+                      "No matching scenarios found",
+                    )}
                   </p>
                   <p className="text-xs text-slate-500">
-                    Try different keywords or clear your level and category filters.
+                    {t(
+                      "studentHome:lobby.noMatchingDesc",
+                      "Try different keywords or clear your level and category filters.",
+                    )}
                   </p>
                   <Button
                     variant="outline"
@@ -461,7 +510,7 @@ export function AiTopicLobby({
                     }}
                     className="mt-1 text-xs"
                   >
-                    Reset all filters
+                    {t("studentHome:lobby.resetFilters", "Reset all filters")}
                   </Button>
                 </div>
               ) : (
@@ -486,11 +535,12 @@ export function AiTopicLobby({
           <AiSessionHistoryView
             onPracticeMistakes={(sessionId) => onNavigateToWorkout?.(sessionId)}
             onContinue={(scenarioId) => {
-              const scenario = scenarios.find((x) => x.id === scenarioId);
+              const scenario = localizedScenarios.find((x) => x.id === scenarioId);
               if (scenario) handleSelectScenario(scenario);
             }}
             canContinue={(scenarioId) =>
-              !currentScenarioId && scenarios.some((x) => x.id === scenarioId)
+              !currentScenarioId &&
+              localizedScenarios.some((x) => x.id === scenarioId)
             }
             onStartNewSession={() => setActiveTab("topics")}
           />
@@ -510,11 +560,16 @@ export function AiTopicLobby({
               id={`${titleId}-switch`}
               className="text-base font-bold text-slate-900"
             >
-              Switch to &ldquo;{pendingScenario.title}&rdquo;?
+              {t("studentHome:lobby.switchTitle", {
+                title: pendingScenario.title,
+                defaultValue: `Switch to “${pendingScenario.title}”?`,
+              })}
             </h2>
             <p className="text-xs sm:text-sm leading-relaxed text-slate-600">
-              Your active speaking session will end. All your turns and evaluated
-              pronunciation scores are safely stored in your history.
+              {t(
+                "studentHome:lobby.switchDesc",
+                "Your active speaking session will end. All your turns and evaluated pronunciation scores are safely stored in your history.",
+              )}
             </p>
             <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-3.5">
               <Button
@@ -524,7 +579,7 @@ export function AiTopicLobby({
                 disabled={isLoadingSession}
                 className="text-xs"
               >
-                Cancel
+                {t("studentHome:lobby.cancel", "Cancel")}
               </Button>
               <Button
                 variant="primary"
@@ -533,7 +588,9 @@ export function AiTopicLobby({
                 disabled={isLoadingSession}
                 className="text-xs font-semibold"
               >
-                {isLoadingSession ? "Connecting…" : "Switch scenario"}
+                {isLoadingSession
+                  ? t("studentHome:lobby.connecting", "Connecting…")
+                  : t("studentHome:lobby.switchConfirm", "Switch scenario")}
               </Button>
             </div>
           </div>
@@ -555,7 +612,9 @@ function RecommendedHeroCard({
   isLoading: boolean;
   onStart: () => void;
 }) {
-  const accent = getVoiceAccentBadge(scenario.voiceName);
+  const { t, i18n } = useTranslation();
+  const isVi = i18n.language.startsWith("vi");
+  const accent = getVoiceAccentBadge(scenario.voiceName, t);
 
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xs">
@@ -563,7 +622,7 @@ function RecommendedHeroCard({
         <div>
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs font-semibold uppercase tracking-wider text-brand-700">
-              Recommended for you
+              {t("studentHome:lobby.recommendedBadge", "Recommended for you")}
             </span>
             <span className="text-xs text-slate-500">
               Level {scenario.cefrLevel} · {accent.flag} {accent.label}
@@ -579,7 +638,10 @@ function RecommendedHeroCard({
                 {scenario.title}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Roleplay with {personaLine(scenario)}
+                {t("studentHome:lobby.roleplayWith", {
+                  persona: personaLine(scenario),
+                  defaultValue: `Roleplay with ${personaLine(scenario)}`,
+                })}
               </p>
             </div>
           </div>
@@ -604,7 +666,9 @@ function RecommendedHeroCard({
             onClick={onStart}
             className="rounded-lg text-xs font-semibold px-4 py-2"
           >
-            {isLoading ? "Starting…" : "Start Roleplay"}
+            {isLoading
+              ? t("studentHome:lobby.starting", "Starting…")
+              : t("studentHome:lobby.startRoleplay", "Start Roleplay")}
           </Button>
         </div>
       </div>
@@ -626,10 +690,12 @@ function ContinueCard({
   onContinue: () => void;
   onStartOver: () => void;
 }) {
+  const { t, i18n } = useTranslation();
+  const isVi = i18n.language.startsWith("vi");
   const max = session.maxUserTurns ?? 0;
   const turns = Math.min(max || Infinity, Math.floor(session.turnsCount / 2));
   const goalsTotal = session.goalsTotal ?? 0;
-  const accent = getVoiceAccentBadge(scenario.voiceName);
+  const accent = getVoiceAccentBadge(scenario.voiceName, t);
 
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xs">
@@ -638,7 +704,12 @@ function ContinueCard({
           <div className="flex items-center justify-between gap-3">
             <span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
               <span className="size-2 rounded-full bg-emerald-500" />
-              <span>Session in progress</span>
+              <span>
+                {t(
+                  "studentHome:lobby.continueSession",
+                  "Resume in-progress conversation",
+                )}
+              </span>
             </span>
             <span className="text-xs text-slate-500">
               Level {scenario.cefrLevel} · {accent.flag} {accent.label}
@@ -654,7 +725,10 @@ function ContinueCard({
                 {scenario.title}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                With {personaLine(scenario)}
+                {t("studentHome:lobby.roleplayWith", {
+                  persona: personaLine(scenario),
+                  defaultValue: `With ${personaLine(scenario)}`,
+                })}
               </p>
             </div>
           </div>
@@ -689,7 +763,7 @@ function ContinueCard({
             onClick={onContinue}
             className="rounded-lg text-xs font-semibold px-4 py-2"
           >
-            Resume Speaking
+            {t("studentHome:lobby.resumeCall", "Resume Call")}
           </Button>
           <Button
             variant="ghost"
@@ -698,7 +772,7 @@ function ContinueCard({
             onClick={onStartOver}
             className="rounded-lg text-xs text-slate-500 hover:text-slate-800"
           >
-            Start over
+            {t("studentHome:lobby.startOver", "Start over")}
           </Button>
         </div>
       </div>
@@ -720,7 +794,9 @@ function ScenarioCard({
   disabled: boolean;
   onSelect: () => void;
 }) {
-  const accent = getVoiceAccentBadge(scenario.voiceName);
+  const { t, i18n } = useTranslation();
+  const isVi = i18n.language.startsWith("vi");
+  const accent = getVoiceAccentBadge(scenario.voiceName, t);
   const isCompleted = progress?.state === "done";
   const score = progress?.score;
 
@@ -742,7 +818,11 @@ function ScenarioCard({
           {isCompleted && (
             <span className="flex items-center gap-1 font-medium text-emerald-700">
               <CheckCircle2 size={13} />
-              <span>{score != null ? `${score} pts` : "Completed"}</span>
+              <span>
+                {score != null
+                  ? `${score} pts`
+                  : t("studentHome:lobby.completedBadge", "Completed")}
+              </span>
             </span>
           )}
         </div>
@@ -753,7 +833,10 @@ function ScenarioCard({
             {scenario.title}
           </h3>
           <p className="text-xs text-slate-500 font-normal mt-0.5">
-            With {personaLine(scenario)}
+            {t("studentHome:lobby.roleplayWith", {
+              persona: personaLine(scenario),
+              defaultValue: `With ${personaLine(scenario)}`,
+            })}
           </p>
         </div>
 
@@ -796,8 +879,17 @@ function ScenarioCard({
                 : "bg-white border border-slate-200 text-slate-700 hover:border-brand-500 hover:text-brand-700",
           )}
         >
-          <span>{isCurrent ? "Resume" : isCompleted ? "Practice again" : "Start"}</span>
-          <ArrowRight size={13} className="text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+          <span>
+            {isCurrent
+              ? t("studentHome:lobby.resumeCall", "Resume")
+              : isCompleted
+                ? t("studentHome:lobby.startOver", "Practice again")
+                : t("studentHome:lobby.startRoleplay", "Start")}
+          </span>
+          <ArrowRight
+            size={13}
+            className="text-slate-400 group-hover:translate-x-0.5 transition-transform"
+          />
         </button>
       </div>
     </article>

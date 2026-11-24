@@ -166,7 +166,8 @@ public sealed class SendAiPracticeTurnCommandHandler
             TurnsLeftAfterThis: session.MaxUserTurns > 0 ? Math.Max(0, session.MaxUserTurns - userTurnsBefore - 1) : null,
             CloseWhenGoalsDone: !session.IsExtended,
             IsGuided: AiCallPlan.IsGuided(studentContext.EffectiveCefrLevel, session.CefrLevel),
-            CurrentTurn: userTurnsBefore + 1);
+            CurrentTurn: userTurnsBefore + 1,
+            Persona: ScenarioPersonas.Find(session.ScenarioId));
 
         // Upload to storage concurrently while Gemini evaluates turn
         long geminiMs = 0;

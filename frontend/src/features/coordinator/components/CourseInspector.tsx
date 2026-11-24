@@ -1,3 +1,8 @@
+import { useCanHardDeleteAcademic } from "@/features/coordinator/hooks/useCanHardDeleteAcademic";
+import {
+  offersDeleteWithContents,
+  useCanDeleteWithContents,
+} from "@/features/coordinator/hooks/useCanDeleteWithContents";
 import {
   academicLevel,
   academicStatus,
@@ -24,7 +29,7 @@ import ActionMenu from "@/components/common/ActionMenu";
 import CourseAttendancePolicySection from "@/features/coordinator/components/CourseAttendancePolicySection";
 import { ErrorState } from "@/components/common/AsyncStates";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
-import { coordinatorRoutes } from "@/features/coordinator/routes";
+import { useAcademicRoutes } from "@/features/coordinator/AcademicRoutesContext";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { cn } from "@/shared/utils/cn";
@@ -41,6 +46,7 @@ export interface CourseInspectorProps {
   onArchive: (course: CourseDetail) => void;
   onRestore: (course: CourseDetail) => void;
   onDelete: (course: CourseDetail) => void;
+  onDeleteWithContents: (course: CourseDetail) => void;
   onCreateClass: (course: CourseDetail) => void;
   className?: string;
 }
@@ -110,10 +116,14 @@ export default function CourseInspector({
   onArchive,
   onRestore,
   onDelete,
+  onDeleteWithContents,
   onCreateClass,
   className,
 }: CourseInspectorProps) {
   const { t } = useTranslation();
+  const routes = useAcademicRoutes();
+  const canHardDelete = useCanHardDeleteAcademic();
+  const canDeleteWithContents = useCanDeleteWithContents();
   const resource = useApiResource(
     (signal) => coursesApi.get(courseId, { signal }),
     [courseId],
@@ -208,13 +218,27 @@ export default function CourseInspector({
             onSelect: () => onRestore(course),
           },
         ]),
-    ...(course.classesCount === 0
+    ...(canHardDelete && course.classesCount === 0
       ? [
           {
             label: t("academic:actions.delete"),
             icon: Trash2,
             tone: "danger" as const,
             onSelect: () => onDelete(course),
+          },
+        ]
+      : []),
+    ...(offersDeleteWithContents(
+      canDeleteWithContents,
+      canHardDelete,
+      course.classesCount > 0,
+    )
+      ? [
+          {
+            label: t("academic:deleteAll.menu.course"),
+            icon: Trash2,
+            tone: "danger" as const,
+            onSelect: () => onDeleteWithContents(course),
           },
         ]
       : []),
@@ -260,7 +284,7 @@ export default function CourseInspector({
               {t("academic:fields.programPrefix")}
             </span>
             <AcademicEntityLink
-              to={coordinatorRoutes.program(course.programId)}
+              to={routes.program(course.programId)}
               className="min-w-0 inline-flex items-start gap-1 font-semibold text-brand-700 hover:text-brand-900 hover:underline"
               title={course.programName}
             >
@@ -416,7 +440,7 @@ export default function CourseInspector({
           <div className="flex flex-wrap gap-3 text-xs font-semibold text-brand-700 pt-1 border-t border-slate-200/50">
             {readiness.preparing ? (
               <AcademicEntityLink
-                to={`${coordinatorRoutes.classes}?courseId=${course.id}`}
+                to={`${routes.classes}?courseId=${course.id}`}
                 className="hover:underline"
               >
                 {t("academic:readiness.reviewPreparation")}
@@ -425,7 +449,7 @@ export default function CourseInspector({
               <>
                 {course.classesMissingMentorCount > 0 && (
                   <AcademicEntityLink
-                    to={`${coordinatorRoutes.classes}?courseId=${course.id}&setupIssue=Mentor`}
+                    to={`${routes.classes}?courseId=${course.id}&setupIssue=Mentor`}
                     className="hover:underline"
                   >
                     {t("academic:readiness.reviewMentors")}
@@ -433,7 +457,7 @@ export default function CourseInspector({
                 )}
                 {course.classesMissingScheduleCount > 0 && (
                   <AcademicEntityLink
-                    to={`${coordinatorRoutes.classes}?courseId=${course.id}&setupIssue=Schedule`}
+                    to={`${routes.classes}?courseId=${course.id}&setupIssue=Schedule`}
                     className="hover:underline"
                   >
                     {t("academic:readiness.reviewSchedules")}
@@ -445,7 +469,14 @@ export default function CourseInspector({
         )}
       </div>
 
-      {/* ── 3. Classes in this course ────────────────────────────────────── */}
+      {/* ── 3. Attendance Policy Setting ─────────────────────────────────── */}
+      <CourseAttendancePolicySection
+        key={course.id}
+        courseId={course.id}
+        archived={course.status === "Archived"}
+      />
+
+      {/* ── 4. Classes in this course ────────────────────────────────────── */}
       <div id="classes" className="flex scroll-mt-24 flex-col gap-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -458,7 +489,7 @@ export default function CourseInspector({
           </div>
           {course.classesCount > 0 && (
             <AcademicEntityLink
-              to={`${coordinatorRoutes.classes}?courseId=${course.id}`}
+              to={`${routes.classes}?courseId=${course.id}`}
               className="inline-flex items-center gap-1 text-xs font-bold text-brand-700 hover:text-brand-900 hover:underline"
             >
               {t("academic:fields.viewClasses", { count: course.classesCount })}
@@ -501,7 +532,7 @@ export default function CourseInspector({
               >
                 <div className="min-w-0 flex-1">
                   <AcademicEntityLink
-                    to={`${coordinatorRoutes.class(cls.id)}?courseId=${course.id}`}
+                    to={`${routes.class(cls.id)}?courseId=${course.id}`}
                     className="block break-words text-[13px] font-bold text-brand-950 hover:text-brand-700 hover:underline"
                   >
                     {cls.name}
@@ -554,13 +585,6 @@ export default function CourseInspector({
           </div>
         )}
       </div>
-
-      {/* ── 4. Attendance Policy Card ────────────────────────────────────── */}
-      <CourseAttendancePolicySection
-        key={course.id}
-        courseId={course.id}
-        archived={course.status === "Archived"}
-      />
     </aside>
   );
 }

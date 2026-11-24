@@ -1,4 +1,9 @@
 import {
+  assignmentDeleteWarning,
+  isSubmissionCountChanged,
+  submittedStudents,
+} from "@/features/mentor/assignmentDeletion";
+import {
   AssignmentScheduleDialog,
   ScheduleNotice,
 } from "@/features/assignments/components/AssignmentScheduleDialog";
@@ -15,6 +20,11 @@ import { useTranslation } from "@/shared/i18n";
 import { useState, useEffect, useCallback } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  patchCachedLists,
+  removeItem,
+  replaceItem,
+} from "@/shared/api/optimistic";
 import {
   BookOpen,
   Calendar,
@@ -224,76 +234,98 @@ export function ClassAssignmentsView({
       updateFilters({ page: totalPages });
   }, [assignmentsPage, page, totalPages, updateFilters]);
 
-  // Actions
-  const handlePublish = async (assignment: Assignment) => {
-    if (actionLoadingId !== null) return;
+  // Actions show at once and are confirmed in the background. The server's reply (with its
+  // new version) replaces the optimistic row; a refusal puts the previous list back.
+  const lists = ["class-assignments"] as const;
+  const settle = () => {
+    void queryClient.invalidateQueries({ queryKey: ["class-assignments"] });
+    void queryClient.invalidateQueries({ queryKey: ["assignments"] });
+  };
+  const changeStatus = async (
+    assignment: Assignment,
+    status: Assignment["status"],
+    request: Promise<Assignment>,
+    done: Parameters<typeof mentorMessage>[0],
+    failed: Parameters<typeof mentorMessage>[0],
+  ) => {
+    if (actionLoadingId === assignment.id) return;
     setActionLoadingId(assignment.id);
+    const undo = patchCachedLists<Assignment>(
+      queryClient,
+      lists,
+      replaceItem(assignment.id, (row) => ({ ...row, status })),
+    );
+    toast.success(<MentorNotice message={mentorMessage(done)} />);
     try {
-      await assignmentsApi.open(assignment.id, assignment.updatedAt);
-      toast.success(
-        <MentorNotice
-          message={mentorMessage("assignmentPublishedSuccessfully")}
-        />,
+      const saved = await request;
+      patchCachedLists<Assignment>(
+        queryClient,
+        lists,
+        replaceItem(assignment.id, () => saved),
       );
-      void refetch();
-      void queryClient.invalidateQueries({ queryKey: ["class-assignments"] });
+      settle();
     } catch (err) {
+      undo();
       toast.error(
-        <MentorNotice
-          message={normalizeUiError(
-            err,
-            mentorMessage("failedToPublishAssignment"),
-          )}
-        />,
+        <MentorNotice message={normalizeUiError(err, mentorMessage(failed))} />,
       );
     } finally {
-      setActionLoadingId(null);
+      setActionLoadingId((current) =>
+        current === assignment.id ? null : current,
+      );
     }
   };
 
-  const handleClose = async () => {
-    if (!closingAssignment || actionLoadingId !== null) return;
-    setActionLoadingId(closingAssignment.id);
-    try {
-      await assignmentsApi.close(
-        closingAssignment.id,
-        closingAssignment.updatedAt,
-      );
-      toast.success(
-        <MentorNotice message={mentorMessage("assignmentClosed")} />,
-      );
-      setClosingAssignment(null);
-      void refetch();
-      void queryClient.invalidateQueries({ queryKey: ["class-assignments"] });
-    } catch (err) {
-      toast.error(
-        <MentorNotice
-          message={normalizeUiError(
-            err,
-            mentorMessage("failedToCloseAssignment"),
-          )}
-        />,
-      );
-    } finally {
-      setActionLoadingId(null);
-    }
+  const handlePublish = (assignment: Assignment) =>
+    changeStatus(
+      assignment,
+      "Published",
+      assignmentsApi.open(assignment.id, assignment.updatedAt),
+      "assignmentPublishedSuccessfully",
+      "failedToPublishAssignment",
+    );
+
+  const handleClose = () => {
+    if (!closingAssignment) return;
+    const assignment = closingAssignment;
+    setClosingAssignment(null);
+    void changeStatus(
+      assignment,
+      "Closed",
+      assignmentsApi.close(assignment.id, assignment.updatedAt),
+      "assignmentClosed",
+      "failedToCloseAssignment",
+    );
   };
+
+  const deleteWarning = deletingAssignment
+    ? assignmentDeleteWarning(deletingAssignment)
+    : null;
 
   const handleDelete = async () => {
-    if (!deletingAssignment || actionLoadingId !== null) return;
-    setActionLoadingId(deletingAssignment.id);
+    if (!deletingAssignment) return;
+    const assignment = deletingAssignment;
+    const confirmed = submittedStudents(assignment);
+    setDeletingAssignment(null);
+    const undo = patchCachedLists<Assignment>(
+      queryClient,
+      lists,
+      removeItem(assignment.id),
+    );
+    toast.success(
+      <MentorNotice message={mentorMessage("assignmentDeleted")} />,
+    );
     try {
       await assignmentsApi.delete(
-        deletingAssignment.id,
-        deletingAssignment.updatedAt,
+        assignment.id,
+        assignment.updatedAt,
+        confirmed > 0 ? confirmed : undefined,
       );
-      toast.success(
-        <MentorNotice message={mentorMessage("assignmentDeleted")} />,
-      );
-      setDeletingAssignment(null);
-      void refetch();
-      void queryClient.invalidateQueries({ queryKey: ["class-assignments"] });
+      settle();
     } catch (err) {
+      undo();
+      // Someone submitted meanwhile: refresh so the mentor confirms the current count.
+      if (isSubmissionCountChanged(err)) void refetch();
       toast.error(
         <MentorNotice
           message={normalizeUiError(
@@ -302,8 +334,6 @@ export function ClassAssignmentsView({
           )}
         />,
       );
-    } finally {
-      setActionLoadingId(null);
     }
   };
 
@@ -597,7 +627,7 @@ export function ClassAssignmentsView({
                         icon={FileCheck}
                         onClick={() =>
                           navigate(
-                            `/mentor/grading?assignmentId=${assignment.id}`,
+                            `/mentor/grading?assignmentId=${assignment.id}&classId=${currentClass.id}&returnTo=${encodeURIComponent(location.pathname + location.search)}`,
                           )
                         }
                       >
@@ -611,7 +641,7 @@ export function ClassAssignmentsView({
                         icon={FileCheck}
                         onClick={() =>
                           navigate(
-                            `/mentor/grading?assignmentId=${assignment.id}`,
+                            `/mentor/grading?assignmentId=${assignment.id}&classId=${currentClass.id}&returnTo=${encodeURIComponent(location.pathname + location.search)}`,
                           )
                         }
                       >
@@ -751,7 +781,7 @@ export function ClassAssignmentsView({
                         },
                       ].map((item) => ({
                         ...item,
-                        disabled: actionLoadingId !== null,
+                        disabled: actionLoadingId === assignment.id,
                       }))}
                     />
                   </div>
@@ -840,7 +870,7 @@ export function ClassAssignmentsView({
         })}
         confirmLabel={mentorText("closeAssignment2")}
         tone="danger"
-        busy={actionLoadingId === closingAssignment?.id}
+        busy={false}
         onConfirm={handleClose}
         onCancel={() => setClosingAssignment(null)}
       />
@@ -862,12 +892,22 @@ export function ClassAssignmentsView({
       <ConfirmDialog
         open={!!deletingAssignment}
         title={mentorText("deleteAssignment2")}
-        description={mentorText("confirmDeleteNamedAssignment", {
-          title: deletingAssignment?.title ?? "",
-        })}
-        confirmLabel={mentorText("delete")}
+        description={[
+          mentorText("confirmDeleteNamedAssignment", {
+            title: deletingAssignment?.title ?? "",
+          }),
+          deleteWarning?.message,
+        ]
+          .filter(Boolean)
+          .join(" ")}
+        helpText={deleteWarning?.question}
+        confirmLabel={
+          deleteWarning?.question
+            ? mentorText("deleteAnyway")
+            : mentorText("delete")
+        }
         tone="danger"
-        busy={actionLoadingId === deletingAssignment?.id}
+        busy={false}
         onConfirm={handleDelete}
         onCancel={() => setDeletingAssignment(null)}
       />

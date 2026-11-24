@@ -6,7 +6,7 @@ using Helix.Infrastructure.Options;
 
 namespace Helix.Infrastructure.Services;
 
-internal enum DeepSeekTask { Extract, Generate, Complete, Review, Feedback }
+internal enum DeepSeekTask { Extract, Generate, Complete, Review, Feedback, Listening, Practice }
 
 /// <summary>The JSON text the model answered with, or the catalog error code explaining why there is none.</summary>
 internal sealed record DeepSeekReply(string? Text, string? ErrorCode);
@@ -17,6 +17,8 @@ internal static class DeepSeekChat
 {
     internal const int MaxJsonChars = 2_000_000;
     private const int ReviewOutputCap = 16000;
+    // Five short questions with explanations: a reply that needs more than this has run away.
+    private const int PracticeOutputCap = 8000;
 
     internal static bool Thinking(DeepSeekOptions config, DeepSeekTask task) => task switch
     {
@@ -24,6 +26,8 @@ internal static class DeepSeekChat
         DeepSeekTask.Generate => config.GenerateThinking,
         DeepSeekTask.Complete => config.CompleteThinking,
         DeepSeekTask.Review => config.ReviewThinking,
+        DeepSeekTask.Listening => config.ListeningThinking,
+        DeepSeekTask.Practice => config.PracticeThinking,
         _ => config.FeedbackThinking
     };
 
@@ -31,13 +35,20 @@ internal static class DeepSeekChat
     {
         DeepSeekTask.Extract or DeepSeekTask.Review => 0.0,
         DeepSeekTask.Generate => 0.2,
+        // Listening questions are written fresh every time a student starts a video; more variety keeps a new try new.
+        // The checks and the strict review pass keep the quality.
+        // 0.8 was measured to drift into writing whole quizzes in Vietnamese at A2.
+        DeepSeekTask.Listening => 0.7,
+        // Questions for a student, written fresh each time: the same temperature the Gemini practice sets use.
+        DeepSeekTask.Practice => 0.3,
         _ => 0.1
     };
 
     internal static int MaxTokens(DeepSeekOptions config, DeepSeekTask task)
     {
         var cap = Math.Clamp(config.MaxOutputTokens, 1000, 393216);
-        return task is DeepSeekTask.Review or DeepSeekTask.Feedback ? Math.Min(cap, ReviewOutputCap) : cap;
+        if (task == DeepSeekTask.Practice) return Math.Min(cap, PracticeOutputCap);
+        return task is DeepSeekTask.Review or DeepSeekTask.Feedback or DeepSeekTask.Listening ? Math.Min(cap, ReviewOutputCap) : cap;
     }
 
     // The key travels to this address, so only https is accepted (http only for a local test server).
@@ -47,13 +58,18 @@ internal static class DeepSeekChat
         return uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback) ? uri : null;
     }
 
-    internal static Dictionary<string, object?> Body(DeepSeekOptions config, DeepSeekTask task, string prompt)
+    // An optional system message keeps the instructions apart from untrusted data in the user message (a student's
+    // essay, for example), so text inside the data is less likely to be read as an instruction.
+    internal static Dictionary<string, object?> Body(DeepSeekOptions config, DeepSeekTask task, string prompt, string? system = null)
     {
         var thinking = Thinking(config, task);
+        var messages = string.IsNullOrWhiteSpace(system)
+            ? new[] { new { role = "user", content = prompt } }
+            : new[] { new { role = "system", content = system }, new { role = "user", content = prompt } };
         var body = new Dictionary<string, object?>
         {
             ["model"] = config.Model,
-            ["messages"] = new[] { new { role = "user", content = prompt } },
+            ["messages"] = messages,
             ["response_format"] = new { type = "json_object" },
             ["max_tokens"] = MaxTokens(config, task),
             ["thinking"] = new { type = thinking ? "enabled" : "disabled" },
@@ -75,7 +91,7 @@ internal static class DeepSeekChat
     // growing wait. The waits and repeated calls stay inside the caller's token, so they never extend its time budget.
     // A timeout or cancellation propagates as OperationCanceledException for the caller to name.
     internal static async Task<DeepSeekReply> SendJsonAsync(
-        HttpClient client, DeepSeekOptions config, DeepSeekTask task, string prompt, CancellationToken ct)
+        HttpClient client, DeepSeekOptions config, DeepSeekTask task, string prompt, CancellationToken ct, string? system = null)
     {
         var endpoint = Endpoint(config);
         if (string.IsNullOrWhiteSpace(config.ApiKey) || endpoint is null || string.IsNullOrWhiteSpace(config.Model))
@@ -89,7 +105,7 @@ internal static class DeepSeekChat
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiKey);
-                request.Content = JsonContent.Create(Body(config, task, prompt));
+                request.Content = JsonContent.Create(Body(config, task, prompt, system));
                 using var response = await client.SendAsync(request, ct);
                 if (response.IsSuccessStatusCode) return await ReadAsync(response, ct);
                 code = await DeepSeekProviderErrors.CodeAsync(response, ct);

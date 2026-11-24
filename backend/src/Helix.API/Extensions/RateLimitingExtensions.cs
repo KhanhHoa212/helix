@@ -40,6 +40,22 @@ public static class RateLimitingExtensions
         var submitWindowSeconds = configuration.GetValue("RateLimiting:SubmissionSubmit:WindowSeconds", 60);
         var submitSegmentsPerWindow = configuration.GetValue("RateLimiting:SubmissionSubmit:SegmentsPerWindow", 3);
 
+        var importFilePermitLimit = configuration.GetValue("RateLimiting:ImportFile:PermitLimit", 20);
+        var importFileWindowSeconds = configuration.GetValue("RateLimiting:ImportFile:WindowSeconds", 60);
+        var importFileSegmentsPerWindow = configuration.GetValue("RateLimiting:ImportFile:SegmentsPerWindow", 3);
+
+        var importWritePermitLimit = configuration.GetValue("RateLimiting:ImportWrite:PermitLimit", 10);
+        var importWriteWindowSeconds = configuration.GetValue("RateLimiting:ImportWrite:WindowSeconds", 60);
+        var importWriteSegmentsPerWindow = configuration.GetValue("RateLimiting:ImportWrite:SegmentsPerWindow", 3);
+
+        var ttsPermitLimit = configuration.GetValue("RateLimiting:TextToSpeech:PermitLimit", 600);
+        var ttsWindowSeconds = configuration.GetValue("RateLimiting:TextToSpeech:WindowSeconds", 60);
+        var ttsSegmentsPerWindow = configuration.GetValue("RateLimiting:TextToSpeech:SegmentsPerWindow", 3);
+
+        // A hands-free call cannot exceed ~10 turns a minute; 300 a day is ~20 full calls plus drills.
+        var speakingPerMinute = configuration.GetValue("RateLimiting:AiSpeaking:PermitLimit", 20);
+        var speakingPerDay = configuration.GetValue("RateLimiting:AiSpeaking:DailyLimit", 300);
+
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -61,6 +77,19 @@ public static class RateLimitingExtensions
 
             options.AddPolicy(RateLimitingPolicies.SubmissionSubmit, httpContext =>
                 CreateSubmissionSubmitPartition(httpContext, submitPermitLimit, submitWindowSeconds, submitSegmentsPerWindow));
+
+            options.AddPolicy(RateLimitingPolicies.ImportFile, httpContext =>
+                CreateUserPartition(httpContext, "import_file", importFilePermitLimit, importFileWindowSeconds, importFileSegmentsPerWindow));
+
+            options.AddPolicy(RateLimitingPolicies.ImportWrite, httpContext =>
+                CreateUserPartition(httpContext, "import_write", importWritePermitLimit, importWriteWindowSeconds, importWriteSegmentsPerWindow));
+
+            options.AddPolicy(RateLimitingPolicies.TextToSpeech, httpContext =>
+                CreateSlidingWindowPartition(
+                    "tts_ip:" + ResolveClientIp(httpContext), ttsPermitLimit, ttsWindowSeconds, ttsSegmentsPerWindow));
+
+            options.AddPolicy(RateLimitingPolicies.AiSpeaking, httpContext =>
+                CreateAiSpeakingPartition(httpContext, speakingPerMinute, speakingPerDay));
         });
 
         return services;
@@ -129,6 +158,59 @@ public static class RateLimitingExtensions
         return CreateSlidingWindowPartition(partitionKey, permitLimit, windowSeconds, segmentsPerWindow);
     }
 
+    /// <summary>
+    /// Per-user budget for authenticated endpoints. Runs after authentication, so the user id is the
+    /// validated JWT subject; the IP fallback only applies to a request that reaches the limiter
+    /// unauthenticated (it is then rejected by authorization anyway).
+    /// </summary>
+    public static RateLimitPartition<string> CreateUserPartition(
+        HttpContext httpContext,
+        string prefix,
+        int permitLimit,
+        int windowSeconds,
+        int segmentsPerWindow)
+    {
+        var userId = httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? httpContext.User.FindFirst("sub")?.Value;
+        var partitionKey = !string.IsNullOrWhiteSpace(userId)
+            ? $"{prefix}_user:{userId}"
+            : $"{prefix}_ip:{ResolveClientIp(httpContext)}";
+
+        return CreateSlidingWindowPartition(partitionKey, permitLimit, windowSeconds, segmentsPerWindow);
+    }
+
+    /// <summary>
+    /// Per student: a sliding per-minute limit chained with a 24-hour budget. In memory like every
+    /// other policy (one API instance), so a restart starts a fresh day; that only ever errs on the
+    /// generous side.
+    /// </summary>
+    public static RateLimitPartition<string> CreateAiSpeakingPartition(
+        HttpContext httpContext,
+        int perMinute,
+        int perDay)
+    {
+        var userId = httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? httpContext.User.FindFirst("sub")?.Value;
+        var partitionKey = !string.IsNullOrWhiteSpace(userId)
+            ? "ai_speaking_user:" + userId
+            : "ai_speaking_ip:" + ResolveClientIp(httpContext);
+
+        return RateLimitPartition.Get(partitionKey, _ => RateLimiter.CreateChained(
+            new SlidingWindowRateLimiter(new SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = Math.Max(1, perMinute),
+                Window = TimeSpan.FromMinutes(1),
+                SegmentsPerWindow = 3,
+                QueueLimit = 0
+            }),
+            new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = Math.Max(1, perDay),
+                Window = TimeSpan.FromDays(1),
+                QueueLimit = 0
+            })));
+    }
+
     private static string ResolveClientIp(HttpContext httpContext) =>
         httpContext.Connection.RemoteIpAddress?.ToString()
         ?? httpContext.Request.Headers["X-Forwarded-For"].FirstOrDefault()
@@ -172,7 +254,9 @@ public static class RateLimitingExtensions
         var response = new
         {
             success = false,
-            message = "Too many requests. Please try again later.",
+            message = policy == RateLimitingPolicies.AiSpeaking
+                ? "Bạn đã gửi quá nhiều lượt luyện nói. Nghỉ một chút rồi thử lại nhé."
+                : "Too many requests. Please try again later.",
             errors = (IDictionary<string, string[]>?)null
         };
 

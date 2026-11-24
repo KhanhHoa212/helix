@@ -10,6 +10,7 @@ export type PracticeCategory =
   | "roleplay"
   | "workout"
   | "skill-drill"
+  | "dictation-game"
   | "listening";
 
 export type SkillFocus = "grammar-vocabulary" | "listening-reading";
@@ -35,6 +36,25 @@ export interface StudentAiContextSummary {
   placementLevel?: string | null;
   /** True while a lower newest result waits for a second one before the level comes down. */
   placementLevelHolding?: boolean;
+  /**
+   * What is known about each skill, read from the student's skill state. Null or absent means the student has no such
+   * state yet, so every level is unknown (not a failure).
+   */
+  skillLevels?: StudentSkillLevel[] | null;
+}
+
+/** One skill of the student: the level measured for it (null when none) and how much to trust it. Mirrors StudentSkillLevelDto. */
+export interface StudentSkillLevel {
+  skill: string;
+  /** The confirmed question level (PreA1 to C2) a Final measurement supports. Null when the skill was never measured. */
+  level: string | null;
+  /** A lower level the newest measurement showed, which waits for a second one before it replaces `level`. */
+  heldLevel: string | null;
+  status: "NoData" | "Emerging" | "Developing" | "Solid";
+  score: number | null;
+  confidence: number;
+  source: string | null;
+  measuredAt: string | null;
 }
 
 export interface PlacementEvidenceSummary {
@@ -161,6 +181,10 @@ export interface AiConversationTurn {
   suggestedRepliesVi?: string[] | null;
   /** Local optimistic turn while the backend is still transcribing/replying. */
   isPending?: boolean;
+  /** Local AI reply shown (and spoken) from the stream before the saved turn arrives. */
+  isProvisional?: boolean;
+  /** Id of the provisional turn this saved turn replaces: it was already spoken. */
+  streamedFrom?: string;
 }
 
 export interface AiPracticeSession {
@@ -201,6 +225,8 @@ export interface FixItAttemptResult {
   words: AiWordPronunciation[];
   scores: AiPronunciationScores;
   masteryStatus: "New" | "Reviewing" | "Mastered";
+  /** The recording fits the learner's old (wrong) sentence clearly better than the corrected one. */
+  saidOriginal?: boolean;
 }
 
 export interface AiObjective {
@@ -237,12 +263,22 @@ export interface AiRecordedMistakeItem {
   lastPracticedAt?: string | null;
 }
 
+/**
+ * Report scores are computed by the server from measured data (older reports: Gemini's guess).
+ * A part is null when the call gave nothing to measure it on.
+ */
 export interface AiSessionSummary {
   sessionId: number;
   isAbandoned: boolean;
   overallScore: number;
-  fluencyScore: number;
-  accuracyScore: number;
+  /** Measured speech fluency (GOP). */
+  fluencyScore: number | null;
+  /** Share of English sentences that needed no correction. */
+  accuracyScore: number | null;
+  /** Share of the call's goals reached. */
+  goalsScore?: number | null;
+  /** True for reports scored from measured data; false for older reports Gemini scored. */
+  scoresMeasured?: boolean;
   encouragingFeedback: string;
   newMistakes: AiRecordedMistakeItem[];
   allUnmasteredMistakes: AiRecordedMistakeItem[];

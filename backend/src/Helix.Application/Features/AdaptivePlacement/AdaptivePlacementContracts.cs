@@ -14,11 +14,17 @@ public sealed record PlacementCapacity(string SkillCode,int QuestionCount,int Gr
     // v3 retake depth: how many question groups (sets) the bank holds at each level, a set sitting at the rounded average of its questions'
     // levels. Only levels that hold a group appear. A student who retakes meets the groups they have not seen first, so the fewer groups
     // a level holds, the sooner a retake repeats questions.
-    IReadOnlyDictionary<string,int>? GroupsByLevel=null);
+    IReadOnlyDictionary<string,int>? GroupsByLevel=null,
+    // How many distinct approved questions the bank holds at each level (each question at its own level). Reading is judged by this,
+    // not by groups: a reading set holds several questions, so a few sets already cover many questions.
+    IReadOnlyDictionary<string,int>? QuestionsByLevel=null);
 public sealed record PlacementConfiguration(long? PublishedId,int? VersionNumber,DateTimeOffset? PublishedAt,
     bool LegacyRetired,PlacementPolicyInput? Policy,IReadOnlyList<PlacementCapacity> Capacity,string[] Skills,
     // Which measurement the published version uses, and whether the database already accepts v3 (so it can be published).
-    string? Algorithm=null,bool V3Available=false);
+    string? Algorithm=null,bool V3Available=false,
+    // False when the published v3 version runs with estimator settings other than the system's current ones: publishing again (without
+    // settings, which Coordinators do not edit) gives new tests the current settings. Tests already started keep theirs.
+    bool EstimatorCurrent=true);
 public sealed record GetPlacementConfigurationQuery : IRequest<PlacementConfiguration>;
 public sealed record PreviewPlacementPolicyQuery(PlacementPolicyInput Policy) : IRequest<IReadOnlyList<PlacementCapacity>>;
 /// <param name="Algorithm">Which measurement the new version uses (v2 or v3). Null picks v3 once the database accepts it, v2 before that.

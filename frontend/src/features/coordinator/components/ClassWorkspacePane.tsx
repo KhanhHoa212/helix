@@ -23,6 +23,11 @@ import { toast } from "@/shared/utils/toast";
 import { Button, StatusBadge, Toast } from "@/components/ui";
 import ActionMenu from "@/components/common/ActionMenu";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import DeleteWithContentsDialog from "@/features/coordinator/components/DeleteWithContentsDialog";
+import {
+  offersDeleteWithContents,
+  useCanDeleteWithContents,
+} from "@/features/coordinator/hooks/useCanDeleteWithContents";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import ClassEditorDialog from "@/features/coordinator/components/ClassEditorDialog";
 import AcademicPeriodHint from "@/features/coordinator/components/AcademicPeriodHint";
@@ -38,7 +43,7 @@ import ClassSessionsTab from "@/features/coordinator/components/ClassSessionsTab
 import ClassStudentsTab from "@/features/coordinator/components/ClassStudentsTab";
 import { classesApi } from "@/features/coordinator/api/classesApi";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
-import { coordinatorRoutes } from "@/features/coordinator/routes";
+import { useAcademicRoutes } from "@/features/coordinator/AcademicRoutesContext";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { cn } from "@/shared/utils/cn";
@@ -87,9 +92,11 @@ export default function ClassWorkspacePane({
   onMutated,
 }: ClassWorkspacePaneProps) {
   const { t } = useTranslation();
+  const routes = useAcademicRoutes();
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
+  const canDeleteWithContents = useCanDeleteWithContents();
   const activeTab = initialTab;
   const [editingClass, setEditingClass] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
@@ -97,6 +104,7 @@ export default function ClassWorkspacePane({
   const [removalAction, setRemovalAction] = useState<
     "archive" | "delete" | null
   >(null);
+  const [deletingWithContents, setDeletingWithContents] = useState(false);
   const [removalBusy, setRemovalBusy] = useState(false);
   const [removalError, setRemovalError] = useState<AcademicError>(null);
 
@@ -147,17 +155,41 @@ export default function ClassWorkspacePane({
   const openTab = (tab: WorkspaceTab, section = "") => {
     const path =
       tab === "settings"
-        ? coordinatorRoutes.classSettings(classId)
+        ? routes.classSettings(classId)
         : tab === "sessions"
-          ? coordinatorRoutes.classSessions(classId)
+          ? routes.classSessions(classId)
           : tab === "students"
-            ? coordinatorRoutes.classStudents(classId)
-            : coordinatorRoutes.class(classId);
+            ? routes.classStudents(classId)
+            : routes.class(classId);
     navigate(`${path}${location.search}${section ? `#${section}` : ""}`, {
       state: location.state,
     });
   };
   const goToSettings = (section = "") => openTab("settings", section);
+
+  const completeDeleteWithContents = async (name: string) => {
+    setDeletingWithContents(false);
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: coordinatorQueryKeys.classes.all,
+      }),
+      queryClient.invalidateQueries({
+        queryKey: coordinatorQueryKeys.courses.all,
+      }),
+      queryClient.invalidateQueries({
+        queryKey: coordinatorQueryKeys.programs.all,
+      }),
+    ]);
+    onMutated?.();
+    toast.success(
+      <AcademicNotice
+        message={{ key: "deleteAll.deleted.class", values: { name } }}
+      />,
+    );
+    navigate(`${routes.classes}${location.search}`, {
+      state: location.state,
+    });
+  };
 
   const removeClass = async () => {
     if (!removalAction) return;
@@ -200,7 +232,7 @@ export default function ClassWorkspacePane({
           />
         ),
       );
-      navigate(`${coordinatorRoutes.classes}${location.search}`, {
+      navigate(`${routes.classes}${location.search}`, {
         state: location.state,
       });
     } catch (error) {
@@ -226,14 +258,14 @@ export default function ClassWorkspacePane({
               aria-label={t("academic:classWorkspace.breadcrumb")}
             >
               <Link
-                to={coordinatorRoutes.programs}
+                to={routes.programs}
                 className="hover:text-brand-600"
               >
                 {t("academic:programs.title")}
               </Link>
               <ChevronRight size={10} className="text-ink-muted/50" />
               <Link
-                to={coordinatorRoutes.program(classDetail.programId)}
+                to={routes.program(classDetail.programId)}
                 className="max-w-[150px] truncate hover:text-brand-600"
                 title={classDetail.programName}
               >
@@ -241,7 +273,7 @@ export default function ClassWorkspacePane({
               </Link>
               <ChevronRight size={10} className="text-ink-muted/50" />
               <Link
-                to={coordinatorRoutes.course(classDetail.courseId)}
+                to={`${routes.course(classDetail.courseId)}?programId=${classDetail.programId}`}
                 className="max-w-[150px] truncate hover:text-brand-600"
                 title={classDetail.courseName}
               >
@@ -318,15 +350,32 @@ export default function ClassWorkspacePane({
                             },
                           },
                         ]
-                      : [
-                          {
-                            label: t("academic:classWorkspace.deleteBlocked"),
-                            icon: Trash2,
-                            tone: "danger" as const,
-                            disabled: true,
-                            onSelect: () => {},
-                          },
-                        ]),
+                      : canDeleteWithContents
+                        ? []
+                        : [
+                            {
+                              label: t("academic:classWorkspace.deleteBlocked"),
+                              icon: Trash2,
+                              tone: "danger" as const,
+                              disabled: true,
+                              onSelect: () => {},
+                            },
+                          ]),
+                  // A class with history cannot be deleted plainly; Admin and Coordinator may delete it with its contents.
+                  ...(offersDeleteWithContents(
+                    canDeleteWithContents,
+                    classDetail.canDeletePermanently,
+                    !classDetail.canDeletePermanently,
+                  )
+                    ? [
+                        {
+                          label: t("academic:deleteAll.menu.class"),
+                          icon: Trash2,
+                          tone: "danger" as const,
+                          onSelect: () => setDeletingWithContents(true),
+                        },
+                      ]
+                    : []),
                 ]}
               />
             </div>
@@ -531,7 +580,7 @@ export default function ClassWorkspacePane({
           nextScope.set("courseId", String(result.targetCourseId));
           ["search", "status", "page"].forEach((key) => nextScope.delete(key));
           navigate(
-            `${coordinatorRoutes.classSetup(result.createdClassId)}?${nextScope}`,
+            `${routes.classSetup(result.createdClassId)}?${nextScope}`,
             { state: location.state },
           );
         }}
@@ -564,6 +613,18 @@ export default function ClassWorkspacePane({
         onCancel={() => setRemovalAction(null)}
         onConfirm={() => void removeClass()}
       />
+
+      {deletingWithContents ? (
+        <DeleteWithContentsDialog
+          open
+          kind="Class"
+          record={{ id: classDetail.id, name: classDetail.name }}
+          onClose={() => setDeletingWithContents(false)}
+          onDeleted={(result) =>
+            void completeDeleteWithContents(result.impact.name)
+          }
+        />
+      ) : null}
 
       {feedback && (
         <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>

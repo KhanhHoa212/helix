@@ -340,7 +340,11 @@ try {
     name: "Assign mentor",
     exact: true,
   });
-  await mentorDialog.getByRole("combobox").selectOption("50");
+  // The mentor field is the shared dropdown, not a native select.
+  await mentorDialog
+    .getByRole("button", { name: "Mentor", exact: true })
+    .click();
+  await page.getByRole("option", { name: /Class mentor/ }).click();
   await mentorDialog
     .getByRole("button", { name: "Save assignment", exact: true })
     .click();

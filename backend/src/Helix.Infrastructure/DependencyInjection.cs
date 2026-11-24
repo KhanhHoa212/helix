@@ -12,6 +12,7 @@ using Helix.Infrastructure.Services;
 using Helix.Shared.Constants;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -31,6 +32,9 @@ public static class DependencyInjection
         // Database
         var connectionString = ApplyPoolLimits(configuration.GetConnectionString("DefaultConnection"), configuration);
 
+        // No automatic retry: EnableRetryOnFailure rejects the transactions ExecuteLockedAsync opens, and replaying
+        // a locked unit of work could write twice. Stale pooled connections, the usual cause of transient Supabase
+        // errors, are prevented instead by TCP keepalive and a short idle lifetime (see ApplyPoolLimits).
         services.AddDbContext<ApplicationDbContext>(options =>
             options.UseNpgsql(connectionString));
 
@@ -113,7 +117,7 @@ public static class DependencyInjection
         services.AddTransient<Microsoft.AspNetCore.Authentication.IClaimsTransformation, RoleClaimsTransformation>();
         services.Configure<GeminiOptions>(configuration.GetSection(GeminiOptions.SectionName));
         services.AddScoped<ICatalogDocumentReader, CatalogDocumentReader>();
-        // Catalog and placement run on one provider, chosen by Ai:Provider (DeepSeek by default). AI Practice stays on
+        // Catalog and placement run on one provider, chosen by Ai:Provider (DeepSeek by default). The rest of AI Practice stays on
         // Gemini because it sends the student's recorded speech, which only that integration accepts.
         AiTextProviderRegistration.Add(services, configuration);
         services.AddHttpClient<IAiPersonalizationService, GeminiPersonalizationService>(
@@ -122,6 +126,8 @@ public static class DependencyInjection
                 var opts = sp.GetRequiredService<IOptions<GeminiOptions>>().Value;
                 client.Timeout = TimeSpan.FromSeconds(opts.TimeoutSeconds);
             });
+        // The two practice question sets run on the provider chosen by Ai:PracticeProvider (DeepSeek by default).
+        AiTextProviderRegistration.AddPractice(services, configuration);
 
         // Self-hosted pronunciation-service (Wav2Vec2 GOP). Best-effort: failures return null.
         services.Configure<PronunciationServiceOptions>(configuration.GetSection(PronunciationServiceOptions.SectionName));
@@ -129,7 +135,7 @@ public static class DependencyInjection
             (sp, client) =>
             {
                 var opts = sp.GetRequiredService<IOptions<PronunciationServiceOptions>>().Value;
-                client.BaseAddress = new Uri(opts.BaseUrl.TrimEnd('/') + "/");
+                opts.ConfigureClient(client);
                 client.Timeout = TimeSpan.FromSeconds(opts.TimeoutSeconds);
             })
             .ConfigurePrimaryHttpMessageHandler(sp => new SocketsHttpHandler
@@ -140,9 +146,29 @@ public static class DependencyInjection
             });
         // Shared health state, so every scoring call backs off together while the service is down.
         services.AddSingleton<PronunciationServiceCircuit>();
+        // The same service also speaks the AI Speaking replies (Edge TTS); the backend passes the audio through.
+        services.AddHttpClient<ISpeechSynthesisService, PronunciationSpeechSynthesisService>(
+            (sp, client) =>
+            {
+                var opts = sp.GetRequiredService<IOptions<PronunciationServiceOptions>>().Value;
+                opts.ConfigureClient(client);
+                // Time to the first audio byte only: the body is streamed after the headers arrive.
+                client.Timeout = TimeSpan.FromSeconds(Math.Max(5, opts.TimeoutSeconds));
+            })
+            .ConfigurePrimaryHttpMessageHandler(sp => new SocketsHttpHandler
+            {
+                ConnectTimeout = TimeSpan.FromSeconds(
+                    Math.Max(1, sp.GetRequiredService<IOptions<PronunciationServiceOptions>>().Value.ConnectTimeoutSeconds))
+            });
 
-        // YouTube captions for the listening quiz.
-        services.AddSingleton<IVideoTranscriptService, YoutubeVideoTranscriptService>();
+        // Listening practice: the curated videos with their transcripts, and DeepSeek to write each level's questions
+        // (whatever Ai:Provider says; DeepSeekOptions are bound by AiTextProviderRegistration).
+        services.AddSingleton<IListeningVideoLibrary, ListeningVideoLibrary>();
+        // Quizzes are not saved: their answer keys travel with them, protected by Data Protection.
+        services.AddDataProtection();
+        services.AddSingleton<IListeningAnswerKeyProtector, ListeningAnswerKeyProtector>();
+        services.AddHttpClient<IListeningQuizWriter, DeepSeekListeningQuizWriter>((sp, client) =>
+            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<DeepSeekOptions>>().Value.TimeoutSeconds, 10, 180)));
 
         // Per-session caches (e.g. the student's AI context during a speaking call).
         services.AddMemoryCache();
@@ -173,18 +199,14 @@ public static class DependencyInjection
         services.AddScoped<IFileStorageService>(provider => provider.GetRequiredService<CloudflareR2StorageService>());
         services.AddScoped<ICatalogDocumentStorage>(provider=>provider.GetRequiredService<CloudflareR2StorageService>());
         services.AddScoped<IExerciseSourceStorage>(provider => provider.GetRequiredService<CloudflareR2StorageService>());
-        services.Configure<LocalOcrOptions>(configuration.GetSection("LocalOcr"));
-        services.AddScoped<IExercisePdfService, LocalExercisePdfService>();
-        services.AddScoped<IExerciseWordService, LocalExerciseWordService>();
+        services.AddScoped<IProfileAvatarStorage>(provider => provider.GetRequiredService<CloudflareR2StorageService>());
+        services.AddScoped<IExerciseSourceReader, ExerciseSourceReader>();
         services.AddScoped<IAssetReconciliationService, AssetReconciliationService>();
-        services.AddSingleton<IExerciseImportQueueNotifier, ExerciseImportQueueNotifier>();
         services.AddSingleton<ISubmissionAiFeedbackNotifier, SubmissionAiFeedbackNotifier>();
         // Explicit opt-out for isolated smoke tests/staging; normal operation stays enabled.
         var backgroundJobsEnabled = configuration.GetValue("BackgroundJobs:Enabled", true);
         if (backgroundJobsEnabled)
         {
-            services.AddHostedService<ExerciseImportWorker>();
-            services.AddHostedService<ExerciseTemplateImportWorker>();
             services.AddHostedService<AssignmentFileDeletionWorker>();
             services.AddHostedService<AttendanceFinalizationWorker>();
             services.AddHostedService<RefreshTokenCleanupWorker>();
@@ -249,7 +271,9 @@ public static class DependencyInjection
         if (string.IsNullOrWhiteSpace(connectionString)) return connectionString;
         var maxPoolSize = configuration.GetValue<int?>("Database:MaxPoolSize");
         var idleLifetime = configuration.GetValue<int?>("Database:ConnectionIdleLifetimeSeconds");
-        if (maxPoolSize is not > 0 && idleLifetime is not > 0) return connectionString;
+        // TCP keepalive stops the pooler and NAT routers from silently dropping an idle pooled connection.
+        var keepAlive = configuration.GetValue<int?>("Database:KeepAliveSeconds");
+        if (maxPoolSize is not > 0 && idleLifetime is not > 0 && keepAlive is not > 0) return connectionString;
         try
         {
             var written = new DbConnectionStringBuilder { ConnectionString = connectionString };
@@ -258,6 +282,8 @@ public static class DependencyInjection
                 builder.MaxPoolSize = maxPoolSize.Value;
             if (idleLifetime is > 0 && !written.ContainsKey("Connection Idle Lifetime") && !written.ContainsKey("ConnectionIdleLifetime"))
                 builder.ConnectionIdleLifetime = idleLifetime.Value;
+            if (keepAlive is > 0 && !written.ContainsKey("Keepalive") && !written.ContainsKey("Keep Alive") && !written.ContainsKey("KeepAlive"))
+                builder.KeepAlive = keepAlive.Value;
             return builder.ConnectionString;
         }
         catch (ArgumentException)

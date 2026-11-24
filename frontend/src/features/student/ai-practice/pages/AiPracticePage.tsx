@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Layers, Target } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { Button } from "@/components/ui";
+import { cn } from "@/shared/utils/cn";
+import { useTranslation } from "@/shared/i18n";
 import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
 import { lookupsApi } from "@/features/lookups/api/lookupsApi";
 import { aiPracticeApi } from "../api/aiPracticeApi";
@@ -14,6 +16,7 @@ import { AiSkillDrillView } from "../components/AiSkillDrillView";
 import { AiSkillWorkoutView } from "../components/AiSkillWorkoutView";
 import { ListeningQuizWorkspace } from "../components/listening/ListeningQuizWorkspace";
 import { ListeningLobbyView } from "../components/listening/ListeningLobbyView";
+import type { ListeningAnswer } from "../components/listening/listeningProgress";
 import { useAiRoleplaySession } from "../hooks/useAiRoleplaySession";
 import type {
   AiWorkoutQuestion,
@@ -25,6 +28,7 @@ import type {
 } from "../types";
 
 export default function AiPracticePage() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeCategory = searchParams.get(
@@ -43,10 +47,11 @@ export default function AiPracticePage() {
     modeParam || "adaptive_mix",
   );
 
-  // The listening quiz the student opened.
-  const [listeningQuiz, setListeningQuiz] = useState<ListeningQuiz | null>(
-    null,
-  );
+  // The listening quiz the student opened, and where they stopped last time when they continue one.
+  const [listeningQuiz, setListeningQuiz] = useState<{
+    quiz: ListeningQuiz;
+    resume: { answers: Record<string, ListeningAnswer>; index: number } | null;
+  } | null>(null);
 
   // Roleplay Session Hook
   const {
@@ -78,7 +83,11 @@ export default function AiPracticePage() {
   const contextQuery = useQuery({
     queryKey: ["ai-practice", "context"],
     queryFn: () => aiPracticeApi.getContextSummary(),
-    staleTime: 5 * 60 * 1000,
+    // Streak / week days change every time a call is started elsewhere in the app, so never serve a cached copy
+    // when the student comes back to the Hub.
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
 
   const skillAreasQuery = useQuery({
@@ -236,12 +245,18 @@ export default function AiPracticePage() {
     );
   }
 
+  if (activeCategory === "dictation-game") {
+    return <Navigate to="/student/games" replace />;
+  }
+
   // Category: Listening (AI quiz on YouTube videos)
   if (activeCategory === "listening") {
     if (listeningQuiz) {
       return (
         <ListeningQuizWorkspace
-          quiz={listeningQuiz}
+          key={listeningQuiz.quiz.quizToken}
+          quiz={listeningQuiz.quiz}
+          resume={listeningQuiz.resume}
           onBackToLobby={() => setListeningQuiz(null)}
         />
       );
@@ -257,107 +272,102 @@ export default function AiPracticePage() {
             onClick={handleBackToHub}
             className="font-bold text-ink hover:text-brand-900 cursor-pointer"
           >
-            All Practice Modes
+            {t("studentHome:practice.backToHub")}
           </Button>
         </header>
         <main className="flex-1 min-h-0 overflow-hidden">
-          <ListeningLobbyView onOpen={setListeningQuiz} />
+          <ListeningLobbyView
+            onOpen={(quiz, resume) => setListeningQuiz({ quiz, resume })}
+          />
         </main>
       </div>
     );
   }
 
-  // Categories 2 & 3: Workout & Skill Drill
-  const categoryMeta: Record<
-    "workout" | "skill-drill",
-    { title: string; subtitle: string; icon: typeof Target }
-  > = {
-    workout: {
-      title: "Targeted Weakness Workout",
-      subtitle: "Targeted Workout",
-      icon: Target,
-    },
-    "skill-drill": {
-      title: "Skill-Focused Training",
-      subtitle: "Skill-by-Skill Lab",
-      icon: Layers,
-    },
-  };
-
-  const focusedSkillMeta =
-    activeSkillFocus === "grammar-vocabulary"
-      ? {
-          title: "Grammar & Vocabulary",
-          subtitle: "Skill-by-Skill Lab",
-          icon: Layers,
-        }
-      : activeSkillFocus === "listening-reading"
-        ? {
-            title: "Listening & Reading",
-            subtitle: "Skill-by-Skill Lab",
-            icon: Layers,
-          }
-        : null;
-
-  const currentMeta =
-    activeCategory === "skill-drill" && focusedSkillMeta
-      ? focusedSkillMeta
-      : categoryMeta[activeCategory];
-  const CategoryIcon = currentMeta.icon;
-
   return (
     <div className="flex h-full flex-col overflow-hidden bg-canvas">
-      {/* Top Header for Workout / Skill Drill */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-line bg-white px-4 sm:px-6 shadow-sm">
-        <div className="flex items-center gap-3 min-w-0">
-          {fromSessionId ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={ArrowLeft}
-              onClick={handleExitToSpeakingHub}
-              className="font-bold text-ink hover:text-brand-900 cursor-pointer"
+      {/* Top Header for Workout / Skill Drill with quick mode switch */}
+      <header className="flex h-15 sm:h-16 shrink-0 items-center justify-between border-b border-[var(--blue-100)] bg-white px-4 sm:px-8 shadow-2xs backdrop-blur-md sticky top-0 z-20">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={ArrowLeft}
+            onClick={fromSessionId ? handleExitToSpeakingHub : handleBackToHub}
+            className="font-bold text-ink hover:text-brand-900 cursor-pointer rounded-xl text-xs sm:text-sm"
+          >
+            {fromSessionId
+              ? t("studentHome:practice.backToSpeaking")
+              : t("studentHome:practice.backToHub")}
+          </Button>
+
+          <div className="h-5 w-px bg-slate-200 max-sm:hidden" />
+
+          {/* Quick Switcher between Weakness Workout & Skill Drill */}
+          <div className="inline-flex items-center rounded-xl bg-slate-100 p-1 border border-slate-200/80 shadow-2xs">
+            <button
+              type="button"
+              onClick={() => {
+                if (activeCategory !== "workout") {
+                  const nextParams = new URLSearchParams(searchParams);
+                  nextParams.set("category", "workout");
+                  setSearchParams(nextParams);
+                }
+              }}
+              className={cn(
+                "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all cursor-pointer",
+                activeCategory === "workout"
+                  ? "bg-white text-brand-950 shadow-xs font-extrabold ring-1 ring-slate-900/5"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-white/50",
+              )}
             >
-              Speaking Hub
-            </Button>
-          ) : (
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={ArrowLeft}
-              onClick={handleBackToHub}
-              className="font-bold text-ink hover:text-brand-900 cursor-pointer"
+              <Target
+                size={13}
+                className={
+                  activeCategory === "workout"
+                    ? "text-brand-600"
+                    : "text-slate-500"
+                }
+                aria-hidden
+              />
+              <span>{t("studentHome:practice.targetedWorkout")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (activeCategory !== "skill-drill") {
+                  const nextParams = new URLSearchParams(searchParams);
+                  nextParams.set("category", "skill-drill");
+                  if (!nextParams.has("focus")) {
+                    nextParams.set("focus", "grammar-vocabulary");
+                  }
+                  setSearchParams(nextParams);
+                }
+              }}
+              className={cn(
+                "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all cursor-pointer",
+                activeCategory === "skill-drill"
+                  ? "bg-white text-indigo-950 shadow-xs font-extrabold ring-1 ring-slate-900/5"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-white/50",
+              )}
             >
-              All Practice Modes
-            </Button>
-          )}
-          {fromSessionId && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleBackToHub}
-              className="font-medium text-xs text-ink-muted hover:text-ink cursor-pointer max-sm:hidden"
-            >
-              All Modes
-            </Button>
-          )}
-          <div className="h-4 w-px bg-line max-sm:hidden" />
-          <div className="flex items-center gap-2 min-w-0 max-sm:hidden">
-            <span className="grid h-6 w-6 place-items-center rounded-lg bg-brand-50 text-brand-800">
-              <CategoryIcon size={14} />
-            </span>
-            <span className="truncate text-xs font-extrabold text-brand-950">
-              {currentMeta.title}
-            </span>
-            <span className="rounded-md bg-surface-muted px-2 py-0.5 text-[10px] font-bold text-ink-muted">
-              {currentMeta.subtitle}
-            </span>
+              <Layers
+                size={13}
+                className={
+                  activeCategory === "skill-drill"
+                    ? "text-indigo-600"
+                    : "text-slate-500"
+                }
+                aria-hidden
+              />
+              <span>{t("studentHome:practice.skillLab")}</span>
+            </button>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
           {statedLevel(contextSummary) && (
-            <span className="rounded-full bg-brand-50 px-3 py-1 text-[11px] font-bold text-brand-900 border border-brand-100">
+            <span className="rounded-full bg-brand-50 px-3.5 py-1 text-xs font-bold text-brand-900 border border-brand-200 shadow-2xs">
               {contextSummary.effectiveCefrLevel} (
               {contextSummary.effectiveCourseLevel})
             </span>
@@ -366,7 +376,7 @@ export default function AiPracticePage() {
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 min-h-0 overflow-hidden">
+      <main className="flex-1 min-h-0 overflow-y-auto bg-canvas">
         {activeCategory === "workout" && (
           <AiSkillWorkoutView
             context={contextSummary}
@@ -374,6 +384,7 @@ export default function AiPracticePage() {
             isGenerating={isGeneratingWorkout}
             currentMode={workoutMode}
             fromSessionId={fromSessionId}
+            onBackToHub={handleBackToHub}
             onChangeMode={(newMode) => {
               setWorkoutMode(newMode);
               const nextParams = new URLSearchParams(searchParams);
@@ -408,6 +419,7 @@ export default function AiPracticePage() {
             skillAreas={skillAreasQuery.data ?? []}
             isLoadingSkills={skillAreasQuery.isLoading}
             initialFocus={activeSkillFocus}
+            onBackToHub={handleBackToHub}
           />
         )}
       </main>

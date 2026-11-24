@@ -1,9 +1,22 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { toast } from "@/shared/utils/toast";
+import {
+  adaptiveSilenceMs,
   createVoiceActivityDetector,
   type VoicePhase,
 } from "./voiceActivity";
+
+/** Mid-sentence pauses remembered across turns to fit the hands-free wait to the learner. */
+const MAX_REMEMBERED_PAUSES = 30;
+
+/** Live values are rounded to this step so a steady signal does not re-render the call 10×/s. */
+const roundStep = (value: number, step = 0.05) => Math.round(value / step) * step;
 
 export type RecorderStatus =
   | "idle"
@@ -23,7 +36,10 @@ export interface HandsFreeOptions {
 }
 
 interface UseVoiceRecorderOptions {
-  onSend: (payload: { audioBlob: Blob; fileName: string }) => Promise<void> | void;
+  onSend: (payload: {
+    audioBlob: Blob;
+    fileName: string;
+  }) => Promise<void> | void;
   maxDurationSeconds?: number;
   /**
    * Hands-free mode: voice activity detection ends the turn, and the microphone
@@ -36,7 +52,7 @@ const ANALYSER_TICK_MS = 100;
 
 export function useVoiceRecorder({
   onSend,
-  maxDurationSeconds = 120,
+  maxDurationSeconds = 60,
   handsFree = null,
 }: UseVoiceRecorderOptions) {
   const [status, setStatus] = useState<RecorderStatus>(() => {
@@ -77,6 +93,7 @@ export function useVoiceRecorder({
   const statusRef = useRef<RecorderStatus>(status);
   const onSendRef = useRef(onSend);
   const handsFreeRef = useRef(handsFree);
+  const pausesRef = useRef<number[]>([]);
 
   // Latest values for async callbacks (MediaRecorder / analyser timers outlive renders).
   useLayoutEffect(() => {
@@ -145,7 +162,10 @@ export function useVoiceRecorder({
     };
   }, [clearTimer, releaseMicResources]);
 
-  const getSupportedMimeType = useCallback((): { mimeType: string; fileName: string } => {
+  const getSupportedMimeType = useCallback((): {
+    mimeType: string;
+    fileName: string;
+  } => {
     if (typeof MediaRecorder === "undefined") {
       return { mimeType: "", fileName: "speech.webm" };
     }
@@ -180,7 +200,10 @@ export function useVoiceRecorder({
     finishTurnResources();
     chunksRef.current = [];
     setRecordingSeconds(0);
-    if (statusRef.current === "recording" || statusRef.current === "requesting") {
+    if (
+      statusRef.current === "recording" ||
+      statusRef.current === "requesting"
+    ) {
       setStatus("idle");
     }
   }, [clearTimer, finishTurnResources]);
@@ -207,7 +230,9 @@ export function useVoiceRecorder({
   }, [cancelRecording, releaseMicResources]);
 
   const ensureMic = useCallback(async (): Promise<MediaStream> => {
-    const live = streamRef.current?.getAudioTracks().some((t) => t.readyState === "live");
+    const live = streamRef.current
+      ?.getAudioTracks()
+      .some((t) => t.readyState === "live");
     if (streamRef.current && live) {
       await audioContextRef.current?.resume().catch(() => {});
       return streamRef.current;
@@ -216,8 +241,12 @@ export function useVoiceRecorder({
     releaseMicResources();
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
+        // Echo cancellation stays on: the AI voice plays through the speakers during the call.
+        // Noise suppression is off: it smears fricatives and final consonants (s, z, ʃ, θ, -t/-d),
+        // exactly the sounds pronunciation scoring checks for Vietnamese learners. Gemini copes
+        // with room noise, and the voice-activity detector calibrates its own noise floor.
         echoCancellation: true,
-        noiseSuppression: true,
+        noiseSuppression: false,
         autoGainControl: true,
       },
     });
@@ -252,7 +281,7 @@ export function useVoiceRecorder({
     const config = handsFreeRef.current;
     const detector = config
       ? createVoiceActivityDetector({
-          silenceMs: config.silenceMs,
+          silenceMs: adaptiveSilenceMs(config.silenceMs, pausesRef.current),
           noSpeechTimeoutMs: config.noSpeechTimeoutMs,
         })
       : null;
@@ -264,7 +293,7 @@ export function useVoiceRecorder({
       for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
       const avg = sum / dataArray.length;
       if (avg > maxVolumeRef.current) maxVolumeRef.current = avg;
-      setLevel(Math.min(1, avg / 48));
+      setLevel(roundStep(Math.min(1, avg / 48)));
 
       if (!detector) return;
       const wasCalibrating = detector.phase === "calibrating";
@@ -273,10 +302,11 @@ export function useVoiceRecorder({
         setNoiseFloor(detector.noiseFloor);
       }
       setVoicePhase(detector.phase);
-      setSilenceProgress(detector.silenceProgress);
+      setSilenceProgress(roundStep(detector.silenceProgress));
       setWaitingSeconds(Math.floor(detector.waitingMs / 1000));
 
       if (event === "end") {
+        pausesRef.current = [...pausesRef.current, ...detector.pauses].slice(-MAX_REMEMBERED_PAUSES);
         stopRecording();
       } else if (event === "timeout") {
         cancelRecording();
@@ -288,7 +318,11 @@ export function useVoiceRecorder({
   const startRecording = useCallback(async () => {
     const current = statusRef.current;
     if (current === "unsupported") return;
-    if (current === "recording" || current === "requesting" || current === "sending") {
+    if (
+      current === "recording" ||
+      current === "requesting" ||
+      current === "sending"
+    ) {
       return;
     }
 
@@ -318,7 +352,9 @@ export function useVoiceRecorder({
       startVolumeLoop();
 
       const { mimeType, fileName } = getSupportedMimeType();
-      const recorderOptions: MediaRecorderOptions = mimeType ? { mimeType } : {};
+      const recorderOptions: MediaRecorderOptions = mimeType
+        ? { mimeType }
+        : {};
       const recorder = new MediaRecorder(stream, recorderOptions);
 
       recorder.ondataavailable = (event) => {
@@ -355,7 +391,9 @@ export function useVoiceRecorder({
           chunksRef.current = [];
           setRecordingSeconds(0);
           setStatus("idle");
-          toast.warning("No sound detected. Please check your microphone and speak clearly.");
+          toast.warning(
+            "No sound detected. Please check your microphone and speak clearly.",
+          );
           return;
         }
 
@@ -363,7 +401,9 @@ export function useVoiceRecorder({
         // recorderOptions (it selects the encoder) but not on the uploaded Blob's MIME
         // type: HttpClient rewrites ";" to "; " on the wire, which breaks the SigV4
         // signature computed by the backend for the R2 PUT request.
-        const blobType = (recorder.mimeType || mimeType || "audio/webm").split(";")[0].trim();
+        const blobType = (recorder.mimeType || mimeType || "audio/webm")
+          .split(";")[0]
+          .trim();
         const audioBlob = new Blob(chunksRef.current, { type: blobType });
         chunksRef.current = [];
         setRecordingSeconds(0);
@@ -411,7 +451,8 @@ export function useVoiceRecorder({
       setStatus("error");
       const isNotAllowed =
         err instanceof DOMException &&
-        (err.name === "NotAllowedError" || err.name === "PermissionDeniedError");
+        (err.name === "NotAllowedError" ||
+          err.name === "PermissionDeniedError");
       setIsPermissionDenied(isNotAllowed);
       if (isNotAllowed) {
         setErrorMessage(

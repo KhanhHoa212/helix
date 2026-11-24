@@ -44,9 +44,36 @@ public class BulkImportUsersCommandValidatorTests
         var command = new BulkImportUsersCommand(Guid.NewGuid(), new List<BulkImportUserRow>
         {
             new("Nguyen Van A", "student@helix.local", "0901234567")
-        });
+        }, ClassId: 21);
         var result = _validator.Validate(command);
         Assert.True(result.IsValid);
+    }
+
+    [Fact]
+    public void Validate_WhenClassIdMissing_Fails()
+    {
+        var command = new BulkImportUsersCommand(Guid.NewGuid(), new List<BulkImportUserRow>
+        {
+            new("Nguyen Van A", "student@helix.local", null)
+        });
+        var result = _validator.Validate(command);
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e =>
+            e.PropertyName == "ClassId" && e.ErrorMessage.Contains("target class is required"));
+    }
+
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(-5L)]
+    public void Validate_WhenClassIdNotPositive_Fails(long classId)
+    {
+        var command = new BulkImportUsersCommand(Guid.NewGuid(), new List<BulkImportUserRow>
+        {
+            new("Nguyen Van A", "student@helix.local", null)
+        }, ClassId: classId);
+        var result = _validator.Validate(command);
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.PropertyName == "ClassId");
     }
 
     [Fact]

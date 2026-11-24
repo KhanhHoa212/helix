@@ -8,8 +8,8 @@ namespace Helix.Application.Features.Users.Commands.BulkImportUsers;
 /// Creates student accounts from a validated import batch.
 /// Each row becomes a User with Role = Student, Status = Pending,
 /// no password, and an activation token emailed to the student.
-/// When <see cref="ClassId"/> is provided, all created students are also
-/// enrolled into that class in the same atomic transaction.
+/// <see cref="ClassId"/> is required (enforced by the validator): all created
+/// students are enrolled into that class in the same atomic transaction.
 /// Retrying with the same <see cref="ClientRequestId"/> and payload
 /// returns the stored result instead of creating duplicates.
 /// </summary>
@@ -21,7 +21,9 @@ public record BulkImportUsersCommand(
 ) : IRequest<BulkImportResultDto>, IAuditableCommand
 {
     public string AuditAction => "User.BulkImported";
-    public string? AuditEntityType => "User";
+    // Not "User": the entity id is the BulkImportRequest id, and audit queries resolve numeric
+    // "User" ids to account names, which would show an unrelated person.
+    public string? AuditEntityType => "BulkImportRequest";
     public string? AuditDetails => $"Accounts: {Rows.Count} student accounts added";
 }
 

@@ -67,6 +67,8 @@ public interface IApplicationDbContext
     /// <summary>Whether the learning evidence ledger table exists (migration AddStudentLearningEvidence). Until it does,
     /// nothing is recorded and no skill state is built, and the features that would record evidence behave as before.</summary>
     Task<bool> HasLearningLedgerSchemaAsync(CancellationToken cancellationToken = default);
+    /// <summary>Whether the database has the proficiency summary table (its migration is applied).</summary>
+    Task<bool> HasProficiencySummarySchemaAsync(CancellationToken cancellationToken = default);
     Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default);
     Task ExecuteCatalogAuthoringAsync(Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
@@ -75,6 +77,9 @@ public interface IApplicationDbContext
     Task ReloadCatalogSealedContentAsync(IReadOnlyCollection<long> setVersionIds, CancellationToken cancellationToken = default);
     Task ExecutePlacementSessionAsync(long studentId,Func<CancellationToken,Task> operation,
         CancellationToken cancellationToken=default);
+    /// <summary>Writes one placement answer and what follows it in a single round trip. Only inside
+    /// <see cref="ExecutePlacementSessionAsync"/>; every database rule (triggers, constraints) applies as for an entity save.</summary>
+    Task<PlacementStepWritten> WritePlacementStepAsync(PlacementStepWrite step, CancellationToken cancellationToken = default);
     DbSet<QuestionContentVersion> QuestionContentVersions { get; }
     DbSet<QuestionDetailLabel> QuestionDetailLabels { get; }
     DbSet<QuestionVersionOption> QuestionVersionOptions { get; }
@@ -96,11 +101,12 @@ public interface IApplicationDbContext
     DbSet<StudentAiMemory> StudentAiMemories { get; }
     DbSet<StudentLearningEvidence> LearningEvidenceLedger { get; }
     DbSet<AiPracticeSession> AiPracticeSessions { get; }
-    DbSet<ListeningQuiz> ListeningQuizzes { get; }
     DbSet<ListeningQuizAttempt> ListeningQuizAttempts { get; }
     DbSet<StudentListeningVideo> StudentListeningVideos { get; }
-    DbSet<ListeningQuestionReport> ListeningQuestionReports { get; }
     DbSet<AiPracticeTurn> AiPracticeTurns { get; }
+    DbSet<PracticeDeck> PracticeDecks { get; }
+    DbSet<PracticeItem> PracticeItems { get; }
+    DbSet<DictationGameAttempt> DictationGameAttempts { get; }
 
     // Dolphin pond: a pet each student raises with coins earned from study.
     DbSet<StudentDolphin> StudentDolphins { get; }
@@ -118,6 +124,7 @@ public interface IApplicationDbContext
     DbSet<StudySession> StudySessions { get; }
     DbSet<PlacementItemPresentation> PlacementItemPresentations { get; }
     DbSet<PlacementResultFeedback> PlacementResultFeedback { get; }
+    DbSet<StudentProficiencySummary> StudentProficiencySummaries { get; }
     DbSet<DeliveryBlock> DeliveryBlocks { get; }
     DbSet<DeliveryItem> DeliveryItems { get; }
     DbSet<DeliveryResponseDraft> DeliveryResponseDrafts { get; }
@@ -162,6 +169,12 @@ public interface IApplicationDbContext
     Task ExecuteAttendanceSheetAsync(long actorId, long sessionId, Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAttendanceFinalizationAsync(long sessionId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Marks one still-Upcoming session Done, and moves its optimistic-concurrency token so a stale edit of it conflicts.
+    /// Touches nothing else; returns the number of rows changed (0 when it was no longer Upcoming).
+    /// </summary>
+    Task<int> CompleteEndedSessionAsync(long sessionId, DateTimeOffset completedAt,
+        CancellationToken cancellationToken = default);
     Task<int> InsertMissingAttendanceAsync(long sessionId, long[] studentIds, DateTimeOffset recordedAt,
         CancellationToken cancellationToken = default);
     Task ExecuteClassEnrollmentAsync(long actorId, long sourceClassId, long targetClassId,
@@ -174,6 +187,11 @@ public interface IApplicationDbContext
     Task ExecuteSubmissionAsync(long assignmentId, long studentId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAssignmentDeletionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Runs the "delete a program, course or class with its contents" work in one Serializable transaction. The caller maps a
+    /// serialization failure (40001/40P01) to a conflict; nothing is retried, because the entities may already be marked deleted.
+    /// </summary>
+    Task ExecuteAcademicDeletionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAssignmentRevisionAsync(long assignmentId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
     Task ExecuteScheduledPublicationAsync(long assignmentId, Func<CancellationToken, Task> operation,
@@ -224,6 +242,22 @@ public interface IApplicationDbContext
     /// into a 500 even though the password was already changed. Returns the rows revoked.
     /// </summary>
     Task<int> RevokeUserRefreshTokensAsync(long userId, string reason, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Binds a Google subject to an account only if it has none, in one conditional UPDATE, so two
+    /// concurrent first sign-ins cannot both bind (the later one would otherwise overwrite the first).
+    /// A subject already used by another account is reported instead of failing on the unique index.
+    /// </summary>
+    Task<GoogleIdentityBindResult> TryBindGoogleIdentityAsync(long userId, string googleSubject, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Runs <paramref name="operation"/> in a transaction that holds the admin-roster lock. Every change
+    /// that can leave fewer active Admins checks the remaining Admins and saves inside it, so two
+    /// concurrent demotions/deactivations cannot each see "another Admin is still active" and both win.
+    /// </summary>
+    Task ExecuteWithAdminRosterLockAsync(Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
 
     /// <summary>

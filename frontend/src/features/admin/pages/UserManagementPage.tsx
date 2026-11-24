@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   FileSpreadsheet,
   Mail,
@@ -39,7 +40,9 @@ import {
 import { RoleFilterDropdown } from "@/features/admin/components/RoleFilterDropdown";
 import { StatusFilterDropdown } from "@/features/admin/components/StatusFilterDropdown";
 import { DateRangePicker } from "@/features/admin/components/DateRangePicker";
+import { usersApi } from "@/features/admin/api/usersApi";
 import {
+  ADMIN_USERS_QUERY_KEY,
   getAdminApiErrorMessage,
   useCreateUser,
   useResendActivationEmail,
@@ -49,17 +52,53 @@ import {
 } from "@/features/admin/hooks/useUsers";
 import {
   type UserDto,
-  type UserListParams,
   type UserRole,
   type UserStatus,
 } from "@/features/admin/types";
 import { useAuth } from "@/features/auth/AuthContext";
-import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
+import {
+  oneOf,
+  text,
+  useUrlListState,
+} from "@/features/admin/hooks/useUrlListState";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import { pageCount, pageItems } from "@/shared/hooks/useApiResource";
 import { formatDate } from "@/shared/utils/date";
 import type { FeedbackMessage } from "@/shared/types/api";
 import { useTranslation } from "@/shared/i18n";
+
+const USER_ROLES: readonly UserRole[] = [
+  "Admin",
+  "Coordinator",
+  "Mentor",
+  "Student",
+  "HopeSchoolRepresentative",
+];
+const USER_STATUSES: readonly UserStatus[] = ["Active", "Pending", "Inactive"];
+const isoDate = (raw: string | null) =>
+  raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : "";
+
+type UserFilters = {
+  searchTerm: string;
+  role: UserRole | "";
+  status: UserStatus | "";
+  createdFrom: string;
+  createdTo: string;
+};
+const USER_FILTER_PARSERS = {
+  searchTerm: text,
+  role: oneOf(USER_ROLES),
+  status: oneOf(USER_STATUSES),
+  createdFrom: isoDate,
+  createdTo: isoDate,
+};
+const USER_FILTER_DEFAULTS: UserFilters = {
+  searchTerm: "",
+  role: "",
+  status: "",
+  createdFrom: "",
+  createdTo: "",
+};
 
 function toVietnamDayBoundaryUtc(
   date: string,
@@ -85,32 +124,15 @@ function toVietnamDayBoundaryUtc(
 
   // PostgreSQL stores microseconds; use its final representable instant for
   // the inclusive end-of-day filter.
-  return endOfDay
-    ? utcBoundary.replace(".000Z", ".999999Z")
-    : utcBoundary;
+  return endOfDay ? utcBoundary.replace(".000Z", ".999999Z") : utcBoundary;
 }
 
 export default function UserManagementPage() {
   const navigate = useNavigate();
   const { t } = useTranslation("admin");
   const { user: authUser } = useAuth();
-  const [filters, setFilters] = useState<
-    UserListParams & {
-      searchTerm: string;
-      role: UserRole | "";
-      status: UserStatus | "";
-      createdFrom: string;
-      createdTo: string;
-    }
-  >({
-    searchTerm: "",
-    role: "",
-    status: "",
-    createdFrom: "",
-    createdTo: "",
-    pageNumber: 1,
-    pageSize: DEFAULT_PAGE_SIZE,
-  });
+  const list = useUrlListState(USER_FILTER_PARSERS, USER_FILTER_DEFAULTS);
+  const { filters } = list;
   const debouncedSearchTerm = useDebounce(filters.searchTerm, 300);
   const [searchParams, setSearchParams] = useSearchParams();
   const [showCreate, setShowCreate] = useState(false);
@@ -119,6 +141,36 @@ export default function UserManagementPage() {
   const [target, setTarget] = useState<UserDto | null>(null);
   const [resendingUser, setResendingUser] = useState<UserDto | null>(null);
   const [notice, setNotice] = useState<FeedbackMessage | null>(null);
+
+  // Deep link /admin/users?edit=<id> (old /admin/users/:id/edit URLs redirect here).
+  // The modal target is derived from the URL rather than copied into state, so the
+  // link stays shareable while open and closing the modal simply drops the param.
+  const hasEditLink = searchParams.has("edit");
+  const requestedEditId = Number(searchParams.get("edit"));
+  const editLinkId =
+    hasEditLink && Number.isSafeInteger(requestedEditId) && requestedEditId > 0
+      ? requestedEditId
+      : null;
+  const editLinkTarget = useQuery({
+    queryKey: [ADMIN_USERS_QUERY_KEY, "edit-link", editLinkId],
+    queryFn: ({ signal }) => usersApi.get(editLinkId as number, { signal }),
+    enabled: editLinkId !== null,
+    retry: false,
+  });
+  const editTarget =
+    editingUser ?? (editLinkId !== null ? (editLinkTarget.data ?? null) : null);
+  const editLinkFailed =
+    hasEditLink && (editLinkId === null || editLinkTarget.isError);
+  const clearEditLink = () => {
+    if (!searchParams.has("edit")) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete("edit");
+    setSearchParams(next, { replace: true, preventScrollReset: true });
+  };
+  const closeEdit = () => {
+    setEditingUser(null);
+    clearEditLink();
+  };
 
   const closeCreate = () => {
     setShowCreate(false);
@@ -142,28 +194,19 @@ export default function UserManagementPage() {
     createdTo: dateRangeInvalid
       ? undefined
       : toVietnamDayBoundaryUtc(filters.createdTo, true),
-    pageNumber: filters.pageNumber,
-    pageSize: filters.pageSize,
+    pageNumber: list.pageNumber,
+    pageSize: list.pageSize,
   });
   const createUser = useCreateUser();
   const updateUser = useUpdateUser();
   const setUserStatus = useSetUserStatus();
   const resendActivation = useResendActivationEmail();
 
-  const changeFilter = <K extends keyof typeof filters>(
+  const changeFilter = <K extends keyof UserFilters>(
     key: K,
-    value: (typeof filters)[K],
-  ) => setFilters((current) => ({ ...current, [key]: value, pageNumber: 1 }));
-  const resetFilters = () =>
-    setFilters((current) => ({
-      ...current,
-      searchTerm: "",
-      role: "",
-      status: "",
-      createdFrom: "",
-      createdTo: "",
-      pageNumber: 1,
-    }));
+    value: UserFilters[K],
+  ) => list.setFilters({ [key]: value } as Partial<UserFilters>);
+  const resetFilters = list.resetFilters;
 
   const handleCreate = async (data: CreateUserFormData) => {
     try {
@@ -192,10 +235,10 @@ export default function UserManagementPage() {
   };
 
   const handleUpdate = async (data: UpdateUserFormData) => {
-    if (!editingUser) return;
+    if (!editTarget) return;
     try {
       await updateUser.mutateAsync({
-        id: editingUser.id,
+        id: editTarget.id,
         payload: {
           fullName: data.fullName,
           phone: data.phone || null,
@@ -203,7 +246,7 @@ export default function UserManagementPage() {
           status: data.status,
         },
       });
-      setEditingUser(null);
+      closeEdit();
       setNotice({ tone: "success", text: t("users.noticeUpdated") });
     } catch (error) {
       setNotice({
@@ -225,7 +268,10 @@ export default function UserManagementPage() {
     } catch (error) {
       setNotice({
         tone: "danger",
-        text: getAdminApiErrorMessage(error, t("users.noticeStatusUpdateFailed")),
+        text: getAdminApiErrorMessage(
+          error,
+          t("users.noticeStatusUpdateFailed"),
+        ),
       });
     }
   };
@@ -238,11 +284,15 @@ export default function UserManagementPage() {
         result.emailSent
           ? {
               tone: "success",
-              text: t("users.noticeResentSuccess", { email: resendingUser.email }),
+              text: t("users.noticeResentSuccess", {
+                email: resendingUser.email,
+              }),
             }
           : {
               tone: "warning",
-              text: t("users.noticeResentUndelivered", { email: resendingUser.email }),
+              text: t("users.noticeResentUndelivered", {
+                email: resendingUser.email,
+              }),
             },
       );
       setResendingUser(null);
@@ -363,9 +413,7 @@ export default function UserManagementPage() {
                   icon: UserX,
                   tone: "danger" as const,
                   disabled: isSelf,
-                  title: isSelf
-                    ? t("users.selfStatusDisabled")
-                    : undefined,
+                  title: isSelf ? t("users.selfStatusDisabled") : undefined,
                   divider: true,
                   onSelect: () => setTarget(row),
                 },
@@ -376,9 +424,7 @@ export default function UserManagementPage() {
                     label: t("users.activateUser"),
                     icon: UserCheck,
                     disabled: isSelf,
-                    title: isSelf
-                      ? t("users.selfStatusDisabled")
-                      : undefined,
+                    title: isSelf ? t("users.selfStatusDisabled") : undefined,
                     divider: true,
                     onSelect: () => setTarget(row),
                   },
@@ -425,6 +471,7 @@ export default function UserManagementPage() {
       <Section>
         <div className="mb-[18px] flex flex-wrap items-center gap-2.5 max-sm:[&>*]:w-full">
           <SearchField
+            size="sm"
             value={filters.searchTerm}
             onChange={(value) => changeFilter("searchTerm", value)}
             placeholder={t("users.searchPlaceholder")}
@@ -442,12 +489,7 @@ export default function UserManagementPage() {
             from={filters.createdFrom}
             to={filters.createdTo}
             onChange={({ from, to }) =>
-              setFilters((current) => ({
-                ...current,
-                createdFrom: from,
-                createdTo: to,
-                pageNumber: 1,
-              }))
+              list.setFilters({ createdFrom: from, createdTo: to })
             }
           />
 
@@ -456,7 +498,12 @@ export default function UserManagementPage() {
             filters.status ||
             filters.createdFrom ||
             filters.createdTo) && (
-            <Button size="sm" variant="ghost" onClick={resetFilters}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={resetFilters}
+              className="h-[38px] text-xs font-semibold"
+            >
               {t("users.clearFilters")}
             </Button>
           )}
@@ -486,20 +533,12 @@ export default function UserManagementPage() {
               tableLayout="fixed"
             />
             <Pagination
-              page={filters.pageNumber}
+              page={list.pageNumber}
               totalPages={pageCount(usersQuery.data)}
               totalCount={usersQuery.data?.totalCount}
-              pageSize={filters.pageSize}
-              onChange={(pageNumber) =>
-                setFilters((current) => ({ ...current, pageNumber }))
-              }
-              onPageSizeChange={(pageSize) =>
-                setFilters((current) => ({
-                  ...current,
-                  pageSize,
-                  pageNumber: 1,
-                }))
-              }
+              pageSize={list.pageSize}
+              onChange={list.setPageNumber}
+              onPageSizeChange={list.setPageSize}
             />
           </>
         )}
@@ -513,19 +552,25 @@ export default function UserManagementPage() {
         />
       )}
       <EditUserModal
-        isOpen={Boolean(editingUser)}
+        isOpen={Boolean(editTarget)}
         isSubmitting={updateUser.isPending}
-        user={editingUser}
-        isSelf={authUser?.id === editingUser?.id}
-        onClose={() => setEditingUser(null)}
+        user={editTarget}
+        isSelf={authUser?.id === editTarget?.id}
+        onClose={closeEdit}
         onSubmit={handleUpdate}
       />
       <ConfirmDialog
         open={Boolean(target)}
-        title={target?.status === "Active" ? t("users.deactivateConfirmTitle") : t("users.activateConfirmTitle")}
+        title={
+          target?.status === "Active"
+            ? t("users.deactivateConfirmTitle")
+            : t("users.activateConfirmTitle")
+        }
         description={t("users.statusChangeConfirmDesc")}
         confirmLabel={
-          target?.status === "Active" ? t("users.deactivateUser") : t("users.activateUser")
+          target?.status === "Active"
+            ? t("users.deactivateUser")
+            : t("users.activateUser")
         }
         busy={setUserStatus.isPending}
         onCancel={() => setTarget(null)}
@@ -551,6 +596,13 @@ export default function UserManagementPage() {
       {notice ? (
         <Toast tone={notice.tone} onClose={() => setNotice(null)}>
           {notice.text}
+        </Toast>
+      ) : editLinkFailed ? (
+        <Toast tone="danger" onClose={clearEditLink}>
+          {getAdminApiErrorMessage(
+            editLinkTarget.error,
+            t("users.editLinkUnavailable"),
+          )}
         </Toast>
       ) : null}
     </>

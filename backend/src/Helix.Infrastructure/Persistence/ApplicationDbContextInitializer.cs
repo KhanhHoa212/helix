@@ -194,6 +194,7 @@ public class ApplicationDbContextInitializer
         }
 
         await SeedAssessmentsAsync();
+        await DictationPracticeSeedData.SeedAsync(_context, _logger);
     }
 
     private async Task SeedAssessmentsAsync()

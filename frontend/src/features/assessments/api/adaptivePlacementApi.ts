@@ -30,6 +30,8 @@ export interface PlacementCapacity {
   thinLevels?: string[];
   /** Question groups the bank holds at each level (only levels with a group appear). Absent in older API versions. */
   groupsByLevel?: Record<string, number>;
+  /** Approved questions the bank holds at each level (each at its own level). Reading is judged by this, not by groups. */
+  questionsByLevel?: Record<string, number>;
 }
 export interface PlacementConfiguration {
   publishedId: number | null;
@@ -43,6 +45,8 @@ export interface PlacementConfiguration {
   algorithm?: string | null;
   /** Whether the database already accepts v3, so it can be published. */
   v3Available?: boolean;
+  /** False when the published v3 version runs with older estimator settings than the system's: publishing again applies the current ones. */
+  estimatorCurrent?: boolean;
 }
 
 /** True for results and versions made by the probability-based measurement (v3). */

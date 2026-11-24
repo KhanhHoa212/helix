@@ -13,8 +13,7 @@ public class UpdateSessionScheduleCommandValidator : AbstractValidator<UpdateSes
         RuleFor(command => command.ExpectedUpdatedAt).NotEqual(default(DateTimeOffset));
         RuleFor(command => command.MeetingLink)
             .MaximumLength(500)
-            .Must(link => string.IsNullOrWhiteSpace(link)
-                || Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
-            .WithMessage("Meeting link must be a valid HTTPS URL.");
+            .Must(MeetingLinks.IsValidOrEmpty)
+            .WithMessage(MeetingLinks.InvalidMessage);
     }
 }

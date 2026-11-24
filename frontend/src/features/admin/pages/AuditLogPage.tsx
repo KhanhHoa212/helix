@@ -3,26 +3,27 @@ import {
   ChevronDown,
   Download,
   Eye,
+  ExternalLink,
   FileSpreadsheet,
   FileText,
   Globe,
   RotateCcw,
-  Search,
   ShieldCheck,
   X,
 } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
 import {
   DataTable,
+  SearchField,
   Section,
   Toast,
-  filterControlClassName,
   type DataTableColumn,
 } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { useTranslation } from "@/shared/i18n";
 import { useAuditLogs } from "@/features/admin/hooks/useAuditLogs";
+import { useOpenAuditTarget } from "@/features/admin/hooks/useOpenAuditTarget";
 import {
   AuditActionBadge,
   AuditDetailsModal,
@@ -34,7 +35,7 @@ import {
   formatAuditEntity,
   formatAuditIp,
 } from "@/features/admin/utils/auditDisplay";
-import { AUDIT_ACTION_GROUPS } from "@/features/admin/types";
+import { AUDIT_ACTION_GROUPS, AUDIT_ACTIONS } from "@/features/admin/types";
 import type {
   AuditLog,
   AuditLogParams,
@@ -42,7 +43,11 @@ import type {
 } from "@/features/admin/types";
 import { normalizeApiError } from "@/shared/api/apiError";
 import type { FeedbackMessage } from "@/shared/types/api";
-import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
+import {
+  oneOf,
+  text,
+  useUrlListState,
+} from "@/features/admin/hooks/useUrlListState";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import { pageCount, pageItems } from "@/shared/hooks/useApiResource";
 import { formatDateTime } from "@/shared/utils/date";
@@ -51,14 +56,37 @@ import { downloadBlob } from "@/shared/utils/downloadFile";
 
 type DatePreset = "all" | "today" | "7days" | "month";
 
-interface AuditFilters {
+const AUDIT_ENTITY_TYPES = [
+  "User",
+  "Program",
+  "Course",
+  "Class",
+  "Session",
+  "Attendance",
+  "ImportBatch",
+  "AuditExport",
+] as const;
+const DATE_PRESETS: readonly DatePreset[] = ["today", "7days", "month"];
+
+type AuditFilters = {
   action: string;
   entityType: string;
   searchTerm: string;
   datePreset: DatePreset;
-  pageNumber: number;
-  pageSize: number;
-}
+};
+const AUDIT_FILTER_PARSERS = {
+  action: oneOf(AUDIT_ACTIONS),
+  entityType: oneOf(AUDIT_ENTITY_TYPES),
+  searchTerm: text,
+  datePreset: (raw: string | null): DatePreset =>
+    DATE_PRESETS.find((preset) => preset === raw) ?? "all",
+};
+const AUDIT_FILTER_DEFAULTS: AuditFilters = {
+  action: "",
+  entityType: "",
+  searchTerm: "",
+  datePreset: "all",
+};
 
 function dateRange(preset: DatePreset): Pick<AuditLogParams, "from" | "to"> {
   if (preset === "all") return {};
@@ -73,22 +101,18 @@ function dateRange(preset: DatePreset): Pick<AuditLogParams, "from" | "to"> {
 
 const ACTION_GROUP_KEY_MAP: Record<string, string> = {
   "Accounts & access": "accountsAndAccess",
+  "Academic structure": "academicStructure",
   "Student imports": "studentImports",
   "Classes & enrollment": "classesAndEnrollment",
   "Attendance & sessions": "attendanceAndSessions",
+  "Teaching & grading": "teachingAndGrading",
   System: "system",
 };
 
 export default function AuditLogPage() {
   const { t } = useTranslation(["admin", "common"]);
-  const [filters, setFilters] = useState<AuditFilters>({
-    action: "",
-    entityType: "",
-    searchTerm: "",
-    datePreset: "all",
-    pageNumber: 1,
-    pageSize: DEFAULT_PAGE_SIZE,
-  });
+  const list = useUrlListState(AUDIT_FILTER_PARSERS, AUDIT_FILTER_DEFAULTS);
+  const { filters } = list;
 
   const datePresetLabels: Record<DatePreset, string> = {
     all: t("audit.datePresetAll"),
@@ -103,6 +127,7 @@ export default function AuditLogPage() {
   const [exportPercent, setExportPercent] = useState<number | null>(null);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [notice, setNotice] = useState<FeedbackMessage | null>(null);
+  const auditTarget = useOpenAuditTarget();
   const exportMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -122,34 +147,26 @@ export default function AuditLogPage() {
       entityType: filters.entityType || undefined,
       searchTerm: debouncedSearchTerm.trim() || undefined,
       ...dateRange(filters.datePreset),
-      pageNumber: filters.pageNumber,
-      pageSize: filters.pageSize,
+      pageNumber: list.pageNumber,
+      pageSize: list.pageSize,
     }),
-    [filters, debouncedSearchTerm],
+    [
+      filters.action,
+      filters.entityType,
+      filters.datePreset,
+      debouncedSearchTerm,
+      list.pageNumber,
+      list.pageSize,
+    ],
   );
 
   const auditQuery = useAuditLogs(request);
-
   const setFilter = <K extends keyof AuditFilters>(
     key: K,
     value: AuditFilters[K],
-  ) =>
-    setFilters((current) => ({
-      ...current,
-      [key]: value,
-      pageNumber: key === "pageNumber" ? Number(value) : 1,
-    }));
+  ) => list.setFilters({ [key]: value } as Partial<AuditFilters>);
 
-  const resetFilters = () => {
-    setFilters((current) => ({
-      ...current,
-      action: "",
-      entityType: "",
-      searchTerm: "",
-      datePreset: "all",
-      pageNumber: 1,
-    }));
-  };
+  const resetFilters = list.resetFilters;
 
   const hasActiveFilters = Boolean(
     filters.action ||
@@ -224,7 +241,11 @@ export default function AuditLogPage() {
                 {t("audit.targetBulkImport")}
               </strong>
               <small className="text-[11px] text-ink-subtle truncate font-mono">
-                {row.entityId || t("audit.targetExcelImport")}
+                {!row.entityId
+                  ? t("audit.targetExcelImport")
+                  : /^\d+$/.test(row.entityId)
+                    ? t("audit.targetImportRequest", { id: row.entityId })
+                    : row.entityId}
               </small>
             </div>
           );
@@ -304,18 +325,35 @@ export default function AuditLogPage() {
       key: "actions",
       label: t("audit.colInspect"),
       render: (row) => (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            setSelectedLog(row);
-          }}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-brand-700 hover:text-brand-900 bg-brand-50 hover:bg-brand-100/70 border border-brand-200 transition-colors"
-          title={t("audit.viewBtnTitle")}
-        >
-          <Eye className="w-3.5 h-3.5" />
-          <span>{t("audit.viewBtn")}</span>
-        </button>
+        <div className="inline-flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setSelectedLog(row);
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-brand-700 hover:text-brand-900 bg-brand-50 hover:bg-brand-100/70 border border-brand-200 transition-colors"
+            title={t("audit.viewBtnTitle")}
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>{t("audit.viewBtn")}</span>
+          </button>
+          {auditTarget.canOpen(row) ? (
+            <button
+              type="button"
+              disabled={auditTarget.openingId !== null}
+              onClick={(e) => {
+                e.stopPropagation();
+                void auditTarget.open(row);
+              }}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-ink-muted transition-colors hover:bg-surface-2 hover:text-brand-800 disabled:opacity-50"
+              title={t("audit.openTarget")}
+              aria-label={t("audit.openTarget")}
+            >
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
       ),
     },
   ];
@@ -391,7 +429,11 @@ export default function AuditLogPage() {
                       {t("audit.reportScope")}
                     </span>
                     <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-brand-50 text-brand-700 border border-brand-100">
-                      {t("audit.recordCount", { count: (auditQuery.data?.totalCount ?? 0).toLocaleString() })}
+                      {t("audit.recordCount", {
+                        count: (
+                          auditQuery.data?.totalCount ?? 0
+                        ).toLocaleString(),
+                      })}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 mt-1 line-clamp-1">
@@ -399,7 +441,9 @@ export default function AuditLogPage() {
                       filters.action
                         ? formatAuditAction(filters.action)
                         : t("audit.allActions"),
-                      filters.entityType ? t("audit.accountEntity") : t("audit.allEntities"),
+                      filters.entityType
+                        ? t("audit.accountEntity")
+                        : t("audit.allEntities"),
                       filters.searchTerm.trim()
                         ? `"${filters.searchTerm.trim()}"`
                         : null,
@@ -484,7 +528,9 @@ export default function AuditLogPage() {
                 auditQuery.isFetching && "animate-spin",
               )}
             />
-            <span>{t("common:actions.refresh", { defaultValue: "Refresh" })}</span>
+            <span>
+              {t("common:actions.refresh", { defaultValue: "Refresh" })}
+            </span>
           </button>
         </div>
       </div>
@@ -494,31 +540,17 @@ export default function AuditLogPage() {
         {/* Filter Controls Toolbar */}
         <div className="p-4 border-b border-line bg-surface-2">
           <div className="flex flex-wrap items-center gap-2.5 max-sm:[&>*]:w-full">
-            {/* Search Input with Icon */}
-            <div className="relative min-w-[240px] flex-1 max-sm:w-full">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-subtle pointer-events-none" />
-              <input
-                type="text"
-                value={filters.searchTerm}
-                onChange={(e) => setFilter("searchTerm", e.target.value)}
-                placeholder={t("audit.searchPlaceholder")}
-                className="min-h-11 w-full rounded-lg border border-line-dark bg-white pl-9 pr-8 py-2 text-xs font-medium text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/10 transition-colors"
-              />
-              {filters.searchTerm ? (
-                <button
-                  type="button"
-                  onClick={() => setFilter("searchTerm", "")}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-slate-100 text-ink-subtle hover:text-ink"
-                  aria-label={t("audit.clearSearch")}
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              ) : null}
-            </div>
+            {/* Search Input */}
+            <SearchField
+              size="sm"
+              value={filters.searchTerm}
+              onChange={(value) => setFilter("searchTerm", value)}
+              placeholder={t("audit.searchPlaceholder")}
+            />
 
             {/* Action Select */}
             <select
-              className={`${filterControlClassName} rounded-lg text-xs font-semibold`}
+              className="h-[38px] min-w-40 rounded-md border border-line bg-white px-3 text-xs font-medium text-ink shadow-2xs hover:border-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/15 transition-colors cursor-pointer"
               aria-label={t("audit.filterByAction")}
               value={filters.action}
               onChange={(event) => setFilter("action", event.target.value)}
@@ -527,7 +559,9 @@ export default function AuditLogPage() {
               {AUDIT_ACTION_GROUPS.map((group) => {
                 const groupKey = ACTION_GROUP_KEY_MAP[group.label];
                 const groupLabel = groupKey
-                  ? t(`audit.actionGroups.${groupKey}`, { defaultValue: group.label })
+                  ? t(`audit.actionGroups.${groupKey}`, {
+                      defaultValue: group.label,
+                    })
                   : group.label;
 
                 return (
@@ -544,24 +578,31 @@ export default function AuditLogPage() {
 
             {/* Entity Select */}
             <select
-              className={`${filterControlClassName} rounded-lg text-xs font-semibold`}
+              className="h-[38px] min-w-40 rounded-md border border-line bg-white px-3 text-xs font-medium text-ink shadow-2xs hover:border-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/15 transition-colors cursor-pointer"
               aria-label={t("audit.filterByEntity")}
               value={filters.entityType}
               onChange={(event) => setFilter("entityType", event.target.value)}
             >
               <option value="">{t("audit.entityAll")}</option>
               <option value="User">{t("audit.entities.user")}</option>
+              <option value="Program">{t("audit.entities.program")}</option>
               <option value="Class">{t("audit.entities.class")}</option>
               <option value="Course">{t("audit.entities.course")}</option>
-              <option value="Attendance">{t("audit.entities.attendance")}</option>
-              <option value="ImportBatch">{t("audit.entities.importBatch")}</option>
+              <option value="Attendance">
+                {t("audit.entities.attendance")}
+              </option>
+              <option value="ImportBatch">
+                {t("audit.entities.importBatch")}
+              </option>
               <option value="Session">{t("audit.entities.session")}</option>
-              <option value="AuditExport">{t("audit.entities.auditExport")}</option>
+              <option value="AuditExport">
+                {t("audit.entities.auditExport")}
+              </option>
             </select>
 
             {/* Date Preset */}
             <select
-              className={`${filterControlClassName} rounded-lg text-xs font-semibold`}
+              className="h-[38px] min-w-40 rounded-md border border-line bg-white px-3 text-xs font-medium text-ink shadow-2xs hover:border-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/15 transition-colors cursor-pointer"
               aria-label={t("audit.filterByDate")}
               value={filters.datePreset}
               onChange={(event) =>
@@ -596,7 +637,8 @@ export default function AuditLogPage() {
 
               {filters.action ? (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-purple-50 text-purple-800 border border-purple-200">
-                  {t("audit.filterActionLabel")}: {formatAuditAction(filters.action)}
+                  {t("audit.filterActionLabel")}:{" "}
+                  {formatAuditAction(filters.action)}
                   <button
                     type="button"
                     onClick={() => setFilter("action", "")}
@@ -609,7 +651,8 @@ export default function AuditLogPage() {
 
               {filters.entityType ? (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-800 border border-blue-200">
-                  {t("audit.filterEntityLabel")}: {formatAuditEntity(filters.entityType, null)}
+                  {t("audit.filterEntityLabel")}:{" "}
+                  {formatAuditEntity(filters.entityType, null)}
                   <button
                     type="button"
                     onClick={() => setFilter("entityType", "")}
@@ -622,7 +665,8 @@ export default function AuditLogPage() {
 
               {filters.datePreset !== "all" ? (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                  {t("audit.filterDateLabel")}: {datePresetLabels[filters.datePreset]}
+                  {t("audit.filterDateLabel")}:{" "}
+                  {datePresetLabels[filters.datePreset]}
                   <button
                     type="button"
                     onClick={() => setFilter("datePreset", "all")}
@@ -666,13 +710,13 @@ export default function AuditLogPage() {
             />
             <div className="p-4 border-t border-line">
               <Pagination
-                page={filters.pageNumber}
+                page={list.pageNumber}
                 totalPages={pageCount(auditQuery.data)}
                 totalCount={auditQuery.data?.totalCount}
-                pageSize={filters.pageSize}
+                pageSize={list.pageSize}
                 disabled={auditQuery.isFetching}
-                onChange={(pageNumber) => setFilter("pageNumber", pageNumber)}
-                onPageSizeChange={(pageSize) => setFilter("pageSize", pageSize)}
+                onChange={list.setPageNumber}
+                onPageSizeChange={list.setPageSize}
               />
             </div>
           </div>
@@ -681,6 +725,7 @@ export default function AuditLogPage() {
 
       {/* Audit Detail Modal */}
       <AuditDetailsModal
+        key={selectedLog?.id ?? "none"}
         log={selectedLog}
         open={Boolean(selectedLog)}
         onClose={() => setSelectedLog(null)}
@@ -688,6 +733,10 @@ export default function AuditLogPage() {
       {notice ? (
         <Toast tone={notice.tone} onClose={() => setNotice(null)}>
           {notice.text}
+        </Toast>
+      ) : auditTarget.error && !selectedLog ? (
+        <Toast tone="danger" onClose={auditTarget.clearError}>
+          {auditTarget.error}
         </Toast>
       ) : null}
     </>

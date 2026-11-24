@@ -1,10 +1,10 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiFeedback.DTOs;
+using Helix.Application.Features.AiFeedback.Helpers;
+using Helix.Application.Features.Submissions;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -43,6 +43,9 @@ public class GetSubmissionAiFeedbackQueryHandler
                 s.Assignment.ShowScoreImmediately,
                 s.Assignment.ShowFeedbackImmediately,
                 AiFeedback = s.AiFeedback,
+                ReviewerName = s.AiFeedback != null && s.AiFeedback.Reviewer != null
+                    ? s.AiFeedback.Reviewer.FullName
+                    : null,
                 CurrentGrade = s.Grades.Where(g => g.IsCurrent).Select(g => (decimal?)g.Score).SingleOrDefault()
             })
             .SingleOrDefaultAsync(cancellationToken);
@@ -61,61 +64,53 @@ public class GetSubmissionAiFeedbackQueryHandler
             throw new ForbiddenAccessException("You are not authorized to view this AI feedback.");
         }
 
-        if (submission.AiFeedback == null)
+        var feedback = submission.AiFeedback
+            ?? throw new NotFoundException(nameof(SubmissionAiFeedback), request.SubmissionId);
+
+        var visibility = SubmissionFeedbackVisibility.For(
+            isAssignedMentor || isAdmin,
+            submission.Status,
+            submission.ShowScoreImmediately,
+            submission.ShowFeedbackImmediately);
+        var isProvisional = submission.Status != SubmissionStatus.Returned;
+
+        if (visibility.IsPrivileged)
         {
-            throw new NotFoundException(nameof(SubmissionAiFeedback), request.SubmissionId);
+            return new SubmissionAiFeedbackDto(
+                SubmissionId: submission.Id,
+                GenerationStatus: feedback.GenerationStatus,
+                SuggestedScore: feedback.SuggestedScore,
+                OverallFeedback: feedback.OverallFeedback,
+                PerQuestionJson: EssayFeedbackJson.Normalize(feedback.PerQuestionJson),
+                AiModel: feedback.AiModel,
+                FailureReason: feedback.FailureReason,
+                GeneratedAt: feedback.GeneratedAt,
+                IsAiProvisional: isProvisional,
+                MentorGrade: submission.CurrentGrade,
+                ReviewStatus: feedback.ReviewStatus,
+                ReviewedAt: feedback.ReviewedAt,
+                ReviewedByName: submission.ReviewerName,
+                ReleasedOverallFeedback: feedback.ReleasedOverallFeedback,
+                ReleasedPerQuestionJson: feedback.ReleasedPerQuestionJson,
+                UpdatedAt: feedback.UpdatedAt);
         }
 
-        var isReturned = submission.Status == SubmissionStatus.Returned;
-        var isProvisional = !isReturned;
-        var isPrivileged = isAssignedMentor || isAdmin;
-        var scoreVisible = isPrivileged || submission.ShowScoreImmediately || isReturned;
-        var feedbackVisible = isPrivileged || submission.ShowFeedbackImmediately || isReturned;
-
+        // Student: never the raw AI output and never an AI score (BR-29 — the mentor's grade is
+        // the only score). Only content a mentor approved, under the shared visibility rule.
+        var released = visibility.StudentMaySeeAiEssayFeedback(feedback.ReviewStatus);
         return new SubmissionAiFeedbackDto(
             SubmissionId: submission.Id,
-            GenerationStatus: submission.AiFeedback.GenerationStatus,
-            SuggestedScore: scoreVisible ? submission.AiFeedback.SuggestedScore : null,
-            OverallFeedback: feedbackVisible ? submission.AiFeedback.OverallFeedback : null,
-            PerQuestionJson: feedbackVisible ? SanitizePerQuestionJson(submission.AiFeedback.PerQuestionJson, scoreVisible) : null,
-            AiModel: submission.AiFeedback.AiModel,
-            FailureReason: isPrivileged ? submission.AiFeedback.FailureReason : null,
-            GeneratedAt: submission.AiFeedback.GeneratedAt,
+            GenerationStatus: feedback.GenerationStatus,
+            SuggestedScore: null,
+            OverallFeedback: released ? feedback.ReleasedOverallFeedback : null,
+            PerQuestionJson: released ? feedback.ReleasedPerQuestionJson : null,
+            AiModel: null,
+            FailureReason: null,
+            GeneratedAt: feedback.GeneratedAt,
             IsAiProvisional: isProvisional,
-            MentorGrade: scoreVisible ? submission.CurrentGrade : null);
-    }
-
-    private static readonly JsonSerializerOptions JsonOpts = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        WriteIndented = false
-    };
-
-    private static string? SanitizePerQuestionJson(string? rawJson, bool scoreVisible)
-    {
-        if (string.IsNullOrWhiteSpace(rawJson) || scoreVisible)
-        {
-            return rawJson;
-        }
-
-        try
-        {
-            var items = JsonSerializer.Deserialize<List<EssayQuestionResultDto>>(rawJson, JsonOpts);
-            if (items == null)
-            {
-                return null;
-            }
-
-            var sanitized = items.Select(item => item with { SuggestedPoints = null }).ToList();
-            return JsonSerializer.Serialize(sanitized, JsonOpts);
-        }
-        catch (JsonException)
-        {
-            // Score visibility is a security boundary: never return an unfiltered payload
-            // when its shape cannot be parsed and sanitized.
-            return null;
-        }
+            MentorGrade: visibility.ScoreVisible ? submission.CurrentGrade : null,
+            // "Approved" is only meaningful to a student together with the content it releases.
+            ReviewStatus: released ? AiFeedbackReviewStatus.Approved : AiFeedbackReviewStatus.Pending,
+            ReviewedAt: released ? feedback.ReviewedAt : null);
     }
 }
-

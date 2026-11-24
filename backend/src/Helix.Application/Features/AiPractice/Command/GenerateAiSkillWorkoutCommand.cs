@@ -1,5 +1,6 @@
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 using MediatR;
@@ -14,12 +15,12 @@ public sealed class GenerateAiSkillWorkoutCommandHandler
     : IRequestHandler<GenerateAiSkillWorkoutCommand, IReadOnlyList<AiWorkoutQuestionDto>>
 {
     private readonly ISender _sender;
-    private readonly IAiPersonalizationService _aiService;
+    private readonly IPracticeQuestionGenerator _aiService;
     private readonly IApplicationDbContext _context;
 
     public GenerateAiSkillWorkoutCommandHandler(
         ISender sender,
-        IAiPersonalizationService aiService,
+        IPracticeQuestionGenerator aiService,
         IApplicationDbContext context)
     {
         _sender = sender;
@@ -32,7 +33,8 @@ public sealed class GenerateAiSkillWorkoutCommandHandler
         CancellationToken cancellationToken)
     {
         var context = await _sender.Send(new GetStudentAiContextQuery(), cancellationToken);
-        var targetSkill = context.WeakestSkill?.Name ?? "Grammar & Vocabulary";
+        // The student's own choice below wins. Without one, the weakest skill a text quiz can exercise (see PracticeSkills).
+        var targetSkill = PracticeSkills.DefaultTarget(context);
 
         if (request.SkillAreaId.HasValue && request.SkillAreaId.Value > 0)
         {

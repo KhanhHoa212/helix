@@ -1,4 +1,5 @@
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Classes.Common;
@@ -15,13 +16,16 @@ public class DuplicateClassCommandHandler : IRequestHandler<DuplicateClassComman
 {
     private readonly IApplicationDbContext _context;
     private readonly IFileStorageService _storage;
+    private readonly IAuditScope? _auditScope;
 
     public DuplicateClassCommandHandler(
         IApplicationDbContext context,
-        IFileStorageService storage)
+        IFileStorageService storage,
+        IAuditScope? auditScope = null)
     {
         _context = context;
         _storage = storage;
+        _auditScope = auditScope;
     }
 
     public async Task<DuplicateClassResult> Handle(
@@ -125,6 +129,20 @@ public class DuplicateClassCommandHandler : IRequestHandler<DuplicateClassComman
                 if (copiedAssignmentsCount > 0 || copiedMaterialsCount > 0)
                 {
                     await _context.SaveChangesAsync(transactionCancellationToken);
+                }
+
+                if (_auditScope?.Current is not null)
+                {
+                    // Entity is the new copy (what was created); the source id stays in the details.
+                    _auditScope.Enrich(duplicatedClass.Id.ToString(), $"Source #{request.SourceClassId} → course #{request.TargetCourseId} \"{request.NewName}\". New class #{duplicatedClass.Id}. Schedule={request.CopyWeeklySchedule}, Assignments={request.CopyAssignments}, Materials={request.CopyMaterials}");
+                    try
+                    {
+                        await _context.SaveChangesAsync(transactionCancellationToken);
+                    }
+                    catch
+                    {
+                        // Best-effort audit enrichment
+                    }
                 }
             }, cancellationToken);
         }

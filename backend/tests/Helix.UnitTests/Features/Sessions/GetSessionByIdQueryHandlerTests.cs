@@ -41,6 +41,20 @@ public class GetSessionByIdQueryHandlerTests
     }
 
     [Fact]
+    public async Task GetSessionById_WhenAdminIsActor_ReturnsSession()
+    {
+        // Arrange
+        var fixture = CreateFixture(UserRole.Admin, actorId: 99);
+        var handler = fixture.CreateHandler();
+
+        // Act
+        var result = await handler.Handle(new GetSessionByIdQuery(100), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(100, result.Id);
+    }
+
+    [Fact]
     public async Task GetSessionById_WhenMentorIsNotAssigned_ThrowsForbiddenAccess()
     {
         // Arrange

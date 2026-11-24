@@ -1,5 +1,7 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Features.AdaptivePlacement;
+using Helix.Application.Features.AiPractice.Common;
+using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 using Helix.Application.Features.QuestionCatalog.Commands;
 using Helix.Application.Features.QuestionCatalog.DTOs;
 using Helix.Application.Features.QuestionCatalog.Queries;
@@ -74,7 +76,7 @@ internal static partial class NativeAdaptivePlacementAcceptance
             }
 
             // ---- 3. A bank with every level for Grammar, Vocabulary and Reading. Option A is always right, B always wrong.
-            long strongId, weakId, mixedId, guessId, quitId, flightId, laterId;
+            long strongId, weakId, mixedId, guessId, quitId, flightId, laterId, twinAId = 0, twinBId = 0;
             await using (var db = Open())
             {
                 User Student(string who) => new() { FullName = who, Email = $"v3-{who.ToLowerInvariant()}@example.test", Role = UserRole.Student, Status = UserStatus.Active };
@@ -82,6 +84,10 @@ internal static partial class NativeAdaptivePlacementAcceptance
                 db.Users.AddRange(s);
                 await db.SaveChangesAsync();
                 (strongId, weakId, mixedId, guessId, quitId, flightId, laterId) = (s[0].Id, s[1].Id, s[2].Id, s[3].Id, s[4].Id, s[5].Id, s[6].Id);
+                var twins = new[] { Student("TwinA"), Student("TwinB") };
+                db.Users.AddRange(twins);
+                await db.SaveChangesAsync();
+                (twinAId, twinBId) = (twins[0].Id, twins[1].Id);
             }
             long timeoutId, briefId, flight2Id, fresh3Id;
             await using (var db = Open())
@@ -152,12 +158,97 @@ internal static partial class NativeAdaptivePlacementAcceptance
                 catch (ConflictException e) when (e.Code == "ADAPTIVE_POLICY_UNSUPPORTED") { }
                 var same = await new PublishPlacementPolicyHandler(db, actor).Handle(new(policy, configuration.PublishedId), default);
                 Require(same.PublishedId == configuration.PublishedId, "Publishing an unchanged v3 policy created a new version.");
+                Require(same.EstimatorCurrent, "A version published with the current estimator settings was reported as outdated.");
+                // A version published with older estimator settings (a starting spread of 1.6, the default until 2026-11-24): the configuration
+                // says so, and publishing again without settings (Coordinators do not edit them) gives a new version with the current ones.
+                var older = await new PublishPlacementPolicyHandler(db, actor).Handle(
+                    new(policy with { Estimator = PlacementEstimatorSettings.Default with { PriorSd = 1.6 } }, configuration.PublishedId), default);
+                Require(older.PublishedId != configuration.PublishedId && older.Policy!.Estimator!.PriorSd == 1.6 && !older.EstimatorCurrent,
+                    "A version with older estimator settings was not reported as outdated.");
+                var current = await new PublishPlacementPolicyHandler(db, actor).Handle(new(policy, older.PublishedId), default);
+                Require(current.PublishedId != older.PublishedId && current.EstimatorCurrent && current.Policy!.Estimator == PlacementEstimatorSettings.Default &&
+                        current.Policy.Estimator.PriorSd == 2.0,
+                    "Publishing again did not apply the current estimator settings.");
+                configuration = current;
             }
             await using (var db = Open()) await new ActivatePlacementHandler(db, actor).Handle(new(configuration.PublishedId!.Value), default);
 
             // ---- helpers to take a test
             ApplicationDbContext Counted() => OpenCounted();
-            async Task<AdaptivePlacementState> DriveAsync(Actor who, AdaptivePlacementState state, Func<PlacementBlock, string> pick, List<int>? costs = null, int? stopAfter = null)
+            // Speeds answers up as the API does (prepares the next group, remembers the open block, writes in one batch). Its background work
+            // uses separate contexts outside the counted flow: the student does not wait for it.
+            PlacementAccelerator NewAccelerator(bool verify = false) => new(() => { var context = Open(); return (context, context); }) { VerifyMemory = verify };
+            var previewer = NewAccelerator();
+            _ = Trips;
+            // What the client is shown, without identities or times (options in key order: their order on screen is shuffled per delivery).
+            static string DescribeState(AdaptivePlacementState s) =>
+                $"{s.Status}|{s.Revision}|{s.SubmittedItems}|{s.DeliveredItems}|{s.PerItem}|{s.Block?.SequenceNo}|{s.Block?.SkillCode}|{s.Block?.Passage}|" +
+                $"{s.Block?.HasAudio}|{s.Block?.AudioGrantsUsed}|{s.Block?.AudioGrantsAllowed}|" +
+                string.Join(";", s.Block?.Questions.Select(q => $"{q.Type}|{q.Prompt}|{string.Join(",", q.Options.OrderBy(o => o.OptionKey).Select(o => o.OptionKey + ":" + o.Content))}|" +
+                    string.Join(",", q.SelectedKeys)) ?? []);
+            // JSON with keys sorted, numbers in one form, and the given keys (identities, times) left out.
+            static string Canon(string? json, params string[] drop)
+            {
+                if (json is null) return "null";
+                System.Text.Json.Nodes.JsonNode? Sort(System.Text.Json.Nodes.JsonNode? node) => node switch
+                {
+                    System.Text.Json.Nodes.JsonObject o => new System.Text.Json.Nodes.JsonObject(o.Where(p => !drop.Contains(p.Key, StringComparer.OrdinalIgnoreCase))
+                        .OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, Sort(p.Value?.DeepClone())))),
+                    System.Text.Json.Nodes.JsonArray a => new System.Text.Json.Nodes.JsonArray(a.Select(x => Sort(x?.DeepClone())).ToArray()),
+                    System.Text.Json.Nodes.JsonValue v when v.TryGetValue<JsonElement>(out var e) && e.ValueKind == JsonValueKind.Number && e.TryGetDecimal(out var d) =>
+                        System.Text.Json.Nodes.JsonValue.Create(d / 1.0000000000000000000000000000m),
+                    _ => node?.DeepClone()
+                };
+                return Sort(System.Text.Json.Nodes.JsonNode.Parse(json))?.ToJsonString() ?? "null";
+            }
+            // Everything a finished test left in the database, keyed by block and question number instead of identities, times left out.
+            async Task<string> DumpAsync(long attemptId, long studentId)
+            {
+                await using var db = Open();
+                var lines = new List<string>();
+                var attempt = await db.AssessmentAttempts.AsNoTracking().SingleAsync(x => x.Id == attemptId);
+                lines.Add($"attempt|{attempt.Status}|{attempt.TotalScore}|{attempt.MaxScore}|{attempt.Percent}|{attempt.SubmittedAt is not null}");
+                var snapshot = await db.AttemptDeliverySnapshots.AsNoTracking().SingleAsync(x => x.AttemptId == attemptId);
+                lines.Add($"snapshot|{snapshot.ProgressRevision}|{snapshot.AlgorithmVersion}|{Canon(snapshot.PolicySnapshotJson)}");
+                var blocks = await db.DeliveryBlocks.AsNoTracking().Where(x => x.AssessmentAttemptId == attemptId).OrderBy(x => x.SequenceNo).ToListAsync();
+                var blockNo = blocks.ToDictionary(x => x.Id, x => x.SequenceNo);
+                lines.AddRange(blocks.Select(b => $"block|{b.SequenceNo}|{b.QuestionSetVersionId}|{b.Status}|{b.Revision}|{b.IdempotencyKey}|{Canon(b.PolicySnapshotJson)}|" +
+                    $"{b.DeliveredAt is not null}|{b.ActivityStepId}|{b.PlanStepId}|{b.StudySessionId}"));
+                var blockIds = blocks.Select(x => x.Id).ToArray();
+                var items = await db.DeliveryItems.AsNoTracking().Where(i => blockIds.Contains(i.BlockId)).ToListAsync();
+                var itemNo = items.ToDictionary(i => i.Id, i => $"{blockNo[i.BlockId]}.{i.SequenceNo}");
+                lines.AddRange(items.Select(i => $"item|{itemNo[i.Id]}|{i.QuestionVersionId}|{i.MaxPointsSnapshot}|" +
+                    $"{string.Join(",", JsonSerializer.Deserialize<string[]>(i.OptionOrderJson)!.Order(StringComparer.Ordinal))}|{Canon(i.SelectionReasonJson)}"));
+                var itemIds = items.Select(i => i.Id).ToArray();
+                lines.AddRange((await db.PlacementItemPresentations.AsNoTracking().Where(p => itemIds.Contains(p.DeliveryItemId)).ToListAsync())
+                    .Select(p => $"shown|{itemNo[p.DeliveryItemId]}|{Canon(p.AbilitySnapshotJson)}"));
+                var responses = await db.DeliveryResponses.AsNoTracking().Where(x => itemIds.Contains(x.DeliveryItemId)).ToListAsync();
+                var responseNo = responses.ToDictionary(x => x.Id, x => itemNo[x.DeliveryItemId]);
+                lines.AddRange(responses.Select(x => $"response|{itemNo[x.DeliveryItemId]}|{x.QuestionVersionId}|{Canon(x.ResponsePayloadJson)}|{Canon(x.AssistanceFlagsJson)}|{x.ElapsedMilliseconds}"));
+                var responseIds = responses.Select(x => x.Id).ToArray();
+                lines.AddRange((await db.ResponseSelectedOptions.AsNoTracking().Where(x => responseIds.Contains(x.ResponseId)).ToListAsync())
+                    .Select(x => $"chose|{responseNo[x.ResponseId]}|{x.QuestionVersionId}|{x.OptionKey}"));
+                lines.AddRange((await db.ResponseEvaluations.AsNoTracking().Where(x => responseIds.Contains(x.ResponseId)).ToListAsync())
+                    .Select(x => $"grade|{responseNo[x.ResponseId]}|{x.State}|{x.EvaluatorKind}|{x.GradingPolicyVersion}|{x.EarnedPoints}|{x.MaxPoints}|{Canon(x.FeedbackJson)}|" +
+                        $"{x.IsCurrent}|{x.RevisionNumber}|{x.SupersedesId}|{x.EvaluatedBy}"));
+                lines.AddRange((await db.DeliveryResponseDrafts.AsNoTracking().Where(x => itemIds.Contains(x.DeliveryItemId)).ToListAsync())
+                    .Select(x => $"draft|{itemNo[x.DeliveryItemId]}|{Canon(x.ResponseJson)}|{x.Revision}"));
+                lines.AddRange((await db.StudentContentExposures.AsNoTracking().Where(x => x.StudentId == studentId).ToListAsync())
+                    .Select(x => $"seen|{blockNo.GetValueOrDefault(x.BlockId, -1)}|{x.QuestionFamilyId}|{x.StimulusId}|{x.DeliveredAt == blocks.SingleOrDefault(b => b.Id == x.BlockId)?.DeliveredAt}"));
+                lines.AddRange((await db.ResultEstimates.AsNoTracking().Where(x => x.AttemptId == attemptId).ToListAsync())
+                    .Select(x => $"result|{x.MethodVersion}|{x.EstimationStatus}|{x.EstimatedCefr}|{x.EarnedPoints}|{x.MaxPoints}|{x.RevisionNumber}|{x.IsCurrent}|" +
+                        $"{Canon(x.EstimatedScopeJson)}|{Canon(x.EvidenceSummaryJson, "attemptId", "studentId", "completedAt")}"));
+                lines.AddRange((await db.LearningEvidenceLedger.AsNoTracking().Where(x => x.StudentId == studentId).ToListAsync())
+                    .Select(x => $"ledger|{x.Source}|{x.Skill}|{x.Finality}|{x.ScoreRatio}|{x.Weight}|{x.CefrBand}|{x.NeedsRecheck}|{x.DetailTag}"));
+                return string.Join("\n", lines.Order(StringComparer.Ordinal));
+            }
+            var compared = 0;
+            var offerChecks = 0;
+            // compareFor: before each answer to the last question of a group, prepare what the lookahead would serve after a right and after a
+            // wrong answer; after the answer (submitted the ordinary way, choosing on the spot) the group served must be the prepared one.
+            async Task<AdaptivePlacementState> DriveAsync(Actor who, AdaptivePlacementState state, Func<PlacementBlock, string> pick, List<int>? costs = null,
+                int? stopAfter = null, PlacementAccelerator? accelerator = null, long? compareFor = null, List<AdaptivePlacementState>? states = null,
+                List<int>? entityCosts = null)
             {
                 var answered = 0;
                 while (state.Status == "Running")
@@ -166,10 +257,48 @@ internal static partial class NativeAdaptivePlacementAcceptance
                     var block = state.Block!;
                     Require(block.Questions.Count == 1 && state.DeliveredItems <= policy.MaximumItems, "A running test exposed a future question or went past the maximum.");
                     var answers = block.Questions.Select(q => new PlacementAnswer(q.ItemId, [pick(block)])).ToArray();
+                    var itemId = block.Questions[0].ItemId;
+                    var preview = compareFor is long student ? await previewer.PreviewAsync(state.AttemptId, student, block.Id, itemId) : null;
+                    if (compareFor is long learner)
+                        // The bank, read the current way (each set checked once, grouped in the database) and the earlier way, must agree, with and
+                        // without the open block counted as seen.
+                        foreach (var pending in new long?[] { null, block.Id })
+                        {
+                            var difference = await previewer.CheckOffersAsync(state.AttemptId, learner, pending);
+                            Require(difference is null, $"Attempt {state.AttemptId}, block {block.Id}, pending {pending}: the bank was read differently.\n{difference}");
+                            offerChecks++;
+                        }
+                    // A student reads the question before answering; the preparation has finished by then.
+                    if (accelerator is not null) await accelerator.WhenIdleAsync();
                     rounds.Reset();
-                    await using (var db = Counted()) state = await new SubmitAdaptivePlacementBlockHandler(db, who).Handle(new(state.AttemptId, block.Id, state.Revision, answers), default);
-                    costs?.Add(rounds.Total);
+                    Counting.Value = rounds;
+                    try
+                    {
+                        await using var db = Counted();
+                        state = await new SubmitAdaptivePlacementBlockHandler(db, who, null, accelerator).Handle(new(state.AttemptId, block.Id, state.Revision, answers), default);
+                    }
+                    finally { Counting.Value = null; }
+                    costs?.Add(rounds.Wire);
+                    entityCosts?.Add(rounds.Total);
+                    states?.Add(state);
                     answered += answers.Length;
+                    if (preview is null) continue;
+                    await using (var db = Open())
+                    {
+                        var earned = await db.ResponseEvaluations.Where(e => e.IsCurrent && db.DeliveryResponses.Any(x => x.Id == e.ResponseId && x.DeliveryItemId == itemId))
+                            .Select(e => e.EarnedPoints).SingleAsync();
+                        var points = await db.DeliveryItems.Where(i => i.Id == itemId).Select(i => i.MaxPointsSnapshot).SingleAsync();
+                        var right = earned == points;
+                        var (expected, stops) = right ? (preview.IfCorrectSetId, preview.IfCorrectStops) : (preview.IfWrongSetId, preview.IfWrongStops);
+                        if (state.Status == "Running")
+                        {
+                            var served = await db.DeliveryBlocks.Where(b => b.Id == state.Block!.Id).Select(b => b.QuestionSetVersionId).SingleAsync();
+                            Require(!stops && served == expected,
+                                $"Attempt {state.AttemptId}: after a {(right ? "right" : "wrong")} answer the group served was {served}, the prepared one {expected?.ToString() ?? (stops ? "a stop" : "nothing")}.");
+                            compared++;
+                        }
+                        else Require(stops || expected is null, $"Attempt {state.AttemptId}: the test ended, but a group ({expected}) had been prepared.");
+                    }
                 }
                 return state;
             }
@@ -200,7 +329,20 @@ internal static partial class NativeAdaptivePlacementAcceptance
             // ---- 5. A strong learner: every answer right. The level must follow, and the test must stop early.
             var strong = new Actor(strongId);
             var strongCosts = new List<int>();
-            var strongState = await DriveAsync(strong, await StartAsync(strong), _ => "A", strongCosts);
+            // Starting a test is also something a student waits for: count what it asks of the database.
+            var strongLookahead = NewAccelerator();
+            rounds.Reset();
+            AdaptivePlacementState firstState;
+            Counting.Value = rounds;
+            try { await using var db = Counted(); firstState = await new StartAdaptivePlacementHandler(db, strong, null, strongLookahead).Handle(new(), default); }
+            finally { Counting.Value = null; }
+            var startCost = rounds.Wire;
+            Console.WriteLine($"MEASURE: placement v3, starting a test (first question included): {startCost} round trips");
+            Require(startCost <= 26, $"Starting a test costs {startCost} round trips; the budget is 26.");
+            var strongState = await DriveAsync(strong, firstState, _ => "A", strongCosts, accelerator: strongLookahead);
+            var (prepared, onTheSpot) = strongLookahead.Usage;
+            Console.WriteLine($"MEASURE: placement v3, next group prepared in advance for {prepared} answers, chosen on the spot for {onTheSpot}");
+            Require(prepared > 0 && onTheSpot == 0, $"With time to prepare, every new group should come prepared: {prepared} prepared, {onTheSpot} chosen on the spot.");
             var strongResult = await ResultAsync(strong, strongState.AttemptId);
             Console.WriteLine("V3 strong learner: " + Describe(strongResult));
             Require(strongResult.MethodVersion == AdaptivePlacementPolicy.AlgorithmV3, "The strong learner did not take a v3 test.");
@@ -214,6 +356,30 @@ internal static partial class NativeAdaptivePlacementAcceptance
                 Require(rows.Length == 3 && rows.All(e => e.Source == "Placement" && e.Finality == "Final" && e.Weight == 1.0m && !e.NeedsRecheck &&
                     e.CefrBand == strongResult.Skills.Single(x => x.SkillCode == e.Skill).SupportedQuestionLevel),
                     "The strong learner's skills were not recorded as final measurements with their levels.");
+                // Learning companion, step 3: the AI context carries the level of each skill, read from the state the ledger built.
+                var aiContext = await new GetStudentAiContextQueryHandler(db, strong, new Clock()).Handle(new(), default);
+                var skillLevels = aiContext.SkillLevels ?? throw new InvalidOperationException("The AI context had no skill levels after a finished placement.");
+                Require(skillLevels.Count == 7 && rows.All(r => skillLevels.Single(l => l.Skill == r.Skill) is { } l && l.Level == r.CefrBand && l.Source == "Placement" && l.MeasuredAt is not null),
+                    "The AI context's levels did not match the ledger rows of the finished placement.");
+                Require(skillLevels.Where(l => rows.All(r => r.Skill != l.Skill)).All(l => l.Level is null && l.Status == "NoData"),
+                    "A skill that nothing measured was given a level.");
+                Require(aiContext.EffectiveCefrLevel == "A1" && aiContext.EffectiveCourseLevel == "Beginner",
+                    "Writing the skill state changed the fields the speaking features read.");
+                // What a practice prompt would say for this learner, and which skill a practice set would default to (one placement is too
+                // little to rank a skill, so the combined area, as before).
+                var grammarBand = rows.Single(r => r.Skill == "Grammar").CefrBand;
+                Require(StudentLevelWording.PracticeLevelBlock(skillLevels, ["Grammar"]).Contains($"Grammar: {grammarBand} (question level, measured ", StringComparison.Ordinal),
+                    "The practice prompt did not state the level measured for Grammar.");
+                Require(PracticeSkills.DefaultTarget(aiContext) == PracticeSkills.Combined,
+                    "A learner with a single placement should not yet have a weakest skill to practise.");
+                // Proficiency summary, PP3: the evidence pack reads this test's graded answers through the real SQL (joins, label lookup).
+                var evidence = await Helix.Application.Features.ProficiencySummary.ProficiencyEvidenceReader.ReadAsync(db, strongId, DateTimeOffset.UtcNow, default);
+                Require(evidence.Enough && evidence.Tests == 1 && evidence.AnswersRead == strongAnswered &&
+                        evidence.Skills.Select(s => s.Skill).Order().SequenceEqual(rows.Select(r => r.Skill).Order()) &&
+                        evidence.Bands.Sum(b => b.Correct) == evidence.Bands.Sum(b => b.Total) && evidence.Fingerprint.Length == 64,
+                    $"The evidence pack did not match the finished test: {evidence.Tests} tests, {evidence.AnswersRead} answers read of {strongAnswered}.");
+                Console.WriteLine($"V3 evidence pack: {evidence.AnswersRead} answers, {evidence.Bands.Count} question levels, {evidence.Topics.Count} topics.");
+                await CheckProficiencySummaryAsync(Open, strong, strongId);
                 var families = await db.StudentContentExposures.Where(e => e.StudentId == strongId && e.QuestionFamilyId != null).Select(e => e.QuestionFamilyId).Distinct().CountAsync();
                 var exposureRows = await db.StudentContentExposures.CountAsync(e => e.StudentId == strongId);
                 Require(families == strongAnswered, $"Exposure was not recorded once per answered question: {families} question families over {exposureRows} rows for {strongAnswered} answers.");
@@ -226,13 +392,19 @@ internal static partial class NativeAdaptivePlacementAcceptance
                     $"The first question was asked at {asked}, not near the starting level A2.");
                 Console.WriteLine($"V3 first question of a new test: requested level {asked} (starting level A2).");
             }
-            Console.WriteLine($"MEASURE: placement v3, one answer submitted: round trips per answer min {strongCosts.Min()}, average {strongCosts.Average():F1}, max {strongCosts.Max()} over {strongCosts.Count} answers (v2 baseline 54.3)");
-            // The plan's T17: a v3 answer must not cost the database more than a v2 answer did (54.3 round trips on average, measured before v3).
-            Require(strongCosts.Average() <= 54.3, $"One v3 answer costs {strongCosts.Average():F1} round trips on average; the v2 baseline is 54.3.");
+            Console.WriteLine($"MEASURE: placement v3, one answer submitted: round trips per answer min {strongCosts.Min()}, average {strongCosts.Average():F1}, max {strongCosts.Max()} over {strongCosts.Count} answers (v2 baseline 54.3, v3 before the short answer path 51.3)");
+            // What a student waits for after pressing Next is these round trips (savepoints included, a batch of statements counted once), so
+            // they are budgeted. A v3 answer took 51.3 on average before the short answer path, about 21 with EF's savepoints, 10 to 14 with
+            // them off and the next group prepared. With the open block remembered and the answer written in one batch (PlacementAccelerator)
+            // it takes 6 whether or not a new group starts; the answer that ends the test (saving the result) takes the standard path and the
+            // most. Do not let it grow back.
+            Require(strongCosts.Average() <= 8, $"One v3 answer costs {strongCosts.Average():F1} round trips on average; the budget is 8.");
+            Require(strongCosts.Min() <= 6, $"The cheapest v3 answer costs {strongCosts.Min()} round trips; the budget is 6.");
+            Console.WriteLine("MEASURE: placement v3, round trips of each answer: " + string.Join(" ", strongCosts));
 
             // ---- 6. A weak learner: every answer wrong.
             var weak = new Actor(weakId);
-            var weakState = await DriveAsync(weak, await StartAsync(weak), _ => "B");
+            var weakState = await DriveAsync(weak, await StartAsync(weak), _ => "B", compareFor: weakId);
             var weakResult = await ResultAsync(weak, weakState.AttemptId);
             Console.WriteLine("V3 weak learner:   " + Describe(weakResult));
             Require(weakResult.Skills.Sum(x => x.Count) >= 24 && RankOf(weakResult.EstimatedCefr) <= RankOf("A1") && RankOf(weakResult.EstimatedCefr) >= 0,
@@ -240,7 +412,7 @@ internal static partial class NativeAdaptivePlacementAcceptance
 
             // ---- 7. Skills far apart: Grammar and Reading right, Vocabulary wrong.
             var mixed = new Actor(mixedId);
-            var mixedState = await DriveAsync(mixed, await StartAsync(mixed), b => b.SkillCode == "Vocabulary" ? "B" : "A");
+            var mixedState = await DriveAsync(mixed, await StartAsync(mixed), b => b.SkillCode == "Vocabulary" ? "B" : "A", compareFor: mixedId);
             var mixedResult = await ResultAsync(mixed, mixedState.AttemptId);
             Console.WriteLine("V3 mixed learner:  " + Describe(mixedResult));
             var mixedLevels = mixedResult.Skills.ToDictionary(x => x.SkillCode, x => RankOf(x.SupportedQuestionLevel));
@@ -250,7 +422,7 @@ internal static partial class NativeAdaptivePlacementAcceptance
             // ---- 8. A guessing learner: the test must still end within its maximum, with a level or an honest 'not sure'.
             var guess = new Actor(guessId);
             var dice = new Random(20261118);
-            var guessState = await DriveAsync(guess, await StartAsync(guess), _ => dice.Next(2) == 0 ? "A" : "B");
+            var guessState = await DriveAsync(guess, await StartAsync(guess), _ => dice.Next(2) == 0 ? "A" : "B", compareFor: guessId);
             var guessResult = await ResultAsync(guess, guessState.AttemptId);
             Console.WriteLine("V3 guessing learner: " + Describe(guessResult));
             Require(guessResult.Skills.Sum(x => x.Count) is >= 24 and <= 40, "A guessing learner's test left the allowed size: " + Describe(guessResult));
@@ -274,7 +446,56 @@ internal static partial class NativeAdaptivePlacementAcceptance
             await OpenRetakeAsync();
             var retakeState = await StartAsync(strong);
             Require(retakeState.AttemptId != strongState.AttemptId, "The retake reused the finished attempt.");
-            var retakeFinal = await DriveAsync(strong, retakeState, _ => "A");
+            var retakeFinal = await DriveAsync(strong, retakeState, _ => "A", compareFor: strongId);
+            // The lookahead must choose exactly what choosing on the spot chooses, for right and wrong answers, fresh and already-seen groups.
+            Console.WriteLine($"V3 lookahead: {compared} new groups compared with choosing on the spot, all identical.");
+            Console.WriteLine($"V3 bank read: {offerChecks} reads compared with the earlier per-set read, all identical.");
+            Require(offerChecks >= 100, $"Only {offerChecks} bank reads were compared.");
+            Require(compared >= 20, $"Only {compared} new groups were compared with the lookahead.");
+
+            // ---- 10a. Twins. Two new students give the same answers; one takes the standard path, the other the fast path (memory checked
+            // against the database at every use, next group prepared, one batched write). Everything the client sees and everything the
+            // database holds afterwards must be the same, apart from identities and times.
+            {
+                var twinA = new Actor(twinAId);
+                var twinB = new Actor(twinBId);
+                var fast = NewAccelerator(verify: true);
+                AdaptivePlacementState startA, startB;
+                await using (var db = Open()) startA = await new StartAdaptivePlacementHandler(db, twinA).Handle(new(), default);
+                await using (var db = Open()) startB = await new StartAdaptivePlacementHandler(db, twinB, null, fast).Handle(new(), default);
+                var statesA = new List<AdaptivePlacementState> { startA };
+                var statesB = new List<AdaptivePlacementState> { startB };
+                var diceA = new Random(20261124);
+                var diceB = new Random(20261124);
+                var costsA = new List<int>();
+                var entityA = new List<int>();
+                var costsB = new List<int>();
+                var endA = await DriveAsync(twinA, startA, _ => diceA.Next(3) == 0 ? "B" : "A", costsA, states: statesA, entityCosts: entityA);
+                var endB = await DriveAsync(twinB, startB, _ => diceB.Next(3) == 0 ? "B" : "A", costsB, accelerator: fast, states: statesB);
+                // The trip counter itself: on the standard path every trip is an EF command, so both ways of counting must agree.
+                Require(costsA.SequenceEqual(entityA), $"The trip counter disagrees with EF's commands: {string.Join(" ", costsA)} against {string.Join(" ", entityA)}.");
+                var seenA = statesA.Select(DescribeState).ToArray();
+                var seenB = statesB.Select(DescribeState).ToArray();
+                for (var i = 0; i < Math.Max(seenA.Length, seenB.Length); i++)
+                    Require(i < seenA.Length && i < seenB.Length && seenA[i] == seenB[i],
+                        $"Twin step {i}: the standard path showed\n{(i < seenA.Length ? seenA[i] : "nothing")}\nthe fast path showed\n{(i < seenB.Length ? seenB[i] : "nothing")}");
+                var storedA = await DumpAsync(endA.AttemptId, twinAId);
+                var storedB = await DumpAsync(endB.AttemptId, twinBId);
+                var linesA = storedA.Split('\n');
+                var linesB = storedB.Split('\n');
+                var firstDifference = Enumerable.Range(0, Math.Max(linesA.Length, linesB.Length))
+                    .FirstOrDefault(i => i >= linesA.Length || i >= linesB.Length || linesA[i] != linesB[i], -1);
+                if (firstDifference >= 0)
+                    Require(false, $"The twins' stored tests differ at line {firstDifference}:\n{(firstDifference < linesA.Length ? linesA[firstDifference] : "nothing")}\n" +
+                        $"{(firstDifference < linesB.Length ? linesB[firstDifference] : "nothing")}");
+                var (recalled, read) = fast.MemoryUsage;
+                var (preparedTwin, chosenTwin) = fast.Usage;
+                Console.WriteLine($"V3 twins: {statesA.Count - 1} answers, {linesA.Length} stored rows identical; fast path: open block remembered {recalled} times, read {read}, " +
+                    $"next group prepared {preparedTwin} times, chosen on the spot {chosenTwin}");
+                Console.WriteLine($"MEASURE: placement v3 twins, round trips of each answer: standard {string.Join(" ", costsA)}; fast, checking its memory against the database (two reads more than in use) {string.Join(" ", costsB)}");
+                Require(recalled >= statesA.Count - 2 && read <= 1 && preparedTwin > 0 && chosenTwin == 0,
+                    $"The fast path did not take its shortcuts: remembered {recalled}, read {read}, prepared {preparedTwin}, chosen on the spot {chosenTwin}.");
+            }
             var retakeResult = await ResultAsync(strong, retakeFinal.AttemptId);
             Console.WriteLine("V3 strong retake:  " + Describe(retakeResult) + $", {retakeResult.RepeatedItems} repeated");
             Require(RankOf(retakeResult.EstimatedCefr) >= RankOf("C1"), "The retake lost the level: " + Describe(retakeResult));

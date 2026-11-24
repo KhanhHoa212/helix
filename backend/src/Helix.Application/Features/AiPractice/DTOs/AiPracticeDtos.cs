@@ -17,7 +17,27 @@ public sealed record StudentAiContextSummaryDto(
     // The student's placement level by the shared rule (it looks at earlier tests too) and whether a lower newest result is still waiting
     // for a second one. Null when no finished test set a level.
     string? PlacementLevel = null,
-    bool PlacementLevelHolding = false);
+    bool PlacementLevelHolding = false,
+    // What is known about each skill, read from the skill state kept in the student's memory. Null when the student has no such state yet,
+    // which means every level is unknown (not that something failed). Speaking, Pronunciation and the others are listed too, with no level.
+    IReadOnlyList<StudentSkillLevelDto>? SkillLevels = null,
+    // The companion skills (Grammar, Reading…) the student chose to focus on in their learning profile, in the companion's order. Empty when
+    // none were chosen.
+    IReadOnlyList<string>? TargetSkills = null);
+
+/// <summary>One skill of the student as the AI prompts need it: the level measured for that skill (null when none), and how much to trust it.</summary>
+/// <param name="Level">The confirmed question level (PreA1 to C2) a Final measurement supports. Null when the skill was never measured.</param>
+/// <param name="HeldLevel">A lower level the newest measurement showed, which waits for a second one before it replaces <paramref name="Level"/>.</param>
+/// <param name="Status">NoData, Emerging, Developing or Solid.</param>
+public sealed record StudentSkillLevelDto(
+    string Skill,
+    string? Level,
+    string? HeldLevel,
+    string Status,
+    decimal? Score,
+    decimal Confidence,
+    string? Source,
+    DateTimeOffset? MeasuredAt);
 
 public sealed record AiPhonePronunciationDto(
     string Phone,
@@ -43,8 +63,10 @@ public sealed record AiPronunciationScoresDto(
     string Source = "gop");
 
 /// <summary>
-/// Feedback on one learner turn: Gemini's score, grammar note and better sentence, plus the
-/// measured word / phone scores merged in later from pronunciation-service (GOP).
+/// Feedback on one learner turn: Gemini's grammar note and better sentence, plus the measured word /
+/// phone scores merged in later from pronunciation-service (GOP). <c>Score</c> is the measured GOP
+/// overall score once pronunciation scoring has run (0 until then); Gemini is no longer asked to guess
+/// one. Older turns may still carry a Gemini score here.
 /// <c>UnclearPhrase</c> is the part of the transcript that made no sense in context (probably a
 /// mispronounced word): no better sentence is offered for it, because the intended words are unknown.
 /// </summary>
@@ -56,6 +78,12 @@ public sealed record AiTurnFeedbackDto(
     string? DetectedLanguage = "en",
     AiPronunciationScoresDto? PronunciationScores = null,
     string? UnclearPhrase = null);
+
+/// <summary>
+/// The part of a streamed turn that is ready before the feedback: what the learner said and the
+/// partner's reply, so the reply can be spoken while the rest is still being written.
+/// </summary>
+public sealed record AiTurnPreviewDto(string StudentTranscript, string AiReplyText);
 
 // --- pronunciation-service (GOP) raw result ---
 
@@ -104,7 +132,10 @@ public sealed record FixItItemDto(
 /// <summary>A minimal pair: the word with the sound vs. the word it is often confused with.</summary>
 public sealed record FixItPairDto(string Target, string Contrast);
 
-/// <summary>Result of one spoken "Fix it" attempt, scored against the exact target text.</summary>
+/// <summary>
+/// Result of one spoken "Fix it" attempt, scored against the exact target text.
+/// <paramref name="SaidOriginal"/>: the recording fits the learner's old (wrong) sentence clearly better.
+/// </summary>
 public sealed record FixItAttemptResultDto(
     string MistakeId,
     string TargetText,
@@ -113,7 +144,8 @@ public sealed record FixItAttemptResultDto(
     bool IsFinal,
     IReadOnlyList<AiWordPronunciationDto> Words,
     AiPronunciationScoresDto Scores,
-    string MasteryStatus);
+    string MasteryStatus,
+    bool SaidOriginal = false);
 
 /// <summary>
 /// A mission goal of the call and whether the learner has done it. <paramref name="UnlockTurn"/> is the
@@ -171,7 +203,9 @@ public sealed record AiRoleplayPromptContext(
     int? TurnsLeftAfterThis = null,
     bool CloseWhenGoalsDone = true,
     bool IsGuided = false,
-    int? CurrentTurn = null);
+    int? CurrentTurn = null,
+    // Call report only: the measured scores, so the feedback text agrees with the numbers shown.
+    Common.SessionScores? MeasuredScores = null);
 
 public sealed record GeminiRoleplayEvaluationResult(
     string StudentTranscript,
@@ -198,6 +232,9 @@ public sealed class AiRecordedMistakeItem
     public int ConsecutiveCorrectCount { get; set; } = 0;
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? LastPracticedAt { get; set; }
+
+    /// <summary>When the last correct result was recorded: two correct results only count in a row on different days.</summary>
+    public DateTimeOffset? LastCorrectAt { get; set; }
 }
 
 public sealed class LearningMemoryPayload
@@ -207,12 +244,21 @@ public sealed class LearningMemoryPayload
     public List<AiRecordedMistakeItem> RecordedMistakes { get; set; } = [];
 }
 
+/// <summary>
+/// The stored report of a call (<c>SummaryFeedbackJson</c>). Gemini writes only the feedback text and
+/// the mistakes; the scores are computed by <see cref="Common.SessionScoreCalculator"/> from measured
+/// data, and the pronunciation summary is frozen here so the report reads the same every time.
+/// Reports from before that change carry the scores Gemini guessed and no pronunciation part.
+/// </summary>
 public sealed record GeminiSessionSummaryResult(
     int OverallScore,
-    int FluencyScore,
-    int AccuracyScore,
+    int? FluencyScore,
+    int? AccuracyScore,
     string EncouragingFeedback,
-    IReadOnlyList<GeminiExtractedMistake> ExtractedMistakes);
+    IReadOnlyList<GeminiExtractedMistake> ExtractedMistakes,
+    int? GoalsScore = null,
+    AiSessionPronunciationDto? Pronunciation = null,
+    bool ScoresMeasured = false);
 
 public sealed record GeminiExtractedMistake(
     string MistakeType,
@@ -221,17 +267,24 @@ public sealed record GeminiExtractedMistake(
     string Explanation,
     string GrammarRuleTag);
 
+/// <summary>
+/// A call report. <paramref name="FluencyScore"/> (measured speech fluency), <paramref name="AccuracyScore"/>
+/// (share of English sentences that needed no correction) and <paramref name="GoalsScore"/> are null when
+/// the call gave nothing to measure them on.
+/// </summary>
 public sealed record AiSessionSummaryDto(
     long SessionId,
     bool IsAbandoned,
     int OverallScore,
-    int FluencyScore,
-    int AccuracyScore,
+    int? FluencyScore,
+    int? AccuracyScore,
     string EncouragingFeedback,
     IReadOnlyList<AiRecordedMistakeItem> NewMistakes,
     IReadOnlyList<AiRecordedMistakeItem> AllUnmasteredMistakes,
     AiSessionPronunciationDto? Pronunciation = null,
-    IReadOnlyList<AiObjectiveDto>? Objectives = null);
+    IReadOnlyList<AiObjectiveDto>? Objectives = null,
+    int? GoalsScore = null,
+    bool ScoresMeasured = false);
 
 /// <summary>A sound that was weak several times during one session (from GOP phone scores).</summary>
 public sealed record AiWeakSoundDto(
@@ -290,7 +343,6 @@ public sealed record ListeningQuizResultItemDto(
     string Title,
     string ChannelTitle);
 
-public sealed record ReportListeningQuestionResultDto(bool Hidden);
 
 /// <summary>The reviewer's verdict on one question.</summary>
 public sealed record ListeningQuestionReview(string QuestionId, bool Keep, string? Reason);
@@ -312,13 +364,29 @@ public sealed record ListeningQuizQuestionDto(
     double EndSeconds,
     int EvidenceSentenceCount = 0);
 
+/// <summary>
+/// A quiz written for one student when they start a video, at <c>CefrLevel</c> (their level at that moment). It is not
+/// saved; <c>QuizToken</c> is its protected answer key, sent back with the answers so the server can grade them.
+/// </summary>
 public sealed record ListeningQuizDto(
     string VideoId,
     string Title,
     string ChannelTitle,
     double CoveredUntilSeconds,
     bool CoversWholeVideo,
-    IReadOnlyList<ListeningQuizQuestionDto> Questions);
+    IReadOnlyList<ListeningQuizQuestionDto> Questions,
+    string CefrLevel,
+    string QuizToken);
+
+/// <summary>A video of the listening library, as the lobby lists it.</summary>
+public sealed record ListeningVideoDto(
+    string VideoId,
+    string Title,
+    string ChannelTitle,
+    string CefrLevel,
+    string Topic,
+    string Description,
+    int DurationSeconds);
 
 /// <summary>One sentence of a video, with where it sits in the video.</summary>
 public sealed record TranscriptSentenceDto(string Id, string Text, double StartSeconds, double EndSeconds);

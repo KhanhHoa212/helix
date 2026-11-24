@@ -1,0 +1,48 @@
+namespace Helix.Application.Features.ProficiencySummary;
+
+/// <summary>
+/// The strengths and points to work on the system picks by itself from the evidence pack, with no AI. The page words them in the student's
+/// language and shows them while a summary is written, when writing failed, or when there is none.
+/// </summary>
+public static class ProficiencySummaryFallbackRules
+{
+    /// <summary>A question level only counts as held (or as where a skill breaks) with this many answers at it.</summary>
+    public const int MinBandAnswers = 3;
+
+    private static readonly string[] CefrOrder = ["PreA1", "A1", "A2", "B1", "B2", "C1", "C2"];
+
+    public static ProficiencySummaryFallback Build(ProficiencyEvidence evidence)
+    {
+        static decimal Share(int correct, int total) => total == 0 ? 0 : (decimal)correct / total;
+        static int Rank(string cefr) => Array.IndexOf(CefrOrder, cefr);
+
+        var strengths = evidence.Topics.Where(t => t.Signal == TopicSignal.Strong)
+            .OrderByDescending(t => Share(t.Correct, t.Total)).ThenByDescending(t => t.Total).ThenBy(t => t.Id, StringComparer.Ordinal)
+            .Select(t => new ProficiencyFallbackItem("Topic", t.Skill, t.Topic, t.Correct, t.Total))
+            // The highest question level each skill held (most answers right).
+            .Concat(evidence.Bands.Where(b => b.Total >= MinBandAnswers && Share(b.Correct, b.Total) >= ProficiencyEvidenceRules.StrongShare)
+                .GroupBy(b => b.Skill).Select(g => g.OrderByDescending(b => Rank(b.Cefr)).First())
+                .OrderByDescending(b => Rank(b.Cefr)).ThenBy(b => b.Id, StringComparer.Ordinal)
+                .Select(b => new ProficiencyFallbackItem("Band", b.Skill, b.Cefr, b.Correct, b.Total)))
+            .Take(ProficiencySummaryPrompt.MaxPoints)
+            .ToArray();
+
+        var improvements = evidence.Topics.Where(t => t.Signal == TopicSignal.Weak)
+            .OrderBy(t => Share(t.Correct, t.Total)).ThenByDescending(t => t.Total).ThenBy(t => t.Id, StringComparer.Ordinal)
+            .Select(t => new ProficiencyFallbackItem("Topic", t.Skill, t.Topic, t.Correct, t.Total))
+            // The lowest question level where each skill starts to break (most answers wrong).
+            .Concat(evidence.Bands.Where(b => b.Total >= MinBandAnswers && Share(b.Correct, b.Total) <= ProficiencyEvidenceRules.WeakShare)
+                .GroupBy(b => b.Skill).Select(g => g.OrderBy(b => Rank(b.Cefr)).First())
+                .OrderBy(b => Rank(b.Cefr)).ThenBy(b => b.Id, StringComparer.Ordinal)
+                .Select(b => new ProficiencyFallbackItem("Band", b.Skill, b.Cefr, b.Correct, b.Total)))
+            .Concat(evidence.SpeakingPatterns.Select(p => new ProficiencyFallbackItem("Speaking", null, p.Tag, null, null)))
+            .Take(ProficiencySummaryPrompt.MaxPoints)
+            .ToArray();
+
+        return new ProficiencySummaryFallback(strengths, improvements);
+    }
+
+    public static ProficiencySummaryBasis Basis(ProficiencyEvidence evidence) =>
+        new(evidence.Tests, evidence.LatestTestAt, evidence.Activity.SpeakingSessions, evidence.Activity.ListeningQuizzes,
+            evidence.Activity.DictationGames, evidence.Mentor is not null);
+}

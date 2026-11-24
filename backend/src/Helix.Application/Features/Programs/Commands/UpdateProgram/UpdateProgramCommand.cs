@@ -1,3 +1,4 @@
+using Helix.Application.Common.Security;
 using Helix.Application.Features.Programs.DTOs;
 using Helix.Domain.Enums;
 using MediatR;
@@ -13,4 +14,10 @@ public record UpdateProgramCommand(
     DateOnly? EndDate,
     string? HopeSchoolLink,
     long? CoordinatorId = null
-) : IRequest<ProgramDto>;
+) : IRequest<ProgramDto>, IAuditableCommand
+{
+    public string AuditAction => "Program.Updated";
+    public string AuditEntityType => "Program";
+    public string AuditEntityId => Id.ToString();
+    public string AuditDetails => $"Name: {Name}\nStatus: {Status}";
+}

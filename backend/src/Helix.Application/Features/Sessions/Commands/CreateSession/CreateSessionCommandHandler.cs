@@ -8,6 +8,7 @@ using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Helix.Application.Features.Sessions.Commands.CreateSession;
 
@@ -16,14 +17,21 @@ public class CreateSessionCommandHandler : IRequestHandler<CreateSessionCommand,
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
+    private readonly IAuditScope? _auditScope;
+    private readonly ILogger<CreateSessionCommandHandler>? _logger;
 
     public CreateSessionCommandHandler(
         IApplicationDbContext context,
-        ICurrentUserService currentUser, IDateTimeService clock)
+        ICurrentUserService currentUser,
+        IDateTimeService clock,
+        IAuditScope? auditScope = null,
+        ILogger<CreateSessionCommandHandler>? logger = null)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
+        _auditScope = auditScope;
+        _logger = logger;
     }
 
     public async Task<SessionDto> Handle(
@@ -62,7 +70,7 @@ public class CreateSessionCommandHandler : IRequestHandler<CreateSessionCommand,
             throw new NotFoundException(nameof(Class), request.ClassId);
         }
 
-        SessionAccess.RequireCoordinator(actor);
+        SessionAccess.RequireScheduleManager(actor);
         await Timetable.TimetableSlotPolicy.RequireAsync(_context,
             [(request.StartTime, request.EndTime)], cancellationToken);
 
@@ -123,6 +131,19 @@ public class CreateSessionCommandHandler : IRequestHandler<CreateSessionCommand,
 
         _context.Sessions.Add(session);
         await _context.SaveChangesAsync(cancellationToken);
+
+        if (_auditScope?.Current is not null)
+        {
+            _auditScope.Enrich(session.Id.ToString(), null);
+            try
+            {
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Audit enrichment failed for created session {SessionId}.", session.Id);
+            }
+        }
 
         return new SessionDto(
             session.Id,

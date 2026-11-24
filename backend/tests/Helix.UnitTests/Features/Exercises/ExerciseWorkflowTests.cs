@@ -4,7 +4,7 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Exercises;
 using Helix.Application.Features.Exercises.Commands.ImportExercise;
-using Helix.Application.Features.Exercises.Commands.RetryExercise;
+using Helix.Application.Features.Exercises.Commands.ExtractExercise;
 using Helix.Application.Features.Exercises.Commands.SaveExercise;
 using Helix.Application.Features.Exercises.Commands.SaveExerciseResponse;
 using Helix.Application.Features.Exercises.DTOs;
@@ -24,92 +24,84 @@ namespace Helix.UnitTests.Features.Exercises;
 public class ExerciseWorkflowTests
 {
     [Fact]
-    public async Task Approve_WholeWordImage_CopiesIndependentImageWithoutOcr()
+    public async Task Approve_WholeWordImage_CopiesIndependentImage()
     {
         var f = new Fixture();
-        f.Pdf.SetupGet(x => x.IsConfigured).Returns(false);
-        f.Exercise.PagesJson = ExerciseJson.Write(new[] { new ExtractedExercisePage(1, "Word image", "docx-image", [], "private/word-image.png") });
+        f.Exercise.PagesJson = ExerciseJson.Write(new[] { new ExtractedExercisePage(1, "", "docx-image", [], "private/word-image.png") });
         f.Storage.Setup(x => x.CopyFileAsync("private/word-image.png", "exercise-question.png", It.IsAny<CancellationToken>())).ReturnsAsync("private/copied.png");
         var draft = f.Draft with { Questions = [f.Question with { Image = new SourceRegionDto(1, 0, 0, 1, 1) }] };
         await f.Save().Handle(new(10, f.Version, draft, true), default);
         Assert.Equal("approved", f.Exercise.Status);
         Assert.Contains("private/copied.png", f.Exercise.QuestionImagesJson);
-        f.Pdf.Verify(x => x.CropAsync(It.IsAny<string>(), It.IsAny<SourceRegionDto>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task Import_WordWithoutOcr_ValidatesAndQueuesPrivateDocx()
+    public async Task Approve_ImageFromTextSection_IsRejected()
     {
-        var f = new Fixture(); f.Assignment.Exercise = null;
-        f.Pdf.SetupGet(p => p.IsConfigured).Returns(false);
-        f.SourceStorage.Setup(s => s.UploadWordAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>())).ReturnsAsync("private/source.docx");
-        using var content = new MemoryStream("mock docx"u8.ToArray());
-        await f.Import().Handle(new(10, "test.DOCX", content.Length, content), CancellationToken.None);
-        f.Word.Verify(w => w.Validate(content), Times.Once);
-        Assert.Equal("private/source.docx", Assert.Single(f.Exercises).SourceKey);
-        Assert.Equal("queued", f.Exercises[0].Status);
-        f.SourceStorage.Verify(s => s.UploadPdfAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()), Times.Never);
+        var f = new Fixture();
+        f.Exercise.PagesJson = ExerciseJson.Write(new[] { new ExtractedExercisePage(1, "Text", "text", [], "") });
+        var draft = f.Draft with { Questions = [f.Question with { Image = new SourceRegionDto(1, 0, 0, 1, 1) }] };
+        await Assert.ThrowsAsync<ValidationException>(() => f.Save().Handle(new(10, f.Version, draft, true), default));
+        f.Storage.Verify(x => x.CopyFileAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task Import_InvalidWord_DoesNotUploadOrQueue()
-    {
-        var f = new Fixture(); f.Assignment.Exercise = null;
-        f.Word.Setup(w => w.Validate(It.IsAny<Stream>())).Throws(new ValidationException("File", "Invalid Word"));
-        using var content = new MemoryStream("invalid docx"u8.ToArray());
-        await Assert.ThrowsAsync<ValidationException>(() => f.Import().Handle(new(10, "test.docx", content.Length, content), CancellationToken.None));
-        Assert.Empty(f.Exercises);
-        f.SourceStorage.Verify(s => s.UploadWordAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
-    public void Import_LegacyWordIsManualOnlyAndMacroFilesRemainUnsupported()
+    public void Import_Validator_AcceptsWordAndPdfOnly()
     {
         var validator = new ImportExerciseCommandValidator();
         Assert.True(validator.Validate(new ImportExerciseCommand(1, "exercise.docx", 100, Stream.Null)).IsValid);
-        Assert.True(validator.Validate(new ImportExerciseCommand(1, "exercise.doc", 100, Stream.Null)).IsValid);
+        Assert.True(validator.Validate(new ImportExerciseCommand(1, "exercise.PDF", ExerciseRules.MaxSourceBytes, Stream.Null)).IsValid);
+        Assert.False(validator.Validate(new ImportExerciseCommand(1, "exercise.pdf", ExerciseRules.MaxSourceBytes + 1, Stream.Null)).IsValid);
         Assert.False(validator.Validate(new ImportExerciseCommand(1, "exercise.docm", 100, Stream.Null)).IsValid);
+        Assert.False(validator.Validate(new ImportExerciseCommand(1, null!, 10, Stream.Null)).IsValid);
     }
 
     [Fact]
-    public async Task Import_LegacyWord_QueuesPrivateSourceWithoutOcrOrParsing()
+    public async Task Import_ValidPdf_StoresTextAndStartsReading()
     {
         var f = new Fixture(); f.Assignment.Exercise = null;
-        f.Pdf.SetupGet(p => p.IsConfigured).Returns(false);
-        f.SourceStorage.Setup(s => s.UploadLegacyWordAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync("private/source.doc");
-        using var content = new MemoryStream([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0, 0]);
+        var result = await f.Import().Handle(f.Upload(), CancellationToken.None);
+        var stored = Assert.Single(f.Exercises);
+        Assert.Equal("processing", stored.Status);
+        Assert.Null(stored.ApprovedAt);
+        Assert.Equal(64, stored.SourceSha256.Length);
+        Assert.Equal("private/source.pdf", stored.SourceKey);
+        Assert.Equal(1, result.TotalBatches);
+        Assert.Empty(ExerciseJson.Draft(stored.DraftJson).Questions);
+        Assert.Equal("Question 1. She ___ to school.", Assert.Single(ExerciseJson.Pages(stored.PagesJson)).Text);
+        Assert.Equal(AssignmentStatus.Draft, f.Assignment.Status);
+    }
 
-        await f.Import().Handle(new(10, "source.doc", content.Length, content), CancellationToken.None);
+    [Fact]
+    public async Task Import_LegacyWord_AsksForDocxBeforeStorage()
+    {
+        var f = new Fixture(); f.Assignment.Exercise = null;
+        using var content = new MemoryStream(new byte[] { 0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1 });
+        var error = await Assert.ThrowsAsync<ConflictException>(() =>
+            f.Import().Handle(new(10, "source.doc", content.Length, content), CancellationToken.None));
+        Assert.Equal("EXERCISE_LEGACY_WORD", error.Code);
+        f.Reader.Verify(r => r.ReadAsync(It.IsAny<byte[]>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
 
-        Assert.Equal("private/source.doc", Assert.Single(f.Exercises).SourceKey);
-        f.Word.Verify(w => w.Validate(It.IsAny<Stream>()), Times.Never);
+    [Fact]
+    public async Task Import_AiNotConfigured_IsExplicitlyUnavailable()
+    {
+        var f = new Fixture(); f.Assignment.Exercise = null; f.Extractor.SetupGet(e => e.IsConfigured).Returns(false);
+        var error = await Assert.ThrowsAsync<ConflictException>(() => f.Import().Handle(f.Upload(), CancellationToken.None));
+        Assert.Equal("EXERCISE_AI_NOT_CONFIGURED", error.Code);
         f.SourceStorage.Verify(s => s.UploadPdfAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task Import_SpoofedLegacyWord_RejectsSignatureBeforeStorage()
+    public async Task Import_UnreadableFile_DoesNotUploadOrReplace()
     {
-        var f = new Fixture(); f.Assignment.Exercise = null;
-        using var content = new MemoryStream("not a real Word file"u8.ToArray());
-
-        await Assert.ThrowsAsync<ValidationException>(() =>
-            f.Import().Handle(new(10, "source.doc", content.Length, content), CancellationToken.None));
-
-        f.SourceStorage.Verify(s => s.UploadLegacyWordAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task Import_ValidPdf_QueuesPrivateSourceWithoutPublishing()
-    {
-        var f = new Fixture(); f.Assignment.Exercise = null;
-        await f.Import().Handle(f.Upload(), CancellationToken.None);
-        var stored = Assert.Single(f.Exercises);
-        Assert.Equal("queued", stored.Status);
-        Assert.Null(stored.ApprovedAt);
-        Assert.Equal(64, stored.SourceSha256.Length);
-        Assert.Equal("private/source.pdf", stored.SourceKey);
-        Assert.Equal(AssignmentStatus.Draft, f.Assignment.Status);
+        var f = new Fixture(); var oldDraft = f.Exercise.DraftJson;
+        f.Reader.Setup(r => r.ReadAsync(It.IsAny<byte[]>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ConflictException("Scanned", "EXERCISE_DOCUMENT_SCANNED"));
+        await Assert.ThrowsAsync<ConflictException>(() => f.Import().Handle(f.Upload() with { ExpectedUpdatedAt = f.Version }, CancellationToken.None));
+        f.SourceStorage.Verify(s => s.UploadPdfAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.Equal(oldDraft, f.Exercise.DraftJson);
+        Assert.Equal("review", f.Exercise.Status);
     }
 
     [Fact]
@@ -128,28 +120,12 @@ public class ExerciseWorkflowTests
     }
 
     [Fact]
-    public async Task Import_SpoofedPdf_RejectsSignature()
-    {
-        var f = new Fixture(); f.Assignment.Exercise = null;
-        var bytes = Encoding.UTF8.GetBytes("not a PDF file");
-        await Assert.ThrowsAsync<ValidationException>(() => f.Import().Handle(new(10, "source.pdf", bytes.Length, new MemoryStream(bytes)), CancellationToken.None));
-        f.SourceStorage.Verify(s => s.UploadPdfAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
     public async Task Import_SaveFailure_CleansOnlyUploadedSource()
     {
         var f = new Fixture(); f.Assignment.Exercise = null;
         f.Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new DbUpdateException("failure"));
         await Assert.ThrowsAsync<DbUpdateException>(() => f.Import().Handle(f.Upload(), CancellationToken.None));
         f.Storage.Verify(s => s.DeleteFileAsync("private/source.pdf", CancellationToken.None), Times.Once);
-    }
-
-    [Fact]
-    public async Task Import_UnconfiguredOcr_IsExplicitlyUnavailable()
-    {
-        var f = new Fixture(); f.Assignment.Exercise = null; f.Pdf.SetupGet(p => p.IsConfigured).Returns(false);
-        await Assert.ThrowsAsync<ConflictException>(() => f.Import().Handle(f.Upload(), CancellationToken.None));
     }
 
     [Fact]
@@ -160,9 +136,8 @@ public class ExerciseWorkflowTests
         f.Exercise.QuestionImagesJson = ExerciseJson.Write(new Dictionary<string, string> { ["q1"] = "private/crop.png" });
         await f.Import().Handle(f.Upload() with { ExpectedUpdatedAt = f.Version }, CancellationToken.None);
         Assert.Empty(f.Exercises);
-        Assert.Equal("queued", f.Exercise.Status);
-        Assert.Null(f.Exercise.DraftJson);
-        Assert.Null(f.Exercise.PagesJson);
+        Assert.Equal("processing", f.Exercise.Status);
+        Assert.Empty(ExerciseJson.Draft(f.Exercise.DraftJson).Questions);
         Assert.Null(f.Exercise.QuestionImagesJson);
         Assert.Null(f.Exercise.ApprovedAt);
         f.Storage.Verify(s => s.DeleteFileAsync("private/old.pdf", CancellationToken.None), Times.Once);
@@ -180,24 +155,82 @@ public class ExerciseWorkflowTests
     }
 
     [Fact]
-    public async Task Import_ReplacementStorageCleanupFails_KeepsOldFilesInDurableQueue()
+    public async Task Import_ReplaceWhileReading_DoesNotUpload()
+    {
+        var f = new Fixture(); f.Exercise.Status = "processing"; f.Exercise.ProcessingStartedAt = DateTimeOffset.UtcNow;
+        await Assert.ThrowsAsync<ConflictException>(() => f.Import().Handle(
+            f.Upload() with { ExpectedUpdatedAt = f.Version }, CancellationToken.None));
+        f.SourceStorage.Verify(s => s.UploadPdfAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Import_ReplacementSaveFailure_DeletesNewUploadButKeepsOldFiles()
+    {
+        var f = new Fixture(); f.Exercise.SourceKey = "private/old.pdf";
+        f.Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new DbUpdateException("failure"));
+        await Assert.ThrowsAsync<DbUpdateException>(() => f.Import().Handle(
+            f.Upload() with { ExpectedUpdatedAt = f.Version }, CancellationToken.None));
+        f.Storage.Verify(s => s.DeleteFileAsync("private/source.pdf", CancellationToken.None), Times.Once);
+        f.Storage.Verify(s => s.DeleteFileAsync("private/old.pdf", It.IsAny<CancellationToken>()), Times.Never);
+        f.Storage.Verify(s => s.DeleteFileAsync("private/page.png", It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Extract_LastBatch_AppendsQuestionsAndOpensReview()
+    {
+        var f = new Fixture(); f.StartReading();
+        f.Extractor.Setup(e => e.ExtractAsync(It.IsAny<ExerciseExtractionRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ExerciseExtractionResult("model", [
+                new("SingleChoice", "She ___ to school.", "", [new("A", "go"), new("B", "goes")], ["B"], "document", "Answer: B", "Ngôi 3 số ít.", 1),
+                new("Essay", "Write about your school.", "", null, null, "none", null, null, 1)
+            ], false));
+        var progress = await f.Extract().Handle(new(10, 0), CancellationToken.None);
+        Assert.Equal("review", f.Exercise.Status);
+        Assert.Equal(2, progress.QuestionCount);
+        Assert.Equal(0, progress.NeedsReviewCount);
+        var draft = ExerciseJson.Draft(f.Exercise.DraftJson);
+        Assert.Equal(["q1", "q2"], draft.Questions.Select(q => q.Id));
+        Assert.Equal("source", draft.Questions[0].AnswerOrigin);
+        Assert.Null(f.Exercise.ProcessingStartedAt);
+    }
+
+    [Fact]
+    public async Task Extract_AiFailure_ReleasesClaimAndKeepsReading()
+    {
+        var f = new Fixture(); f.StartReading();
+        f.Extractor.Setup(e => e.ExtractAsync(It.IsAny<ExerciseExtractionRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ExerciseExtractionResult("model", [], true, "EXERCISE_AI_TIMEOUT"));
+        var error = await Assert.ThrowsAsync<ConflictException>(() => f.Extract().Handle(new(10, 0), CancellationToken.None));
+        Assert.Equal("EXERCISE_AI_TIMEOUT", error.Code);
+        Assert.Equal("processing", f.Exercise.Status);
+        Assert.Null(f.Exercise.ProcessingStartedAt);
+    }
+
+    [Fact]
+    public async Task Extract_WhileAnotherRequestReads_IsRejected()
+    {
+        var f = new Fixture(); f.StartReading(); f.Exercise.ProcessingStartedAt = DateTimeOffset.UtcNow;
+        var error = await Assert.ThrowsAsync<ConflictException>(() => f.Extract().Handle(new(10, 0), CancellationToken.None));
+        Assert.Equal("EXERCISE_EXTRACTION_RUNNING", error.Code);
+        f.Extractor.Verify(e => e.ExtractAsync(It.IsAny<ExerciseExtractionRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Extract_FinishedExercise_ReturnsProgressWithoutCallingAi()
     {
         var f = new Fixture();
-        f.Exercise.SourceKey = "private/old.pdf";
-        var cleanup = new List<AssignmentFileDeletion>();
-        f.Context.SetupGet(c => c.AssignmentFileDeletions).Returns(MockDbSetFactory.Create(cleanup).Object);
-        f.Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() =>
-        {
-            Assert.Equal("queued", f.Exercise.Status);
-            Assert.Equal(new[] { "private/old.pdf", "private/page.png" }, cleanup.Select(job => job.StorageKey));
-            return 1;
-        });
-        f.Storage.Setup(s => s.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        var progress = await f.Extract().Handle(new(10, 0), CancellationToken.None);
+        Assert.Equal("review", progress.Status);
+        f.Extractor.Verify(e => e.ExtractAsync(It.IsAny<ExerciseExtractionRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
 
-        await f.Import().Handle(f.Upload() with { ExpectedUpdatedAt = f.Version }, CancellationToken.None);
-
-        Assert.DoesNotContain(cleanup, job => job.StorageKey == "private/source.pdf");
-        Assert.Equal(2, cleanup.Count);
+    [Fact]
+    public async Task FinishExtraction_OpensQuestionsFoundSoFar()
+    {
+        var f = new Fixture(); f.StartReading();
+        var progress = await new FinishExerciseExtractionCommandHandler(f.Context.Object, f.User.Object).Handle(new(10), CancellationToken.None);
+        Assert.Equal("review", f.Exercise.Status);
+        Assert.Equal("review", progress.Status);
     }
 
     [Fact]
@@ -218,48 +251,6 @@ public class ExerciseWorkflowTests
 
         Assert.Single(cleanup);
         f.Storage.Verify(s => s.DeleteFileAsync("private/old-crop.png", It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task Import_ReplaceWhileProcessing_DoesNotUpload()
-    {
-        var f = new Fixture(); f.Exercise.Status = "processing";
-        await Assert.ThrowsAsync<ConflictException>(() => f.Import().Handle(
-            f.Upload() with { ExpectedUpdatedAt = f.Version }, CancellationToken.None));
-        f.SourceStorage.Verify(s => s.UploadPdfAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task Import_InvalidReplacement_PreservesExistingDraft()
-    {
-        var f = new Fixture(); var oldDraft = f.Exercise.DraftJson;
-        var bytes = Encoding.UTF8.GetBytes("not a PDF file");
-        await Assert.ThrowsAsync<ValidationException>(() => f.Import().Handle(
-            new(10, "source.pdf", bytes.Length, new MemoryStream(bytes), f.Version), CancellationToken.None));
-        Assert.Equal(oldDraft, f.Exercise.DraftJson);
-        Assert.Equal("review", f.Exercise.Status);
-    }
-
-    [Fact]
-    public async Task Import_ReplacementSaveFailure_DeletesNewUploadButKeepsOldFiles()
-    {
-        var f = new Fixture(); f.Exercise.SourceKey = "private/old.pdf";
-        f.Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new DbUpdateException("failure"));
-        await Assert.ThrowsAsync<DbUpdateException>(() => f.Import().Handle(
-            f.Upload() with { ExpectedUpdatedAt = f.Version }, CancellationToken.None));
-        f.Storage.Verify(s => s.DeleteFileAsync("private/source.pdf", CancellationToken.None), Times.Once);
-        f.Storage.Verify(s => s.DeleteFileAsync("private/old.pdf", It.IsAny<CancellationToken>()), Times.Never);
-        f.Storage.Verify(s => s.DeleteFileAsync("private/page.png", It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
-    public void Import_SizeBoundary_EnforcesFiftyMiB()
-    {
-        var validator = new ImportExerciseCommandValidator();
-        Assert.True(validator.Validate(new ImportExerciseCommand(1, "source.PDF", ExerciseRules.MaxPdfBytes, Stream.Null)).IsValid);
-        Assert.False(validator.Validate(new ImportExerciseCommand(1, "source.pdf", ExerciseRules.MaxPdfBytes + 1, Stream.Null)).IsValid);
-        Assert.False(validator.Validate(new ImportExerciseCommand(1, "source.pdf", 0, Stream.Null)).IsValid);
-        Assert.False(validator.Validate(new ImportExerciseCommand(1, null!, 10, Stream.Null)).IsValid);
     }
 
     [Fact]
@@ -286,7 +277,6 @@ public class ExerciseWorkflowTests
         Assert.Equal("", page.ImageKey);
         Assert.Single(ExerciseJson.Draft(exercise.DraftJson).Questions);
         f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
-        f.Pdf.Verify(p => p.CropAsync(It.IsAny<string>(), It.IsAny<SourceRegionDto>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -306,7 +296,7 @@ public class ExerciseWorkflowTests
         var f = new Fixture(); f.Exercise.SourceKey = "";
         f.Exercise.PagesJson = ExerciseJson.Write(new[] { new ExtractedExercisePage(1, "", "manual", [], "") });
 
-        var result = await new GetExerciseReviewQueryHandler(f.Context.Object, f.User.Object, f.Storage.Object, f.Pdf.Object)
+        var result = await new GetExerciseReviewQueryHandler(f.Context.Object, f.User.Object, f.Storage.Object, f.Extractor.Object)
             .Handle(new(10), CancellationToken.None);
 
         Assert.Null(result.SourceUrl);
@@ -359,28 +349,10 @@ public class ExerciseWorkflowTests
     }
 
     [Fact]
-    public async Task Save_ImageApproval_CropsOnlyValidatedSourceRegion()
-    {
-        var f = new Fixture(); var region = new SourceRegionDto(1, 0, 0, .5m, .5m);
-        var draft = f.Draft with { Questions = [f.Question with { Image = region }] };
-        await f.Save().Handle(new(10, f.Version, draft, true), CancellationToken.None);
-        f.Pdf.Verify(p => p.CropAsync("private/page.png", region, It.IsAny<CancellationToken>()), Times.Once);
-        Assert.Contains("private/crop.png", f.Exercise.QuestionImagesJson);
-    }
-
-    [Fact]
-    public async Task Save_InvalidCrop_IsRejectedBeforeCropService()
-    {
-        var f = new Fixture(); var draft = f.Draft with { Questions = [f.Question with { Image = new(1, 0, 0, 2, 1) }] };
-        await Assert.ThrowsAsync<ValidationException>(() => f.Save().Handle(new(10, f.Version, draft, true), CancellationToken.None));
-        f.Pdf.Verify(p => p.CropAsync(It.IsAny<string>(), It.IsAny<SourceRegionDto>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
     public async Task Review_Student_CannotGetPrivatePages()
     {
         var f = new Fixture(UserRole.Student);
-        var handler = new GetExerciseReviewQueryHandler(f.Context.Object, f.User.Object, f.Storage.Object, f.Pdf.Object);
+        var handler = new GetExerciseReviewQueryHandler(f.Context.Object, f.User.Object, f.Storage.Object, f.Extractor.Object);
         await Assert.ThrowsAsync<ForbiddenAccessException>(() => handler.Handle(new(10), CancellationToken.None));
         f.Storage.Verify(s => s.GetPresignedUrlAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -405,21 +377,6 @@ public class ExerciseWorkflowTests
         var f = new Fixture(UserRole.Student); f.Publish(); f.Enrollments[0].Status = EnrollmentStatus.Dropped;
         var handler = new GetStudentExerciseQueryHandler(f.Context.Object, f.User.Object, f.Storage.Object, f.Clock.Object);
         await Assert.ThrowsAsync<ForbiddenAccessException>(() => handler.Handle(new(10), CancellationToken.None));
-    }
-
-    [Fact]
-    public async Task Retry_FailedImport_QueuesAgain()
-    {
-        var f = new Fixture(); f.Exercise.Status = "failed";
-        await new RetryExerciseCommandHandler(f.Context.Object, f.User.Object, f.Pdf.Object).Handle(new(10, f.Version), CancellationToken.None);
-        Assert.Equal("queued", f.Exercise.Status);
-    }
-
-    [Fact]
-    public async Task Retry_ProcessingImport_DoesNotDuplicateWork()
-    {
-        var f = new Fixture(); f.Exercise.Status = "processing";
-        await Assert.ThrowsAsync<ConflictException>(() => new RetryExerciseCommandHandler(f.Context.Object, f.User.Object, f.Pdf.Object).Handle(new(10, f.Version), CancellationToken.None));
     }
 
     [Fact]
@@ -1028,7 +985,8 @@ public class ExerciseWorkflowTests
         public Mock<ICurrentUserService> User { get; } = new();
         public Mock<IFileStorageService> Storage { get; } = new();
         public Mock<IExerciseSourceStorage> SourceStorage { get; } = new();
-        public Mock<IExercisePdfService> Pdf { get; } = new();
+        public Mock<IExerciseQuestionExtractor> Extractor { get; } = new();
+        public Mock<IExerciseSourceReader> Reader { get; } = new();
         public Mock<IDateTimeService> Clock { get; } = new();
         public List<AssignmentExercise> Exercises { get; } = [];
         public List<ExerciseResponseDraft> Responses { get; } = [];
@@ -1041,7 +999,7 @@ public class ExerciseWorkflowTests
         public Fixture(UserRole role = UserRole.Mentor)
         {
             Exercise = new() { Id = 30, AssignmentId = 10, Status = "review", UpdatedAt = Version, SourceKey = "private/source.pdf",
-                PagesJson = ExerciseJson.Write(new[] { new ExtractedExercisePage(1, "SECRET source", "ocr", [], "private/page.png") }), DraftJson = ExerciseJson.Write(Draft) };
+                PagesJson = ExerciseJson.Write(new[] { new ExtractedExercisePage(1, "SECRET source", "docx-image", [], "private/page.png") }), DraftJson = ExerciseJson.Write(Draft) };
             Assignment = new() { Id = 10, ClassId = 20, Class = new() { Id = 20, MentorId = 1 }, Title = "Test", MaxScore = 10, Deadline = Version.AddDays(1), Status = AssignmentStatus.Draft, Exercise = Exercise };
             Context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create(new List<User> { new() { Id = 1, Role = UserRole.Mentor, Status = UserStatus.Active }, new() { Id = 2, Role = UserRole.Student, Status = UserStatus.Active } }).Object);
             Context.SetupGet(c => c.Assignments).Returns(MockDbSetFactory.Create(new List<Assignment> { Assignment }).Object);
@@ -1061,16 +1019,24 @@ public class ExerciseWorkflowTests
                 .Returns((long _, long _, Func<CancellationToken, Task> operation, CancellationToken token) => operation(token));
             User.SetupGet(u => u.IsAuthenticated).Returns(true); User.SetupGet(u => u.UserId).Returns(role == UserRole.Mentor ? "1" : "2");
             Clock.SetupGet(c => c.UtcNow).Returns(Version.UtcDateTime);
-            Pdf.SetupGet(p => p.IsConfigured).Returns(true);
-            Pdf.Setup(p => p.CropAsync(It.IsAny<string>(), It.IsAny<SourceRegionDto>(), It.IsAny<CancellationToken>())).ReturnsAsync("private/crop.png");
+            Extractor.SetupGet(p => p.IsConfigured).Returns(true);
+            Reader.Setup(r => r.ReadAsync(It.IsAny<byte[]>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new[] { new ExtractedExercisePage(1, "Question 1. She ___ to school.", "text", [], "") });
+            Storage.Setup(s => s.CopyFileAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync("private/crop.png");
             SourceStorage.Setup(s => s.UploadPdfAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>())).ReturnsAsync("private/source.pdf");
             Storage.Setup(s => s.GetPresignedUrlAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>())).ReturnsAsync("https://storage.invalid/crop");
         }
         public void Publish() { Assignment.Status = AssignmentStatus.Published; Exercise.Status = "approved"; Exercise.ApprovedAt = Version; }
         public ImportExerciseCommand Upload() { var content = Encoding.UTF8.GetBytes("%PDF-1.7\nsynthetic"); return new(10, "test.pdf", content.Length, new MemoryStream(content)); }
-        public Mock<IExerciseWordService> Word { get; } = new();
-        public ImportExerciseCommandHandler Import() => new(Context.Object, User.Object, Storage.Object, SourceStorage.Object, Pdf.Object, Word.Object);
-        public SaveExerciseCommandHandler Save() => new(Context.Object, User.Object, Storage.Object, Pdf.Object);
+        public ImportExerciseCommandHandler Import() => new(Context.Object, User.Object, Storage.Object, SourceStorage.Object, Reader.Object, Extractor.Object);
+        public ExtractExerciseBatchCommandHandler Extract() => new(Context.Object, User.Object, Extractor.Object);
+        public SaveExerciseCommandHandler Save() => new(Context.Object, User.Object, Storage.Object);
+        public void StartReading()
+        {
+            Exercise.Status = "processing";
+            Exercise.PagesJson = ExerciseJson.Write(new[] { new ExtractedExercisePage(1, "Question 1. She ___ to school. A. go B. goes Answer: B", "text", [], "") });
+            Exercise.DraftJson = ExerciseJson.Write(new ExerciseDraftDto([], [], "", 0));
+        }
         public SaveExerciseResponseCommandHandler Response() => new(Context.Object, User.Object, Clock.Object);
         public CreateSubmissionCommandHandler Submit() => new(Context.Object, User.Object, Clock.Object, Storage.Object, Mock.Of<IAppNotificationPublisher>());
         public ChangeAssignmentStatusCommandHandler ChangeStatus(IMediator? mediator = null, INotificationRealtimeService? realtime = null) =>

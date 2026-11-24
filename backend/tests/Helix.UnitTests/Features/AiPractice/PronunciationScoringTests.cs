@@ -38,6 +38,18 @@ public class ApplyPronunciationScoreCommandHandlerTests
     }
 
     [Fact]
+    public void Merge_TurnScoreBecomesTheMeasuredGopScore()
+    {
+        // Gemini no longer guesses a score; an older stored guess is replaced by the measurement.
+        var merged = Helix.Application.Features.AiPractice.Common.PronunciationFeedbackMerger.Merge(
+            new AiTurnFeedbackDto(Score: 92, GrammarNote: null, CorrectedSentence: null),
+            CoffeeAssessment());
+
+        Assert.Equal(75, merged.Score);
+        Assert.Equal(75, merged.PronunciationScores!.OverallScore);
+    }
+
+    [Fact]
     public async Task Handle_MergesGopScoresIntoStoredFeedback_ReplacingOldWordScores()
     {
         var turn = new AiPracticeTurn
@@ -57,7 +69,7 @@ public class ApplyPronunciationScoreCommandHandlerTests
         context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
 
         var feedback = JsonSerializer.Deserialize<AiTurnFeedbackDto>(turn.FeedbackJson!)!;
-        Assert.Equal(78, feedback.Score); // Gemini's overall turn score is kept
+        Assert.Equal(75, feedback.Score); // an old Gemini guess is replaced by the measured score
         Assert.Equal("Good grammar.", feedback.GrammarNote);
         Assert.Equal(75, feedback.PronunciationScores!.OverallScore);
         Assert.Equal(88, feedback.PronunciationScores.FluencyScore);
@@ -70,13 +82,14 @@ public class ApplyPronunciationScoreCommandHandlerTests
         var coffee = words[3];
         Assert.Equal(52, coffee.Score);
         Assert.Equal("bad", coffee.Status);
-        Assert.Equal("Weakest sound: /i/ (30/100).", coffee.Issue);
+        // /i/ is not a sound the scorer is reliable on for Vietnamese speakers: no sound is named.
+        Assert.Null(coffee.Issue);
         Assert.Equal("/kɑːfi/", coffee.TargetIpa);
         Assert.Equal(4, coffee.Phones!.Count);
 
         var please = words[4];
         Assert.Equal("warning", please.Status);
-        Assert.Equal("Weakest sound: /z/ (20/100).", please.Issue);
+        Assert.Equal("Âm /z/ trong từ này chưa rõ.", please.Issue);
     }
 
     [Fact]

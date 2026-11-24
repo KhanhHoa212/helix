@@ -76,6 +76,7 @@ function VocabHub() {
         </div>
         <VocabRulesGrid rules={data.rules} />
       </section>
+
       {VOCAB_TIERS.map(({ tier, lists }) => (
         <section
           key={tier}

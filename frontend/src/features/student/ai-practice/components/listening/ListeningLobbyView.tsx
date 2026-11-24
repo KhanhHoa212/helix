@@ -1,47 +1,47 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Link, Loader2, Play, Search, X } from "lucide-react";
+import { ArrowRight, Loader2, Play, Search, X } from "lucide-react";
 import { Button } from "@/components/ui";
+import { useAuth } from "@/features/auth/AuthContext";
 import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
 import { cn } from "@/shared/utils/cn";
 import { aiPracticeApi } from "../../api/aiPracticeApi";
-import {
-  CATALOG_VIDEOS,
-  extractYoutubeVideoId,
-  formatDuration,
-} from "../../data/listeningLessons";
+import { formatDuration } from "../../data/listeningLessons";
 import type {
   ListeningQuiz,
   ListeningQuizResultItem,
+  ListeningVideo,
 } from "../../types/listening";
+import {
+  clearListeningProgress,
+  readListeningProgress,
+  readPreviousQuestions,
+  sweepListeningStorage,
+  type ListeningAnswer,
+  type ListeningProgress,
+} from "./listeningProgress";
 
 interface ListeningLobbyViewProps {
-  onOpen: (quiz: ListeningQuiz) => void;
+  /** `resume` is set when the student continues a quiz they did not finish. */
+  onOpen: (
+    quiz: ListeningQuiz,
+    resume: { answers: Record<string, ListeningAnswer>; index: number } | null,
+  ) => void;
 }
 
-/** What the lobby needs to show a video. A catalog video has all of it; a pasted one only its title and channel. */
-interface LobbyVideo {
-  videoId: string;
-  title: string;
-  channelTitle: string;
-  cefrLevel?: string;
-  topic?: string;
-  description?: string;
-  durationSeconds?: number;
-}
-
-const LEVELS = ["All", "A1", "A2", "B1", "B2"] as const;
+const LEVELS = ["All", "A1", "A2", "B1", "B2", "C1"] as const;
 
 /** The grid grows by this many videos each time the student asks for more. */
 const PAGE_SIZE = 12;
 
-/** How many videos "Your recent videos" shows. */
-const RECENT_LIMIT = 20;
+/** "Recent videos" stays one short row: enough to get back to what the student was doing. */
+const RECENT_LIMIT = 4;
 
 const RESULTS_KEY = ["ai-practice", "listening-quiz-results"] as const;
+const VIDEOS_KEY = ["ai-practice", "listening-videos"] as const;
 
-// The first quiz for a video is written by the AI, which takes a few seconds.
-const LOADING_LABEL = "Preparing questions…";
+// Every start waits while the AI writes new questions for the student's level.
+const LOADING_LABEL = "Writing questions for your level…";
 
 const thumbnail = (videoId: string) =>
   `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
@@ -72,7 +72,7 @@ function VideoThumb({
   loading,
   large = false,
 }: {
-  video: LobbyVideo;
+  video: ListeningVideo;
   loading: boolean;
   large?: boolean;
 }) {
@@ -88,16 +88,12 @@ function VideoThumb({
         aria-hidden
         className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent"
       />
-      {video.cefrLevel && (
-        <span className="absolute bottom-2.5 left-2.5 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-brand-800">
-          {video.cefrLevel}
-        </span>
-      )}
-      {video.durationSeconds !== undefined && (
-        <span className="absolute bottom-2.5 right-2.5 rounded-md bg-black/75 px-2 py-0.5 text-xs font-semibold tabular-nums text-white">
-          {formatDuration(video.durationSeconds)}
-        </span>
-      )}
+      <span className="absolute bottom-2.5 left-2.5 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-brand-800">
+        {video.cefrLevel}
+      </span>
+      <span className="absolute bottom-2.5 right-2.5 rounded-md bg-black/75 px-2 py-0.5 text-xs font-semibold tabular-nums text-white">
+        {formatDuration(video.durationSeconds)}
+      </span>
       <span
         aria-hidden
         className={cn(
@@ -118,27 +114,49 @@ function VideoThumb({
   );
 }
 
+/**
+ * What a card offers: continue an unfinished quiz kept in this browser, start again after trying it, or start.
+ * A video opened but not finished elsewhere (or too long ago) can only start again, with new questions.
+ */
+function cardState(
+  progress: ListeningProgress | null | undefined,
+  result: ListeningQuizResultItem | undefined,
+) {
+  if (progress) {
+    return {
+      action: "Continue",
+      status: `Question ${progress.index + 1} of ${progress.quiz.questions.length}`,
+    };
+  }
+  // A finished video: a new try gets new questions.
+  if (result && result.attempts > 0)
+    return { action: "Try again", status: null };
+  if (result) return { action: "Start again", status: "Not finished" };
+  return { action: "Start", status: "Not tried yet" };
+}
+
 /** A video in the grid: the whole card is the button. */
 function VideoCard({
   video,
   result,
+  progress,
   loading,
   disabled,
   onStart,
   onForget,
 }: {
-  video: LobbyVideo;
+  video: ListeningVideo;
   result?: ListeningQuizResultItem;
+  progress?: ListeningProgress | null;
   loading: boolean;
   disabled: boolean;
   onStart: () => void;
-  /** Only for a video that was opened but never finished. */
+  /** Only in "Recent videos", for a video that was never finished. */
   onForget?: () => void;
 }) {
-  // Opened but not finished: it has a row in the recent list, but no score.
-  const unfinished = result !== undefined && result.attempts === 0;
+  const { action, status } = cardState(progress, result);
   return (
-    <div className="relative">
+    <div className="relative h-full">
       {onForget && (
         <button
           type="button"
@@ -150,104 +168,99 @@ function VideoCard({
           <X size={16} aria-hidden />
         </button>
       )}
-      <VideoCardButton
-        video={video}
-        result={result}
-        unfinished={unfinished}
-        loading={loading}
+      <button
+        type="button"
         disabled={disabled}
-        onStart={onStart}
-      />
-    </div>
-  );
-}
-
-function VideoCardButton({
-  video,
-  result,
-  unfinished,
-  loading,
-  disabled,
-  onStart,
-}: {
-  video: LobbyVideo;
-  result?: ListeningQuizResultItem;
-  unfinished: boolean;
-  loading: boolean;
-  disabled: boolean;
-  onStart: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onStart}
-      aria-label={`${unfinished ? "Continue" : "Start"}: ${video.title}`}
-      className="group flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-2xl border border-line bg-white text-left shadow-sm transition-all duration-200 enabled:hover:-translate-y-0.5 enabled:hover:border-brand-300 enabled:hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-wait disabled:opacity-70"
-    >
-      <VideoThumb video={video} loading={loading} />
-      <span className="flex flex-1 flex-col gap-1.5 px-4 pb-2 pt-3.5">
-        <span className="line-clamp-2 text-base font-semibold leading-snug text-ink xl:text-lg">
-          {video.title}
-        </span>
-        <span className="text-[13px] font-medium text-ink-muted xl:text-sm">
-          {video.channelTitle}
-          {video.topic ? ` · ${video.topic}` : ""}
-        </span>
-        {video.description && (
+        onClick={onStart}
+        aria-label={`${action}: ${video.title}`}
+        className="group flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-2xl border border-line bg-white text-left shadow-sm transition-all duration-200 enabled:hover:-translate-y-0.5 enabled:hover:border-brand-300 enabled:hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-wait disabled:opacity-70"
+      >
+        <VideoThumb video={video} loading={loading} />
+        <span className="flex flex-1 flex-col gap-1.5 px-4 pb-2 pt-3.5">
+          <span className="line-clamp-2 text-base font-semibold leading-snug text-ink xl:text-lg">
+            {video.title}
+          </span>
+          <span className="text-[13px] font-medium text-ink-muted xl:text-sm">
+            {video.channelTitle} · {video.topic}
+          </span>
           <span className="line-clamp-2 text-[13.5px] text-ink-muted xl:text-[15px]">
             {video.description}
           </span>
-        )}
-      </span>
-      <span className="flex items-center justify-between gap-3 px-4 pb-3.5 pt-2">
-        <span className="inline-flex items-center gap-2 text-[12.5px] font-semibold text-ink-muted">
-          {unfinished ? (
-            "Not finished yet"
-          ) : result ? (
-            <>
-              <BestBars
-                best={result.bestFirstTryCorrect}
-                total={result.totalQuestions}
-              />
-              Best {result.bestFirstTryCorrect}/{result.totalQuestions}
-            </>
-          ) : (
-            "Not tried yet"
-          )}
         </span>
-        <span className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-brand-700 group-hover:text-brand-800">
-          {loading ? LOADING_LABEL : unfinished ? "Continue" : "Start"}
-          {!loading && <ArrowRight size={15} aria-hidden />}
+        <span className="flex items-center justify-between gap-3 px-4 pb-3.5 pt-2">
+          <span className="inline-flex items-center gap-2 text-[12.5px] font-semibold text-ink-muted">
+            {status ??
+              (result && (
+                <>
+                  <BestBars
+                    best={result.bestFirstTryCorrect}
+                    total={result.totalQuestions}
+                  />
+                  Best {result.bestFirstTryCorrect}/{result.totalQuestions}
+                </>
+              ))}
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-brand-700 group-hover:text-brand-800">
+            {loading ? LOADING_LABEL : action}
+            {!loading && <ArrowRight size={15} aria-hidden />}
+          </span>
         </span>
-      </span>
-    </button>
+      </button>
+    </div>
   );
 }
 
 export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
   const queryClient = useQueryClient();
+  const userId = useAuth().user?.id;
+  const library = useQuery({
+    queryKey: VIDEOS_KEY,
+    queryFn: aiPracticeApi.getListeningVideos,
+    // The library only changes with a new release.
+    staleTime: 60 * 60 * 1000,
+  });
+  const allVideos = useMemo(() => library.data ?? [], [library.data]);
   const { data: results } = useQuery({
     queryKey: RESULTS_KEY,
     queryFn: aiPracticeApi.getListeningQuizResults,
   });
+  const [level, setLevel] = useState<(typeof LEVELS)[number]>("All");
+  const [search, setSearch] = useState("");
+  const [shown, setShown] = useState(PAGE_SIZE);
+  const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  /** Bumped when a kept quiz is dropped, so the cards read the browser again. */
+  const [progressVersion, setProgressVersion] = useState(0);
   const forget = useMutation({
     mutationFn: aiPracticeApi.forgetListeningVideo,
     onSettled: () => queryClient.invalidateQueries({ queryKey: RESULTS_KEY }),
   });
-  const [level, setLevel] = useState<(typeof LEVELS)[number]>("All");
-  const [search, setSearch] = useState("");
-  const [shown, setShown] = useState(PAGE_SIZE);
-  const [url, setUrl] = useState("");
-  const [loadingId, setLoadingId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   const resultOf = (videoId: string) =>
     results?.find((r) => r.videoId === videoId);
 
+  /**
+   * Unfinished quizzes kept in this browser, by video. Reading them first cleans up what the browser no longer needs
+   * (expired or orphaned quizzes, old "last try" lists), now that the library is known.
+   */
+  const progressByVideo = useMemo(() => {
+    void progressVersion;
+    if (allVideos.length > 0)
+      sweepListeningStorage(
+        userId,
+        allVideos.map((v) => v.videoId),
+      );
+    const map = new Map<string, ListeningProgress>();
+    for (const video of allVideos) {
+      const progress = readListeningProgress(userId, video.videoId);
+      if (progress) map.set(video.videoId, progress);
+    }
+    return map;
+  }, [allVideos, userId, progressVersion]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return CATALOG_VIDEOS.filter(
+    return allVideos.filter(
       (video) =>
         (level === "All" || video.cefrLevel === level) &&
         (!q ||
@@ -255,73 +268,90 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
           video.channelTitle.toLowerCase().includes(q) ||
           video.topic.toLowerCase().includes(q)),
     );
-  }, [level, search]);
+  }, [allVideos, level, search]);
   const videos = filtered.slice(0, shown);
 
-  /** Videos the student opened or practised that are not in the catalog (pasted by link), newest first. */
-  const recent = useMemo<
-    { video: LobbyVideo; result: ListeningQuizResultItem }[]
-  >(
-    () =>
-      [...(results ?? [])]
-        .filter(
-          (r) =>
-            r.title !== "" &&
-            !CATALOG_VIDEOS.some((v) => v.videoId === r.videoId),
-        )
-        .sort((a, b) => b.lastOpenedAt.localeCompare(a.lastOpenedAt))
-        .slice(0, RECENT_LIMIT)
-        .map((result) => ({
-          result,
-          video: {
-            videoId: result.videoId,
-            title: result.title,
-            channelTitle: result.channelTitle,
-          },
-        })),
-    [results],
-  );
-
-  /** The video the student most likely wants next: the last one they finished, else the first in the catalog. */
+  /**
+   * The video the student most likely wants next: the unfinished quiz they touched last, else the last video they
+   * finished, else the first in the library.
+   */
   const featured = useMemo<{
-    video: LobbyVideo;
+    video: ListeningVideo;
     result?: ListeningQuizResultItem;
   } | null>(() => {
+    const unfinished = [...progressByVideo.values()].sort(
+      (a, b) => b.savedAt - a.savedAt,
+    )[0];
+    const unfinishedVideo =
+      unfinished &&
+      allVideos.find((v) => v.videoId === unfinished.quiz.videoId);
+    if (unfinishedVideo) {
+      return {
+        video: unfinishedVideo,
+        result: results?.find((r) => r.videoId === unfinishedVideo.videoId),
+      };
+    }
     const latest = [...(results ?? [])]
       .filter((r) => r.lastAttemptAt !== null)
       .sort((a, b) =>
         (b.lastAttemptAt ?? "").localeCompare(a.lastAttemptAt ?? ""),
       )
-      .map((result) => {
-        const video: LobbyVideo | undefined =
-          CATALOG_VIDEOS.find((v) => v.videoId === result.videoId) ??
-          (result.title !== ""
-            ? {
-                videoId: result.videoId,
-                title: result.title,
-                channelTitle: result.channelTitle,
-              }
-            : undefined);
-        return { result, video };
-      })
+      .map((result) => ({
+        result,
+        video: allVideos.find((v) => v.videoId === result.videoId),
+      }))
       .find((entry) => entry.video);
     if (latest?.video) return { video: latest.video, result: latest.result };
-    const first = CATALOG_VIDEOS[0];
+    const first = allVideos[0];
     return first ? { video: first } : null;
-  }, [results]);
+  }, [allVideos, results, progressByVideo]);
 
+  /** Library videos the student opened lately, newest first, without the one already featured above. */
+  const recent = useMemo(
+    () =>
+      [...(results ?? [])]
+        .sort((a, b) => b.lastOpenedAt.localeCompare(a.lastOpenedAt))
+        .map((result) => ({
+          result,
+          video: allVideos.find((v) => v.videoId === result.videoId),
+        }))
+        .filter(
+          (
+            entry,
+          ): entry is {
+            result: ListeningQuizResultItem;
+            video: ListeningVideo;
+          } =>
+            entry.video !== undefined &&
+            entry.video.videoId !== featured?.video.videoId,
+        )
+        .slice(0, RECENT_LIMIT),
+    [allVideos, results, featured],
+  );
+
+  /**
+   * Continuing reopens the unfinished quiz kept in this browser where the student stopped. Starting (or starting
+   * again) asks the AI for new questions at the student's current level.
+   */
   const openVideo = async (videoId: string) => {
     setError(null);
+    const progress = progressByVideo.get(videoId);
+    if (progress) {
+      onOpen(progress.quiz, {
+        answers: progress.answers,
+        index: progress.index,
+      });
+      return;
+    }
     setLoadingId(videoId);
     try {
-      const quiz = await queryClient.fetchQuery({
-        queryKey: ["ai-practice", "listening-quiz", videoId],
-        queryFn: () => aiPracticeApi.getListeningQuiz(videoId),
-        staleTime: 60 * 60 * 1000,
-      });
-      // Opening a video keeps it in the recent list, even if the quiz is left unfinished.
+      const quiz = await aiPracticeApi.getListeningQuiz(
+        videoId,
+        readPreviousQuestions(userId, videoId),
+      );
+      // Opening a video counts as a visit, even if the quiz is left unfinished.
       void queryClient.invalidateQueries({ queryKey: RESULTS_KEY });
-      onOpen(quiz);
+      onOpen(quiz, null);
     } catch (e) {
       setError(getApiErrorMessage(e, "Could not load this video. Try again."));
     } finally {
@@ -329,24 +359,23 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
     }
   };
 
-  const submitLink = (e: React.FormEvent) => {
-    e.preventDefault();
-    const videoId = extractYoutubeVideoId(url);
-    if (!videoId) {
-      setError("That does not look like a YouTube link.");
-      return;
-    }
-    void openVideo(videoId);
-  };
-
   const busy = loadingId !== null;
   const levelCount = (item: (typeof LEVELS)[number]) =>
     item === "All"
-      ? CATALOG_VIDEOS.length
-      : CATALOG_VIDEOS.filter((v) => v.cefrLevel === item).length;
+      ? allVideos.length
+      : allVideos.filter((v) => v.cefrLevel === item).length;
   const featuredLoading =
     featured !== null && loadingId === featured.video.videoId;
+  const featuredProgress = featured
+    ? progressByVideo.get(featured.video.videoId)
+    : undefined;
   const browsing = level === "All" && search.trim() === "";
+
+  const forgetVideo = (videoId: string) => {
+    clearListeningProgress(userId, videoId);
+    setProgressVersion((v) => v + 1);
+    forget.mutate(videoId);
+  };
 
   return (
     <div className="h-full overflow-y-auto">
@@ -356,11 +385,30 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
             Listening
           </h1>
           <p className="max-w-2xl text-[15px] text-ink-muted xl:max-w-3xl xl:text-lg">
-            Watch a real English video. It pauses now and then to ask you a
-            question the AI wrote about what was said, and you can replay the
-            part with the answer.
+            Watch a real 5-6 minute English video. When you start it, the AI
+            writes questions about what is said, for your level. The video
+            pauses to ask them, and you can replay the part with the answer.
           </p>
         </div>
+
+        {library.isError && (
+          <p
+            role="alert"
+            className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+          >
+            {getApiErrorMessage(
+              library.error,
+              "Could not load the videos. Try again.",
+            )}{" "}
+            <button
+              type="button"
+              onClick={() => void library.refetch()}
+              className="cursor-pointer font-semibold underline"
+            >
+              Retry
+            </button>
+          </p>
+        )}
 
         {error && (
           <p
@@ -373,14 +421,20 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
 
         {featured && (
           <section
-            aria-label={featured.result ? "Continue practising" : "Start here"}
+            aria-label={
+              featuredProgress
+                ? "Continue where you left off"
+                : featured.result
+                  ? "Practise again"
+                  : "Start here"
+            }
             className="grid items-center gap-5 rounded-2xl border border-line bg-white p-4 shadow-sm md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:gap-7 md:p-5 xl:gap-10 xl:p-7"
           >
             <button
               type="button"
               disabled={busy}
               onClick={() => void openVideo(featured.video.videoId)}
-              aria-label={`Start: ${featured.video.title}`}
+              aria-label={`${cardState(featuredProgress, featured.result).action}: ${featured.video.title}`}
               className="group block w-full cursor-pointer overflow-hidden rounded-xl text-left shadow-md ring-1 ring-black/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-wait"
             >
               <VideoThumb
@@ -396,9 +450,11 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
                   aria-hidden
                   className="size-2 rounded-full bg-orange-500"
                 />
-                {featured.result
-                  ? `Continue practising · Best ${featured.result.bestFirstTryCorrect}/${featured.result.totalQuestions}`
-                  : "Start here"}
+                {featuredProgress
+                  ? `Continue where you left off · Question ${featuredProgress.index + 1} of ${featuredProgress.quiz.questions.length}`
+                  : featured.result && featured.result.attempts > 0
+                    ? `Practise again · Best ${featured.result.bestFirstTryCorrect}/${featured.result.totalQuestions}`
+                    : "Start here"}
               </p>
               <h2 className="text-balance text-2xl font-bold leading-tight tracking-tight text-ink sm:text-[28px] xl:text-4xl">
                 {featured.video.title}
@@ -408,15 +464,11 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
                   featured.video.channelTitle,
                   featured.video.topic,
                   featured.video.cefrLevel,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
+                ].join(" · ")}
               </p>
-              {featured.video.description && (
-                <p className="max-w-xl text-[15px] text-ink-muted xl:text-lg">
-                  {featured.video.description}
-                </p>
-              )}
+              <p className="max-w-xl text-[15px] text-ink-muted xl:text-lg">
+                {featured.video.description}
+              </p>
               <Button
                 icon={featuredLoading ? Loader2 : Play}
                 disabled={busy}
@@ -424,54 +476,13 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
               >
                 {featuredLoading
                   ? LOADING_LABEL
-                  : featured.result
-                    ? "Practise again"
-                    : "Start"}
+                  : featuredProgress
+                    ? `Continue from question ${featuredProgress.index + 1}`
+                    : cardState(featuredProgress, featured.result).action}
               </Button>
             </div>
           </section>
         )}
-
-        <form
-          onSubmit={submitLink}
-          aria-label="Practise any YouTube video"
-          className="space-y-2 rounded-2xl border border-line bg-white p-4 shadow-sm"
-        >
-          <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink-muted">
-            Practise any video you like
-          </p>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <label className="relative block min-w-0 flex-1">
-              <span className="sr-only">YouTube link</span>
-              <Link
-                size={16}
-                aria-hidden
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted"
-              />
-              <input
-                type="text"
-                inputMode="url"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder="https://www.youtube.com/watch?v=..."
-                className={inputClass}
-              />
-            </label>
-            <Button
-              type="submit"
-              disabled={busy || url.trim() === ""}
-              className="justify-center"
-            >
-              {busy ? LOADING_LABEL : "Start"}
-            </Button>
-          </div>
-          <p className="text-[13px] text-ink-muted">
-            We read the video&apos;s English captions and cut them into
-            sentences. Videos without English captions cannot be used. Videos
-            you open this way are kept under &quot;Your recent videos&quot;,
-            even if you do not finish them.
-          </p>
-        </form>
 
         {browsing && recent.length > 0 && (
           <section aria-labelledby="recent-videos" className="space-y-4">
@@ -479,20 +490,21 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
               id="recent-videos"
               className="text-xl font-bold tracking-tight text-ink"
             >
-              Your recent videos
+              Recent videos
             </h2>
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:gap-6 2xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 xl:gap-6">
               {recent.map(({ video, result }) => (
                 <VideoCard
                   key={video.videoId}
                   video={video}
                   result={result}
+                  progress={progressByVideo.get(video.videoId)}
                   loading={loadingId === video.videoId}
                   disabled={busy}
                   onStart={() => void openVideo(video.videoId)}
                   onForget={
                     result.attempts === 0
-                      ? () => forget.mutate(video.videoId)
+                      ? () => forgetVideo(video.videoId)
                       : undefined
                   }
                 />
@@ -563,6 +575,7 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
               key={video.videoId}
               video={video}
               result={resultOf(video.videoId)}
+              progress={progressByVideo.get(video.videoId)}
               loading={loadingId === video.videoId}
               disabled={busy}
               onStart={() => void openVideo(video.videoId)}
@@ -570,10 +583,16 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
           ))}
         </div>
 
-        {filtered.length === 0 && (
+        {library.isPending && (
+          <p className="flex items-center justify-center gap-2 rounded-2xl border border-dashed border-line bg-white p-10 text-sm text-ink-muted">
+            <Loader2 size={16} className="animate-spin" aria-hidden />
+            Loading videos…
+          </p>
+        )}
+
+        {library.isSuccess && filtered.length === 0 && (
           <p className="rounded-2xl border border-dashed border-line bg-white p-10 text-center text-sm text-ink-muted">
-            No videos match. Try another level or search, or paste your own
-            link.
+            No videos match. Try another level or search.
           </p>
         )}
 

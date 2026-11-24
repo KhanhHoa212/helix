@@ -2486,6 +2486,127 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.DictationGameAttempt", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("attempt_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("AccuracyPercent")
+                        .HasColumnType("integer")
+                        .HasColumnName("accuracy_percent");
+
+                    b.Property<string>("BlankStrategy")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("blank_strategy");
+
+                    b.Property<DateTimeOffset>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<int>("CorrectItems")
+                        .HasColumnType("integer")
+                        .HasColumnName("correct_items");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("DeckId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("deck_id");
+
+                    b.Property<int>("DurationSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_seconds");
+
+                    b.Property<string>("GameMode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("game_mode");
+
+                    b.Property<int>("HeartsRemaining")
+                        .HasColumnType("integer")
+                        .HasColumnName("hearts_remaining");
+
+                    b.Property<int>("HintsUsedCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("hints_used_count");
+
+                    b.Property<bool>("IsCompleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_completed");
+
+                    b.Property<string>("ItemResultsJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("item_results_json");
+
+                    b.Property<int>("MaxCombo")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_combo");
+
+                    b.Property<string>("PlayStyle")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("play_style");
+
+                    b.Property<string>("RankGrade")
+                        .IsRequired()
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)")
+                        .HasColumnName("rank_grade");
+
+                    b.Property<int>("ScoreXp")
+                        .HasColumnType("integer")
+                        .HasColumnName("score_xp");
+
+                    b.Property<int>("StarsEarned")
+                        .HasColumnType("integer")
+                        .HasColumnName("stars_earned");
+
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("student_id");
+
+                    b.Property<int>("TotalItems")
+                        .HasColumnType("integer")
+                        .HasColumnName("total_items");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeckId");
+
+                    b.HasIndex("StudentId", "CompletedAt")
+                        .HasDatabaseName("idx_dictation_attempts_student_completed");
+
+                    b.HasIndex("StudentId", "DeckId", "GameMode")
+                        .HasDatabaseName("idx_dictation_attempts_student_deck_mode");
+
+                    b.ToTable("dictation_game_attempts", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_dictation_attempts_blank", "blank_strategy IN ('QuickFill', 'FullSentence')");
+
+                            t.HasCheckConstraint("ck_dictation_attempts_metrics", "stars_earned BETWEEN 0 AND 3 AND accuracy_percent BETWEEN 0 AND 100 AND score_xp >= 0");
+
+                            t.HasCheckConstraint("ck_dictation_attempts_mode", "game_mode IN ('ListenAndType', 'MeaningRecall')");
+
+                            t.HasCheckConstraint("ck_dictation_attempts_style", "play_style IN ('Challenge', 'Chill')");
+                        });
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.DolphinCoinEntry", b =>
                 {
                     b.Property<long>("Id")
@@ -3638,101 +3759,6 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.ToTable("learning_profiles", (string)null);
                 });
 
-            modelBuilder.Entity("Helix.Domain.Entities.ListeningQuestionReport", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasColumnName("id");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("QuestionId")
-                        .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("character varying(10)")
-                        .HasColumnName("question_id");
-
-                    b.Property<long>("QuizId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("quiz_id");
-
-                    b.Property<string>("Reason")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
-                        .HasColumnName("reason");
-
-                    b.Property<long>("StudentId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("student_id");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("StudentId");
-
-                    b.HasIndex("QuizId", "QuestionId", "StudentId")
-                        .IsUnique();
-
-                    b.ToTable("listening_question_reports", (string)null);
-                });
-
-            modelBuilder.Entity("Helix.Domain.Entities.ListeningQuiz", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasColumnName("id");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
-
-                    b.Property<string>("ChannelTitle")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)")
-                        .HasColumnName("channel_title");
-
-                    b.Property<double>("CoveredUntilSeconds")
-                        .HasColumnType("double precision")
-                        .HasColumnName("covered_until_seconds");
-
-                    b.Property<bool>("CoversWholeVideo")
-                        .HasColumnType("boolean")
-                        .HasColumnName("covers_whole_video");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("QuestionsJson")
-                        .IsRequired()
-                        .HasColumnType("jsonb")
-                        .HasColumnName("questions_json");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)")
-                        .HasColumnName("title");
-
-                    b.Property<string>("VideoId")
-                        .IsRequired()
-                        .HasMaxLength(11)
-                        .HasColumnType("character varying(11)")
-                        .HasColumnName("video_id");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("VideoId")
-                        .IsUnique();
-
-                    b.ToTable("listening_quizzes", (string)null);
-                });
-
             modelBuilder.Entity("Helix.Domain.Entities.ListeningQuizAttempt", b =>
                 {
                     b.Property<long>("Id")
@@ -4343,6 +4369,185 @@ namespace Helix.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_placement_feedback_language", "language IN ('en','vi')");
 
                             t.HasCheckConstraint("ck_placement_feedback_status", "status IN ('Pending','Generating','Completed','Failed')");
+                        });
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.PracticeDeck", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("deck_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("category");
+
+                    b.Property<string>("CefrLevel")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("cefr_level");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasColumnName("description");
+
+                    b.Property<int>("EstimatedMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(3)
+                        .HasColumnName("estimated_minutes");
+
+                    b.Property<bool>("IsPublished")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_published");
+
+                    b.Property<long?>("OwnerStudentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("owner_student_id");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("slug");
+
+                    b.Property<int>("SortOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<string>("TopicTag")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("topic_tag");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerStudentId");
+
+                    b.HasIndex("Slug")
+                        .IsUnique()
+                        .HasDatabaseName("idx_practice_decks_slug");
+
+                    b.HasIndex("Source", "OwnerStudentId", "CefrLevel", "IsPublished")
+                        .HasDatabaseName("idx_practice_decks_discovery");
+
+                    b.ToTable("practice_decks", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_practice_decks_cefr", "cefr_level IN ('A1', 'A2', 'B1', 'B2', 'C1', 'C2')");
+
+                            t.HasCheckConstraint("ck_practice_decks_source", "source IN ('System', 'AiGenerated')");
+                        });
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.PracticeItem", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("item_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("DeckId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("deck_id");
+
+                    b.Property<string>("DefaultVoiceName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("default_voice_name");
+
+                    b.Property<int>("DifficultyRank")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("difficulty_rank");
+
+                    b.Property<string>("EnglishText")
+                        .IsRequired()
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasColumnName("english_text");
+
+                    b.Property<string>("FocusWordsJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("focus_words_json");
+
+                    b.Property<string>("GrammarNote")
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasColumnName("grammar_note");
+
+                    b.Property<string>("HintsJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("hints_json");
+
+                    b.Property<string>("IpaTranscription")
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasColumnName("ipa_transcription");
+
+                    b.Property<int>("OrderIndex")
+                        .HasColumnType("integer")
+                        .HasColumnName("order_index");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("VietnameseMeaning")
+                        .IsRequired()
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasColumnName("vietnamese_meaning");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeckId", "OrderIndex")
+                        .IsUnique()
+                        .HasDatabaseName("idx_practice_items_deck_order");
+
+                    b.ToTable("practice_items", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_practice_items_order", "order_index > 0 AND difficulty_rank BETWEEN 1 AND 3");
                         });
                 });
 
@@ -6769,6 +6974,30 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("per_question_json");
 
+                    b.Property<string>("ReleasedOverallFeedback")
+                        .HasColumnType("text")
+                        .HasColumnName("released_overall_feedback");
+
+                    b.Property<string>("ReleasedPerQuestionJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("released_per_question_json");
+
+                    b.Property<string>("ReviewStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("pending")
+                        .HasColumnName("review_status");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at");
+
+                    b.Property<long?>("ReviewedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("reviewed_by");
+
                     b.Property<long>("SubmissionId")
                         .HasColumnType("bigint")
                         .HasColumnName("submission_id");
@@ -6787,6 +7016,9 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ReviewedBy")
+                        .HasDatabaseName("idx_submission_ai_feedbacks_reviewed_by");
+
                     b.HasIndex("SubmissionId")
                         .IsUnique()
                         .HasDatabaseName("uq_submission_ai_feedbacks_submission");
@@ -6802,6 +7034,10 @@ namespace Helix.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_submission_ai_feedbacks_attempt_count", "attempt_count >= 0");
 
                             t.HasCheckConstraint("ck_submission_ai_feedbacks_generation_status", "generation_status IN ('pending', 'processing', 'generated', 'failed')");
+
+                            t.HasCheckConstraint("ck_submission_ai_feedbacks_review_audit", "review_status <> 'approved' OR (reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_submission_ai_feedbacks_review_status", "review_status IN ('pending', 'approved')");
                         });
                 });
 
@@ -7756,6 +7992,25 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.DictationGameAttempt", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.PracticeDeck", "Deck")
+                        .WithMany("Attempts")
+                        .HasForeignKey("DeckId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Helix.Domain.Entities.User", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Deck");
+
+                    b.Navigation("Student");
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.DolphinCoinEntry", b =>
                 {
                     b.HasOne("Helix.Domain.Entities.StudentDolphin", "Dolphin")
@@ -8066,25 +8321,6 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.Navigation("Student");
                 });
 
-            modelBuilder.Entity("Helix.Domain.Entities.ListeningQuestionReport", b =>
-                {
-                    b.HasOne("Helix.Domain.Entities.ListeningQuiz", "Quiz")
-                        .WithMany()
-                        .HasForeignKey("QuizId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Helix.Domain.Entities.User", "Student")
-                        .WithMany()
-                        .HasForeignKey("StudentId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Quiz");
-
-                    b.Navigation("Student");
-                });
-
             modelBuilder.Entity("Helix.Domain.Entities.ListeningQuizAttempt", b =>
                 {
                     b.HasOne("Helix.Domain.Entities.User", "Student")
@@ -8188,6 +8424,27 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ResultEstimateId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.PracticeDeck", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", "OwnerStudent")
+                        .WithMany()
+                        .HasForeignKey("OwnerStudentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("OwnerStudent");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.PracticeItem", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.PracticeDeck", "Deck")
+                        .WithMany("Items")
+                        .HasForeignKey("DeckId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Deck");
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.Program", b =>
@@ -8729,11 +8986,18 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Helix.Domain.Entities.SubmissionAiFeedback", b =>
                 {
+                    b.HasOne("Helix.Domain.Entities.User", "Reviewer")
+                        .WithMany()
+                        .HasForeignKey("ReviewedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Helix.Domain.Entities.Submission", "Submission")
                         .WithOne("AiFeedback")
                         .HasForeignKey("Helix.Domain.Entities.SubmissionAiFeedback", "SubmissionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Reviewer");
 
                     b.Navigation("Submission");
                 });
@@ -8837,6 +9101,13 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.Navigation("ClassMaterials");
 
                     b.Navigation("SessionMaterials");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.PracticeDeck", b =>
+                {
+                    b.Navigation("Attempts");
+
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.Program", b =>

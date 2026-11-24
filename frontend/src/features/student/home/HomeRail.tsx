@@ -420,7 +420,7 @@ export function Shortcuts({
     { label: t("myCourses"), to: "/student/courses", icon: BookOpen },
     {
       label: t("learningProfile"),
-      to: "/student/learning-profile",
+      to: "/student/proficiency",
       icon: Target,
     },
   ];

@@ -73,7 +73,6 @@ do not fall through to the unavailable or not-found views.
 | `/student/assignments` | Student | Assignment list |
 | `/student/assignments/:assignmentId` | Student | Submission workflow |
 | `/student/grades/:assignmentId` | Student | Returned grade and feedback |
-| `/student/ai/*` | Student | Explicitly unavailable |
 | `/student/assessments` | Student | Explicitly unavailable |
 | `/student/wallet` | Student | Explicitly unavailable |
 | `/hope-school` | Hope School representative | Dedicated unavailable workspace |

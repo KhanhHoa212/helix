@@ -103,8 +103,9 @@ export function getNotificationTypeLabel(type: NotificationType): string {
 }
 
 /**
- * Validates whether a path is a safe internal application route.
- * Rejects protocol-relative URLs (//) and backslashes.
+ * Validates whether a path is a safe internal application route. This is the only kind of
+ * notification link HELIX follows (mirrors NotificationUrlSanitizer on the server).
+ * Rejects protocol-relative URLs (//), backslashes and control characters.
  */
 export function isSafeInternalRoute(
   url: string | null | undefined,
@@ -114,29 +115,7 @@ export function isSafeInternalRoute(
   return (
     trimmed.startsWith("/") &&
     !trimmed.startsWith("//") &&
-    !trimmed.includes("\\")
+    !trimmed.includes("\\") &&
+    !/[\u0000-\u001f\u007f]/.test(trimmed)
   );
-}
-
-/**
- * Validates whether an absolute URL uses safe https: (or localhost http: in dev).
- * Explicitly rejects javascript:, data:, vbscript:, etc.
- */
-export function isSafeExternalUrl(
-  url: string | null | undefined,
-): url is string {
-  if (!url) return false;
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol === "https:") return true;
-    if (
-      parsed.protocol === "http:" &&
-      (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")
-    ) {
-      return true;
-    }
-    return false;
-  } catch {
-    return false;
-  }
 }

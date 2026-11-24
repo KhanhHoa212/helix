@@ -77,12 +77,12 @@ Configure through the portal, preferably Key Vault references for secrets. Do no
 | `R2__Endpoint`, `R2__BucketName` | The intended environment's endpoint and bucket; leave `R2__PublicUrl` unset unless deliberately used |
 | `Smtp__Host`, `Smtp__Port` | Provider's authenticated SMTP endpoint, commonly port 587 |
 | `Smtp__Username`, `Smtp__Password` | SMTP credentials |
-| `Smtp__FromEmail`, `Smtp__FromName` | Verified sender and `HELIX` |
+| `Smtp__FromEmail`, `Smtp__FromName` | A sender on a domain you own and have verified with the provider (SPF/DKIM/DMARC). Never `@helix.local`: that placeholder is not deliverable, and the app only falls back to `Smtp__Username` when it is an email address |
 | `Smtp__EnableSsl` | `true`; verify the provider's required TLS behavior |
 | `Google__ClientId` | Optional; match the public ID used to build React |
 | `SCM_DO_BUILD_DURING_DEPLOYMENT` | `false`: ZIP is already built |
 
-Production/Staging no longer read local `.env`, regardless of whether the environment is selected by DOTNET, ASPNETCORE or CLI. Startup rejects missing/malformed DB settings, non-TLS DB configurations and missing/insecure frontend/CORS origins, without logging secret values. JWT/R2 retain their existing validation. SMTP remains optional at boot, but activation/reset/email delivery is **not functional** until configured and tested.
+Production/Staging no longer read local `.env`, regardless of whether the environment is selected by DOTNET, ASPNETCORE or CLI. Startup rejects missing/malformed DB settings, non-TLS DB configurations and missing/insecure frontend/CORS origins, without logging secret values. JWT/R2 retain their existing validation. SMTP is required at boot whenever `BackgroundJobs__Enabled` is true (the default): startup fails without `Smtp__Host`, `Smtp__Username` and `Smtp__Password`. Booting is not proof of delivery — send one real activation/reset email before go-live.
 
 ### Supabase connection
 

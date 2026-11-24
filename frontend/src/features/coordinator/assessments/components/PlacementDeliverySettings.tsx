@@ -126,8 +126,14 @@ function SettingsBody({
     configuration.publishedId !== null &&
     configuration.v3Available === true &&
     !isEstimatorAlgorithm(configuration.algorithm);
+  // The measurement settings are the system's: when they have moved on since the version was published, publishing again applies them.
+  const estimatorOutdated =
+    isEstimatorAlgorithm(configuration.algorithm) &&
+    configuration.estimatorCurrent === false;
   const changed =
-    policySignature(configuration.policy) !== signature || upgradeToEstimator;
+    policySignature(configuration.policy) !== signature ||
+    upgradeToEstimator ||
+    estimatorOutdated;
   const valid =
     policy.allowedLevels.includes(policy.startingLevel) &&
     policy.minimumItemsPerSkill >=
@@ -150,7 +156,11 @@ function SettingsBody({
   });
   const publish = useMutation({
     mutationFn: () =>
-      placementConfigurationApi.publish(policy, configuration.publishedId),
+      // Without the measurement settings: Coordinators do not set them, so the server publishes the system's current ones.
+      placementConfigurationApi.publish(
+        { ...policy, estimator: undefined },
+        configuration.publishedId,
+      ),
     onSuccess: (data) => {
       cache.setQueryData(queryKey, data);
       if (data.policy) setPolicy(data.policy);
@@ -218,6 +228,15 @@ function SettingsBody({
             className="text-xs leading-5 text-amber-800"
           >
             {t("assessments:adaptive.v3Unavailable")}
+          </p>
+        )}
+        {estimatorOutdated && (
+          <p
+            role="note"
+            data-estimator-outdated
+            className="text-xs leading-5 text-amber-800"
+          >
+            {t("assessments:adaptive.estimatorOutdated")}
           </p>
         )}
         <p className="text-xs leading-5 text-slate-500">

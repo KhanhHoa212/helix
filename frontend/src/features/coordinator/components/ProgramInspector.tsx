@@ -1,3 +1,4 @@
+import { useCanHardDeleteAcademic } from "@/features/coordinator/hooks/useCanHardDeleteAcademic";
 import { formatNumber } from "@/shared/i18n/formatting";
 import { academicLevel } from "@/features/coordinator/utils/academicMessage";
 import { useTranslation } from "@/shared/i18n";
@@ -19,6 +20,7 @@ import ActionMenu from "@/components/common/ActionMenu";
 import { ErrorState } from "@/components/common/AsyncStates";
 import { programsApi } from "@/features/coordinator/api/programsApi";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
+import { useAcademicRoutes } from "@/features/coordinator/AcademicRoutesContext";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { formatDate } from "@/shared/utils/date";
@@ -28,6 +30,10 @@ import { ProgramStatusBadge } from "@/features/coordinator/components/ProgramSta
 import AcademicPeriodHint from "@/features/coordinator/components/AcademicPeriodHint";
 import { useWorkspaceSection } from "@/features/coordinator/hooks/useWorkspaceSection";
 import type { ProgramDetail } from "@/features/coordinator/types";
+import {
+  offersDeleteWithContents,
+  useCanDeleteWithContents,
+} from "@/features/coordinator/hooks/useCanDeleteWithContents";
 import { useLocation } from "react-router-dom";
 
 export interface ProgramInspectorProps {
@@ -38,6 +44,7 @@ export interface ProgramInspectorProps {
   onArchive: (program: ProgramDetail) => void;
   onRestore: (program: ProgramDetail) => void;
   onDelete: (program: ProgramDetail) => void;
+  onDeleteWithContents: (program: ProgramDetail) => void;
   onAddCourse: (program: ProgramDetail) => void;
   className?: string;
 }
@@ -83,10 +90,14 @@ export default function ProgramInspector({
   onArchive,
   onRestore,
   onDelete,
+  onDeleteWithContents,
   onAddCourse,
   className,
 }: ProgramInspectorProps) {
   const { t } = useTranslation();
+  const routes = useAcademicRoutes();
+  const canHardDelete = useCanHardDeleteAcademic();
+  const canDeleteWithContents = useCanDeleteWithContents();
   const location = useLocation();
   const resource = useApiResource(
     (signal) => programsApi.get(programId, { signal }),
@@ -178,13 +189,27 @@ export default function ProgramInspector({
             onSelect: () => onRestore(program),
           },
         ]),
-    ...((program.coursesCount ?? program.courses.length) === 0
+    ...(canHardDelete && (program.coursesCount ?? program.courses.length) === 0
       ? [
           {
             label: t("academic:actions.delete"),
             icon: Trash2,
             tone: "danger" as const,
             onSelect: () => onDelete(program),
+          },
+        ]
+      : []),
+    ...(offersDeleteWithContents(
+      canDeleteWithContents,
+      canHardDelete,
+      (program.coursesCount ?? program.courses.length) > 0,
+    )
+      ? [
+          {
+            label: t("academic:deleteAll.menu.program"),
+            icon: Trash2,
+            tone: "danger" as const,
+            onSelect: () => onDeleteWithContents(program),
           },
         ]
       : []),
@@ -329,7 +354,7 @@ export default function ProgramInspector({
               <div className="flex shrink-0 flex-col items-end gap-1 text-[11.5px] font-bold text-brand-700">
                 {preparing ? (
                   <AcademicEntityLink
-                    to={`${coordinatorRoutes.classes}?programId=${program.id}`}
+                    to={`${routes.classes}?programId=${program.id}`}
                     className="whitespace-nowrap hover:underline"
                   >
                     {t("academic:readiness.reviewPreparation")}
@@ -338,7 +363,7 @@ export default function ProgramInspector({
                   <>
                     {program.classesMissingMentorCount > 0 && (
                       <AcademicEntityLink
-                        to={`${coordinatorRoutes.classes}?programId=${program.id}&setupIssue=Mentor`}
+                        to={`${routes.classes}?programId=${program.id}&setupIssue=Mentor`}
                         className="whitespace-nowrap hover:underline"
                       >
                         {t("academic:readiness.reviewMentors")}
@@ -346,7 +371,7 @@ export default function ProgramInspector({
                     )}
                     {program.classesMissingScheduleCount > 0 && (
                       <AcademicEntityLink
-                        to={`${coordinatorRoutes.classes}?programId=${program.id}&setupIssue=Schedule`}
+                        to={`${routes.classes}?programId=${program.id}&setupIssue=Schedule`}
                         className="whitespace-nowrap hover:underline"
                       >
                         {t("academic:readiness.reviewSchedules")}
@@ -380,7 +405,7 @@ export default function ProgramInspector({
         ) : program.classesCount > 0 ? (
           <div className="flex flex-col gap-2 pt-1">
             <AcademicEntityLink
-              to={`${coordinatorRoutes.classes}?programId=${program.id}`}
+              to={`${routes.classes}?programId=${program.id}`}
               className="group flex h-9 w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-bold text-brand-950 shadow-2xs transition-all hover:bg-slate-50 hover:border-slate-300"
             >
               <span>
@@ -395,17 +420,19 @@ export default function ProgramInspector({
               />
             </AcademicEntityLink>
 
-            <AcademicEntityLink
-              to={`${coordinatorRoutes.sessions}?programId=${program.id}&programName=${encodeURIComponent(program.name)}&returnTo=${encodeURIComponent(location.pathname + location.search + location.hash)}`}
-              className="group flex h-9 w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-bold text-brand-950 shadow-2xs transition-all hover:bg-slate-50 hover:border-slate-300"
-            >
-              <span>{t("academic:programs.timetable")}</span>
-              <ArrowRight
-                size={14}
-                className="text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-950"
-                aria-hidden="true"
-              />
-            </AcademicEntityLink>
+            {routes.base === "/coordinator" && (
+              <AcademicEntityLink
+                to={`${coordinatorRoutes.sessions}?programId=${program.id}&programName=${encodeURIComponent(program.name)}&returnTo=${encodeURIComponent(location.pathname + location.search + location.hash)}`}
+                className="group flex h-9 w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-bold text-brand-950 shadow-2xs transition-all hover:bg-slate-50 hover:border-slate-300"
+              >
+                <span>{t("academic:programs.timetable")}</span>
+                <ArrowRight
+                  size={14}
+                  className="text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-950"
+                  aria-hidden="true"
+                />
+              </AcademicEntityLink>
+            )}
           </div>
         ) : setupRelevant ? (
           <p className="text-xs text-slate-600">
@@ -446,7 +473,8 @@ export default function ProgramInspector({
               return (
                 <AcademicEntityLink
                   key={course.id}
-                  to={coordinatorRoutes.course(course.id)}
+                  // Keep the program scope: the course page lists only this program's courses.
+                  to={`${routes.course(course.id)}?programId=${program.id}`}
                   className="group flex items-center justify-between py-2.5 transition-all hover:pl-1"
                 >
                   <div className="min-w-0 pr-3">
@@ -512,7 +540,7 @@ export default function ProgramInspector({
       {(program.coursesCount ?? program.courses.length) >
         visibleCourses.length && (
         <AcademicEntityLink
-          to={`${coordinatorRoutes.courses}?programId=${program.id}`}
+          to={`${routes.courses}?programId=${program.id}`}
           className="text-xs font-semibold text-brand-700 hover:underline"
         >
           {t("academic:programs.showingCourses", {

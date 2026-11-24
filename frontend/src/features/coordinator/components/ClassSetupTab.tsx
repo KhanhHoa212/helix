@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { Button, Field, Modal, InlineNotice } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import { CoordinatorSelectDropdown } from "@/features/coordinator/components/CoordinatorSelectDropdown";
 import ClassScheduleDialog from "@/features/coordinator/components/ClassScheduleDialog";
 import { ScheduleSummary } from "@/features/coordinator/components/ClassDirectoryCells";
 import { classesApi } from "@/features/coordinator/api/classesApi";
@@ -536,6 +537,11 @@ export default function ClassSetupTab({
                   {t("academic:classSettings.removeBlocked")}
                 </p>
               )}
+              {workspace.started && (
+                <p className="text-xs text-ink-muted">
+                  {t("academic:classSettings.startedReassignHint")}
+                </p>
+              )}
             </div>
           ) : (
             <div className="rounded-lg bg-surface-muted p-3 text-xs leading-relaxed text-ink-muted">
@@ -800,28 +806,31 @@ export default function ClassSetupTab({
           </p>
         )}
         <Field label={t("academic:fields.mentor")} required>
-          <select
+          <CoordinatorSelectDropdown<string>
+            ariaLabel={t("academic:fields.mentor")}
             value={mentorId}
             disabled={mentors.loading || Boolean(mentors.error) || busy}
-            onChange={(e) => setMentorId(e.target.value)}
-          >
-            <option value="">{t("academic:classSettings.selectMentor")}</option>
-            {(mentors.data || []).map((mentor) => (
-              <option
-                key={mentor.id}
-                value={mentor.id}
-                disabled={!mentor.isAvailable}
-              >
-                {t("academic:classes.mentorOption", {
-                  name: mentor.fullName || mentor.name,
-                  count: mentor.assignedClassesCount ?? 0,
-                })}
-                {!mentor.isAvailable
-                  ? ` — ${mentor.unavailableReason || t("academic:classSettings.conflict")}`
-                  : ""}
-              </option>
-            ))}
-          </select>
+            onChange={setMentorId}
+            placeholder={t("academic:classSettings.selectMentor")}
+            size="lg"
+            matchTriggerWidth
+            buttonClassName="min-h-11 !rounded-sm border-line-dark font-normal text-ink"
+            options={[
+              { value: "", label: t("academic:classSettings.selectMentor") },
+              ...(mentors.data || []).map((mentor) => ({
+                value: String(mentor.id),
+                disabled: !mentor.isAvailable,
+                label:
+                  t("academic:classes.mentorOption", {
+                    name: mentor.fullName || mentor.name,
+                    count: mentor.assignedClassesCount ?? 0,
+                  }) +
+                  (mentor.isAvailable
+                    ? ""
+                    : ` — ${mentor.unavailableReason || t("academic:classSettings.conflict")}`),
+              })),
+            ]}
+          />
         </Field>
       </Modal>
 

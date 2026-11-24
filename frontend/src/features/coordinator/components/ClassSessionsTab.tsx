@@ -333,6 +333,11 @@ function SessionRow({
     `${session.sessionDate}T${session.startTime}+07:00`,
   ).isAfter(dayjs());
   const done = session.status === "Done";
+  // Stored as Upcoming until it ends, but once it has started it is happening now (the mentor workspace says so too).
+  const happeningNow =
+    upcoming &&
+    !notStarted &&
+    dayjs(`${session.sessionDate}T${session.endTime}+07:00`).isAfter(dayjs());
 
   return (
     <div
@@ -391,7 +396,9 @@ function SessionRow({
         <div className="col-start-2 col-span-2 row-start-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 min-[1360px]:contents">
           {/* Status & Next Up badge */}
           <div className="min-w-0 min-[1360px]:w-28 min-[1360px]:shrink-0 flex items-center gap-1.5 flex-wrap">
-            <StatusBadge status={session.status} />
+            <StatusBadge
+              status={happeningNow ? "InProgress" : session.status}
+            />
             {isNextUp && (
               <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[10px] font-bold text-brand-800">
                 {t("academic:classSessions.nextUp")}

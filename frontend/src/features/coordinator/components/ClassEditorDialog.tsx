@@ -5,7 +5,8 @@ import type { ApiError } from "@/shared/api/apiError";
 import { useTranslation } from "@/shared/i18n";
 import { useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { BookOpen, ChevronDown, Lock, UserCheck, Users } from "lucide-react";
+import { BookOpen, Lock, UserCheck, Users } from "lucide-react";
+import { CoordinatorSelectDropdown } from "@/features/coordinator/components/CoordinatorSelectDropdown";
 import { Button, Field, Modal } from "@/components/ui";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
 import { classesApi } from "@/features/coordinator/api/classesApi";
@@ -443,52 +444,49 @@ function ClassEditorDialogContent({
                 </span>
               </div>
             ) : (
-              <div className="relative">
-                <select
-                  value={form.courseId}
-                  required
-                  disabled={coursesLoading || Boolean(coursesError)}
-                  aria-describedby={coursesError ? courseErrorId : undefined}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      courseId: event.target.value,
-                    }))
-                  }
-                  className="h-[42px] min-h-[42px] w-full appearance-none rounded-lg border border-slate-300 bg-white px-3.5 pr-9 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm cursor-pointer disabled:bg-slate-100 disabled:text-slate-400"
-                >
-                  <option value="" disabled>
-                    {coursesLoading
-                      ? t("academic:fields.loadingCourses")
-                      : coursesError
-                        ? t("academic:fields.coursesError")
-                        : effectiveCourseOptions.length
-                          ? t("academic:fields.selectCourse")
-                          : t("academic:fields.noActiveCourses")}
-                  </option>
-                  {form.courseId &&
-                    !effectiveCourseOptions.some(
-                      (c) => c.id === Number(form.courseId),
-                    ) && (
-                      <option value={form.courseId} disabled>
-                        {selectedCourse.data?.name ??
-                          t("academic:fields.courseNumber", {
-                            id: form.courseId,
-                          })}{" "}
-                        {t("academic:fields.unavailableDot")}
-                      </option>
-                    )}
-                  {effectiveCourseOptions.map((course) => (
-                    <option key={course.id} value={course.id}>
-                      {course.name}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  size={16}
-                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
-                />
-              </div>
+              <CoordinatorSelectDropdown<string>
+                ariaLabel={t("academic:fields.course")}
+                value={form.courseId}
+                disabled={coursesLoading || Boolean(coursesError)}
+                onChange={(courseId) =>
+                  setForm((current) => ({ ...current, courseId }))
+                }
+                placeholder={
+                  coursesLoading
+                    ? t("academic:fields.loadingCourses")
+                    : coursesError
+                      ? t("academic:fields.coursesError")
+                      : effectiveCourseOptions.length
+                        ? t("academic:fields.selectCourse")
+                        : t("academic:fields.noActiveCourses")
+                }
+                size="lg"
+                matchTriggerWidth
+                buttonClassName="h-[42px] min-h-[42px] font-semibold text-slate-900"
+                options={[
+                  ...(form.courseId &&
+                  !effectiveCourseOptions.some(
+                    (c) => c.id === Number(form.courseId),
+                  )
+                    ? [
+                        {
+                          value: form.courseId,
+                          disabled: true,
+                          label: `${
+                            selectedCourse.data?.name ??
+                            t("academic:fields.courseNumber", {
+                              id: form.courseId,
+                            })
+                          } ${t("academic:fields.unavailableDot")}`,
+                        },
+                      ]
+                    : []),
+                  ...effectiveCourseOptions.map((course) => ({
+                    value: String(course.id),
+                    label: course.name,
+                  })),
+                ]}
+              />
             )}
           </Field>
 
@@ -657,37 +655,37 @@ function ClassEditorDialogContent({
             </Field>
           ) : (
             <Field label={t("academic:fields.mentor")}>
-              <div className="relative">
-                <select
-                  value={form.mentorId}
-                  disabled={mentors.loading || Boolean(mentors.error)}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      mentorId: event.target.value,
-                    }))
-                  }
-                  className="h-[42px] min-h-[42px] w-full appearance-none rounded-lg border border-slate-300 bg-white px-3.5 pr-9 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm cursor-pointer disabled:bg-slate-100 disabled:text-slate-400"
-                >
-                  <option value="">
-                    {mentors.loading
+              <CoordinatorSelectDropdown<string>
+                ariaLabel={t("academic:fields.mentor")}
+                value={form.mentorId}
+                disabled={mentors.loading || Boolean(mentors.error)}
+                onChange={(mentorId) =>
+                  setForm((current) => ({ ...current, mentorId }))
+                }
+                placeholder={
+                  mentors.loading
+                    ? t("academic:classes.loadingMentors")
+                    : t("academic:classes.noMentorOptional")
+                }
+                size="lg"
+                matchTriggerWidth
+                buttonClassName="h-[42px] min-h-[42px] font-semibold text-slate-900"
+                options={[
+                  {
+                    value: "",
+                    label: mentors.loading
                       ? t("academic:classes.loadingMentors")
-                      : t("academic:classes.noMentorOptional")}
-                  </option>
-                  {(mentors.data || []).map((mentor) => (
-                    <option key={mentor.id} value={mentor.id}>
-                      {t("academic:classes.mentorOption", {
-                        name: mentor.fullName || mentor.name,
-                        count: mentor.assignedClassesCount ?? 0,
-                      })}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  size={16}
-                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
-                />
-              </div>
+                      : t("academic:classes.noMentorOptional"),
+                  },
+                  ...(mentors.data || []).map((mentor) => ({
+                    value: String(mentor.id),
+                    label: t("academic:classes.mentorOption", {
+                      name: mentor.fullName || mentor.name,
+                      count: mentor.assignedClassesCount ?? 0,
+                    }),
+                  })),
+                ]}
+              />
             </Field>
           )}
 
@@ -696,7 +694,7 @@ function ClassEditorDialogContent({
               <div className="relative">
                 <span
                   className={cn(
-                    "pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-2 w-2 rounded-full",
+                    "pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 h-2 w-2 rounded-full",
                     form.status === "InProgress"
                       ? "bg-emerald-500"
                       : form.status === "Completed"
@@ -704,35 +702,27 @@ function ClassEditorDialogContent({
                         : "bg-sky-500",
                   )}
                 />
-                <select
+                <CoordinatorSelectDropdown<string>
+                  ariaLabel={t("academic:fields.status")}
                   value={form.status}
-                  onChange={(event) =>
+                  onChange={(status) =>
                     setForm((current) => ({
                       ...current,
-                      status: event.target.value as ClassStatus,
+                      status: status as ClassStatus,
                     }))
                   }
-                  className="h-[42px] min-h-[42px] w-full appearance-none rounded-lg border border-slate-300 bg-white !pl-9 pr-9 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm cursor-pointer"
-                >
-                  {(
+                  size="lg"
+                  buttonClassName="h-[42px] min-h-[42px] !pl-9 font-semibold text-slate-900"
+                  options={(
                     ["Upcoming", "InProgress", "Completed"] as ClassStatus[]
-                  ).map((status) => (
-                    <option
-                      key={status}
-                      value={status}
-                      disabled={
-                        deliveryStarted &&
-                        classItem?.status !== "Upcoming" &&
-                        status === "Upcoming"
-                      }
-                    >
-                      {academicStatus(status)}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  size={16}
-                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+                  ).map((status) => ({
+                    value: status,
+                    label: academicStatus(status),
+                    disabled:
+                      deliveryStarted &&
+                      classItem?.status !== "Upcoming" &&
+                      status === "Upcoming",
+                  }))}
                 />
               </div>
             ) : (

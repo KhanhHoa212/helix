@@ -33,6 +33,8 @@ export interface CoordinatorSelectDropdownProps<
   size?: "sm" | "md" | "lg";
   align?: "left" | "right";
   placeholder?: string;
+  /** Make the open list exactly as wide as the button, for form fields whose options are long. */
+  matchTriggerWidth?: boolean;
 }
 
 const sizeClasses = {
@@ -53,9 +55,12 @@ export function CoordinatorSelectDropdown<T extends string | number = string>({
   size = "md",
   align = "left",
   placeholder,
+  matchTriggerWidth = false,
 }: CoordinatorSelectDropdownProps<T>) {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
+  // Inside a modal the list is portalled to <body>; the modal needs to know it belongs to it (focus trap, Escape).
+  const [dialogOwner, setDialogOwner] = useState<string | undefined>(undefined);
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -97,8 +102,17 @@ export function CoordinatorSelectDropdown<T extends string | number = string>({
   useLayoutEffect(() => {
     if (!isOpen || !menuRef.current || !buttonRef.current) return;
     const menu = menuRef.current;
+    setDialogOwner(
+      containerRef.current
+        ?.closest('[role="dialog"]')
+        ?.getAttribute("aria-labelledby") ?? undefined,
+    );
     const position = () => {
       const rect = buttonRef.current!.getBoundingClientRect();
+      if (matchTriggerWidth) {
+        menu.style.width = `${toPagePx(rect.width)}px`;
+        menu.style.maxWidth = `${toPagePx(window.innerWidth - 16)}px`;
+      }
       const menuWidth = toScreenPx(menu.offsetWidth);
       const menuHeight = toScreenPx(menu.offsetHeight);
       menu.style.minWidth = `${toPagePx(rect.width)}px`;
@@ -122,7 +136,7 @@ export function CoordinatorSelectDropdown<T extends string | number = string>({
       window.removeEventListener("resize", position);
       window.removeEventListener("scroll", position, true);
     };
-  }, [isOpen, align]);
+  }, [isOpen, align, matchTriggerWidth]);
 
   const handleMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const buttons = [
@@ -186,7 +200,10 @@ export function CoordinatorSelectDropdown<T extends string | number = string>({
       : "";
 
   return (
-    <div ref={containerRef} className={cn("relative text-left", className)}>
+    <div
+      ref={containerRef}
+      className={cn("relative min-w-0 text-left", className)}
+    >
       <button
         ref={buttonRef}
         type="button"
@@ -208,7 +225,10 @@ export function CoordinatorSelectDropdown<T extends string | number = string>({
           buttonClassName,
         )}
       >
-        <span className="truncate">
+        <span
+          className="min-w-0 flex-1 truncate text-left"
+          title={`${selectedOption?.label ?? placeholder ?? String(value)}${displayCount}`}
+        >
           {selectedOption?.label ?? placeholder ?? String(value)}
           {displayCount}
         </span>
@@ -229,9 +249,11 @@ export function CoordinatorSelectDropdown<T extends string | number = string>({
             id={menuId}
             role="listbox"
             aria-label={ariaLabel ?? t("academic:actions.select")}
+            data-dialog-owner={dialogOwner}
             onKeyDown={handleMenuKeyDown}
             className={cn(
-              "fixed z-[100] max-h-64 w-max max-w-[min(100vw-32px,320px)] overflow-y-auto rounded-xl border border-slate-200/90 bg-white p-1 shadow-lg shadow-slate-900/5",
+              // Above the modal overlay (z-[9999]) so a list opened inside a dialog is visible.
+              "fixed z-[10000] max-h-64 w-max max-w-[min(100vw-32px,320px)] overflow-y-auto rounded-xl border border-slate-200/90 bg-white p-1 shadow-lg shadow-slate-900/5",
               menuClassName,
             )}
           >
@@ -262,7 +284,16 @@ export function CoordinatorSelectDropdown<T extends string | number = string>({
                       "opacity-40 cursor-not-allowed hover:bg-transparent",
                   )}
                 >
-                  <span className="truncate">
+                  <span
+                    className={cn(
+                      "min-w-0",
+                      // Long option text (full-width form lists) wraps to two lines so its tail, such as a count, stays readable.
+                      matchTriggerWidth
+                        ? "line-clamp-2 [overflow-wrap:anywhere]"
+                        : "truncate",
+                    )}
+                    title={option.label}
+                  >
                     {option.label}
                     {countText && (
                       <span

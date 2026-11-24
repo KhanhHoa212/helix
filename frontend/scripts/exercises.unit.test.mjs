@@ -5,10 +5,10 @@ import { isValidExerciseImportFile } from "../src/features/exercises/importFile.
 
 test("ExerciseImport_AcceptsOnlySupportedDocumentsWithinServerSizeBounds", () => {
   for (const name of ["exam.doc", "exam.docx", "exam.PDF", "EXAM.DOCX"]) {
-    for (const size of [0, 1, 4, 50 * 1024 * 1024 + 1]) {
+    for (const size of [0, 1, 4, 20 * 1024 * 1024 + 1]) {
       assert.equal(isValidExerciseImportFile({ name, size }), false);
     }
-    for (const size of [5, 1024, 50 * 1024 * 1024]) {
+    for (const size of [5, 1024, 20 * 1024 * 1024]) {
       assert.equal(isValidExerciseImportFile({ name, size }), true);
     }
   }

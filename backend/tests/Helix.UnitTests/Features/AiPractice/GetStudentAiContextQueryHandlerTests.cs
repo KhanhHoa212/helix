@@ -1,6 +1,8 @@
+using System.Text.Json;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
+using Helix.Application.Features.LearningCompanion;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MockQueryable.Moq;
@@ -167,13 +169,117 @@ public class GetStudentAiContextQueryHandlerTests
         Assert.True(result.WeeklyActiveDays.Count >= 2);
     }
 
+    [Fact]
+    public async Task Handle_WhenTheLearningProfileHasGoalsAndSkills_ReturnsThemInsteadOfTheEmptyMemoryProfile()
+    {
+        // Arrange: the memory's core profile is never written in practice; the learning profile is what the student filled in.
+        var memory = new StudentAiMemory { StudentId = 10, CoreProfileJson = """{"Goals":["Old goal"]}""" };
+        var profiles = new List<LearningProfile>
+        {
+            new() { StudentId = 10, LearningGoals = " Communicate confidently \n\nPass school exams\ncommunicate confidently", TargetSkills = "[3,1,99]" },
+            new() { StudentId = 11, LearningGoals = "Another student's goal", TargetSkills = "[2]" }
+        };
+        var areas = new List<SkillArea>
+        {
+            new() { Id = 1, Name = "Reading" }, new() { Id = 2, Name = "Listening" }, new() { Id = 3, Name = "Grammar & Vocabulary" }
+        };
+
+        // Act
+        var result = await Create([memory], skillAreas: areas, profiles: profiles).Handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
+
+        // Assert: one goal per line, trimmed, without repeats; the combined area counts for both skills; an unknown id adds nothing.
+        Assert.Equal(["Communicate confidently", "Pass school exams"], result.LearningGoals);
+        Assert.Equal(["Grammar", "Vocabulary", "Reading"], result.TargetSkills);
+    }
+
+    [Fact]
+    public async Task Handle_WhenTheLearningProfileIsEmpty_KeepsTheMemoryGoalsAndNoTargetSkills()
+    {
+        var memory = new StudentAiMemory { StudentId = 10, CoreProfileJson = """{"Goals":["Travel"]}""" };
+        var profiles = new List<LearningProfile> { new() { StudentId = 10, LearningGoals = "  ", TargetSkills = "[]" } };
+
+        var result = await Create([memory], profiles: profiles).Handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
+
+        Assert.Equal(["Travel"], result.LearningGoals);
+        Assert.Empty(result.TargetSkills!);
+    }
+
+    // ---- the level of each skill, read from the state the ledger built (learning companion, step 3)
+
+    private static StudentAiMemory MemoryWithSkillState(params LearningEvidence[] rows)
+    {
+        var now = new DateTimeOffset(2026, 10, 22, 0, 0, 0, TimeSpan.Zero);
+        var state = SkillMasteryProjector.Project(rows, now);
+        var json = JsonSerializer.Serialize(LearningStateWriter.Document.From(state, rows.Length, now, new Dictionary<string, long>()), LearningStateWriter.Json);
+        return new StudentAiMemory { StudentId = 10, SkillMasteryJson = json, CreatedAt = now, UpdatedAt = now };
+    }
+
+    private static LearningEvidence LedgerRow(string skill, EvidenceFinality finality, decimal? score, decimal weight, string? band, int daysAgo, string reference) =>
+        new(EvidenceSources.Placement, reference, skill, null, score, finality, weight, band, new DateTimeOffset(2026, 10, 22, 0, 0, 0, TimeSpan.Zero).AddDays(-daysAgo));
+
+    [Fact]
+    public async Task Handle_WhenTheLedgerBuiltASkillState_ReturnsTheLevelOfEachSkill()
+    {
+        // The test context has no ledger at all: reaching for it would fail, which is how this proves the levels come from the memory row alone.
+        var memory = MemoryWithSkillState(
+            LedgerRow("Grammar", EvidenceFinality.Final, 0.8m, 1.0m, "B1", 2, "1"),
+            LedgerRow("Vocabulary", EvidenceFinality.Provisional, 0.4m, 0.5m, null, 2, "1"));
+        var handler = Create([memory]).Handler;
+
+        var result = await handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
+
+        var levels = result.SkillLevels!.ToDictionary(l => l.Skill);
+        Assert.Equal(7, levels.Count);
+        Assert.Equal(("B1", EvidenceSources.Placement, "Developing"), (levels["Grammar"].Level, levels["Grammar"].Source, levels["Grammar"].Status));
+        Assert.Null(levels["Grammar"].HeldLevel);
+        Assert.NotNull(levels["Grammar"].MeasuredAt);
+        // An estimate with a score is not a level.
+        Assert.Equal(("Emerging", (string?)null), (levels["Vocabulary"].Status, levels["Vocabulary"].Level));
+        Assert.Equal(0.4m, levels["Vocabulary"].Score);
+        // Nothing measured Speaking, so it stays unknown. Nothing is inferred from the other skills.
+        Assert.Equal(("NoData", (string?)null, (decimal?)null), (levels["Speaking"].Status, levels["Speaking"].Level, levels["Speaking"].Score));
+        Assert.Null(levels["Pronunciation"].Level);
+        // The fields the speaking features read are untouched.
+        Assert.Equal("A1", result.EffectiveCefrLevel);
+        Assert.Equal("Beginner", result.EffectiveCourseLevel);
+    }
+
+    [Fact]
+    public async Task Handle_WhenTheNewestLevelIsLower_ReturnsTheConfirmedLevelAndTheHeldOne()
+    {
+        var memory = MemoryWithSkillState(
+            LedgerRow("Grammar", EvidenceFinality.Final, 0.9m, 1.0m, "B2", 6, "1"),
+            LedgerRow("Grammar", EvidenceFinality.Final, 0.6m, 1.0m, "B1", 1, "2"));
+
+        var result = await Create([memory]).Handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
+
+        var grammar = result.SkillLevels!.Single(l => l.Skill == "Grammar");
+        Assert.Equal(("B2", "B1"), (grammar.Level, grammar.HeldLevel));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("{}")]
+    [InlineData("{not json")]
+    [InlineData("{\"StrongestSkill\":{\"Id\":2,\"Name\":\"Reading\",\"Percent\":82}}")]
+    public async Task Handle_WhenThereIsNoSkillStateYet_LeavesSkillLevelsNullAndTheRestAsItWas(string? skillMasteryJson)
+    {
+        var memories = skillMasteryJson is null ? new List<StudentAiMemory>() : [new StudentAiMemory { StudentId = 10, SkillMasteryJson = skillMasteryJson }];
+
+        var result = await Create(memories).Handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
+
+        Assert.Null(result.SkillLevels);
+        Assert.Equal("A1", result.EffectiveCefrLevel);
+    }
+
     private static (GetStudentAiContextQueryHandler Handler, Mock<IApplicationDbContext> Context) Create(
         List<StudentAiMemory> memories,
         List<AiPracticeSession>? sessions = null,
         List<SkillArea>? skillAreas = null,
         List<AssessmentResult>? legacyResults = null,
         DateTime? fixedClock = null,
-        List<Grade>? grades = null)
+        List<Grade>? grades = null,
+        List<LearningProfile>? profiles = null)
     {
         var contextMock = new Mock<IApplicationDbContext>();
 
@@ -198,6 +304,7 @@ public class GetStudentAiContextQueryHandlerTests
             .Setup(c => c.Submissions)
             .Returns(new List<Submission>().BuildMockDbSet().Object);
         contextMock.Setup(c => c.Grades).Returns((grades ?? []).BuildMockDbSet().Object);
+        contextMock.Setup(c => c.LearningProfiles).Returns((profiles ?? []).BuildMockDbSet().Object);
         contextMock
             .Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(1);

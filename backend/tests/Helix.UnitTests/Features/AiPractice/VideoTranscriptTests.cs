@@ -134,12 +134,11 @@ public class VideoTranscriptTests
         Assert.Empty(sentences);
     }
 
-    private static (GetVideoTranscriptQueryHandler Handler, Mock<IVideoTranscriptService> Service) Create(VideoCaptions? captions)
+    private static (GetVideoTranscriptQueryHandler Handler, Mock<IListeningVideoLibrary> Library) Create(VideoCaptions? captions)
     {
-        var service = new Mock<IVideoTranscriptService>();
-        service.Setup(s => s.GetEnglishCaptionsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(captions);
-        return (new GetVideoTranscriptQueryHandler(service.Object, new MemoryCache(new MemoryCacheOptions())), service);
+        var library = new Mock<IListeningVideoLibrary>();
+        library.Setup(s => s.GetCaptions(It.IsAny<string>())).Returns(captions);
+        return (new GetVideoTranscriptQueryHandler(library.Object), library);
     }
 
     private static VideoCaptions SomeCaptions() => new(
@@ -161,18 +160,7 @@ public class VideoTranscriptTests
     }
 
     [Fact]
-    public async Task Handle_ReadsTheCaptionsOnlyOncePerVideo()
-    {
-        var (handler, service) = Create(SomeCaptions());
-
-        await handler.Handle(new GetVideoTranscriptQuery("2W85Dwxx218"), CancellationToken.None);
-        await handler.Handle(new GetVideoTranscriptQuery("2W85Dwxx218"), CancellationToken.None);
-
-        service.Verify(s => s.GetEnglishCaptionsAsync("2W85Dwxx218", It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task Handle_WithoutCaptions_SaysSoInsteadOfReturningAnEmptyLesson()
+    public async Task Handle_AVideoOutsideTheLibrary_IsNotFound()
     {
         var (handler, _) = Create(null);
 

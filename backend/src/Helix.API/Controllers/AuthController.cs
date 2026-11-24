@@ -34,13 +34,12 @@ public class AuthController : BaseApiController
     /// </summary>
     [HttpPost("google")]
     [EnableRateLimiting(RateLimitingPolicies.Auth)]
-    public async Task<IActionResult> GoogleLogin([FromBody] GoogleLoginRequest request)
+    public async Task<IActionResult> GoogleLogin(
+        [FromBody] GoogleLoginRequest request,
+        CancellationToken cancellationToken)
     {
-        var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
-        var userAgent = Request.Headers.UserAgent.ToString();
-
-        var command = new GoogleLoginCommand(request.Credential, ipAddress, userAgent);
-        var result = await _mediator.Send(command);
+        var command = new GoogleLoginCommand(request.Credential, ClientIpAddress(), ClientUserAgent());
+        var result = await _mediator.Send(command, cancellationToken);
 
         SetRefreshTokenCookie(result.RefreshToken, result.RefreshTokenExpiresAt);
 
@@ -58,7 +57,7 @@ public class AuthController : BaseApiController
     /// </summary>
     [HttpPost("refresh")]
     [EnableRateLimiting(RateLimitingPolicies.AuthSession)]
-    public async Task<IActionResult> RefreshToken()
+    public async Task<IActionResult> RefreshToken(CancellationToken cancellationToken)
     {
         var refreshToken = Request.Cookies["refreshToken"];
         if (string.IsNullOrWhiteSpace(refreshToken))
@@ -68,11 +67,8 @@ public class AuthController : BaseApiController
 
         try
         {
-            var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
-            var userAgent = Request.Headers.UserAgent.ToString();
-
-            var command = new RefreshSessionCommand(refreshToken, ipAddress, userAgent);
-            var result = await _mediator.Send(command);
+            var command = new RefreshSessionCommand(refreshToken, ClientIpAddress(), ClientUserAgent());
+            var result = await _mediator.Send(command, cancellationToken);
 
             SetRefreshTokenCookie(result.RefreshToken, result.RefreshTokenExpiresAt);
 
@@ -103,7 +99,9 @@ public class AuthController : BaseApiController
         var refreshToken = Request.Cookies["refreshToken"];
         if (!string.IsNullOrWhiteSpace(refreshToken))
         {
-            await _mediator.Send(new LogoutCommand(refreshToken));
+            // Not tied to the request token: a client that disconnects mid-logout must still
+            // end up with its refresh-token family revoked.
+            await _mediator.Send(new LogoutCommand(refreshToken), CancellationToken.None);
         }
 
         DeleteRefreshTokenCookie();
@@ -115,16 +113,16 @@ public class AuthController : BaseApiController
     /// </summary>
     [HttpPost("login")]
     [EnableRateLimiting(RateLimitingPolicies.Auth)]
-    public async Task<IActionResult> Login([FromBody] LoginCommand command)
+    public async Task<IActionResult> Login([FromBody] LoginCommand command, CancellationToken cancellationToken)
     {
         // Client-supplied body values are ignored: identity metadata comes from the connection.
         var commandWithMetadata = command with
         {
-            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
-            UserAgent = Request.Headers.UserAgent.ToString()
+            IpAddress = ClientIpAddress(),
+            UserAgent = ClientUserAgent()
         };
 
-        var result = await _mediator.Send(commandWithMetadata);
+        var result = await _mediator.Send(commandWithMetadata, cancellationToken);
         SetRefreshTokenCookie(result.RefreshToken, result.ExpiresAt);
         return Ok(new
         {
@@ -194,30 +192,26 @@ public class AuthController : BaseApiController
         return Ok(new { success = true, message = result.Message });
     }
 
-    private void SetRefreshTokenCookie(string refreshToken, DateTimeOffset expiresAt)
-    {
-        var cookieOptions = new CookieOptions
-        {
-            HttpOnly = true,
-            Secure = IsSecureCookieRequired(),
-            SameSite = SameSiteMode.Lax,
-            Expires = expiresAt.UtcDateTime,
-            Path = "/"
-        };
+    // refresh_tokens.ip_address / user_agent are varchar(45) / varchar(500). Request headers are
+    // client-controlled, so they are bounded here; an oversized User-Agent must not turn a
+    // valid sign-in or refresh into a 500 (and a refresh 500 signs the user out client-side).
+    internal const int MaxUserAgentLength = 500;
+    private const int MaxIpAddressLength = 45;
 
-        Response.Cookies.Append("refreshToken", refreshToken, cookieOptions);
-    }
+    private string? ClientIpAddress() =>
+        Truncate(HttpContext.Connection.RemoteIpAddress?.ToString(), MaxIpAddressLength);
 
-    private void DeleteRefreshTokenCookie()
-    {
-        Response.Cookies.Delete("refreshToken", new CookieOptions
-        {
-            HttpOnly = true,
-            Secure = IsSecureCookieRequired(),
-            SameSite = SameSiteMode.Lax,
-            Path = "/"
-        });
-    }
+    private string? ClientUserAgent() =>
+        Truncate(Request.Headers.UserAgent.ToString(), MaxUserAgentLength);
+
+    internal static string? Truncate(string? value, int maxLength) =>
+        string.IsNullOrEmpty(value) ? null : value.Length <= maxLength ? value : value[..maxLength];
+
+    private void SetRefreshTokenCookie(string refreshToken, DateTimeOffset expiresAt) =>
+        RefreshTokenCookie.Append(Response, refreshToken, expiresAt, IsSecureCookieRequired());
+
+    private void DeleteRefreshTokenCookie() =>
+        RefreshTokenCookie.Delete(Response, IsSecureCookieRequired());
 
     // Production (any non-Development environment) always marks the refresh cookie Secure —
     // even if a TLS-terminating proxy drops/misconfigures X-Forwarded-Proto. Local development

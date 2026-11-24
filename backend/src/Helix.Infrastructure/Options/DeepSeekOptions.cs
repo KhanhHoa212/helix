@@ -2,7 +2,8 @@ namespace Helix.Infrastructure.Options;
 
 /// <summary>
 /// Settings for the DeepSeek chat API, used by the question catalog (extraction, generation, completion, quality
-/// review) and the placement feedback summary when <c>Ai:Provider</c> is DeepSeek (the default).
+/// review), the placement feedback summary and the assignment AI feedback for Mentors (question explanations, essay
+/// evaluation) when <c>Ai:Provider</c> is DeepSeek (the default).
 /// </summary>
 public sealed class DeepSeekOptions
 {
@@ -46,6 +47,14 @@ public sealed class DeepSeekOptions
 
     public bool ReviewThinking { get; set; } = false;
     public bool FeedbackThinking { get; set; } = false;
+    /// <summary>Thinking for the AI practice questions. Off: a student is waiting for five short questions.</summary>
+    public bool PracticeThinking { get; set; } = false;
+
+    /// <summary>
+    /// Writing a listening quiz. Off by default: the student is waiting for the video to start, and the questions are
+    /// checked against the transcript and reviewed in a second call anyway.
+    /// </summary>
+    public bool ListeningThinking { get; set; } = false;
 
     /// <summary>
     /// When reasoning is off, also send <c>reasoning_effort: "none"</c>. Some OpenAI-compatible gateways ignore the

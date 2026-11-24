@@ -1,5 +1,7 @@
 import logging
 from fastapi import APIRouter, UploadFile, File, Form, Request, HTTPException, status
+from starlette.concurrency import run_in_threadpool
+from app.config import MAX_UPLOAD_BYTES
 from app.models.schemas import AssessmentResponse, PhonemizeResponse, WordPhonemeItem
 
 logger = logging.getLogger("pronunciation_service.router")
@@ -15,7 +17,8 @@ async def assess_pronunciation(
     request: Request,
     audio: UploadFile = File(..., description="File ghi âm (WAV, MP3, WebM, OGG)"),
     target_text: str = Form(..., description="Văn bản hoặc câu mẫu cần đối chiếu"),
-    include_feedback: bool = Form(True, description="Có sinh nhận xét sư phạm từ Gemini hay không")
+    # Mặc định tắt: mỗi lần bật là thêm một lời gọi Gemini. Backend tự viết nhận xét nên luôn gửi false.
+    include_feedback: bool = Form(False, description="Có sinh nhận xét sư phạm từ Gemini hay không")
 ):
     if not target_text or not target_text.strip():
         raise HTTPException(
@@ -26,15 +29,20 @@ async def assess_pronunciation(
     # Đọc bytes âm thanh
     try:
         audio_bytes = await audio.read()
-        if len(audio_bytes) < 1000:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="File âm thanh quá ngắn hoặc không có nội dung."
-            )
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Lỗi khi đọc file âm thanh: {e}"
+        )
+    if len(audio_bytes) < 1000:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File âm thanh quá ngắn hoặc không có nội dung."
+        )
+    if len(audio_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="File âm thanh quá lớn."
         )
 
     # Lấy các singletons từ app.state
@@ -44,22 +52,24 @@ async def assess_pronunciation(
 
     # 1. Chuyển văn bản mục tiêu sang danh sách âm vị IPA
     try:
-        target_words = g2p.text_to_phonemes(target_text)
-        if not target_words:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Không thể phân tích ngữ âm cho văn bản đã cho."
-            )
+        # G2P và chấm điểm là tính toán CPU đồng bộ: chạy trong threadpool để event loop vẫn trả lời
+        # được các yêu cầu khác (health check của backend, yêu cầu chấm điểm song song).
+        target_words = await run_in_threadpool(g2p.text_to_phonemes, target_text)
     except Exception as e:
         logger.error("G2P conversion error: %s", e)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Lỗi xử lý từ điển ngữ âm: {e}"
         )
+    if not target_words:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Không thể phân tích ngữ âm cho văn bản đã cho."
+        )
 
     # 2. Suy luận âm học Wav2Vec2 + Forced Alignment Trellis + Calibrated GOP
     try:
-        evaluation = scorer.evaluate(audio_bytes, target_words)
+        evaluation = await run_in_threadpool(scorer.evaluate, audio_bytes, target_words)
     except ValueError as ve:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

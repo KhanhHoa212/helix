@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
 using FluentValidation;
@@ -21,7 +22,10 @@ public sealed record SendAiPracticeTurnCommand(
     Stream? AudioStream,
     string? AudioFileName,
     string? AudioContentType,
-    long? AudioFileSize) : IRequest<IReadOnlyList<AiConversationTurnDto>>;
+    long? AudioFileSize,
+    // Set by the streaming endpoint: runs as soon as the reply text is ready, before the feedback
+    // and the database write, so the client can start speaking it.
+    Func<AiTurnPreviewDto, CancellationToken, Task>? OnReplyReady = null) : IRequest<IReadOnlyList<AiConversationTurnDto>>;
 
 public sealed class SendAiPracticeTurnCommandValidator : AbstractValidator<SendAiPracticeTurnCommand>
 {
@@ -77,6 +81,13 @@ public sealed class SendAiPracticeTurnCommandHandler
         _logger = logger;
     }
 
+    /// <summary>
+    /// One turn per call at a time. A retry sent while the first request is still running (slow
+    /// Gemini, flaky network) would otherwise store the turn twice, pay Gemini twice and get past
+    /// the turn limit. In memory, like the report lock: the API runs as one instance.
+    /// </summary>
+    private static readonly ConcurrentDictionary<(long StudentId, long SessionId), byte> InFlight = new();
+
     public async Task<IReadOnlyList<AiConversationTurnDto>> Handle(
         SendAiPracticeTurnCommand request,
         CancellationToken cancellationToken)
@@ -84,6 +95,24 @@ public sealed class SendAiPracticeTurnCommandHandler
         if (!_currentUser.IsAuthenticated || !long.TryParse(_currentUser.UserId, out var studentId))
             throw new UnauthorizedAccessException();
 
+        var key = (studentId, request.SessionId);
+        if (!InFlight.TryAdd(key, 0))
+            throw new ConflictException("Lượt nói trước vẫn đang được xử lý, bạn chờ một chút nhé.", "AI_TURN_IN_PROGRESS");
+        try
+        {
+            return await HandleTurnAsync(request, studentId, cancellationToken);
+        }
+        finally
+        {
+            InFlight.TryRemove(key, out _);
+        }
+    }
+
+    private async Task<IReadOnlyList<AiConversationTurnDto>> HandleTurnAsync(
+        SendAiPracticeTurnCommand request,
+        long studentId,
+        CancellationToken cancellationToken)
+    {
         var totalWatch = Stopwatch.StartNew();
         var session = await _context.AiPracticeSessions
             .Include(s => s.Turns.OrderBy(t => t.CreatedAt))
@@ -108,7 +137,7 @@ public sealed class SendAiPracticeTurnCommandHandler
 
         byte[]? audioBytes = null;
         string? uploadedStorageKey = null;
-        Task<string>? uploadTask = null;
+        Task<string?>? uploadTask = null;
         long uploadMs = 0;
 
         if (request.AudioStream is not null)
@@ -154,6 +183,7 @@ public sealed class SendAiPracticeTurnCommandHandler
                 request.Text?.Trim(),
                 audioBytes,
                 request.AudioContentType ?? "audio/webm",
+                request.OnReplyReady,
                 cancellationToken),
             ms => geminiMs = ms);
 
@@ -200,7 +230,10 @@ public sealed class SendAiPracticeTurnCommandHandler
         session.UpdatedAt = now;
 
         var userTurnsAfter = isNoSpeech ? userTurnsBefore : userTurnsBefore + 1;
-        if (!isNoSpeech && AiCallPlan.MarkCompleted(objectives, evaluation.CompletedObjectives, userTurnsAfter) > 0)
+        // Goals are reached in English only: a Vietnamese (or mixed) turn is answered with the English
+        // phrase to say, but it still uses a turn, so a call cannot be finished in Vietnamese.
+        if (!isNoSpeech && !isLanguageBridge &&
+            AiCallPlan.MarkCompleted(objectives, evaluation.CompletedObjectives, userTurnsAfter) > 0)
             session.ObjectivesJson = AiCallPlan.SerializeObjectives(objectives);
         var callState = AiCallPlan.BuildState(session, objectives, userTurnsAfter);
 
@@ -314,17 +347,29 @@ public sealed class SendAiPracticeTurnCommandHandler
         }
     }
 
-    private async Task<string> UploadAudioAsync(
+    /// <summary>
+    /// The recording is only kept for playback in the transcript. Storage failing must not fail the
+    /// turn: by then the reply may already be streamed and spoken to the learner.
+    /// </summary>
+    private async Task<string?> UploadAudioAsync(
         byte[] audioBytes,
         string fileName,
         string contentType,
         CancellationToken cancellationToken)
     {
-        using var uploadStream = new MemoryStream(audioBytes);
-        return await _storage.UploadFileAsync(
-            uploadStream,
-            fileName,
-            contentType,
-            cancellationToken);
+        try
+        {
+            using var uploadStream = new MemoryStream(audioBytes);
+            return await _storage.UploadFileAsync(
+                uploadStream,
+                fileName,
+                contentType,
+                cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "Turn recording could not be stored; the turn is saved without playback.");
+            return null;
+        }
     }
 }

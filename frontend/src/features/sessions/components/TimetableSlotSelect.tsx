@@ -1,5 +1,6 @@
 import { useTranslation } from "@/shared/i18n";
 import { Link } from "react-router-dom";
+import { useOptionalAuth } from "@/features/auth/AuthContext";
 import {
   matchesSlot,
   slotTime,
@@ -19,6 +20,9 @@ export default function TimetableSlotSelect({
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
+  const auth = useOptionalAuth();
+  const role = auth?.role ?? null;
+  const isCoordinator = role !== "Admin";
   const configuration = useTimetableConfiguration();
   const slots = configuration.data?.slots ?? [];
   const selected = slots.find((slot) => matchesSlot(slot, startTime, endTime));
@@ -31,7 +35,17 @@ export default function TimetableSlotSelect({
         </Button>
       </div>
     );
-  if (!configuration.loading && !slots.length)
+  if (!configuration.loading && !slots.length) {
+    if (!isCoordinator) {
+      return (
+        <p className="m-0 text-sm text-ink-muted">
+          {t("academic:classSchedule.contactCoordinatorToConfigureSlots", {
+            defaultValue:
+              "No school-wide time slots configured. Please contact an Academic Coordinator to configure the timetable before scheduling.",
+          })}
+        </p>
+      );
+    }
     return (
       <p className="m-0 text-sm text-ink-muted">
         {t("academic:classSchedule.configureSchool")}{" "}
@@ -44,6 +58,7 @@ export default function TimetableSlotSelect({
         {t("academic:classSchedule.beforeScheduling")}
       </p>
     );
+  }
   return (
     <div className="grid min-w-0 gap-2">
       <select

@@ -14,6 +14,7 @@ import {
   FolderOpen,
   FileCheck2,
   FileSpreadsheet,
+  UserCheck,
   UserRound,
   Menu,
   X,
@@ -21,7 +22,6 @@ import {
   LogOut,
   Layers3,
   School,
-  ListChecks,
   Search,
   ChevronRight,
   ScrollText,
@@ -29,7 +29,6 @@ import {
   Fish,
   type LucideIcon,
   ClipboardList,
-  Sparkles,
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
 import FullscreenToggle from "@/components/common/FullscreenToggle";
@@ -43,7 +42,6 @@ import { NotificationErrorBoundary } from "@/features/notifications/components/N
 import { useAuth } from "@/features/auth/AuthContext";
 import { useAcademicCalendarRefresh } from "@/features/coordinator/hooks/useAcademicCalendarRefresh";
 import type { UserRole } from "@/features/auth/types";
-import { StudentLearningProfileGate } from "@/features/student/components/LearningProfileDialog";
 import { cn } from "@/shared/utils/cn";
 
 type PortalKey = "admin" | "coordinator" | "mentor" | "student" | "hope-school";
@@ -91,6 +89,41 @@ function buildNavigation(
         ],
       },
       {
+        to: "/admin/academic/programs",
+        label: t("academic"),
+        icon: GraduationCap,
+        children: [
+          {
+            to: "/admin/academic/programs",
+            label: t("programs"),
+            icon: Layers3,
+            description: t("adminProgramsDescription"),
+            accent: "sky",
+          },
+          {
+            to: "/admin/academic/courses",
+            label: t("courses"),
+            icon: BookOpen,
+            description: t("adminCoursesDescription"),
+            accent: "teal",
+          },
+          {
+            to: "/admin/academic/classes",
+            label: t("classes"),
+            icon: School,
+            description: t("adminClassesDescription"),
+            accent: "indigo",
+          },
+          {
+            to: "/admin/academic/enrollment",
+            label: t("enrollment"),
+            icon: UserCheck,
+            description: t("adminEnrollmentDescription"),
+            accent: "purple",
+          },
+        ],
+      },
+      {
         to: "/admin/audit",
         label: t("systemAudit"),
         icon: Settings,
@@ -115,13 +148,6 @@ function buildNavigation(
             icon: CalendarDays,
             description: t("scheduleDescription"),
             accent: "indigo",
-          },
-          {
-            to: "/admin/config",
-            label: t("systemSettings"),
-            icon: Settings,
-            description: t("settingsDescription"),
-            accent: "amber",
           },
         ],
       },
@@ -273,7 +299,7 @@ function buildNavigation(
     ],
     student: [
       { to: "/student", label: t("overview"), icon: LayoutDashboard },
-      { to: "/student/learning", label: t("learningHub"), icon: Sparkles },
+      { to: "/student/learning", label: t("learningHub"), icon: BookOpen },
       { to: "/student/pond", label: t("dolphinPond"), icon: Fish },
       {
         to: "/student/courses",
@@ -297,33 +323,12 @@ function buildNavigation(
         ],
       },
       {
-        to: "/student/assignments",
-        label: t("assessment"),
-        icon: ClipboardCheck,
-        children: [
-          {
-            to: "/student/assignments",
-            label: t("assignments"),
-            icon: ListChecks,
-            description: t("studentAssignmentsDescription"),
-            accent: "amber",
-          },
-          {
-            to: "/student/grades",
-            label: t("gradesFeedback"),
-            icon: FileCheck2,
-            description: t("gradesDescription"),
-            accent: "emerald",
-          },
-        ],
-      },
-      {
-        to: "/student/learning-profile",
+        to: "/student/proficiency",
         label: t("profile"),
         icon: UserRound,
         children: [
           {
-            to: "/student/learning-profile",
+            to: "/student/proficiency",
             label: t("learningProfileTitle"),
             icon: UserRound,
             description: t("profileDescription"),
@@ -374,11 +379,21 @@ const roleKeys: Record<UserRole, PortalKey> = {
   HopeSchoolRepresentative: "hope-school",
 };
 
+function isStudentClassContent(pathname: string) {
+  return [
+    "/student/classes/",
+    "/student/assignments/",
+    "/student/grades/",
+  ].some((prefix) => pathname.startsWith(prefix));
+}
+
 function isChildItemActive(
   pathname: string,
   childTo: string,
   siblingChildren?: Array<{ to: string }>,
 ): boolean {
+  if (childTo === "/student/courses" && isStudentClassContent(pathname))
+    return true;
   if (pathname === childTo) return true;
   if (!pathname.startsWith(`${childTo}/`)) return false;
   const hasMoreSpecificSibling = siblingChildren?.some(
@@ -472,6 +487,8 @@ function DesktopNavigation({ nav }: { nav: NavItem[] }) {
         const hasChildren = Boolean(item.children && item.children.length > 0);
         const isRoot = item.to === rootPath;
         const isItemActive =
+          (item.to === "/student/courses" &&
+            isStudentClassContent(location.pathname)) ||
           location.pathname === item.to ||
           (!isRoot && location.pathname.startsWith(item.to)) ||
           ((item.to === "/student/timetable" ||
@@ -692,6 +709,8 @@ export default function AppShell({
     () =>
       nav.find(
         (item) =>
+          (item.to === "/student/courses" &&
+            isStudentClassContent(location.pathname)) ||
           location.pathname === item.to ||
           (item.to !== rootPath && location.pathname.startsWith(item.to)) ||
           ((item.to === "/student/timetable" ||
@@ -1078,9 +1097,7 @@ export default function AppShell({
                   {accountRole === "Student" && (
                     <button
                       className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-brand-700 transition-colors cursor-pointer"
-                      onClick={() =>
-                        navigateShared("/student/learning-profile")
-                      }
+                      onClick={() => navigateShared("/student/proficiency")}
                     >
                       <BookOpen size={15} className="text-slate-400" />
                       <span className="flex-1 text-left">
@@ -1147,6 +1164,8 @@ export default function AppShell({
               const hasChildren = Boolean(children && children.length > 0);
               const isRoot = to === rootPath;
               const isItemActive =
+                (to === "/student/courses" &&
+                  isStudentClassContent(location.pathname)) ||
                 location.pathname === to ||
                 (!isRoot && location.pathname.startsWith(to)) ||
                 ((to === "/student/timetable" || to === "/student/sessions") &&
@@ -1228,7 +1247,7 @@ export default function AppShell({
             {accountRole === "Student" && (
               <NavLink
                 className="grid min-h-[51px] grid-cols-[auto_1fr_auto] items-center gap-3 border-b border-line px-[7px] text-sm font-bold text-ink-muted no-underline"
-                to="/student/learning-profile"
+                to="/student/proficiency"
                 onClick={() => setMobileOpen(false)}
               >
                 <BookOpen size={19} />
@@ -1249,7 +1268,11 @@ export default function AppShell({
         </div>
       </header>
 
-      <div className={containedContent ? "min-h-0 flex-1 flex flex-col" : "min-h-screen"}>
+      <div
+        className={
+          containedContent ? "min-h-0 flex-1 flex flex-col" : "min-h-screen"
+        }
+      >
         <main
           className={
             containedContent
@@ -1285,8 +1308,6 @@ export default function AppShell({
           ))}
         </nav>
       ) : null}
-
-      {accountRole === "Student" ? <StudentLearningProfileGate /> : null}
     </div>
   );
 }

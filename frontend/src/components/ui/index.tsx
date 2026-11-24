@@ -483,26 +483,64 @@ export function SearchField({
   value,
   onChange,
   placeholder,
+  className,
+  inputClassName,
+  size = "default",
+  onClear,
 }: {
   value: string;
   onChange?: (value: string) => void;
   placeholder?: string;
+  className?: string;
+  inputClassName?: string;
+  size?: "default" | "sm";
+  onClear?: () => void;
 }) {
   const { t } = useTranslation();
+  const isSm = size === "sm";
+
   return (
-    <label className="relative flex min-w-[min(320px,100%)] flex-[1_1_520px] items-center">
+    <label
+      className={cn(
+        "relative flex min-w-[min(260px,100%)] flex-[1_1_320px] items-center",
+        isSm && "h-[38px]",
+        className,
+      )}
+    >
       <Search
-        className="absolute left-3 text-ink-subtle"
-        size={18}
+        className={cn(
+          "absolute left-3 text-ink-subtle pointer-events-none transition-colors",
+          isSm ? "w-4 h-4 text-slate-400" : "size-[18px]",
+        )}
         aria-hidden="true"
       />
       <input
-        className={`${fieldControlClassName} pl-10`}
+        className={cn(
+          isSm
+            ? "h-[38px] w-full rounded-md border border-line bg-white pl-9 text-xs font-medium text-ink placeholder:text-ink-subtle transition-colors shadow-2xs hover:border-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/15 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-ink-subtle"
+            : `${fieldControlClassName} pl-10`,
+          value && isSm && "pr-8",
+          inputClassName,
+        )}
         value={value}
         onChange={(e) => onChange?.(e.target.value)}
         placeholder={placeholder ?? t("actions.searchPlaceholder")}
         aria-label={placeholder ?? t("actions.searchPlaceholder")}
       />
+      {value && isSm && (
+        <button
+          type="button"
+          onClick={() => {
+            onChange?.("");
+            onClear?.();
+          }}
+          className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+          aria-label={t("actions.clearSearch", { defaultValue: "Clear search" })}
+          title={t("actions.clearSearch", { defaultValue: "Clear search" })}
+        >
+          <X className="w-3.5 h-3.5 stroke-[2.5]" />
+        </button>
+      )}
     </label>
   );
 }
@@ -787,7 +825,7 @@ export function Modal({
       if (event.key === "Escape") {
         if (
           document.querySelector(
-            `[role="menu"][data-dialog-owner="${headingId}"]`,
+            `[data-dialog-owner="${headingId}"]`,
           )
         )
           return;
@@ -801,7 +839,7 @@ export function Modal({
           'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])',
         ) ?? []),
         ...document.querySelectorAll<HTMLElement>(
-          `[role="menu"][data-dialog-owner="${headingId}"] button:not(:disabled)`,
+          `[data-dialog-owner="${headingId}"] button:not(:disabled)`,
         ),
       ].filter(
         (element) =>

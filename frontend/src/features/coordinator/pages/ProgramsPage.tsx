@@ -1,3 +1,8 @@
+import { useCanHardDeleteAcademic } from "@/features/coordinator/hooks/useCanHardDeleteAcademic";
+import {
+  offersDeleteWithContents,
+  useCanDeleteWithContents,
+} from "@/features/coordinator/hooks/useCanDeleteWithContents";
 import { formatNumber } from "@/shared/i18n/formatting";
 import { translate } from "@/shared/i18n/config";
 import { useTranslation } from "@/shared/i18n";
@@ -25,6 +30,7 @@ import {
 } from "react-router-dom";
 import ProgramEditorDialog from "@/features/coordinator/components/ProgramEditorDialog";
 import DuplicateProgramDialog from "@/features/coordinator/components/DuplicateProgramDialog";
+import DeleteWithContentsDialog from "@/features/coordinator/components/DeleteWithContentsDialog";
 import CourseEditorDialog from "@/features/coordinator/components/CourseEditorDialog";
 import ProgramInspector from "@/features/coordinator/components/ProgramInspector";
 import StatusFilterTabs from "@/components/common/StatusFilterTabs";
@@ -45,6 +51,7 @@ import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import { formatDate } from "@/shared/utils/date";
 import type {
+  DeleteWithContentsResult,
   Program,
   ProgramDetail,
   ProgramListParams,
@@ -56,7 +63,7 @@ import {
 } from "@/features/coordinator/utils/academicMessage";
 import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import type { ApiError } from "@/shared/api/apiError";
-import { coordinatorRoutes } from "@/features/coordinator/routes";
+import { useAcademicRoutes } from "@/features/coordinator/AcademicRoutesContext";
 import {
   coordinatorQueryKeys,
   invalidateAcademicOperations,
@@ -80,6 +87,7 @@ function ProgramReadinessLabel({
   totalGaps: number;
 }) {
   const { t } = useTranslation();
+  const routes = useAcademicRoutes();
   if (program.status === "Completed" || program.status === "Archived") {
     return (
       <span className="text-slate-500">{t("academic:readiness.closed")}</span>
@@ -109,7 +117,7 @@ function ProgramReadinessLabel({
 
     return (
       <Link
-        to={`${coordinatorRoutes.classes}?programId=${program.id}${program.status === "Draft" ? "" : "&setupIssue=All"}`}
+        to={`${routes.classes}?programId=${program.id}${program.status === "Draft" ? "" : "&setupIssue=All"}`}
         onClick={(e) => e.stopPropagation()}
         title={t("academic:actions.viewGaps", { text })}
         className={cn(
@@ -139,6 +147,9 @@ function ProgramReadinessLabel({
 
 export default function ProgramsPage() {
   const { t } = useTranslation();
+  const routes = useAcademicRoutes();
+  const canHardDelete = useCanHardDeleteAcademic();
+  const canDeleteWithContents = useCanDeleteWithContents();
   const programStatuses = getProgramStatuses();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -178,13 +189,10 @@ export default function ProgramsPage() {
       params.set("page", String(next.pageNumber));
     if (next.pageSize && next.pageSize !== DEFAULT_PAGE_SIZE)
       params.set("pageSize", String(next.pageSize));
-    navigate(
-      `${coordinatorRoutes.programs}${params.size ? `?${params}` : ""}`,
-      {
-        replace: true,
-        state: location.state,
-      },
-    );
+    navigate(`${routes.programs}${params.size ? `?${params}` : ""}`, {
+      replace: true,
+      state: location.state,
+    });
   };
 
   const routeProgramId = routeParams.programId
@@ -213,6 +221,10 @@ export default function ProgramsPage() {
     program: Program | ProgramDetail;
     type: "archive" | "restore" | "delete";
   } | null>(null);
+  const [deletingWithContents, setDeletingWithContents] = useState<{
+    id: number;
+    name: string;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [lifecycleError, setLifecycleError] = useState<ApiError | null>(null);
   const [feedback, setFeedback] = useState<AcademicFeedback | null>(null);
@@ -239,7 +251,7 @@ export default function ProgramsPage() {
     selectedProgramId,
     "program",
   );
-  const directoryUrl = `${coordinatorRoutes.programs}${location.search}`;
+  const directoryUrl = `${routes.programs}${location.search}`;
   const dialogOpen =
     editing !== null ||
     duplicating !== null ||
@@ -250,7 +262,7 @@ export default function ProgramsPage() {
     // Router navigation may commit after query invalidation. Never normalize
     // a stale selected route while a lifecycle action is returning to the list.
     if (returningToDirectory.current) {
-      if (location.pathname !== coordinatorRoutes.programs) return;
+      if (location.pathname !== routes.programs) return;
       returningToDirectory.current = false;
     }
     if (
@@ -313,7 +325,7 @@ export default function ProgramsPage() {
   const closeForm = () => {
     setEditing(null);
     const returnTo = searchParams.get("returnTo");
-    if (returnTo?.startsWith("/coordinator/")) {
+    if (returnTo?.startsWith(`${routes.base}/`)) {
       navigate(returnTo);
       return;
     }
@@ -330,7 +342,7 @@ export default function ProgramsPage() {
       location.state && typeof location.state === "object"
         ? location.state
         : {};
-    navigate(`${coordinatorRoutes.program(id)}${location.search}`, {
+    navigate(`${routes.program(id)}${location.search}`, {
       replace: isInspectorOpen,
       state: {
         ...currentState,
@@ -398,6 +410,29 @@ export default function ProgramsPage() {
     }
   };
 
+  const completeDeleteWithContents = async (
+    result: DeleteWithContentsResult,
+  ) => {
+    const targetId = deletingWithContents?.id ?? result.impact.id;
+    setDeletingWithContents(null);
+    setFeedback({
+      tone: "success",
+      text: {
+        key: "deleteAll.deleted.program",
+        values: { name: result.impact.name },
+      },
+    });
+    if (selectedProgramId === targetId) {
+      returningToDirectory.current = true;
+      navigate(directoryUrl, { replace: true, state: location.state });
+    }
+    queryClient.removeQueries({
+      queryKey: coordinatorQueryKeys.programs.detail(targetId),
+      exact: true,
+    });
+    await invalidateAcademicOperations(queryClient);
+  };
+
   const inspector = selectedProgramId ? (
     <ProgramInspector
       programId={selectedProgramId}
@@ -412,6 +447,9 @@ export default function ProgramsPage() {
       onArchive={(program) => setLifecycleAction({ program, type: "archive" })}
       onRestore={(program) => setLifecycleAction({ program, type: "restore" })}
       onDelete={(program) => setLifecycleAction({ program, type: "delete" })}
+      onDeleteWithContents={(program) =>
+        setDeletingWithContents({ id: program.id, name: program.name })
+      }
       onAddCourse={(program) =>
         setCreatingCourseProgram({ id: program.id, name: program.name })
       }
@@ -682,7 +720,7 @@ export default function ProgramsPage() {
                               }),
                           },
                         ]),
-                    ...(program.coursesCount === 0
+                    ...(canHardDelete && program.coursesCount === 0
                       ? [
                           {
                             label: t("academic:actions.delete"),
@@ -692,6 +730,24 @@ export default function ProgramsPage() {
                               setLifecycleAction({
                                 program,
                                 type: "delete",
+                              }),
+                          },
+                        ]
+                      : []),
+                    ...(offersDeleteWithContents(
+                      canDeleteWithContents,
+                      canHardDelete,
+                      program.coursesCount > 0,
+                    )
+                      ? [
+                          {
+                            label: t("academic:deleteAll.menu.program"),
+                            icon: Trash2,
+                            tone: "danger" as const,
+                            onSelect: () =>
+                              setDeletingWithContents({
+                                id: program.id,
+                                name: program.name,
                               }),
                           },
                         ]
@@ -1119,6 +1175,16 @@ export default function ProgramsPage() {
         }}
         onConfirm={applyLifecycleAction}
       />
+
+      {deletingWithContents ? (
+        <DeleteWithContentsDialog
+          open
+          kind="Program"
+          record={deletingWithContents}
+          onClose={() => setDeletingWithContents(null)}
+          onDeleted={completeDeleteWithContents}
+        />
+      ) : null}
 
       {feedback ? (
         <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>

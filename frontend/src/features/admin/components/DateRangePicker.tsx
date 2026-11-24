@@ -57,7 +57,10 @@ function DateRangeMonthCaption({
   const month = calendarMonth.date;
   return (
     <div
-      className={cn(className, "flex w-full items-center justify-between gap-1")}
+      className={cn(
+        className,
+        "flex w-full items-center justify-between gap-1",
+      )}
     >
       <button
         type="button"
@@ -318,7 +321,7 @@ export function DateRangePicker({ from, to, onChange }: DateRangePickerProps) {
 
   return (
     <Popover.Root open={open} onOpenChange={handleOpenChange}>
-      <div className="relative inline-block text-left">
+      <div className="relative inline-flex items-center text-left">
         <Popover.Trigger
           type="button"
           aria-haspopup="dialog"

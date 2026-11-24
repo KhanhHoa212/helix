@@ -15,6 +15,11 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db,ILogger?
 {
     // Attempts that got a saved result during this session's operations; their evidence is written once that has committed.
     private readonly List<long> finished=[];
+    /// <summary>Set when an operation showed the last unanswered question of a block: once committed, the group after it can be prepared
+    /// (<see cref="PlacementAccelerator"/>).</summary>
+    internal LookaheadKey? LastOfBlockShown { get; set; }
+    /// <summary>What the attempt's next answer needs, as this operation leaves it: kept once committed (<see cref="PlacementAccelerator"/>).</summary>
+    internal PlacementMemory? Memory { get; set; }
     internal sealed record Context(AssessmentAttempt Attempt,AttemptDeliverySnapshot Snapshot,PlacementPolicyInput Policy)
     {
         internal AlgorithmKind Kind => KindOf(Snapshot.AlgorithmVersion);
@@ -28,12 +33,18 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db,ILogger?
     }
     internal async Task<Context> OwnedAsync(long attemptId,long studentId,CancellationToken ct,bool track=true)
     {
-        var query=track?db.AssessmentAttempts:db.AssessmentAttempts.AsNoTracking();
-        var attempt=await query.SingleOrDefaultAsync(t=>t.Id==attemptId && t.StudentId==studentId,ct)
-            ?? throw new NotFoundException("Placement attempt",attemptId);
+        // The attempt and its snapshot in one round trip (they were two).
+        var attempts=track?db.AssessmentAttempts:db.AssessmentAttempts.AsNoTracking();
         var snapshots=track?db.AttemptDeliverySnapshots:db.AttemptDeliverySnapshots.AsNoTracking();
-        var snapshot=await snapshots.SingleOrDefaultAsync(s=>s.AttemptId==attemptId,ct)
-            ?? throw Error("ADAPTIVE_ATTEMPT_REQUIRED");
+        var found=await (from t in attempts join s in snapshots on t.Id equals s.AttemptId
+            where t.Id==attemptId && t.StudentId==studentId select new{Attempt=t,Snapshot=s}).SingleOrDefaultAsync(ct);
+        if(found is null)
+        {
+            if(!await db.AssessmentAttempts.AsNoTracking().AnyAsync(t=>t.Id==attemptId && t.StudentId==studentId,ct))
+                throw new NotFoundException("Placement attempt",attemptId);
+            throw Error("ADAPTIVE_ATTEMPT_REQUIRED");
+        }
+        var attempt=found.Attempt;var snapshot=found.Snapshot;
         if(!SupportedAlgorithms.Contains(snapshot.AlgorithmVersion)) throw Error("ADAPTIVE_POLICY_UNSUPPORTED");
         return new(attempt,snapshot,FromSnapshot(snapshot.PolicySnapshotJson));
     }
@@ -84,7 +95,7 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db,ILogger?
                 Sequence=(long)b.SequenceNo*1000+i.SequenceNo,Snapshot=p==null?null:p.AbilitySnapshotJson}).ToArrayAsync(ct);
         return rows.Select(r=>new Observation(r.Skill,r.Level,r.Earned,r.Maximum,r.Sequence,WasSeenBefore(r.Snapshot))).ToArray();
     }
-    private static bool WasSeenBefore(string? snapshot)
+    internal static bool WasSeenBefore(string? snapshot)
     {
         if(string.IsNullOrWhiteSpace(snapshot)) return false;
         try{using var document=JsonDocument.Parse(snapshot);return document.RootElement.TryGetProperty("repeated",out var flag) && flag.ValueKind==JsonValueKind.True;}
@@ -110,7 +121,7 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db,ILogger?
 
     internal async Task<bool> AllocateAsync(Context c,CancellationToken ct)
     {
-        if(c.IsV3) return await PlacementV3.AllocateAsync(this,db,c,ct);
+        if(c.IsV3) return await PlacementV3.AllocateAsync(this,db,c,ct) is not null;
         var policy=c.Policy;var skills=await AdaptivePlacementPool.SkillsAsync(db,ct);
         var bank=await BankAsync(c,ct);
         if(!await db.CatalogBanks.AsNoTracking().AnyAsync(b=>b.BankId==bank && b.Status=="Active",ct)) return false;
@@ -303,10 +314,12 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db,ILogger?
         }
         await db.SaveChangesAsync(ct);block.Status="Submitted";block.Revision++;await db.SaveChangesAsync(ct);
     }
-    internal async Task FinishAsync(Context c,string reason,CancellationToken ct)
+    /// <param name="knownHistory">The attempt's answers, from a caller that has just answered the last question of the open block and closed it.
+    /// There is then no open block to settle and nothing to read again.</param>
+    internal async Task FinishAsync(Context c,string reason,CancellationToken ct,IReadOnlyList<Observation>? knownHistory=null)
     {
         if(c.Attempt.Status!=AttemptStatus.InProgress) return;
-        var current = await CurrentAsync(c.Attempt.Id, ct);
+        var current = knownHistory is not null ? null : await CurrentAsync(c.Attempt.Id, ct);
         if (current is not null && c.PerItem)
         {
             var pending = await PendingItemAsync(current.Id, ct);
@@ -321,7 +334,7 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db,ILogger?
             }
         }
         else if (current is not null) await GradeAsync(current, false, ct);
-        var history=await HistoryAsync(c,ct);
+        var history=knownHistory ?? await HistoryAsync(c,ct);
         // A result is saved only once enough is answered. Below that, the student asking to finish is refused (this
         // rolls back the answer submitted just above) and time running out cancels the test.
         switch(Settle(reason,history.Count,c.Policy,reason=="TimeExpired" && await db.HasPlacementCancelSchemaAsync(ct)))
@@ -348,7 +361,9 @@ internal sealed class AdaptivePlacementSession(IApplicationDbContext db,ILogger?
         c.Attempt.Status=reason=="TimeExpired"?AttemptStatus.Expired:AttemptStatus.Graded;c.Attempt.SubmittedAt=now;
         c.Attempt.TotalScore=earned;c.Attempt.MaxScore=maximum;c.Attempt.Percent=maximum>0?Math.Round(100m*earned/maximum,2):0;
         var repeatedItems = 0;
-        if (c.PerItem)
+        // Every question that was shown has been answered when the caller holds the answers, so they say it all.
+        if (c.PerItem && knownHistory is not null) repeatedItems = history.Count(x => x.Repeated);
+        else if (c.PerItem)
         {
             var presentations = await db.PlacementItemPresentations.AsNoTracking().Where(p => db.DeliveryItems.Any(i =>
                 i.Id == p.DeliveryItemId && db.DeliveryBlocks.Any(b => b.Id == i.BlockId && b.AssessmentAttemptId == c.Attempt.Id)))

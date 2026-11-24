@@ -40,21 +40,16 @@ public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, UserD
         }
 
         var isSelf = UserAdminGuards.IsSelf(_currentUser, request.Id);
+        var removesActiveAdmin = UserAdminGuards.RemovesActiveAdmin(user.Role, user.Status, request.Role, request.Status);
+        Func<CancellationToken, Task>? endSessions = null;
 
         // Guard role changes
-        if (user.Role != request.Role)
+        if (user.Role != request.Role && isSelf)
         {
-            if (isSelf)
-            {
-                throw new ConflictException("You cannot change your own role.");
-            }
-
-            if (user.Role == UserRole.Admin)
-            {
-                await UserAdminGuards.EnsureAnotherActiveAdminExistsAsync(
-                    _context, request.Id, "demote", cancellationToken);
-            }
+            throw new ConflictException("You cannot change your own role.", UserConflictCodes.SelfRoleChange);
         }
+
+        await UserAdminGuards.EnsureRoleChangeKeepsAcademicLinksAsync(_context, user, request.Role, cancellationToken);
 
         // Guard status changes. Status is part of account access, so the edit form
         // must enforce the same rules as the dedicated status endpoint.
@@ -64,16 +59,10 @@ public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, UserD
             {
                 throw new ConflictException(request.Status == UserStatus.Inactive
                     ? "You cannot deactivate your own account."
-                    : "You cannot change your own account status.");
+                    : "You cannot change your own account status.", UserConflictCodes.SelfStatusChange);
             }
 
-            if (user.Status == UserStatus.Active
-                && request.Status != UserStatus.Active
-                && user.Role == UserRole.Admin)
-            {
-                await UserAdminGuards.EnsureAnotherActiveAdminExistsAsync(
-                    _context, request.Id, "deactivate", cancellationToken);
-            }
+            await UserAdminGuards.EnsureStatusChangeKeepsAcademicLinksAsync(_context, user, request.Status, cancellationToken);
 
             // Any account without a password or Google identity cannot sign in. Activating it
             // manually would also clear the activation token and leave it unrecoverable.
@@ -82,7 +71,9 @@ public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, UserD
             if (user.Status == UserStatus.Active && request.Status != UserStatus.Active)
             {
                 var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
-                await _context.RevokeUserRefreshTokensAsync(user.Id, "compromised", now, cancellationToken);
+                // Runs with the save (inside the admin-roster lock when an Admin is removed), so a refused
+                // or failed change never ends the sessions of an account that stays active.
+                endSessions = token => _context.RevokeUserRefreshTokensAsync(user.Id, "compromised", now, token);
             }
 
             if (request.Status != UserStatus.Pending)
@@ -129,7 +120,12 @@ public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, UserD
             request.Id.ToString(),
             changes.Count > 0 ? string.Join("\n", changes) : "No changes");
 
-        await _context.SaveChangesAsync(cancellationToken);
+        await UserAdminGuards.SaveWithAdminRosterGuardAsync(
+            _context,
+            request.Id,
+            removesActiveAdmin ? (request.Role != UserRole.Admin ? "demote" : "deactivate") : null,
+            endSessions,
+            cancellationToken);
 
         return new UserDto(
             user.Id,
@@ -140,7 +136,8 @@ public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, UserD
             user.Status,
             user.AvatarUrl,
             user.CreatedAt,
-            user.UpdatedAt
+            user.UpdatedAt,
+            user.GoogleId != null
         );
     }
 }

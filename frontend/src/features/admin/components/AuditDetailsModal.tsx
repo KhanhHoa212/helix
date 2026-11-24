@@ -3,6 +3,7 @@ import {
   Calendar,
   Check,
   Copy,
+  ExternalLink,
   Globe,
   Layers,
   Shield,
@@ -18,6 +19,7 @@ import {
   formatAuditIp,
 } from "@/features/admin/utils/auditDisplay";
 import { formatDateTime } from "@/shared/utils/date";
+import { useOpenAuditTarget } from "@/features/admin/hooks/useOpenAuditTarget";
 
 interface AuditDetailsModalProps {
   log: AuditLog | null;
@@ -32,13 +34,27 @@ export function AuditDetailsModal({
 }: AuditDetailsModalProps) {
   const { t } = useTranslation("admin");
   const [copiedIp, setCopiedIp] = useState(false);
+  const auditTarget = useOpenAuditTarget();
 
   if (!log) return null;
 
+  const canOpen = auditTarget.canOpen(log);
+  const opening = auditTarget.openingId === log.id;
+  const openError = auditTarget.error;
+  const openTarget = () => auditTarget.open(log, onClose);
+
   // Export telemetry rows and bulk import rows target generated/uploaded files
   // instead of single user accounts.
-  const isReportRow = log.entityType === "AuditExport" || log.action === "Audit.Exported";
+  const isReportRow =
+    log.entityType === "AuditExport" || log.action === "Audit.Exported";
   const isBulkImportRow = log.action === "User.BulkImported";
+  // New rows store the import request id; rows written before that store the file name.
+  const bulkImportTarget = (entityId?: string | null) =>
+    !entityId
+      ? t("audit.targetBulkImport")
+      : /^\d+$/.test(entityId)
+        ? t("audit.targetImportRequest", { id: entityId })
+        : `File: ${entityId}`;
 
   const handleCopyIp = () => {
     if (!log.ipAddress) return;
@@ -55,10 +71,24 @@ export function AuditDetailsModal({
       title={t("audit.modalTitle")}
       description={t("audit.modalDesc", { id: log.id })}
       footer={
-        <div className="flex w-full justify-end">
+        <div className="flex w-full flex-wrap items-center justify-end gap-2">
+          {openError ? (
+            <span role="alert" className="mr-auto text-xs text-danger">
+              {openError}
+            </span>
+          ) : null}
           <Button variant="secondary" onClick={onClose}>
             {t("audit.modalClose")}
           </Button>
+          {canOpen ? (
+            <Button
+              icon={ExternalLink}
+              disabled={opening}
+              onClick={() => void openTarget()}
+            >
+              {opening ? t("audit.openingTarget") : t("audit.openTarget")}
+            </Button>
+          ) : null}
         </div>
       }
     >
@@ -115,16 +145,16 @@ export function AuditDetailsModal({
                   ? t("audit.targetAuditReport")
                   : isBulkImportRow
                     ? t("audit.targetBulkImport")
-                    : (log.entityName ||
-                        log.entityEmail ||
-                        formatAuditEntity(log.entityType, log.entityId))}
+                    : log.entityName ||
+                      log.entityEmail ||
+                      formatAuditEntity(log.entityType, log.entityId)}
               </div>
               <div className="text-xs text-ink-muted">
                 {isReportRow
-                  ? (log.entityId || t("audit.targetExportFile"))
+                  ? log.entityId || t("audit.targetExportFile")
                   : isBulkImportRow
-                    ? (log.entityId ? `File: ${log.entityId}` : t("audit.targetBulkImport"))
-                    : (log.entityEmail || "—")}
+                    ? bulkImportTarget(log.entityId)
+                    : log.entityEmail || "—"}
               </div>
               <div className="pt-1 flex items-center gap-1.5 text-[11px]">
                 <span className="font-semibold text-brand-800 bg-brand-50 px-2 py-0.5 rounded border border-brand-100">
@@ -159,7 +189,9 @@ export function AuditDetailsModal({
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white p-3.5 text-xs text-ink-muted">
           <div className="flex items-center gap-2">
             <Globe className="w-4 h-4 text-slate-500" />
-            <span className="font-semibold text-ink">{t("audit.sourceIpLabel")}</span>
+            <span className="font-semibold text-ink">
+              {t("audit.sourceIpLabel")}
+            </span>
             <span className="font-mono text-ink-muted bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
               {formatAuditIp(log.ipAddress)}
             </span>
@@ -173,7 +205,9 @@ export function AuditDetailsModal({
                 {copiedIp ? (
                   <>
                     <Check className="w-3.5 h-3.5 text-emerald-600" />
-                    <span className="text-[11px] text-emerald-700">{t("audit.copied")}</span>
+                    <span className="text-[11px] text-emerald-700">
+                      {t("audit.copied")}
+                    </span>
                   </>
                 ) : (
                   <Copy className="w-3.5 h-3.5" />

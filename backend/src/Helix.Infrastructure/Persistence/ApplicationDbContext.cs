@@ -11,7 +11,7 @@ using Npgsql;
 
 namespace Helix.Infrastructure.Persistence;
 
-public class ApplicationDbContext : DbContext, IApplicationDbContext
+public partial class ApplicationDbContext : DbContext, IApplicationDbContext
 {
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
         : base(options)
@@ -59,11 +59,14 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<AttendanceExport> AttendanceExports => Set<AttendanceExport>();
     public async Task ExecuteAttendanceExportAsync(long ownerId, Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default)
     {
-        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
-        var key = FormattableString.Invariant($"attendance-export:{ownerId}");
-        await Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken);
-        await operation(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        await Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+            var key = FormattableString.Invariant($"attendance-export:{ownerId}");
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken);
+            await operation(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
     }
 
     // Module 4: Materials
@@ -77,12 +80,15 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     {
         // All library mutations use the same transaction-scoped lock, including
         // folder moves and attachment snapshots. Do not automatically replay cloud uploads.
-        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
-        var lockKey = FormattableString.Invariant($"material-library:{ownerId}");
-        await Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", cancellationToken);
-        await operation(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        await Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+            var lockKey = FormattableString.Invariant($"material-library:{ownerId}");
+            await Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", cancellationToken);
+            await operation(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
     }
 
     // Module 5: Assignments & Grading
@@ -110,6 +116,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<StudySession> StudySessions => Set<StudySession>();
     public DbSet<PlacementItemPresentation> PlacementItemPresentations => Set<PlacementItemPresentation>();
     public DbSet<PlacementResultFeedback> PlacementResultFeedback => Set<PlacementResultFeedback>();
+    public DbSet<StudentProficiencySummary> StudentProficiencySummaries => Set<StudentProficiencySummary>();
     public DbSet<DeliveryBlock> DeliveryBlocks => Set<DeliveryBlock>();
     public DbSet<DeliveryItem> DeliveryItems => Set<DeliveryItem>();
     public DbSet<DeliveryResponseDraft> DeliveryResponseDrafts => Set<DeliveryResponseDraft>();
@@ -202,6 +209,19 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         return present;
     }
 
+    private static volatile bool proficiencySummarySchemaConfirmed;
+
+    public async Task<bool> HasProficiencySummarySchemaAsync(CancellationToken cancellationToken = default)
+    {
+        // The table is only ever added, so a positive answer holds until restart; a negative one is never cached, so applying the
+        // migration is noticed without a restart.
+        if (proficiencySummarySchemaConfirmed) return true;
+        var present = await Database.SqlQueryRaw<bool>(
+            "SELECT to_regclass('public.student_proficiency_summaries') IS NOT NULL AS \"Value\"").SingleAsync(cancellationToken);
+        if (present) proficiencySummarySchemaConfirmed = true;
+        return present;
+    }
+
     private static volatile bool catalogSchemaConfirmed;
 
     public async Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default)
@@ -276,6 +296,11 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
 
     public async Task ExecutePlacementSessionAsync(long studentId,Func<CancellationToken,Task> operation,CancellationToken cancellationToken=default)
     {
+        // EF wraps every SaveChanges inside a transaction in a savepoint (two extra round trips each), so that a failed save leaves the
+        // transaction usable. Nothing in a placement session carries on after a failed save: any failure ends the whole transaction, which is
+        // rolled back. The savepoints cost a student about a quarter of the wait after pressing Next, so they are off here.
+        var savepoints=Database.AutoSavepointsEnabled;
+        Database.AutoSavepointsEnabled=false;
         try
         {
             await ExecuteInTransactionAsync(async token=>
@@ -288,6 +313,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         catch(DbUpdateException e) when(e.InnerException is PostgresException p &&
             (p.SqlState is "23505" or "40001" or "40P01" || p.MessageText.StartsWith("DELIVERY_",StringComparison.Ordinal)))
         {throw new ConflictException("The test or question bank changed. Refresh the current test state and retry.","ADAPTIVE_CONTENT_CHANGED");}
+        finally{Database.AutoSavepointsEnabled=savepoints;}
     }
     public DbSet<QuestionContentVersion> QuestionContentVersions => Set<QuestionContentVersion>();
     public DbSet<QuestionDetailLabel> QuestionDetailLabels => Set<QuestionDetailLabel>();
@@ -311,11 +337,12 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<StudentAiMemory> StudentAiMemories => Set<StudentAiMemory>();
     public DbSet<StudentLearningEvidence> LearningEvidenceLedger => Set<StudentLearningEvidence>();
     public DbSet<AiPracticeSession> AiPracticeSessions => Set<AiPracticeSession>();
-    public DbSet<ListeningQuiz> ListeningQuizzes => Set<ListeningQuiz>();
     public DbSet<ListeningQuizAttempt> ListeningQuizAttempts => Set<ListeningQuizAttempt>();
     public DbSet<StudentListeningVideo> StudentListeningVideos => Set<StudentListeningVideo>();
-    public DbSet<ListeningQuestionReport> ListeningQuestionReports => Set<ListeningQuestionReport>();
     public DbSet<AiPracticeTurn> AiPracticeTurns => Set<AiPracticeTurn>();
+    public DbSet<PracticeDeck> PracticeDecks => Set<PracticeDeck>();
+    public DbSet<PracticeItem> PracticeItems => Set<PracticeItem>();
+    public DbSet<DictationGameAttempt> DictationGameAttempts => Set<DictationGameAttempt>();
 
     // Dolphin pond
     public DbSet<StudentDolphin> StudentDolphins => Set<StudentDolphin>();
@@ -371,6 +398,30 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             catch (PostgresException exception) when (exception.SqlState is "40001" or "40P01")
             {
                 throw new ConflictException("The assignment changed during deletion. Refresh and try again.", exception);
+            }
+        });
+    }
+
+    // Serializable for the same reason as an assignment delete, over a whole subtree: the storage-key snapshot and the
+    // set-based deletes must see the same rows. The disposed transaction rolls back on any failure. A serialization failure
+    // or deadlock (40001/40P01) is mapped here, inside the strategy: a set-based ExecuteDelete runs through EF's default
+    // strategy, which wraps these transient errors in an InvalidOperationException, so the provider error may be the inner
+    // one. A Restrict key tripped by a concurrent insert (23503) is not transient and is mapped by the handler.
+    public async Task ExecuteAcademicDeletionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default)
+    {
+        await Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+            try
+            {
+                await operation(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
+            catch (Exception exception) when ((exception as PostgresException ?? exception.InnerException as PostgresException)
+                is { SqlState: "40001" or "40P01" })
+            {
+                throw new ConflictException("The record changed while it was being deleted. Refresh and try again.", exception,
+                    Helix.Application.Features.Academic.Deletion.AcademicDeletionConflictCodes.Changed);
             }
         });
     }
@@ -472,6 +523,15 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             await operation(token);
         }, cancellationToken);
 
+    public Task<int> CompleteEndedSessionAsync(long sessionId, DateTimeOffset completedAt,
+        CancellationToken cancellationToken = default)
+    {
+        var now = PersistenceTimestamp.ToDatabasePrecision(completedAt.ToUniversalTime());
+        return Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE sessions SET status = 'done', updated_at = {now} WHERE session_id = {sessionId} AND status = 'upcoming'",
+            cancellationToken);
+    }
+
     public Task<int> InsertMissingAttendanceAsync(long sessionId, long[] studentIds, DateTimeOffset recordedAt,
         CancellationToken cancellationToken = default)
     {
@@ -550,6 +610,49 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
               AND is_revoked = FALSE
             """, cancellationToken);
     }
+
+    public async Task<GoogleIdentityBindResult> TryBindGoogleIdentityAsync(long userId, string googleSubject,
+        DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        try
+        {
+            var bound = await Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE users
+                SET google_id = {googleSubject},
+                    updated_at = {timestamp}
+                WHERE user_id = {userId}
+                  AND google_id IS NULL
+                """, cancellationToken);
+            if (bound == 1)
+            {
+                return GoogleIdentityBindResult.Bound;
+            }
+        }
+        catch (Exception exception) when (
+            exception.GetBaseException() is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            return GoogleIdentityBindResult.IdentityBoundToAnotherAccount;
+        }
+
+        // Not bound by this statement: a concurrent sign-in bound the account first. Same subject is fine.
+        var current = await Users.AsNoTracking()
+            .Where(user => user.Id == userId)
+            .Select(user => user.GoogleId)
+            .SingleOrDefaultAsync(cancellationToken);
+        return string.Equals(current, googleSubject, StringComparison.Ordinal)
+            ? GoogleIdentityBindResult.Bound
+            : GoogleIdentityBindResult.AccountBoundToAnotherIdentity;
+    }
+
+    public Task ExecuteWithAdminRosterLockAsync(Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default) =>
+        ExecuteInTransactionAsync(async token =>
+        {
+            await Database.ExecuteSqlRawAsync(
+                "SELECT pg_advisory_xact_lock(hashtextextended('helix:admin-roster', 0))", token);
+            await operation(token);
+        }, cancellationToken);
 
     // Deletes, in bounded batches, rows of sessions that ended before the cutoff. A whole
     // rotation family shares session_expires_at, so reuse detection is never cut short for
@@ -742,10 +845,16 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                 SELECT outbox_email_job_id
                 FROM outbox_email_jobs
                 WHERE status = 'pending'
-                  AND retry_count < 3
-                  AND (retry_count = 0 OR updated_at <= {timestamp} - CASE
-                          WHEN retry_count = 1 THEN interval '1 minute'
-                          ELSE interval '5 minutes' END)
+                  -- OutboxEmailRetryPolicy: a job with a link is retried until it expires (dropped
+                  -- above), one without a link a bounded number of times, with growing backoff.
+                  AND retry_count < {OutboxEmailRetryPolicy.MaxAttempts}
+                  AND (expires_at IS NOT NULL OR retry_count < {OutboxEmailRetryPolicy.MaxAttemptsWithoutExpiry})
+                  AND (retry_count = 0 OR updated_at <= {timestamp} - make_interval(mins => CASE
+                          WHEN retry_count = 1 THEN {OutboxEmailRetryPolicy.BackoffMinutes[0]}
+                          WHEN retry_count = 2 THEN {OutboxEmailRetryPolicy.BackoffMinutes[1]}
+                          WHEN retry_count = 3 THEN {OutboxEmailRetryPolicy.BackoffMinutes[2]}
+                          WHEN retry_count = 4 THEN {OutboxEmailRetryPolicy.BackoffMinutes[3]}
+                          ELSE {OutboxEmailRetryPolicy.MaxBackoffMinutes} END))
                 ORDER BY retry_count, created_at, outbox_email_job_id
                 LIMIT {batchSize}
                 FOR UPDATE SKIP LOCKED)
@@ -845,7 +954,10 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                     ELSE generated_at
                 END,
                 claimed_at = NULL,
-                claimed_by = NULL
+                claimed_by = NULL,
+                -- updated_at is the row's concurrency token: moving it fences out the worker
+                -- whose lease expired, so its late SaveChanges fails instead of overwriting.
+                updated_at = {timestamp}
             WHERE generation_status = 'processing'
               AND claimed_at < {timestamp} - make_interval(secs => {lease.TotalSeconds})
             """, cancellationToken);
@@ -856,7 +968,8 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                 claimed_at = {timestamp},
                 claimed_by = {claimantId},
                 attempt_count = attempt_count + 1,
-                next_attempt_at = NULL
+                next_attempt_at = NULL,
+                updated_at = {timestamp}
             WHERE ai_feedback_id IN (
                 SELECT ai_feedback_id
                 FROM submission_ai_feedbacks
@@ -912,18 +1025,22 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             await operation(cancellationToken);
             return;
         }
-        // Do not replay a tracked mutation after a failed commit.
-        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
-        try
+
+        await Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
-            await operation(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        }
-        catch (Exception exception) when (exception.GetBaseException() is PostgresException
-        { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure })
-        {
-            throw new ConflictException("The academic data changed concurrently. Refresh and try again.", exception);
-        }
+            // Do not replay a tracked mutation after a failed commit.
+            await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+            try
+            {
+                await operation(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
+            catch (Exception exception) when (exception.GetBaseException() is PostgresException
+            { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure })
+            {
+                throw new ConflictException("The academic data changed concurrently. Refresh and try again.", exception);
+            }
+        });
     }
 
     public Task ExecuteTimetableConfigurationAsync(Func<CancellationToken, Task> operation,

@@ -217,6 +217,56 @@ public static class EmailTemplates
     }
 
     /// <summary>
+    /// An existing, already active student was placed in another class (e.g. a Hope School list
+    /// approved by a Coordinator). No token: the student signs in as usual.
+    /// </summary>
+    public static (string Subject, string HtmlBody) StudentEnrolledInClass(
+        string fullName, string className, string? courseName, string loginUrl)
+    {
+        var safeName = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(fullName) ? "bạn" : fullName.Trim());
+        // Raw for the subject and preheader (plain text); encoded only inside the HTML body.
+        var classLabel = className.Trim();
+        var safeClass = WebUtility.HtmlEncode(classLabel);
+        var safeCourse = string.IsNullOrWhiteSpace(courseName) ? null : WebUtility.HtmlEncode(courseName.Trim());
+        var safeUrl = WebUtility.HtmlEncode(loginUrl);
+
+        var subject = $"Bạn đã được xếp vào lớp {classLabel} trên HELIX";
+        var preheader = $"Lớp {classLabel} đã xuất hiện trong tài khoản HELIX của bạn.";
+        var courseText = safeCourse is null ? "" : $@" thuộc khóa học <strong>{safeCourse}</strong>";
+
+        var content = $@"
+<p style=""margin: 0 0 16px 0; font-size: 15px; line-height: 1.6; color: #334155;"">
+    Xin chào <strong>{safeName}</strong>,
+</p>
+<p style=""margin: 0 0 20px 0; font-size: 15px; line-height: 1.6; color: #334155;"">
+    Bạn vừa được xếp vào lớp <strong>{safeClass}</strong>{courseText}. Lớp học, lịch học và bài tập của lớp đã có trong tài khoản HELIX của bạn.
+</p>
+<table cellpadding=""0"" cellspacing=""0"" border=""0"" style=""margin: 24px auto;"">
+    <tr>
+        <td align=""center"" style=""border-radius: 8px; background-color: #0d79c7;"">
+            <a href=""{safeUrl}"" target=""_blank"" rel=""noopener noreferrer""
+               style=""display: inline-block; padding: 13px 32px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 14px; font-weight: 600; color: #ffffff; text-decoration: none; border-radius: 8px;"">
+                Đăng nhập HELIX
+            </a>
+        </td>
+    </tr>
+</table>
+<div style=""background-color: #eff8fe; border: 1px solid #bfdbfe; border-radius: 8px; padding: 12px 16px; margin: 24px 0 16px 0;"">
+    <p style=""margin: 0; font-size: 13px; color: #0c4a7a; line-height: 1.5;"">
+        Hãy đăng nhập như thường lệ (Google hoặc email và mật khẩu). Nếu quên mật khẩu, chọn <strong>""Quên mật khẩu""</strong> trên trang đăng nhập.
+    </p>
+</div>
+<div style=""background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 14px; margin: 16px 0 0 0;"">
+    <p style=""margin: 0 0 4px 0; font-size: 11px; color: #64748b; font-weight: 500;"">Nếu nút bấm trên không hoạt động, bạn có thể sao chép liên kết sau vào trình duyệt:</p>
+    <p style=""margin: 0; font-size: 12px; color: #0d79c7; word-break: break-all; line-height: 1.4;"">
+        <a href=""{safeUrl}"" target=""_blank"" rel=""noopener noreferrer"" style=""color: #0d79c7; text-decoration: underline;"">{safeUrl}</a>
+    </p>
+</div>";
+
+        return (subject, Layout("Bạn có lớp học mới", "Thông báo học tập", content, preheader));
+    }
+
+    /// <summary>
     /// Password reset email for forgotten credentials (15-minute expiry).
     /// Contains a single-use link to reset the user's password.
     /// </summary>
@@ -266,6 +316,50 @@ public static class EmailTemplates
 </div>";
 
         return (subject, Layout("Đặt lại mật khẩu", "Bảo mật tài khoản", content, preheader));
+    }
+
+    /// <summary>
+    /// Security notice after the account owner changed (or first set) their password from the
+    /// profile page. Contains no link or secret: a stranger reading it learns nothing usable.
+    /// </summary>
+    public static (string Subject, string HtmlBody) PasswordChanged(
+        string fullName, string email, DateTimeOffset changedAtUtc, bool firstPassword)
+    {
+        var safeName = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(fullName) ? "bạn" : fullName.Trim());
+        var safeEmail = WebUtility.HtmlEncode(email);
+        // Vietnam has no daylight saving time: UTC+7 all year.
+        var localTime = changedAtUtc.ToOffset(TimeSpan.FromHours(7))
+            .ToString("HH:mm 'ngày' dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        var safeTime = WebUtility.HtmlEncode(localTime);
+
+        var action = firstPassword ? "thiết lập mật khẩu" : "đổi mật khẩu";
+        var subject = firstPassword
+            ? "Mật khẩu HELIX của bạn đã được thiết lập"
+            : "Mật khẩu HELIX của bạn đã được thay đổi";
+        // Plain text: Layout encodes the preheader once.
+        var preheader = $"Tài khoản HELIX của bạn vừa {action} lúc {localTime}.";
+
+        var content = $@"
+<p style=""margin: 0 0 16px 0; font-size: 15px; line-height: 1.6; color: #334155;"">
+    Xin chào <strong>{safeName}</strong>,
+</p>
+<p style=""margin: 0 0 20px 0; font-size: 15px; line-height: 1.6; color: #334155;"">
+    Tài khoản HELIX của bạn (<strong>{safeEmail}</strong>) vừa {action} lúc <strong>{safeTime}</strong> (giờ Việt Nam).
+    Các thiết bị khác đã được đăng xuất.
+</p>
+<div style=""background-color: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px; padding: 12px 16px; margin: 20px 0;"">
+    <p style=""margin: 0 0 4px 0; font-size: 13px; font-weight: 600; color: #9a3412;"">
+        Không phải bạn thực hiện?
+    </p>
+    <p style=""margin: 0; font-size: 13px; color: #334155; line-height: 1.5;"">
+        Hãy dùng chức năng <strong>Quên mật khẩu</strong> trên trang đăng nhập để đặt lại mật khẩu ngay, và báo cho quản trị viên HELIX.
+    </p>
+</div>
+<p style=""margin: 0; font-size: 14px; line-height: 1.6; color: #64748b;"">
+    Nếu chính bạn đã thực hiện thay đổi này, bạn không cần làm gì thêm.
+</p>";
+
+        return (subject, Layout(firstPassword ? "Đã thiết lập mật khẩu" : "Đã đổi mật khẩu", "Bảo mật tài khoản", content, preheader));
     }
 
     private static string Layout(string title, string badge, string content, string? preheader = null)

@@ -319,6 +319,217 @@ public class GeminiPersonalizationServiceTests
         Assert.Equal("gemini-3.1-flash-lite", options.AnalysisModel);
     }
 
+    /// <summary>An SSE body whose chunks split the JSON answer in awkward places (inside strings, after escapes).</summary>
+    private static string SseBody(string json, params int[] cuts)
+    {
+        var pieces = new List<string>();
+        var start = 0;
+        foreach (var cut in cuts.Append(json.Length))
+        {
+            pieces.Add(json[start..cut]);
+            start = cut;
+        }
+
+        var sb = new StringBuilder();
+        for (var i = 0; i < pieces.Count; i++)
+        {
+            var usage = i == pieces.Count - 1
+                ? ""","usageMetadata":{"promptTokenCount":1500,"cachedContentTokenCount":1200,"candidatesTokenCount":90,"promptTokensDetails":[{"modality":"TEXT","tokenCount":1300},{"modality":"AUDIO","tokenCount":200}]}"""
+                : "";
+            var chunk = """{"candidates":[{"content":{"parts":[{"text":""" + JsonSerializer.Serialize(pieces[i]) + "}]}}]" + usage + "}";
+            sb.Append("data: ").Append(chunk).Append("\r\n\r\n");
+        }
+        return sb.ToString();
+    }
+
+    private const string StreamedTurnJson =
+        """{"studentTranscript":"I go to \"Big C\" yesterday","completedObjectives":[1],"aiReplyText":"Oh, you went to Big C? What did you buy?","suggestedReplies":["I bought milk","Just snacks"],"feedback":{"detectedLanguage":"en","correctedSentence":"I went to Big C yesterday.","grammarNote":"Past tense: go -> went"}}""";
+
+    [Fact]
+    public async Task EvaluateAndReplyTurnAsync_WithReplyCallback_StreamsAndHandsOverTheReplyBeforeTheFeedback()
+    {
+        string? url = null;
+        var json = StreamedTurnJson;
+        var replyEnd = json.IndexOf("\",\"suggestedReplies\"", StringComparison.Ordinal);
+        var service = CreateService(new TestHttpMessageHandler(req =>
+        {
+            url = req.RequestUri!.ToString();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                // Cuts: inside the escaped quote of the transcript, one char before the reply closes, after it.
+                Content = new StringContent(SseBody(json, 30, replyEnd, replyEnd + 1, json.Length - 20), Encoding.UTF8, "text/event-stream")
+            };
+        }));
+
+        var previews = new List<(AiTurnPreviewDto Preview, bool FeedbackAlreadyReceived)>();
+        var result = await service.EvaluateAndReplyTurnAsync(
+            SampleContext, "x", null, null,
+            (preview, _) =>
+            {
+                previews.Add((preview, false));
+                return Task.CompletedTask;
+            });
+
+        Assert.Contains(":streamGenerateContent?alt=sse", url);
+        var single = Assert.Single(previews);
+        Assert.Equal("I go to \"Big C\" yesterday", single.Preview.StudentTranscript);
+        Assert.Equal("Oh, you went to Big C? What did you buy?", single.Preview.AiReplyText);
+        Assert.Equal("I went to Big C yesterday.", result.Feedback.CorrectedSentence);
+        Assert.Equal([1], result.CompletedObjectives);
+    }
+
+    [Fact]
+    public async Task EvaluateAndReplyTurnAsync_SlowFirstAttempt_IsBeatenByAHedgedSecondAttempt()
+    {
+        var attempts = 0;
+        var firstCancelled = false;
+        var handler = new DelegatingTestHandler(async (_, ct) =>
+        {
+            var attempt = Interlocked.Increment(ref attempts);
+            if (attempt == 1)
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(15), ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    firstCancelled = true;
+                    throw;
+                }
+            }
+            return Json(HttpStatusCode.OK, OkTurnResponse);
+        });
+        var service = CreateService(handler, new GeminiOptions
+        {
+            ApiKey = "test-key",
+            Model = "gemini-3.1-flash-lite",
+            TurnTimeoutSeconds = 20,
+            TurnHedgeDelaySeconds = 1
+        });
+
+        var started = DateTime.UtcNow;
+        var result = await service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null);
+
+        Assert.Equal("Hello!", result.AiReplyText);
+        Assert.Equal(2, attempts);
+        Assert.InRange(DateTime.UtcNow - started, TimeSpan.FromMilliseconds(800), TimeSpan.FromSeconds(8));
+        await Task.Delay(200);
+        Assert.True(firstCancelled); // the losing request is not left running
+    }
+
+    [Fact]
+    public async Task EvaluateAndReplyTurnAsync_HedgedAttempts_OnlyTheFirstToStreamItsReplyIsUsed()
+    {
+        var attempts = 0;
+        var secondJson = StreamedTurnJson.Replace("What did you buy?", "Was it busy?");
+        var handler = new DelegatingTestHandler(async (_, ct) =>
+        {
+            var attempt = Interlocked.Increment(ref attempts);
+            if (attempt == 1)
+                await Task.Delay(TimeSpan.FromSeconds(15), ct); // never answers in time
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(SseBody(secondJson, 40), Encoding.UTF8, "text/event-stream")
+            };
+        });
+        var service = CreateService(handler, new GeminiOptions
+        {
+            ApiKey = "test-key",
+            Model = "gemini-3.1-flash-lite",
+            TurnHedgeDelaySeconds = 1
+        });
+
+        var spoken = new List<string>();
+        var result = await service.EvaluateAndReplyTurnAsync(SampleContext, "x", null, null, (p, _) =>
+        {
+            spoken.Add(p.AiReplyText);
+            return Task.CompletedTask;
+        });
+
+        Assert.Equal(["Oh, you went to Big C? Was it busy?"], spoken);
+        Assert.Equal(spoken[0], result.AiReplyText);
+    }
+
+    [Fact]
+    public async Task EvaluateAndReplyTurnAsync_OverloadedModel_IsRetriedAtOnceOnTheFallbackModel()
+    {
+        var urls = new List<string>();
+        var service = CreateService(
+            new TestHttpMessageHandler(req =>
+            {
+                urls.Add(req.RequestUri!.ToString());
+                return req.RequestUri!.ToString().Contains("models/busy-model:")
+                    ? Json(HttpStatusCode.ServiceUnavailable, "{\"error\":{\"message\":\"High demand\"}}")
+                    : Json(HttpStatusCode.OK, OkTurnResponse);
+            }),
+            new GeminiOptions { ApiKey = "test-key", Model = "busy-model", TurnFallbackModel = "spare-model" });
+
+        var started = DateTime.UtcNow;
+        var result = await service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null);
+
+        Assert.Equal("Hello!", result.AiReplyText);
+        Assert.Equal(2, urls.Count);
+        Assert.Contains("models/busy-model:", urls[0]);
+        Assert.Contains("models/spare-model:", urls[1]);
+        Assert.True(DateTime.UtcNow - started < TimeSpan.FromMilliseconds(900)); // no 1 s back-off for another model
+    }
+
+    [Fact]
+    public async Task EvaluateAndReplyTurnAsync_DailyQuotaOnTheFastModel_IsAnsweredByTheFallbackModel()
+    {
+        const string dailyQuota = """
+        {"error":{"code":429,"status":"RESOURCE_EXHAUSTED","details":[{"violations":[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}]}}
+        """;
+        var attempts = 0;
+        var service = CreateService(
+            new TestHttpMessageHandler(req =>
+            {
+                attempts++;
+                return req.RequestUri!.ToString().Contains("models/fast-model:")
+                    ? Json(HttpStatusCode.TooManyRequests, dailyQuota)
+                    : Json(HttpStatusCode.OK, OkTurnResponse);
+            }),
+            new GeminiOptions { ApiKey = "test-key", FastModel = "fast-model", TurnFallbackModel = "spare-model" });
+
+        var result = await service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null);
+
+        Assert.Equal("Hello!", result.AiReplyText);
+        Assert.Equal(2, attempts);
+    }
+
+    [Fact]
+    public async Task EvaluateAndReplyTurnAsync_SystemPromptIsTheSameForEveryStudent_AndTheReplyComesBeforeTheFeedback()
+    {
+        var bodies = new List<string>();
+        var service = CreateService(new TestHttpMessageHandler(req =>
+        {
+            bodies.Add(req.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            return Json(HttpStatusCode.OK, OkTurnResponse);
+        }));
+        var other = SampleContext with { CefrLevel = "A1", ScenarioTitle = "Coffee Shop", AiRole = "Barista", LearningGoals = ["Travel"] };
+
+        await service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null);
+        await service.EvaluateAndReplyTurnAsync(other, "Hi", null, null);
+
+        static JsonElement Root(string body) => JsonDocument.Parse(body).RootElement;
+        string SystemPrompt(string body) =>
+            Root(body).GetProperty("system_instruction").GetProperty("parts")[0].GetProperty("text").GetString()!;
+
+        // Identical prefix for everyone: Gemini's implicit cache can serve it on every call.
+        Assert.Equal(SystemPrompt(bodies[0]), SystemPrompt(bodies[1]));
+        Assert.DoesNotContain("Coffee Shop", SystemPrompt(bodies[1]));
+        var firstUserPart = Root(bodies[1]).GetProperty("contents")[0].GetProperty("parts")[0].GetProperty("text").GetString()!;
+        Assert.Contains("Barista", firstUserPart);
+        Assert.Contains("Coffee Shop", firstUserPart);
+
+        var schema = Root(bodies[0]).GetProperty("generationConfig").GetProperty("responseSchema");
+        var ordering = schema.GetProperty("propertyOrdering").EnumerateArray().Select(e => e.GetString()).ToList();
+        Assert.True(ordering.IndexOf("aiReplyText") < ordering.IndexOf("feedback"));
+        // The LLM no longer guesses a score: the turn score is the measured GOP score.
+        Assert.False(schema.GetProperty("properties").GetProperty("feedback").GetProperty("properties").TryGetProperty("score", out _));
+    }
+
     private sealed class DelegatingTestHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond)
         : HttpMessageHandler
     {
@@ -656,6 +867,133 @@ public class GeminiPersonalizationServiceTests
             "I haven't seen him _____ last week.", "for", "since", "Since is used with a specific point in time.");
 
         Assert.Equal("The student may have assumed that 'since' refers to a duration rather than a starting point in time.", note);
+    }
+
+    // ---- the level a practice prompt states for each skill (learning companion, step 3)
+
+    private const string WorkoutReply = """{"candidates":[{"content":{"parts":[{"text":"[{\"id\":\"q1\",\"skillAreaName\":\"Grammar\",\"type\":\"multiple_choice\",\"prompt\":\"Choose\",\"options\":[{\"id\":\"A\",\"content\":\"a\"},{\"id\":\"B\",\"content\":\"b\"}],\"acceptedAnswers\":[\"B\"],\"explanation\":\"e\"}]"}]}}]}""";
+
+    private static async Task<string> PromptSentAsync(Func<GeminiPersonalizationService, Task> call)
+    {
+        string? body = null;
+        var handler = new TestHttpMessageHandler(request =>
+        {
+            body = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(WorkoutReply, Encoding.UTF8, "application/json") };
+        });
+        var service = new GeminiPersonalizationService(new HttpClient(handler),
+            Options.Create(new GeminiOptions { ApiKey = "test-key", Model = "gemini-2.5-flash" }), NullLogger<GeminiPersonalizationService>.Instance);
+        await call(service);
+        using var json = JsonDocument.Parse(body!);
+        return json.RootElement.GetProperty("system_instruction").GetProperty("parts")[0].GetProperty("text").GetString()!;
+    }
+
+    private static StudentAiContextSummaryDto PracticeStudent(
+        IReadOnlyList<StudentSkillLevelDto>? levels, string cefr = "A1", string course = "Beginner",
+        Helix.Application.Features.AdaptivePlacement.AdaptivePlacementResult? placement = null) => new(
+        EffectiveCefrLevel: cefr, EffectiveCourseLevel: course, LearningGoals: new[] { "Grammar" }, DeviceAvailability: new[] { "Laptop" },
+        StrongestSkill: null, WeakestSkill: null, ActiveWeaknesses: new[] { "Past Tense" }, LastMentorFeedback: null,
+        PlacementEvidence: placement, SkillLevels: levels);
+
+    private static StudentSkillLevelDto PracticeLevel(string skill, string? band, string? held = null) => new(
+        skill, band, held, band is null ? "NoData" : "Developing", band is null ? null : 0.8123m, band is null ? 0m : 0.3333m,
+        band is null ? null : "Placement", band is null ? null : new DateTimeOffset(2026, 11, 18, 9, 0, 0, TimeSpan.Zero));
+
+    [Fact]
+    public async Task GenerateSkillWorkoutAsync_WithASkillState_StatesTheLevelOfTheSkillItIsAbout()
+    {
+        var levels = new[] { PracticeLevel("Grammar", "B2"), PracticeLevel("Vocabulary", null), PracticeLevel("Reading", "C1"), PracticeLevel("Speaking", null) };
+
+        var prompt = await PromptSentAsync(service => service.GenerateSkillWorkoutAsync(PracticeStudent(levels), "Grammar"));
+
+        Assert.Contains("Grammar: B2 (question level, measured 2026-11-18)", prompt);
+        Assert.Contains("Other skills with a measured level: Reading C1", prompt);
+        Assert.Contains("Do not infer Speaking, Pronunciation or Writing ability", prompt);
+        // The old, contradictory lines are gone: a skill that was measured is not also "not measured yet", and the default A1 is not stated.
+        Assert.DoesNotContain("not measured yet", prompt);
+        Assert.DoesNotContain("Student level: ", prompt);
+        Assert.DoesNotContain("A1", prompt);
+    }
+
+    [Fact]
+    public async Task GenerateSkillWorkoutAsync_ForACombinedSkill_StatesEachPartSeparately()
+    {
+        var levels = new[] { PracticeLevel("Grammar", "B2"), PracticeLevel("Vocabulary", null) };
+
+        var prompt = await PromptSentAsync(service => service.GenerateSkillWorkoutAsync(PracticeStudent(levels), "Grammar & Vocabulary"));
+
+        Assert.Contains("Grammar: B2 (question level, measured 2026-11-18)", prompt);
+        Assert.Contains("Vocabulary: not measured yet - start with easy tasks", prompt);
+    }
+
+    [Fact]
+    public async Task GenerateSkillWorkoutAsync_ForASkillTheCompanionDoesNotKnow_SaysItsLevelIsUnknown()
+    {
+        var prompt = await PromptSentAsync(service => service.GenerateSkillWorkoutAsync(PracticeStudent([PracticeLevel("Grammar", "B2")]), "Cooking"));
+
+        Assert.Contains("The skill of this task: not measured yet", prompt);
+    }
+
+    [Fact]
+    public async Task GenerateSkillWorkoutAsync_WhenTheLevelIsHeld_TellsTheModelNotToAssumeALowerOne()
+    {
+        var prompt = await PromptSentAsync(service => service.GenerateSkillWorkoutAsync(PracticeStudent([PracticeLevel("Grammar", "B2", held: "B1")]), "Grammar"));
+
+        Assert.Contains("the newest result (B1) was lower and is not confirmed yet", prompt);
+    }
+
+    [Fact]
+    public async Task GenerateSkillWorkoutAsync_WithASkillState_SendsNoRawPlacementEvidence()
+    {
+        var placement = new Helix.Application.Features.AdaptivePlacement.AdaptivePlacementResult(
+            1, 10, DateTimeOffset.UtcNow, "Completed", "StudentFinished", "Provisional", "B2", 10, 20, "adaptive-placement-rule-v3",
+            [new(1, "Grammar", 10, 8, 10, "B2", [new("B2", 4, 3, 4)])]);
+
+        var prompt = await PromptSentAsync(service => service.GenerateSkillWorkoutAsync(
+            PracticeStudent([PracticeLevel("Grammar", "B2")], placement: placement), "Grammar"));
+
+        Assert.DoesNotContain("SupportedQuestionLevel", prompt);
+        Assert.DoesNotContain("Bands", prompt);
+        Assert.DoesNotContain("EstimationStatus", prompt);
+        Assert.DoesNotContain("0.81", prompt);
+        Assert.DoesNotContain("0.33", prompt);
+    }
+
+    [Fact]
+    public async Task GenerateSkillWorkoutAsync_WithoutASkillState_SendsWhatItAlwaysSent()
+    {
+        var prompt = await PromptSentAsync(service => service.GenerateSkillWorkoutAsync(PracticeStudent(null, cefr: "B1", course: "Intermediate"), "Grammar"));
+
+        Assert.Contains("- Student level: B1 (Intermediate)", prompt);
+        Assert.Contains("- Provisional placement evidence: No structured adaptive-placement evidence is available.", prompt);
+        Assert.Contains("Use placement evidence only for the skills it covers. Do not infer Speaking/Writing ability,", prompt);
+        Assert.Contains("convert raw scores directly to CEFR, or treat this evidence as a certified overall level.", prompt);
+        Assert.DoesNotContain("Student level by skill", prompt);
+    }
+
+    [Fact]
+    public async Task GenerateMistakeWorkoutAsync_WithASkillState_StatesTheGrammarAndVocabularyLevels()
+    {
+        var levels = new[] { PracticeLevel("Grammar", "B2"), PracticeLevel("Vocabulary", "C1"), PracticeLevel("Reading", "B1") };
+
+        var prompt = await PromptSentAsync(service => service.GenerateMistakeWorkoutAsync(
+            PracticeStudent(levels), "adaptive_mix", Array.Empty<AiRecordedMistakeItem>()));
+
+        Assert.Contains("Grammar: B2 (question level, measured 2026-11-18)", prompt);
+        Assert.Contains("Vocabulary: C1 (question level, measured 2026-11-18)", prompt);
+        Assert.Contains("Other skills with a measured level: Reading B1", prompt);
+        Assert.DoesNotContain("Provisional placement evidence", prompt);
+    }
+
+    [Fact]
+    public async Task GenerateMistakeWorkoutAsync_WithoutASkillState_SendsWhatItAlwaysSent()
+    {
+        var prompt = await PromptSentAsync(service => service.GenerateMistakeWorkoutAsync(
+            PracticeStudent(null), "adaptive_mix", Array.Empty<AiRecordedMistakeItem>()));
+
+        Assert.Contains("- Student level: not measured yet", prompt);
+        Assert.Contains("- Provisional placement evidence:", prompt);
+        Assert.DoesNotContain("Student level by skill", prompt);
     }
 
     private sealed class TestHttpMessageHandler : HttpMessageHandler

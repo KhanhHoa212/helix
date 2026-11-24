@@ -42,6 +42,7 @@ export function classSettingsStatus(status: string): string {
 const enrollmentKeys = {
   Active: "academic:classStudents.enrollmentActive",
   Transferred: "academic:classStudents.transferred",
+  Dropped: "academic:classStudents.dropped",
 } as const;
 export function enrollmentLabel(status: string): string {
   const key = enrollmentKeys[status as keyof typeof enrollmentKeys];

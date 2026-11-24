@@ -13,7 +13,6 @@ import {
   type CallStatus,
   type SpeakingMode,
 } from "./AiVoiceCallView";
-import { CallMenu } from "./CallMenu";
 import { FixItView } from "./FixItView";
 import { CallTranscriptDrawer } from "./CallTranscriptDrawer";
 import { AiSessionReportView } from "./AiSessionReportView";
@@ -173,9 +172,10 @@ export function AiRoleplayWorkspace({
     isPlaying: isAiSpeaking,
     currentText: speakingText,
     autoSpeechEnabled,
+    playbackSpeed,
+    setPlaybackSpeed,
     speak: speakAiVoice,
     stop: stopAiVoice,
-    toggleAutoSpeech,
     warmFillers,
     playFiller,
   } = useAiSpeech();
@@ -186,8 +186,9 @@ export function AiRoleplayWorkspace({
         voiceName: selectedScenario?.voiceName,
         cefrLevel,
         isElementary,
+        speedMultiplier: playbackSpeed,
       }),
-    [speakAiVoice, selectedScenario?.voiceName, cefrLevel, isElementary],
+    [speakAiVoice, selectedScenario?.voiceName, cefrLevel, isElementary, playbackSpeed],
   );
 
   const lastSpokenTurnIdRef = useRef<string | null>(null);
@@ -196,6 +197,14 @@ export function AiRoleplayWorkspace({
   useEffect(() => {
     if (!session || !autoSpeechEnabled || turns.length === 0) return;
     const latestTurn = turns[turns.length - 1];
+    // The saved turn replacing a streamed reply: that reply is already being spoken.
+    if (
+      latestTurn?.streamedFrom &&
+      lastSpokenTurnIdRef.current === latestTurn.streamedFrom
+    ) {
+      lastSpokenTurnIdRef.current = latestTurn.id;
+      return;
+    }
     if (
       latestTurn &&
       latestTurn.role === "assistant" &&
@@ -229,7 +238,8 @@ export function AiRoleplayWorkspace({
     onSend: async ({ audioBlob, fileName }) => {
       await onSendTurn({ audioBlob, fileName });
     },
-    maxDurationSeconds: 120,
+    // Matches pronunciation-service MAX_AUDIO_SECONDS: a longer turn could not be scored.
+    maxDurationSeconds: 60,
     handsFree:
       mode === "handsFree"
         ? {
@@ -281,14 +291,30 @@ export function AiRoleplayWorkspace({
     warmFillers(voiceOptions);
   }, [session, sessionSummary, autoSpeechEnabled, voiceOptions, warmFillers]);
 
+  // A streamed reply was already given; the call only waits for it to be saved.
+  const replyAlreadyGiven = !!lastTurn?.isProvisional;
+
   useEffect(() => {
-    if (callStatus !== "thinking" || !autoSpeechEnabled || !callStarted) return;
+    if (
+      callStatus !== "thinking" ||
+      !autoSpeechEnabled ||
+      !callStarted ||
+      replyAlreadyGiven
+    )
+      return;
     const timer = window.setTimeout(
       () => playFiller(voiceOptions),
       FILLER_DELAY_MS,
     );
     return () => window.clearTimeout(timer);
-  }, [callStatus, autoSpeechEnabled, callStarted, voiceOptions, playFiller]);
+  }, [
+    callStatus,
+    autoSpeechEnabled,
+    callStarted,
+    replyAlreadyGiven,
+    voiceOptions,
+    playFiller,
+  ]);
 
   // Hands-free loop: open mic on learner's turn
   const isLoopActive =
@@ -678,31 +704,16 @@ export function AiRoleplayWorkspace({
         currentScenarioTitle={selectedScenario?.title || session.scenarioTitle}
         cefrLevel={cefrLevel}
         hasActiveSession={true}
+        hasUserTurns={hasUserTurns}
+        isSending={isSendingTurn}
+        isCompleting={isCompletingSession}
         onBackToHub={onBackToHub}
         onExitToSpeakingHub={handleTriggerExit}
+        onChangeTopic={handleOpenChangeTopic}
+        onResetSession={handleTriggerReset}
         onToggleContext={() => setIsContextOpen((v) => !v)}
         isContextOpen={isContextOpen}
-        callMenu={
-          <CallMenu
-            personaName={persona.name}
-            showSubtitles={showSubtitles}
-            voiceEnabled={autoSpeechEnabled}
-            mode={mode}
-            hasTurns={turns.length > 0}
-            disabled={isSendingTurn || isCompletingSession}
-            anchorRef={infoButtonRef}
-            onToggleSubtitles={handleToggleSubtitles}
-            onToggleVoice={() => {
-              if (autoSpeechEnabled) stopAiVoice();
-              toggleAutoSpeech();
-            }}
-            onToggleMode={handleToggleMode}
-            onOpenTranscript={() => setIsTranscriptOpen(true)}
-            onRestart={handleTriggerReset}
-            onChangeTopic={handleOpenChangeTopic}
-            onOpenContext={() => setIsContextOpen(true)}
-          />
-        }
+        infoButtonRef={infoButtonRef}
       />
 
       <AiContextPopover
@@ -799,6 +810,8 @@ export function AiRoleplayWorkspace({
           onExtend={onExtendCall ? handleExtendCall : undefined}
           isExtending={isExtendingCall}
           showVietnamese={isGuided}
+          speechSpeed={playbackSpeed}
+          onChangeSpeechSpeed={setPlaybackSpeed}
         />
       </main>
     </div>

@@ -5,13 +5,14 @@ import { useTranslation } from "@/shared/i18n";
 import { useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck, Pencil } from "lucide-react";
-import { Button, Field, Toast, fieldControlClassName } from "@/components/ui";
-import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
+import { Button, Toast } from "@/components/ui";
+import { ErrorState } from "@/components/common/AsyncStates";
 import { attendanceApi } from "@/features/attendance/api/attendanceApi";
 import type { CourseAttendancePolicy } from "@/features/attendance/types";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { useAuth } from "@/features/auth/AuthContext";
+import { cn } from "@/shared/utils/cn";
 
 export default function CourseAttendancePolicySection({
   courseId,
@@ -34,92 +35,110 @@ export default function CourseAttendancePolicySection({
     !archived && (user?.role === "Coordinator" || user?.role === "Admin");
 
   return (
-    <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 transition-all">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-            <ShieldCheck size={14} className="text-slate-500 shrink-0" />
-            <span>{t("academic:attendance.title")}</span>
-          </div>
-          <p className="mt-0.5 text-xs text-slate-500">
-            {t("academic:attendance.intro")}
-          </p>
-        </div>
-        {canManage && !editingPolicy && resource.data && (
-          <Button
-            size="sm"
-            variant="secondary"
-            className="shrink-0 text-xs min-h-7 h-auto whitespace-normal px-2.5"
+    <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-3 transition-all">
+      {editingPolicy && canManage ? (
+        <InlinePolicyEditor
+          policy={editingPolicy}
+          onCancel={() => {
+            setEditingPolicy(null);
+            resource.reload();
+          }}
+          onSaved={(policy) => {
+            resource.setData(policy);
+            setEditingPolicy(null);
+            setSaved(true);
+          }}
+        />
+      ) : (
+        <div className="flex items-center justify-between gap-2.5">
+          <div
+            className={cn(
+              "flex items-center gap-2.5 min-w-0 flex-1",
+              canManage && resource.data && "cursor-pointer group",
+            )}
             onClick={() => {
-              setSaved(false);
-              setEditingPolicy(resource.data);
+              if (canManage && resource.data) {
+                setSaved(false);
+                setEditingPolicy(resource.data);
+              }
             }}
           >
-            <Pencil size={12} className="mr-1" />
-            {resource.data.maxAbsences === null
-              ? t("academic:attendance.set")
-              : t("academic:attendance.edit")}
-          </Button>
-        )}
-      </div>
+            <div className="grid size-7 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700 border border-brand-200/60 shadow-2xs group-hover:border-brand-300">
+              <ShieldCheck size={14} />
+            </div>
+            <div className="min-w-0">
+              <span className="text-xs font-bold text-slate-800 truncate block group-hover:text-brand-900">
+                {t("academic:attendance.title")}
+              </span>
+              <div className="text-[11.5px] mt-0.5">
+                {resource.loading ? (
+                  <span className="text-slate-400">{t("common:states.loading")}</span>
+                ) : resource.error ? (
+                  <span className="text-rose-600 font-medium">{t("common:states.loadFailed")}</span>
+                ) : resource.data ? (
+                  resource.data.maxAbsences === null ? (
+                    <span className="text-slate-500 italic">
+                      {t("academic:attendance.unlimited")}
+                    </span>
+                  ) : resource.data.maxAbsences === 0 ? (
+                    <span className="font-semibold text-amber-700">
+                      {t("academic:attendance.zero")}
+                    </span>
+                  ) : (
+                    <span className="font-medium text-slate-700">
+                      {t("academic:attendance.allowed", {
+                        count: resource.data.maxAbsences,
+                      })}
+                    </span>
+                  )
+                ) : null}
+              </div>
+            </div>
+          </div>
 
-      <div className="mt-3">
-        {editingPolicy && canManage ? (
-          <PolicyEditor
-            policy={editingPolicy}
-            onCancel={() => {
-              setEditingPolicy(null);
-              resource.reload();
-            }}
-            onSaved={(policy) => {
-              resource.setData(policy);
-              setEditingPolicy(null);
-              setSaved(true);
-            }}
-          />
-        ) : resource.loading ? (
-          <SkeletonState />
-        ) : resource.error ? (
+          {canManage && resource.data && (
+            <Button
+              size="sm"
+              variant="secondary"
+              className="shrink-0 h-7 text-xs font-semibold px-2.5 rounded-lg border-slate-200 bg-white hover:bg-slate-50 shadow-2xs"
+              onClick={() => {
+                setSaved(false);
+                setEditingPolicy(resource.data);
+              }}
+            >
+              <Pencil size={11} className="mr-1 text-slate-500" />
+              {resource.data.maxAbsences === null
+                ? t("academic:attendance.set")
+                : t("academic:attendance.edit")}
+            </Button>
+          )}
+        </div>
+      )}
+
+      {resource.error && !editingPolicy && (
+        <div className="mt-2 pt-2 border-t border-slate-200/60">
           <ErrorState error={resource.error} onRetry={resource.reload} />
-        ) : resource.data ? (
-          <div>
-            {resource.data.maxAbsences === null ? (
-              <p className="text-xs italic text-slate-400">
-                {t("academic:attendance.unlimited")}
-              </p>
-            ) : resource.data.maxAbsences === 0 ? (
-              <p className="text-xs font-semibold text-amber-800">
-                {t("academic:attendance.zero")}
-              </p>
-            ) : (
-              <p className="text-xs font-medium text-slate-700">
-                {t("academic:attendance.allowed", {
-                  count: resource.data.maxAbsences,
-                })}
-              </p>
-            )}
-          </div>
-        ) : null}
+        </div>
+      )}
 
-        {archived && (
-          <p className="mt-2 text-xs text-slate-400">
-            {t("academic:attendance.restoreHint")}
-          </p>
-        )}
+      {archived && (
+        <p className="mt-2 text-xs text-slate-400 border-t border-slate-200/50 pt-1.5">
+          {t("academic:attendance.restoreHint")}
+        </p>
+      )}
 
-        {saved && (
-          <div className="mt-2">
-            <Toast tone="success" onClose={() => setSaved(false)}>
-              <AcademicNotice message={{ key: "attendance.saved" }} />
-            </Toast>
-          </div>
-        )}
-      </div>
+      {saved && (
+        <div className="mt-2">
+          <Toast tone="success" onClose={() => setSaved(false)}>
+            <AcademicNotice message={{ key: "attendance.saved" }} />
+          </Toast>
+        </div>
+      )}
     </div>
   );
 }
 
-function PolicyEditor({
+function InlinePolicyEditor({
   policy,
   onCancel,
   onSaved,
@@ -129,7 +148,7 @@ function PolicyEditor({
   onSaved: (policy: CourseAttendancePolicy) => void;
 }) {
   const { t } = useTranslation();
-  const hintId = useId();
+  const inputId = useId();
   const queryClient = useQueryClient();
   const [value, setValue] = useState(
     policy.maxAbsences === null ? "" : String(policy.maxAbsences),
@@ -143,7 +162,7 @@ function PolicyEditor({
 
   return (
     <form
-      className="space-y-3 pt-1 border-t border-slate-200/60"
+      className="space-y-2.5"
       onSubmit={async (event) => {
         event.preventDefault();
         if (!valid || saving.current || conflict) return;
@@ -169,56 +188,76 @@ function PolicyEditor({
         }
       }}
     >
-      <div className="max-w-xs">
-        <Field
-          label={t("academic:attendance.maximum")}
-          error={!valid ? t("academic:attendance.invalid") : ""}
+      <div className="flex items-center gap-2">
+        <div className="grid size-7 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700 border border-brand-200/60 shadow-2xs">
+          <ShieldCheck size={14} />
+        </div>
+        <label
+          htmlFor={inputId}
+          className="text-xs font-bold text-slate-800 cursor-pointer"
         >
+          {t("academic:attendance.maximum")}
+        </label>
+      </div>
+
+      <div className="flex items-center justify-between gap-2 pl-9">
+        <div className="flex items-center gap-1.5 min-w-0">
           <input
+            id={inputId}
             type="number"
             min={0}
             max={2_147_483_647}
             step={1}
-            aria-describedby={hintId}
-            className={fieldControlClassName}
+            autoFocus
+            aria-label={t("academic:attendance.maximum")}
+            title={t("academic:attendance.inputHint")}
+            placeholder={t("academic:attendance.noLimit")}
+            className="h-8 w-24 px-2.5 py-1 text-xs font-bold text-slate-900 bg-white border border-brand-300 rounded-lg shadow-2xs focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
             value={value}
             disabled={busy}
-            onChange={(event) => setValue(event.target.value)}
-            placeholder={t("academic:attendance.noLimit")}
+            onChange={(event) => {
+              setValue(event.target.value);
+              setConflict(false);
+              setError(null);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                onCancel();
+              }
+            }}
           />
-        </Field>
-        <p id={hintId} className="mt-1 text-[11px] text-slate-500">
-          {t("academic:attendance.inputHint")}
-        </p>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <Button
+            type="submit"
+            size="sm"
+            className="h-8 bg-brand-900 text-white hover:bg-brand-950 text-xs px-3 font-bold rounded-lg shadow-2xs"
+            disabled={busy || !valid || conflict}
+          >
+            {busy ? t("academic:actions.saving") : t("academic:attendance.save")}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={busy}
+            onClick={onCancel}
+            className="h-8 text-xs px-2.5 rounded-lg border-slate-200 bg-white hover:bg-slate-50"
+          >
+            {t("academic:actions.cancel")}
+          </Button>
+        </div>
       </div>
-      <p className="text-[11px] text-slate-500">
-        {t("academic:attendance.effect")}
-      </p>
-      {error && (
-        <p role="alert" className="text-xs text-red-700">
-          {getErrorMessage(error)}
-          {conflict && t("academic:attendance.conflict")}
-        </p>
+
+      {(!valid || error) && (
+        <div className="pt-1 border-t border-slate-200/60 pl-9">
+          <p role="alert" className="text-xs font-semibold text-rose-700">
+            {!valid ? t("academic:attendance.invalid") : getErrorMessage(error!)}
+            {conflict && t("academic:attendance.conflict")}
+          </p>
+        </div>
       )}
-      <div className="flex flex-wrap gap-2 pt-1">
-        <Button
-          type="submit"
-          size="sm"
-          className="bg-brand-700 text-white hover:bg-brand-800 text-xs"
-          disabled={busy || !valid || conflict}
-        >
-          {busy ? t("academic:actions.saving") : t("academic:attendance.save")}
-        </Button>
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={busy}
-          onClick={onCancel}
-          className="text-xs"
-        >
-          {t("academic:actions.cancel")}
-        </Button>
-      </div>
     </form>
   );
 }

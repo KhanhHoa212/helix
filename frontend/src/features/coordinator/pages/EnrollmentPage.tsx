@@ -10,9 +10,11 @@ import { classesApi } from "@/features/coordinator/api/classesApi";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
+import { useAcademicRoutes } from "@/features/coordinator/AcademicRoutesContext";
 
 export default function EnrollmentPage() {
   const { t } = useTranslation();
+  const routes = useAcademicRoutes();
   const [selectedClassId, setSelectedClassId] = useState<number | null>(null);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
@@ -63,7 +65,7 @@ export default function EnrollmentPage() {
         title={t("imports:enrollmentTitle")}
         description={t("imports:enrollmentDescription")}
         actions={
-          <Link to="/coordinator/import-reviews">
+          <Link to={routes.importReviews}>
             <Button icon={UserPlus}>{t("imports:reviewBatches")}</Button>
           </Link>
         }
@@ -108,7 +110,7 @@ export default function EnrollmentPage() {
             {t("imports:createClassesHelp")}
           </p>
           <div className="mt-6 flex justify-center">
-            <Link to="/coordinator/classes">
+            <Link to={routes.classes}>
               <Button variant="secondary">{t("imports:goClasses")}</Button>
             </Link>
           </div>
@@ -145,7 +147,7 @@ export default function EnrollmentPage() {
             </div>
             {currentClassId && (
               <Link
-                to={`/coordinator/classes/${currentClassId}`}
+                to={routes.class(currentClassId)}
                 className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-primary hover:underline"
               >
                 <span>{t("imports:fullWorkspace")}</span>

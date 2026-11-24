@@ -52,23 +52,127 @@ public class GetSubmissionAiFeedbackQueryHandlerTests
         _context.SetupGet(c => c.Submissions).Returns(MockDbSetFactory.Create(new List<Submission> { _submission }).Object);
     }
 
-    [Fact]
-    public async Task Handle_StudentOwner_ReturnsAiFeedbackWithProvisionalFlag()
+    private void ActAsStudent()
     {
         _currentUser.SetupGet(u => u.IsAuthenticated).Returns(true);
         _currentUser.SetupGet(u => u.UserId).Returns("30");
         _context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create(new List<User> { _student }).Object);
+    }
+
+    private void ApproveByMentor()
+    {
+        _aiFeedback.ReviewStatus = AiFeedbackReviewStatus.Approved;
+        _aiFeedback.ReviewedBy = 10;
+        _aiFeedback.Reviewer = _mentor;
+        _aiFeedback.ReviewedAt = DateTimeOffset.UtcNow;
+        _aiFeedback.ReleasedOverallFeedback = "Mentor-reviewed overall feedback.";
+        _aiFeedback.ReleasedPerQuestionJson = "[{\"questionId\":\"q1\",\"maxPoints\":10,\"evaluationSummary\":\"Reviewed\"}]";
+    }
+
+    [Fact]
+    public async Task Handle_StudentOwner_PendingReview_HidesAllAiContentAndScore()
+    {
+        ActAsStudent();
+        _submission.Assignment.ShowScoreImmediately = true;
+        _submission.Assignment.ShowFeedbackImmediately = true;
 
         var handler = new GetSubmissionAiFeedbackQueryHandler(_context.Object, _currentUser.Object);
         var result = await handler.Handle(new GetSubmissionAiFeedbackQuery(600), CancellationToken.None);
 
-        Assert.NotNull(result);
-        Assert.Equal(600, result.SubmissionId);
         Assert.Equal(AiFeedbackGenerationStatus.Generated, result.GenerationStatus);
-        Assert.Equal(8.5m, result.SuggestedScore);
+        Assert.Equal(AiFeedbackReviewStatus.Pending, result.ReviewStatus);
+        Assert.Null(result.SuggestedScore);
+        Assert.Null(result.OverallFeedback);
+        Assert.Null(result.PerQuestionJson);
+        Assert.Null(result.AiModel);
         Assert.True(result.IsAiProvisional);
-        Assert.Null(result.MentorGrade);
-        Assert.Equal("gemini-2.5-flash", result.AiModel);
+    }
+
+    [Fact]
+    public async Task Handle_StudentOwner_Approved_SeesOnlyReleasedContentNeverAiScore()
+    {
+        ActAsStudent();
+        ApproveByMentor();
+        _submission.Assignment.ShowScoreImmediately = true;
+        _submission.Assignment.ShowFeedbackImmediately = true;
+
+        var handler = new GetSubmissionAiFeedbackQueryHandler(_context.Object, _currentUser.Object);
+        var result = await handler.Handle(new GetSubmissionAiFeedbackQuery(600), CancellationToken.None);
+
+        Assert.Equal(AiFeedbackReviewStatus.Approved, result.ReviewStatus);
+        Assert.Equal("Mentor-reviewed overall feedback.", result.OverallFeedback);
+        Assert.Equal(_aiFeedback.ReleasedPerQuestionJson, result.PerQuestionJson);
+        Assert.Null(result.SuggestedScore);
+        Assert.Null(result.ReleasedOverallFeedback);
+        Assert.Null(result.ReleasedPerQuestionJson);
+    }
+
+    [Fact]
+    public async Task Handle_StudentOwner_ApprovedButScoreHidden_HidesFeedback()
+    {
+        // Same rule as the exercise review: feedback never shows while the score is hidden.
+        ActAsStudent();
+        ApproveByMentor();
+        _submission.Assignment.ShowScoreImmediately = false;
+        _submission.Assignment.ShowFeedbackImmediately = true;
+
+        var handler = new GetSubmissionAiFeedbackQueryHandler(_context.Object, _currentUser.Object);
+        var result = await handler.Handle(new GetSubmissionAiFeedbackQuery(600), CancellationToken.None);
+
+        Assert.Equal(AiFeedbackReviewStatus.Pending, result.ReviewStatus);
+        Assert.Null(result.OverallFeedback);
+        Assert.Null(result.PerQuestionJson);
+    }
+
+    [Fact]
+    public async Task Handle_StudentOwner_ApprovedAndReturned_RevealsReleasedFeedbackDespiteSettings()
+    {
+        ActAsStudent();
+        ApproveByMentor();
+        _submission.Assignment.ShowScoreImmediately = false;
+        _submission.Assignment.ShowFeedbackImmediately = false;
+        _submission.Status = SubmissionStatus.Returned;
+
+        var handler = new GetSubmissionAiFeedbackQueryHandler(_context.Object, _currentUser.Object);
+        var result = await handler.Handle(new GetSubmissionAiFeedbackQuery(600), CancellationToken.None);
+
+        Assert.Equal("Mentor-reviewed overall feedback.", result.OverallFeedback);
+        Assert.False(result.IsAiProvisional);
+        Assert.Null(result.SuggestedScore);
+    }
+
+    [Fact]
+    public async Task Handle_StudentOwner_ReturnedButNotApproved_StillHidesAiContent()
+    {
+        ActAsStudent();
+        _submission.Status = SubmissionStatus.Returned;
+
+        var handler = new GetSubmissionAiFeedbackQueryHandler(_context.Object, _currentUser.Object);
+        var result = await handler.Handle(new GetSubmissionAiFeedbackQuery(600), CancellationToken.None);
+
+        Assert.Null(result.OverallFeedback);
+        Assert.Null(result.PerQuestionJson);
+    }
+
+    [Fact]
+    public async Task Handle_AssignedMentor_GetsRawAiAndReleasedContentInCamelCase()
+    {
+        _currentUser.SetupGet(u => u.IsAuthenticated).Returns(true);
+        _currentUser.SetupGet(u => u.UserId).Returns("10");
+        _context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create(new List<User> { _mentor }).Object);
+        ApproveByMentor();
+        // Rows written before the casing fix used PascalCase.
+        _aiFeedback.PerQuestionJson = "[{\"QuestionId\":\"q1\",\"SuggestedPoints\":8.5,\"MaxPoints\":10,\"EvaluationSummary\":\"Raw\",\"GrammarIssues\":[],\"VocabularyNotes\":[],\"Strengths\":[],\"Improvements\":[]}]";
+
+        var handler = new GetSubmissionAiFeedbackQueryHandler(_context.Object, _currentUser.Object);
+        var result = await handler.Handle(new GetSubmissionAiFeedbackQuery(600), CancellationToken.None);
+
+        Assert.Equal(8.5m, result.SuggestedScore);
+        Assert.Contains("\"questionId\":\"q1\"", result.PerQuestionJson);
+        Assert.Contains("\"suggestedPoints\":8.5", result.PerQuestionJson);
+        Assert.Equal("Mentor-reviewed overall feedback.", result.ReleasedOverallFeedback);
+        Assert.Equal("Mentor M", result.ReviewedByName);
+        Assert.Equal(_aiFeedback.UpdatedAt, result.UpdatedAt);
     }
 
     [Fact]
@@ -121,62 +225,6 @@ public class GetSubmissionAiFeedbackQueryHandlerTests
 
         await Assert.ThrowsAsync<NotFoundException>(() =>
             handler.Handle(new GetSubmissionAiFeedbackQuery(600), CancellationToken.None));
-    }
-
-    [Fact]
-    public async Task Handle_ShowScoreImmediatelyFalse_StudentOwner_MasksSuggestedScoreOnly()
-    {
-        _currentUser.SetupGet(u => u.IsAuthenticated).Returns(true);
-        _currentUser.SetupGet(u => u.UserId).Returns("30");
-        _context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create(new List<User> { _student }).Object);
-
-        _submission.Assignment.ShowScoreImmediately = false;
-        _submission.Assignment.ShowFeedbackImmediately = true;
-
-        var handler = new GetSubmissionAiFeedbackQueryHandler(_context.Object, _currentUser.Object);
-        var result = await handler.Handle(new GetSubmissionAiFeedbackQuery(600), CancellationToken.None);
-
-        Assert.Null(result.SuggestedScore);
-        Assert.NotNull(result.OverallFeedback);
-        Assert.NotNull(result.PerQuestionJson);
-        Assert.DoesNotContain("\"suggestedPoints\":8.5", result.PerQuestionJson);
-    }
-
-    [Fact]
-    public async Task Handle_ShowFeedbackImmediatelyFalse_StudentOwner_MasksFeedbackAndKeepsScore()
-    {
-        _currentUser.SetupGet(u => u.IsAuthenticated).Returns(true);
-        _currentUser.SetupGet(u => u.UserId).Returns("30");
-        _context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create(new List<User> { _student }).Object);
-
-        _submission.Assignment.ShowScoreImmediately = true;
-        _submission.Assignment.ShowFeedbackImmediately = false;
-
-        var handler = new GetSubmissionAiFeedbackQueryHandler(_context.Object, _currentUser.Object);
-        var result = await handler.Handle(new GetSubmissionAiFeedbackQuery(600), CancellationToken.None);
-
-        Assert.Equal(8.5m, result.SuggestedScore);
-        Assert.Null(result.OverallFeedback);
-        Assert.Null(result.PerQuestionJson);
-    }
-
-    [Fact]
-    public async Task Handle_VisibilityDisabled_OnceReturned_RevealsScoreAndFeedback()
-    {
-        _currentUser.SetupGet(u => u.IsAuthenticated).Returns(true);
-        _currentUser.SetupGet(u => u.UserId).Returns("30");
-        _context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create(new List<User> { _student }).Object);
-
-        _submission.Assignment.ShowScoreImmediately = false;
-        _submission.Assignment.ShowFeedbackImmediately = false;
-        _submission.Status = SubmissionStatus.Returned;
-
-        var handler = new GetSubmissionAiFeedbackQueryHandler(_context.Object, _currentUser.Object);
-        var result = await handler.Handle(new GetSubmissionAiFeedbackQuery(600), CancellationToken.None);
-
-        Assert.Equal(8.5m, result.SuggestedScore);
-        Assert.NotNull(result.OverallFeedback);
-        Assert.NotNull(result.PerQuestionJson);
     }
 
     [Fact]

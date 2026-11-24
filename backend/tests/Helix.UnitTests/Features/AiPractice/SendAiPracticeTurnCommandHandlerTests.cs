@@ -270,6 +270,89 @@ public class SendAiPracticeTurnCommandHandlerTests
         Assert.Null(result[1].ContentVi);
     }
 
+    [Theory]
+    [InlineData("vi")]
+    [InlineData("mixed")]
+    public async Task Handle_VietnameseTurn_UsesATurnButCompletesNoGoal(string language)
+    {
+        var session = MissionSession(10, 3, "Order a drink");
+        var reply = Reply("In English you can say: a latte, please!", 1) with
+        {
+            StudentTranscript = "Cho tôi một ly latte",
+            Feedback = new AiTurnFeedbackDto(0, null, "A latte, please.", DetectedLanguage: language)
+        };
+        var (handler, _, _) = CreateHandler([session], reply);
+
+        var result = await handler.Handle(TextTurn(), CancellationToken.None);
+
+        var state = result[1].CallState!;
+        Assert.False(state.Objectives.Single().Completed);
+        Assert.False(state.HasEnded);
+        Assert.Equal(4, state.UserTurnCount);
+    }
+
+    [Fact]
+    public async Task Handle_StorageFails_SavesTheTurnWithoutPlayback()
+    {
+        var storage = new Mock<IFileStorageService>();
+        storage.Setup(s => s.UploadFileAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("R2 unavailable"));
+        var (handler, _, context) = CreateHandler([ActiveSession()], storageMock: storage);
+
+        using var audioStream = new MemoryStream(Encoding.UTF8.GetBytes("fake-audio-bytes"));
+        var result = await handler.Handle(SpokenTurn(audioStream), CancellationToken.None);
+
+        Assert.Equal("Hello there!", result[1].Content);
+        Assert.Null(result[0].AudioUrl);
+        context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        storage.Verify(s => s.GetPresignedUrlAsync(It.IsAny<string>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_SecondTurnWhileFirstIsRunning_IsRejectedAndDoesNotCallGemini()
+    {
+        var session = ActiveSession();
+        session.Id = 77; // own lock key, so no other test in this class can hold it
+        var (handler, aiService, _) = CreateHandler([session]);
+        var gemini = new TaskCompletionSource<GeminiRoleplayEvaluationResult>();
+        aiService.Setup(s => s.EvaluateAndReplyTurnAsync(
+                It.IsAny<AiRoleplayPromptContext>(), It.IsAny<string?>(), It.IsAny<byte[]?>(), It.IsAny<string?>(),
+                It.IsAny<Func<AiTurnPreviewDto, CancellationToken, Task>?>(), It.IsAny<CancellationToken>()))
+            .Returns(gemini.Task);
+
+        var first = handler.Handle(new SendAiPracticeTurnCommand(77, "Hello", null, null, null, null), CancellationToken.None);
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            handler.Handle(new SendAiPracticeTurnCommand(77, "Hello again", null, null, null, null), CancellationToken.None));
+
+        Assert.Equal("AI_TURN_IN_PROGRESS", ex.Code);
+        gemini.SetResult(new GeminiRoleplayEvaluationResult("Hello", new AiTurnFeedbackDto(80, null, null), "Hi!", [], null));
+        await first;
+        aiService.Verify(
+            s => s.EvaluateAndReplyTurnAsync(It.IsAny<AiRoleplayPromptContext>(), It.IsAny<string?>(), It.IsAny<byte[]?>(), It.IsAny<string?>(), It.IsAny<Func<AiTurnPreviewDto, CancellationToken, Task>?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        // The lock is released once the turn is done: the next turn goes through.
+        await handler.Handle(new SendAiPracticeTurnCommand(77, "Next", null, null, null, null), CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Handle_UnclearSpeech_IsNotScoredAgainstTheGuessedWords()
+    {
+        var queue = new Mock<IPronunciationScoringQueue>();
+        var (handler, _, _) = CreateHandler(
+            [ActiveSession()],
+            new GeminiRoleplayEvaluationResult(
+                "I want a y place",
+                new AiTurnFeedbackDto(0, "That part sounded unclear.", null, UnclearPhrase: "a y place"),
+                "Sorry, how many plates?", [], null),
+            scoringQueue: queue);
+
+        using var audioStream = new MemoryStream(Encoding.UTF8.GetBytes("fake-audio-bytes"));
+        await handler.Handle(SpokenTurn(audioStream), CancellationToken.None);
+
+        queue.Verify(q => q.Enqueue(It.IsAny<PronunciationScoringJob>()), Times.Never);
+    }
+
     [Fact]
     public async Task Handle_CallAlreadyEnded_RejectsTurnWithoutCallingGemini()
     {
@@ -280,7 +363,7 @@ public class SendAiPracticeTurnCommandHandlerTests
 
         Assert.Equal("AI_CALL_ENDED", ex.Code);
         aiService.Verify(
-            s => s.EvaluateAndReplyTurnAsync(It.IsAny<AiRoleplayPromptContext>(), It.IsAny<string?>(), It.IsAny<byte[]?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            s => s.EvaluateAndReplyTurnAsync(It.IsAny<AiRoleplayPromptContext>(), It.IsAny<string?>(), It.IsAny<byte[]?>(), It.IsAny<string?>(), It.IsAny<Func<AiTurnPreviewDto, CancellationToken, Task>?>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -290,7 +373,8 @@ public class SendAiPracticeTurnCommandHandlerTests
         Action<AiRoleplayPromptContext>? onEvaluateTurn = null,
         Mock<IPronunciationScoringQueue>? scoringQueue = null,
         Mock<ISender>? sender = null,
-        IMemoryCache? cache = null)
+        IMemoryCache? cache = null,
+        Mock<IFileStorageService>? storageMock = null)
     {
         var contextMock = new Mock<IApplicationDbContext>();
         contextMock.Setup(c => c.AiPracticeSessions).Returns(sessions.BuildMockDbSet().Object);
@@ -305,11 +389,14 @@ public class SendAiPracticeTurnCommandHandlerTests
         var clock = new Mock<IDateTimeService>();
         clock.SetupGet(c => c.UtcNow).Returns(new DateTime(2026, 10, 29, 12, 0, 0, DateTimeKind.Utc));
 
-        var storage = new Mock<IFileStorageService>();
-        storage.Setup(s => s.UploadFileAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync("audio-keys/sample.webm");
-        storage.Setup(s => s.GetPresignedUrlAsync(It.IsAny<string>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync("https://cdn.helix.local/presigned/sample.webm");
+        var storage = storageMock ?? new Mock<IFileStorageService>();
+        if (storageMock is null)
+        {
+            storage.Setup(s => s.UploadFileAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync("audio-keys/sample.webm");
+            storage.Setup(s => s.GetPresignedUrlAsync(It.IsAny<string>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync("https://cdn.helix.local/presigned/sample.webm");
+        }
 
         var aiService = new Mock<IAiPersonalizationService>();
         var defaultEvaluation = evaluationResult ?? new GeminiRoleplayEvaluationResult(
@@ -324,8 +411,9 @@ public class SendAiPracticeTurnCommandHandlerTests
                 It.IsAny<string?>(),
                 It.IsAny<byte[]?>(),
                 It.IsAny<string?>(),
+                It.IsAny<Func<AiTurnPreviewDto, CancellationToken, Task>?>(),
                 It.IsAny<CancellationToken>()))
-            .Callback<AiRoleplayPromptContext, string?, byte[]?, string?, CancellationToken>((ctx, _, _, _, _) =>
+            .Callback<AiRoleplayPromptContext, string?, byte[]?, string?, Func<AiTurnPreviewDto, CancellationToken, Task>?, CancellationToken>((ctx, _, _, _, _, _) =>
             {
                 onEvaluateTurn?.Invoke(ctx);
             })

@@ -66,7 +66,7 @@ public sealed class DeliveryItemConfiguration : IEntityTypeConfiguration<Deliver
         b.Property(x => x.OptionOrderJson).HasColumnType("jsonb");
         b.Property(x => x.SelectionReasonJson).HasColumnType("jsonb");
         b.HasAlternateKey(x => new { x.Id, x.QuestionVersionId });
-        b.HasOne<DeliveryBlock>().WithMany().HasForeignKey(x => x.BlockId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.Block).WithMany().HasForeignKey(x => x.BlockId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<QuestionContentVersion>().WithMany().HasForeignKey(x => x.QuestionVersionId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.BlockId, x.SequenceNo }).IsUnique();
         b.HasIndex(x => new { x.BlockId, x.QuestionVersionId }).IsUnique();
@@ -105,7 +105,7 @@ public sealed class ResponseSelectedOptionConfiguration : IEntityTypeConfigurati
         CatalogMapping.Base(b, "response_selected_options");
         b.Property(x => x.OptionKey).HasMaxLength(64);
         b.HasIndex(x => new { x.ResponseId, x.OptionKey }).IsUnique();
-        b.HasOne<DeliveryResponse>().WithMany().HasForeignKey(x => new { x.ResponseId, x.QuestionVersionId }).HasPrincipalKey(x => new { x.Id, x.QuestionVersionId }).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.Response).WithMany().HasForeignKey(x => new { x.ResponseId, x.QuestionVersionId }).HasPrincipalKey(x => new { x.Id, x.QuestionVersionId }).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<QuestionVersionOption>().WithMany().HasForeignKey(x => new { x.QuestionVersionId, x.OptionKey }).HasPrincipalKey(x => new { x.QuestionVersionId, x.OptionKey }).OnDelete(DeleteBehavior.Restrict); CatalogMapping.Columns(b);
     }
 }
@@ -120,7 +120,7 @@ public sealed class ResponseEvaluationConfiguration : IEntityTypeConfiguration<R
         b.Property(x => x.EarnedPoints).HasPrecision(8, 2);
         b.Property(x => x.MaxPoints).HasPrecision(8, 2);
         b.Property(x => x.FeedbackJson).HasColumnType("jsonb");
-        b.HasOne<DeliveryResponse>().WithMany().HasForeignKey(x => x.ResponseId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.Response).WithMany().HasForeignKey(x => x.ResponseId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<ResponseEvaluation>().WithMany().HasForeignKey(x => x.SupersedesId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<User>().WithMany().HasForeignKey(x => x.EvaluatedBy).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.ResponseId, x.RevisionNumber }).IsUnique();

@@ -4,8 +4,8 @@ import {
   Navigate,
   Route,
   Routes,
-  useLocation,
   useParams,
+  useSearchParams,
 } from "react-router-dom";
 import AppShell from "@/layouts/AppShell";
 import { AuthProvider } from "@/features/auth/AuthContext";
@@ -115,6 +115,25 @@ const AssignmentsPage = lazy(
   () => import("@/features/mentor/pages/AssignmentsPage"),
 );
 const GradingPage = lazy(() => import("@/features/mentor/pages/GradingPage"));
+function StudentCourseworkRedirect({ grades = false }: { grades?: boolean }) {
+  const [params] = useSearchParams();
+  const raw = params.get("classId");
+  const id = Number(raw);
+  return (
+    <Navigate
+      to={
+        raw && /^\d+$/.test(raw) && Number.isSafeInteger(id) && id > 0
+          ? `/student/classes/${id}?tab=${grades ? "grades" : "tasks"}`
+          : "/student/courses"
+      }
+      replace
+    />
+  );
+}
+
+const StudentClassEntryPage = lazy(
+  () => import("@/features/student/pages/ClassEntryPage"),
+);
 const StudentSessionWorkspacePage = lazy(
   () => import("@/features/student/pages/SessionWorkspacePage"),
 );
@@ -133,6 +152,9 @@ const PondLeaderboardPage = lazy(
 );
 const StudentGamesPage = lazy(
   () => import("@/features/student/games/StudentGamesPage"),
+);
+const StudentArcadePlayPage = lazy(
+  () => import("@/features/student/games/StudentArcadePlayPage"),
 );
 const VocabHubPage = lazy(
   () => import("@/features/student/vocab/VocabHubPage"),
@@ -179,17 +201,11 @@ const AdminImportReviewDetailPage = lazy(
 const MyCoursesPage = lazy(
   () => import("@/features/student/pages/MyCoursesPage"),
 );
-const AssignmentListPage = lazy(
-  () => import("@/features/student/pages/AssignmentListPage"),
-);
 const AssignmentDetailPage = lazy(
   () => import("@/features/student/pages/AssignmentDetailPage"),
 );
 const GradeFeedbackPage = lazy(
   () => import("@/features/student/pages/GradeFeedbackPage"),
-);
-const StudentGradesPage = lazy(
-  () => import("@/features/student/pages/StudentGradesPage"),
 );
 const LearningProfilePage = lazy(
   () => import("@/features/student/pages/LearningProfilePage"),
@@ -318,12 +334,6 @@ const AdminClassRedirect = () => {
     />
   );
 };
-
-/** The learning hub moved off /student/ai; keep old links, bookmarks and ?mode= working. */
-function LegacyAiPracticeRedirect() {
-  const location = useLocation();
-  return <Navigate to={`/student/learning${location.search}`} replace />;
-}
 
 function AppRoutes() {
   const { t } = useTranslation();
@@ -852,7 +862,15 @@ function AppRoutes() {
         path="/student/assignments/:assignmentId/exercise"
         element={
           <Guarded allow={roles.student} view="student-assignment-detail">
-            <ExercisePage />
+            <ExercisePage mode="summary" />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/assignments/:assignmentId/exercise/review"
+        element={
+          <Guarded allow={roles.student} view="student-assignment-detail">
+            <ExercisePage mode="review" />
           </Guarded>
         }
       />
@@ -909,6 +927,14 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.student} view="student-games">
             <StudentGamesPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/games/arcade"
+        element={
+          <Guarded allow={roles.student} view="student-arcade-play">
+            <StudentArcadePlayPage />
           </Guarded>
         }
       />
@@ -989,6 +1015,14 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/student/classes/:classId"
+        element={
+          <Guarded allow={roles.student} view="student-class-entry">
+            <StudentClassEntryPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/student/classes/:classId/sessions/:sessionId"
         element={
           <Guarded allow={roles.student} view="student-class-workspace">
@@ -1008,7 +1042,7 @@ function AppRoutes() {
         path="/student/assignments"
         element={
           <Guarded allow={roles.student} view="student-assignments">
-            <AssignmentListPage />
+            <StudentCourseworkRedirect />
           </Guarded>
         }
       />
@@ -1024,7 +1058,7 @@ function AppRoutes() {
         path="/student/grades"
         element={
           <Guarded allow={roles.student} view="student-grades">
-            <StudentGradesPage />
+            <StudentCourseworkRedirect grades />
           </Guarded>
         }
       />
@@ -1078,7 +1112,6 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       />
-      <Route path="/student/ai/*" element={<LegacyAiPracticeRedirect />} />
       <Route
         path="/student/assessments"
         element={

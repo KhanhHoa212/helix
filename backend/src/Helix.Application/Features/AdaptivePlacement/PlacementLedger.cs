@@ -45,9 +45,7 @@ internal static class PlacementLedger
             return null; // a result that cannot be read gives no evidence, and is not worth failing for
         }
 
-        var added = 0;
-        foreach (var draft in PlacementEvidenceMapper.Map(result, policy, saved.StudentId))
-            if (await LearningEvidenceRecorder.AddAsync(db, draft, now, cancellationToken)) added++;
+        var added = await LearningEvidenceRecorder.AddManyAsync(db, PlacementEvidenceMapper.Map(result, policy, saved.StudentId), now, cancellationToken);
         return new PlacementLedgerEntry(saved.StudentId, added);
     }
 }

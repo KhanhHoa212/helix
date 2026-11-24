@@ -318,6 +318,50 @@ public static class EmailTemplates
         return (subject, Layout("Đặt lại mật khẩu", "Bảo mật tài khoản", content, preheader));
     }
 
+    /// <summary>
+    /// Security notice after the account owner changed (or first set) their password from the
+    /// profile page. Contains no link or secret: a stranger reading it learns nothing usable.
+    /// </summary>
+    public static (string Subject, string HtmlBody) PasswordChanged(
+        string fullName, string email, DateTimeOffset changedAtUtc, bool firstPassword)
+    {
+        var safeName = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(fullName) ? "bạn" : fullName.Trim());
+        var safeEmail = WebUtility.HtmlEncode(email);
+        // Vietnam has no daylight saving time: UTC+7 all year.
+        var localTime = changedAtUtc.ToOffset(TimeSpan.FromHours(7))
+            .ToString("HH:mm 'ngày' dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        var safeTime = WebUtility.HtmlEncode(localTime);
+
+        var action = firstPassword ? "thiết lập mật khẩu" : "đổi mật khẩu";
+        var subject = firstPassword
+            ? "Mật khẩu HELIX của bạn đã được thiết lập"
+            : "Mật khẩu HELIX của bạn đã được thay đổi";
+        // Plain text: Layout encodes the preheader once.
+        var preheader = $"Tài khoản HELIX của bạn vừa {action} lúc {localTime}.";
+
+        var content = $@"
+<p style=""margin: 0 0 16px 0; font-size: 15px; line-height: 1.6; color: #334155;"">
+    Xin chào <strong>{safeName}</strong>,
+</p>
+<p style=""margin: 0 0 20px 0; font-size: 15px; line-height: 1.6; color: #334155;"">
+    Tài khoản HELIX của bạn (<strong>{safeEmail}</strong>) vừa {action} lúc <strong>{safeTime}</strong> (giờ Việt Nam).
+    Các thiết bị khác đã được đăng xuất.
+</p>
+<div style=""background-color: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px; padding: 12px 16px; margin: 20px 0;"">
+    <p style=""margin: 0 0 4px 0; font-size: 13px; font-weight: 600; color: #9a3412;"">
+        Không phải bạn thực hiện?
+    </p>
+    <p style=""margin: 0; font-size: 13px; color: #334155; line-height: 1.5;"">
+        Hãy dùng chức năng <strong>Quên mật khẩu</strong> trên trang đăng nhập để đặt lại mật khẩu ngay, và báo cho quản trị viên HELIX.
+    </p>
+</div>
+<p style=""margin: 0; font-size: 14px; line-height: 1.6; color: #64748b;"">
+    Nếu chính bạn đã thực hiện thay đổi này, bạn không cần làm gì thêm.
+</p>";
+
+        return (subject, Layout(firstPassword ? "Đã thiết lập mật khẩu" : "Đã đổi mật khẩu", "Bảo mật tài khoản", content, preheader));
+    }
+
     private static string Layout(string title, string badge, string content, string? preheader = null)
     {
         var safePreheader = WebUtility.HtmlEncode(preheader ?? title);

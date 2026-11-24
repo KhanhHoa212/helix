@@ -78,6 +78,7 @@ PostgreSQL and external services
 | Submissions | Submit/withdraw/list/detail and file access |
 | Grades | Grade/revise, return, history |
 | Student profile | Get/update current student's learning profile |
+| Account (all roles) | `/api/account`: own profile (`GET/PUT me`: phone for everyone, full name for non-students only, since student names come from the Hope School import; email/role never editable), change password (checks the current one; wrong attempts count towards the BR-01 lockout) or set a first password for Google-only accounts, sign out of other devices; each of these ends every other session, renews the current one and (for passwords) emails a notice. Profile picture upload/remove: bytes are recognised as JPEG/PNG/WebP, EXIF/text metadata stripped, stored in R2 under `profile/avatar/`; `users.avatar_url` holds `/api/account/avatars/{random}` which redirects to a 10-minute presigned URL, and an uploaded picture is not overwritten by the Google picture at sign-in |
 | Lookups/skills | Learning profile options and skill-area list |
 | Enrollments | Paged class enrollments, transfer targets, transfer (before delivery starts), remove from class (`POST /api/enrollments/drop`: enrollment becomes `Dropped`, history kept, Upcoming/InProgress classes only); capacity-checked batch enrollment from approved import batches |
 | Notifications | Paged list with category/read filters, unread count, mark read/all read; SignalR realtime push |
@@ -272,7 +273,7 @@ are limited to 72 UTF-8 bytes (BCrypt's input limit); refresh-token metadata (Us
 truncated to its column size.
 
 The UI intentionally renders unavailable states for capabilities without server support,
-including profile editing, system configuration, student enrolled-course view,
+including system configuration, student enrolled-course view,
 payments, and meeting workspace. These states must not be replaced with mock success
 data.
 
@@ -285,7 +286,7 @@ These are current code facts, not replacement requirements:
 | BR-16 24-hour attendance grace | Mentor updates are limited to the Vietnam-local session date |
 | BR-19/20 late submission and penalty | Validator and DB require late submission off and penalty zero |
 | BR-30–38 risk/class health | No model, job, API, or UI implementation |
-| BR-42 no hard-delete business data | Material deletion currently removes DB row and R2 object |
+| BR-42 no hard-delete business data | Material deletion currently removes DB row and R2 object. Programs, courses and classes can be deleted with their contents by Admin or Coordinator (typed name, Serializable transaction, `ACADEMIC_DELETE_*` conflict codes); assessments, question banks, materials and import batches are unlinked, not deleted |
 
 When a task touches one of these rows, confirm intended business behavior instead of
 assuming the current implementation or the target rule should silently win.

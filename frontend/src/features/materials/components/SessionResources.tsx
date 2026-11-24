@@ -18,7 +18,13 @@ import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { normalizeApiError } from "@/shared/api/apiError";
 
 /** Read-only session resources shared by learning workspaces; Word is download-only. */
-export function SessionResources({ sessionId }: { sessionId: number }) {
+export function SessionResources({
+  sessionId,
+  focusMaterialId,
+}: {
+  sessionId: number;
+  focusMaterialId?: number;
+}) {
   const { t } = useTranslation();
   const heading = useId();
   const [busy, setBusy] = useState<number | null>(null);
@@ -28,7 +34,9 @@ export function SessionResources({ sessionId }: { sessionId: number }) {
     [sessionId],
     { queryKey: ["session-materials", sessionId] },
   );
-  const items = resource.data ?? [];
+  const items = (resource.data ?? []).filter(
+    (item) => !focusMaterialId || item.material.id === focusMaterialId,
+  );
 
   async function open(material: Material, preview: boolean) {
     if (busy !== null) return;
@@ -68,7 +76,7 @@ export function SessionResources({ sessionId }: { sessionId: number }) {
         <SkeletonState />
       ) : resource.error ? (
         <ErrorState error={resource.error} onRetry={resource.reload} />
-      ) : !resource.data?.length ? (
+      ) : !items.length ? (
         <p className="rounded-xl border border-line bg-surface p-4 text-sm text-ink-muted">
           {t("materials:sessionEmpty")}
         </p>

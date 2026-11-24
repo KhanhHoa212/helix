@@ -86,9 +86,18 @@ public class GenerateSessionsCommandValidatorTests
 
     [Theory]
     [InlineData("javascript:alert(1)")]
-    [InlineData("http://example.test/room")]
+    [InlineData("ftp://example.test/room")]
+    [InlineData("meet-room-without-scheme")]
     public void Validate_UnsafeMeetingLink_IsInvalid(string link)
     {
         Assert.False(_validator.Validate(new GenerateSessionsCommand(1, MeetingLink: link, ExpectedClassUpdatedAt: DateTimeOffset.UtcNow)).IsValid);
+    }
+
+    [Theory]
+    [InlineData("http://example.test/room")]
+    [InlineData("https://meet.google.com/abc-defg-hij")]
+    public void Validate_HttpOrHttpsMeetingLink_IsValid(string link)
+    {
+        Assert.True(_validator.Validate(new GenerateSessionsCommand(1, MeetingLink: link, ExpectedClassUpdatedAt: DateTimeOffset.UtcNow)).IsValid);
     }
 }

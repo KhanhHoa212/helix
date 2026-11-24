@@ -96,7 +96,7 @@ public sealed class StartAdaptivePlacementHandler(IApplicationDbContext db,ICurr
 {
     public async Task<AdaptivePlacementState> Handle(StartAdaptivePlacementCommand r,CancellationToken ct)
     {
-        var student=await AdaptivePlacementViews.StudentAsync(db,user,ct);long id=0;
+        var student=await AdaptivePlacementViews.StudentAsync(db,user,ct);long id=0;AdaptivePlacementState? composed=null;
         var engine=new AdaptivePlacementSession(db,logger);
         await db.ExecutePlacementSessionAsync(student,async token=>
         {
@@ -127,16 +127,25 @@ public sealed class StartAdaptivePlacementHandler(IApplicationDbContext db,ICurr
             var nextNumber = (await db.AssessmentAttempts.Where(a => a.AssessmentId == assessment && a.StudentId == student)
                 .MaxAsync(a => (int?)a.AttemptNumber, token) ?? 0) + 1;
             if (nextNumber > short.MaxValue) throw Error("ADAPTIVE_ATTEMPT_LIMIT");
-            await AdaptivePlacementPool.RequireReadyAsync(db,bank.BankId,input,token);
+            var skills=await AdaptivePlacementPool.RequireReadyAsync(db,bank.BankId,input,token);
             var attempt=new AssessmentAttempt { AssessmentId=assessment,StudentId=student,AttemptNumber=(short)nextNumber,StartedAt=DateTimeOffset.UtcNow,MaxScore=0 };
             db.AssessmentAttempts.Add(attempt);await db.SaveChangesAsync(token);id=attempt.Id;
             var snapshot=new AttemptDeliverySnapshot { AttemptId=id,BlueprintVersionId=policy.Id,AlgorithmVersion=policy.AlgorithmVersion,
-                PolicySnapshotJson=Snapshot(input,await AdaptivePlacementPool.SkillsAsync(db,token)) };
+                PolicySnapshotJson=Snapshot(input,skills) };
             db.AttemptDeliverySnapshots.Add(snapshot);await db.SaveChangesAsync(token);
-            if(!await engine.AllocateAsync(new(attempt,snapshot,input),token)) throw Error("ADAPTIVE_POOL_EXHAUSTED");
+            var started=new AdaptivePlacementSession.Context(attempt,snapshot,input);
+            if(started.IsV3)
+            {
+                // Nothing answered yet and no block yet: the first group is chosen without reading either again, and what the student sees
+                // first is composed from it.
+                var first=await PlacementV3.AllocateAsync(engine,db,started,token,[],0) ?? throw Error("ADAPTIVE_POOL_EXHAUSTED");
+                composed=AdaptivePlacementViews.Compose(started,id,new PlacementBlock(first.Block.Id,first.Block.SequenceNo,first.Skill,first.Passage,false,0,
+                    input.AudioGrants,[first.First],null),0,1);
+            }
+            else if(!await engine.AllocateAsync(started,token)) throw Error("ADAPTIVE_POOL_EXHAUSTED");
         },ct);
         await engine.RecordLearningAsync(ct);
-        return await AdaptivePlacementViews.StateAsync(db,id,student,ct);
+        return composed ?? await AdaptivePlacementViews.StateAsync(db,id,student,ct);
     }
 }
 public sealed class GetAdaptivePlacementStateHandler(IApplicationDbContext db,ICurrentUserService user)
@@ -171,13 +180,16 @@ public sealed class SubmitAdaptivePlacementBlockHandler(IApplicationDbContext db
     public async Task<AdaptivePlacementState> Handle(SubmitAdaptivePlacementBlockCommand r,CancellationToken ct)
     {
         PlacementAnswerValidation.Require(r.ExpectedRevision,r.Answers);var student=await AdaptivePlacementViews.StudentAsync(db,user,ct);
-        AdaptivePlacementSession.Context? known=null;
+        AdaptivePlacementSession.Context? known=null;AdaptivePlacementState? composed=null;
         var engine=new AdaptivePlacementSession(db,logger);
         await db.ExecutePlacementSessionAsync(student,async token=>
         {
+            composed=null;
             var context=await engine.OwnedAsync(r.AttemptId,student,token);known=context;
             if(context.Attempt.Status!=AttemptStatus.InProgress) return;
             if(AdaptivePlacementSession.Expired(context)){await engine.FinishAsync(context,"TimeExpired",token);return;}
+            // v3 answers take the short path: few round trips, and the state to return is composed from what it already holds.
+            if(context.IsV3){composed=await PlacementAnswerPath.SubmitAsync(engine,db,context,r,token);return;}
             // Tracked on purpose: when this is the Delivered block it is also the block we grade below, so the separate
             // CurrentAsync lookup (same row) is unnecessary. Any other state still ends in ADAPTIVE_BLOCK_CHANGED.
             var previous=await db.DeliveryBlocks.SingleOrDefaultAsync(b=>b.Id==r.BlockId && b.AssessmentAttemptId==r.AttemptId,token);
@@ -206,7 +218,7 @@ public sealed class SubmitAdaptivePlacementBlockHandler(IApplicationDbContext db
             else if(!await engine.AllocateAsync(context,token)) await engine.FinishAsync(context,"PoolExhausted",token);
         },ct);
         await engine.RecordLearningAsync(ct);
-        return await AdaptivePlacementViews.StateAsync(db,r.AttemptId,student,ct,known);
+        return composed ?? await AdaptivePlacementViews.StateAsync(db,r.AttemptId,student,ct,known);
     }
 }
 public sealed class CancelAdaptivePlacementHandler(IApplicationDbContext db,ICurrentUserService user,ILogger<CancelAdaptivePlacementHandler>? logger=null)

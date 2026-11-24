@@ -54,7 +54,8 @@ public class GetSubmissionExerciseReviewQueryHandler
                 MentorId = (long?)s.Assignment.Class.MentorId,
                 s.Assignment.ShowScoreImmediately,
                 s.Assignment.ShowFeedbackImmediately,
-                ExerciseDraftJson = s.Assignment.Exercise == null ? null : s.Assignment.Exercise.DraftJson
+                ExerciseDraftJson = s.Assignment.Exercise == null ? null : s.Assignment.Exercise.DraftJson,
+                CurrentGrade = s.Grades.Where(g => g.IsCurrent).Select(g => new { g.Score, g.Feedback }).FirstOrDefault()
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -94,6 +95,27 @@ public class GetSubmissionExerciseReviewQueryHandler
             isPrivileged, submission.Status, submission.ShowScoreImmediately, submission.ShowFeedbackImmediately);
         var scoreVisible = visibility.ScoreVisible;
         var feedbackVisible = visibility.FeedbackVisible;
+
+        // A review is a walk through the questions, so it is only available once the score is. While the
+        // score is hidden the student gets the visibility flags and nothing else: no questions, answers or
+        // feedback, whatever the "show feedback immediately" setting says.
+        if (!scoreVisible)
+        {
+            return new SubmissionExerciseReviewDto(
+                SubmissionId: submission.Id,
+                AssignmentId: submission.AssignmentId,
+                AttemptNumber: submission.AttemptNumber,
+                EarnedPoints: null,
+                PossiblePoints: detailed.PossiblePoints,
+                SubmittedAt: submission.SubmittedAt,
+                RequiresManualGrading: detailed.RequiresManualGrading,
+                Questions: [],
+                ScoreVisible: false,
+                FeedbackVisible: false,
+                OfficialScore: null,
+                SubmissionStatus: submission.Status.ToString(),
+                MentorFeedback: null);
+        }
 
         var feedbackMap = new Dictionary<string, Helix.Domain.Entities.ExerciseQuestionFeedback>(StringComparer.Ordinal);
         if (feedbackVisible)
@@ -206,6 +228,9 @@ public class GetSubmissionExerciseReviewQueryHandler
             RequiresManualGrading: detailed.RequiresManualGrading,
             Questions: questionReviews,
             ScoreVisible: scoreVisible,
-            FeedbackVisible: feedbackVisible);
+            FeedbackVisible: feedbackVisible,
+            OfficialScore: scoreVisible && (isPrivileged || submission.Status == SubmissionStatus.Returned) ? submission.CurrentGrade?.Score : null,
+            SubmissionStatus: submission.Status.ToString(),
+            MentorFeedback: feedbackVisible && (isPrivileged || submission.Status == SubmissionStatus.Returned) ? submission.CurrentGrade?.Feedback : null);
     }
 }

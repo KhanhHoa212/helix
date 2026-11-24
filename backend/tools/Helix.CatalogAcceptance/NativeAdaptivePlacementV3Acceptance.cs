@@ -202,7 +202,14 @@ internal static partial class NativeAdaptivePlacementAcceptance
             // ---- 5. A strong learner: every answer right. The level must follow, and the test must stop early.
             var strong = new Actor(strongId);
             var strongCosts = new List<int>();
-            var strongState = await DriveAsync(strong, await StartAsync(strong), _ => "A", strongCosts);
+            // Starting a test is also something a student waits for: count what it asks of the database.
+            rounds.Reset();
+            AdaptivePlacementState firstState;
+            await using (var db = Counted()) firstState = await new StartAdaptivePlacementHandler(db, strong).Handle(new(), default);
+            var startCost = rounds.Total;
+            Console.WriteLine($"MEASURE: placement v3, starting a test (first question included): {startCost} round trips");
+            Require(startCost <= 26, $"Starting a test costs {startCost} round trips; the budget is 26.");
+            var strongState = await DriveAsync(strong, firstState, _ => "A", strongCosts);
             var strongResult = await ResultAsync(strong, strongState.AttemptId);
             Console.WriteLine("V3 strong learner: " + Describe(strongResult));
             Require(strongResult.MethodVersion == AdaptivePlacementPolicy.AlgorithmV3, "The strong learner did not take a v3 test.");
@@ -244,9 +251,12 @@ internal static partial class NativeAdaptivePlacementAcceptance
                     $"The first question was asked at {asked}, not near the starting level A2.");
                 Console.WriteLine($"V3 first question of a new test: requested level {asked} (starting level A2).");
             }
-            Console.WriteLine($"MEASURE: placement v3, one answer submitted: round trips per answer min {strongCosts.Min()}, average {strongCosts.Average():F1}, max {strongCosts.Max()} over {strongCosts.Count} answers (v2 baseline 54.3)");
-            // The plan's T17: a v3 answer must not cost the database more than a v2 answer did (54.3 round trips on average, measured before v3).
-            Require(strongCosts.Average() <= 54.3, $"One v3 answer costs {strongCosts.Average():F1} round trips on average; the v2 baseline is 54.3.");
+            Console.WriteLine($"MEASURE: placement v3, one answer submitted: round trips per answer min {strongCosts.Min()}, average {strongCosts.Average():F1}, max {strongCosts.Max()} over {strongCosts.Count} answers (v2 baseline 54.3, v3 before the short answer path 51.3)");
+            // What a student waits for after pressing Next is these round trips, so they are budgeted. A v3 answer took 51.3 on average before the short
+            // answer path (PlacementAnswerPath); it now takes about 10 when the next question is in the same group and about 17 when a new group is
+            // chosen, and the answer that ends the test (saving the result) the most. Do not let it grow back.
+            Require(strongCosts.Average() <= 20, $"One v3 answer costs {strongCosts.Average():F1} round trips on average; the budget is 20.");
+            Require(strongCosts.Min() <= 12, $"The cheapest v3 answer costs {strongCosts.Min()} round trips; the budget is 12.");
 
             // ---- 6. A weak learner: every answer wrong.
             var weak = new Actor(weakId);

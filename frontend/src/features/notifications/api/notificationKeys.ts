@@ -11,8 +11,7 @@ export const notificationKeys = {
   forUser: (userId: number) => ["notifications", userId] as const,
   unreadCount: (userId: number) =>
     ["notifications", userId, "unread-count"] as const,
-  popover: (userId: number, filter: "unread" | "all" = "all") =>
-    ["notifications", userId, "popover", filter] as const,
+  popover: (userId: number) => ["notifications", userId, "popover"] as const,
   list: (
     userId: number,
     category: NotificationCategory,

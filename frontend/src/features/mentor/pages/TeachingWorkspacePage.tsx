@@ -20,6 +20,7 @@ import {
   Check,
   Users,
   Search,
+  BarChart3,
 } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext";
 import { classesApi } from "@/features/coordinator/api/classesApi";
@@ -33,6 +34,7 @@ import {
 } from "../components/ClassMasterPanel";
 import { ClassAssignmentsView } from "../components/ClassAssignmentsView";
 import { ClassMaterialsView } from "../components/ClassMaterialsView";
+import { ClassResultsView } from "../components/ClassResultsView";
 import { SessionOverviewTab } from "../components/SessionOverviewTab";
 import { SessionMaterialsTab } from "../components/SessionMaterialsTab";
 import { SessionExercisesTab } from "../components/SessionExercisesTab";
@@ -92,7 +94,9 @@ export default function TeachingWorkspacePage() {
   const activeTabParam = searchParams.get("tab");
 
   const activeView: WorkspaceViewMode =
-    viewParam === "assignments" || viewParam === "materials"
+    viewParam === "assignments" ||
+    viewParam === "materials" ||
+    viewParam === "results"
       ? viewParam
       : "session";
   const sessionActiveTab: SessionTab =
@@ -755,6 +759,12 @@ export default function TeachingWorkspacePage() {
                     icon: BookOpen,
                     count: assignmentSummary?.totalCount ?? 0,
                   },
+                  {
+                    mode: "results",
+                    label: mentorText("resultsNav"),
+                    icon: BarChart3,
+                    count: currentClass?.activeEnrollmentsCount ?? 0,
+                  },
                 ] as const
               ).map(({ mode, label, icon: Icon, count }) => (
                 <button
@@ -816,6 +826,16 @@ export default function TeachingWorkspacePage() {
         {activeView === "assignments" && currentClass && (
           <div className="min-w-0">
             <ClassAssignmentsView
+              key={currentClass.id}
+              currentClass={currentClass}
+            />
+          </div>
+        )}
+
+        {/* VIEW: Student results — work, scores, attendance and follow-up flags */}
+        {activeView === "results" && currentClass && (
+          <div className="min-w-0">
+            <ClassResultsView
               key={currentClass.id}
               currentClass={currentClass}
             />

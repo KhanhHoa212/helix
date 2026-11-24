@@ -34,11 +34,27 @@ export interface ExerciseQuestion {
   explanation: string | null;
   sourceAnswerEvidence?: string | null;
   audio?: ExerciseAudio | null;
+  /** "source" = key quoted from the file, "ai" = suggested by AI, null = no key. Mentor-only. */
+  answerOrigin?: "source" | "ai" | null;
 }
 export interface ExerciseDraft {
   questions: ExerciseQuestion[];
   reviewedPages: number[];
   coverageNotes: string;
+  extractedBatches?: number | null;
+}
+export interface ExerciseImportResult {
+  updatedAt: string;
+  totalBatches: number;
+  sectionCount: number;
+}
+export interface ExerciseExtractionProgress {
+  status: string;
+  completedBatches: number;
+  totalBatches: number;
+  questionCount: number;
+  needsReviewCount: number;
+  updatedAt: string;
 }
 export interface SourcePage {
   number: number;

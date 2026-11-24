@@ -31,7 +31,7 @@ public class SaveExerciseResponseCommandHandler(IApplicationDbContext context, I
             draft = new ExerciseResponseDraft { AssignmentId = assignment.Id, StudentId = studentId };
             context.ExerciseResponseDrafts.Add(draft);
         }
-        draft.AnswersJson = ExerciseJson.Write(request.Answers);
+        draft.AnswersJson = ExerciseJson.Write(request.Answers); draft.UpdatedAt = now;
         await ExerciseAccess.SaveAsync(context, cancellationToken);
         return draft.UpdatedAt;
     }

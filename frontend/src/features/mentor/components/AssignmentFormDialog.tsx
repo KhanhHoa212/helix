@@ -16,10 +16,10 @@ import {
   SlidersHorizontal,
   X,
   FileText,
-  FileDown,
   CheckCircle2,
+  FileDown,
   AlertCircle,
-  ChevronDown,
+  Sparkles,
   Minus,
   Plus,
 } from "lucide-react";
@@ -35,7 +35,16 @@ import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import Pagination from "@/components/common/Pagination";
 import { ErrorState } from "@/components/common/AsyncStates";
 import { exercisesApi } from "@/features/exercises/api/exercisesApi";
-import { isValidExerciseImportFile } from "@/features/exercises/importFile";
+import {
+  EXERCISE_IMPORT_ACCEPT,
+  MAX_EXERCISE_IMPORT_MB,
+  isValidExerciseImportFile,
+} from "@/features/exercises/importFile";
+import {
+  extractionPercent,
+  runExerciseExtraction,
+} from "@/features/exercises/extraction";
+import type { ExerciseExtractionProgress } from "@/features/exercises/types";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { formatDate } from "@/shared/utils/date";
 import { normalizeApiError } from "@/shared/api/apiError";
@@ -183,7 +192,6 @@ export default function AssignmentFormDialog({
     assignment ?? "new",
   );
   const [busy, setBusy] = useState(false);
-  const [showTemplateGuide, setShowTemplateGuide] = useState(false);
   const [form, setForm] = useState<AssignmentForm>(() =>
     assignment
       ? {
@@ -229,9 +237,11 @@ export default function AssignmentFormDialog({
   const saving = useRef(false);
 
   interface FileProcessingState {
-    status: "idle" | "uploading" | "processing" | "review" | "error";
+    status: "idle" | "uploading" | "reading" | "review" | "error";
     progress: number;
     questionCount: number;
+    needsReviewCount?: number;
+    reading?: ExerciseExtractionProgress;
     error?: UiError | string;
   }
 
@@ -247,19 +257,26 @@ export default function AssignmentFormDialog({
       ? String(assignment.maxResubmissionCount)
       : String(MIN_RESUBMISSIONS),
   );
-  const pollingTimerRef = useRef<number | null>(null);
   const importing = useRef(false);
   const pollGeneration = useRef(0);
+  // AI reading runs after the upload; the form stays usable and Save continues the reading in the editor.
+  const readingAbort = useRef<AbortController | null>(null);
+  const readingTask = useRef<Promise<void> | null>(null);
 
-  // Clear polling interval when component unmounts
+  const stopReading = async () => {
+    pollGeneration.current++;
+    readingAbort.current?.abort();
+    readingAbort.current = null;
+    await readingTask.current?.catch(() => undefined);
+    readingTask.current = null;
+  };
+
   useEffect(() => {
     return () => {
       // This is a request-generation counter, not a DOM ref captured by the effect.
       // eslint-disable-next-line react-hooks/exhaustive-deps
       pollGeneration.current++;
-      if (pollingTimerRef.current) {
-        window.clearInterval(pollingTimerRef.current);
-      }
+      readingAbort.current?.abort();
     };
   }, []);
 
@@ -326,11 +343,7 @@ export default function AssignmentFormDialog({
 
   const closeModal = async () => {
     if (busy || importing.current || saving.current) return;
-    pollGeneration.current++;
-    if (pollingTimerRef.current) {
-      window.clearInterval(pollingTimerRef.current);
-      pollingTimerRef.current = null;
-    }
+    await stopReading();
 
     if (autoCreatedAssignmentRef.current) {
       const draftToDelete = autoCreatedAssignmentRef.current;
@@ -383,7 +396,8 @@ export default function AssignmentFormDialog({
             : "");
         const effectiveDeadline = form.deadline
           ? new Date(form.deadline).toISOString()
-          : new Date(Date.now() + 7 * 86400000).toISOString();
+          : // Same default as a new form: seven days ahead, end of day.
+            new Date(getDefaultDeadline()).toISOString();
 
         if (!effectiveClassId || !effectiveSkillAreaId || !effectiveSessionId) {
           setFileProcessing({
@@ -434,7 +448,7 @@ export default function AssignmentFormDialog({
         (percent) => {
           setFileProcessing((prev) => ({
             ...prev,
-            status: percent < 100 ? "uploading" : "processing",
+            status: "uploading",
             progress: percent,
           }));
         },
@@ -456,71 +470,16 @@ export default function AssignmentFormDialog({
         );
       }
 
-      // Upload finished, queued/processing in background!
-      setFileProcessing({
+      // Upload finished: AI reads the file in bounded batches while the mentor keeps editing the form.
+      setFileProcessing({ status: "reading", progress: 0, questionCount: 0 });
+      startReading(targetAssignment.id, generation, {
         status: "processing",
-        progress: 100,
+        completedBatches: 0,
+        totalBatches: uploadResult.totalBatches,
         questionCount: 0,
+        needsReviewCount: 0,
+        updatedAt: uploadResult.updatedAt,
       });
-
-      // Poll review endpoint every 1.5s until questions ready
-      const targetId = targetAssignment.id;
-      if (pollingTimerRef.current) {
-        window.clearInterval(pollingTimerRef.current);
-      }
-
-      let attempts = 0;
-      const poll = async () => {
-        if (generation !== pollGeneration.current) return;
-        attempts++;
-        if (attempts > 40) {
-          pollingTimerRef.current = null;
-          setFileProcessing({
-            status: "error",
-            progress: 100,
-            questionCount: 0,
-            error: mentorMessage(
-              "conversionIsTakingLongerThanExpectedSaveTheDraftToContinueMonitoring",
-            ),
-          });
-          return;
-        }
-
-        try {
-          const review = await exercisesApi.review(targetId);
-          if (generation !== pollGeneration.current) return;
-          if (review.status === "review" || review.status === "approved") {
-            if (pollingTimerRef.current) {
-              window.clearInterval(pollingTimerRef.current);
-              pollingTimerRef.current = null;
-            }
-            const count = review.draft?.questions?.length ?? 0;
-            setFileProcessing({
-              status: "review",
-              progress: 100,
-              questionCount: count,
-            });
-            return;
-          } else if (review.status === "failed") {
-            if (pollingTimerRef.current) {
-              window.clearInterval(pollingTimerRef.current);
-              pollingTimerRef.current = null;
-            }
-            setFileProcessing({
-              status: "error",
-              progress: 100,
-              questionCount: 0,
-              error: review.failure || mentorText("processingFailed"),
-            });
-            return;
-          }
-        } catch {
-          // Retry transient errors serially; the bounded timeout above remains visible.
-        }
-        if (generation === pollGeneration.current)
-          pollingTimerRef.current = window.setTimeout(() => void poll(), 1500);
-      };
-      pollingTimerRef.current = window.setTimeout(() => void poll(), 1500);
     } catch (err) {
       setFileProcessing({
         status: "error",
@@ -532,6 +491,67 @@ export default function AssignmentFormDialog({
       importing.current = false;
       setBusy(false);
     }
+  };
+
+  const startReading = (
+    assignmentId: number,
+    generation: number,
+    start: ExerciseExtractionProgress,
+  ) => {
+    const controller = new AbortController();
+    readingAbort.current = controller;
+    const show = (reading: ExerciseExtractionProgress) => {
+      if (generation !== pollGeneration.current) return;
+      setFileProcessing({
+        status: reading.status === "processing" ? "reading" : "review",
+        progress: extractionPercent(reading),
+        questionCount: reading.questionCount,
+        needsReviewCount: reading.needsReviewCount,
+        reading,
+      });
+    };
+    readingTask.current = runExerciseExtraction(
+      assignmentId,
+      start,
+      show,
+      controller.signal,
+    )
+      .then(show)
+      .catch((error: unknown) => {
+        const apiError = normalizeApiError(error);
+        if (
+          apiError.code === "CANCELLED" ||
+          generation !== pollGeneration.current
+        )
+          return;
+        setFileProcessing((previous) => ({
+          ...previous,
+          status: "error",
+          error: apiError,
+        }));
+      })
+      .finally(() => {
+        if (readingAbort.current === controller) readingAbort.current = null;
+      });
+  };
+
+  const resumeReading = () => {
+    const target =
+      autoCreatedAssignmentRef.current ??
+      (editing && editing !== "new" ? editing : null);
+    const reading = fileProcessing.reading;
+    if (!target || !reading || reading.status !== "processing") {
+      if (selectedExerciseFile)
+        void startBackgroundImport(selectedExerciseFile, form.title);
+      return;
+    }
+    const generation = ++pollGeneration.current;
+    setFileProcessing((previous) => ({
+      ...previous,
+      status: "reading",
+      error: undefined,
+    }));
+    startReading(target.id, generation, reading);
   };
 
   const handleFileSelect = (file: File | null) => {
@@ -547,13 +567,10 @@ export default function AssignmentFormDialog({
       if (autoCreatedAssignmentRef.current) {
         const draft = autoCreatedAssignmentRef.current;
         setBusy(true);
-        void assignmentsApi
-          .delete(draft.id, draft.updatedAt)
+        void stopReading()
+          .then(() => assignmentsApi.delete(draft.id, draft.updatedAt))
           .then(() => {
             autoCreatedAssignmentRef.current = null;
-            pollGeneration.current++;
-            if (pollingTimerRef.current)
-              window.clearTimeout(pollingTimerRef.current);
             setSelectedExerciseFile(null);
             setFileProcessing({
               status: "idle",
@@ -572,18 +589,18 @@ export default function AssignmentFormDialog({
           .finally(() => setBusy(false));
         return;
       }
-      pollGeneration.current++;
-      if (pollingTimerRef.current) {
-        window.clearInterval(pollingTimerRef.current);
-        pollingTimerRef.current = null;
-      }
+      void stopReading();
       setSelectedExerciseFile(null);
       setFileProcessing({ status: "idle", progress: 0, questionCount: 0 });
       return;
     }
 
     if (!isValidExerciseImportFile(file)) {
-      setFormError(mentorMessage("chooseANonemptyWordDocxDocOrPdfFileUpTo50"));
+      setFormError(
+        mentorMessage("exerciseImportFileRule", {
+          size: MAX_EXERCISE_IMPORT_MB,
+        }),
+      );
       return;
     }
 
@@ -634,6 +651,12 @@ export default function AssignmentFormDialog({
       return;
     }
 
+    // File-submission work needs written instructions; online exercises carry their own.
+    if (isNew && creationMode === "files" && !form.instructions?.trim()) {
+      setFormError(mentorMessage("pleaseEnterAssignmentInstructions"));
+      return;
+    }
+
     saving.current = true;
     setBusy(true);
     setFormError("");
@@ -674,9 +697,9 @@ export default function AssignmentFormDialog({
           expectedUpdatedAt: draft.updatedAt,
         });
         autoCreatedAssignmentRef.current = null;
+        // The editor resumes any unfinished reading from the saved position.
         pollGeneration.current++;
-        if (pollingTimerRef.current)
-          window.clearTimeout(pollingTimerRef.current);
+        readingAbort.current?.abort();
 
         onClose();
         setSelectedExerciseFile(null);
@@ -1005,7 +1028,7 @@ export default function AssignmentFormDialog({
             {isNew && creationMode === "online" && (
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-ink">
-                  {mentorText("exerciseDocumentWordDocxDocOrPdf")}{" "}
+                  {mentorText("exerciseImportLabel")}{" "}
                 </label>
 
                 {!selectedExerciseFile ? (
@@ -1015,15 +1038,13 @@ export default function AssignmentFormDialog({
                       title={mentorText("dropAFileHere")}
                       description={
                         effectiveSessionId
-                          ? mentorText(
-                              "chooseAWordPdfFileOrContinueToWriteQuestionsManually",
-                            )
+                          ? mentorText("exerciseImportDropHelp")
                           : mentorText(
                               "chooseTheClassAndSlotBeforeUploadingAnExercise",
                             )
                       }
-                      accept=".docx,.doc,.pdf"
-                      maxSizeMb={50}
+                      accept={EXERCISE_IMPORT_ACCEPT}
+                      maxSizeMb={MAX_EXERCISE_IMPORT_MB}
                       disabled={
                         busy ||
                         fileProcessing.status === "uploading" ||
@@ -1032,64 +1053,27 @@ export default function AssignmentFormDialog({
                       onChange={handleFileSelect}
                     />
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
-                      <a
-                        href="/templates/helix-exercise-template.docx"
-                        download
-                        className="inline-flex min-h-8 items-center gap-1.5 font-bold text-brand-700 hover:text-brand-800 underline transition-colors"
-                      >
-                        <FileDown className="h-4 w-4 shrink-0" />
-                        <span>{mentorText("downloadWordTemplate")}</span>
-                      </a>
-
-                      <button
-                        type="button"
-                        aria-expanded={showTemplateGuide}
-                        onClick={() => setShowTemplateGuide((value) => !value)}
-                        className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-brand-700 hover:text-brand-800"
-                      >
-                        {mentorText("templateGuide")}{" "}
-                        <ChevronDown size={14} aria-hidden="true" />
-                      </button>
-                    </div>
-
-                    {showTemplateGuide && (
-                      <div className="rounded-xl border border-line bg-surface-muted p-3 text-xs text-ink-muted">
-                        <div className="mt-2 space-y-1 text-xs leading-relaxed text-ink-muted">
-                          <p>
-                            • <strong>{mentorText("singleChoice")}</strong>{" "}
-                            {mentorText("write")}{" "}
-                            <code className="bg-white px-1.5 py-0.5 rounded border border-line font-mono text-[11px]">
-                              Answer: B
-                            </code>{" "}
-                            {mentorText("afterTheChoices")}{" "}
-                          </p>
-                          <p>
-                            •{" "}
-                            <strong>
-                              {mentorText("multipleCorrectAnswers")}
-                            </strong>{" "}
-                            {mentorText("write")}{" "}
-                            <code className="bg-white px-1.5 py-0.5 rounded border border-line font-mono text-[11px]">
-                              Answer: A and C
-                            </code>{" "}
-                            {mentorText("or")}{" "}
-                            <code className="bg-white px-1.5 py-0.5 rounded border border-line font-mono text-[11px]">
-                              Answer: A, C
-                            </code>
-                            .
-                          </p>
-                          <p>
-                            • <strong>{mentorText("explanations")}</strong>{" "}
-                            {mentorText("optionalPrivateMentorNotesWith")}{" "}
-                            <code className="bg-white px-1.5 py-0.5 rounded border border-line font-mono text-[11px]">
-                              Explanation: ...
-                            </code>
-                            .
-                          </p>
-                        </div>
-                      </div>
-                    )}
+                    <p className="flex items-start gap-1.5 text-xs leading-5 text-ink-muted">
+                      <Sparkles
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-700"
+                        aria-hidden="true"
+                      />
+                      <span>{mentorText("exerciseImportHint")}</span>
+                    </p>
+                    <a
+                      href="/templates/helix-exercise-template.docx"
+                      download
+                      className="inline-flex min-h-8 items-center gap-1.5 text-xs font-bold text-brand-700 underline underline-offset-2 hover:text-brand-800"
+                    >
+                      <FileDown
+                        className="h-4 w-4 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>{mentorText("exerciseTemplateDownload")}</span>
+                      <span className="font-normal text-ink-muted no-underline">
+                        · {mentorText("exerciseTemplateHelp")}
+                      </span>
+                    </a>
                   </div>
                 ) : (
                   <div className="min-h-[110px] rounded-xl border border-line bg-surface-muted p-3 space-y-2.5">
@@ -1123,65 +1107,161 @@ export default function AssignmentFormDialog({
                       </div>
                     </div>
 
-                    {/* Real-time Status - Clean, calm and subtle */}
-                    {fileProcessing.status === "uploading" && (
-                      <div className="space-y-1.5 pt-1 border-t border-brand-100">
-                        <div className="flex items-center justify-between text-[11px] font-semibold text-brand-900">
-                          <span className="flex items-center gap-1.5">
-                            <DolphinSpinner className="h-3 w-3 text-brand-700" />
-                            {mentorText("uploadingDocument")}{" "}
-                          </span>
-                          <span>{fileProcessing.progress}%</span>
-                        </div>
-                        <div className="h-1.5 w-full bg-brand-100 rounded-full overflow-hidden">
+                    {(fileProcessing.status === "uploading" ||
+                      fileProcessing.status === "reading") && (
+                      <div
+                        className="space-y-2 border-t border-brand-100 pt-2"
+                        role="status"
+                        aria-live="polite"
+                      >
+                        <ol className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium">
+                          {(
+                            [
+                              [
+                                "uploading",
+                                mentorText("exerciseImportStepUpload"),
+                              ],
+                              ["reading", mentorText("exerciseImportStepRead")],
+                              [
+                                "review",
+                                mentorText("exerciseImportStepReview"),
+                              ],
+                            ] as const
+                          ).map(([step, label], index) => {
+                            const order = {
+                              uploading: 0,
+                              reading: 1,
+                              review: 2,
+                            };
+                            const current =
+                              order[
+                                fileProcessing.status as "uploading" | "reading"
+                              ];
+                            const done = index < current;
+                            const active = index === current;
+                            return (
+                              <li
+                                key={step}
+                                className={cn(
+                                  "inline-flex items-center gap-1",
+                                  done && "text-emerald-700",
+                                  active && "text-brand-900",
+                                  !done && !active && "text-ink-subtle",
+                                )}
+                              >
+                                {done ? (
+                                  <CheckCircle2
+                                    className="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                  />
+                                ) : active ? (
+                                  <DolphinSpinner className="h-3.5 w-3.5 text-brand-700" />
+                                ) : (
+                                  <span
+                                    className="inline-block h-3.5 w-3.5 rounded-full border border-line"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                {label}
+                              </li>
+                            );
+                          })}
+                        </ol>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-brand-100">
                           <div
-                            className="h-full bg-brand-700 transition-all duration-200 rounded-full"
-                            style={{ width: `${fileProcessing.progress}%` }}
+                            className="h-full rounded-full bg-brand-700 transition-all duration-300"
+                            style={{
+                              width: `${fileProcessing.status === "uploading" ? Math.min(fileProcessing.progress, 100) / 3 : 33 + (fileProcessing.progress * 2) / 3}%`,
+                            }}
                           />
                         </div>
-                      </div>
-                    )}
-
-                    {fileProcessing.status === "processing" && (
-                      <div className="flex items-center gap-2 pt-1 border-t border-brand-100 text-[11px] font-medium text-brand-800">
-                        <DolphinSpinner className="h-3.5 w-3.5 text-brand-700 shrink-0" />
-                        <span>
-                          {mentorText(
-                            "documentAttachedExtractingQuestionsInBackground",
-                          )}{" "}
-                        </span>
+                        <p className="text-[11px] text-ink-muted">
+                          {fileProcessing.status === "uploading"
+                            ? mentorText("exerciseImportUploading", {
+                                percent: fileProcessing.progress,
+                              })
+                            : fileProcessing.reading &&
+                                fileProcessing.reading.totalBatches > 1
+                              ? mentorText("exerciseImportReadingPart", {
+                                  part: Math.min(
+                                    fileProcessing.reading.completedBatches + 1,
+                                    fileProcessing.reading.totalBatches,
+                                  ),
+                                  total: fileProcessing.reading.totalBatches,
+                                  count: fileProcessing.questionCount,
+                                })
+                              : mentorText("exerciseImportReading", {
+                                  count: fileProcessing.questionCount,
+                                })}
+                        </p>
+                        {fileProcessing.status === "reading" && (
+                          <p className="text-[11px] text-ink-muted">
+                            {mentorText("exerciseImportKeepEditing")}
+                          </p>
+                        )}
                       </div>
                     )}
 
                     {fileProcessing.status === "review" && (
-                      <div className="flex items-center justify-between pt-1 border-t border-brand-100 text-[11px]">
-                        <span className="inline-flex items-center gap-1.5 font-medium text-emerald-800">
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                          {mentorText(
-                            "documentAttachedQuestionsReadyForReviewUponSaving",
-                          )}{" "}
-                        </span>
+                      <div
+                        className="space-y-1 border-t border-brand-100 pt-2 text-[11px]"
+                        role="status"
+                      >
+                        <p className="inline-flex items-center gap-1.5 font-semibold text-emerald-800">
+                          <CheckCircle2
+                            className="h-3.5 w-3.5 shrink-0 text-emerald-600"
+                            aria-hidden="true"
+                          />
+                          {fileProcessing.questionCount > 0
+                            ? mentorText("exerciseImportFound", {
+                                count: fileProcessing.questionCount,
+                              })
+                            : mentorText("exerciseImportNoneFound")}
+                        </p>
+                        {(fileProcessing.needsReviewCount ?? 0) > 0 && (
+                          <p className="text-amber-800">
+                            {mentorText("exerciseImportNeedsReview", {
+                              count: fileProcessing.needsReviewCount ?? 0,
+                            })}
+                          </p>
+                        )}
+                        <p className="text-ink-muted">
+                          {mentorText("exerciseImportSaveToReview")}
+                        </p>
                       </div>
                     )}
 
                     {fileProcessing.status === "error" && (
-                      <div className="flex items-center justify-between pt-1 border-t border-red-200 text-xs text-red-700">
-                        <span className="inline-flex items-center gap-1.5 font-medium">
-                          <AlertCircle className="h-4 w-4 text-red-600 shrink-0" />
-                          {formatMentorMessage(fileProcessing.error) ||
-                            mentorText("couldNotParseFile")}
+                      <div
+                        className="flex flex-wrap items-center justify-between gap-2 border-t border-red-200 pt-2 text-xs text-red-700"
+                        role="alert"
+                      >
+                        <span className="inline-flex items-start gap-1.5 font-medium">
+                          <AlertCircle
+                            className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            {formatMentorMessage(fileProcessing.error) ||
+                              mentorText("couldNotParseFile")}
+                            {fileProcessing.questionCount > 0 && (
+                              <span className="block font-normal text-ink-muted">
+                                {mentorText("exerciseImportKeptSoFar", {
+                                  count: fileProcessing.questionCount,
+                                })}
+                              </span>
+                            )}
+                          </span>
                         </span>
                         <button
                           type="button"
-                          onClick={() =>
-                            void startBackgroundImport(
-                              selectedExerciseFile,
-                              form.title,
-                            )
-                          }
-                          className="font-bold underline hover:text-red-900 text-[11px] cursor-pointer"
+                          disabled={busy}
+                          onClick={resumeReading}
+                          className="min-h-8 cursor-pointer text-[11px] font-bold underline hover:text-red-900"
                         >
-                          {mentorText("retry")}{" "}
+                          {fileProcessing.reading?.status === "processing"
+                            ? mentorText("exerciseImportContinue")
+                            : mentorText("retry")}
                         </button>
                       </div>
                     )}
@@ -1395,7 +1475,9 @@ export default function AssignmentFormDialog({
                     <SettingSwitchRow
                       id="assignment-show-score-immediately"
                       label={mentorText("showScoreImmediately")}
-                      description={mentorText("showScoreImmediatelyDescription")}
+                      description={mentorText(
+                        "showScoreImmediatelyDescription",
+                      )}
                       checked={form.showScoreImmediately}
                       onChange={(checked) =>
                         setForm({ ...form, showScoreImmediately: checked })
@@ -1405,7 +1487,9 @@ export default function AssignmentFormDialog({
                     <SettingSwitchRow
                       id="assignment-show-feedback-immediately"
                       label={mentorText("showFeedbackImmediately")}
-                      description={mentorText("showFeedbackImmediatelyDescription")}
+                      description={mentorText(
+                        "showFeedbackImmediatelyDescription",
+                      )}
                       checked={form.showFeedbackImmediately}
                       onChange={(checked) =>
                         setForm({ ...form, showFeedbackImmediately: checked })
@@ -1482,7 +1566,12 @@ export default function AssignmentFormDialog({
                       </div>
 
                       <Field
-                        label={mentorText("instructionsOptional")}
+                        label={
+                          creationMode === "files"
+                            ? mentorText("instructionsRequired")
+                            : mentorText("instructionsOptional")
+                        }
+                        required={creationMode === "files"}
                         hint={mentorText("generalGuidanceOrNotesForStudents")}
                       >
                         <textarea

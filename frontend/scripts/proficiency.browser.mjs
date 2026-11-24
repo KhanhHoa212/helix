@@ -135,7 +135,6 @@ let learningProfile = {
   studentId: 777001,
   learningGoals: "Pass the school exam",
   targetSkills: "[3]",
-  isCompleted: true,
 };
 const profileWrites = [];
 // The overall review: what GET answers and what POST (write a new one) answers. Hidden by default, so the earlier checks see no card.
@@ -182,15 +181,59 @@ const summaryView = (status, content = null) => ({
   generatedAt: content ? "2026-11-24T03:00:00Z" : null,
   fallback: summaryPicks,
   basis: summaryBasis,
+  skillBasis: [
+    {
+      skill: "Grammar",
+      level: "A1",
+      verdict: "NeedsWork",
+      bands: [
+        { level: "A1", correct: 3, total: 3 },
+        { level: "B1", correct: 0, total: 4 },
+      ],
+      strongTopics: ["Present simple"],
+      weakTopics: ["Past perfect and past simple"],
+    },
+    {
+      skill: "Vocabulary",
+      level: "A2",
+      verdict: "Strong",
+      bands: [{ level: "A2", correct: 4, total: 4 }],
+      strongTopics: [],
+      weakTopics: ["Phrasal verbs"],
+    },
+  ],
 });
 const writtenSummary = {
-  summary: "Your grammar is going well, while vocabulary needs the most work.",
-  strengths: [{ text: "You handle inversion well.", sources: ["Placement"] }],
-  improvements: [
-    { text: "Phrasal verbs were hard for you.", sources: ["Placement"] },
-    { text: "Watch the past simple when you speak.", sources: ["Speaking"] },
+  headline:
+    "You are at A2 overall: vocabulary is your strength and grammar is the skill to focus on.",
+  overview:
+    "You handle everyday words and short texts well. The past tenses still trip you up.",
+  skills: [
+    {
+      skill: "Grammar",
+      level: "A1",
+      verdict: "NeedsWork",
+      canDo:
+        "You use the present simple correctly for habits, as in 'she goes'.",
+      workOn:
+        "You still mix up the past perfect and the past simple when two past actions follow each other.",
+      nextGoal:
+        "Use 'had' + past participle for the earlier of two past actions.",
+      sources: ["Placement"],
+    },
+    {
+      skill: "Vocabulary",
+      level: "A2",
+      verdict: "Strong",
+      canDo: "You know everyday words for jobs and places in town.",
+      workOn:
+        "Phrasal verbs such as 'take off' and 'look up' are still new to you.",
+      nextGoal: "Learn common phrasal verbs in context.",
+      sources: ["Placement"],
+    },
   ],
-  nextSteps: [{ text: "Learn five phrasal verbs a day.", sources: [] }],
+  nextSteps: [{ text: "Learn five phrasal verbs a day.", skill: "Vocabulary" }],
+  encouragement: "Your word knowledge is a strong base to build on.",
 };
 let summaryGet = summaryView("NotEnoughEvidence");
 let summaryPost = summaryView("NotEnoughEvidence");
@@ -283,7 +326,7 @@ try {
           const body = route.request().postDataJSON();
           profileWrites.push(body);
           learningProfile = { ...learningProfile, ...body };
-          return reply(route, { profileId: 1, isCompleted: true });
+          return reply(route, { profileId: 1 });
         }
         return reply(route, learningProfile);
       }
@@ -688,16 +731,36 @@ try {
   await load("measured", { history: 1 });
   await ready();
   const review = page.locator("[data-proficiency-summary]");
-  await review.getByText(writtenSummary.summary).waitFor();
+  await review.getByText(writtenSummary.headline).waitFor();
   assert.equal(await review.getAttribute("data-proficiency-summary"), "Ready");
   assert.deepEqual(summaryPosts, ["en"]);
+  await review.getByText("Learn five phrasal verbs a day.").waitFor();
   await review
     .getByText(
-      await tr("assessments:adaptive.profile.summary.source.Speaking"),
-      { exact: true },
+      await tr("assessments:adaptive.profile.review.priority", {
+        skill: await tr("assessments:adaptive.profile.skillNames.Grammar"),
+      }),
     )
     .waitFor();
-  await review.getByText("Learn five phrasal verbs a day.").waitFor();
+  // Each skill's assessment sits in that skill's card, with the verdict the server decided and the basis line.
+  const grammarCard = page.locator('[data-skill-card="Grammar"]');
+  await grammarCard.getByText(writtenSummary.skills[0].workOn).waitFor();
+  assert.equal(
+    await grammarCard
+      .locator("[data-skill-verdict]")
+      .getAttribute("data-skill-verdict"),
+    "NeedsWork",
+  );
+  await grammarCard
+    .getByText(await tr("assessments:adaptive.profile.review.basisTitle"))
+    .click();
+  await grammarCard.getByText(/B1.*0\/4/).waitFor();
+  assert.equal(
+    await page
+      .locator('[data-skill-card="Vocabulary"] [data-skill-verdict]')
+      .getAttribute("data-skill-verdict"),
+    "Strong",
+  );
   await noSideOverflow("overall review");
   await page.screenshot({
     path: path.join(output, "review-en.png"),
@@ -706,10 +769,10 @@ try {
   // A current review is shown again without asking for a new one.
   await load("measured", { history: 1 });
   await ready();
-  await review.getByText(writtenSummary.summary).waitFor();
+  await review.getByText(writtenSummary.headline).waitFor();
   assert.deepEqual(summaryPosts, ["en"]);
   note(
-    "a missing overall review is written once and shows each point's source; a current one is not asked for again",
+    "a missing review is written once: headline and priorities on top, each skill's assessment and basis in its card; a current one is not asked for again",
   );
 
   // 11. When writing fails the system's own picks are shown, worded on the page, with a retry.
@@ -733,7 +796,7 @@ try {
       name: await tr("assessments:adaptive.profile.summary.retry"),
     })
     .click();
-  await review.getByText(writtenSummary.summary).waitFor();
+  await review.getByText(writtenSummary.headline).waitFor();
   assert.deepEqual(summaryPosts, ["en"]);
   note("a failed review shows the system's picks and a retry that writes it");
 

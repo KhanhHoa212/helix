@@ -191,7 +191,13 @@ export function AiRoleplayWorkspace({
         isElementary,
         speedMultiplier: playbackSpeed,
       }),
-    [speakAiVoice, selectedScenario?.voiceName, cefrLevel, isElementary, playbackSpeed],
+    [
+      speakAiVoice,
+      selectedScenario?.voiceName,
+      cefrLevel,
+      isElementary,
+      playbackSpeed,
+    ],
   );
 
   const lastSpokenTurnIdRef = useRef<string | null>(null);
@@ -328,8 +334,7 @@ export function AiRoleplayWorkspace({
     !isPaused &&
     !hasCallEnded &&
     !isCompletingSession &&
-    !isOverlayOpen &&
-    !isTranscriptOpen;
+    !isOverlayOpen;
 
   useEffect(() => {
     if (
@@ -489,6 +494,15 @@ export function AiRoleplayWorkspace({
     ? lastTurn!.suggestedReplies!
     : (selectedScenario?.suggestedStarters ?? []);
   const canHint = callStatus === "yourTurn" && suggestions.length > 0;
+
+  // History panel: once the learner's line is in the list the wait is on the
+  // AI's reply; before that (recording still uploading) it is on the learner.
+  const transcriptPending: "user" | "ai" | null =
+    callStatus !== "thinking" || lastTurn?.isProvisional
+      ? null
+      : lastTurn?.role === "user"
+        ? "ai"
+        : "user";
 
   let helper: CallHelper | null = null;
   if (hasCallEnded) {
@@ -797,42 +811,46 @@ export function AiRoleplayWorkspace({
 
       {topicOverlay}
 
-      <CallTranscriptDrawer
-        open={isTranscriptOpen}
-        personaName={persona.name}
-        turns={turns}
-        onClose={() => setIsTranscriptOpen(false)}
-        onSpeak={handleSpeakHint}
-      />
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
+        <main className="flex-1 min-h-0 min-w-0 overflow-hidden">
+          <AiVoiceCallView
+            scenario={selectedScenario}
+            turns={turns}
+            status={callStatus}
+            mode={mode}
+            speakingText={speakingText}
+            showSubtitles={showSubtitles}
+            micLevel={micLevel}
+            silenceProgress={silenceProgress}
+            helper={helper}
+            showIntro={!callStarted}
+            onStartCall={handleStartCall}
+            onPrimary={handlePrimary}
+            onAvatarTap={handleAvatarTap}
+            onEndCall={onCompleteSession ? handleEndCall : undefined}
+            onSpeak={handleSpeakHint}
+            onHint={canHint ? () => setHintText(suggestions[0]) : undefined}
+            onToggleSubtitles={handleToggleSubtitles}
+            onOpenTranscript={() => setIsTranscriptOpen((open) => !open)}
+            isTranscriptOpen={isTranscriptOpen}
+            callState={callState}
+            onExtend={onExtendCall ? handleExtendCall : undefined}
+            isExtending={isExtendingCall}
+            showVietnamese={isGuided}
+            speechSpeed={playbackSpeed}
+            onChangeSpeechSpeed={setPlaybackSpeed}
+          />
+        </main>
 
-      <main className="flex-1 min-h-0 overflow-hidden">
-        <AiVoiceCallView
-          scenario={selectedScenario}
+        <CallTranscriptDrawer
+          open={isTranscriptOpen}
+          personaName={persona.name}
           turns={turns}
-          status={callStatus}
-          mode={mode}
-          speakingText={speakingText}
-          showSubtitles={showSubtitles}
-          micLevel={micLevel}
-          silenceProgress={silenceProgress}
-          helper={helper}
-          showIntro={!callStarted}
-          onStartCall={handleStartCall}
-          onPrimary={handlePrimary}
-          onAvatarTap={handleAvatarTap}
-          onEndCall={onCompleteSession ? handleEndCall : undefined}
+          onClose={() => setIsTranscriptOpen(false)}
           onSpeak={handleSpeakHint}
-          onHint={canHint ? () => setHintText(suggestions[0]) : undefined}
-          onToggleSubtitles={handleToggleSubtitles}
-          onOpenTranscript={() => setIsTranscriptOpen(true)}
-          callState={callState}
-          onExtend={onExtendCall ? handleExtendCall : undefined}
-          isExtending={isExtendingCall}
-          showVietnamese={isGuided}
-          speechSpeed={playbackSpeed}
-          onChangeSpeechSpeed={setPlaybackSpeed}
+          pending={transcriptPending}
         />
-      </main>
+      </div>
     </div>
   );
 }

@@ -149,8 +149,10 @@ public sealed class SendAiPracticeTurnCommandHandler
                 ms => uploadMs = ms);
         }
 
+        // The whole call (a call is at most a few dozen short messages): with only the last few turns
+        // the partner forgot what the student had already told it and asked again.
         var recentHistory = session.Turns
-            .TakeLast(8)
+            .TakeLast(AiCallPlan.MaxHistoryMessages)
             .Select(t => (t.Role, t.Content))
             .ToList();
 

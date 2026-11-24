@@ -125,6 +125,11 @@ public class SubmitDictationAttemptCommandHandlerTests
         context.Setup(x => x.DictationGameAttempts).Returns(attemptsDbSet.Object);
         context.Setup(x => x.StudentDolphins).Returns(new List<StudentDolphin> { dolphin }.BuildMockDbSet().Object);
         context.Setup(x => x.DolphinCoinEntries).Returns(coinDbSet.Object);
+        context.Setup(x => x.ExecuteDolphinPondAsync(
+                It.IsAny<long>(),
+                It.IsAny<Func<CancellationToken, Task>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns((long _, Func<CancellationToken, Task> op, CancellationToken ct) => op(ct));
         context.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
         var currentUser = new Mock<ICurrentUserService>();
@@ -158,8 +163,132 @@ public class SubmitDictationAttemptCommandHandlerTests
         Assert.Equal(100, result.AccuracyPercent);
         Assert.Equal(3, result.StarsEarned);
         Assert.Equal("S", result.RankGrade);
+        Assert.Equal(40, result.CoinsEarned);
         Assert.Single(coinEntries);
         Assert.Equal("arcade:attempt:108", coinEntries[0].SourceKey);
+        Assert.Equal(140, dolphin.CoinBalance);
+    }
+
+    [Fact]
+    public async Task Handle_ZeroCorrectAnswers_AwardsZeroCoinsAndReplayingSameDeckOnlyPaysTopUp()
+    {
+        var deck = new PracticeDeck
+        {
+            Id = 7,
+            Slug = "daily-life-coins",
+            Title = "Coin Fair Play",
+            Source = "System",
+            IsPublished = true,
+            Items =
+            [
+                new PracticeItem { Id = 21, DeckId = 7, OrderIndex = 1, EnglishText = "Hello world.", VietnameseMeaning = "Xin chào." },
+                new PracticeItem { Id = 22, DeckId = 7, OrderIndex = 2, EnglishText = "Good morning.", VietnameseMeaning = "Chào buổi sáng." },
+                new PracticeItem { Id = 23, DeckId = 7, OrderIndex = 3, EnglishText = "See you soon.", VietnameseMeaning = "Hẹn gặp lại." },
+                new PracticeItem { Id = 24, DeckId = 7, OrderIndex = 4, EnglishText = "Thank you.", VietnameseMeaning = "Cảm ơn." },
+                new PracticeItem { Id = 25, DeckId = 7, OrderIndex = 5, EnglishText = "Have a nice day.", VietnameseMeaning = "Chúc ngày vui vẻ." }
+            ]
+        };
+
+        var dolphin = new StudentDolphin { Id = 51, StudentId = 10, CoinBalance = 100, CoinsEarnedTotal = 100 };
+        var coinEntries = new List<DolphinCoinEntry>();
+        var coinDbSet = coinEntries.BuildMockDbSet();
+        coinDbSet.Setup(x => x.Add(It.IsAny<DolphinCoinEntry>())).Callback<DolphinCoinEntry>(coinEntries.Add);
+
+        long nextId = 200;
+        var attempts = new List<DictationGameAttempt>();
+        var attemptsDbSet = attempts.BuildMockDbSet();
+        attemptsDbSet.Setup(x => x.Add(It.IsAny<DictationGameAttempt>()))
+            .Callback<DictationGameAttempt>(a =>
+            {
+                a.Id = ++nextId;
+                attempts.Add(a);
+            });
+
+        var context = new Mock<IApplicationDbContext>();
+        context.Setup(x => x.PracticeDecks).Returns(new List<PracticeDeck> { deck }.BuildMockDbSet().Object);
+        context.Setup(x => x.DictationGameAttempts).Returns(attemptsDbSet.Object);
+        context.Setup(x => x.StudentDolphins).Returns(new List<StudentDolphin> { dolphin }.BuildMockDbSet().Object);
+        context.Setup(x => x.DolphinCoinEntries).Returns(coinDbSet.Object);
+        context.Setup(x => x.ExecuteDolphinPondAsync(
+                It.IsAny<long>(),
+                It.IsAny<Func<CancellationToken, Task>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns((long _, Func<CancellationToken, Task> op, CancellationToken ct) => op(ct));
+        context.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var currentUser = new Mock<ICurrentUserService>();
+        currentUser.Setup(x => x.IsAuthenticated).Returns(true);
+        currentUser.Setup(x => x.UserId).Returns("10");
+
+        var clock = new Mock<IDateTimeService>();
+        clock.Setup(x => x.UtcNow).Returns(new DateTime(2026, 11, 24, 3, 0, 0, DateTimeKind.Utc));
+
+        var handler = new SubmitDictationAttemptCommandHandler(context.Object, currentUser.Object, clock.Object);
+
+        // 1. Failing with 0 correct items awards 0 coins
+        var zeroResult = await handler.Handle(
+            new SubmitDictationAttemptCommand(
+                DeckId: 7,
+                GameMode: "ListenAndType",
+                PlayStyle: "Challenge",
+                BlankStrategy: "QuickFill",
+                DurationSeconds: 10,
+                HintsUsedCount: 0,
+                HeartsRemaining: 0,
+                IsCompleted: false,
+                Items: [new SubmitDictationItemInput(21, "wrong"), new SubmitDictationItemInput(22, "wrong")]),
+            CancellationToken.None);
+
+        Assert.Equal(0, zeroResult.CoinsEarned);
+        Assert.Equal(100, dolphin.CoinBalance);
+        Assert.Empty(coinEntries);
+
+        // 2. Scoring 80% awards 25 coins
+        var passResult = await handler.Handle(
+            new SubmitDictationAttemptCommand(
+                DeckId: 7,
+                GameMode: "ListenAndType",
+                PlayStyle: "Challenge",
+                BlankStrategy: "QuickFill",
+                DurationSeconds: 30,
+                HintsUsedCount: 0,
+                HeartsRemaining: 4,
+                IsCompleted: true,
+                Items:
+                [
+                    new SubmitDictationItemInput(21, "Hello world."),
+                    new SubmitDictationItemInput(22, "Good morning."),
+                    new SubmitDictationItemInput(23, "See you soon."),
+                    new SubmitDictationItemInput(24, "Thank you."),
+                    new SubmitDictationItemInput(25, "wrong")
+                ]),
+            CancellationToken.None);
+
+        Assert.Equal(25, passResult.CoinsEarned);
+        Assert.Equal(125, dolphin.CoinBalance);
+
+        // 3. Replaying same day at 100% only tops up the difference (40 - 25 = 15)
+        var perfectResult = await handler.Handle(
+            new SubmitDictationAttemptCommand(
+                DeckId: 7,
+                GameMode: "MeaningRecall",
+                PlayStyle: "Challenge",
+                BlankStrategy: "QuickFill",
+                DurationSeconds: 30,
+                HintsUsedCount: 0,
+                HeartsRemaining: 5,
+                IsCompleted: true,
+                Items:
+                [
+                    new SubmitDictationItemInput(21, "Hello world."),
+                    new SubmitDictationItemInput(22, "Good morning."),
+                    new SubmitDictationItemInput(23, "See you soon."),
+                    new SubmitDictationItemInput(24, "Thank you."),
+                    new SubmitDictationItemInput(25, "Have a nice day.")
+                ]),
+            CancellationToken.None);
+
+        Assert.Equal(15, perfectResult.CoinsEarned);
         Assert.Equal(140, dolphin.CoinBalance);
     }
 

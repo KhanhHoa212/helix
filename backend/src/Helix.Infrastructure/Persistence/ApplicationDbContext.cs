@@ -42,6 +42,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<ImportBatchRow> ImportBatchRows => Set<ImportBatchRow>();
     public DbSet<BulkImportRequest> BulkImportRequests => Set<BulkImportRequest>();
     public DbSet<LearningProfile> LearningProfiles => Set<LearningProfile>();
+    public DbSet<GoogleCalendarConnection> GoogleCalendarConnections => Set<GoogleCalendarConnection>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     // Module 2: Academic Structure

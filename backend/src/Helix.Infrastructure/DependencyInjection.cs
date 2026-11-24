@@ -108,6 +108,13 @@ public static class DependencyInjection
             .AddPolicy(Policies.StudentOrAbove, policy => policy.RequireRole(Roles.Admin, "Admin", Roles.Coordinator, "Coordinator", Roles.Mentor, "Mentor", Roles.Student, "Student"))
             .AddPolicy(Policies.StudentImportsRead, policy => policy.RequireRole(Roles.Admin, Roles.Coordinator, Roles.HopeSchoolRepresentative));
 
+        var calendarOptions = GoogleCalendarOptions.Read(configuration);
+        services.AddSingleton(calendarOptions);
+        services.AddHttpClient<GoogleCalendarClient>(client => client.Timeout = TimeSpan.FromSeconds(20))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) });
+        services.AddScoped<IGoogleCalendarService, GoogleCalendarService>();
+        if (calendarOptions.Available) services.AddHostedService<GoogleCalendarWorker>();
+
         // Services
         services.AddScoped<IIdentityService, IdentityService>();
         services.AddScoped<ITokenService, TokenService>();

@@ -20,11 +20,9 @@ public sealed class GoogleCalendarController(ISender sender) : BaseApiController
 
     [HttpPost("connect")]
     [EnableRateLimiting(RateLimitingPolicies.Auth)]
-    public async Task<IActionResult> Connect([FromQuery] bool switchAccount = false, [FromQuery] long? meetSessionId = null,
-        [FromQuery] bool afterGoogleSignIn = false, CancellationToken token = default)
+    public async Task<IActionResult> Connect([FromQuery] bool switchAccount = false, [FromQuery] long? meetSessionId = null, CancellationToken token = default)
     {
-        var result = (GoogleCalendarAuthorization)await sender.Send(new CalendarRequest(CalendarOperation.Connect, SessionId: meetSessionId, SwitchAccount: switchAccount,
-            AfterGoogleSignIn: afterGoogleSignIn), token);
+        var result = (GoogleCalendarAuthorization)await sender.Send(new CalendarRequest(CalendarOperation.Connect, SessionId: meetSessionId, SwitchAccount: switchAccount), token);
         Response.Cookies.Append(CookieName, result.Correlation, new CookieOptions
         {
             HttpOnly = true, Secure = Request.IsHttps, SameSite = SameSiteMode.Lax,

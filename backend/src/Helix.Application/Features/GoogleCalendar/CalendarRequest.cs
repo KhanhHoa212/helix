@@ -7,7 +7,7 @@ namespace Helix.Application.Features.GoogleCalendar;
 
 public enum CalendarOperation { Status, Connect, Sync, Disconnect, Callback, CreateMeet }
 public sealed record CalendarRequest(CalendarOperation Operation, string? Code = null, string? State = null,
-    string? Correlation = null, string? Error = null, long? SessionId = null, bool SwitchAccount = false, bool AfterGoogleSignIn = false) : IRequest<object>
+    string? Correlation = null, string? Error = null, long? SessionId = null, bool SwitchAccount = false) : IRequest<object>
 {
     public override string ToString() => $"CalendarRequest {{ Operation = {Operation} }}";
 }
@@ -23,7 +23,7 @@ public sealed class CalendarRequestHandler(IApplicationDbContext db, ICurrentUse
         return request.Operation switch
         {
             CalendarOperation.Status => await calendar.StatusAsync(actor, token),
-            CalendarOperation.Connect => await calendar.BeginAsync(actor, request.SwitchAccount, request.SessionId, token, request.AfterGoogleSignIn),
+            CalendarOperation.Connect => await calendar.BeginAsync(actor, request.SwitchAccount, request.SessionId, token),
             CalendarOperation.Sync => await calendar.QueueAsync(actor, token),
             CalendarOperation.CreateMeet => await calendar.CreateSessionMeetAsync(actor, request.SessionId ?? 0, token),
             CalendarOperation.Disconnect => await DisconnectAsync(actor, token),

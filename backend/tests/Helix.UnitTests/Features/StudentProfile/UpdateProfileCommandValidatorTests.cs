@@ -115,15 +115,24 @@ public class UpdateProfileCommandValidatorTests
     }
 
     [Fact]
-    public void Validate_WhenSkillArrayEmpty_Fails()
+    public void Validate_WhenNoSkillIsChosen_Succeeds()
     {
-        // Arrange
-        var command = CreateCommand(targetSkills: "[]");
+        // Arrange: focus skills are optional on the proficiency page's goals card.
+        var empty = CreateCommand(targetSkills: "[]");
+        var missing = CreateCommand(targetSkills: null);
 
-        // Act
+        // Act / Assert
+        Assert.True(_validator.Validate(empty).IsValid);
+        Assert.True(_validator.Validate(missing).IsValid);
+    }
+
+    [Fact]
+    public void Validate_WhenMoreThanTenSkills_Fails()
+    {
+        var command = CreateCommand(targetSkills: "[1,2,3,4,5,6,7,8,9,10,11]");
+
         var result = _validator.Validate(command);
 
-        // Assert
-        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.PropertyName == nameof(UpdateProfileCommand.TargetSkills));
     }
 }

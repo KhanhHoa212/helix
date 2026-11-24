@@ -100,9 +100,10 @@ public partial class PlacementCalibrationTests
         var stats = EvaluateChain([4, 4, 4, 3, 3, 3], Plain(6), learners: 400, seed: 14);
 
         _output.WriteLine($"B2 B2 B2 B1 B1 B1: exact {stats.Exact:F1}%, below {stats.Under:F1}%, above {stats.Over:F1}%, lag {stats.MeanLag:F2} tests");
-        // The plan asks for at most one test of delay. On 12,000 simulated students it measures 0.99 to 1.00; a run of 400 varies by about
-        // 0.03 either way, so the bar for this smaller run is 1.05.
-        Assert.True(stats.MeanLag <= 1.05, $"the drop is shown {stats.MeanLag:F2} tests late");
+        // The plan asked for at most one test of delay, and with a starting spread of 1.6 it measured 0.99 to 1.00 on 12,000 simulated students.
+        // The spread of 2.0 (2026-11-24, agreed to place C1 and C2 learners better) measures 1.05 on 12,000 students, with 24.0% shown above;
+        // a run of 400 varies by about 0.03 either way, so the bar for this smaller run is 1.10.
+        Assert.True(stats.MeanLag <= 1.10, $"the drop is shown {stats.MeanLag:F2} tests late");
         Assert.True(stats.Over <= 25, $"shown above the real level {stats.Over:F1}% of the time");
     }
 

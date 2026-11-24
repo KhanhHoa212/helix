@@ -9,7 +9,9 @@ namespace Helix.Application.Features.AdaptivePlacement;
 /// <param name="Slope">How sharply the chance of a right answer rises as the learner's level passes the question's level.</param>
 /// <param name="Offset">Where "at level L" sits: with 0.5 a learner at level L answers about 80 percent of level-L questions right.</param>
 /// <param name="Slip">Chance of a wrong answer to a question the learner could answer (a slip, or an ambiguous question).</param>
-/// <param name="PriorSd">Spread of what is assumed about a learner before the first answer, around the policy's starting level.</param>
+/// <param name="PriorSd">Spread of what is assumed about a learner before the first answer, around the policy's starting level. 2.0 since
+/// 2026-11-24 (was 1.6): with about ten answers per skill a narrower start held learners far from the starting level back, above all C1 and
+/// C2 (see docs/development/placement-measurement-plan.md, section 16).</param>
 /// <param name="StopSd">Every skill must be at least this certain (standard deviation, in levels) before the test may stop early.</param>
 /// <param name="SeenSetWeight">What a set the student has already seen is worth when the next set is chosen (an unseen set is worth 1).</param>
 /// <param name="RepeatAnswerWeight">What an answer to a question seen before counts for in the estimate.</param>
@@ -19,7 +21,7 @@ public sealed record PlacementEstimatorSettings(
     double Slope = 2.0,
     double Offset = 0.5,
     double Slip = 0.03,
-    double PriorSd = 1.6,
+    double PriorSd = 2.0,
     double StopSd = 0.55,
     double SeenSetWeight = 0.6,
     double RepeatAnswerWeight = 0.5,

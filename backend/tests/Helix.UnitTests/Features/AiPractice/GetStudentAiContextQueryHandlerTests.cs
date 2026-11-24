@@ -169,6 +169,41 @@ public class GetStudentAiContextQueryHandlerTests
         Assert.True(result.WeeklyActiveDays.Count >= 2);
     }
 
+    [Fact]
+    public async Task Handle_WhenTheLearningProfileHasGoalsAndSkills_ReturnsThemInsteadOfTheEmptyMemoryProfile()
+    {
+        // Arrange: the memory's core profile is never written in practice; the learning profile is what the student filled in.
+        var memory = new StudentAiMemory { StudentId = 10, CoreProfileJson = """{"Goals":["Old goal"]}""" };
+        var profiles = new List<LearningProfile>
+        {
+            new() { StudentId = 10, LearningGoals = " Communicate confidently \n\nPass school exams\ncommunicate confidently", TargetSkills = "[3,1,99]" },
+            new() { StudentId = 11, LearningGoals = "Another student's goal", TargetSkills = "[2]" }
+        };
+        var areas = new List<SkillArea>
+        {
+            new() { Id = 1, Name = "Reading" }, new() { Id = 2, Name = "Listening" }, new() { Id = 3, Name = "Grammar & Vocabulary" }
+        };
+
+        // Act
+        var result = await Create([memory], skillAreas: areas, profiles: profiles).Handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
+
+        // Assert: one goal per line, trimmed, without repeats; the combined area counts for both skills; an unknown id adds nothing.
+        Assert.Equal(["Communicate confidently", "Pass school exams"], result.LearningGoals);
+        Assert.Equal(["Grammar", "Vocabulary", "Reading"], result.TargetSkills);
+    }
+
+    [Fact]
+    public async Task Handle_WhenTheLearningProfileIsEmpty_KeepsTheMemoryGoalsAndNoTargetSkills()
+    {
+        var memory = new StudentAiMemory { StudentId = 10, CoreProfileJson = """{"Goals":["Travel"]}""" };
+        var profiles = new List<LearningProfile> { new() { StudentId = 10, LearningGoals = "  ", TargetSkills = "[]" } };
+
+        var result = await Create([memory], profiles: profiles).Handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
+
+        Assert.Equal(["Travel"], result.LearningGoals);
+        Assert.Empty(result.TargetSkills!);
+    }
+
     // ---- the level of each skill, read from the state the ledger built (learning companion, step 3)
 
     private static StudentAiMemory MemoryWithSkillState(params LearningEvidence[] rows)
@@ -243,7 +278,8 @@ public class GetStudentAiContextQueryHandlerTests
         List<SkillArea>? skillAreas = null,
         List<AssessmentResult>? legacyResults = null,
         DateTime? fixedClock = null,
-        List<Grade>? grades = null)
+        List<Grade>? grades = null,
+        List<LearningProfile>? profiles = null)
     {
         var contextMock = new Mock<IApplicationDbContext>();
 
@@ -268,6 +304,7 @@ public class GetStudentAiContextQueryHandlerTests
             .Setup(c => c.Submissions)
             .Returns(new List<Submission>().BuildMockDbSet().Object);
         contextMock.Setup(c => c.Grades).Returns((grades ?? []).BuildMockDbSet().Object);
+        contextMock.Setup(c => c.LearningProfiles).Returns((profiles ?? []).BuildMockDbSet().Object);
         contextMock
             .Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(1);

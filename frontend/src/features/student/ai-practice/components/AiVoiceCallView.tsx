@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  AudioLines,
   Captions,
   CheckCircle2,
   Gauge,
+  Hand,
   History,
   Lightbulb,
   Loader2,
@@ -24,11 +26,14 @@ import type {
   AiScenarioPreset,
 } from "../types";
 import { DolphinSpinner } from "@/components/common/DolphinMascot";
+import type { VadDebugInfo } from "../hooks/useVoiceRecorder";
 
 /** Everything the call screen can be doing, resolved by the workspace. */
 export type CallStatus =
   | "aiSpeaking"
   | "yourTurn"
+  /** The microphone is opening: nothing is recorded yet. */
+  | "connecting"
   | "listening"
   | "finishing"
   | "thinking"
@@ -87,6 +92,10 @@ interface AiVoiceCallViewProps {
   /** Playback speed (0.8x, 1.0x, 1.2x) */
   speechSpeed?: number;
   onChangeSpeechSpeed?: (speed: number) => void;
+  /** Switch between hands-free and tap to talk. */
+  onToggleMode?: () => void;
+  /** Hands-free detector numbers (`?vadDebug=1`): shown in a corner to tune turn-taking. */
+  vadDebug?: VadDebugInfo | null;
 }
 
 export function AiVoiceCallView({
@@ -115,6 +124,8 @@ export function AiVoiceCallView({
   showVietnamese = false,
   speechSpeed = 1.0,
   onChangeSpeechSpeed,
+  onToggleMode,
+  vadDebug = null,
 }: AiVoiceCallViewProps) {
   const { t } = useTranslation();
   const persona = getScenarioPersona(scenario);
@@ -131,6 +142,8 @@ export function AiVoiceCallView({
         return mode === "handsFree"
           ? t("studentHome:call.yourTurnHandsFree", "Your turn to speak")
           : t("studentHome:call.yourTurnTap", "Tap the mic and speak");
+      case "connecting":
+        return t("studentHome:call.connecting", "Getting your mic ready…");
       case "listening":
         return mode === "handsFree"
           ? t("studentHome:call.listeningHandsFree", "Listening to your voice…")
@@ -214,6 +227,8 @@ export function AiVoiceCallView({
         className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[580px] h-[400px] bg-gradient-to-b from-sky-100/40 via-indigo-50/20 to-transparent rounded-full blur-[90px]"
       />
 
+      {vadDebug && <VadDebugPanel info={vadDebug} />}
+
       {/* 2. Top Header: Mission Progress */}
       {objectives.length > 0 && !showIntro && (
         <div className="relative z-10 w-full shrink-0 pt-2 pb-1">
@@ -253,17 +268,12 @@ export function AiVoiceCallView({
                 </span>
               )}
 
-              {/* Hands-free silence countdown badge */}
-              {status === "finishing" && mode === "handsFree" && (
-                <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-[11px] font-semibold text-white shadow-md animate-pulse pointer-events-none">
-                  <span>Sending…</span>
-                  <div className="h-1.5 w-10 rounded-full bg-emerald-800/60 overflow-hidden">
-                    <div
-                      className="h-full bg-white transition-all duration-100"
-                      style={{ width: `${silenceProgress * 100}%` }}
-                    />
-                  </div>
-                </div>
+              {/* Hands-free: the turn is sent when the ring around the orb closes */}
+              {mode === "handsFree" && (
+                <SendCountdownRing
+                  visible={status === "finishing"}
+                  progress={status === "finishing" ? silenceProgress : 0}
+                />
               )}
             </button>
           </div>
@@ -406,6 +416,12 @@ export function AiVoiceCallView({
               </div>
             )}
 
+            {onToggleMode && (
+              <div className="mt-4 flex justify-center">
+                <ModeSwitch mode={mode} onToggle={onToggleMode} />
+              </div>
+            )}
+
             <button
               type="button"
               onClick={onStartCall}
@@ -424,7 +440,18 @@ export function AiVoiceCallView({
             onExtend={callState?.canExtend ? onExtend : undefined}
           />
         ) : (
-          /* The Single, Unified 5-Block Ergonomic Dock */
+          <>
+          {onToggleMode && (
+            <div className="mb-3">
+              <ModeSwitch
+                mode={mode}
+                onToggle={onToggleMode}
+                // Switching drops a turn being recorded or sent: wait until it is done.
+                disabled={isUserTalking || isWaitingForAi || status === "connecting"}
+              />
+            </div>
+          )}
+          {/* The Single, Unified 5-Block Ergonomic Dock */}
           <div className="flex items-center justify-center gap-3 sm:gap-6 rounded-full border border-slate-200/90 bg-white/95 px-4 sm:px-7 py-2.5 sm:py-3 shadow-xl backdrop-blur-md">
             {/* 1. Speaking Pace Button (Outermost Left) */}
             <button
@@ -525,6 +552,7 @@ export function AiVoiceCallView({
               </button>
             )}
           </div>
+          </>
         )}
       </div>
 
@@ -1026,7 +1054,11 @@ function PrimaryButton({
   isRecordingTap: boolean;
   onClick: () => void;
 }) {
-  const isBusy = status === "thinking" || status === "completing";
+  // Tap mode: a second tap while the mic is still opening would have nothing to stop.
+  const isBusy =
+    status === "thinking" ||
+    status === "completing" ||
+    (mode === "tap" && status === "connecting");
 
   let icon = <Mic size={26} className="text-brand-600 transition group-hover:scale-105" />;
   let label = "Pause speaking";
@@ -1063,6 +1095,152 @@ function PrimaryButton({
     >
       {icon}
     </button>
+  );
+}
+
+/**
+ * Developer readout of the hands-free detector (`?vadDebug=1`): shows whether a slow send is the
+ * wait itself or the room still counting as voice (level at or above threshold).
+ */
+function VadDebugPanel({ info }: { info: VadDebugInfo }) {
+  const heard = info.level >= info.threshold;
+  const seconds = (ms: number) => (ms / 1000).toFixed(1);
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute left-3 top-3 z-30 rounded-lg bg-slate-900/85 px-3 py-2 font-mono text-[11px] leading-relaxed text-slate-100 shadow-lg"
+    >
+      <div>
+        phase <span className="font-bold">{info.phase}</span>
+      </div>
+      <div>
+        level{" "}
+        <span className={heard ? "font-bold text-amber-300" : "text-emerald-300"}>
+          {info.level.toFixed(1)}
+        </span>{" "}
+        / thr {info.threshold.toFixed(1)} · floor {info.floor.toFixed(1)}
+      </div>
+      <div>
+        quiet {seconds(info.quietMs)} / wait {seconds(info.silenceMs)} s
+      </div>
+      <div>since voice {seconds(info.sinceVoiceMs)} s</div>
+    </div>
+  );
+}
+
+/** Ring radius in the 100×100 viewBox: just outside the orb (canvas radius ≈ 0.32 of the box). */
+const COUNTDOWN_RING_R = 39;
+const COUNTDOWN_RING_LENGTH = 2 * Math.PI * COUNTDOWN_RING_R;
+
+/**
+ * Hands-free: while the learner stays quiet a ring fills clockwise around the orb; when it closes the
+ * turn is sent. Speaking again empties it.
+ */
+function SendCountdownRing({ visible, progress }: { visible: boolean; progress: number }) {
+  const { t } = useTranslation();
+  const percent = Math.round(Math.min(1, Math.max(0, progress)) * 100);
+
+  return (
+    <div
+      role="progressbar"
+      aria-label={t("studentHome:call.sendCountdown", "Sending when you stay quiet")}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={percent}
+      aria-hidden={!visible}
+      className={cn(
+        "pointer-events-none absolute inset-0 z-20 transition-opacity duration-300 motion-reduce:transition-none",
+        visible ? "opacity-100" : "opacity-0",
+      )}
+    >
+      <svg viewBox="0 0 100 100" className="size-full -rotate-90" aria-hidden>
+        <circle
+          cx={50}
+          cy={50}
+          r={COUNTDOWN_RING_R}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.4}
+          className="text-emerald-100/80"
+        />
+        <circle
+          cx={50}
+          cy={50}
+          r={COUNTDOWN_RING_R}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeDasharray={COUNTDOWN_RING_LENGTH}
+          strokeDashoffset={COUNTDOWN_RING_LENGTH * (1 - percent / 100)}
+          className="text-emerald-400/80 drop-shadow-[0_0_3px_rgba(52,211,153,0.3)] transition-[stroke-dashoffset] duration-100 ease-linear motion-reduce:transition-none"
+        />
+      </svg>
+    </div>
+  );
+}
+
+/** Hands-free / tap to talk, always visible so the learner can see and change how turns are sent. */
+function ModeSwitch({
+  mode,
+  onToggle,
+  disabled = false,
+}: {
+  mode: SpeakingMode;
+  onToggle: () => void;
+  disabled?: boolean;
+}) {
+  const { t } = useTranslation();
+  const options = [
+    {
+      value: "handsFree" as const,
+      icon: AudioLines,
+      label: t("studentHome:call.modeHandsFree", "Hands-free"),
+      hint: t("studentHome:callMenu.handsFreeHint", "Sends when you stop talking"),
+    },
+    {
+      value: "tap" as const,
+      icon: Hand,
+      label: t("studentHome:call.modeTap", "Tap to talk"),
+      hint: t("studentHome:callMenu.tapHint", "Tap the mic to talk"),
+    },
+  ];
+
+  return (
+    <div
+      role="radiogroup"
+      aria-label={t("studentHome:call.modeLabel", "Speaking mode")}
+      className={cn(
+        "inline-flex items-center gap-0.5 rounded-full border border-slate-200 bg-slate-50 p-0.5 shadow-2xs",
+        disabled && "opacity-60",
+      )}
+    >
+      {options.map(({ value, icon: Icon, label, hint }) => {
+        const selected = mode === value;
+        return (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            title={hint}
+            disabled={disabled}
+            onClick={selected ? undefined : onToggle}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition outline-none focus-visible:ring-2 focus-visible:ring-sky-400 disabled:cursor-not-allowed",
+              selected
+                ? value === "handsFree"
+                  ? "bg-emerald-600 text-white shadow-xs"
+                  : "bg-white text-slate-900 shadow-xs"
+                : "cursor-pointer text-slate-500 hover:text-slate-800",
+            )}
+          >
+            <Icon size={13} aria-hidden />
+            <span>{label}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

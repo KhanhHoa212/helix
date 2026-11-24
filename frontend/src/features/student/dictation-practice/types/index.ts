@@ -142,4 +142,5 @@ export interface SubmitDictationAttemptResult {
   newlyUnlockedBadges: string[];
   itemResults: SubmitDictationItemResult[];
   updatedStats: PlayerGameStats;
+  coinsEarned?: number;
 }

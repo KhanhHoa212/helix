@@ -3,6 +3,7 @@ import { Modal, Button } from "@/components/ui";
 import AutoGrowTextarea from "@/components/ui/AutoGrowTextarea";
 import type { QuestionExplanationContent } from "@/features/exercises/types";
 import { Edit3, Plus, Trash2 } from "lucide-react";
+import { useTranslation } from "@/shared/i18n";
 
 interface EditFeedbackModalProps {
   questionId: string;
@@ -25,6 +26,10 @@ const EditFeedbackForm: React.FC<EditFeedbackModalProps> = ({
   availableOptions,
   acceptedAnswers = [],
 }) => {
+  const { t } = useTranslation();
+  const [translation, setTranslation] = useState(
+    initialContent.translation || "",
+  );
   const [explanation, setExplanation] = useState(
     initialContent.explanation || "",
   );
@@ -65,7 +70,7 @@ const EditFeedbackForm: React.FC<EditFeedbackModalProps> = ({
     const trimmed = newOptionKey.trim().toUpperCase();
     if (!trimmed) return;
     if (incorrectOptions[trimmed] !== undefined) {
-      setError(`Option ${trimmed} already exists.`);
+      setError(t("aiFeedback.alreadyExists", { key: trimmed }));
       return;
     }
     setIncorrectOptions((prev) => ({ ...prev, [trimmed]: "" }));
@@ -83,7 +88,7 @@ const EditFeedbackForm: React.FC<EditFeedbackModalProps> = ({
 
   const handleSave = async () => {
     if (!explanation.trim()) {
-      setError("Explanation cannot be empty.");
+      setError(t("aiFeedback.cannotBeEmpty"));
       return;
     }
 
@@ -99,6 +104,7 @@ const EditFeedbackForm: React.FC<EditFeedbackModalProps> = ({
       }
 
       const payload: QuestionExplanationContent = {
+        ...(translation.trim() ? { translation: translation.trim() } : {}),
         explanation: explanation.trim(),
         incorrectOptionExplanations:
           Object.keys(cleanedIncorrectOptions).length > 0
@@ -117,7 +123,7 @@ const EditFeedbackForm: React.FC<EditFeedbackModalProps> = ({
       await onSave(JSON.stringify(payload));
       onClose();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to save feedback";
+      const msg = err instanceof Error ? err.message : t("aiFeedback.loadError", { error: "Save failed" });
       setError(msg);
     } finally {
       setSaving(false);
@@ -133,7 +139,7 @@ const EditFeedbackForm: React.FC<EditFeedbackModalProps> = ({
       title={
         <div className="flex items-center gap-2">
           <Edit3 size={18} className="text-brand-600" />
-          <span>Edit Educational Feedback — Question {questionId}</span>
+          <span>{t("aiFeedback.editModalTitle", { id: questionId })}</span>
         </div>
       }
     >
@@ -144,17 +150,34 @@ const EditFeedbackForm: React.FC<EditFeedbackModalProps> = ({
           </p>
         )}
 
+        {questionKind !== "Essay" && questionKind !== "FillBlank" && (
+          <div>
+            <label className="block text-xs font-bold text-ink mb-1">
+              {t("aiFeedback.translationFieldLabel")}
+            </label>
+            <AutoGrowTextarea
+              value={translation}
+              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
+                setTranslation(e.target.value)
+              }
+              placeholder={t("aiFeedback.translationFieldLabel")}
+              className="w-full rounded-lg border border-line-dark bg-white px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/15"
+              rows={2}
+            />
+          </div>
+        )}
+
         <div>
           <label className="block text-xs font-bold text-ink mb-1">
-            Correct Answer Explanation *
+            {t("aiFeedback.correctExplanationLabel")}
           </label>
           <AutoGrowTextarea
             value={explanation}
             onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
               setExplanation(e.target.value)
             }
-            placeholder="Explain clearly why the correct answer is right..."
-            className="w-full text-sm"
+            placeholder={t("aiFeedback.explanationTitle")}
+            className="w-full rounded-lg border border-line-dark bg-white px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/15"
             rows={3}
           />
         </div>
@@ -164,7 +187,7 @@ const EditFeedbackForm: React.FC<EditFeedbackModalProps> = ({
           <div className="space-y-2 rounded-xl border border-line bg-surface-muted/40 p-3">
             <div className="flex items-center justify-between">
               <label className="block text-xs font-bold text-ink">
-                Why Wrong Options Are Incorrect (Optional)
+                {t("aiFeedback.wrongOptionsLabel")}
               </label>
               <div className="flex items-center gap-1.5">
                 <input
@@ -183,7 +206,7 @@ const EditFeedbackForm: React.FC<EditFeedbackModalProps> = ({
                   onClick={handleAddOption}
                   className="text-xs h-7 px-2"
                 >
-                  Add
+                  {t("aiFeedback.addOption")}
                 </Button>
               </div>
             </div>
@@ -199,7 +222,7 @@ const EditFeedbackForm: React.FC<EditFeedbackModalProps> = ({
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-brand-800">
-                          Option {optKey}
+                          {t("aiFeedback.optionLabel", { key: optKey })}
                           {optDetail?.text ? `: "${optDetail.text}"` : ""}:
                         </span>
                         <button
@@ -219,8 +242,8 @@ const EditFeedbackForm: React.FC<EditFeedbackModalProps> = ({
                             [optKey]: e.target.value,
                           }))
                         }
-                        placeholder={`Explain why choosing Option ${optKey} is incorrect...`}
-                        className="w-full text-xs"
+                        placeholder={t("aiFeedback.wrongOptionsTitle")}
+                        className="w-full rounded-lg border border-line-dark bg-white px-2.5 py-1.5 text-xs text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/15"
                         rows={2}
                       />
                     </div>
@@ -229,7 +252,7 @@ const EditFeedbackForm: React.FC<EditFeedbackModalProps> = ({
               </div>
             ) : (
               <p className="text-xs text-ink-muted italic">
-                No wrong option explanations configured yet. Enter an option letter above and click Add.
+                {t("aiFeedback.wrongOptionsTitle")}
               </p>
             )}
           </div>
@@ -237,10 +260,10 @@ const EditFeedbackForm: React.FC<EditFeedbackModalProps> = ({
 
         <div className="flex justify-end gap-2 pt-3 border-t border-line">
           <Button variant="secondary" onClick={onClose} disabled={saving}>
-            Cancel
+            {t("aiFeedback.cancel")}
           </Button>
           <Button variant="primary" onClick={handleSave} disabled={saving}>
-            {saving ? "Saving..." : "Save Changes"}
+            {saving ? t("aiFeedback.saving") : t("aiFeedback.saveFeedback")}
           </Button>
         </div>
       </div>

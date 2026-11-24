@@ -24,6 +24,9 @@ public class SubmissionAiFeedbackConfiguration : IEntityTypeConfiguration<Submis
             table.HasCheckConstraint(
                 "ck_submission_ai_feedbacks_review_audit",
                 "review_status <> 'approved' OR (reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL)");
+            table.HasCheckConstraint(
+                "ck_submission_ai_feedbacks_feedback_language",
+                "feedback_language IS NULL OR feedback_language IN ('vi', 'en')");
         });
 
         builder.HasKey(f => f.Id);
@@ -79,6 +82,10 @@ public class SubmissionAiFeedbackConfiguration : IEntityTypeConfiguration<Submis
 
         builder.Property(f => f.GeneratedAt)
             .HasColumnName("generated_at");
+
+        builder.Property(f => f.Language)
+            .HasColumnName("feedback_language")
+            .HasMaxLength(2);
 
         builder.Property(f => f.ReviewStatus)
             .HasColumnName("review_status")

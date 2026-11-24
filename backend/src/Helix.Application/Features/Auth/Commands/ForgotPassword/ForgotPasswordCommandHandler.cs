@@ -51,11 +51,12 @@ public class ForgotPasswordCommandHandler : IRequestHandler<ForgotPasswordComman
             .Select(u => new { u.Id, u.FullName, u.Email })
             .FirstOrDefaultAsync(cancellationToken);
 
-        // BR-04: Do not reveal whether the email exists.
-        if (user is null)
-        {
-            return new ForgotPasswordResult(true, GenericSuccessMessage);
-        }
+        // BR-04: do not reveal whether the email exists, neither in the answer nor in the timing.
+        // An unknown email runs the same work as a known one (token, template, one database
+        // statement) against user id 0, which cannot exist: the statement matches no row and
+        // queues no email, but the round trip is spent on both paths.
+        var isKnownAccount = user is not null;
+        user ??= new { Id = 0L, FullName = string.Empty, Email = normalizedEmail };
 
         var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
         var expiresAt = now.AddMinutes(ResetTokenExpiryMinutes);
@@ -86,6 +87,11 @@ public class ForgotPasswordCommandHandler : IRequestHandler<ForgotPasswordComman
             user.Id, tokenHash, expiresAt,
             replaceOnlyIfExpiringBy: now - ResendCooldown + TimeSpan.FromMinutes(ResetTokenExpiryMinutes),
             email, now, cancellationToken);
+        if (!isKnownAccount)
+        {
+            return new ForgotPasswordResult(true, GenericSuccessMessage);
+        }
+
         if (!issued)
         {
             _logger.LogInformation(

@@ -221,7 +221,21 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
                     {studentText("exerciseExplanation")}
                   </span>
 
+                  {currentQReview.feedback.translation && (
+                    <p className="text-ink leading-relaxed">
+                      <strong className="font-semibold">
+                        {studentText("exerciseTranslation")}{" "}
+                      </strong>
+                      {currentQReview.feedback.translation}
+                    </p>
+                  )}
+
                   <p className="text-ink leading-relaxed">
+                    {currentQReview.feedback.translation && (
+                      <strong className="font-semibold">
+                        {studentText("exerciseAnalysis")}{" "}
+                      </strong>
+                    )}
                     {currentQReview.feedback.explanation}
                   </p>
 

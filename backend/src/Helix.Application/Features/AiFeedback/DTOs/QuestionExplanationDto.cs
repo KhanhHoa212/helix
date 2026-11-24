@@ -11,6 +11,8 @@ public record QuestionExplanationDto(
     string? ScoringGuide = null,
     IReadOnlyList<string>? KeyExpectedPoints = null,
     IReadOnlyList<string>? CommonStudentErrors = null,
-    string? FeedbackGuidance = null
+    string? FeedbackGuidance = null,
+    // Natural Vietnamese translation of the question/sentence with the blank filled in (choice questions).
+    string? Translation = null
 );
 

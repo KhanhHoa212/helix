@@ -13,6 +13,8 @@ namespace Helix.Application.Features.Auth.Common;
 internal static class AuthAuditLog
 {
     public const string LoginFailed = "Auth.LoginFailed";
+    public const string LoginSucceeded = "Auth.LoginSucceeded";
+    public const string RefreshTokenReuseDetected = "Auth.RefreshTokenReuse";
     public const string AccountLocked = "Auth.AccountLocked";
     public const string PasswordReset = "Auth.PasswordReset";
     public const string AccountActivated = "Account.Activated";

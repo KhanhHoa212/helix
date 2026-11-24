@@ -38,6 +38,20 @@ public class NotificationRealtimeService : INotificationRealtimeService
         }
     }
 
+    public async Task NotifySessionsRevokedAsync(long userId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _hubContext.Clients
+                .User(userId.ToString())
+                .SendAsync("SessionsRevoked", cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to push sessions-revoked signal to user {UserId}", userId);
+        }
+    }
+
     public async Task PushNotificationsAsync(
         IEnumerable<long> userIds,
         NotificationDto notification,

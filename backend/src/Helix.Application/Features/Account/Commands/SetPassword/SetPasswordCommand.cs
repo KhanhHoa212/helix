@@ -42,6 +42,7 @@ public sealed class SetPasswordCommandHandler : IRequestHandler<SetPasswordComma
     private readonly IDateTimeService _clock;
     private readonly IOutboxEmailProcessor _outboxProcessor;
     private readonly ILogger<SetPasswordCommandHandler> _logger;
+    private readonly INotificationRealtimeService? _realtime;
 
     public SetPasswordCommandHandler(
         IApplicationDbContext context,
@@ -50,8 +51,10 @@ public sealed class SetPasswordCommandHandler : IRequestHandler<SetPasswordComma
         ITokenService tokenService,
         IDateTimeService clock,
         IOutboxEmailProcessor outboxProcessor,
-        ILogger<SetPasswordCommandHandler> logger)
+        ILogger<SetPasswordCommandHandler> logger,
+        INotificationRealtimeService? realtime = null)
     {
+        _realtime = realtime;
         _context = context;
         _currentUser = currentUser;
         _identityService = identityService;
@@ -77,7 +80,7 @@ public sealed class SetPasswordCommandHandler : IRequestHandler<SetPasswordComma
         var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
         var renewal = await AccountPasswordWriter.ApplyAsync(
             _context, _identityService, _tokenService, user, request.NewPassword, firstPassword: true,
-            request.CurrentRefreshToken, request.IpAddress, request.UserAgent, now, cancellationToken);
+            request.CurrentRefreshToken, request.IpAddress, request.UserAgent, now, cancellationToken, _realtime, _logger);
 
         _outboxProcessor.Trigger();
         _logger.LogInformation(

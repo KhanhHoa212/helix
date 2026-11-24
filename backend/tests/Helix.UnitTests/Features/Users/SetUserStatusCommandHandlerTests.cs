@@ -18,7 +18,7 @@ public class SetUserStatusCommandHandlerTests
     private readonly Mock<IAuditScope> _auditScopeMock = new();
     private readonly Mock<IDateTimeService> _clockMock = new();
 
-    private SetUserStatusCommandHandler CreateHandler(string? currentUserId = null)
+    private SetUserStatusCommandHandler CreateHandler(string? currentUserId = null, INotificationRealtimeService? realtime = null)
     {
         _currentUserMock.Setup(c => c.UserId).Returns(currentUserId);
         _clockMock.Setup(c => c.UtcNow).Returns(new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc));
@@ -27,7 +27,8 @@ public class SetUserStatusCommandHandlerTests
             _contextMock.Object,
             _currentUserMock.Object,
             _auditScopeMock.Object,
-            _clockMock.Object);
+            _clockMock.Object,
+            realtime);
     }
 
     private void SetupAcademicLinks(
@@ -372,5 +373,32 @@ public class SetUserStatusCommandHandlerTests
 
         // Assert
         Assert.Equal(UserStatus.Inactive, target.Status);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Handle_DeactivatingMentor_NotifiesDevicesAndSurvivesRealtimeFailure(bool realtimeThrows)
+    {
+        // Arrange
+        SetupUsers(new List<User>
+        {
+            new() { Id = 1, FullName = "Admin", Email = "a@helix.com", Role = UserRole.Admin, Status = UserStatus.Active },
+            new() { Id = 2, FullName = "Mentor", Email = "m@helix.com", Role = UserRole.Mentor, Status = UserStatus.Active }
+        });
+        var realtime = new Mock<INotificationRealtimeService>();
+        if (realtimeThrows)
+        {
+            realtime.Setup(r => r.NotifySessionsRevokedAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new InvalidOperationException("hub down"));
+        }
+        var handler = CreateHandler(currentUserId: "1", realtime.Object);
+
+        // Act
+        var result = await handler.Handle(new SetUserStatusCommand(2, UserStatus.Inactive), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(UserStatus.Inactive, result.Status);
+        realtime.Verify(r => r.NotifySessionsRevokedAsync(2, It.IsAny<CancellationToken>()), Times.Once);
     }
 }

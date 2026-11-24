@@ -10,6 +10,19 @@ public record EssaySubmissionFeedbackDto(
     IReadOnlyList<string> VocabularyNotes,
     IReadOnlyList<string> Strengths,
     IReadOnlyList<string> Improvements,
-    string? ContentAnalysis = null
+    string? ContentAnalysis = null,
+    IReadOnlyList<EssayErrorDto>? Errors = null,
+    EssayCriteriaDto? Criteria = null
 );
+
+/// <summary>One concrete mistake in the student's text. <see cref="Original"/> is copied verbatim from the answer.</summary>
+public record EssayErrorDto(
+    string Original,
+    string Correction,
+    string Explanation,
+    int? StartIndex = null,
+    int? EndIndex = null);
+
+/// <summary>Four short Vietnamese ratings (for example "Tốt", "Khá", "4 lỗi").</summary>
+public record EssayCriteriaDto(string Content, string Grammar, string Vocabulary, string Organization);
 

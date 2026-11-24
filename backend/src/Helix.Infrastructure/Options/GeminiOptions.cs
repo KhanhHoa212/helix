@@ -101,6 +101,18 @@ public sealed class GeminiOptions
     }
 
     /// <summary>
+    /// Model that reads exercise files into questions. Extraction mostly copies text, so a fast model keeps imports
+    /// quick without changing accuracy. Empty = <see cref="Model"/>.
+    /// </summary>
+    public string? ExtractModel { get; set; }
+
+    /// <summary>
+    /// Comma-separated models tried in order when the extraction model is out of quota or overloaded, so an import
+    /// still finishes on a free or busy plan. Empty = no fallback.
+    /// </summary>
+    public string? FallbackModels { get; set; }
+
+    /// <summary>
     /// Dedicated API key for assignment feedback generation if configured separately from main ApiKey.
     /// </summary>
     public string? FeedbackApiKey { get; set; }

@@ -6,7 +6,7 @@ namespace Helix.Application.Contracts.Services;
 /// <summary>
 /// Mentor-facing assignment AI feedback: per-question explanations and grading guides, and the
 /// provisional evaluation of essay answers. Text in, JSON out, so it runs on the provider chosen by
-/// <c>Ai:Provider</c> (DeepSeek by default), unlike AI Practice which needs Gemini for audio.
+/// Gemini, the same provider as AI Practice.
 /// <para>
 /// Failures surface as <c>ConflictException</c> or <c>AiQuotaExceededException</c> with a
 /// user-facing message; cancellation of the caller's token propagates as

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Cách HELIX sử dụng và bảo vệ dữ liệu khi kết nối Google Calendar." />
+    <title>Quyền riêng tư Google Calendar · HELIX</title>
+    <style>
+      :root { color-scheme: light; --ink: #0f0e17; --muted: #475569; --brand: #0b6fbb; --line: #e2e8f0; --canvas: #f0f9ff; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--canvas); color: var(--ink); font: 1rem/1.7 ui-sans-serif, system-ui, sans-serif; }
+      header, main { width: min(100% - 32px, 760px); margin-inline: auto; }
+      header { padding-block: 24px; }
+      a { color: var(--brand); text-underline-offset: 4px; overflow-wrap: anywhere; }
+      a:hover { text-decoration-thickness: 2px; }
+      main { padding: 24px; margin-bottom: 32px; background: white; border: 1px solid var(--line); border-radius: 16px; }
+      h1 { font-size: 1.5rem; line-height: 1.35; margin: 0 0 12px; font-weight: 600; text-wrap: balance; }
+      h2 { font-size: 1.125rem; line-height: 1.5; margin: 24px 0 8px; font-weight: 600; }
+      p, ul { margin: 8px 0 16px; text-wrap: pretty; }
+      ul { padding-left: 24px; }
+      li + li { margin-top: 8px; }
+      .muted { color: var(--muted); font-size: .875rem; }
+      section + section { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--line); }
+      @media (max-width: 480px) { main { padding: 16px; } }
+    </style>
+  </head>
+  <body>
+    <header><a href="/welcome">HELIX · Hope School</a></header>
+    <main>
+      <h1>Quyền riêng tư khi kết nối Google Calendar</h1>
+      <p class="muted">Cập nhật ngày 24/11/2026 · <a href="#english" lang="en">English</a></p>
+      <section aria-label="Tiếng Việt">
+        <p>Trang này mô tả riêng tính năng kết nối Google Calendar của HELIX. Kết nối là tùy chọn; bạn vẫn xem thời khóa biểu trên HELIX khi không kết nối Google.</p>
+        <h2>Dữ liệu và quyền truy cập</h2>
+        <p>Khi bạn đồng ý kết nối, HELIX nhận địa chỉ email, mã định danh tài khoản Google và thông tin cấp quyền để duy trì đồng bộ. HELIX yêu cầu quyền tạo lịch phụ và quản lý sự kiện trên lịch do ứng dụng tạo, không yêu cầu đọc những lịch cá nhân khác của bạn.</p>
+        <h2>Mục đích sử dụng</h2>
+        <p>HELIX tạo lịch riêng tên HELIX và sao chép những buổi học mà tài khoản HELIX của bạn được phép xem: tên lớp, ngày giờ, thông tin giảng viên và liên kết học trực tuyến. Thay đổi thời khóa biểu được cập nhật sang Google. Với giảng viên, tích hợp còn có thể tạo Google Meet cho buổi học được phân công nếu tài khoản Google hỗ trợ. Tích hợp không tự gửi lời mời cho người tham dự.</p>
+        <h2>Lưu trữ và bảo vệ</h2>
+        <p>Máy chủ lưu email, mã tài khoản Google, mã lịch, trạng thái đồng bộ và mã sự kiện được quản lý. Mã cấp quyền dài hạn được mã hóa ở máy chủ, không trả về trình duyệt. Dữ liệu được trao đổi với Google để thực hiện tính năng bạn đã chọn. HELIX không bán dữ liệu Google, không dùng cho quảng cáo và không dùng để huấn luyện mô hình AI tổng quát.</p>
+        <h2>Ngắt kết nối và xóa dữ liệu</h2>
+        <p>Bạn có thể chọn Ngắt kết nối trong cửa sổ Google Calendar ở trang thời khóa biểu. HELIX thu hồi quyền với Google và xóa mã cấp quyền đã lưu; lịch cùng các sự kiện đã tạo được giữ lại trong Google Calendar như bản chụp, không tiếp tục đồng bộ. Bạn có thể tự xóa lịch đó trong Google Calendar hoặc thu hồi quyền tại <a href="https://myaccount.google.com/connections">trang kết nối tài khoản Google</a>.</p>
+        <p>Thông tin nhận diện kết nối và trạng thái đồng bộ có thể còn được lưu sau khi ngắt kết nối. Để yêu cầu xóa các dữ liệu kết nối còn lại hoặc hỏi về quyền riêng tư, liên hệ <a href="mailto:khanhhoa.dev@gmail.com">khanhhoa.dev@gmail.com</a>. Không gửi mật khẩu hay mã cấp quyền trong email.</p>
+        <h2>Chính sách dữ liệu Google</h2>
+        <p>Việc sử dụng và chuyển giao thông tin nhận từ Google APIs tuân thủ <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, bao gồm yêu cầu Limited Use.</p>
+      </section>
+      <section id="english" lang="en" aria-label="English">
+        <h2>Google Calendar privacy notice</h2>
+        <p>This notice covers HELIX's optional Google Calendar connection. You can use the HELIX timetable without connecting Google.</p>
+        <h2>Access and purpose</h2>
+        <p>With your consent, HELIX receives your Google email address, account identifier and authorization credentials. It requests permission to create a secondary calendar and manage events on calendars created by the app. It does not request access to your other personal calendars.</p>
+        <p>HELIX copies lessons you are authorized to view into a separate HELIX calendar, including class names, dates, times, mentor information and online lesson links. Schedule changes are synchronized to Google. For assigned mentors, it may also generate Google Meet links when supported by the connected Google account. The integration does not automatically send attendee invitations.</p>
+        <h2>Storage and use</h2>
+        <p>The server stores your Google email and identifier, calendar identifier, managed event identifiers and synchronization state. Long-lived authorization credentials are encrypted on the server and are not returned to the browser. Information is exchanged with Google to provide the requested integration. HELIX does not sell Google user data, use it for advertising, or use it to train general-purpose AI models.</p>
+        <h2>Disconnecting and deletion</h2>
+        <p>Choose Disconnect in the Google Calendar dialog on your HELIX timetable to revoke authorization and clear the stored authorization credential. The calendar and existing events remain in Google as a snapshot and stop synchronizing. You can delete that calendar in Google Calendar and revoke access from <a href="https://myaccount.google.com/connections">your Google Account connections</a>.</p>
+        <p>Connection identity and synchronization metadata may remain after disconnecting. For deletion of remaining connection data or privacy questions, contact <a href="mailto:khanhhoa.dev@gmail.com">khanhhoa.dev@gmail.com</a>. Do not email passwords or authorization credentials.</p>
+        <p>HELIX's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+      </section>
+    </main>
+  </body>
+</html>

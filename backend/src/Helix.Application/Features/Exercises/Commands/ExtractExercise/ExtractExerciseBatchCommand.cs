@@ -106,6 +106,12 @@ public class ExtractExerciseBatchCommandHandler(IApplicationDbContext context, I
         }
 
         var added = ExerciseExtraction.Map(result.Questions, draft.Questions, batchPages, pages.Count);
+        if (result.ExpectedQuestionCount is int expected && added.Count != expected || result.Partial)
+        {
+            exercise.ProcessingStartedAt = null;
+            await context.SaveChangesAsync(finish.Token);
+            throw new ConflictException("The extracted questions do not match the source. Read the file again; no incomplete batch was saved.", "EXERCISE_AI_INVALID_OUTPUT");
+        }
         var completed = done + 1;
         exercise.DraftJson = ExerciseJson.Write(draft with
         {

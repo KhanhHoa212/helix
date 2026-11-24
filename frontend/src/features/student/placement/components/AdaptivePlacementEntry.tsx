@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Clock, HelpCircle, Sparkles, CheckCircle2, ArrowRight } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import {
@@ -149,25 +150,70 @@ export function AdaptivePlacementEntry({
         open={confirm}
         title={t("assessments:adaptive.startTitle")}
         onClose={() => !start.isPending && setConfirm(false)}
-        size="sm"
+        size="md"
         footer={
-          <>
+          <div className="flex items-center justify-end gap-2.5 w-full">
             <Button
-              variant="outline"
+              variant="secondary"
               disabled={start.isPending}
               onClick={() => setConfirm(false)}
+              className="h-9 px-4 text-xs font-semibold rounded-xl border-slate-200 bg-white hover:bg-slate-50"
             >
               {t("common:actions.cancel")}
             </Button>
-            <Button isLoading={start.isPending} onClick={() => start.mutate()}>
-              {t("assessments:adaptive.start")}
+            <Button
+              isLoading={start.isPending}
+              onClick={() => start.mutate()}
+              className="h-9 px-5 text-xs font-bold bg-brand-900 text-white hover:bg-brand-950 rounded-xl shadow-sm flex items-center gap-1.5"
+            >
+              <span>{t("assessments:adaptive.start")}</span>
+              <ArrowRight size={14} />
             </Button>
-          </>
+          </div>
         }
       >
-        <p className="text-sm leading-6 text-slate-600">
-          {t("assessments:adaptive.startHelp")}
-        </p>
+        <div className="space-y-4">
+          <div className="grid grid-cols-3 gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 text-center">
+            <div className="flex flex-col items-center justify-center p-1">
+              <div className="flex items-center gap-1 text-slate-500 text-[11.5px] mb-0.5">
+                <Clock size={13} className="text-brand-600" />
+                <span>{t("assessments:adaptive.timeLeft")}</span>
+              </div>
+              <span className="text-sm font-bold text-slate-800">
+                {t("assessments:adaptive.durationMinutes", {
+                  count: availability?.policy?.minutes ?? 30,
+                })}
+              </span>
+            </div>
+            <div className="flex flex-col items-center justify-center p-1 border-x border-slate-200/80">
+              <div className="flex items-center gap-1 text-slate-500 text-[11.5px] mb-0.5">
+                <HelpCircle size={13} className="text-indigo-600" />
+                <span>{t("assessments:adaptive.questions")}</span>
+              </div>
+              <span className="text-sm font-bold text-slate-800">
+                {availability?.policy ? `${availability.policy.minimumItems}–${availability.policy.maximumItems}` : "24–40"}
+              </span>
+            </div>
+            <div className="flex flex-col items-center justify-center p-1">
+              <div className="flex items-center gap-1 text-slate-500 text-[11.5px] mb-0.5">
+                <Sparkles size={13} className="text-amber-500" />
+                <span>{t("assessments:adaptive.skillsHeader")}</span>
+              </div>
+              <span className="text-xs font-bold text-slate-800 truncate max-w-full">
+                {t("assessments:adaptive.skillsCount", {
+                  count: skills.length ? skills.length : 3,
+                })}
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-sky-100 bg-sky-50/60 p-3 text-xs leading-relaxed text-slate-700">
+            <div className="flex items-start gap-2">
+              <CheckCircle2 size={14} className="text-brand-600 shrink-0 mt-0.5" />
+              <p>{t("assessments:adaptive.startHelp")}</p>
+            </div>
+          </div>
+        </div>
       </Modal>
     </section>
   );

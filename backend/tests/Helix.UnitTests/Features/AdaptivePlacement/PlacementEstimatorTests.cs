@@ -18,9 +18,10 @@ public class PlacementEstimatorTests
     {
         var p = Fresh(2.5);
 
-        // The grid stops half a level beyond PreA1 and C2, which cuts a little more off the low side, so the mean sits a touch above 2.5.
+        // The grid stops half a level beyond PreA1 and C2, which cuts a little more off the low side, so the mean sits a touch above 2.5,
+        // and cuts the spread of 2.0 down to about 1.66.
         Assert.InRange(p.Mean, 2.4, 2.7);
-        Assert.InRange(p.Sd, 1.2, 1.6);
+        Assert.InRange(p.Sd, 1.5, 1.8);
         Assert.Equal(3, p.Level);
     }
 

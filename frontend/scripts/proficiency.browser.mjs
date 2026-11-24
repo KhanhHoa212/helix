@@ -129,6 +129,72 @@ let availabilityMode = "ok"; // ok | error | cooldown | resume
 let contextMode = "ok"; // ok | error | hold
 let historyRows = 0;
 let historyFails = false;
+// The student's saved goals (learning profile) and the bodies the goals card sends.
+let learningProfile = {
+  id: 1,
+  studentId: 777001,
+  learningGoals: "Pass the school exam",
+  targetSkills: "[3]",
+  isCompleted: true,
+};
+const profileWrites = [];
+// The overall review: what GET answers and what POST (write a new one) answers. Hidden by default, so the earlier checks see no card.
+const summaryBasis = {
+  tests: 2,
+  latestTestAt: "2026-11-19T08:00:00Z",
+  speakingSessions: 3,
+  listeningQuizzes: 1,
+  dictationGames: 0,
+  hasMentorFeedback: false,
+};
+const summaryPicks = {
+  strengths: [
+    {
+      kind: "Topic",
+      skill: "Grammar",
+      label: "Inversion",
+      correct: 4,
+      total: 5,
+    },
+  ],
+  improvements: [
+    {
+      kind: "Topic",
+      skill: "Vocabulary",
+      label: "Phrasal verbs",
+      correct: 1,
+      total: 4,
+    },
+    {
+      kind: "Speaking",
+      skill: null,
+      label: "past-simple",
+      correct: null,
+      total: null,
+    },
+  ],
+};
+const summaryView = (status, content = null) => ({
+  status,
+  language: "en",
+  content,
+  errorCode: status === "Failed" ? "PROFICIENCY_AI_FAILED" : null,
+  generatedAt: content ? "2026-11-24T03:00:00Z" : null,
+  fallback: summaryPicks,
+  basis: summaryBasis,
+});
+const writtenSummary = {
+  summary: "Your grammar is going well, while vocabulary needs the most work.",
+  strengths: [{ text: "You handle inversion well.", sources: ["Placement"] }],
+  improvements: [
+    { text: "Phrasal verbs were hard for you.", sources: ["Placement"] },
+    { text: "Watch the past simple when you speak.", sources: ["Speaking"] },
+  ],
+  nextSteps: [{ text: "Learn five phrasal verbs a day.", sources: [] }],
+};
+let summaryGet = summaryView("NotEnoughEvidence");
+let summaryPost = summaryView("NotEnoughEvidence");
+const summaryPosts = [];
 const held = [];
 const release = () => {
   while (held.length) held.shift()();
@@ -212,8 +278,22 @@ try {
           pendingCoins: 0,
           coinBalance: 20,
         });
-      if (url.pathname.toLowerCase() === "/api/learningprofiles/me")
-        return reply(route, { id: 1, studentId: 777001, isCompleted: true });
+      if (url.pathname.toLowerCase() === "/api/learningprofiles/me") {
+        if (route.request().method() === "PUT") {
+          const body = route.request().postDataJSON();
+          profileWrites.push(body);
+          learningProfile = { ...learningProfile, ...body };
+          return reply(route, { profileId: 1, isCompleted: true });
+        }
+        return reply(route, learningProfile);
+      }
+      if (url.pathname.toLowerCase() === "/api/skillareas")
+        return reply(route, [
+          { id: 1, name: "Listening" },
+          { id: 3, name: "Reading" },
+          { id: 6, name: "Grammar" },
+          { id: 10, name: "Grammar & Vocabulary" },
+        ]);
       if (url.pathname === "/api/AdaptivePlacement/availability") {
         if (availabilityMode === "error")
           return reply(route, { message: "Temporary service error" }, 500);
@@ -249,6 +329,14 @@ try {
           totalCount: historyRows,
           totalPages: Math.ceil(historyRows / 10),
         });
+      }
+      if (url.pathname === "/api/student/proficiency-summary") {
+        if (route.request().method() === "POST") {
+          summaryPosts.push(url.searchParams.get("language"));
+          summaryGet = summaryPost;
+          return reply(route, summaryPost);
+        }
+        return reply(route, summaryGet);
       }
       return reply(route, {}, 404);
     }
@@ -540,6 +628,114 @@ try {
   assert.notEqual(vi, await tr("assessments:adaptive.profile.title"));
   await page.setViewportSize({ width: 1440, height: 1000 });
   note("the page fits a phone in both languages");
+
+  // 9. The goals card (it replaced the learning profile page): shows what was saved, edits it and sends goals and skills only.
+  await load("measured", { history: 1 });
+  await ready();
+  const goals = page.locator("[data-learning-goals]");
+  await goals.getByText("Pass the school exam").waitFor();
+  await goals
+    .getByText(await tr("assessments:adaptive.profile.skillNames.Reading"), {
+      exact: true,
+    })
+    .waitFor();
+  await goals
+    .getByRole("button", {
+      name: await tr("assessments:adaptive.profile.goals.edit"),
+    })
+    .click();
+  // A combined area would only repeat two skills, so it is not offered.
+  assert.equal(
+    await goals.getByRole("button", { name: "Grammar & Vocabulary" }).count(),
+    0,
+  );
+  await goals
+    .getByRole("button", {
+      name: await tr("assessments:adaptive.profile.skillNames.Grammar"),
+    })
+    .click();
+  await goals
+    .getByRole("textbox")
+    .fill("Pass the school exam\nTalk with tourists");
+  await goals
+    .getByRole("button", {
+      name: await tr("assessments:adaptive.profile.goals.save"),
+    })
+    .click();
+  await goals.getByText("Talk with tourists").waitFor();
+  assert.deepEqual(profileWrites.at(-1), {
+    learningGoals: "Pass the school exam\nTalk with tourists",
+    targetSkills: "[3,6]",
+  });
+  await noSideOverflow("goals card");
+  // The old learning profile address now opens this page, and no sign-in prompt asks for the old form.
+  await page.evaluate(() =>
+    window.profTest.router.navigate("/student/learning-profile"),
+  );
+  await page.waitForFunction(
+    () =>
+      window.profTest.router.state.location.pathname === "/student/proficiency",
+  );
+  assert.equal(await page.getByRole("dialog").count(), 0);
+  note(
+    "the goals card shows, edits and saves goals and focus skills; the old address redirects here",
+  );
+
+  // 10. The overall review: a missing one is written once on arrival and shown with where each point comes from.
+  summaryGet = summaryView("Missing");
+  summaryPost = summaryView("Ready", writtenSummary);
+  summaryPosts.length = 0;
+  await load("measured", { history: 1 });
+  await ready();
+  const review = page.locator("[data-proficiency-summary]");
+  await review.getByText(writtenSummary.summary).waitFor();
+  assert.equal(await review.getAttribute("data-proficiency-summary"), "Ready");
+  assert.deepEqual(summaryPosts, ["en"]);
+  await review
+    .getByText(
+      await tr("assessments:adaptive.profile.summary.source.Speaking"),
+      { exact: true },
+    )
+    .waitFor();
+  await review.getByText("Learn five phrasal verbs a day.").waitFor();
+  await noSideOverflow("overall review");
+  await page.screenshot({
+    path: path.join(output, "review-en.png"),
+    fullPage: true,
+  });
+  // A current review is shown again without asking for a new one.
+  await load("measured", { history: 1 });
+  await ready();
+  await review.getByText(writtenSummary.summary).waitFor();
+  assert.deepEqual(summaryPosts, ["en"]);
+  note(
+    "a missing overall review is written once and shows each point's source; a current one is not asked for again",
+  );
+
+  // 11. When writing fails the system's own picks are shown, worded on the page, with a retry.
+  summaryGet = summaryView("Failed");
+  summaryPost = summaryView("Ready", writtenSummary);
+  summaryPosts.length = 0;
+  await load("measured", { history: 1 });
+  await ready();
+  await page.locator("[data-summary-picks]").waitFor();
+  await review
+    .getByText(await tr("assessments:adaptive.profile.summary.failed"))
+    .waitFor();
+  await review.getByText(/Phrasal verbs.*1\/4/).waitFor();
+  assert.deepEqual(
+    summaryPosts,
+    [],
+    "a failed review is not retried by itself",
+  );
+  await review
+    .getByRole("button", {
+      name: await tr("assessments:adaptive.profile.summary.retry"),
+    })
+    .click();
+  await review.getByText(writtenSummary.summary).waitFor();
+  assert.deepEqual(summaryPosts, ["en"]);
+  note("a failed review shows the system's picks and a retry that writes it");
 
   assert.deepEqual(errors, []);
   await fs.rm(path.join(output, "failure.json"), { force: true });

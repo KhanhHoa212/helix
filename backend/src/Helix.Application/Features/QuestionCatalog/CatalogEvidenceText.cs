@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Text;
 
 namespace Helix.Application.Features.QuestionCatalog;
@@ -27,5 +28,16 @@ public static class CatalogEvidenceText
             if (needle.Length >= 3 && !haystack.Contains(needle, StringComparison.Ordinal)) return false;
         }
         return true;
+    }
+
+    /// <summary>
+    /// The wording of a question stem without its source number ("21.", "Question 3:"), markup such as &lt;u&gt; and
+    /// punctuation: two copies of one source question have the same key whatever their options look like.
+    /// </summary>
+    public static string PromptKey(string? prompt)
+    {
+        var text = Regex.Replace(prompt ?? "", "<[^>]{1,20}>", "");
+        text = Regex.Replace(text, @"^\s*(?:(?:question|câu)\s*)?\d{1,3}\s*[.):]\s*", "", RegexOptions.IgnoreCase);
+        return new string(text.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
     }
 }

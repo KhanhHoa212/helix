@@ -15,7 +15,11 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "@/shared/i18n";
 import { formatDate } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
-import { confidenceStep, type SkillRow } from "../proficiencyModel";
+import {
+  confidenceStep,
+  SKILL_PRACTICE_ROUTE,
+  type SkillRow,
+} from "../proficiencyModel";
 import { SkillLevelTrack } from "./SkillLevelTrack";
 import { SkillAssessment, VerdictBadge } from "./SkillAssessment";
 import type {
@@ -119,101 +123,77 @@ export function SkillLevelCard({
       })
     : t("assessments:adaptive.profile.trackLabelNone", { skill: name });
 
-  // Direct practice routes for each unmeasured skill
+  // Direct practice routes for each unmeasured skill (Writing stays on /student/courses)
+  const practiceLabelKey = {
+    Listening: "assessments:adaptive.profile.practiceListening",
+    Speaking: "assessments:adaptive.profile.practiceSpeaking",
+    Pronunciation: "assessments:adaptive.profile.practicePronunciation",
+    Writing: "assessments:adaptive.profile.practiceWriting",
+  } as const;
+  const labelKey =
+    row.skill in practiceLabelKey
+      ? practiceLabelKey[row.skill as keyof typeof practiceLabelKey]
+      : null;
+  const practiceTo =
+    row.skill === "Writing"
+      ? "/student/courses"
+      : SKILL_PRACTICE_ROUTE[row.skill];
   const practiceAction =
-    row.skill === "Listening"
-      ? {
-          to: "/student/dictation-practice",
-          label: t("assessments:adaptive.profile.practiceListening"),
-        }
-      : row.skill === "Speaking"
-        ? {
-            to: "/student/ai-practice",
-            label: t("assessments:adaptive.profile.practiceSpeaking"),
-          }
-        : row.skill === "Pronunciation"
-          ? {
-              to: "/student/ai-practice",
-              label: t("assessments:adaptive.profile.practicePronunciation"),
-            }
-          : row.skill === "Writing"
-            ? {
-                to: "/student/courses",
-                label: t("assessments:adaptive.profile.practiceWriting"),
-              }
-            : null;
+    practiceTo && labelKey ? { to: practiceTo, label: t(labelKey) } : null;
 
-  // Compact Bento card presentation for the "Unmeasured" skills grid
+  // Compact row presentation for the "Unmeasured" list
   if (compact) {
     return (
       <div
         data-skill-card={row.skill}
         data-skill-state={row.state}
-        className={cn(
-          "group relative flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-4.5 sm:p-5 transition-all duration-200 shadow-2xs hover:shadow-xs hover:-translate-y-0.5",
-          theme.activeBorder,
-        )}
+        className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-3.5 hover:bg-slate-50/70 transition-colors"
       >
-        <div className="space-y-3">
-          {/* Top row: Icon + Status */}
-          <div className="flex items-center justify-between gap-2">
-            <span
-              className={cn(
-                "grid size-10 shrink-0 place-items-center rounded-2xl border shadow-2xs transition-transform group-hover:scale-105",
-                theme.iconBg,
-                theme.iconColor,
-              )}
-            >
-              <Icon size={19} aria-hidden />
-            </span>
-            <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-500 shadow-2xs">
-              {t("assessments:adaptive.profile.lockedBadge", {
-                defaultValue: t(
-                  `assessments:adaptive.profile.state.${row.state}`,
-                ),
-              })}
-            </span>
-          </div>
-
-          {/* Skill Title & Motivating Subtitle */}
-          <div>
-            <h3 className="font-extrabold text-slate-900 text-sm tracking-tight">
-              {name}
-            </h3>
-            <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-              {row.state === "gathering"
-                ? t("assessments:adaptive.profile.gatheringNote")
-                : t("assessments:adaptive.profile.unmeasuredPrompt", {
-                    defaultValue: t(
-                      "assessments:adaptive.profile.unmeasuredNote",
-                    ),
-                  })}
-            </p>
+        <div className="flex items-center gap-3.5 min-w-0">
+          <span
+            className={cn(
+              "grid size-9 shrink-0 place-items-center rounded-xl border shadow-2xs",
+              theme.iconBg,
+              theme.iconColor,
+            )}
+          >
+            <Icon size={17} aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h3 className="font-semibold text-slate-800 text-sm">{name}</h3>
+            {row.state === "gathering" ? (
+              <p className="text-xs text-sky-700">
+                {t("assessments:adaptive.profile.gatheringNote")}
+              </p>
+            ) : (
+              <p className="text-xs text-slate-500">
+                {t("assessments:adaptive.profile.unmeasuredNote")}
+              </p>
+            )}
           </div>
         </div>
 
-        {/* Action Button */}
-        <div className="pt-3.5 mt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-          {/* Hidden track for automated test contracts */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          {/* Level track kept in DOM for accessibility and automated test contracts */}
           <div className="sr-only">
             <SkillLevelTrack level={row.level} label={label} />
           </div>
-          {practiceAction ? (
+          <span
+            className={cn(
+              "rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap",
+              STATE_TONE[row.state],
+            )}
+          >
+            {t(`assessments:adaptive.profile.state.${row.state}`)}
+          </span>
+          {practiceAction && (
             <Link
               to={practiceAction.to}
-              className="w-full inline-flex items-center justify-center gap-1.5 text-xs font-bold text-brand-700 hover:text-white bg-brand-50 hover:bg-brand-600 px-3 py-2 rounded-xl border border-brand-200/80 hover:border-brand-600 transition-all duration-150 shadow-2xs group-hover:shadow-xs"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:text-brand-900 bg-brand-50/80 hover:bg-brand-100/90 px-3 py-1.5 rounded-lg border border-brand-200/60 transition-colors"
             >
               <span>{practiceAction.label}</span>
-              <ArrowRight
-                size={13}
-                className="transition-transform group-hover:translate-x-1"
-                aria-hidden
-              />
+              <ArrowRight size={12} aria-hidden />
             </Link>
-          ) : (
-            <span className="text-xs text-slate-400 italic">
-              {t("assessments:adaptive.profile.unmeasuredNote")}
-            </span>
           )}
         </div>
       </div>

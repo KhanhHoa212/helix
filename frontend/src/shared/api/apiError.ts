@@ -202,3 +202,13 @@ export async function apiErrorFromBlobResponse(
     });
   }
 }
+
+/** Retries read queries only when the backend explicitly reports transient DB pool saturation. */
+export const shouldRetryDatabaseBusy = (
+  failureCount: number,
+  error: unknown,
+): boolean =>
+  failureCount < 2 && normalizeApiError(error).code === "DATABASE_BUSY";
+
+export const DATABASE_BUSY_RETRY_DELAY = (attempt: number): number =>
+  700 + attempt * 500;

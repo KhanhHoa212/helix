@@ -215,9 +215,14 @@ public static class DependencyInjection
             services.AddHostedService<SubmissionAiFeedbackWorker>();
         }
 
-        // Pronunciation (GOP) scoring runs off the speaking-turn request path. With background
-        // jobs opted out there is no worker, so jobs are dropped instead of left waiting.
-        if (backgroundJobsEnabled)
+        // Pronunciation (GOP) scoring runs off the speaking-turn request path. It is part of AI
+        // Speaking, not a maintenance job: the turn request feeds the queue and the report waits on
+        // it, so it follows PronunciationService:Enabled rather than BackgroundJobs:Enabled (which
+        // Development turns off). With scoring off there is no worker, so jobs are dropped instead
+        // of left waiting.
+        var pronunciationScoringEnabled = configuration.GetValue(
+            $"{PronunciationServiceOptions.SectionName}:{nameof(PronunciationServiceOptions.Enabled)}", true);
+        if (pronunciationScoringEnabled)
         {
             services.AddSingleton<PronunciationScoringQueue>();
             services.AddSingleton<IPronunciationScoringQueue>(provider => provider.GetRequiredService<PronunciationScoringQueue>());

@@ -26,12 +26,7 @@ export const googleCalendarApi = {
       })
     ).data,
   connect: async (
-    options?:
-      | boolean
-      | {
-          switchAccount?: boolean;
-          meetSessionId?: number;
-        },
+    options?: boolean | { switchAccount?: boolean; meetSessionId?: number },
   ) => {
     const params: Record<string, boolean | number> = {};
     if (typeof options === "boolean") {

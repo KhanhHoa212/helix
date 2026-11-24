@@ -1,13 +1,17 @@
 import { useEffect, useState } from "react";
 import {
-  Sparkles,
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Check,
   FileText,
-  SlidersHorizontal,
-  AlertTriangle,
+  FileUp,
+  Layers,
+  Loader2,
   Scissors,
+  SlidersHorizontal,
 } from "lucide-react";
 import { Button } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
@@ -25,7 +29,6 @@ import {
   type AiRun,
 } from "./aiWorkspaceModel";
 import { aiWorkspaceStore as store } from "./aiWorkspaceStore";
-import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 const skills: CatalogSkillCode[] = [
   "Grammar",
@@ -43,12 +46,14 @@ export interface AiGenerationSettingsProps {
     sourceIds: string[],
     targetMode?: "ExtractQuestions" | "GenerateQuestions",
   ) => void;
+  onContinueInBackground?: () => void;
 }
 
 export function AiGenerationSettings({
   run,
   missingLevels = [],
   onSplitSources,
+  onContinueInBackground,
 }: AiGenerationSettingsProps) {
   const { t } = useTranslation();
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -113,7 +118,7 @@ export function AiGenerationSettings({
       <>
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+            <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
               {t(
                 optional
                   ? "assessments:live.skillLimitOptional"
@@ -124,7 +129,7 @@ export function AiGenerationSettings({
               <button
                 type="button"
                 disabled={locked}
-                className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 disabled:opacity-50"
+                className="text-[11px] font-semibold text-brand-700 hover:text-brand-800 disabled:opacity-50"
                 onClick={() =>
                   store.settings(run.id, { skills: [], levels: [] })
                 }
@@ -146,8 +151,8 @@ export function AiGenerationSettings({
                   className={cn(
                     "relative inline-flex h-8 items-center justify-center rounded-lg border px-3 text-xs font-semibold transition-colors disabled:opacity-60",
                     isSelected
-                      ? "border-sky-600 bg-sky-50 text-sky-900 shadow-2xs ring-1 ring-sky-600"
-                      : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50",
+                      ? "border-brand-600 bg-brand-50 text-brand-900 ring-1 ring-brand-600"
+                      : "border-line bg-surface text-ink-muted hover:border-line-dark hover:bg-surface-muted hover:text-ink",
                   )}
                   onClick={() =>
                     store.settings(run.id, {
@@ -160,7 +165,7 @@ export function AiGenerationSettings({
                   {isSelected && (
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-sky-600"
+                      className="pointer-events-none absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-brand-600"
                     />
                   )}
                   {t(`assessments:aiWorkspace.skill${s}`)}
@@ -172,7 +177,7 @@ export function AiGenerationSettings({
 
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+            <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
               {t(
                 optional
                   ? "assessments:live.levelLimitOptional"
@@ -183,7 +188,7 @@ export function AiGenerationSettings({
               <button
                 type="button"
                 disabled={locked}
-                className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                className="rounded-full border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-700 hover:bg-brand-100 disabled:opacity-50"
                 onClick={() =>
                   store.settings(run.id, { levels: [...missingLevels] })
                 }
@@ -192,7 +197,7 @@ export function AiGenerationSettings({
               </button>
             )}
           </div>
-          <div className="grid grid-cols-4 sm:flex sm:flex-wrap gap-1.5">
+          <div className="grid grid-cols-4 gap-1.5 sm:flex sm:flex-wrap">
             {ALL_CEFR_BANDS.map((level) => {
               const isSelected = run.settings.levels.includes(level);
               return (
@@ -203,10 +208,10 @@ export function AiGenerationSettings({
                   disabled={locked}
                   aria-pressed={isSelected}
                   className={cn(
-                    "relative inline-flex h-8 sm:w-[54px] items-center justify-center rounded-lg border px-2 text-xs font-bold tabular-nums transition-colors disabled:opacity-60",
+                    "relative inline-flex h-8 items-center justify-center rounded-lg border px-2 text-xs font-bold tabular-nums transition-colors disabled:opacity-60 sm:w-[54px]",
                     isSelected
-                      ? "border-sky-600 bg-sky-50 text-sky-900 shadow-2xs ring-1 ring-sky-600"
-                      : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50",
+                      ? "border-brand-600 bg-brand-50 text-brand-900 ring-1 ring-brand-600"
+                      : "border-line bg-surface text-ink-muted hover:border-line-dark hover:bg-surface-muted hover:text-ink",
                   )}
                   onClick={() =>
                     store.settings(run.id, {
@@ -219,7 +224,7 @@ export function AiGenerationSettings({
                   {isSelected && (
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-sky-600"
+                      className="pointer-events-none absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-brand-600"
                     />
                   )}
                   {level}
@@ -234,7 +239,7 @@ export function AiGenerationSettings({
 
   const renderInstructionControl = () => (
     <div className="space-y-2">
-      <label className="block space-y-1.5 text-xs font-bold uppercase tracking-wider text-slate-700">
+      <label className="block space-y-1.5 text-xs font-bold uppercase tracking-wider text-ink-muted">
         <span>{t("assessments:aiWorkspace.instruction")}</span>
         <textarea
           rows={2}
@@ -247,7 +252,7 @@ export function AiGenerationSettings({
         />
       </label>
       <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-        <span className="text-[11px] font-medium text-slate-400">
+        <span className="text-[11px] font-medium text-ink-subtle">
           {t("assessments:aiWorkspace.promptSuggestions")}:
         </span>
         {suggestions.map((suggestion) => (
@@ -255,14 +260,14 @@ export function AiGenerationSettings({
             type="button"
             key={suggestion}
             disabled={locked}
-            className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800 transition-all disabled:opacity-50"
+            className="rounded-full border border-line bg-surface-muted px-2.5 py-0.5 text-[11px] font-medium text-ink-muted transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-800 disabled:opacity-50"
             onClick={() => handleAddSuggestion(suggestion)}
           >
             + {suggestion}
           </button>
         ))}
       </div>
-      <span className="block text-[11px] font-normal leading-4 text-slate-500 normal-case">
+      <span className="block text-[11px] font-normal normal-case leading-4 text-ink-subtle">
         {t(
           run.live
             ? "assessments:live.documentInstructionHelp"
@@ -324,33 +329,123 @@ export function AiGenerationSettings({
       )
     : 0;
 
+  // Progressive perceived-speed stages during real extraction
+  const processingStage = elapsedSeconds < 4 ? 0 : elapsedSeconds < 10 ? 1 : 2;
+  const processingStages = [
+    t("assessments:aiWorkspace.stageReadFile"),
+    t("assessments:aiWorkspace.stageExtractQuestions"),
+    t("assessments:aiWorkspace.stageVerifyAnswers"),
+  ];
+
+  // Calm focused processing card when extraction is running — eliminates blank waiting wall
+  if (processing) {
+    return (
+      <section
+        aria-live="polite"
+        className="assessments-stage-enter space-y-4 rounded-2xl border border-brand-200 bg-surface p-5 shadow-2xs"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-brand-200 bg-brand-50 text-brand-700">
+              <Loader2 className="h-5 w-5 animate-spin" />
+            </div>
+            <div>
+              <div
+                role="status"
+                className="text-sm font-bold text-ink tabular-nums"
+              >
+                {run.live
+                  ? t("assessments:documentFlow.processingLive", {
+                      seconds: elapsedSeconds,
+                    })
+                  : t("assessments:aiWorkspace.processing")}
+              </div>
+              <p className="mt-0.5 text-xs leading-5 text-ink-muted">
+                {t("assessments:aiWorkspace.processingSubtext")}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {run.live && onContinueInBackground && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onContinueInBackground}
+              >
+                {t("assessments:aiWorkspace.continueInBackground")}
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => store.cancel(run.id)}
+              className="text-ink-muted hover:text-ink"
+            >
+              {t("common:actions.cancel")}
+            </Button>
+          </div>
+        </div>
+
+        <ol className="grid gap-2 sm:grid-cols-3">
+          {processingStages.map((label, idx) => {
+            const done = idx < processingStage;
+            const current = idx === processingStage;
+            return (
+              <li
+                key={label}
+                className={cn(
+                  "flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-all duration-300",
+                  done
+                    ? "border-emerald-200 bg-emerald-50/70 text-emerald-900"
+                    : current
+                      ? "border-brand-200 bg-brand-50 text-brand-900"
+                      : "border-line bg-surface-muted/50 text-ink-subtle",
+                )}
+              >
+                {done ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                ) : current ? (
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-brand-600" />
+                ) : (
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-slate-300" />
+                )}
+                <span className="truncate">{label}</span>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    );
+  }
+
   return (
     <details
       open={!run.proposals.length}
-      className="group rounded-2xl border border-slate-200/90 bg-white shadow-2xs transition-all overflow-hidden"
+      className="group overflow-hidden rounded-2xl border border-line bg-surface shadow-2xs transition-all"
     >
-      <summary className="flex cursor-pointer items-center justify-between p-4 sm:p-5 text-sm font-bold text-slate-900 hover:text-sky-700 select-none bg-slate-50/50 hover:bg-slate-50 transition-colors">
-        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 shadow-2xs shrink-0">
-            <Sparkles size={16} />
+      <summary className="flex cursor-pointer select-none items-center justify-between bg-surface-muted/50 p-4 text-sm font-bold text-ink transition-colors hover:bg-surface-muted hover:text-brand-700 sm:px-5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-brand-100 bg-brand-50 text-brand-700">
+            <FileUp size={16} />
           </div>
-          <span className="font-extrabold text-slate-900 tracking-tight">
+          <span className="font-bold tracking-tight text-ink">
             {t(
               run.live
                 ? "assessments:live.documentSetupTitle"
                 : "assessments:aiWorkspace.generationSettings",
             )}
           </span>
-          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 border border-slate-200/80 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-slate-600">
-            <FileText size={12} className="text-slate-400" />
+          <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs font-semibold tabular-nums text-ink-muted">
+            <FileText size={12} className="text-ink-subtle" />
             {t("assessments:aiWorkspace.selectedSources", { count: chosen })}
           </span>
 
           {run.proposals.length > 0 && (
-            <div className="hidden md:flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
-              <span className="text-slate-300">·</span>
+            <div className="hidden items-center gap-1.5 text-[11px] font-medium text-ink-subtle md:flex">
+              <span>·</span>
               {run.live && liveMode && (
-                <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-indigo-700 font-semibold">
+                <span className="rounded-full bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-800">
                   {t(
                     liveMode === "ExtractQuestions"
                       ? "assessments:live.extractMode"
@@ -360,14 +455,14 @@ export function AiGenerationSettings({
               )}
               {!run.live && (
                 <>
-                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-slate-700 font-semibold tabular-nums">
+                  <span className="rounded-full bg-surface-muted px-2 py-0.5 font-semibold tabular-nums text-ink-muted">
                     {run.settings.count}{" "}
                     {t("assessments:questions").toLowerCase()}
                   </span>
-                  <span className="text-slate-300">·</span>
+                  <span>·</span>
                 </>
               )}
-              <span className="truncate max-w-[200px] text-slate-600">
+              <span className="max-w-[200px] truncate text-ink-muted">
                 {run.settings.skills.length > 0
                   ? run.settings.skills
                       .map((s) => t(`assessments:aiWorkspace.skill${s}`))
@@ -377,34 +472,34 @@ export function AiGenerationSettings({
             </div>
           )}
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex shrink-0 items-center gap-2">
           <ChevronDown
             size={18}
-            className="text-slate-400 transition-transform duration-200 group-open:rotate-180"
+            className="text-ink-subtle transition-transform duration-200 group-open:rotate-180"
           />
         </div>
       </summary>
 
       <fieldset
         disabled={locked}
-        className="grid min-w-0 gap-5 border-t border-slate-100 p-4 sm:p-5 sm:grid-cols-2 bg-white"
+        className="grid min-w-0 gap-5 border-t border-line bg-surface p-4 sm:grid-cols-2 sm:p-5"
       >
         {run.live ? (
           <>
             {/* Per-document detection summary */}
             {selectedSources.length > 0 && (
-              <div className="sm:col-span-2 space-y-1.5 pb-1">
-                <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
+              <div className="space-y-1.5 pb-1 sm:col-span-2">
+                <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center">
                   {selectedSources.map((source) => {
                     const analysis = analyzeSource(source.text);
                     const tone =
                       analysis.kind === "questions"
-                        ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                         : analysis.kind === "mixed"
-                          ? "bg-sky-50 text-sky-800 border-sky-200"
+                          ? "border-brand-200 bg-brand-50 text-brand-800"
                           : analysis.kind === "ambiguous"
-                            ? "bg-amber-50 text-amber-800 border-amber-200"
-                            : "bg-slate-100 text-slate-700 border-slate-200";
+                            ? "border-amber-200 bg-amber-50 text-amber-800"
+                            : "border-line bg-surface-muted text-ink-muted";
                     const detectionLabel =
                       analysis.kind === "questions"
                         ? t("assessments:live.detectedQuestions", {
@@ -420,17 +515,17 @@ export function AiGenerationSettings({
                     return (
                       <div
                         key={source.id}
-                        className="flex-1 min-w-[240px] flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/50 px-3 py-1.5 text-xs"
+                        className="flex min-w-[240px] flex-1 items-center justify-between gap-2 rounded-xl border border-line bg-surface-muted/60 px-3 py-2 text-xs"
                       >
-                        <div className="flex items-center gap-1.5 min-w-0">
+                        <div className="flex min-w-0 items-center gap-1.5">
                           <FileText
                             size={14}
-                            className="text-slate-400 shrink-0"
+                            className="shrink-0 text-brand-600"
                           />
-                          <span className="font-semibold text-slate-800 truncate">
+                          <span className="truncate font-semibold text-ink">
                             {source.name}
                           </span>
-                          <span className="text-slate-400 shrink-0 text-[11px] tabular-nums">
+                          <span className="shrink-0 text-[11px] tabular-nums text-ink-subtle">
                             (
                             {t("assessments:live.sourceWordCount", {
                               count: analysis.wordCount,
@@ -439,7 +534,10 @@ export function AiGenerationSettings({
                           </span>
                         </div>
                         <span
-                          className={`shrink-0 inline-flex items-center rounded-full border px-2 py-0.2 text-[10px] font-semibold ${tone}`}
+                          className={cn(
+                            "inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+                            tone,
+                          )}
                         >
                           {detectionLabel}
                         </span>
@@ -454,12 +552,12 @@ export function AiGenerationSettings({
             {detection.hasConflict && (
               <div
                 role="alert"
-                className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 p-3 text-xs text-amber-950"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 p-3 text-xs text-amber-950 sm:col-span-2"
               >
-                <div className="flex items-start gap-2 min-w-0 flex-1">
+                <div className="flex min-w-0 flex-1 items-start gap-2">
                   <AlertTriangle
                     size={15}
-                    className="mt-0.5 text-amber-600 shrink-0"
+                    className="mt-0.5 shrink-0 text-amber-600"
                   />
                   <span>{t("assessments:live.modeConflictNote")}</span>
                 </div>
@@ -486,9 +584,12 @@ export function AiGenerationSettings({
             {showMixedQuestionsGuide && (
               <div
                 role="status"
-                className="sm:col-span-2 flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50/80 p-3 text-xs text-sky-950"
+                className="flex items-start gap-2 rounded-xl border border-brand-200 bg-brand-50/80 p-3 text-xs text-brand-950 sm:col-span-2"
               >
-                <FileText size={15} className="mt-0.5 text-sky-600 shrink-0" />
+                <FileText
+                  size={15}
+                  className="mt-0.5 shrink-0 text-brand-600"
+                />
                 <span>
                   {t("assessments:live.mixedAndQuestionsHint", {
                     extract: detection.extractSources.length,
@@ -499,9 +600,9 @@ export function AiGenerationSettings({
             )}
 
             {/* One Decision: Extract vs Generate */}
-            <div className="sm:col-span-2 space-y-2.5">
+            <div className="space-y-2.5 sm:col-span-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                <span className="text-xs font-bold uppercase tracking-wider text-ink-muted">
                   {t("assessments:live.documentMode")}
                 </span>
                 {chosen > 0 && liveMode === null && (
@@ -510,7 +611,7 @@ export function AiGenerationSettings({
                   </span>
                 )}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <button
                   type="button"
                   disabled={locked}
@@ -519,10 +620,10 @@ export function AiGenerationSettings({
                     store.settings(run.id, { mode: "ExtractQuestions" })
                   }
                   className={cn(
-                    "relative h-full flex flex-col justify-between rounded-xl border p-4 text-left transition-all",
+                    "relative flex h-full flex-col justify-between rounded-2xl border p-4 text-left transition-all duration-150",
                     liveMode === "ExtractQuestions"
-                      ? "border-indigo-500 bg-indigo-50/50 shadow-2xs ring-2 ring-indigo-200/80"
-                      : "border-slate-200/90 bg-white hover:border-slate-300 hover:bg-slate-50/50",
+                      ? "border-brand-600 bg-brand-50/50 ring-2 ring-brand-200"
+                      : "border-line bg-surface hover:border-brand-300 hover:bg-surface-muted/40",
                   )}
                 >
                   <div className="space-y-2.5">
@@ -530,20 +631,20 @@ export function AiGenerationSettings({
                       <div className="flex items-center gap-2.5">
                         <div
                           className={cn(
-                            "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg shadow-2xs",
+                            "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
                             liveMode === "ExtractQuestions"
-                              ? "bg-indigo-600 text-white"
-                              : "bg-slate-100 text-slate-600",
+                              ? "bg-brand-700 text-white"
+                              : "bg-surface-muted text-ink-muted",
                           )}
                         >
                           <FileText size={18} />
                         </div>
                         <div>
-                          <h4 className="text-xs sm:text-sm font-bold text-slate-900 leading-tight">
+                          <h4 className="text-xs font-bold leading-tight text-ink sm:text-sm">
                             {t("assessments:live.extractMode")}
                           </h4>
                           {detection.suggestedMode === "ExtractQuestions" && (
-                            <span className="inline-block mt-0.5 rounded-full bg-emerald-100 px-2 py-0.2 text-[10px] font-bold text-emerald-800">
+                            <span className="mt-0.5 inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
                               {t("assessments:live.recommendedMode")}
                             </span>
                           )}
@@ -553,8 +654,8 @@ export function AiGenerationSettings({
                         className={cn(
                           "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors",
                           liveMode === "ExtractQuestions"
-                            ? "border-indigo-600 bg-indigo-600 text-white"
-                            : "border-slate-300 bg-white",
+                            ? "border-brand-600 bg-brand-600 text-white"
+                            : "border-line-dark bg-surface",
                         )}
                       >
                         {liveMode === "ExtractQuestions" && (
@@ -562,11 +663,11 @@ export function AiGenerationSettings({
                         )}
                       </div>
                     </div>
-                    <p className="text-xs leading-5 text-slate-600">
+                    <p className="text-xs leading-5 text-ink-muted">
                       {t("assessments:live.extractModeDesc")}
                     </p>
                   </div>
-                  <div className="mt-3 pt-2.5 border-t border-slate-100/90 flex items-center justify-between text-[11px] text-slate-500">
+                  <div className="mt-3 flex items-center justify-between border-t border-line pt-2.5 text-[11px] font-medium text-ink-subtle">
                     <span>
                       {detection.estimatedExtractQuestions > 0
                         ? t("assessments:live.detectedQuestions", {
@@ -585,10 +686,10 @@ export function AiGenerationSettings({
                     store.settings(run.id, { mode: "GenerateQuestions" })
                   }
                   className={cn(
-                    "relative h-full flex flex-col justify-between rounded-xl border p-4 text-left transition-all",
+                    "relative flex h-full flex-col justify-between rounded-2xl border p-4 text-left transition-all duration-150",
                     liveMode === "GenerateQuestions"
-                      ? "border-indigo-500 bg-indigo-50/50 shadow-2xs ring-2 ring-indigo-200/80"
-                      : "border-slate-200/90 bg-white hover:border-slate-300 hover:bg-slate-50/50",
+                      ? "border-brand-600 bg-brand-50/50 ring-2 ring-brand-200"
+                      : "border-line bg-surface hover:border-brand-300 hover:bg-surface-muted/40",
                   )}
                 >
                   <div className="space-y-2.5">
@@ -596,20 +697,20 @@ export function AiGenerationSettings({
                       <div className="flex items-center gap-2.5">
                         <div
                           className={cn(
-                            "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg shadow-2xs",
+                            "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
                             liveMode === "GenerateQuestions"
-                              ? "bg-indigo-600 text-white"
-                              : "bg-slate-100 text-slate-600",
+                              ? "bg-brand-700 text-white"
+                              : "bg-surface-muted text-ink-muted",
                           )}
                         >
-                          <Sparkles size={18} />
+                          <Layers size={18} />
                         </div>
                         <div>
-                          <h4 className="text-xs sm:text-sm font-bold text-slate-900 leading-tight">
+                          <h4 className="text-xs font-bold leading-tight text-ink sm:text-sm">
                             {t("assessments:live.generateMode")}
                           </h4>
                           {detection.suggestedMode === "GenerateQuestions" && (
-                            <span className="inline-block mt-0.5 rounded-full bg-indigo-100 px-2 py-0.2 text-[10px] font-bold text-indigo-800">
+                            <span className="mt-0.5 inline-block rounded-full bg-brand-100 px-2 py-0.5 text-[10px] font-bold text-brand-800">
                               {t("assessments:live.recommendedMode")}
                             </span>
                           )}
@@ -619,8 +720,8 @@ export function AiGenerationSettings({
                         className={cn(
                           "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors",
                           liveMode === "GenerateQuestions"
-                            ? "border-indigo-600 bg-indigo-600 text-white"
-                            : "border-slate-300 bg-white",
+                            ? "border-brand-600 bg-brand-600 text-white"
+                            : "border-line-dark bg-surface",
                         )}
                       >
                         {liveMode === "GenerateQuestions" && (
@@ -628,11 +729,11 @@ export function AiGenerationSettings({
                         )}
                       </div>
                     </div>
-                    <p className="text-xs leading-5 text-slate-600">
+                    <p className="text-xs leading-5 text-ink-muted">
                       {t("assessments:live.generateModeDesc")}
                     </p>
                   </div>
-                  <div className="mt-3 pt-2.5 border-t border-slate-100/90 flex items-center justify-between text-[11px] text-slate-500">
+                  <div className="mt-3 flex items-center justify-between border-t border-line pt-2.5 text-[11px] font-medium text-ink-subtle">
                     <span>
                       {t("assessments:live.generatePlannedCount", {
                         count: effectiveGenerateCount,
@@ -644,9 +745,10 @@ export function AiGenerationSettings({
             </div>
 
             {selectedSources.some((s) => s.partial) && (
-              <label className="sm:col-span-2 flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+              <label className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 sm:col-span-2">
                 <input
                   type="checkbox"
+                  className="mt-1 accent-brand-600"
                   checked={run.settings.acknowledgePartialSources ?? false}
                   onChange={(e) =>
                     store.settings(run.id, {
@@ -658,9 +760,9 @@ export function AiGenerationSettings({
               </label>
             )}
 
-            {/* Collapsible Advanced Options - Clean divider, no box-in-a-box */}
+            {/* Collapsible Advanced Options */}
             {advancedOpen && (
-              <div className="sm:col-span-2 space-y-4 border-t border-slate-100 pt-4">
+              <div className="assessments-stage-enter space-y-4 border-t border-line pt-4 sm:col-span-2">
                 <div className="grid gap-4 sm:grid-cols-2">
                   {renderSkillAndLevelControls(true)}
                 </div>
@@ -674,7 +776,7 @@ export function AiGenerationSettings({
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor={`count-override-${run.id}`}
-                      className="text-xs font-bold uppercase tracking-wider text-slate-700"
+                      className="text-xs font-bold uppercase tracking-wider text-ink-muted"
                     >
                       {t("assessments:live.countOverrideLabel")}
                     </label>
@@ -682,7 +784,7 @@ export function AiGenerationSettings({
                       <button
                         type="button"
                         disabled={locked}
-                        className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 disabled:opacity-50"
+                        className="text-[11px] font-semibold text-brand-700 hover:text-brand-800 disabled:opacity-50"
                         onClick={() =>
                           store.settings(run.id, { countOverride: null })
                         }
@@ -717,7 +819,7 @@ export function AiGenerationSettings({
                                 "assessments:live.countOverridePlaceholderExtractAll",
                               )
                       }
-                      className={`${controlClass} normal-case font-normal`}
+                      className={`${controlClass} font-normal normal-case tabular-nums`}
                       value={run.settings.countOverride ?? ""}
                       onChange={(e) =>
                         store.settings(run.id, {
@@ -728,7 +830,7 @@ export function AiGenerationSettings({
                         })
                       }
                     />
-                    <span className="block text-[11px] leading-4 text-slate-500">
+                    <span className="block text-[11px] leading-4 text-ink-subtle">
                       {t("assessments:live.countOverrideHelp")}
                     </span>
                   </div>
@@ -744,14 +846,14 @@ export function AiGenerationSettings({
 
             {/* Preview Count */}
             <div className="space-y-2">
-              <label className="block space-y-1.5 text-xs font-bold uppercase tracking-wider text-slate-700">
+              <label className="block space-y-1.5 text-xs font-bold uppercase tracking-wider text-ink-muted">
                 <span>{t("assessments:aiWorkspace.requestedCount")}</span>
                 <input
                   type="number"
                   min={1}
                   max={100}
                   step={1}
-                  className={`${controlClass} normal-case font-normal`}
+                  className={`${controlClass} font-normal normal-case tabular-nums`}
                   value={
                     Number.isFinite(run.settings.count)
                       ? run.settings.count
@@ -766,7 +868,7 @@ export function AiGenerationSettings({
                 />
               </label>
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <span className="text-[11px] font-medium text-slate-400">
+                <span className="text-[11px] font-medium text-ink-subtle">
                   {t("assessments:aiWorkspace.quickCount")}:
                 </span>
                 {QUICK_COUNTS.map((n) => (
@@ -774,18 +876,19 @@ export function AiGenerationSettings({
                     type="button"
                     key={n}
                     disabled={locked}
-                    className={`rounded-md border px-2 py-0.5 text-xs font-semibold transition-all disabled:opacity-50 ${
+                    className={cn(
+                      "rounded-lg border px-2.5 py-0.5 text-xs font-semibold tabular-nums transition-colors disabled:opacity-50",
                       run.settings.count === n
-                        ? "border-indigo-300 bg-indigo-50 text-indigo-700 shadow-2xs"
-                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:border-slate-300"
-                    }`}
+                        ? "border-brand-300 bg-brand-50 text-brand-800"
+                        : "border-line bg-surface text-ink-muted hover:border-line-dark hover:bg-surface-muted",
+                    )}
                     onClick={() => store.settings(run.id, { count: n })}
                   >
                     {n}
                   </button>
                 ))}
               </div>
-              <span className="block text-[11px] font-normal leading-4 text-slate-500 normal-case">
+              <span className="block text-[11px] font-normal normal-case leading-4 text-ink-subtle">
                 {t("assessments:aiWorkspace.countHelp")}
               </span>
             </div>
@@ -796,24 +899,24 @@ export function AiGenerationSettings({
       </fieldset>
 
       {/* Action Footer */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/40 p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface-muted/40 p-4 sm:px-5">
         <div>
-          {run.live && !processing && !run.proposals.length && (
+          {run.live && !run.proposals.length && (
             <button
               type="button"
               aria-expanded={advancedOpen}
               onClick={() => setAdvancedOpen((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-slate-300 hover:bg-slate-50 transition-colors shadow-2xs"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink-muted shadow-2xs transition-colors hover:border-line-dark hover:bg-surface-muted hover:text-ink"
             >
               {advancedOpen ? (
-                <ChevronDown size={14} className="text-slate-400" />
+                <ChevronDown size={14} className="text-ink-subtle" />
               ) : (
-                <ChevronRight size={14} className="text-slate-400" />
+                <ChevronRight size={14} className="text-ink-subtle" />
               )}
-              <SlidersHorizontal size={13} className="text-slate-400" />
+              <SlidersHorizontal size={13} className="text-ink-subtle" />
               <span>{t("assessments:live.advancedOptions")}</span>
               {activeAdvancedCount > 0 && (
-                <span className="rounded-full bg-indigo-100 px-1.5 py-0.2 text-[10px] font-bold text-indigo-700 tabular-nums">
+                <span className="rounded-full bg-brand-100 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-brand-800">
                   {activeAdvancedCount}
                 </span>
               )}
@@ -822,53 +925,30 @@ export function AiGenerationSettings({
         </div>
 
         <div className="flex items-center gap-3">
-          {processing ? (
-            <>
-              <div
-                role="status"
-                className="inline-flex items-center gap-2 text-sm font-semibold text-indigo-700"
-              >
-                <DolphinSpinner size={16} className="text-indigo-600" />
-                <span className="tabular-nums">
-                  {run.live
-                    ? t("assessments:documentFlow.processingLive", {
-                        seconds: elapsedSeconds,
-                      })
-                    : t("assessments:aiWorkspace.processing")}
-                </span>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => store.cancel(run.id)}
-              >
-                {t("common:actions.cancel")}
-              </Button>
-            </>
-          ) : (
-            <Button
-              size="sm"
-              disabled={
-                run.busy ||
-                !chosen ||
-                Boolean(run.proposals.length) ||
-                Boolean(run.live && liveMode === null)
-              }
-              className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs font-bold px-4 py-2 h-9 text-xs sm:text-sm"
-              onClick={() => {
-                void store.generate(run.id).catch(() => {
-                  /* stored, translated below */
-                });
-              }}
-            >
-              <Sparkles size={14} className="mr-1.5 text-indigo-200" />
+          <Button
+            size="sm"
+            disabled={
+              run.busy ||
+              !chosen ||
+              Boolean(run.proposals.length) ||
+              Boolean(run.live && liveMode === null)
+            }
+            className="h-9 px-4 text-xs font-bold sm:text-sm"
+            onClick={() => {
+              void store.generate(run.id).catch(() => {
+                /* stored, translated below */
+              });
+            }}
+          >
+            <span>
               {run.live
                 ? liveActionLabel
                 : run.status === "failed"
                   ? t("assessments:aiWorkspace.retry")
                   : t("assessments:aiWorkspace.generate")}
-            </Button>
-          )}
+            </span>
+            <ArrowRight size={14} className="ml-1" />
+          </Button>
         </div>
       </div>
     </details>

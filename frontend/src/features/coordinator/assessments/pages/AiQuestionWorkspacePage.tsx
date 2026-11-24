@@ -16,17 +16,25 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
-  ArrowLeft,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   FileText,
+  List,
   Loader2,
-  PanelLeftClose,
-  PanelLeftOpen,
+  Minus,
   Plus,
   Search,
-  Sparkles,
+  SlidersHorizontal,
+  X,
 } from "lucide-react";
 import { toast } from "@/shared/utils/toast";
 import { Button, Modal } from "@/components/ui";
+import { CoordinatorSelectDropdown } from "@/features/coordinator/components/CoordinatorSelectDropdown";
+import { SkillBadge } from "../components/SkillBadge";
+import { cn } from "@/shared/utils/cn";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { useTranslation } from "@/shared/i18n";
 import { UiNotice } from "@/shared/i18n/message";
@@ -34,11 +42,7 @@ import { AiSourcePanel } from "../ai/AiSourcePanel";
 import { AiDocumentUpload } from "../ai/AiDocumentUpload";
 import { AiProposalCard } from "../ai/AiProposalCard";
 import { useApprovalQueue } from "../ai/useApprovalQueue";
-import { normalizeApiError } from "@/shared/api/apiError";
-import {
-  catalogReviewStatus,
-  summarizeCatalogApprovalIssues,
-} from "../review/catalogApprovalSummary";
+
 import { AiGenerationSettings } from "../ai/AiGenerationSettings";
 import { AiProposalEditor } from "../ai/AiProposalEditor";
 import { aiWorkspaceStore as store } from "../ai/aiWorkspaceStore";
@@ -47,19 +51,17 @@ import {
   proposalApproval,
   isSaved,
   proposalIssues,
-  proposalReviewIssues,
   proposalTitle,
+  unconfirmedAiAnswerQuestions,
   type AiRun,
   type AiProposal,
 } from "../ai/aiWorkspaceModel";
-import { FastApproveConfirmDialog } from "../components/FastApproveConfirmDialog";
 import { controlClass } from "../editor/AuthoringFields";
 import {
   catalogApi,
   catalogPreviewEnabled,
   catalogBankFromParams,
   catalogErrorKey,
-  type CatalogQualityCheck,
 } from "../api/catalogApi";
 import { CatalogLookupContext } from "../editor/CatalogLookupContext";
 import {
@@ -145,28 +147,55 @@ export default function AiQuestionWorkspacePage() {
   useLayoutEffect(() => {
     allowConfirmedNavigation.current = false;
   }, [location.key]);
-  const [approve, setApprove] = useState(false);
-  const [checkingQuality, setCheckingQuality] = useState(false);
+  const [approvingDirect, setApprovingDirect] = useState(false);
   const [singleApprovalId, setSingleApprovalId] = useState<string | null>(null);
   const approvalInFlight = useRef(false);
-  const [qualityChecks, setQualityChecks] = useState<
-    Record<string, CatalogQualityCheck>
-  >({});
-  const checkedRevisions = useRef<Record<string, number>>({});
-  const qualityController = useRef<AbortController | null>(null);
-  useEffect(() => () => qualityController.current?.abort(), []);
-  const [approvalSnapshot, setApprovalSnapshot] = useState<{
-    runId: string;
-    revisions: Record<string, number>;
-    single?: boolean;
-  }>({ runId: "", revisions: {} });
   const [batch, setBatch] = useState(false);
   const [batchCefr, setBatchCefr] = useState("");
   const [batchDetailLabel, setBatchDetailLabel] = useState("");
   const [batchError, setBatchError] = useState(false);
   const [remove, setRemove] = useState<string | null>(null);
   const [approveError, setApproveError] = useState(false);
-  const main = useRef<HTMLElement>(null);
+  const [viewMode, setViewMode] = useState<
+    "proposals" | "sources" | "setup" | null
+  >(null);
+  const prevRunMetaRef = useRef<{
+    id: string;
+    status?: string;
+    count: number;
+  }>({ id: "", status: undefined, count: 0 });
+  useEffect(() => {
+    const prev = prevRunMetaRef.current;
+    const currentId = run?.id ?? runId;
+    const currentStatus = run?.status;
+    const currentCount = run?.proposals.length ?? 0;
+
+    if (prev.id !== currentId) {
+      setViewMode(null);
+    } else if (
+      (prev.status === "processing" &&
+        currentStatus !== "processing" &&
+        currentCount > 0) ||
+      (prev.count === 0 && currentCount > 0 && currentStatus !== "processing")
+    ) {
+      setViewMode("proposals");
+    }
+
+    prevRunMetaRef.current = {
+      id: currentId,
+      status: currentStatus,
+      count: currentCount,
+    };
+  }, [run?.id, runId, run?.status, run?.proposals.length]);
+  const [railStatusFilter, setRailStatusFilter] = useState<
+    "all" | "pending" | "approved"
+  >("all");
+  const [panelOpen, setPanelOpen] = useState(() =>
+    typeof window !== "undefined"
+      ? window.matchMedia("(min-width: 900px)").matches
+      : true,
+  );
+  const main = useRef<HTMLDivElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
   const queue = useApprovalQueue(main, run?.id ?? runId);
   const active = run?.proposals.find(
@@ -179,23 +208,29 @@ export default function AiQuestionWorkspacePage() {
         (p) => p.selected && proposalApproval(p) !== "Approved",
       ) ?? []);
   const visible = filtered.slice(0, run?.view.limit ?? 20);
-  const listVisible =
-    !active && Boolean(run && (run.status === "ready" || run.proposals.length));
+  const listVisible = Boolean(
+    run && (run.status === "ready" || run.proposals.length),
+  );
   const activeId = active?.id;
-  const listScroll = run?.view.listScroll ?? 0;
   const busy = Boolean(
     run?.busy ||
-      approve ||
-      checkingQuality ||
+      approvingDirect ||
       queue.heldIds.length ||
       run?.status === "processing",
-  );
-  const sourcePanelOpen = Boolean(
-    run?.view.sourceOpen && run.sources.some((source) => !source.removed),
   );
   const writeView = (patch: Partial<AiRun["view"]>) => {
     if (run) store.view(run.id, patch);
   };
+  useEffect(() => {
+    if (!activeId) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !approvingDirect && !batch && !remove) {
+        if (run) store.view(run.id, { proposalId: null });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [activeId, approvingDirect, batch, remove, run]);
   const resetFilters = () =>
     writeView({
       query: "",
@@ -206,7 +241,7 @@ export default function AiQuestionWorkspacePage() {
     });
   const setFilter = (patch: Partial<AiRun["view"]>) => {
     writeView({ ...patch, limit: 20, listScroll: 0 });
-    if (main.current) main.current.scrollTop = 0;
+    main.current?.scrollTo({ top: 0 });
   };
   useEffect(() => {
     if (!run?.dirty && run?.status !== "processing") return;
@@ -216,10 +251,6 @@ export default function AiQuestionWorkspacePage() {
     window.addEventListener("beforeunload", unload);
     return () => window.removeEventListener("beforeunload", unload);
   }, [run?.dirty, run?.status]);
-  useLayoutEffect(() => {
-    if (listVisible && main.current) main.current.scrollTop = listScroll;
-    else if (activeId && main.current) main.current.scrollTop = 0;
-  }, [listVisible, activeId, listScroll]);
   useEffect(() => {
     if (
       typeof IntersectionObserver === "undefined" ||
@@ -315,25 +346,28 @@ export default function AiQuestionWorkspacePage() {
   };
   const save = async (
     mode: "draft" | "approve",
-    onlyClean = false,
-    reviewComment = "",
-    snapshot = approvalSnapshot,
-    reports = qualityChecks,
+    targetIds?: string[],
+    single = false,
   ) => {
-    const ids =
-      mode === "approve"
-        ? Object.keys(snapshot.revisions)
-        : selected.map((p) => p.id);
+    const ids = targetIds ?? selected.map((p) => p.id);
+    if (!ids.length) return;
+    const latestRun = store.get(run.id) ?? run;
+    const revisions = Object.fromEntries(
+      latestRun.proposals
+        .filter((p) => ids.includes(p.id))
+        .map((p) => [p.id, p.revision]),
+    );
     if (mode === "approve") queue.hold(ids);
     try {
       const result = await store.commit(
         run.id,
         ids,
         mode,
-        onlyClean,
-        reviewComment,
-        mode === "approve" ? snapshot.revisions : undefined,
-        mode === "approve" ? reports : undefined,
+        false,
+        "",
+        mode === "approve" ? revisions : undefined,
+        undefined,
+        mode === "approve",
       );
       const current = store.get(run.id)!;
       const approved = current.proposals.filter(
@@ -369,7 +403,7 @@ export default function AiQuestionWorkspacePage() {
                   ? run.live
                     ? "assessments:live.documentSavedDraftCount"
                     : "assessments:aiWorkspace.savedDraftCount"
-                  : snapshot.single && approvedItem
+                  : single && approvedItem
                     ? approvedItem.draft.kind === "questionSet"
                       ? "assessments:reviewQueue.approvedSet"
                       : "assessments:reviewQueue.approvedQuestion"
@@ -412,7 +446,6 @@ export default function AiQuestionWorkspacePage() {
           },
         );
       }
-      setApprove(false);
       setApproveError(false);
     } catch (error) {
       if (mode === "approve") {
@@ -421,13 +454,9 @@ export default function AiQuestionWorkspacePage() {
       }
     }
   };
-  const requestApproval = async (
-    items = selected,
-    singleId?: string,
-    retry = false,
-  ) => {
+
+  const approveDirectly = async (items = selected, singleId?: string) => {
     if (
-      (approve && !retry) ||
       approvalInFlight.current ||
       run.busy ||
       queue.heldIds.length ||
@@ -436,142 +465,77 @@ export default function AiQuestionWorkspacePage() {
       return;
     const eligible = items.filter((p) => proposalApproval(p) !== "Approved");
     if (!eligible.length) return;
+
+    const structuralIssuesById = new Map(
+      eligible.map((p) => [
+        p.id,
+        proposalIssues(p, "review", lookups).filter(
+          (issue) =>
+            issue.severity === "blocker" &&
+            issue.code !== "AI_ANSWER_UNCONFIRMED",
+        ),
+      ]),
+    );
+    const blockedItems = eligible.filter(
+      (p) => (structuralIssuesById.get(p.id)?.length ?? 0) > 0,
+    );
+    const readyItems = eligible.filter(
+      (p) => (structuralIssuesById.get(p.id)?.length ?? 0) === 0,
+    );
+
+    if (blockedItems.length > 0) {
+      store.showIssues(
+        run.id,
+        blockedItems.map((p) => p.id),
+      );
+    }
+    if (!readyItems.length) {
+      toast.warning(
+        <UiNotice
+          message={{
+            key: "assessments:aiWorkspace.approveBlockedToast",
+            values: { count: blockedItems.length },
+          }}
+        />,
+      );
+      if (singleId) {
+        const firstField = structuralIssuesById.get(singleId)?.[0]?.field;
+        const target = eligible.find((p) => p.id === singleId);
+        if (target) openProposalEditor(target, firstField);
+      }
+      return;
+    }
+
     approvalInFlight.current = true;
-    queue.rememberFocus(eligible.map((proposal) => proposal.id));
-    store.showIssues(
-      run.id,
-      eligible.map((p) => p.id),
-    );
-    setApproveError(false);
-    const snapshot = {
-      runId: run.id,
-      single: Boolean(singleId),
-      revisions: Object.fromEntries(eligible.map((p) => [p.id, p.revision])),
-    };
-    let reports: Record<string, CatalogQualityCheck> = Object.fromEntries(
-      eligible.flatMap((p) => {
-        const existing = qualityChecks[p.id];
-        return existing?.executionStatus === "Succeeded" &&
-          checkedRevisions.current[p.id] === p.revision
-          ? [[p.id, existing] as const]
-          : [];
-      }),
-    );
-    setApprovalSnapshot(snapshot);
-    setQualityChecks(reports);
+    setApprovingDirect(true);
     setSingleApprovalId(singleId ?? null);
-    setApprove(!singleId);
-    setCheckingQuality(true);
-    const controller = new AbortController();
-    qualityController.current?.abort();
-    qualityController.current = controller;
+    setApproveError(false);
+    queue.rememberFocus(readyItems.map((proposal) => proposal.id));
+
     try {
-      const pendingProposals = eligible.filter(
-        (proposal) =>
-          run.live &&
-          !reports[proposal.id] &&
-          !proposalIssues(proposal, "review", lookups).some(
-            (issue) => issue.severity === "blocker",
-          ),
-      );
-      const failed = (code: string): CatalogQualityCheck => ({
-        id: 0,
-        contentFingerprint: "",
-        executionStatus: "Failed",
-        findings: [],
-        errorCode: code,
-      });
-      // Every unsaved draft is saved in one go (the store groups them per request), then the checks run in small groups
-      // at the same time: the AI review of one group no longer waits for the previous one.
-      const unsavedIds = pendingProposals
-        .filter((p) => !isSaved(p))
+      const needsConfirmIds = readyItems
+        .filter((p) => unconfirmedAiAnswerQuestions(p).length > 0)
         .map((p) => p.id);
-      if (unsavedIds.length > 0) {
-        try {
-          await store.commit(run.id, unsavedIds, "draft");
-        } catch (error) {
-          if (controller.signal.aborted) return;
-          const code = normalizeApiError(error).code || "DEFAULT";
-          for (const id of unsavedIds)
-            reports = { ...reports, [id]: failed(code) };
-          setQualityChecks({ ...reports });
-        }
+      if (needsConfirmIds.length > 0) {
+        store.confirmAiAnswersBatch(run.id, needsConfirmIds);
       }
-      if (controller.signal.aborted) return;
-      const latestRun = store.get(run.id);
-      if (!latestRun) return;
-      const savedMap = new Map<string, AiProposal>();
-      for (const p of pendingProposals) {
-        if (reports[p.id]) continue;
-        const currentProp = latestRun.proposals.find(
-          (item) => item.id === p.id,
-        );
-        if (currentProp?.savedEntry)
-          savedMap.set(currentProp.savedEntry.id, currentProp);
-      }
-      const entryIds = Array.from(savedMap.keys());
-      const groupSize = 5;
-      const groups: string[][] = [];
-      for (let i = 0; i < entryIds.length; i += groupSize)
-        groups.push(entryIds.slice(i, i + groupSize));
-      await Promise.all(
-        groups.map(async (group) => {
-          let batchResult: Record<string, CatalogQualityCheck>;
-          try {
-            batchResult = await catalogApi.checkBatch(
-              run.bank,
-              group,
-              controller.signal,
-            );
-          } catch (error) {
-            if (controller.signal.aborted) return;
-            const code = normalizeApiError(error).code || "DEFAULT";
-            batchResult = Object.fromEntries(
-              group.map((id) => [id, failed(code)]),
-            );
-          }
-          if (controller.signal.aborted) return;
-          for (const entryId of group) {
-            const prop = savedMap.get(entryId)!;
-            const report = batchResult[entryId] ?? failed("DEFAULT");
-            if (report.executionStatus === "Succeeded")
-              checkedRevisions.current[prop.id] = prop.revision;
-            reports = { ...reports, [prop.id]: report };
-          }
-          setQualityChecks({ ...reports });
-        }),
+      await save(
+        "approve",
+        readyItems.map((p) => p.id),
+        Boolean(singleId),
       );
-      if (controller.signal.aborted || !singleId) return;
-      const current = store
-        .get(run.id)!
-        .proposals.find((p) => p.id === singleId)!;
-      const issues = proposalReviewIssues(current, lookups, reports[singleId]);
-      if (issues.some((issue) => issue.severity === "blocker")) return;
-      if (issues.some((issue) => issue.severity === "warning")) {
-        setApprove(true);
-        return;
-      }
-      await save("approve", false, "", snapshot, reports);
-    } catch (error) {
-      if (singleId && !controller.signal.aborted)
-        setQualityChecks({
-          [singleId]: {
-            id: 0,
-            contentFingerprint: "",
-            executionStatus: "Failed",
-            findings: [],
-            errorCode: normalizeApiError(error).code || "DEFAULT",
-          },
-        });
+    } catch {
+      toast.error(
+        <UiNotice message={{ key: "assessments:live.errors.DEFAULT" }} />,
+      );
     } finally {
       approvalInFlight.current = false;
-      if (qualityController.current === controller) {
-        setCheckingQuality(false);
-        setSingleApprovalId(null);
-      }
+      setApprovingDirect(false);
+      setSingleApprovalId(null);
       void client.invalidateQueries({ queryKey: ["question-catalog"] });
     }
   };
+
   const approveTargets = selected.filter(
     (p) =>
       !isSaved(p) ||
@@ -580,40 +544,20 @@ export default function AiQuestionWorkspacePage() {
         : p.savedEntry?.set
       )?.reviewStatus !== "Approved",
   );
-  const reviewTargets = run.proposals.filter(
-    (p) =>
-      Object.hasOwn(approvalSnapshot.revisions, p.id) &&
-      proposalApproval(p) !== "Approved",
-  );
   const pendingCount = run.proposals.filter(
     (p) => proposalApproval(p) !== "Approved",
   ).length;
   const approvedCount = run.proposals.length - pendingCount;
-  const reviewItems = reviewTargets.map((proposal) => {
-    const report = qualityChecks[proposal.id];
-    const issues = proposalReviewIssues(
-      proposal,
-      lookups,
-      report?.executionStatus === "Succeeded" ? report : undefined,
-    );
-    return {
-      id: proposal.id,
-      title: proposalTitle(proposal),
-      issues,
-      status: catalogReviewStatus(issues, report, Boolean(run.live)),
-      errorCode: report?.errorCode,
-    };
-  });
-  const approvalStats = summarizeCatalogApprovalIssues(
-    reviewItems
-      .filter((item) => item.status === "ready" || item.status === "blocked")
-      .map((item) => item.issues),
+  const selectableVisible = visible.filter(
+    (p) => proposalApproval(p) !== "Approved",
   );
-  const issueText = (issue: ReturnType<typeof proposalIssues>[number]) =>
-    t(issue.i18nKey, {
-      ...issue.params,
-      defaultValue: t("assessments:authoring.validation.checkField"),
-    });
+  const selectedVisibleCount = selectableVisible.filter(
+    (p) => p.selected,
+  ).length;
+  const allVisibleSelected =
+    selectableVisible.length > 0 &&
+    selectedVisibleCount === selectableVisible.length;
+  const someVisibleSelected = selectedVisibleCount > 0 && !allVisibleSelected;
   const batchSkills = [...new Set(selected.map((p) => p.draft.skillCode))];
   const batchLabelSuggestions =
     batchSkills.length === 1
@@ -636,826 +580,1073 @@ export default function AiQuestionWorkspacePage() {
     ].includes(run.error)
       ? run.error
       : "saveFailed";
+  const activeSources = run.sources.filter((s) => !s.removed);
+  const hasProposals = run.proposals.length > 0;
+  const effectiveView: "proposals" | "sources" | "setup" =
+    run.status === "processing"
+      ? "setup"
+      : viewMode === "sources" && activeSources.length > 0
+        ? "sources"
+        : viewMode === "setup"
+          ? "setup"
+          : hasProposals
+            ? "proposals"
+            : "setup";
+  const pendingProposals = run.proposals.filter(
+    (p) => proposalApproval(p) !== "Approved",
+  );
+  const activeProposalNumber = active
+    ? run.proposals.findIndex((p) => p.id === active.id) + 1
+    : null;
+  const activePendingIndex = active
+    ? pendingProposals.findIndex((p) => p.id === active.id)
+    : -1;
+  const totalQuestionsCount = run.proposals.reduce(
+    (sum, proposal) => sum + proposal.draft.questions.length,
+    0,
+  );
+  const approvalPercent = hasProposals
+    ? Math.round((approvedCount / run.proposals.length) * 100)
+    : 0;
+  const bankLabel = t(
+    run.bank === "Placement"
+      ? "assessments:aiWorkspace.placementBank"
+      : "assessments:aiWorkspace.practiceBank",
+  );
+  const railProposals = run.proposals.filter((p) => {
+    const isApproved = proposalApproval(p) === "Approved";
+    if (railStatusFilter === "pending") return !isApproved;
+    if (railStatusFilter === "approved") return isApproved;
+    return true;
+  });
+
+  const openProposalEditor = (proposal: AiProposal, field?: string) => {
+    store.showIssues(run.id, [proposal.id]);
+    writeView({
+      proposalId: proposal.id,
+      focusField: field,
+    });
+  };
+  const jumpToProposalInList = (proposal: AiProposal) => {
+    if (active) {
+      if (proposalApproval(proposal) !== "Approved") {
+        openProposalEditor(proposal);
+      }
+      return;
+    }
+    setViewMode("proposals");
+    const filteredIdx = filtered.findIndex((p) => p.id === proposal.id);
+    if (filteredIdx >= (run.view.limit ?? 20)) {
+      writeView({ limit: filteredIdx + 10 });
+    }
+    requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLElement>(`[data-ai-proposal="${proposal.id}"]`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  };
+  const openSourceCitation = (sourceId: string, segmentId: string) => {
+    writeView({
+      proposalId: null,
+      sourceOpen: true,
+      sourceId,
+      segmentId,
+      sourceReveal: (run.view.sourceReveal ?? 0) + 1,
+    });
+    setViewMode("sources");
+  };
+
   return (
     <CatalogLookupContext.Provider value={lookups}>
+      {/* Cloned floating-card shell matching Mentor TeachingWorkspacePage */}
       <div
-        className="flex h-full min-h-0 min-w-0 flex-col bg-white"
+        ref={main}
+        className="flex h-full min-h-0 w-full flex-col overflow-y-auto bg-transparent"
         data-ai-workspace
       >
-        <header className="shrink-0 border-b border-slate-200 bg-white px-3 py-3 sm:px-5">
+        {/* ─── 1. Floating Transparent Top Bar on Canvas ─── */}
+        <header className="relative z-30 shrink-0 px-4 py-2 sm:px-5 lg:px-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
-              <button
-                type="button"
-                className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-sky-700 hover:underline"
-                disabled={run.busy}
-                onClick={back}
-              >
-                <ArrowLeft size={14} />
-                {t("assessments:authoring.backToBank")}
-              </button>
-              <h1 className="flex items-center gap-2 text-lg font-bold text-slate-900 sm:text-xl">
-                <Sparkles className="shrink-0 text-indigo-600" size={21} />
-                {t(
-                  run.live
-                    ? "assessments:live.addFromDocument"
-                    : "assessments:aiWorkspace.title",
-                )}
-              </h1>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-800">
-                {t(
-                  run.bank === "Placement"
-                    ? "assessments:aiWorkspace.placementBank"
-                    : "assessments:aiWorkspace.practiceBank",
-                )}
-              </span>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={run.busy || run.status === "processing"}
-                onClick={() => {
-                  if (hasPendingWork) setNewRunRequested(true);
-                  else startNewRun();
-                }}
-              >
-                <Plus size={15} />
-                {t("assessments:aiWorkspace.newRun")}
-              </Button>
-            </div>
-          </div>
-          {!run.live && (
-            <p className="mt-2 text-xs leading-5 text-indigo-800">
-              <span className="hidden sm:inline">
-                {t("assessments:aiWorkspace.previewNotice")}
-              </span>
-              <span className="sm:hidden">
-                {t("assessments:aiWorkspace.previewShort")}
-              </span>
-            </p>
-          )}
-        </header>
-        <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-          {sourcePanelOpen ? (
-            <div
-              className={`h-full w-full shrink-0 lg:w-[300px] ${run.view.sourceWide ? "xl:w-[480px]" : "xl:w-[320px]"}`}
-            >
-              <AiSourcePanel run={run} />
-            </div>
-          ) : run.sources.some((source) => !source.removed) ? (
-            <aside
-              aria-label={t("assessments:aiWorkspace.sources")}
-              className="hidden shrink-0 flex-col items-center border-r border-slate-200 bg-slate-50/80 py-3 lg:flex w-14 space-y-2.5 z-10"
-            >
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-9 w-9 p-0 text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 rounded-xl"
-                aria-label={t("assessments:aiWorkspace.showSources")}
-                onClick={() => writeView({ sourceOpen: true })}
-                title={t("assessments:aiWorkspace.showSources")}
-              >
-                <PanelLeftOpen size={18} />
-              </Button>
-              <div className="h-px w-8 bg-slate-200/80" />
-              <div className="flex-1 w-full flex flex-col items-center space-y-2 overflow-y-auto px-1 py-1 scrollbar-none">
-                {run.sources
-                  .filter((s) => !s.removed)
-                  .map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      title={`${s.name} (${Math.ceil(s.size / 1024)} KB)`}
-                      className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-all ${
-                        s.selected
-                          ? "border-sky-300 bg-sky-50 text-sky-700 shadow-2xs ring-1 ring-sky-200"
-                          : "border-slate-200/90 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-800"
-                      }`}
-                      onClick={() =>
-                        writeView({
-                          sourceOpen: true,
-                          sourceId: s.id,
-                          segmentId: null,
-                        })
-                      }
-                    >
-                      <FileText size={16} />
-                    </button>
-                  ))}
-              </div>
-            </aside>
-          ) : null}
-          <div
-            className={`${sourcePanelOpen ? "hidden lg:flex" : "flex"} min-h-0 min-w-0 flex-1 flex-col`}
-          >
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 sm:px-5">
-              <Button
-                data-ai-source-trigger
-                size="sm"
-                variant="ghost"
-                onClick={() => writeView({ sourceOpen: !run.view.sourceOpen })}
-              >
-                {sourcePanelOpen ? (
-                  <>
-                    <PanelLeftClose size={16} />
-                    <span>{t("assessments:aiWorkspace.collapseSources")}</span>
-                  </>
-                ) : (
-                  <>
-                    <PanelLeftOpen size={16} />
-                    <span>
-                      {t("assessments:aiWorkspace.expandSources")} (
-                      {run.sources.filter((source) => !source.removed).length})
-                    </span>
-                  </>
-                )}
-              </Button>
-              {run.proposals.length > 0 && (
-                <p
-                  aria-live="polite"
-                  className="flex flex-wrap justify-end gap-x-3 text-xs leading-5 text-slate-500"
+              <div className="mb-1 flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
+                <button
+                  type="button"
+                  disabled={run.busy}
+                  onClick={back}
+                  className="inline-flex min-h-6 shrink-0 items-center gap-1 hover:text-brand-700"
                 >
-                  <span>
-                    {t("assessments:documentFlow.resultsSummary", {
-                      items: run.proposals.length,
-                      questions: run.proposals.reduce(
-                        (sum, proposal) =>
-                          sum + proposal.draft.questions.length,
-                        0,
-                      ),
-                    })}
-                  </span>
-                  <span>
+                  <ChevronLeft className="size-4" />
+                  {t("assessments:authoring.backToBank")}
+                </button>
+                <span aria-hidden="true">/</span>
+                <span className="truncate">{bankLabel}</span>
+              </div>
+
+              <div className="flex min-w-0 flex-wrap items-center gap-3">
+                <h1 className="min-w-0 break-words text-xl font-semibold text-ink">
+                  {t(
+                    run.live
+                      ? "assessments:live.addFromDocument"
+                      : "assessments:aiWorkspace.title",
+                  )}
+                </h1>
+                {hasProposals && (
+                  <span className="hidden items-center gap-1.5 text-xs tabular-nums text-ink-muted sm:inline-flex">
+                    <CheckCircle2 className="size-3.5 text-emerald-600" />
                     {t("assessments:reviewQueue.progress", {
                       pending: pendingCount,
                       reviewed: approvedCount,
                       total: run.proposals.length,
                     })}
                   </span>
-                </p>
-              )}
-            </div>
-            <main
-              ref={main}
-              tabIndex={-1}
-              className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-slate-50/50 px-3.5 py-4 sm:px-6 scrollbar-thin scrollbar-thumb-slate-200"
-              aria-label={t("assessments:aiWorkspace.results")}
-            >
-              <div className="mx-auto max-w-6xl space-y-4">
-                {run.error && (
-                  <div
-                    role="alert"
-                    className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-6 text-red-800"
-                  >
-                    {t(
-                      run.live && run.error === "settingsInvalid"
-                        ? "assessments:live.documentSettingsInvalid"
-                        : run.live && run.error?.startsWith("CATALOG_")
-                          ? `assessments:live.errors.${run.error}`
-                          : `assessments:aiWorkspace.${errorKey}`,
-                      {
-                        defaultValue: t("assessments:aiWorkspace.saveFailed"),
-                      },
-                    )}
-                  </div>
-                )}
-                {active ? (
-                  <AiProposalEditor
-                    key={active.id}
-                    run={run}
-                    proposal={active}
-                    focusField={run.view.focusField}
-                    onCitation={(i) => {
-                      const ref = active.references[i];
-                      writeView({
-                        sourceOpen: true,
-                        sourceId: ref.sourceId,
-                        segmentId: ref.segmentId,
-                        sourceReveal: (run.view.sourceReveal ?? 0) + 1,
-                      });
-                    }}
-                  />
-                ) : (
-                  <>
-                    {run.live &&
-                    !run.sources.some((source) => !source.removed) ? (
-                      <AiDocumentUpload run={run} variant="landing" />
-                    ) : pendingCount > 0 ||
-                      queue.heldIds.length > 0 ||
-                      approvedCount === 0 ? (
-                      <AiGenerationSettings
-                        run={run}
-                        missingLevels={missingLevels}
-                        onSplitSources={splitSources}
-                      />
-                    ) : null}
-                    {run.live &&
-                      run.sourceProgress &&
-                      run.sourceProgress.totalSegments > 0 && (
-                        <section
-                          aria-label={t("assessments:documentFlow.scopeTitle")}
-                          className="rounded-xl border border-sky-100 bg-sky-50/60 p-3 text-sm text-sky-900"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-3">
-                            <p className="font-semibold">
-                              {t("assessments:documentFlow.coverage", {
-                                processed: run.sourceProgress.processedSegments,
-                                total: run.sourceProgress.totalSegments,
-                              })}
-                            </p>
-                            {run.sourceProgress.hasMoreSources &&
-                              (run.status === "ready" ||
-                                run.status === "failed") && (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={busy}
-                                  onClick={() => {
-                                    void store
-                                      .generate(run.id, 0, true)
-                                      .catch(() => {
-                                        /* translated run error */
-                                      });
-                                  }}
-                                >
-                                  {t("assessments:documentFlow.continue")}
-                                </Button>
-                              )}
-                          </div>
-                          <p className="mt-1 text-xs leading-5 text-sky-800">
-                            {t("assessments:documentFlow.scopeHelp")}
-                          </p>
-                          {run.generation &&
-                            (run.generation.rejected > 0 ||
-                              run.limitedByCount) && (
-                              <p
-                                data-testid="generation-summary"
-                                className="mt-1 text-xs leading-5 text-sky-900"
-                              >
-                                {t(
-                                  "assessments:documentFlow.generationSummary",
-                                  {
-                                    generated: run.generation.generated,
-                                    calls: run.generation.calls,
-                                    kept:
-                                      run.proposals.length +
-                                      (run.discardedProposalCount ?? 0),
-                                    rejected: run.generation.rejected,
-                                  },
-                                )}
-                                {Object.values(run.generation.reasons).some(
-                                  (count) => count > 0,
-                                ) && (
-                                  <>
-                                    {" "}
-                                    {Object.entries(run.generation.reasons)
-                                      .filter(([, count]) => count > 0)
-                                      .map(
-                                        ([code, count]) =>
-                                          `${t(`assessments:documentFlow.rejection.${code}`, { defaultValue: code })}: ${count}`,
-                                      )
-                                      .join(" · ")}
-                                  </>
-                                )}
-                              </p>
-                            )}
-                        </section>
-                      )}
-                    {run.live && run.completing && (
-                      <div
-                        role="status"
-                        data-testid="completion-status"
-                        className="flex items-center gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 text-sm font-medium text-indigo-900"
-                      >
-                        <Loader2
-                          size={16}
-                          className="animate-spin shrink-0 text-indigo-600"
-                        />
-                        <span>
-                          {t("assessments:live.completingMissingDetails")}
-                        </span>
-                      </div>
-                    )}
-                    {run.live &&
-                      !run.completing &&
-                      run.completionStatus === "Failed" && (
-                        <div
-                          role="alert"
-                          data-testid="completion-failed"
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950"
-                        >
-                          <div className="flex items-center gap-2">
-                            <AlertTriangle
-                              size={16}
-                              className="shrink-0 text-amber-600"
-                            />
-                            <span>
-                              {t("assessments:live.completionFailedHelp")}
-                            </span>
-                          </div>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            disabled={busy}
-                            onClick={() => {
-                              void store.complete(run.id);
-                            }}
-                          >
-                            {t("assessments:live.retryCompletion")}
-                          </Button>
-                        </div>
-                      )}
-                    {run.live && run.limitedByCount && (
-                      <p
-                        role="status"
-                        data-testid="limited-by-count-notice"
-                        className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900"
-                      >
-                        {t("assessments:live.limitedByCountNotice", {
-                          count: run.settings.count ?? 40,
-                        })}
-                      </p>
-                    )}
-                    {run.status === "cancelled" && (
-                      <p
-                        role="status"
-                        className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600"
-                      >
-                        {t("assessments:aiWorkspace.cancelled")}
-                      </p>
-                    )}
-                    {run.partial &&
-                      !run.limitedByCount &&
-                      run.status === "ready" &&
-                      (pendingCount > 0 || queue.heldIds.length > 0) && (
-                        <p
-                          role="status"
-                          className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900"
-                        >
-                          {t("assessments:documentFlow.partialHelp")}
-                        </p>
-                      )}
-                    {(run.status === "ready" || run.proposals.length > 0) && (
-                      <>
-                        {(pendingCount > 0 || queue.heldIds.length > 0) && (
-                          <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-slate-200 bg-white p-3 xl:grid-cols-4">
-                            <label className="relative col-span-2 block xl:col-span-1">
-                              <Search
-                                className="absolute left-3.5 top-3 text-slate-400"
-                                size={16}
-                              />
-                              <input
-                                type="search"
-                                className={`${controlClass} pl-10 h-10`}
-                                aria-label={t("assessments:aiWorkspace.search")}
-                                placeholder={t(
-                                  "assessments:aiWorkspace.search",
-                                )}
-                                value={run.view.query}
-                                onChange={(e) =>
-                                  setFilter({ query: e.target.value })
-                                }
-                              />
-                            </label>
-                            <div className="contents">
-                              <select
-                                className={controlClass}
-                                aria-label={t("assessments:aiWorkspace.skills")}
-                                value={run.view.skill}
-                                onChange={(e) =>
-                                  setFilter({ skill: e.target.value })
-                                }
-                              >
-                                <option value="all">
-                                  {t("assessments:aiWorkspace.allSkills")}
-                                </option>
-                                {(
-                                  [
-                                    "Grammar",
-                                    "Vocabulary",
-                                    "Reading",
-                                    "Listening",
-                                  ] as const
-                                ).map((s) => (
-                                  <option key={s} value={s}>
-                                    {t(`assessments:aiWorkspace.skill${s}`)}
-                                  </option>
-                                ))}
-                              </select>
-                              <select
-                                className={controlClass}
-                                aria-label={t("assessments:aiWorkspace.levels")}
-                                value={run.view.level}
-                                onChange={(e) =>
-                                  setFilter({ level: e.target.value })
-                                }
-                              >
-                                <option value="all">
-                                  {t("assessments:aiWorkspace.allLevels")}
-                                </option>
-                                {ALL_CEFR_BANDS.map((v) => (
-                                  <option key={v}>{v}</option>
-                                ))}
-                              </select>
-                              <select
-                                className={controlClass}
-                                aria-label={t(
-                                  "assessments:aiWorkspace.sourceFilter",
-                                )}
-                                value={run.view.sourceFilter}
-                                onChange={(e) =>
-                                  setFilter({ sourceFilter: e.target.value })
-                                }
-                              >
-                                <option value="all">
-                                  {t("assessments:aiWorkspace.allSources")}
-                                </option>
-                                {run.sourceSnapshot.map((s) => (
-                                  <option key={s.id} value={s.id}>
-                                    {s.name}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                            <div className="col-span-2 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2 text-xs xl:col-span-4">
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-8 text-xs font-semibold text-slate-700 hover:text-sky-700"
-                                disabled={busy}
-                                onClick={() =>
-                                  store.select(
-                                    run.id,
-                                    visible.map((p) => p.id),
-                                    true,
-                                  )
-                                }
-                              >
-                                {t("assessments:aiWorkspace.selectDisplayed", {
-                                  count: visible.length,
-                                })}
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-8 text-xs font-semibold text-slate-700 hover:text-sky-700"
-                                disabled={busy}
-                                onClick={() =>
-                                  store.select(
-                                    run.id,
-                                    run.proposals.map((p) => p.id),
-                                    false,
-                                  )
-                                }
-                              >
-                                {t("assessments:aiWorkspace.clearSelection")}
-                              </Button>
-                              <span className="ml-auto font-medium text-slate-500 tabular-nums">
-                                {t("assessments:aiWorkspace.resultCount", {
-                                  shown: visible.length,
-                                  total: filtered.length,
-                                })}
-                              </span>
-                            </div>
-                          </div>
-                        )}
-                        <ol className="space-y-4">
-                          {visible.map((proposal) => (
-                            <AiProposalCard
-                              key={proposal.id}
-                              run={run}
-                              proposal={proposal}
-                              number={
-                                run.proposals.findIndex(
-                                  (p) => p.id === proposal.id,
-                                ) + 1
-                              }
-                              busy={busy}
-                              approving={
-                                singleApprovalId === proposal.id &&
-                                checkingQuality
-                              }
-                              onApprove={() =>
-                                void requestApproval([proposal], proposal.id)
-                              }
-                              qualityCheck={
-                                approvalSnapshot.runId === run.id &&
-                                approvalSnapshot.revisions[proposal.id] ===
-                                  proposal.revision
-                                  ? qualityChecks[proposal.id]
-                                  : undefined
-                              }
-                              onSelect={(selected) =>
-                                store.select(run.id, [proposal.id], selected)
-                              }
-                              onEdit={(field) => {
-                                store.showIssues(run.id, [proposal.id]);
-                                writeView({
-                                  proposalId: proposal.id,
-                                  focusField: field,
-                                  listScroll: main.current?.scrollTop ?? 0,
-                                });
-                              }}
-                              onRemove={() => setRemove(proposal.id)}
-                              onCitation={(index) => {
-                                const reference = proposal.references[index];
-                                writeView({
-                                  sourceOpen: true,
-                                  sourceId: reference.sourceId,
-                                  segmentId: reference.segmentId,
-                                  sourceReveal:
-                                    (run.view.sourceReveal ?? 0) + 1,
-                                  listScroll: main.current?.scrollTop ?? 0,
-                                });
-                              }}
-                            />
-                          ))}
-                        </ol>
-                        {!filtered.length &&
-                        pendingCount === 0 &&
-                        approvedCount > 0 ? (
-                          <div
-                            data-ai-review-complete
-                            tabIndex={-1}
-                            className="rounded-xl border border-emerald-200 bg-emerald-50 p-6 text-center"
-                          >
-                            <h2 className="font-semibold text-emerald-950">
-                              {run.live
-                                ? t("assessments:reviewQueue.completeLive", {
-                                    count: approvedCount,
-                                  })
-                                : t("assessments:reviewQueue.complete")}
-                            </h2>
-                            <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-emerald-900">
-                              {run.live
-                                ? t(
-                                    run.bank === "Placement"
-                                      ? "assessments:reviewQueue.completeHelpPlacement"
-                                      : "assessments:reviewQueue.completeHelpPractice",
-                                  )
-                                : t("assessments:reviewQueue.completeHelp")}
-                            </p>
-                            <div className="mt-4 flex flex-wrap justify-center gap-2">
-                              <Button onClick={() => openBank()}>
-                                {t("assessments:reviewQueue.openBank")}
-                              </Button>
-                              {run.live && (
-                                <Button
-                                  variant="outline"
-                                  disabled={run.busy}
-                                  onClick={() => startNewRun()}
-                                >
-                                  {t(
-                                    "assessments:reviewQueue.addAnotherDocument",
-                                  )}
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-                        ) : (
-                          !filtered.length && (
-                            <div className="rounded-xl border border-dashed p-6 text-center">
-                              <p className="text-sm text-slate-600">
-                                {t(
-                                  run.live && !run.proposals.length
-                                    ? run.discardedProposalCount
-                                      ? "assessments:documentFlow.allDiscarded"
-                                      : "assessments:live.noDocumentQuestions"
-                                    : "assessments:aiWorkspace.noResults",
-                                )}
-                              </p>
-                              {run.proposals.length > 0 && (
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={resetFilters}
-                                >
-                                  {t("assessments:aiWorkspace.resetFilters")}
-                                </Button>
-                              )}
-                            </div>
-                          )
-                        )}
-                        <div ref={sentinel} className="text-center">
-                          {visible.length < filtered.length && (
-                            <Button
-                              variant="outline"
-                              onClick={() =>
-                                writeView({ limit: run.view.limit + 20 })
-                              }
-                            >
-                              {t("assessments:aiWorkspace.loadMore")}
-                            </Button>
-                          )}
-                        </div>
-                      </>
-                    )}
-                  </>
                 )}
               </div>
-            </main>
-            {(pendingCount > 0 || queue.heldIds.length > 0) && (
-              <footer className="shrink-0 space-y-2 border-t border-slate-200 bg-white px-3 py-3 sm:px-5">
-                {approveError && (
-                  <p role="alert" className="text-xs leading-5 text-red-700">
-                    {t("assessments:aiWorkspace.reviewRequired")}
+            </div>
+
+            {/* Right: Floating White Pill Nav + New Run */}
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+              <nav
+                aria-label={t("assessments:live.addFromDocument")}
+                className="flex min-w-0 items-center gap-1 overflow-x-auto rounded-xl border border-line bg-white p-1"
+              >
+                {hasProposals && (
+                  <button
+                    type="button"
+                    aria-current={
+                      effectiveView === "proposals" ? "page" : undefined
+                    }
+                    onClick={() => setViewMode("proposals")}
+                    className={cn(
+                      "inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs transition-colors sm:px-3",
+                      effectiveView === "proposals"
+                        ? "bg-brand-50 font-semibold text-brand-800"
+                        : "text-ink-muted hover:bg-slate-100 hover:text-ink",
+                    )}
+                  >
+                    <List className="size-4 shrink-0" />
+                    <span>{t("assessments:aiWorkspace.railProposals")}</span>
+                    <span className="text-xs tabular-nums">{pendingCount}</span>
+                  </button>
+                )}
+
+                {activeSources.length > 0 && (
+                  <button
+                    type="button"
+                    data-ai-source-trigger
+                    aria-current={
+                      effectiveView === "sources" ? "page" : undefined
+                    }
+                    onClick={() => setViewMode("sources")}
+                    className={cn(
+                      "inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs transition-colors sm:px-3",
+                      effectiveView === "sources"
+                        ? "bg-brand-50 font-semibold text-brand-800"
+                        : "text-ink-muted hover:bg-slate-100 hover:text-ink",
+                    )}
+                  >
+                    <FileText className="size-4 shrink-0" />
+                    <span>{t("assessments:aiWorkspace.railSources")}</span>
+                    <span className="text-xs tabular-nums">
+                      {activeSources.length}
+                    </span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  aria-current={effectiveView === "setup" ? "page" : undefined}
+                  onClick={() => setViewMode("setup")}
+                  className={cn(
+                    "inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs transition-colors sm:px-3",
+                    effectiveView === "setup"
+                      ? "bg-brand-50 font-semibold text-brand-800"
+                      : "text-ink-muted hover:bg-slate-100 hover:text-ink",
+                  )}
+                >
+                  <SlidersHorizontal className="size-4 shrink-0" />
+                  <span>{t("assessments:aiWorkspace.tabs.setup")}</span>
+                </button>
+              </nav>
+
+              <Button
+                size="sm"
+                variant="outline"
+                className="bg-white"
+                disabled={run.busy || run.status === "processing"}
+                onClick={() => {
+                  if (hasPendingWork) setNewRunRequested(true);
+                  else startNewRun();
+                }}
+              >
+                <Plus size={14} />
+                {t("assessments:aiWorkspace.newRun")}
+              </Button>
+            </div>
+          </div>
+        </header>
+
+        {/* Collapsed Left Card Re-open Bar */}
+        {effectiveView === "proposals" && hasProposals && !panelOpen && (
+          <div className="mx-4 mb-3 sm:mx-5 lg:mx-6">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="w-full justify-between bg-white min-[900px]:w-auto"
+              onClick={() => setPanelOpen(true)}
+            >
+              <span className="inline-flex items-center gap-2">
+                <List className="size-4 shrink-0 text-brand-600" />
+                {t("assessments:aiWorkspace.railProposals")} (
+                {run.proposals.length})
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-normal text-ink-muted">
+                {t("assessments:aiWorkspace.showPanel")}
+                <ChevronDown className="size-4" />
+              </span>
+            </Button>
+          </div>
+        )}
+
+        {/* ─── 2. 2-Column Floating Rounded-2xl Cards over Sky-Blue Grid Canvas ─── */}
+        <div className="mx-4 mb-5 flex min-w-0 flex-1 flex-col items-start gap-3 sm:mx-5 lg:mx-6 min-[900px]:flex-row">
+          {/* Left Floating Card: Compact Proposal Index (exact ClassMasterPanel clone) */}
+          {effectiveView === "proposals" && hasProposals && panelOpen && (
+            <aside className="flex w-full shrink-0 flex-col self-start rounded-2xl border border-line/70 bg-white min-[900px]:sticky min-[900px]:top-2 min-[900px]:max-h-[calc(100vh-140px)] min-[900px]:w-56">
+              <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-2 pt-3">
+                <h2 className="text-sm font-semibold text-ink">
+                  {t("assessments:aiWorkspace.railProposals")}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setPanelOpen(false)}
+                  aria-label={t("assessments:aiWorkspace.hidePanel")}
+                  title={t("assessments:aiWorkspace.hidePanel")}
+                  className="inline-flex size-7 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-brand-50 hover:text-brand-700"
+                >
+                  <ChevronLeft className="size-4" />
+                </button>
+              </div>
+
+              {/* Slim Progress + 3-Pill Status Filter */}
+              <div className="shrink-0 px-4 pb-3">
+                <div className="mb-1 flex justify-between gap-2 text-[10px] tabular-nums text-ink-muted">
+                  <span>
+                    {approvedCount} / {run.proposals.length}
+                  </span>
+                  <span>{approvalPercent}%</span>
+                </div>
+                <div className="h-1 overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-brand-500 transition-all duration-300"
+                    style={{ width: `${approvalPercent}%` }}
+                  />
+                </div>
+                <div className="mt-2 flex rounded-lg bg-slate-50 p-0.5">
+                  {(
+                    [
+                      ["all", "assessments:catalog.filterAll"],
+                      ["pending", "assessments:aiWorkspace.filterPending"],
+                      ["approved", "assessments:aiWorkspace.filterApproved"],
+                    ] as const
+                  ).map(([val, key]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      aria-pressed={railStatusFilter === val}
+                      onClick={() => setRailStatusFilter(val)}
+                      className={cn(
+                        "min-h-7 flex-1 rounded-md px-1 text-[10.5px] font-medium transition-colors",
+                        railStatusFilter === val
+                          ? "bg-white text-brand-800 shadow-sm"
+                          : "text-ink-muted hover:text-ink",
+                      )}
+                    >
+                      {t(key)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Scrollable Quick-Jump Proposal List */}
+              <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-3">
+                {railProposals.map((proposal) => {
+                  const num =
+                    run.proposals.findIndex((p) => p.id === proposal.id) + 1;
+                  const isApproved = proposalApproval(proposal) === "Approved";
+                  const isCurrent = active?.id === proposal.id;
+                  const pIssues = proposalIssues(proposal, "review", lookups);
+                  const hasBlocker = pIssues.some(
+                    (issue) => issue.severity === "blocker",
+                  );
+                  const promptText =
+                    proposal.draft.kind === "questionSet"
+                      ? proposal.draft.title ||
+                        proposal.draft.questions[0]?.prompt ||
+                        t("assessments:aiWorkspace.untitled")
+                      : proposal.draft.questions[0]?.prompt ||
+                        t("assessments:aiWorkspace.untitled");
+                  const cefrText =
+                    proposal.draft.questions[0]?.targetCefr ??
+                    proposal.originalSuggestion.cefr;
+                  return (
+                    <button
+                      key={proposal.id}
+                      type="button"
+                      onClick={() => jumpToProposalInList(proposal)}
+                      className={cn(
+                        "flex min-h-10 w-full items-center gap-2 rounded-xl border border-transparent px-2 py-1.5 text-left transition-colors",
+                        isCurrent
+                          ? "border-brand-100 bg-brand-50 text-ink"
+                          : "text-ink-muted hover:bg-slate-50 hover:text-ink",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "grid size-4 shrink-0 place-items-center rounded-full",
+                          isApproved
+                            ? "bg-emerald-600 text-white"
+                            : isCurrent
+                              ? "border-2 border-brand-500 ring-2 ring-brand-100"
+                              : hasBlocker
+                                ? "border border-amber-400 bg-amber-50"
+                                : "border border-slate-300 bg-white",
+                        )}
+                      >
+                        {isApproved && <Check className="size-3" aria-hidden />}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span
+                          className={cn(
+                            "block truncate text-xs leading-4",
+                            isCurrent ? "font-semibold text-ink" : "text-ink",
+                          )}
+                        >
+                          #{num} · {cefrText}
+                        </span>
+                        <span className="mt-0.5 block truncate text-[10px] leading-3 text-ink-muted">
+                          {promptText}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </aside>
+          )}
+
+          {/* Right Floating Main White Card */}
+          <main
+            tabIndex={-1}
+            aria-label={t("assessments:aiWorkspace.results")}
+            className="flex w-full min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line/70 bg-white"
+          >
+            {run.error && (
+              <div
+                role="alert"
+                className="mx-4 mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs leading-5 text-rose-800 sm:mx-5"
+              >
+                {t(
+                  run.live && run.error === "settingsInvalid"
+                    ? "assessments:live.documentSettingsInvalid"
+                    : run.live && run.error?.startsWith("CATALOG_")
+                      ? `assessments:live.errors.${run.error}`
+                      : `assessments:aiWorkspace.${errorKey}`,
+                  {
+                    defaultValue: t("assessments:aiWorkspace.saveFailed"),
+                  },
+                )}
+              </div>
+            )}
+
+            {effectiveView === "sources" ? (
+              <div className="min-h-[520px] flex-1">
+                <AiSourcePanel run={run} embedded />
+              </div>
+            ) : effectiveView === "setup" ? (
+              <div className="assessments-fade-enter space-y-4 p-4 sm:p-5">
+                {run.live && activeSources.length === 0 ? (
+                  <AiDocumentUpload run={run} variant="landing" />
+                ) : (
+                  <AiGenerationSettings
+                    run={run}
+                    missingLevels={missingLevels}
+                    onSplitSources={splitSources}
+                    onContinueInBackground={back}
+                  />
+                )}
+
+                {run.status === "processing" && run.proposals.length === 0 && (
+                  <div
+                    aria-hidden="true"
+                    className="assessments-fade-enter space-y-3"
+                  >
+                    {[1, 2, 3].map((idx) => (
+                      <div
+                        key={idx}
+                        className="space-y-3 rounded-xl border border-line/80 bg-white p-4"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <div className="h-4 w-4 rounded assessments-shimmer" />
+                            <div className="h-5 w-20 rounded-full assessments-shimmer" />
+                            <div className="h-5 w-10 rounded-full assessments-shimmer" />
+                          </div>
+                          <div className="h-5 w-16 rounded-full assessments-shimmer" />
+                        </div>
+                        <div className="space-y-2 pl-6">
+                          <div className="h-4 w-5/6 rounded assessments-shimmer" />
+                          <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
+                            <div className="h-9 rounded-xl assessments-shimmer" />
+                            <div className="h-9 rounded-xl assessments-shimmer" />
+                            <div className="h-9 rounded-xl assessments-shimmer" />
+                            <div className="h-9 rounded-xl assessments-shimmer" />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {run.status === "cancelled" && (
+                  <p
+                    role="status"
+                    className="rounded-xl border border-line/80 bg-slate-50/50 p-4 text-xs text-ink-muted"
+                  >
+                    {t("assessments:aiWorkspace.cancelled")}
                   </p>
                 )}
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="mr-auto text-xs font-semibold text-slate-600">
-                    {active
-                      ? t("assessments:documentFlow.editingCurrent")
-                      : t("assessments:documentFlow.selectedCount", {
-                          count: selected.length,
-                        })}
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={
-                      busy ||
-                      Boolean(active) ||
-                      !selected.length ||
-                      selected.some((p) => p.draft.kind !== "question")
-                    }
-                    onClick={() => {
-                      setBatchCefr("");
-                      setBatchDetailLabel("");
-                      setBatchError(false);
-                      setBatch(true);
+              </div>
+            ) : (
+              <div className="assessments-fade-enter flex min-w-0 flex-1 flex-col">
+                {/* Main White Card Top Bar (exact Communication B2 header clone) */}
+                <div className="shrink-0 border-b border-line/60 px-4 py-4 sm:px-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                      <div
+                        aria-hidden="true"
+                        className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-50 text-brand-800"
+                      >
+                        <strong className="text-lg font-semibold leading-6 tabular-nums">
+                          {pendingCount}
+                        </strong>
+                        <span className="text-[10px] font-medium leading-3">
+                          {t("assessments:catalog.unitQuestion")}
+                        </span>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <h2 className="truncate text-lg font-semibold text-ink">
+                          {activeSources.length > 0
+                            ? activeSources.map((s) => s.name).join(", ")
+                            : t("assessments:aiWorkspace.railProposals")}
+                        </h2>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums text-ink-muted">
+                          <span aria-live="polite">
+                            {t("assessments:documentFlow.resultsSummary", {
+                              items: run.proposals.length,
+                              questions: totalQuestionsCount,
+                            })}
+                          </span>
+                          <span>·</span>
+                          <span>
+                            {t("assessments:documentFlow.selectedCount", {
+                              count: selected.length,
+                            })}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {approveError && (
+                    <p role="alert" className="mt-2 text-xs text-rose-700">
+                      {t("assessments:aiWorkspace.reviewRequired")}
+                    </p>
+                  )}
+                </div>
+
+                {/* Card Body */}
+                <div className="min-w-0 space-y-3.5 p-4 sm:p-5">
+                  {run.live &&
+                    run.sourceProgress &&
+                    run.sourceProgress.hasMoreSources &&
+                    (run.status === "ready" || run.status === "failed") && (
+                      <section
+                        aria-label={t("assessments:documentFlow.scopeTitle")}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-200/80 bg-brand-50/50 px-3.5 py-2.5 text-xs text-brand-950"
+                      >
+                        <span className="font-semibold tabular-nums">
+                          {t("assessments:documentFlow.coverage", {
+                            processed: run.sourceProgress.processedSegments,
+                            total: run.sourceProgress.totalSegments,
+                          })}
+                        </span>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => {
+                            void store
+                              .generate(run.id, 0, true)
+                              .catch(() => {});
+                          }}
+                        >
+                          {t("assessments:documentFlow.continue")}
+                        </Button>
+                      </section>
+                    )}
+
+                  {run.live && run.completing && (
+                    <div
+                      role="status"
+                      data-testid="completion-status"
+                      className="flex items-center gap-2 rounded-xl border border-brand-200 bg-brand-50/70 px-3.5 py-2 text-xs font-medium text-brand-900"
+                    >
+                      <Loader2
+                        size={14}
+                        className="shrink-0 animate-spin text-brand-600"
+                      />
+                      <span>
+                        {t("assessments:live.completingMissingDetails")}
+                      </span>
+                    </div>
+                  )}
+
+                  {run.live &&
+                    !run.completing &&
+                    run.completionStatus === "Failed" && (
+                      <div
+                        role="alert"
+                        data-testid="completion-failed"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-950"
+                      >
+                        <div className="flex items-center gap-2">
+                          <AlertTriangle
+                            size={14}
+                            className="shrink-0 text-amber-600"
+                          />
+                          <span>
+                            {t("assessments:live.completionFailedHelp")}
+                          </span>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => {
+                            void store.complete(run.id);
+                          }}
+                        >
+                          {t("assessments:live.retryCompletion")}
+                        </Button>
+                      </div>
+                    )}
+
+                  {run.live && run.limitedByCount && (
+                    <p
+                      role="status"
+                      data-testid="limited-by-count-notice"
+                      className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900"
+                    >
+                      {t("assessments:live.limitedByCountNotice", {
+                        count: run.settings.count ?? 40,
+                      })}
+                    </p>
+                  )}
+
+                  {/* Clean Compact Search & Filter Bar */}
+                  {(pendingCount > 0 || queue.heldIds.length > 0) && (
+                    <div className="space-y-2 rounded-xl border border-line/80 bg-slate-50/40 p-2.5 text-xs">
+                      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+                        <div className="relative col-span-2 min-w-0 sm:flex-1">
+                          <Search
+                            size={13}
+                            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
+                          />
+                          <input
+                            type="search"
+                            aria-label={t("assessments:aiWorkspace.search")}
+                            placeholder={t("assessments:aiWorkspace.search")}
+                            value={run.view.query}
+                            onChange={(e) =>
+                              setFilter({ query: e.target.value })
+                            }
+                            className="h-8 w-full rounded-lg border border-line bg-white pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600"
+                          />
+                        </div>
+                        <CoordinatorSelectDropdown
+                          size="sm"
+                          ariaLabel={t("assessments:aiWorkspace.skills")}
+                          value={run.view.skill}
+                          onChange={(val) => setFilter({ skill: val })}
+                          className="w-full min-w-0 sm:w-auto sm:min-w-[120px]"
+                          options={[
+                            {
+                              value: "all",
+                              label: t("assessments:aiWorkspace.allSkills"),
+                            },
+                            ...(
+                              [
+                                "Grammar",
+                                "Vocabulary",
+                                "Reading",
+                                "Listening",
+                              ] as const
+                            ).map((s) => ({
+                              value: s,
+                              label: t(`assessments:aiWorkspace.skill${s}`),
+                            })),
+                          ]}
+                        />
+                        <CoordinatorSelectDropdown
+                          size="sm"
+                          ariaLabel={t("assessments:aiWorkspace.levels")}
+                          value={run.view.level}
+                          onChange={(val) => setFilter({ level: val })}
+                          className="w-full min-w-0 sm:w-auto sm:min-w-[110px]"
+                          options={[
+                            {
+                              value: "all",
+                              label: t("assessments:aiWorkspace.allLevels"),
+                            },
+                            ...ALL_CEFR_BANDS.map((v) => ({
+                              value: v,
+                              label: v,
+                            })),
+                          ]}
+                        />
+                        {run.sourceSnapshot.length > 1 && (
+                          <CoordinatorSelectDropdown
+                            size="sm"
+                            align="right"
+                            ariaLabel={t(
+                              "assessments:aiWorkspace.sourceFilter",
+                            )}
+                            value={run.view.sourceFilter}
+                            onChange={(val) => setFilter({ sourceFilter: val })}
+                            className="col-span-2 w-full min-w-0 sm:col-span-1 sm:w-auto sm:min-w-[130px]"
+                            options={[
+                              {
+                                value: "all",
+                                label: t("assessments:aiWorkspace.allSources"),
+                              },
+                              ...run.sourceSnapshot.map((s) => ({
+                                value: s.id,
+                                label: s.name,
+                              })),
+                            ]}
+                          />
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-end pt-0.5">
+                        <span className="font-medium tabular-nums text-ink-subtle">
+                          {t("assessments:aiWorkspace.resultCount", {
+                            shown: visible.length,
+                            total: filtered.length,
+                          })}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Proposal Cards List */}
+                  <ol className="space-y-3">
+                    {visible.map((proposal) => (
+                      <AiProposalCard
+                        key={proposal.id}
+                        run={run}
+                        proposal={proposal}
+                        number={
+                          run.proposals.findIndex((p) => p.id === proposal.id) +
+                          1
+                        }
+                        busy={busy}
+                        approving={
+                          singleApprovalId === proposal.id && approvingDirect
+                        }
+                        onApprove={() =>
+                          void approveDirectly([proposal], proposal.id)
+                        }
+                        onSelect={(sel) =>
+                          store.select(run.id, [proposal.id], sel)
+                        }
+                        onEdit={(field) => openProposalEditor(proposal, field)}
+                        onRemove={() => setRemove(proposal.id)}
+                        onCitation={(index) => {
+                          const reference = proposal.references[index];
+                          openSourceCitation(
+                            reference.sourceId,
+                            reference.segmentId,
+                          );
+                        }}
+                      />
+                    ))}
+                  </ol>
+
+                  {!filtered.length &&
+                  pendingCount === 0 &&
+                  approvedCount > 0 ? (
+                    <div
+                      data-ai-review-complete
+                      tabIndex={-1}
+                      className="assessments-stage-enter rounded-xl border border-emerald-200 bg-emerald-50/90 p-6 text-center"
+                    >
+                      <div className="mx-auto mb-2.5 flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                        <CheckCircle2 className="size-6" />
+                      </div>
+                      <h3 className="text-base font-bold text-emerald-950">
+                        {run.live
+                          ? t("assessments:reviewQueue.completeLive", {
+                              count: approvedCount,
+                            })
+                          : t("assessments:reviewQueue.complete")}
+                      </h3>
+                      <p className="mx-auto mt-1.5 max-w-xl text-xs leading-5 text-emerald-900">
+                        {run.live
+                          ? t(
+                              run.bank === "Placement"
+                                ? "assessments:reviewQueue.completeHelpPlacement"
+                                : "assessments:reviewQueue.completeHelpPractice",
+                            )
+                          : t("assessments:reviewQueue.completeHelp")}
+                      </p>
+                      <div className="mt-4 flex flex-wrap justify-center gap-2">
+                        <Button size="sm" onClick={() => openBank()}>
+                          {t("assessments:reviewQueue.openBank")}
+                        </Button>
+                        {run.live && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={run.busy}
+                            onClick={() => startNewRun()}
+                          >
+                            {t("assessments:reviewQueue.addAnotherDocument")}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    !filtered.length && (
+                      <div className="rounded-xl border border-dashed border-line-dark bg-slate-50/30 p-6 text-center">
+                        <p className="text-sm text-ink-muted">
+                          {t(
+                            run.live && !run.proposals.length
+                              ? run.discardedProposalCount
+                                ? "assessments:documentFlow.allDiscarded"
+                                : "assessments:live.noDocumentQuestions"
+                              : "assessments:aiWorkspace.noResults",
+                          )}
+                        </p>
+                        {run.proposals.length > 0 && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={resetFilters}
+                            className="mt-2"
+                          >
+                            {t("assessments:aiWorkspace.resetFilters")}
+                          </Button>
+                        )}
+                      </div>
+                    )
+                  )}
+
+                  <div ref={sentinel} className="text-center">
+                    {visible.length < filtered.length && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          writeView({ limit: run.view.limit + 20 })
+                        }
+                      >
+                        {t("assessments:aiWorkspace.loadMore")}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Sticky Bottom Selection & Direct Approval Bar */}
+                {(pendingCount > 0 || queue.heldIds.length > 0) && (
+                  <div
+                    data-testid="ai-bottom-action-bar"
+                    className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-b-2xl border-t border-line bg-white/95 px-4 py-3 backdrop-blur-sm sm:px-5"
+                    style={{
+                      boxShadow: "0 -6px 20px -10px rgba(15, 23, 42, 0.12)",
                     }}
                   >
-                    {t("assessments:aiWorkspace.batchEdit")}
-                  </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={busy || selectableVisible.length === 0}
+                        onClick={() =>
+                          store.select(
+                            run.id,
+                            selectableVisible.map((p) => p.id),
+                            !allVisibleSelected,
+                          )
+                        }
+                        aria-pressed={allVisibleSelected}
+                        className={cn(
+                          "inline-flex min-h-9 items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-40",
+                          allVisibleSelected || someVisibleSelected
+                            ? "border-brand-300 bg-brand-50 text-brand-900 hover:bg-brand-100/70"
+                            : "border-line bg-slate-50 text-ink hover:border-brand-300 hover:bg-brand-50/40",
+                        )}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "grid size-4 shrink-0 place-items-center rounded-[5px] border transition-colors",
+                            allVisibleSelected
+                              ? "border-brand-600 bg-brand-600 text-white"
+                              : someVisibleSelected
+                                ? "border-brand-500 bg-brand-100 text-brand-700"
+                                : "border-slate-300 bg-white",
+                          )}
+                        >
+                          {allVisibleSelected ? (
+                            <Check className="size-3" />
+                          ) : someVisibleSelected ? (
+                            <Minus className="size-3" />
+                          ) : null}
+                        </span>
+                        <span>
+                          {t("assessments:aiWorkspace.selectAll", {
+                            count: selectableVisible.length,
+                          })}
+                        </span>
+                      </button>
+
+                      {selected.length > 0 && (
+                        <>
+                          <span className="inline-flex items-center rounded-full border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-brand-800">
+                            {t("assessments:aiWorkspace.selectedCountPill", {
+                              count: selected.length,
+                            })}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              store.select(
+                                run.id,
+                                run.proposals.map((p) => p.id),
+                                false,
+                              )
+                            }
+                            className="rounded-lg px-2 py-1 text-xs font-medium text-ink-muted transition-colors hover:bg-slate-100 hover:text-ink disabled:opacity-40"
+                          >
+                            {t("assessments:aiWorkspace.clearSelection")}
+                          </button>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={
+                          busy ||
+                          !selected.length ||
+                          selected.some((p) => p.draft.kind !== "question")
+                        }
+                        onClick={() => {
+                          setBatchCefr("");
+                          setBatchDetailLabel("");
+                          setBatchError(false);
+                          setBatch(true);
+                        }}
+                      >
+                        {t("assessments:aiWorkspace.batchEdit")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={
+                          busy ||
+                          !selected.length ||
+                          selected.every(
+                            (proposal) =>
+                              proposalApproval(proposal) === "Approved",
+                          )
+                        }
+                        aria-label={t("assessments:aiWorkspace.saveDrafts")}
+                        onClick={() => {
+                          void save("draft");
+                        }}
+                      >
+                        {t("assessments:aiWorkspace.quickSaveDraft")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        isLoading={approvingDirect && !singleApprovalId}
+                        disabled={busy || !approveTargets.length}
+                        onClick={() => void approveDirectly()}
+                        leadingIcon={
+                          !(approvingDirect && !singleApprovalId) ? (
+                            <CheckCircle2 className="size-3.5" />
+                          ) : undefined
+                        }
+                      >
+                        {approvingDirect && !singleApprovalId
+                          ? t("assessments:aiWorkspace.approvingNow")
+                          : approveTargets.length > 0
+                            ? t("assessments:aiWorkspace.approveDirectCount", {
+                                count: approveTargets.length,
+                              })
+                            : t("assessments:aiWorkspace.approveDirect")}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </main>
+        </div>
+
+        {/* ─── 3. Right Slide-Over Edit Drawer (replaces awkward full-page 1-question tab!) ─── */}
+        {active && activeProposalNumber !== null && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("assessments:aiWorkspace.itemPosition", {
+              number: activeProposalNumber,
+              total: run.proposals.length,
+            })}
+            className="fixed inset-0 z-50 flex justify-end bg-slate-950/35 backdrop-blur-[1px]"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !busy) {
+                writeView({ proposalId: null });
+              }
+            }}
+          >
+            <div className="assessments-drawer-in flex h-full w-full max-w-3xl flex-col border-l border-line bg-white shadow-xl">
+              {/* Drawer Header with Prev / Next Stepping */}
+              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-sm font-bold tabular-nums text-brand-800">
+                    #{activeProposalNumber}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <h2 className="text-sm font-semibold text-ink">
+                        {t("assessments:aiWorkspace.itemPosition", {
+                          number: activeProposalNumber,
+                          total: run.proposals.length,
+                        })}
+                      </h2>
+                      <SkillBadge skill={active.draft.skillCode} />
+                      <span className="rounded-full border border-brand-200 bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-800">
+                        {active.draft.questions[0]?.targetCefr ??
+                          active.originalSuggestion.cefr}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-label={t("assessments:aiWorkspace.prevItem")}
+                    title={t("assessments:aiWorkspace.prevItem")}
+                    disabled={activePendingIndex <= 0 || busy}
+                    onClick={() => {
+                      const prev = pendingProposals[activePendingIndex - 1];
+                      if (prev) openProposalEditor(prev);
+                    }}
+                    className="grid size-8 place-items-center rounded-lg border border-line text-ink-muted transition-colors hover:bg-slate-50 hover:text-ink disabled:opacity-35"
+                  >
+                    <ChevronLeft className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={t("assessments:aiWorkspace.nextItem")}
+                    title={t("assessments:aiWorkspace.nextItem")}
+                    disabled={
+                      activePendingIndex < 0 ||
+                      activePendingIndex >= pendingProposals.length - 1 ||
+                      busy
+                    }
+                    onClick={() => {
+                      const next = pendingProposals[activePendingIndex + 1];
+                      if (next) openProposalEditor(next);
+                    }}
+                    className="grid size-8 place-items-center rounded-lg border border-line text-ink-muted transition-colors hover:bg-slate-50 hover:text-ink disabled:opacity-35"
+                  >
+                    <ChevronRight className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={t("common:actions.close")}
+                    disabled={busy}
+                    onClick={() => writeView({ proposalId: null })}
+                    className="ml-1 grid size-8 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-slate-100 hover:text-ink"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Drawer Scrollable Editor Body */}
+              <div className="min-h-0 flex-1 overflow-y-auto bg-canvas/30 p-4 sm:p-5">
+                <AiProposalEditor
+                  key={active.id}
+                  run={run}
+                  proposal={active}
+                  focusField={run.view.focusField}
+                  onCitation={(i) => {
+                    const ref = active.references[i];
+                    openSourceCitation(ref.sourceId, ref.segmentId);
+                  }}
+                />
+              </div>
+
+              {/* Drawer Action Footer */}
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-white px-4 py-3 sm:px-5">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => writeView({ proposalId: null })}
+                >
+                  {t("common:actions.close")}
+                </Button>
+                <div className="flex items-center gap-2">
                   <Button
                     size="sm"
                     variant="outline"
-                    disabled={
-                      busy ||
-                      !selected.length ||
-                      selected.every(
-                        (proposal) => proposalApproval(proposal) === "Approved",
-                      )
-                    }
-                    aria-label={t("assessments:aiWorkspace.saveDrafts")}
+                    disabled={busy}
                     onClick={() => {
                       void save("draft");
                     }}
                   >
                     {t("assessments:aiWorkspace.quickSaveDraft")}
                   </Button>
-                  {
-                    <Button
-                      size="sm"
-                      disabled={busy || !approveTargets.length}
-                      aria-label={t("assessments:documentFlow.checkAndApprove")}
-                      onClick={() => void requestApproval()}
-                    >
-                      {t("assessments:documentFlow.reviewAction")}
-                    </Button>
-                  }
+                  <Button
+                    size="sm"
+                    isLoading={
+                      singleApprovalId === active.id && approvingDirect
+                    }
+                    disabled={busy}
+                    onClick={() => void approveDirectly([active], active.id)}
+                    leadingIcon={
+                      !(singleApprovalId === active.id && approvingDirect) ? (
+                        <CheckCircle2 className="size-3.5" />
+                      ) : undefined
+                    }
+                  >
+                    {singleApprovalId === active.id && approvingDirect
+                      ? t("assessments:aiWorkspace.approvingNow")
+                      : t("assessments:aiWorkspace.approveDirect")}
+                  </Button>
                 </div>
-                <details className="text-xs leading-5 text-slate-500">
-                  <summary className="cursor-pointer">
-                    {t("assessments:aiWorkspace.savingHelp")}
-                  </summary>
-                  <p className="mt-1">
-                    {t(
-                      run.live
-                        ? "assessments:live.documentSaveHelp"
-                        : "assessments:aiWorkspace.saveHelp",
-                    )}
-                  </p>
-                </details>
-              </footer>
-            )}
+              </div>
+            </div>
           </div>
-        </div>
-        {approve && (
-          <FastApproveConfirmDialog
-            open
-            bankType={run.bank}
-            totalSelectedCount={reviewTargets.length}
-            cleanCount={approvalStats.clean}
-            warningCount={approvalStats.warnings}
-            blockedCount={approvalStats.blocked}
-            pendingCount={
-              reviewItems.filter((item) => item.status === "pending").length
-            }
-            failedItems={reviewItems
-              .filter((item) => item.status === "failed")
-              .map((item) => ({
-                id: item.id,
-                title: item.title,
-                reason: t(
-                  `assessments:live.errors.${item.errorCode ?? "CATALOG_CHECK_FAILED"}`,
-                  {
-                    defaultValue: t(
-                      "assessments:live.errors.CATALOG_CHECK_FAILED",
-                    ),
-                  },
-                ),
-              }))}
-            onRetryChecks={() =>
-              void requestApproval(reviewTargets, undefined, true)
-            }
-            isChecking={checkingQuality}
-            preview={!run.live}
-            blockedItems={reviewItems
-              .filter((item) =>
-                item.issues.some((issue) => issue.severity === "blocker"),
-              )
-              .map((item) => {
-                const dupIssue = item.issues.find(
-                  (issue) =>
-                    issue.code === "CATALOG_DUPLICATE_IN_BANK" ||
-                    issue.code === "CATALOG_DUPLICATE_OTHER_BANK",
-                );
-                const duplicateId = dupIssue?.params?.evidence
-                  ? String(dupIssue.params.evidence)
-                  : undefined;
-                return {
-                  id: item.id,
-                  title: item.title,
-                  canEdit: true,
-                  duplicateId,
-                  canDiscard: Boolean(duplicateId),
-                  reasons: item.issues
-                    .filter((issue) => issue.severity === "blocker")
-                    .map(issueText),
-                };
-              })}
-            warningItems={reviewItems
-              .filter(
-                (item) =>
-                  item.status === "ready" &&
-                  item.issues.some((issue) => issue.severity === "warning"),
-              )
-              .map((item) => ({
-                id: item.id,
-                title: item.title,
-                reasons: item.issues
-                  .filter((issue) => issue.severity === "warning")
-                  .map((issue) => ({
-                    text: issueText(issue),
-                    evidence: String(issue.params?.evidence ?? ""),
-                  })),
-              }))}
-            onEditBlocked={(id) => {
-              qualityController.current?.abort();
-              setApprove(false);
-              writeView({
-                proposalId: id,
-                focusField: reviewItems
-                  .find((item) => item.id === id)
-                  ?.issues.find((issue) => issue.severity === "blocker")?.field,
-              });
-            }}
-            onDiscardBlocked={async (id) => {
-              try {
-                await store.remove(run.id, id);
-                setApprovalSnapshot((prev) => {
-                  const nextRevisions = { ...prev.revisions };
-                  delete nextRevisions[id];
-                  if (Object.keys(nextRevisions).length === 0) {
-                    setApprove(false);
-                  }
-                  return { ...prev, revisions: nextRevisions };
-                });
-              } catch {
-                // error already surfaced by store
-              }
-            }}
-            onViewDuplicate={(duplicateId) => {
-              const query = new URLSearchParams({
-                bank: run.bank,
-                status: "Approved",
-                q: duplicateId,
-              });
-              if (previewMode) query.set("preview", "1");
-              window.open(
-                `/coordinator/question-bank?${query}`,
-                "_blank",
-                "noopener,noreferrer",
-              );
-            }}
-            isSubmitting={run.busy}
-            onClose={() => {
-              qualityController.current?.abort();
-              setApprove(false);
-            }}
-            onConfirm={async (options) => {
-              qualityController.current?.abort();
-              setCheckingQuality(false);
-              await save(
-                "approve",
-                options.onlyZeroWarningItems,
-                options.reviewComment,
-              );
-            }}
-          />
         )}
         <Modal
           open={batch}
@@ -1493,28 +1684,32 @@ export default function AiQuestionWorkspacePage() {
             </>
           }
         >
-          <p className="mb-4 text-sm leading-6 text-slate-600">
+          <p className="mb-4 text-sm leading-6 text-ink-muted">
             {t("assessments:aiWorkspace.batchHelp")}
           </p>
-          <label className="block space-y-2 text-sm font-medium">
-            {t("assessments:aiWorkspace.levels")}
-            <select
-              className={controlClass}
+          <div className="space-y-2 text-sm font-medium">
+            <span className="block text-xs font-semibold text-ink-muted">
+              {t("assessments:aiWorkspace.levels")}
+            </span>
+            <CoordinatorSelectDropdown
+              size="lg"
+              matchTriggerWidth
               value={batchCefr}
-              onChange={(e) => setBatchCefr(e.target.value)}
-            >
-              <option value="">
-                {t("assessments:aiWorkspace.keepCurrent")}
-              </option>
-              {ALL_CEFR_BANDS.map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
-          </label>
+              onChange={(val) => setBatchCefr(val)}
+              ariaLabel={t("assessments:aiWorkspace.levels")}
+              options={[
+                {
+                  value: "",
+                  label: t("assessments:aiWorkspace.keepCurrent"),
+                },
+                ...ALL_CEFR_BANDS.map((v) => ({ value: v, label: v })),
+              ]}
+            />
+          </div>
           <label className="mt-4 block space-y-2 text-sm font-medium">
-            <span className="flex items-center justify-between gap-2">
+            <span className="flex items-center justify-between gap-2 text-xs font-semibold text-ink-muted">
               <span>{t("assessments:aiWorkspace.detailLabel")}</span>
-              <span className="text-xs font-normal text-slate-500">
+              <span className="font-normal tabular-nums text-ink-subtle">
                 {batchDetailLabel.trim().length}/60
               </span>
             </span>
@@ -1540,7 +1735,7 @@ export default function AiQuestionWorkspacePage() {
             )}
           </label>
           {batchError && (
-            <p role="alert" className="mt-3 text-sm text-red-700">
+            <p role="alert" className="mt-3 text-sm text-rose-700">
               {t("assessments:aiWorkspace.batchIncompatible")}
             </p>
           )}

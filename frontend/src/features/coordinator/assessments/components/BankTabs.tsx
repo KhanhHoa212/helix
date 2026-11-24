@@ -1,4 +1,4 @@
-import { Lock, Sparkles } from "lucide-react";
+import { BookOpen, Lock, type LucideIcon } from "lucide-react";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 import type { CatalogBankType } from "../types/catalog";
@@ -15,7 +15,7 @@ const BANKS: Array<{
   labelKey:
     | "assessments:catalog.bankPlacementShort"
     | "assessments:catalog.bankPracticeShort";
-  Icon: typeof Lock;
+  Icon: LucideIcon;
   active: string;
   iconTone: string;
   badgeActive: string;
@@ -24,15 +24,15 @@ const BANKS: Array<{
     bank: "Placement",
     labelKey: "assessments:catalog.bankPlacementShort",
     Icon: Lock,
-    active: "text-indigo-900",
-    iconTone: "text-indigo-600",
-    badgeActive: "bg-indigo-100 text-indigo-800",
+    active: "text-brand-900",
+    iconTone: "text-brand-600",
+    badgeActive: "bg-brand-100 text-brand-800",
   },
   {
     bank: "Practice",
     labelKey: "assessments:catalog.bankPracticeShort",
-    Icon: Sparkles,
-    active: "text-emerald-800",
+    Icon: BookOpen,
+    active: "text-emerald-900",
     iconTone: "text-emerald-600",
     badgeActive: "bg-emerald-100 text-emerald-800",
   },
@@ -45,7 +45,7 @@ export function BankTabs({ bankType, approved, onSwitch }: BankTabsProps) {
     <div
       role="tablist"
       aria-label={t("assessments:catalog.bankSwitchLabel")}
-      className="inline-flex max-w-full flex-col items-stretch rounded-xl border border-slate-200 bg-slate-100/90 p-1 sm:flex-row sm:items-center"
+      className="inline-flex max-w-full flex-col items-stretch rounded-xl border border-line bg-surface-muted p-1 shadow-2xs sm:flex-row sm:items-center"
     >
       {BANKS.map(({ bank, labelKey, Icon, active, iconTone, badgeActive }) => {
         const selected = bankType === bank;
@@ -57,19 +57,25 @@ export function BankTabs({ bankType, approved, onSwitch }: BankTabsProps) {
             aria-selected={selected}
             onClick={() => onSwitch(bank)}
             className={cn(
-              "flex min-w-0 flex-wrap items-center gap-2 rounded-lg px-3 py-1.5 text-left text-xs font-bold transition-all",
+              "flex min-h-8 min-w-0 flex-wrap items-center gap-2 rounded-lg border px-3 py-1.5 text-left text-xs font-bold transition-all duration-150",
               selected
-                ? cn("bg-white shadow-xs ring-1 ring-slate-200", active)
-                : "text-slate-600 hover:text-slate-900",
+                ? cn("border-line/70 bg-surface shadow-xs", active)
+                : "border-transparent text-ink-muted hover:bg-surface/60 hover:text-ink",
             )}
           >
-            <Icon className={cn("h-3.5 w-3.5", iconTone)} />
+            <Icon
+              className={cn(
+                "h-3.5 w-3.5 shrink-0 transition-colors",
+                selected ? iconTone : "text-ink-subtle",
+              )}
+              aria-hidden="true"
+            />
             <span>{t(labelKey)}</span>
             {approved ? (
               <span
                 className={cn(
-                  "rounded-full px-2 py-0.5 text-[10px] font-extrabold",
-                  selected ? badgeActive : "bg-slate-200 text-slate-600",
+                  "rounded-full px-2 py-0.5 text-[10px] font-extrabold tabular-nums transition-colors",
+                  selected ? badgeActive : "bg-slate-200/80 text-ink-muted",
                 )}
               >
                 {t("assessments:catalog.tabApprovedBadge", {
@@ -78,7 +84,7 @@ export function BankTabs({ bankType, approved, onSwitch }: BankTabsProps) {
                 })}
               </span>
             ) : (
-              <span className="h-4 w-14 animate-pulse rounded-full bg-slate-200/80" />
+              <span className="h-4 w-14 rounded-full assessments-shimmer" />
             )}
           </button>
         );

@@ -1122,6 +1122,23 @@ export const catalogPreviewStore = {
     };
   },
 
+  deleteAllDrafts: async (
+    bankType: CatalogBankType,
+    skillCode?: string | null,
+  ): Promise<{ deletedCount: number }> => {
+    const list = memoryState.entriesByBank[bankType];
+    const initialLength = list.length;
+    memoryState.entriesByBank[bankType] = list.filter((e) => {
+      if (!isMutableCatalogDraft(catalogRecord(e))) return true;
+      if (skillCode && catalogRecord(e).skillCode !== skillCode) return true;
+      return false;
+    });
+    prunePreviewAudio();
+    return {
+      deletedCount: initialLength - memoryState.entriesByBank[bankType].length,
+    };
+  },
+
   updateQuestionDetailLabel: async (
     bankType: CatalogBankType,
     questionId: number,

@@ -4,7 +4,6 @@ import {
   BarChart3,
   CheckCircle2,
   ChevronDown,
-  ChevronUp,
 } from "lucide-react";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
@@ -108,29 +107,32 @@ export function GroupCoverageBanner({
     ? t(`assessments:catalog.skillName.${selectedSkillBranch.skillCode}`)
     : t("assessments:catalog.coverageBanner.bankOverview");
 
+  const approvalPercent =
+    totalCount > 0 ? Math.round((approvedCount / totalCount) * 100) : 0;
+
   return (
     <section
       aria-label={title}
-      className="rounded-2xl border border-slate-200 bg-white px-4 py-2.5 shadow-2xs space-y-2"
+      className="space-y-2.5 rounded-2xl border border-line bg-surface px-4 py-3 shadow-2xs"
     >
-      <div className="flex flex-wrap items-start justify-between gap-2.5">
-        <div className="space-y-1 min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-extrabold text-slate-900">{title}</h2>
+            <h2 className="text-sm font-bold text-ink">{title}</h2>
             <span
               className={cn(
-                "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold",
+                "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold",
                 readiness === "ready"
-                  ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                   : readiness === "lowCoverage" || readiness === "missingSkills"
-                    ? "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
-                    : "bg-slate-100 text-slate-600",
+                    ? "border-amber-200 bg-amber-50 text-amber-800"
+                    : "border-line bg-surface-muted text-ink-muted",
               )}
             >
               {readiness === "ready" ? (
-                <CheckCircle2 className="h-3 w-3" />
+                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
               ) : (
-                <AlertTriangle className="h-3 w-3" />
+                <AlertTriangle className="h-3 w-3" aria-hidden="true" />
               )}
               <span>
                 {readiness === "ready"
@@ -160,23 +162,37 @@ export function GroupCoverageBanner({
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-600">
-            <span className="font-semibold text-slate-800 tabular-nums">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
+            <span className="font-semibold text-ink tabular-nums">
               {t("assessments:catalog.coverageBanner.approvedQuestions", {
                 approved: approvedCount,
                 total: totalCount,
               })}
             </span>
+            {totalCount > 0 && (
+              <span
+                className="hidden h-1.5 w-24 overflow-hidden rounded-full bg-surface-muted sm:inline-block"
+                aria-hidden="true"
+              >
+                <span
+                  className={cn(
+                    "block h-full rounded-full transition-all duration-300",
+                    readiness === "ready" ? "bg-emerald-600" : "bg-brand-600",
+                  )}
+                  style={{ width: `${approvalPercent}%` }}
+                />
+              </span>
+            )}
             {/* Sets and drafts are per-skill detail; the sidebar already shows the bank-wide draft count. */}
             {selectedSkillBranch && stimulusSetCount > 0 && (
-              <span className="text-indigo-700 font-semibold tabular-nums">
+              <span className="font-semibold text-brand-700 tabular-nums">
                 {t("assessments:catalog.coverageBanner.stimulusSetsCount", {
                   count: stimulusSetCount,
                 })}
               </span>
             )}
             {selectedSkillBranch && draftCount > 0 && (
-              <span className="tabular-nums">
+              <span className="tabular-nums text-amber-800">
                 {t("assessments:catalog.coverageBanner.draftPendingCount", {
                   count: draftCount,
                 })}
@@ -186,7 +202,7 @@ export function GroupCoverageBanner({
 
           {/* Only needed while the list below shows a narrower slice than these whole-bank figures. */}
           {!selectedSkillBranch && listNarrowed && (
-            <p className="text-[11px] leading-4 text-slate-500">
+            <p className="text-[11px] leading-4 text-ink-subtle">
               {t("assessments:catalog.coverageBanner.bankOverviewHint")}
             </p>
           )}
@@ -196,9 +212,17 @@ export function GroupCoverageBanner({
           type="button"
           onClick={() => setMatrixOpen((prev) => !prev)}
           aria-expanded={matrixOpen}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 transition-colors"
+          className={cn(
+            "inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors duration-150",
+            matrixOpen
+              ? "border-brand-200 bg-brand-50 text-brand-800"
+              : "border-line bg-surface-muted/70 text-ink-muted hover:border-line-dark hover:bg-surface-muted hover:text-ink",
+          )}
         >
-          <BarChart3 className="h-3.5 w-3.5 text-indigo-600" />
+          <BarChart3
+            className="h-3.5 w-3.5 text-brand-600"
+            aria-hidden="true"
+          />
           <span>
             {t(
               matrixOpen
@@ -206,22 +230,24 @@ export function GroupCoverageBanner({
                 : "assessments:catalog.coverageBanner.toggleMatrix",
             )}
           </span>
-          {matrixOpen ? (
-            <ChevronUp className="h-3.5 w-3.5" />
-          ) : (
-            <ChevronDown className="h-3.5 w-3.5" />
-          )}
+          <ChevronDown
+            aria-hidden="true"
+            className={cn(
+              "h-3.5 w-3.5 transition-transform duration-150",
+              matrixOpen && "rotate-180",
+            )}
+          />
         </button>
       </div>
 
-      {/* Expandable Skill × CEFR Matrix */}
+      {/* Expandable Skill x CEFR Matrix */}
       {matrixOpen && (
-        <div className="border-t border-slate-100 pt-3 space-y-2">
+        <div className="assessments-stage-enter space-y-2.5 border-t border-line pt-3">
           <div>
-            <h3 className="text-xs font-bold text-slate-800">
+            <h3 className="text-xs font-bold text-ink">
               {t("assessments:catalog.coverageBanner.matrixTitle")}
             </h3>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-ink-subtle">
               {t("assessments:catalog.coverageBanner.matrixSubtitle")}
             </p>
             {isPlacementOverview && (
@@ -232,7 +258,7 @@ export function GroupCoverageBanner({
                   })}
                 </span>
                 {(taxonomy.pilotCount ?? 0) > 0 && (
-                  <span className="text-sky-700">
+                  <span className="text-brand-700">
                     {t("assessments:catalog.coverageBanner.pilotCount", {
                       count: taxonomy.pilotCount ?? 0,
                     })}
@@ -243,9 +269,9 @@ export function GroupCoverageBanner({
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 text-[11px] font-bold text-slate-500">
+                <tr className="border-b border-line text-[11px] font-bold text-ink-subtle">
                   <th className="py-1.5 pr-3">
                     {t("assessments:catalog.coverageBanner.groupColumn")}
                   </th>
@@ -254,14 +280,14 @@ export function GroupCoverageBanner({
                       {band}
                     </th>
                   ))}
-                  <th className="pl-3 py-1.5 text-right">
+                  <th className="py-1.5 pl-3 text-right">
                     {t(
                       "assessments:catalog.coverageBanner.approvedRatioColumn",
                     )}
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-line/70">
                 {orderedBranches.map((branch) => {
                   const isRowActive =
                     selection.mode === "skill" &&
@@ -270,7 +296,10 @@ export function GroupCoverageBanner({
                     <tr
                       key={branch.skillCode}
                       className={cn(
-                        isRowActive ? "bg-indigo-50/40" : "hover:bg-slate-50",
+                        "transition-colors",
+                        isRowActive
+                          ? "bg-brand-50/40"
+                          : "hover:bg-surface-muted/70",
                       )}
                     >
                       <td className="py-1.5 pr-3">
@@ -282,7 +311,7 @@ export function GroupCoverageBanner({
                               "All",
                             )
                           }
-                          className="font-bold text-slate-800 hover:text-indigo-700 text-left"
+                          className="text-left font-bold text-ink transition-colors hover:text-brand-700"
                         >
                           {t(
                             `assessments:catalog.skillName.${branch.skillCode}`,
@@ -310,14 +339,14 @@ export function GroupCoverageBanner({
                                 )
                               }
                               className={cn(
-                                "min-w-[2.75rem] rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums transition-colors",
+                                "min-w-[2.75rem] rounded-lg px-1.5 py-0.5 text-[11px] font-semibold tabular-nums transition-colors duration-150",
                                 isCellSelected
-                                  ? "bg-indigo-600 text-white"
+                                  ? "bg-brand-700 text-white"
                                   : cellApproved > 0
                                     ? "bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
                                     : cellTotal > 0
                                       ? "bg-amber-50 text-amber-800 hover:bg-amber-100"
-                                      : "text-slate-400 hover:bg-slate-100",
+                                      : "text-ink-subtle hover:bg-surface-muted",
                               )}
                             >
                               {cellApproved}/{cellTotal}
@@ -325,7 +354,7 @@ export function GroupCoverageBanner({
                           </td>
                         );
                       })}
-                      <td className="pl-3 py-1.5 text-right font-bold tabular-nums text-slate-700">
+                      <td className="py-1.5 pl-3 text-right font-bold tabular-nums text-ink-muted">
                         {branch.approvedCount}/{branch.totalCount}
                       </td>
                     </tr>

@@ -2,8 +2,10 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Settings2 } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
+import { CoordinatorSelectDropdown } from "@/features/coordinator/components/CoordinatorSelectDropdown";
 import { useTranslation } from "@/shared/i18n";
 import { formatNumber } from "@/shared/i18n/formatting";
+import { cn } from "@/shared/utils/cn";
 import { PlacementEstimatorParameters } from "./PlacementEstimatorParameters";
 import {
   adaptiveErrorKey,
@@ -49,16 +51,61 @@ const policySignature = (policy: PlacementPolicy | null) =>
       })
     : "";
 
-export function PlacementDeliverySettings() {
+export function PlacementDeliverySettings({
+  inline = false,
+}: {
+  inline?: boolean;
+} = {}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const query = useQuery({
     queryKey,
     queryFn: placementConfigurationApi.get,
-    enabled: open,
+    enabled: inline || open,
     retry: 1,
     refetchOnWindowFocus: false,
   });
+
+  const body = query.isError ? (
+    <div
+      role="alert"
+      className="space-y-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
+    >
+      <p>
+        {t(adaptiveErrorKey(query.error), {
+          defaultValue: t("assessments:adaptive.errors.DEFAULT"),
+        })}
+      </p>
+      <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
+        {t("assessments:adaptive.retry")}
+      </Button>
+    </div>
+  ) : query.data ? (
+    <SettingsBody
+      key={query.data.publishedId ?? "unpublished"}
+      configuration={query.data}
+    />
+  ) : (
+    <div
+      role="status"
+      className="space-y-3 rounded-xl border border-line bg-white p-5"
+    >
+      <p className="text-sm text-ink-muted">
+        {t("assessments:adaptive.loading")}
+      </p>
+      <div className="h-16 rounded-xl assessments-shimmer" />
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="h-12 rounded-xl assessments-shimmer" />
+        <div className="h-12 rounded-xl assessments-shimmer" />
+        <div className="h-12 rounded-xl assessments-shimmer" />
+      </div>
+    </div>
+  );
+
+  if (inline) {
+    return body;
+  }
+
   return (
     <>
       <Button
@@ -75,25 +122,7 @@ export function PlacementDeliverySettings() {
         onClose={() => setOpen(false)}
         size="lg"
       >
-        {query.isError ? (
-          <div role="alert" className="space-y-3 text-sm text-red-700">
-            <p>
-              {t(adaptiveErrorKey(query.error), {
-                defaultValue: t("assessments:adaptive.errors.DEFAULT"),
-              })}
-            </p>
-            <Button variant="outline" onClick={() => void query.refetch()}>
-              {t("assessments:adaptive.retry")}
-            </Button>
-          </div>
-        ) : query.data ? (
-          <SettingsBody
-            key={query.data.publishedId ?? "unpublished"}
-            configuration={query.data}
-          />
-        ) : (
-          <p role="status">{t("assessments:adaptive.loading")}</p>
-        )}
+        {body}
       </Modal>
     </>
   );
@@ -203,24 +232,42 @@ function SettingsBody({
     { key: "minutes", min: 5, max: 120 },
   ];
   return (
-    <div className="space-y-5">
-      <p className="rounded-xl bg-sky-50 p-4 text-sm leading-6 text-sky-950">
-        {t("assessments:adaptive.configurationHelp")}
-      </p>
-      <div className="space-y-1">
-        <p className="text-sm font-medium text-slate-700">
-          {configuration.legacyRetired
-            ? t("assessments:adaptive.live")
-            : t("assessments:adaptive.preparing")}
-          {configuration.versionNumber !== null &&
-            ` · ${t("assessments:adaptive.version", { number: configuration.versionNumber })}`}
-          {configuration.algorithm &&
-            ` · ${t(
-              isEstimatorAlgorithm(configuration.algorithm)
-                ? "assessments:adaptive.algorithmV3"
-                : "assessments:adaptive.algorithmV2",
-            )}`}
+    <div className="assessments-stage-enter space-y-5">
+      <div className="rounded-2xl border border-brand-100 bg-brand-50/80 p-4 space-y-1.5">
+        <p className="text-sm leading-6 text-brand-950">
+          {t("assessments:adaptive.configurationHelp")}
         </p>
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <span
+            className={cn(
+              "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold",
+              configuration.legacyRetired
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                : "border-amber-200 bg-amber-50 text-amber-800",
+            )}
+          >
+            {configuration.legacyRetired
+              ? t("assessments:adaptive.live")
+              : t("assessments:adaptive.preparing")}
+          </span>
+          {configuration.versionNumber !== null && (
+            <span className="text-xs font-semibold tabular-nums text-brand-800">
+              {t("assessments:adaptive.version", {
+                number: configuration.versionNumber,
+              })}
+            </span>
+          )}
+          {configuration.algorithm && (
+            <span className="text-xs text-ink-muted">
+              ·{" "}
+              {t(
+                isEstimatorAlgorithm(configuration.algorithm)
+                  ? "assessments:adaptive.algorithmV3"
+                  : "assessments:adaptive.algorithmV2",
+              )}
+            </span>
+          )}
+        </div>
         {configuration.v3Available === false && (
           <p
             role="note"
@@ -239,7 +286,7 @@ function SettingsBody({
             {t("assessments:adaptive.estimatorOutdated")}
           </p>
         )}
-        <p className="text-xs leading-5 text-slate-500">
+        <p className="text-xs leading-5 text-ink-muted">
           {configuration.legacyRetired
             ? t("assessments:adaptive.questionsLive")
             : configuration.publishedId === null
@@ -247,207 +294,227 @@ function SettingsBody({
               : t("assessments:adaptive.nextStepActivate")}
         </p>
       </div>
-      <h3 className="text-sm font-bold text-slate-900">
-        {t("assessments:adaptive.stepConfigure")}
-      </h3>
-      <fieldset
-        disabled={pending}
-        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
-      >
-        <legend className="sr-only">
-          {t("assessments:adaptive.configuration")}
-        </legend>
-        <label className="space-y-1 text-sm">
-          <span className="font-medium text-slate-700">
-            {t("assessments:adaptive.fields.startingLevel")}
-          </span>
-          <select
-            className="w-full rounded-lg border border-slate-300 bg-white p-2.5"
-            value={policy.startingLevel}
-            onChange={(e) =>
-              setPolicy({ ...policy, startingLevel: e.target.value })
-            }
-          >
-            {policy.allowedLevels.map((l) => (
-              <option key={l} value={l}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </label>
-        {numbers.map((field) => (
-          <label key={field.key} className="space-y-1 text-sm">
-            <span className="font-medium text-slate-700">
-              {t(`assessments:adaptive.fields.${field.key}`)}
+
+      <section className="space-y-4 rounded-2xl border border-line bg-surface p-4">
+        <h3 className="text-sm font-bold text-ink">
+          {t("assessments:adaptive.stepConfigure")}
+        </h3>
+        <fieldset
+          disabled={pending}
+          className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+        >
+          <legend className="sr-only">
+            {t("assessments:adaptive.configuration")}
+          </legend>
+          <div className="space-y-1.5 text-sm">
+            <span className="block text-xs font-semibold text-ink-muted">
+              {t("assessments:adaptive.fields.startingLevel")}
             </span>
-            <input
-              type="number"
-              min={field.min}
-              max={field.max}
-              step={1}
-              value={
-                Number.isFinite(policy[field.key]) ? policy[field.key] : ""
-              }
-              className="w-full rounded-lg border border-slate-300 p-2.5"
-              onChange={(e) =>
-                setPolicy({ ...policy, [field.key]: e.target.valueAsNumber })
-              }
+            <CoordinatorSelectDropdown
+              size="lg"
+              matchTriggerWidth
+              disabled={pending}
+              value={policy.startingLevel}
+              onChange={(val) => setPolicy({ ...policy, startingLevel: val })}
+              ariaLabel={t("assessments:adaptive.fields.startingLevel")}
+              options={policy.allowedLevels.map((l) => ({
+                value: l,
+                label: l,
+              }))}
             />
-          </label>
-        ))}
-      </fieldset>
-      <fieldset disabled={pending}>
-        <legend className="mb-2 text-sm font-medium text-slate-700">
-          {t("assessments:adaptive.fields.allowedLevels")}
-        </legend>
-        <div className="flex flex-wrap gap-3">
-          {levels.map((level) => (
-            <label
-              key={level}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm"
-            >
+          </div>
+          {numbers.map((field) => (
+            <label key={field.key} className="space-y-1.5 text-sm">
+              <span className="block text-xs font-semibold text-ink-muted">
+                {t(`assessments:adaptive.fields.${field.key}`)}
+              </span>
               <input
-                type="checkbox"
-                checked={policy.allowedLevels.includes(level)}
+                type="number"
+                min={field.min}
+                max={field.max}
+                step={1}
+                value={
+                  Number.isFinite(policy[field.key]) ? policy[field.key] : ""
+                }
+                className="h-11 w-full rounded-xl border border-line-dark bg-surface px-3 text-sm tabular-nums text-ink outline-none transition-colors focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
                 onChange={(e) =>
-                  setPolicy({
-                    ...policy,
-                    allowedLevels: e.target.checked
-                      ? [...policy.allowedLevels, level]
-                      : policy.allowedLevels.filter((l) => l !== level),
-                  })
+                  setPolicy({ ...policy, [field.key]: e.target.valueAsNumber })
                 }
               />
-              {level}
             </label>
           ))}
-        </div>
-      </fieldset>
-      {!valid && (
-        <p role="alert" className="text-sm text-amber-800">
-          {t("assessments:adaptive.policyInvalid")}
-        </p>
-      )}
-      <p className="text-xs leading-5 text-slate-500">
-        {t(
-          isEstimatorAlgorithm(configuration.algorithm)
-            ? "assessments:adaptive.routingHelpEstimator"
-            : "assessments:adaptive.routingHelp",
-        )}
-      </p>
-      {isEstimatorAlgorithm(configuration.algorithm) &&
-        configuration.policy?.estimator && (
-          <PlacementEstimatorParameters
-            estimator={configuration.policy.estimator}
-          />
-        )}
-      <h3 className="text-sm font-bold text-slate-900">
-        {t("assessments:adaptive.stepCoverage")}
-      </h3>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant="outline"
-          disabled={!valid || pending}
-          isLoading={preview.isPending}
-          onClick={() => preview.mutate()}
-        >
-          {t("assessments:adaptive.checkCoverage")}
-        </Button>
-      </div>
-      {checked === signature && capacity.length > 0 ? (
-        <div className="space-y-3">
-          {!ready && (
-            <p role="alert" className="text-sm leading-6 text-amber-800">
-              {t("assessments:adaptive.coverageIncomplete")}
-            </p>
-          )}
-          <div className="grid gap-2 sm:grid-cols-2">
-            {capacity.map((c) => (
-              <div
-                key={c.skillCode}
-                className="rounded-xl border border-slate-200 p-3 text-sm"
-              >
-                <strong>
-                  {t(`assessments:adaptive.skills.${c.skillCode}`)}
-                </strong>
-                <p className="mt-1 text-slate-600">
-                  {t("assessments:adaptive.capacity", {
-                    questions: formatNumber(c.questionCount),
-                    groups: formatNumber(c.groupCount),
-                  })}
-                </p>
-                <p
-                  className={
-                    c.startingLevelQuestionCount >= startingLevelRequired(c)
-                      ? "mt-1 text-xs text-emerald-700"
-                      : "mt-1 text-xs font-semibold text-red-700"
-                  }
+        </fieldset>
+        <fieldset disabled={pending}>
+          <legend className="mb-2 text-xs font-semibold text-ink-muted">
+            {t("assessments:adaptive.fields.allowedLevels")}
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {levels.map((level) => {
+              const checkedLevel = policy.allowedLevels.includes(level);
+              return (
+                <label
+                  key={level}
+                  className={cn(
+                    "inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors",
+                    checkedLevel
+                      ? "border-brand-400 bg-brand-50 text-brand-900"
+                      : "border-line bg-surface-muted/60 text-ink-muted hover:border-line-dark hover:bg-surface",
+                  )}
                 >
-                  {c.startingLevelQuestionCount >= startingLevelRequired(c)
-                    ? t("assessments:adaptive.startCoverage", {
-                        level: policy.startingLevel,
-                        count: c.startingLevelQuestionCount,
+                  <input
+                    type="checkbox"
+                    checked={checkedLevel}
+                    className="h-3.5 w-3.5 rounded accent-brand-600"
+                    onChange={(e) =>
+                      setPolicy({
+                        ...policy,
+                        allowedLevels: e.target.checked
+                          ? [...policy.allowedLevels, level]
+                          : policy.allowedLevels.filter((l) => l !== level),
                       })
-                    : t("assessments:adaptive.startCoverageShort", {
-                        level: policy.startingLevel,
-                        count: c.startingLevelQuestionCount,
-                        minimum: startingLevelRequired(c),
-                      })}
-                </p>
-                {!!c.thinLevels?.length && (
-                  <p className="mt-1 text-xs text-amber-800">
-                    {t("assessments:adaptive.thinLevels", {
-                      minimum: startingLevelRequired(c),
-                      levels: c.thinLevels.join(", "),
+                    }
+                  />
+                  {level}
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+        {!valid && (
+          <p role="alert" className="text-xs font-medium text-amber-800">
+            {t("assessments:adaptive.policyInvalid")}
+          </p>
+        )}
+        <p className="text-xs leading-5 text-ink-subtle">
+          {t(
+            isEstimatorAlgorithm(configuration.algorithm)
+              ? "assessments:adaptive.routingHelpEstimator"
+              : "assessments:adaptive.routingHelp",
+          )}
+        </p>
+        {isEstimatorAlgorithm(configuration.algorithm) &&
+          configuration.policy?.estimator && (
+            <PlacementEstimatorParameters
+              estimator={configuration.policy.estimator}
+            />
+          )}
+      </section>
+
+      <section className="space-y-3 rounded-2xl border border-line bg-surface p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-ink">
+            {t("assessments:adaptive.stepCoverage")}
+          </h3>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!valid || pending}
+            isLoading={preview.isPending}
+            onClick={() => preview.mutate()}
+          >
+            {t("assessments:adaptive.checkCoverage")}
+          </Button>
+        </div>
+        {checked === signature && capacity.length > 0 ? (
+          <div className="assessments-fade-enter space-y-3">
+            {!ready && (
+              <p role="alert" className="text-xs leading-5 text-amber-800">
+                {t("assessments:adaptive.coverageIncomplete")}
+              </p>
+            )}
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {capacity.map((c) => (
+                <div
+                  key={c.skillCode}
+                  className="rounded-xl border border-line bg-surface-muted/50 p-3 text-sm"
+                >
+                  <strong className="text-ink">
+                    {t(`assessments:adaptive.skills.${c.skillCode}`)}
+                  </strong>
+                  <p className="mt-1 text-xs text-ink-muted tabular-nums">
+                    {t("assessments:adaptive.capacity", {
+                      questions: formatNumber(c.questionCount),
+                      groups: formatNumber(c.groupCount),
                     })}
                   </p>
-                )}
-                {c.minimumGroupLoad === null && (
-                  <p className="mt-1 text-amber-800">
-                    {t("assessments:adaptive.coverageMissing")}
+                  <p
+                    className={
+                      c.startingLevelQuestionCount >= startingLevelRequired(c)
+                        ? "mt-1 text-xs font-medium text-emerald-700"
+                        : "mt-1 text-xs font-semibold text-rose-700"
+                    }
+                  >
+                    {c.startingLevelQuestionCount >= startingLevelRequired(c)
+                      ? t("assessments:adaptive.startCoverage", {
+                          level: policy.startingLevel,
+                          count: c.startingLevelQuestionCount,
+                        })
+                      : t("assessments:adaptive.startCoverageShort", {
+                          level: policy.startingLevel,
+                          count: c.startingLevelQuestionCount,
+                          minimum: startingLevelRequired(c),
+                        })}
                   </p>
-                )}
-              </div>
-            ))}
+                  {!!c.thinLevels?.length && (
+                    <p className="mt-1 text-xs text-amber-800">
+                      {t("assessments:adaptive.thinLevels", {
+                        minimum: startingLevelRequired(c),
+                        levels: c.thinLevels.join(", "),
+                      })}
+                    </p>
+                  )}
+                  {c.minimumGroupLoad === null && (
+                    <p className="mt-1 text-xs text-amber-800">
+                      {t("assessments:adaptive.coverageMissing")}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-      ) : (
-        <p className="text-sm text-slate-500">
-          {t("assessments:adaptive.checkCoverageHelp")}
-        </p>
-      )}
-      <h3 className="text-sm font-bold text-slate-900">
-        {t("assessments:adaptive.stepRelease")}
-      </h3>
-      <p className="text-xs leading-5 text-slate-500">
-        {t("assessments:adaptive.publishNotNeeded")}
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          disabled={!valid || !ready || !changed || pending}
-          isLoading={publish.isPending}
-          onClick={() => publish.mutate()}
-        >
-          {t("assessments:adaptive.publish")}
-        </Button>
-        {!configuration.legacyRetired && configuration.publishedId !== null && (
-          <Button
-            variant="outline"
-            disabled={changed || pending}
-            onClick={() => setConfirm(true)}
-          >
-            {t("assessments:adaptive.activate")}
-          </Button>
+        ) : (
+          <p className="text-xs text-ink-subtle">
+            {t("assessments:adaptive.checkCoverageHelp")}
+          </p>
         )}
-      </div>
-      {error && (
-        <p role="alert" className="text-sm text-red-700">
-          {t(adaptiveErrorKey(error), {
-            defaultValue: t("assessments:adaptive.errors.DEFAULT"),
-            minimum: PLACEMENT_SYSTEM_DEFAULTS.routingWindowItems,
-          })}
+      </section>
+
+      <section className="space-y-3 rounded-2xl border border-line bg-surface p-4">
+        <h3 className="text-sm font-bold text-ink">
+          {t("assessments:adaptive.stepRelease")}
+        </h3>
+        <p className="text-xs leading-5 text-ink-subtle">
+          {t("assessments:adaptive.publishNotNeeded")}
         </p>
-      )}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            disabled={!valid || !ready || !changed || pending}
+            isLoading={publish.isPending}
+            onClick={() => publish.mutate()}
+          >
+            {t("assessments:adaptive.publish")}
+          </Button>
+          {!configuration.legacyRetired &&
+            configuration.publishedId !== null && (
+              <Button
+                variant="outline"
+                disabled={changed || pending}
+                onClick={() => setConfirm(true)}
+              >
+                {t("assessments:adaptive.activate")}
+              </Button>
+            )}
+        </div>
+        {error && (
+          <p role="alert" className="text-xs font-medium text-rose-700">
+            {t(adaptiveErrorKey(error), {
+              defaultValue: t("assessments:adaptive.errors.DEFAULT"),
+              minimum: PLACEMENT_SYSTEM_DEFAULTS.routingWindowItems,
+            })}
+          </p>
+        )}
+      </section>
+
       <Modal
         open={confirm}
         title={t("assessments:adaptive.activate")}
@@ -471,7 +538,7 @@ function SettingsBody({
           </>
         }
       >
-        <p className="text-sm leading-6 text-slate-700">
+        <p className="text-sm leading-6 text-ink-muted">
           {t("assessments:adaptive.activateHelp")}
         </p>
       </Modal>

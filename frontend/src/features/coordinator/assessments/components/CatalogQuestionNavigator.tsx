@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui";
+import { CoordinatorSelectDropdown } from "@/features/coordinator/components/CoordinatorSelectDropdown";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils";
 import { filterQuestionNavigation } from "../directory/catalogDirectoryModel";
@@ -84,13 +85,13 @@ export function CatalogQuestionNavigator({
   return (
     <nav
       data-catalog-question-nav
-      className="w-full bg-white select-none"
+      className="w-full select-none bg-surface"
       aria-label={t("assessments:authoring.questionNavigator")}
     >
       {/* Row 1: Question Tabs & Action controls */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:flex-1">
-          <span className="inline-flex shrink-0 items-center rounded-md bg-slate-100 px-2 py-1 text-xs font-bold tabular-nums text-slate-700">
+          <span className="inline-flex shrink-0 items-center rounded-lg border border-line bg-surface-muted px-2.5 py-1 text-xs font-bold tabular-nums text-ink-muted">
             {t("assessments:authoring.questionOf", {
               number: activeNumber,
               total: questions.length,
@@ -99,7 +100,7 @@ export function CatalogQuestionNavigator({
 
           <ol
             ref={list}
-            className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5 no-scrollbar"
+            className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5"
             aria-label={t("assessments:authoring.questionNavigator")}
           >
             {matches.map((q, index) => {
@@ -141,13 +142,13 @@ export function CatalogQuestionNavigator({
                       }
                     }}
                     className={cn(
-                      "group inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500",
+                      "group inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition-all duration-150",
                       isActive
-                        ? "bg-sky-600 text-white shadow-sm"
-                        : "border border-slate-200/80 bg-slate-50 text-slate-600 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900",
+                        ? "bg-brand-700 text-white shadow-xs"
+                        : "border border-line bg-surface-muted/70 text-ink-muted hover:border-brand-300 hover:bg-brand-50/50 hover:text-ink",
                     )}
                   >
-                    <span>
+                    <span className="tabular-nums">
                       {t("assessments:authoring.questionNumber", {
                         number: q.number,
                       })}
@@ -158,7 +159,7 @@ export function CatalogQuestionNavigator({
                           "rounded px-1 text-[10px] font-bold",
                           isActive
                             ? "bg-white/20 text-white"
-                            : "bg-slate-200/70 text-slate-600",
+                            : "bg-slate-200/70 text-ink-muted",
                         )}
                       >
                         {q.cefr}
@@ -166,11 +167,12 @@ export function CatalogQuestionNavigator({
                     )}
                     {q.issueCount > 0 && (showErrors || incomplete) ? (
                       <span
-                        className={`flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold ${
+                        className={cn(
+                          "flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums",
                           showErrors
-                            ? "bg-red-100 text-red-800"
-                            : "bg-amber-100 text-amber-800"
-                        }`}
+                            ? "bg-rose-100 text-rose-800"
+                            : "bg-amber-100 text-amber-800",
+                        )}
                         aria-label={t(
                           "assessments:directory.missingInfoCount",
                           {
@@ -184,14 +186,14 @@ export function CatalogQuestionNavigator({
                       <Check
                         size={11}
                         className={
-                          isActive ? "text-sky-100" : "text-emerald-600"
+                          isActive ? "text-brand-100" : "text-emerald-600"
                         }
                       />
                     ) : (
                       <span
                         className={cn(
                           "h-1.5 w-1.5 rounded-full",
-                          isActive ? "bg-sky-200" : "bg-slate-300",
+                          isActive ? "bg-brand-200" : "bg-slate-300",
                         )}
                       />
                     )}
@@ -206,7 +208,7 @@ export function CatalogQuestionNavigator({
               type="button"
               disabled={disabled}
               onClick={onAdd}
-              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-sky-200 bg-sky-50/70 px-2.5 py-1 text-xs font-semibold text-sky-700 hover:border-sky-300 hover:bg-sky-100/80 transition-colors shadow-sm"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700 transition-colors duration-150 hover:border-brand-300 hover:bg-brand-100/80"
             >
               <Plus size={13} />
               <span>{t("assessments:authoring.addQuestion")}</span>
@@ -215,9 +217,9 @@ export function CatalogQuestionNavigator({
         </div>
 
         {/* Action icons for current question */}
-        <div className="flex shrink-0 items-center gap-1 border-l border-slate-200 pl-2">
+        <div className="flex shrink-0 items-center gap-1 border-l border-line pl-2">
           {onMove && (
-            <div className="flex items-center gap-0.5 mr-0.5">
+            <div className="mr-0.5 flex items-center gap-0.5">
               <button
                 type="button"
                 disabled={disabled || constrained || activeNumber === 1}
@@ -228,7 +230,7 @@ export function CatalogQuestionNavigator({
                 title={t("assessments:authoring.moveQuestionUp", {
                   number: activeNumber,
                 })}
-                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-20"
+                className="rounded-lg p-1 text-ink-subtle transition-colors hover:bg-surface-muted hover:text-ink disabled:opacity-25"
               >
                 <ArrowUp size={13} />
               </button>
@@ -244,7 +246,7 @@ export function CatalogQuestionNavigator({
                 title={t("assessments:authoring.moveQuestionDown", {
                   number: activeNumber,
                 })}
-                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-20"
+                className="rounded-lg p-1 text-ink-subtle transition-colors hover:bg-surface-muted hover:text-ink disabled:opacity-25"
               >
                 <ArrowDown size={13} />
               </button>
@@ -260,7 +262,7 @@ export function CatalogQuestionNavigator({
               onClick={onDuplicate}
               aria-label={t("assessments:authoring.duplicate")}
               title={t("assessments:authoring.duplicate")}
-              className="h-7 px-2 text-xs text-slate-600 hover:text-slate-900"
+              className="h-7 px-2 text-xs text-ink-muted hover:text-ink"
             >
               <Copy size={13} className="mr-1" />
               <span className="hidden lg:inline">
@@ -276,7 +278,7 @@ export function CatalogQuestionNavigator({
               onClick={onDelete}
               aria-label={t("assessments:authoring.removeQuestion")}
               title={t("assessments:authoring.removeQuestion")}
-              className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-700 disabled:opacity-20 transition-colors ml-0.5"
+              className="ml-0.5 rounded-lg p-1.5 text-ink-subtle transition-colors hover:bg-rose-500/10 hover:text-rose-700 disabled:opacity-25"
             >
               <Trash2 size={14} />
             </button>
@@ -286,8 +288,8 @@ export function CatalogQuestionNavigator({
             type="button"
             onClick={() => setShowSearch((prev) => !prev)}
             className={cn(
-              "rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors",
-              isSearchActive && "text-sky-600 bg-sky-50",
+              "rounded-lg p-1.5 text-ink-subtle transition-colors hover:bg-surface-muted hover:text-ink",
+              isSearchActive && "bg-brand-50 text-brand-700",
             )}
             title={t("assessments:directory.findInSet")}
             aria-label={t("assessments:directory.findInSet")}
@@ -299,12 +301,12 @@ export function CatalogQuestionNavigator({
 
       {/* Row 2: Search & Filter Toolbar (Only shown when active or > 5 questions) */}
       {isSearchActive && (
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div className="assessments-fade-enter mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2 text-xs">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
             <div className="relative min-w-[140px] max-w-xs flex-1">
               <Search
                 size={13}
-                className="pointer-events-none absolute left-2 top-2 text-slate-400"
+                className="pointer-events-none absolute left-2.5 top-2.5 text-ink-subtle"
               />
               <input
                 type="search"
@@ -318,28 +320,35 @@ export function CatalogQuestionNavigator({
                     if (matches[0]) onSelect(matches[0].key);
                   }
                 }}
-                className="h-7 w-full rounded-md border border-slate-200 bg-slate-50/70 pl-6 pr-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-sky-400 focus:bg-white focus:outline-none"
+                className="h-8 w-full rounded-lg border border-line bg-surface-muted/70 pl-7 pr-2.5 text-xs text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand-600/20"
                 aria-label={t("assessments:directory.findInSet")}
                 placeholder={t("assessments:directory.findInSetHint")}
               />
             </div>
 
-            <select
-              className="h-7 rounded-md border border-slate-200 bg-slate-50/70 px-2 text-xs text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none"
-              value={incomplete ? "incomplete" : "all"}
+            <CoordinatorSelectDropdown
+              size="sm"
               disabled={disabled}
-              onChange={(e) => setIncomplete(e.target.value === "incomplete")}
-              aria-label={t("assessments:directory.questionFilter")}
-            >
-              <option value="all">
-                {t("assessments:directory.allQuestions")}
-              </option>
-              <option value="incomplete">
-                {t("assessments:directory.incompleteQuestions")}
-              </option>
-            </select>
+              value={incomplete ? "incomplete" : "all"}
+              onChange={(val) => setIncomplete(val === "incomplete")}
+              ariaLabel={t("assessments:directory.questionFilter")}
+              className="w-40"
+              options={[
+                {
+                  value: "all",
+                  label: t("assessments:directory.allQuestions"),
+                },
+                {
+                  value: "incomplete",
+                  label: t("assessments:directory.incompleteQuestions"),
+                },
+              ]}
+            />
 
-            <span aria-live="polite" className="text-[11px] text-slate-400">
+            <span
+              aria-live="polite"
+              className="text-[11px] tabular-nums text-ink-subtle"
+            >
               {t("assessments:directory.questionMatches", {
                 count: matches.length,
                 total: questions.length,
@@ -353,7 +362,7 @@ export function CatalogQuestionNavigator({
               size="sm"
               variant="ghost"
               disabled={disabled}
-              className="h-6 px-1.5 text-xs text-slate-500 hover:text-slate-800"
+              className="h-7 px-2 text-xs text-ink-muted hover:text-ink"
               onClick={() => {
                 setQuery("");
                 setIncomplete(false);
@@ -367,7 +376,7 @@ export function CatalogQuestionNavigator({
       )}
 
       {outside && (
-        <p className="mt-2 rounded-md bg-sky-50 px-2.5 py-1 text-xs leading-5 text-sky-900">
+        <p className="mt-2 rounded-lg border border-brand-100 bg-brand-50 px-3 py-1.5 text-xs leading-5 text-brand-900">
           {t("assessments:directory.openQuestionOutside")}{" "}
           <button
             type="button"
@@ -384,7 +393,7 @@ export function CatalogQuestionNavigator({
       )}
 
       {!matches.length && (
-        <p role="status" className="py-2 text-center text-xs text-slate-500">
+        <p role="status" className="py-2 text-center text-xs text-ink-subtle">
           {t("assessments:directory.noQuestionMatches")}
         </p>
       )}

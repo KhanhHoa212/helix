@@ -5,6 +5,7 @@ import {
 } from "../review/catalogReviewModel";
 import { Archive, Check, Edit3, Eye, ShieldCheck, Trash2 } from "lucide-react";
 import { useTranslation } from "@/shared/i18n";
+import { cn } from "@/shared/utils/cn";
 import {
   catalogEntryCode,
   catalogEntryRecord,
@@ -83,6 +84,8 @@ export function CatalogEntryRow({
       })
     : "";
   const canApprove = actionable && !blocker;
+  const approved = catalogApprovalStatus(record.reviewStatus) === "Approved";
+
   return (
     <article
       data-catalog-entry={entry.id}
@@ -91,7 +94,14 @@ export function CatalogEntryRow({
         code,
         version: record.versionNumber,
       })}
-      className={`min-w-0 rounded-xl border bg-white p-3.5 transition-colors ${highlighted ? "border-sky-400 ring-1 ring-sky-200" : selected ? "border-indigo-400" : "border-slate-200"}`}
+      className={cn(
+        "min-w-0 rounded-2xl border bg-surface p-4 transition-all duration-150",
+        highlighted
+          ? "border-brand-500 ring-1 ring-brand-200 shadow-sm"
+          : selected
+            ? "border-brand-400 bg-brand-50/20"
+            : "border-line hover:border-brand-300/80 hover:shadow-2xs",
+      )}
     >
       <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3">
         <input
@@ -100,11 +110,11 @@ export function CatalogEntryRow({
           disabled={record.reviewStatus === "Retired"}
           onChange={onSelect}
           aria-label={t("assessments:directory.selectEntry", { code })}
-          className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300"
+          className="mt-1 h-4 w-4 shrink-0 rounded border-line-dark accent-brand-600"
         />
         <div
           data-catalog-card-header
-          className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5"
+          className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2"
         >
           <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs">
             <span
@@ -113,7 +123,7 @@ export function CatalogEntryRow({
             >
               <SkillBadge skill={record.skillCode} />
               {isSet && detailLabels.length > 0 && (
-                <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                <span className="inline-flex items-center rounded-full border border-line bg-surface-muted px-2.5 py-0.5 text-[11px] font-medium text-ink-muted">
                   {detailLabels.join(" · ")}
                 </span>
               )}
@@ -130,36 +140,43 @@ export function CatalogEntryRow({
                 ) : detailLabels.length > 0 ? (
                   <span
                     data-question-detail-label={entry.item.questionId}
-                    className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                    className="inline-flex items-center rounded-full border border-line bg-surface-muted px-2.5 py-0.5 text-[11px] font-medium text-ink-muted"
                   >
                     {detailLabels.join(" · ")}
                   </span>
                 ) : null)}
             </span>
             {isSet && (
-              <span className="rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
+              <span className="rounded-full border border-line bg-surface-muted px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-ink-muted">
                 {t("assessments:directory.setQuestionCount", {
                   count: entry.set.questions.length,
                 })}
               </span>
             )}
             {level && (
-              <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-bold text-indigo-800">
+              <span className="rounded-full border border-brand-200/80 bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-800">
                 {level}
               </span>
             )}
             {levels.length > 1 && (
-              <span className="rounded-md bg-indigo-50/70 px-2 py-0.5 text-indigo-700">
+              <span className="rounded-full border border-brand-200/70 bg-brand-50/70 px-2.5 py-0.5 text-[11px] font-semibold text-brand-700">
                 {t("assessments:authoring.mixedLevels")}
               </span>
             )}
             <span
-              className={`rounded-md px-2 py-0.5 font-medium ${record.reviewStatus === "Approved" ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600"}`}
+              className={cn(
+                "rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
+                record.reviewStatus === "Retired"
+                  ? "border-line bg-surface-muted text-ink-subtle"
+                  : approved
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    : "border-amber-200 bg-amber-50 text-amber-800",
+              )}
             >
               {t(
                 record.reviewStatus === "Retired"
                   ? "assessments:reviewFlow.archived"
-                  : catalogApprovalStatus(record.reviewStatus) === "Approved"
+                  : approved
                     ? "assessments:catalog.reviewStatus.Approved"
                     : "assessments:catalog.reviewStatus.Draft",
               )}
@@ -171,7 +188,7 @@ export function CatalogEntryRow({
               onClick={() => onPreview(match?.questionId)}
               aria-label={t("assessments:directory.previewEntry", { code })}
               title={t("assessments:directory.quickPreview")}
-              className="rounded-lg p-2 text-slate-500 hover:bg-sky-50 hover:text-sky-800"
+              className="rounded-lg p-2 text-ink-subtle transition-colors duration-150 hover:bg-brand-50 hover:text-brand-700"
             >
               <Eye size={16} />
             </button>
@@ -188,7 +205,7 @@ export function CatalogEntryRow({
                   ? "common:actions.edit"
                   : "assessments:reviewFlow.newDraft",
               )}
-              className="rounded-lg p-2 text-slate-500 hover:bg-sky-50 hover:text-sky-800"
+              className="rounded-lg p-2 text-ink-subtle transition-colors duration-150 hover:bg-brand-50 hover:text-brand-700"
             >
               <Edit3 size={16} />
             </button>
@@ -205,7 +222,7 @@ export function CatalogEntryRow({
                       })
                     : t("assessments:catalog.actions.approveItem")
                 }
-                className="rounded-lg p-2 text-emerald-700 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:text-slate-300"
+                className="rounded-lg p-2 text-emerald-700 transition-colors duration-150 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:text-slate-300"
               >
                 <ShieldCheck size={16} />
               </button>
@@ -218,7 +235,7 @@ export function CatalogEntryRow({
                   onClick={onArchive}
                   aria-label={t("assessments:reviewFlow.archiveAction")}
                   title={t("assessments:reviewFlow.archiveAction")}
-                  className="rounded-lg p-2 text-slate-500 hover:bg-amber-50 hover:text-amber-800"
+                  className="rounded-lg p-2 text-ink-subtle transition-colors duration-150 hover:bg-amber-50 hover:text-amber-800"
                 >
                   <Archive size={16} />
                 </button>
@@ -237,18 +254,18 @@ export function CatalogEntryRow({
                     ? "common:actions.delete"
                     : "assessments:catalog.actions.deleteDraft",
                 )}
-                className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-700"
+                className="rounded-lg p-2 text-ink-subtle transition-colors duration-150 hover:bg-rose-500/10 hover:text-rose-700"
               >
                 <Trash2 size={16} />
               </button>
             )}
           </div>
         </div>
-        <div data-catalog-card-content className="col-start-2 mt-1.5 min-w-0">
+        <div data-catalog-card-content className="col-start-2 mt-2 min-w-0">
           <button
             type="button"
             data-catalog-card-title
-            className="w-full break-words text-left text-sm font-semibold leading-6 text-slate-900 hover:text-sky-800 hover:underline"
+            className="w-full break-words text-left text-sm font-semibold leading-6 text-ink transition-colors hover:text-brand-700"
             onClick={() => onPreview(match?.questionId)}
           >
             {title.trim() ||
@@ -259,7 +276,7 @@ export function CatalogEntryRow({
               )}
           </button>
           {blocker && (
-            <p className="mt-1 text-xs leading-5 text-amber-800">
+            <p className="mt-1.5 inline-flex items-center rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs leading-5 text-amber-800">
               {t("assessments:authoring.reviewBlockedItem", {
                 reason: blockerReason,
               })}
@@ -268,8 +285,8 @@ export function CatalogEntryRow({
           {previewQuestion && (
             <div className="mt-3 space-y-2">
               {isSet && (
-                <p className="text-sm leading-6 text-slate-800 [overflow-wrap:anywhere]">
-                  <span className="mr-1.5 font-semibold text-sky-800">
+                <p className="text-sm leading-6 text-ink [overflow-wrap:anywhere]">
+                  <span className="mr-1.5 font-semibold text-brand-700">
                     {t("assessments:catalog.editor.questionNumber", {
                       number: previewQuestionNumber,
                     })}
@@ -291,14 +308,32 @@ export function CatalogEntryRow({
                         key={option.optionKey}
                         data-catalog-answer
                         data-correct={option.isCorrect}
-                        style={{ wordBreak: "break-word", overflowWrap: "anywhere" }}
-                        className={`flex min-w-0 items-start gap-2 rounded-lg border px-2.5 py-2 text-xs leading-5 ${option.isCorrect ? "border-emerald-200 bg-emerald-50 text-emerald-950" : "border-slate-200 bg-slate-50/60 text-slate-700"}`}
+                        style={{
+                          wordBreak: "break-word",
+                          overflowWrap: "anywhere",
+                        }}
+                        className={cn(
+                          "flex min-w-0 items-start gap-2 rounded-xl border px-3 py-2 text-xs leading-5 transition-colors",
+                          option.isCorrect
+                            ? "border-emerald-200/90 bg-emerald-50/70 text-emerald-950"
+                            : "border-line bg-surface-muted/60 text-ink-muted",
+                        )}
                       >
-                        <span className="shrink-0 font-semibold">
+                        <span
+                          className={cn(
+                            "shrink-0 font-bold",
+                            option.isCorrect
+                              ? "text-emerald-800"
+                              : "text-ink-subtle",
+                          )}
+                        >
                           {option.optionKey}.
                         </span>
                         <span
-                          style={{ wordBreak: "break-word", overflowWrap: "anywhere" }}
+                          style={{
+                            wordBreak: "break-word",
+                            overflowWrap: "anywhere",
+                          }}
                           className="min-w-0 flex-1 whitespace-pre-wrap"
                         >
                           {option.content ||
@@ -320,7 +355,7 @@ export function CatalogEntryRow({
                     ))}
                 </ul>
               ) : (
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-ink-subtle">
                   {t("assessments:directory.noAnswerOptions")}
                 </p>
               )}
@@ -330,7 +365,7 @@ export function CatalogEntryRow({
             <button
               type="button"
               onClick={() => onPreview()}
-              className="mt-2 text-xs font-semibold text-sky-700 hover:underline"
+              className="mt-2.5 text-xs font-semibold text-brand-700 transition-colors hover:text-brand-800 hover:underline"
             >
               {t("assessments:directory.viewSetQuestions", {
                 count: entry.set.questions.length,
@@ -338,8 +373,8 @@ export function CatalogEntryRow({
             </button>
           )}
           {match?.matched && match.excerpt && (
-            <div className="mt-2 rounded-lg bg-sky-50/70 px-2.5 py-2 text-xs leading-5 text-slate-700">
-              <span className="font-semibold text-sky-900">
+            <div className="mt-2.5 rounded-xl border border-brand-100 bg-brand-50/60 px-3 py-2 text-xs leading-5 text-ink-muted">
+              <span className="font-semibold text-brand-900">
                 {match.questionNumber
                   ? t("assessments:directory.matchQuestion", {
                       number: match.questionNumber,
@@ -354,7 +389,7 @@ export function CatalogEntryRow({
                 <button
                   type="button"
                   onClick={() => onEdit(match.questionId)}
-                  className="ml-2 font-semibold text-sky-800 underline"
+                  className="ml-2 font-semibold text-brand-700 underline hover:text-brand-800"
                 >
                   {t("assessments:directory.openMatchedQuestion", {
                     number: match.questionNumber,

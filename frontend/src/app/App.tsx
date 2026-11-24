@@ -262,7 +262,10 @@ const Shell = ({ children, view }: { children: ReactNode; view: string }) => {
     view === "student-class-workspace" ||
     view === "hope-school-class" ||
     view === "hope-school-class-session" ||
-    view === "coordinator-content-editor";
+    view === "coordinator-content-editor" ||
+    view === "coordinator-assessments" ||
+    view === "coordinator-placement-results" ||
+    view === "coordinator-assessment-detail";
   // coordinator-classes is a full-viewport 2-column workspace — no max-width centering
   const isFullBleed =
     view === "mentor-teaching-workspace" ||
@@ -272,7 +275,10 @@ const Shell = ({ children, view }: { children: ReactNode; view: string }) => {
     view === "student-class-workspace" ||
     view === "hope-school-class" ||
     view === "hope-school-class-session" ||
-    view === "coordinator-content-editor";
+    view === "coordinator-content-editor" ||
+    view === "coordinator-assessments" ||
+    view === "coordinator-placement-results" ||
+    view === "coordinator-assessment-detail";
 
   const { role } = useAuth();
   // Admin keeps its sidebar layout on the shared account pages too.

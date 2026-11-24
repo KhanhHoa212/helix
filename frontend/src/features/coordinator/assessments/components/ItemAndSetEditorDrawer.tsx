@@ -61,7 +61,7 @@ export function ItemAndSetEditorDrawer(props: ItemAndSetEditorDrawerProps) {
           ?.click()
       }
       overlayClassName="items-stretch justify-end p-0 md:p-0"
-      dialogClassName="h-[100dvh] max-h-[100dvh] w-full max-w-4xl rounded-none border-y-0 border-r-0 md:max-h-[100dvh] xl:max-w-5xl"
+      dialogClassName="assessments-drawer-in h-[100dvh] max-h-[100dvh] w-full max-w-4xl rounded-none border-y-0 border-r-0 md:max-h-[100dvh] xl:max-w-5xl"
       contentClassName="flex min-h-0 flex-1 flex-col overflow-hidden p-0"
     >
       <div ref={host} className="flex min-h-0 min-w-0 flex-1 flex-col">

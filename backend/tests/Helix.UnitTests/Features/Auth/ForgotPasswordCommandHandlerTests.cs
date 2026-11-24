@@ -49,7 +49,9 @@ public class ForgotPasswordCommandHandlerTests
             .ReturnsAsync((long userId, string hash, DateTimeOffset expiresAt, DateTimeOffset cutoff,
                 OutboxEmailJob email, DateTimeOffset _, CancellationToken _) =>
             {
-                var user = users.Single(u => u.Id == userId);
+                var user = users.SingleOrDefault(u => u.Id == userId);
+                if (user is null)
+                    return false; // the SQL UPDATE matches no row, so nothing is queued
                 if (user.PasswordResetTokenExpiresAt is { } current && current > cutoff)
                     return false; // same condition as the SQL WHERE
                 user.PasswordResetToken = hash;
@@ -89,7 +91,7 @@ public class ForgotPasswordCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenUserNotFound_ReturnsGenericSuccessMessageWithoutQueuingEmail()
+    public async Task Handle_WhenUserNotFound_ReturnsGenericSuccessMessageAndRunsSameStatementForNonexistentUserId()
     {
         Arrange();
 
@@ -98,7 +100,10 @@ public class ForgotPasswordCommandHandlerTests
         Assert.True(result.Success);
         Assert.Contains("If your email is registered", result.Message);
         Assert.Empty(_outboxJobs);
-        _contextMock.Verify(c => c.IssuePasswordResetAsync(It.IsAny<long>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(),
+        // BR-04 timing: the database round trip happens on both paths, against id 0 (never a real row).
+        _contextMock.Verify(c => c.IssuePasswordResetAsync(0, It.IsAny<string>(), It.IsAny<DateTimeOffset>(),
+            It.IsAny<DateTimeOffset>(), It.IsAny<OutboxEmailJob>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Once);
+        _contextMock.Verify(c => c.IssuePasswordResetAsync(It.Is<long>(id => id != 0), It.IsAny<string>(), It.IsAny<DateTimeOffset>(),
             It.IsAny<DateTimeOffset>(), It.IsAny<OutboxEmailJob>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Never);
         _outboxMock.Verify(o => o.Trigger(), Times.Never);
     }

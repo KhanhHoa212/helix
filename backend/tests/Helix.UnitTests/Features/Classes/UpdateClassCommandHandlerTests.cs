@@ -1,5 +1,6 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Classes.Commands.UpdateClass;
 using Helix.Application.Features.Classes.DTOs;
 using Helix.Domain.Entities;
@@ -213,5 +214,81 @@ public class UpdateClassCommandHandlerTests
             () => handler.Handle(command, CancellationToken.None));
         Assert.Contains("Existing Class", exception.Message);
         _contextMock.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenMentorChanged_EnqueuesNotificationsForNewAndOldMentorAndDispatchesRealtime()
+    {
+        // Arrange
+        var course = new Course
+        {
+            Id = 1,
+            Name = "English A2",
+            Status = CourseStatus.Active,
+            Program = new Program { Id = 1, Name = "Program A", Status = ProgramStatus.Active }
+        };
+
+        var oldMentor = new User { Id = 10, FullName = "Old Mentor", Role = UserRole.Mentor, Status = UserStatus.Active };
+        var newMentor = new User { Id = 20, FullName = "New Mentor", Role = UserRole.Mentor, Status = UserStatus.Active };
+
+        var targetClass = new Class
+        {
+            Id = 5,
+            CourseId = course.Id,
+            Course = course,
+            Name = "Class 5",
+            Status = ClassStatus.Upcoming,
+            MentorId = oldMentor.Id,
+            Mentor = oldMentor,
+            Capacity = 30,
+            Enrollments = [],
+            Sessions = []
+        };
+
+        _contextMock.Setup(c => c.Classes)
+            .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.Users)
+            .Returns(new List<User> { oldMentor, newMentor }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.Sessions)
+            .Returns(new List<Session>().BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1);
+
+        AcademicTestData.Prepare(_contextMock);
+        var publisherMock = new Mock<IAppNotificationPublisher>();
+        var handler = new UpdateClassCommandHandler(_contextMock.Object, AcademicTestData.Clock, publisherMock.Object);
+
+        var command = new UpdateClassCommand(
+            targetClass.Id,
+            targetClass.Name,
+            targetClass.Capacity,
+            targetClass.Status,
+            targetClass.StartDate,
+            targetClass.EndDate,
+            null,
+            newMentor.Id
+        );
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Equal(newMentor.Id, result.MentorId);
+        // Notifies new mentor
+        publisherMock.Verify(p => p.Enqueue(
+            newMentor.Id,
+            NotificationType.MentorAssigned,
+            It.Is<string>(t => t.Contains("Class 5")),
+            It.Is<string>(c => c.Contains("English A2")),
+            "/mentor/classes/5"), Times.Once);
+        // Notifies old mentor
+        publisherMock.Verify(p => p.Enqueue(
+            oldMentor.Id,
+            NotificationType.MentorAssigned,
+            It.Is<string>(t => t.Contains("Class 5")),
+            It.Is<string>(c => c.Contains("không còn phụ trách")),
+            "/mentor/classes"), Times.Once);
+        publisherMock.Verify(p => p.DispatchQueuedRealtimeAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 }

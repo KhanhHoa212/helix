@@ -51,7 +51,7 @@ public class GoogleLoginCommandHandlerTests
         tokenService.Setup(service => service.GenerateRefreshToken()).Returns("refresh-token");
         tokenService.Setup(service => service.HashRefreshToken("refresh-token")).Returns("HASHED-refresh-token");
         var handler = new GoogleLoginCommandHandler(context.Object, googleAuth.Object, tokenService.Object, CreateClock().Object,
-            Mock.Of<ILogger<GoogleLoginCommandHandler>>());
+            Mock.Of<ILogger<GoogleLoginCommandHandler>>(), Mock.Of<ICurrentUserService>());
 
         // Act
         var result = await handler.Handle(new GoogleLoginCommand("credential"), CancellationToken.None);
@@ -93,7 +93,7 @@ public class GoogleLoginCommandHandlerTests
         var tokenService = new Mock<ITokenService>();
         tokenService.Setup(service => service.GenerateRefreshToken()).Returns("refresh-token");
         var handler = new GoogleLoginCommandHandler(context.Object, googleAuth.Object, tokenService.Object, CreateClock().Object,
-            Mock.Of<ILogger<GoogleLoginCommandHandler>>());
+            Mock.Of<ILogger<GoogleLoginCommandHandler>>(), Mock.Of<ICurrentUserService>());
 
         // Act
         await handler.Handle(new GoogleLoginCommand("credential"), CancellationToken.None);
@@ -127,7 +127,7 @@ public class GoogleLoginCommandHandlerTests
 
         var tokenService = new Mock<ITokenService>();
         var handler = new GoogleLoginCommandHandler(context.Object, googleAuth.Object, tokenService.Object, CreateClock(now).Object,
-            Mock.Of<ILogger<GoogleLoginCommandHandler>>());
+            Mock.Of<ILogger<GoogleLoginCommandHandler>>(), Mock.Of<ICurrentUserService>());
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
@@ -152,7 +152,7 @@ public class GoogleLoginCommandHandlerTests
             .ReturnsAsync(new GoogleUserInfo("google-id", "someone@example.com", "S", null));
         var tokenService = new Mock<ITokenService>();
         var handler = new GoogleLoginCommandHandler(context.Object, googleAuth.Object, tokenService.Object, CreateClock().Object,
-            Mock.Of<ILogger<GoogleLoginCommandHandler>>());
+            Mock.Of<ILogger<GoogleLoginCommandHandler>>(), Mock.Of<ICurrentUserService>());
 
         var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
             () => handler.Handle(new GoogleLoginCommand("credential"), CancellationToken.None));
@@ -186,7 +186,7 @@ public class GoogleLoginCommandHandlerTests
         tokenService.Setup(service => service.HashRefreshToken(It.IsAny<string>())).Returns("hashed");
 
         var handler = new GoogleLoginCommandHandler(context.Object, googleAuth.Object, tokenService.Object,
-            CreateClock().Object, Mock.Of<ILogger<GoogleLoginCommandHandler>>());
+            CreateClock().Object, Mock.Of<ILogger<GoogleLoginCommandHandler>>(), Mock.Of<ICurrentUserService>());
         return (handler, refreshTokens);
     }
 
@@ -258,5 +258,56 @@ public class GoogleLoginCommandHandlerTests
         Assert.Equal(GoogleLoginCommandHandler.SignInUnavailableMessage, error.Message);
         Assert.Null(user.GoogleId);
         Assert.Empty(tokens);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GoogleLogin_WhenSignInSucceeds_WritesLoginSucceededAuditAndSurvivesAuditFailure(bool auditSaveFails)
+    {
+        // Arrange
+        var user = new User
+        {
+            Id = 21, Email = "audit@example.com", FullName = "Audit", Role = UserRole.Mentor, Status = UserStatus.Active
+        };
+        var auditRows = new List<AuditLog>();
+        var auditSet = MockDbSetFactory.Create(auditRows);
+        auditSet.Setup(s => s.Add(It.IsAny<AuditLog>())).Callback<AuditLog>(auditRows.Add).Returns((AuditLog _) => null!);
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(new List<User> { user }).Object);
+        context.SetupGet(item => item.RefreshTokens).Returns(MockDbSetFactory.Create(new List<RefreshToken>()).Object);
+        context.SetupGet(item => item.AuditLogs).Returns(auditSet.Object);
+        var saves = 0;
+        context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                saves++;
+                // The first save stores the session; the second one is the audit row.
+                if (auditSaveFails && saves == 2) throw new InvalidOperationException("audit store down");
+                return 1;
+            });
+        context.Setup(item => item.TryBindGoogleIdentityAsync(
+                user.Id, "google-id", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(GoogleIdentityBindResult.Bound);
+        var googleAuth = new Mock<IGoogleAuthService>();
+        googleAuth.Setup(service => service.ValidateIdTokenAsync("credential", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new GoogleUserInfo("google-id", user.Email, user.FullName, null));
+        var tokenService = new Mock<ITokenService>();
+        tokenService.Setup(service => service.GenerateAccessToken(user.Id, user.Email, "Mentor", user.SecurityVersion))
+            .Returns("access-token");
+        tokenService.Setup(service => service.GenerateRefreshToken()).Returns("refresh-token");
+        tokenService.Setup(service => service.HashRefreshToken("refresh-token")).Returns("HASHED");
+        var handler = new GoogleLoginCommandHandler(context.Object, googleAuth.Object, tokenService.Object, CreateClock().Object,
+            Mock.Of<ILogger<GoogleLoginCommandHandler>>(), Mock.Of<ICurrentUserService>());
+
+        // Act
+        var result = await handler.Handle(new GoogleLoginCommand("credential"), CancellationToken.None);
+
+        // Assert - the sign-in is audited and an audit failure never fails it.
+        Assert.Equal("access-token", result.AccessToken);
+        var row = Assert.Single(auditRows);
+        Assert.Equal("Auth.LoginSucceeded", row.Action);
+        Assert.Equal("21", row.EntityId);
+        Assert.Contains("Google", row.Details);
     }
 }

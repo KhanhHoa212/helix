@@ -641,7 +641,7 @@ public class GeminiPersonalizationServiceTests
         var service = new GeminiPersonalizationService(new HttpClient(), options, NullLogger<GeminiPersonalizationService>.Instance);
 
         await Assert.ThrowsAsync<ConflictException>(() =>
-            service.GenerateQuestionExplanationAsync("SingleChoice", "What is X?", "", new List<ExerciseOptionDto>(), new List<string>(), "Grammar", null));
+            service.GenerateQuestionExplanationAsync("SingleChoice", "What is X?", "", new List<ExerciseOptionDto>(), new List<string>(), "Grammar", null, "vi"));
     }
 
     [Fact]
@@ -683,7 +683,7 @@ public class GeminiPersonalizationServiceTests
         };
 
         var result = await service.GenerateQuestionExplanationAsync(
-            "SingleChoice", "Choose the correct sentence.", "In 1999...", optionsList, new[] { "A" }, "Grammar", "Read carefully");
+            "SingleChoice", "Choose the correct sentence.", "In 1999...", optionsList, new[] { "A" }, "Grammar", "Read carefully", "vi");
 
         Assert.NotNull(result);
         Assert.Equal("Option A is correct because of rule Y.", result.Explanation);
@@ -748,7 +748,8 @@ public class GeminiPersonalizationServiceTests
             new List<ExerciseOptionDto> { new("A", "Option A") },
             new[] { "A" },
             "Grammar",
-            null);
+            null,
+            "vi");
 
         Assert.NotNull(result);
         Assert.NotNull(capturedBody);
@@ -789,7 +790,7 @@ public class GeminiPersonalizationServiceTests
         var service = new GeminiPersonalizationService(new HttpClient(handler), options, NullLogger<GeminiPersonalizationService>.Instance);
 
         var result = await service.GenerateQuestionExplanationAsync(
-            "Essay", "Discuss the pros and cons of AI.", "Modern era", new List<ExerciseOptionDto>(), new[] { "Sample answer" }, "Writing", null);
+            "Essay", "Discuss the pros and cons of AI.", "Modern era", new List<ExerciseOptionDto>(), new[] { "Sample answer" }, "Writing", null, "vi");
 
         Assert.NotNull(result);
         Assert.Equal("Award 4 points for task response, 3 for grammar, 3 for vocabulary.", result.ScoringGuide);
@@ -827,7 +828,7 @@ public class GeminiPersonalizationServiceTests
 
         // maxPoints = 10m, AI suggested 12.5m -> should clamp to 10m
         var result = await service.AnalyzeEssaySubmissionAsync(
-            "Write an essay about nature.", "", "Nature is vital because...", 10m, "Writing", "Standard rubric", new[] { "Ecosystem", "Protection" });
+            "Write an essay about nature.", "", "Nature is vital because...", 10m, "Writing", "Standard rubric", new[] { "Ecosystem", "Protection" }, "vi");
 
         Assert.NotNull(result);
         Assert.Equal(10.0m, result.SuggestedPoints);

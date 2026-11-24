@@ -26,6 +26,7 @@ public interface IAiFeedbackService
         IReadOnlyList<string> acceptedAnswers,
         string skillAreaName,
         string? assignmentInstructions,
+        string language,
         CancellationToken cancellationToken = default);
 
     /// <summary>The suggested points are always within [0, <paramref name="maxPoints"/>].</summary>
@@ -37,5 +38,6 @@ public interface IAiFeedbackService
         string skillAreaName,
         string? scoringGuide,
         IReadOnlyList<string>? keyExpectedPoints,
+        string language,
         CancellationToken cancellationToken = default);
 }

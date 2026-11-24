@@ -42,7 +42,10 @@ export interface ExerciseDraft {
   reviewedPages: number[];
   coverageNotes: string;
   extractedBatches?: number | null;
+  /** Legacy language of AI feedback; the UI no longer sets it and everything is Vietnamese. */
+  aiFeedbackLanguage?: AiFeedbackLanguage | null;
 }
+export type AiFeedbackLanguage = "vi" | "en";
 export interface ExerciseImportResult {
   updatedAt: string;
   totalBatches: number;

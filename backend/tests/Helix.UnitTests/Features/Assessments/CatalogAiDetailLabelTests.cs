@@ -76,7 +76,7 @@ public sealed class CatalogAiDetailLabelTests
         var result = await generator.GenerateAsync(request, default);
 
         Assert.Null(result.ErrorCode);
-        Assert.Equal("catalog-document-v11", result.PromptVersion);
+        Assert.Equal("catalog-document-v12", result.PromptVersion);
         var proposal = Assert.Single(result.Proposals);
         Assert.Equal("Reported speech", proposal.Question?.DetailLabel);
 

@@ -17,6 +17,19 @@ public static class AuthSessionPolicy
     /// </summary>
     public static readonly TimeSpan PurgeGracePeriod = TimeSpan.FromDays(1);
 
+    /// <summary>
+    /// Two tabs sharing one HttpOnly cookie refresh at once: the loser replays the just-rotated
+    /// token. Within this window that is a benign race, not a theft.
+    /// </summary>
+    public static readonly TimeSpan RotationReplayGracePeriod = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// A rotated token replayed after the grace period but inside this window, while its
+    /// successor was never used, means the client lost the refresh response (network drop):
+    /// the successor is rotated again instead of treating the replay as theft.
+    /// </summary>
+    public static readonly TimeSpan LostResponseRecoveryWindow = TimeSpan.FromMinutes(10);
+
     /// <summary>Hard end of a session that starts now.</summary>
     public static DateTimeOffset SessionEnd(DateTimeOffset now) => now + MaxSessionLifetime;
 

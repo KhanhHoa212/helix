@@ -3,6 +3,7 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Auth.Common;
 using Helix.Application.Features.Auth.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -27,14 +28,17 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
     private readonly ITokenService _tokenService;
     private readonly IDateTimeService _clock;
     private readonly ILogger<GoogleLoginCommandHandler> _logger;
+    private readonly ICurrentUserService _currentUser;
 
     public GoogleLoginCommandHandler(
         IApplicationDbContext context,
         IGoogleAuthService googleAuthService,
         ITokenService tokenService,
         IDateTimeService clock,
-        ILogger<GoogleLoginCommandHandler> logger)
+        ILogger<GoogleLoginCommandHandler> logger,
+        ICurrentUserService currentUser)
     {
+        _currentUser = currentUser;
         _context = context;
         _googleAuthService = googleAuthService;
         _tokenService = tokenService;
@@ -159,6 +163,19 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
         }
 
         await _context.SaveChangesAsync(cancellationToken);
+
+        // Separate best-effort save: the session already exists, so a failed audit write must
+        // never turn a successful sign-in into an error.
+        try
+        {
+            _context.AuditLogs.Add(AuthAuditLog.ForAnonymous(
+                AuthAuditLog.LoginSucceeded, user.Id, "Signed in with Google", _currentUser));
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not write the sign-in audit record for user {UserId}.", user.Id);
+        }
 
         var userDto = new AuthUserDto(
             user.Id,

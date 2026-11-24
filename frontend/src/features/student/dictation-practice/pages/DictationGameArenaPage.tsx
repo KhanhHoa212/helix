@@ -6,14 +6,11 @@ import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
 import { toast } from "@/shared/utils/toast";
 import {
-  Crosshair,
+  ArrowLeft,
   Flame,
   Gauge,
   Headphones,
-  Heart,
-  Infinity as InfinityIcon,
   PenLine,
-  Shuffle,
 } from "lucide-react";
 import { dictationPracticeApi } from "../api/dictationPracticeApi";
 import { WordShooterArena } from "../components/WordShooterArena";
@@ -26,7 +23,6 @@ import {
 } from "../utils/wordShooterTargets";
 import type {
   DictationGameMode,
-  DictationPlayStyle,
   SubmitDictationAttemptResult,
 } from "../types";
 
@@ -46,25 +42,13 @@ export default function DictationGameArenaPage() {
 
   const parsedDeckId = Number(deckId);
 
-  const [subMode, setSubMode] = useState<ShooterSubMode>(() =>
-    resolveShooterSubModeFromParams(searchParams),
-  );
+  const [subMode, setSubMode] = useState<ShooterSubMode>(() => {
+    const resolved = resolveShooterSubModeFromParams(searchParams);
+    return resolved === "word" ? "sound" : resolved;
+  });
   const [pace, setPace] = useState<ShooterPace>(() =>
     resolvePaceParam(searchParams.get("pace")),
   );
-  const [playStyle, setPlayStyle] = useState<DictationPlayStyle>(() =>
-    searchParams.get("style") === "Chill" ? "Chill" : "Challenge",
-  );
-  const [targetCount, setTargetCount] = useState<number>(() => {
-    const raw = searchParams.get("count");
-    const num = Number(raw);
-    return num > 0 ? num : 0;
-  });
-  const [isShuffled, setIsShuffled] = useState<boolean>(() => {
-    const raw = searchParams.get("shuffle");
-    if (raw === "false" || raw === "0") return false;
-    return true;
-  });
   const [runSeed, setRunSeed] = useState(0);
   const [victoryResult, setVictoryResult] =
     useState<SubmitDictationAttemptResult | null>(null);
@@ -78,17 +62,14 @@ export default function DictationGameArenaPage() {
 
   // Sync shooter config params cleanly without adding broken history entries
   useEffect(() => {
-    const params: Record<string, string> = {
-      shooter: subMode,
-      pace,
-      style: playStyle,
-      shuffle: String(isShuffled),
-    };
-    if (targetCount > 0) {
-      params.count = String(targetCount);
-    }
-    setSearchParams(params, { replace: true });
-  }, [subMode, pace, playStyle, targetCount, isShuffled, setSearchParams]);
+    setSearchParams(
+      {
+        shooter: subMode,
+        pace,
+      },
+      { replace: true },
+    );
+  }, [subMode, pace, setSearchParams]);
 
   // Warmup Edge-TTS audio cache only when dedicated Python voice proxy is enabled
   useEffect(() => {
@@ -152,17 +133,6 @@ export default function DictationGameArenaPage() {
     setPace(nextPace);
   };
 
-  const handleTogglePlayStyle = () => {
-    setVictoryResult(null);
-    setPlayStyle((prev) => (prev === "Challenge" ? "Chill" : "Challenge"));
-  };
-
-  const handleToggleShuffle = () => {
-    setVictoryResult(null);
-    setIsShuffled((prev) => !prev);
-    setRunSeed((prev) => prev + 1);
-  };
-
   const handleReshuffle = () => {
     setVictoryResult(null);
     setRunSeed((prev) => prev + 1);
@@ -175,16 +145,27 @@ export default function DictationGameArenaPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-3 pb-10">
-      {/* Compact Arcade Config Ribbon: 3 Shooter Modes + Speed + Hearts/Chill */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-800/70 bg-slate-950/90 px-3.5 py-2.5 text-slate-100 shadow-lg backdrop-blur">
+      {/* Compact Arcade Config Ribbon: Back + 3 Core Modes + Difficulty */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-slate-900 shadow-2xs">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
+            onClick={handleExitToMap}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+          >
+            <ArrowLeft size={13} />
+            {t("pond:games.typing.backToArcade")}
+          </button>
+
+          <span className="h-5 w-px bg-slate-200 mx-1 hidden sm:inline-block" />
+
+          <button
+            type="button"
             onClick={() => handleSwitchSubMode("sound")}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold transition-all cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
               subMode === "sound"
-                ? "bg-amber-500 text-slate-950 shadow-sm shadow-amber-500/40"
-                : "bg-slate-800/90 text-slate-300 hover:bg-slate-700"
+                ? "bg-amber-500 text-white shadow-xs"
+                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
             }`}
           >
             <Headphones size={13} />
@@ -193,24 +174,11 @@ export default function DictationGameArenaPage() {
 
           <button
             type="button"
-            onClick={() => handleSwitchSubMode("word")}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold transition-all cursor-pointer ${
-              subMode === "word"
-                ? "bg-sky-500 text-slate-950 shadow-sm shadow-sky-500/40"
-                : "bg-slate-800/90 text-slate-300 hover:bg-slate-700"
-            }`}
-          >
-            <Crosshair size={13} />
-            {t("dictation.shooter.playWordShort")}
-          </button>
-
-          <button
-            type="button"
             onClick={() => handleSwitchSubMode("meaning")}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold transition-all cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
               subMode === "meaning"
-                ? "bg-emerald-500 text-slate-950 shadow-sm shadow-emerald-500/40"
-                : "bg-slate-800/90 text-slate-300 hover:bg-slate-700"
+                ? "bg-emerald-600 text-white shadow-xs"
+                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
             }`}
           >
             <PenLine size={13} />
@@ -220,10 +188,10 @@ export default function DictationGameArenaPage() {
           <button
             type="button"
             onClick={() => handleSwitchSubMode("meteor")}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold transition-all cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
               subMode === "meteor"
-                ? "bg-orange-500 text-slate-950 shadow-sm shadow-orange-500/40"
-                : "bg-slate-800/90 text-slate-300 hover:bg-slate-700"
+                ? "bg-orange-500 text-white shadow-xs"
+                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
             }`}
           >
             <Flame size={13} />
@@ -231,124 +199,42 @@ export default function DictationGameArenaPage() {
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-900 p-0.5">
-            <span className="inline-flex items-center gap-1 px-2 text-[11px] font-bold text-slate-400">
-              <Gauge size={12} />
-              {t("dictation.shooter.paceLabel")}
-            </span>
-            {PACE_OPTIONS.map((opt) => (
-              <button
-                key={opt}
-                type="button"
-                onClick={() => handleChangePace(opt)}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition-colors cursor-pointer ${
-                  pace === opt
-                    ? "bg-indigo-500 text-white"
-                    : "text-slate-300 hover:text-white"
-                }`}
-              >
-                {opt === "easy"
-                  ? t("dictation.shooter.paceEasy")
-                  : opt === "normal"
-                    ? t("dictation.shooter.paceNormal")
-                    : t("dictation.shooter.paceHard")}
-              </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={handleTogglePlayStyle}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-extrabold cursor-pointer ${
-              playStyle === "Challenge"
-                ? "border-rose-500/40 bg-rose-500/15 text-rose-200"
-                : "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
-            }`}
-          >
-            {playStyle === "Challenge" ? (
-              <>
-                <Heart size={12} className="fill-rose-400 text-rose-400" />
-                {t("dictation.styles.challengeShort")}
-              </>
-            ) : (
-              <>
-                <InfinityIcon size={13} />
-                {t("dictation.styles.chillShort")}
-              </>
-            )}
-          </button>
-
-          {/* Target Count selector */}
-          <div className="inline-flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-900 p-0.5">
-            {[5, 10, 15, 0].map((cnt) => (
-              <button
-                key={cnt}
-                type="button"
-                onClick={() => {
-                  setVictoryResult(null);
-                  setTargetCount(cnt);
-                }}
-                className={`rounded-lg px-2 py-1 text-[11px] font-extrabold transition-colors cursor-pointer ${
-                  targetCount === cnt
-                    ? "bg-amber-500 text-slate-950 font-black"
-                    : "text-slate-300 hover:text-white"
-                }`}
-              >
-                {cnt === 0
-                  ? t("dictation.shooter.countMaxAll")
-                  : t("dictation.shooter.countBadge", { count: cnt })}
-              </button>
-            ))}
-          </div>
-
-          {/* Shuffle Toggle & Quick Reshuffle */}
-          <div className="inline-flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-900 p-0.5">
+        <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-0.5">
+          <span className="inline-flex items-center gap-1 px-2 text-[11px] font-bold text-slate-600">
+            <Gauge size={12} className="text-brand-600" />
+            {t("dictation.shooter.speedLabel")}
+          </span>
+          {PACE_OPTIONS.map((opt) => (
             <button
+              key={opt}
               type="button"
-              onClick={handleToggleShuffle}
-              title={
-                isShuffled
-                  ? t("dictation.shooter.shuffleOnTooltip")
-                  : t("dictation.shooter.shuffleOffTooltip")
-              }
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition-colors cursor-pointer ${
-                isShuffled
-                  ? "bg-amber-500 text-slate-950 font-black shadow-2xs"
-                  : "text-slate-400 hover:text-white"
+              onClick={() => handleChangePace(opt)}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                pace === opt
+                  ? "bg-brand-600 text-white shadow-2xs"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-white"
               }`}
             >
-              <Shuffle size={12} />
-              <span>
-                {isShuffled
-                  ? t("dictation.shooter.shuffleOn")
-                  : t("dictation.shooter.shuffleOff")}
-              </span>
+              {opt === "easy"
+                ? t("dictation.shooter.paceEasy")
+                : opt === "normal"
+                  ? t("dictation.shooter.paceNormal")
+                  : t("dictation.shooter.paceHard")}
             </button>
-            {isShuffled && (
-              <button
-                type="button"
-                onClick={handleReshuffle}
-                title={t("dictation.shooter.reshuffleBtn")}
-                className="rounded-lg px-2 py-1 text-[10px] font-extrabold text-amber-300 hover:bg-white/10 transition-colors cursor-pointer"
-              >
-                {t("dictation.shooter.shuffleAction")}
-              </button>
-            )}
-          </div>
+          ))}
         </div>
       </div>
 
       {/* Live 60FPS Word Shooter Arena */}
       <WordShooterArena
-        key={`${stage.id}-${subMode}-${pace}-${playStyle}-${targetCount}-${isShuffled}-${runSeed}`}
+        key={`${stage.id}-${subMode}-${pace}-${runSeed}`}
         deckTitle={stage.title}
         items={stage.items}
         subMode={subMode}
         pace={pace}
-        playStyle={playStyle}
-        targetCount={targetCount}
-        isShuffled={isShuffled}
+        playStyle="Challenge"
+        targetCount={0}
+        isShuffled={true}
         onReshuffle={handleReshuffle}
         onExit={handleExitToMap}
         onCompleteRound={(payload) => {
@@ -356,7 +242,7 @@ export default function DictationGameArenaPage() {
           submitMutation.mutate({
             deckId: stage.id,
             gameMode,
-            playStyle,
+            playStyle: "Challenge",
             blankStrategy,
             ...payload,
           });

@@ -100,9 +100,19 @@ export default function StudentAttendanceReport({
       label: t("attendanceStatus"),
       render: (s) => {
         const status = records.get(s.id)?.status;
+        const badgeStyle =
+          status === "Present"
+            ? "bg-emerald-50 text-emerald-700"
+            : status === "Absent"
+              ? "bg-red-50 text-red-700"
+              : status === "Late"
+                ? "bg-amber-50 text-amber-800"
+                : status === "Excused"
+                  ? "bg-sky-50 text-sky-700"
+                  : "bg-surface-muted text-ink-muted";
         return (
           <span
-            className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-medium ${status === "Present" ? "bg-emerald-50 text-emerald-700" : status === "Absent" ? "bg-red-50 text-red-700" : "bg-surface-muted text-ink-muted"}`}
+            className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-medium ${badgeStyle}`}
           >
             {status === "Present" && <Check size={14} aria-hidden />}
             {status === "Absent" && <X size={14} aria-hidden />}
@@ -161,26 +171,47 @@ export default function StudentAttendanceReport({
         <ErrorState error={resource.error} onRetry={resource.reload} />
       ) : (
         <>
-          <dl className="flex flex-wrap gap-x-6 gap-y-2 border-y border-line py-3 text-sm">
-            {(["Present", "Absent", "Late", "Excused", "pending"] as const).map(
-              (status) => (
-                <div key={status} className="flex items-center gap-2">
-                  <dt className="text-ink-muted">
-                    {t(`attendance.${status}`)}
-                  </dt>
-                  <dd className="font-semibold tabular-nums text-ink">
-                    {
-                      sessions.filter((s) =>
-                        status === "pending"
-                          ? !records.has(s.id)
-                          : records.get(s.id)?.status === status,
-                      ).length
-                    }
+          {(() => {
+            const recordedCount = sessions.filter((s) =>
+              records.has(s.id),
+            ).length;
+            const attendedCount = sessions.filter((s) => {
+              const st = records.get(s.id)?.status;
+              return st === "Present" || st === "Late";
+            }).length;
+            const rateLabel =
+              recordedCount > 0
+                ? `${Math.round((attendedCount / recordedCount) * 100)}%`
+                : "—";
+            return (
+              <dl className="flex flex-wrap gap-x-6 gap-y-2 border-y border-line py-3 text-sm">
+                <div className="flex items-center gap-2">
+                  <dt className="text-ink-muted">{t("attendanceRate")}</dt>
+                  <dd className="font-semibold tabular-nums text-brand-700">
+                    {rateLabel}
                   </dd>
                 </div>
-              ),
-            )}
-          </dl>
+                {(
+                  ["Present", "Absent", "Late", "Excused", "pending"] as const
+                ).map((status) => (
+                  <div key={status} className="flex items-center gap-2">
+                    <dt className="text-ink-muted">
+                      {t(`attendance.${status}`)}
+                    </dt>
+                    <dd className="font-semibold tabular-nums text-ink">
+                      {
+                        sessions.filter((s) =>
+                          status === "pending"
+                            ? !records.has(s.id)
+                            : records.get(s.id)?.status === status,
+                        ).length
+                      }
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            );
+          })()}
           <DataTable
             rows={sessions}
             columns={columns}

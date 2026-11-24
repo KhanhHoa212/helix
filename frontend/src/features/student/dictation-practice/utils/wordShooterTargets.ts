@@ -43,9 +43,9 @@ export function resolveShooterSubModeFromParams(
   }
   if (searchParams.get("mode") === "MeaningRecall") return "meaning";
   if (searchParams.get("mode") === "ListenAndType") {
-    return searchParams.get("blank") === "FullSentence" ? "word" : "sound";
+    return "sound";
   }
-  return "word";
+  return "sound";
 }
 
 /** Cycles cleanly across the 3 Core Pet Training games. */

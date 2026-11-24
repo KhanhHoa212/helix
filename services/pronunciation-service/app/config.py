@@ -40,7 +40,7 @@ CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 # Text-to-Speech (Microsoft Edge neural voices qua thư viện edge-tts) cho giọng AI Speaking.
 TTS_CACHE_DIR = Path(os.getenv("TTS_CACHE_DIR", str(CACHE_DIR / "tts")))
-TTS_DEFAULT_VOICE = os.getenv("TTS_DEFAULT_VOICE", "en-US-AvaMultilingualNeural")
+TTS_DEFAULT_VOICE = os.getenv("TTS_DEFAULT_VOICE", "en-US-AvaNeural")
 TTS_DEFAULT_RATE = os.getenv("TTS_DEFAULT_RATE", "+0%")
 TTS_DEFAULT_PITCH = os.getenv("TTS_DEFAULT_PITCH", "+0Hz")
 # Câu trả lời của AI hầu như không lặp lại, nên cache chỉ giữ tối đa chừng này file MP3 (xoá file cũ nhất).

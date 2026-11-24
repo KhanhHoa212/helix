@@ -38,7 +38,9 @@ export default function StudentImportPage() {
   const navigate = useNavigate();
   const submit = useSubmitImportBatch();
 
-  const [selectedProgramId, setSelectedProgramId] = useState<number | null>(null);
+  const [selectedProgramId, setSelectedProgramId] = useState<number | null>(
+    null,
+  );
   const [selectedCourseId, setSelectedCourseId] = useState<number | null>(null);
   const [selectedClassId, setSelectedClassId] = useState<number | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -61,7 +63,9 @@ export default function StudentImportPage() {
     () =>
       Array.isArray(programsLookupQuery.data)
         ? programsLookupQuery.data.filter(
-            (p) => !("status" in p) || (p as any).status === "Active",
+            (p) =>
+              !("status" in p) ||
+              (p as { status?: string }).status === "Active",
           )
         : [],
     [programsLookupQuery.data],
@@ -75,7 +79,8 @@ export default function StudentImportPage() {
   const availableCourses = useMemo(
     () =>
       (selectedProgram?.courses ?? []).filter(
-        (c) => !("status" in c) || (c as any).status !== "Archived",
+        (c) =>
+          !("status" in c) || (c as { status?: string }).status !== "Archived",
       ),
     [selectedProgram],
   );
@@ -151,7 +156,8 @@ export default function StudentImportPage() {
 
   async function validateFile(target?: File, targetClassId?: number | null) {
     const current = target ?? file;
-    const classId = targetClassId !== undefined ? targetClassId : selectedClassId;
+    const classId =
+      targetClassId !== undefined ? targetClassId : selectedClassId;
     if (!current || submitting.current) return;
     validationRequest.current?.abort();
     const controller = new AbortController();
@@ -208,7 +214,9 @@ export default function StudentImportPage() {
   async function submitForReview() {
     if (!payload.current || submitting.current) return;
     if (!selectedClassId) {
-      toast.error(<UiNotice message={{ key: "hopeRep:selectClassRequired" }} />);
+      toast.error(
+        <UiNotice message={{ key: "hopeRep:selectClassRequired" }} />,
+      );
       return;
     }
     payload.current.classId = selectedClassId;
@@ -410,7 +418,8 @@ export default function StudentImportPage() {
           </div>
           <div>
             <h2 className="text-sm font-bold text-ink">
-              {tr("hopeRep:targetClassHeading")} <span className="text-rose-500">*</span>
+              {tr("hopeRep:targetClassHeading")}{" "}
+              <span className="text-rose-500">*</span>
             </h2>
             <p className="mt-0.5 text-xs text-ink-muted">
               {tr("hopeRep:targetClassDescription")}
@@ -592,7 +601,16 @@ export default function StudentImportPage() {
                 </strong>{" "}
                 / {selectedClass.capacity}{" "}
                 <span className="text-emerald-700 font-medium">
-                  ({tr("hopeRep:seatsAvailable", { remaining: Math.max(0, selectedClass.capacity - selectedClass.activeEnrollmentsCount), capacity: selectedClass.capacity })})
+                  (
+                  {tr("hopeRep:seatsAvailable", {
+                    remaining: Math.max(
+                      0,
+                      selectedClass.capacity -
+                        selectedClass.activeEnrollmentsCount,
+                    ),
+                    capacity: selectedClass.capacity,
+                  })}
+                  )
                 </span>
               </span>
               {selectedClass.activeEnrollmentsCount >=

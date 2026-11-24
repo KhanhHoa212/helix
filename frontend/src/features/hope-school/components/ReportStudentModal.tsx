@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   CalendarCheck,
@@ -73,10 +73,13 @@ export default function ReportStudentModal({
   const [assignmentPage, setAssignmentPage] = useState(1);
   const [assignmentPageSize, setAssignmentPageSize] = useState(10);
 
-  useEffect(() => {
+  const targetKey = `${target?.studentId ?? ""}:${target?.classId ?? ""}`;
+  const [previousTargetKey, setPreviousTargetKey] = useState(targetKey);
+  if (previousTargetKey !== targetKey) {
+    setPreviousTargetKey(targetKey);
     setSessionPage(1);
     setAssignmentPage(1);
-  }, [target?.studentId, target?.classId]);
+  }
 
   // The page only mounts this (lazy) modal with a target; the placeholder keeps hooks unconditional.
   const query = useQuery({

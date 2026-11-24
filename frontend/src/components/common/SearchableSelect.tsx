@@ -82,6 +82,11 @@ export function SearchableSelect({
 
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [previousOpen, setPreviousOpen] = useState(false);
+  if (previousOpen !== isOpen) {
+    setPreviousOpen(isOpen);
+    if (!isOpen) setSearch("");
+  }
 
   const selectedOption = useMemo(
     () => options.find((opt) => opt.id === value) ?? null,
@@ -108,10 +113,7 @@ export function SearchableSelect({
   }, [options, search]);
 
   useEffect(() => {
-    if (!isOpen) {
-      setSearch("");
-      return;
-    }
+    if (!isOpen) return;
 
     const timer = setTimeout(() => {
       searchInputRef.current?.focus();
@@ -271,7 +273,9 @@ export function SearchableSelect({
                     )}
                   >
                     <div className="flex min-w-0 flex-1 flex-col pr-1">
-                      <span className="truncate font-medium">{option.title}</span>
+                      <span className="truncate font-medium">
+                        {option.title}
+                      </span>
                       {option.subtitle && (
                         <span className="truncate text-[11px] text-ink-muted">
                           {option.subtitle}

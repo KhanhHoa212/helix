@@ -15,7 +15,11 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "@/shared/i18n";
 import { formatDate } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
-import { confidenceStep, type SkillRow } from "../proficiencyModel";
+import {
+  confidenceStep,
+  SKILL_PRACTICE_ROUTE,
+  type SkillRow,
+} from "../proficiencyModel";
 import { SkillLevelTrack } from "./SkillLevelTrack";
 import { SkillAssessment, VerdictBadge } from "./SkillAssessment";
 import type {
@@ -119,29 +123,23 @@ export function SkillLevelCard({
       })
     : t("assessments:adaptive.profile.trackLabelNone", { skill: name });
 
-  // Direct practice routes for each unmeasured skill
+  // Direct practice routes for each unmeasured skill (Writing stays on /student/courses)
+  const practiceLabelKey = {
+    Listening: "assessments:adaptive.profile.practiceListening",
+    Speaking: "assessments:adaptive.profile.practiceSpeaking",
+    Pronunciation: "assessments:adaptive.profile.practicePronunciation",
+    Writing: "assessments:adaptive.profile.practiceWriting",
+  } as const;
+  const labelKey =
+    row.skill in practiceLabelKey
+      ? practiceLabelKey[row.skill as keyof typeof practiceLabelKey]
+      : null;
+  const practiceTo =
+    row.skill === "Writing"
+      ? "/student/courses"
+      : SKILL_PRACTICE_ROUTE[row.skill];
   const practiceAction =
-    row.skill === "Listening"
-      ? {
-          to: "/student/dictation-practice",
-          label: t("assessments:adaptive.profile.practiceListening"),
-        }
-      : row.skill === "Speaking"
-        ? {
-            to: "/student/ai-practice",
-            label: t("assessments:adaptive.profile.practiceSpeaking"),
-          }
-        : row.skill === "Pronunciation"
-          ? {
-              to: "/student/ai-practice",
-              label: t("assessments:adaptive.profile.practicePronunciation"),
-            }
-          : row.skill === "Writing"
-            ? {
-                to: "/student/courses",
-                label: t("assessments:adaptive.profile.practiceWriting"),
-              }
-            : null;
+    practiceTo && labelKey ? { to: practiceTo, label: t(labelKey) } : null;
 
   // Compact Bento card presentation for the "Unmeasured" skills grid
   if (compact) {

@@ -1,3 +1,4 @@
+import GoogleCalendarConnection from "@/features/sessions/components/GoogleCalendarConnection";
 import { getLanguage } from "@/shared/i18n";
 import {
   formatUiMessage,
@@ -479,27 +480,30 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
               : t("timetable:ownDescription")}
           </p>
         </div>
-        {coordinator ? (
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              icon={Settings2}
-              disabled={configuration.loading || Boolean(configuration.error)}
-              onClick={() => setSettingsOpen(true)}
-            >
-              {t("timetable:configure")}
-            </Button>
-            <Button
-              icon={Plus}
-              disabled={
-                !canSchedule || options.loading || Boolean(options.error)
-              }
-              onClick={() => openCreate()}
-            >
-              {t("timetable:create")}
-            </Button>
-          </div>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          <GoogleCalendarConnection />
+          {coordinator ? (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                icon={Settings2}
+                disabled={configuration.loading || Boolean(configuration.error)}
+                onClick={() => setSettingsOpen(true)}
+              >
+                {t("timetable:configure")}
+              </Button>
+              <Button
+                icon={Plus}
+                disabled={
+                  !canSchedule || options.loading || Boolean(options.error)
+                }
+                onClick={() => openCreate()}
+              >
+                {t("timetable:create")}
+              </Button>
+            </div>
+          ) : null}
+        </div>
       </header>
 
       {configuration.error ? (
@@ -762,7 +766,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
             data-testid="timetable-desktop"
           >
             <section
-              className="grid grid-cols-[90px_repeat(7,minmax(0,1fr))]"
+              className="grid grid-cols-[116px_repeat(7,minmax(0,1fr))]"
               aria-label={t(`timetable:${titles[role]}`)}
             >
               <div className="grid content-center border-b border-line bg-surface-muted px-3 py-4 text-xs text-ink-muted">
@@ -796,15 +800,15 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
               {rows.map((row) => (
                 <div className="contents" key={row.key}>
                   <div className="grid content-start gap-1 border-b border-line px-3 py-5 text-xs text-ink-muted">
-                    <strong className="font-semibold">
+                    <strong className="whitespace-nowrap font-semibold">
                       {t("timetable:schoolSlot", {
                         number: formatNumber(row.number),
                       })}
                     </strong>
-                    <span className="tabular-nums">
+                    <span className="whitespace-nowrap tabular-nums">
                       {slotTime(row.startTime)}
                     </span>
-                    <span className="tabular-nums">
+                    <span className="whitespace-nowrap tabular-nums">
                       {slotTime(row.endTime)}
                     </span>
                   </div>

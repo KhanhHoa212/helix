@@ -7,9 +7,18 @@ import { Badge } from "@/components/ui";
 import type { HopeSessionAssignment } from "../../types";
 import { assignmentStyle } from "../report/statusStyles";
 
-function AssignmentCard({ assignment }: { assignment: HopeSessionAssignment }) {
+/** One assignment with its per-student results. `lessonLabel` and `studentCount` are for the class-wide list. */
+export function AssignmentCard({
+  assignment,
+  lessonLabel,
+  studentCount,
+}: {
+  assignment: HopeSessionAssignment;
+  lessonLabel?: string;
+  studentCount?: number;
+}) {
   const [open, setOpen] = useState(false);
-  const total = assignment.results.length;
+  const total = studentCount ?? assignment.results.length;
 
   return (
     <li className="overflow-hidden rounded-xl border border-line">
@@ -27,6 +36,11 @@ function AssignmentCard({ assignment }: { assignment: HopeSessionAssignment }) {
             {assignment.title}
           </span>
           <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-muted">
+            {lessonLabel ? (
+              <span className="font-semibold text-brand-700">
+                {lessonLabel}
+              </span>
+            ) : null}
             <span>
               {assignment.kind === "Exercise"
                 ? tr("hopeRep:kindExercise")

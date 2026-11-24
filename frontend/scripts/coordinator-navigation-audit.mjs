@@ -596,9 +596,14 @@ try {
   check("admin course directory to class workspace and return");
 
   // 8D. Admin Class Settings & TimetableSlotSelect (Bug #1 regression)
+  // The admin class workspace keeps legacy sub-paths working by redirecting to its views.
   await go("/admin/academic/classes/21/settings");
-  await page.waitForURL(`${origin}/admin/academic/classes/21/settings`);
-  await assertNoCoordinatorLinks("/admin/academic/classes/21/settings");
+  await page.waitForURL(
+    (url) =>
+      url.pathname === "/admin/academic/classes/21" &&
+      url.searchParams.get("view") === "setup",
+  );
+  await assertNoCoordinatorLinks("/admin/academic/classes/21?view=setup");
   // No school slots are mocked: the slot picker must explain, not link to /coordinator.
   await page
     .getByRole("button", { name: "Configure schedule", exact: true })
@@ -619,16 +624,21 @@ try {
 
   // 8E. Legacy Admin Class Route Redirect
   await go("/admin/classes/21");
-  await page.waitForURL(`${origin}/admin/academic/classes/21/students`);
-  await assertNoCoordinatorLinks("/admin/academic/classes/21/students");
+  await page.waitForURL(
+    (url) =>
+      url.pathname === "/admin/academic/classes/21" &&
+      url.searchParams.get("view") === "students",
+  );
+  await assertNoCoordinatorLinks("/admin/academic/classes/21?view=students");
   check(
-    "admin legacy class route redirects to /admin/academic/classes/:id/students",
+    "admin legacy class route redirects to the class workspace students view",
   );
 
-  // 8F. Admin Enrollment Workspace
+  // 8F. Legacy Admin Enrollment route now opens the class workspace.
   await go("/admin/academic/enrollment");
-  await assertNoCoordinatorLinks("/admin/academic/enrollment");
-  check("admin enrollment workspace has no coordinator links");
+  await page.waitForURL(`${origin}/admin/academic/classes`);
+  await assertNoCoordinatorLinks("/admin/academic/classes");
+  check("admin legacy enrollment route redirects to /admin/academic/classes");
 
   // 8G. Admin list state lives in the URL; an out-of-range page is clamped.
   await go("/admin/users?status=Active&page=2");

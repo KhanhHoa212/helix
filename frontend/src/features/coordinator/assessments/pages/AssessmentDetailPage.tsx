@@ -305,7 +305,18 @@ export function AssessmentDetailPage() {
   });
   const deleteMutation = useMutation({
     mutationFn: () => assessmentAdminApi.delete(id),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      if (result.archived) {
+        // The assessment still exists (it has student attempts): stay here and show its archived state.
+        toast.success(
+          <UiNotice
+            message={{ key: "assessments:archivedInsteadOfDeleted" }}
+          />,
+        );
+        setConfirmDelete(false);
+        invalidate();
+        return;
+      }
       toast.success(<UiNotice message={{ key: "assessments:deletedShort" }} />);
       queryClient.invalidateQueries({ queryKey: ["coord-assessments"] });
       navigate(assessmentRoutes.list);

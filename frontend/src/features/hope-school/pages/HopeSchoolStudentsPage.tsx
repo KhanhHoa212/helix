@@ -697,19 +697,25 @@ export default function HopeSchoolStudentsPage() {
 
                         {/* Batch Info */}
                         <td className="px-5 py-4">
-                          <Link
-                            to={`/hope-school-rep/import/history/${student.importBatchId}`}
-                            className="inline-flex items-center gap-1 font-medium text-brand-700 hover:text-brand-800 hover:underline text-xs"
-                          >
-                            <span>
-                              {tr("hopeRep:batchId", {
-                                id: student.importBatchId,
-                              })}
-                            </span>
-                            <ExternalLink size={12} />
-                          </Link>
+                          {student.importBatchId ? (
+                            <Link
+                              to={`/hope-school-rep/import/history/${student.importBatchId}`}
+                              className="inline-flex items-center gap-1 font-medium text-brand-700 hover:text-brand-800 hover:underline text-xs"
+                            >
+                              <span>
+                                {tr("hopeRep:batchId", {
+                                  id: student.importBatchId,
+                                })}
+                              </span>
+                              <ExternalLink size={12} />
+                            </Link>
+                          ) : (
+                            <span className="text-xs text-ink-subtle">—</span>
+                          )}
                           <div className="mt-0.5 text-xs text-ink-subtle">
-                            {formatDate(student.importedAt)}
+                            {student.importedAt
+                              ? formatDate(student.importedAt)
+                              : "—"}
                           </div>
                         </td>
 

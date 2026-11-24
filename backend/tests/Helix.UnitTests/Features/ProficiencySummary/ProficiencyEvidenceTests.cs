@@ -147,6 +147,7 @@ public class ProficiencyEvidenceTests
             { new() { Id = 1, QuestionId = 7, SkillAreaId = 2, TargetCefr = "B1" } }.BuildMockDbSet().Object);
         db.Setup(c => c.QuestionDetailLabels).Returns(new List<QuestionDetailLabel>
             { new() { QuestionId = 7, Label = "Phrasal verbs" } }.BuildMockDbSet().Object);
+        db.Setup(c => c.QuestionVersionOptions).Returns(new List<QuestionVersionOption>().BuildMockDbSet().Object);
         db.Setup(c => c.SkillAreas).Returns(new List<SkillArea>
             { new() { Id = 2, Name = "Vocabulary" }, new() { Id = 3, Name = "Reading" } }.BuildMockDbSet().Object);
         db.Setup(c => c.StudentAiMemories).Returns(new List<StudentAiMemory>

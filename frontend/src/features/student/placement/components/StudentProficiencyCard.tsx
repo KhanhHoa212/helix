@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookText,
+  Clock,
   ExternalLink,
   GraduationCap,
   Headphones,
@@ -248,16 +249,23 @@ export function StudentProficiencyCard({
         </p>
       )}
       {holding && measuredLevel && (
-        <p
+        <div
           role="note"
           data-level-holding
-          className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900"
+          className="flex items-start gap-2 rounded-xl border border-amber-200/90 bg-amber-50/80 p-2.5 text-xs text-amber-900 shadow-2xs"
         >
-          {t("assessments:adaptive.levelHolding", {
-            level: measuredLevel,
-            latest: availability?.latestLevel ?? newestLevel ?? "",
-          })}
-        </p>
+          <Clock
+            size={14}
+            className="shrink-0 text-amber-600 mt-0.5"
+            aria-hidden
+          />
+          <span className="leading-relaxed">
+            {t("assessments:adaptive.levelHolding", {
+              level: measuredLevel,
+              latest: availability?.latestLevel ?? newestLevel ?? "",
+            })}
+          </span>
+        </div>
       )}
 
       {/* Skills breakdown or highlights: only with real data, so no "no data" claim while loading or failed. */}

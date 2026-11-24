@@ -5,4 +5,5 @@ public static class EnrollmentConflictCodes
 {
     public const string ClassClosed = "ENROLLMENT_CLASS_CLOSED";
     public const string NotEnrolled = "ENROLLMENT_NOT_ACTIVE";
+    public const string AlreadyActive = "ENROLLMENT_ALREADY_ACTIVE";
 }

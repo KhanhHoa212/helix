@@ -2,18 +2,12 @@ export interface LearningProfile {
   id: number;
   studentId: number;
   learningGoals?: string | null;
-  selfAssessedLevel?: string | null;
+  /** JSON array of skill area ids. */
   targetSkills?: string | null;
-  deviceAvailability?: string | null;
-  isCompleted: boolean;
 }
 
-export type LearningProfileInput = Omit<
-  LearningProfile,
-  "id" | "studentId" | "isCompleted"
->;
+export type LearningProfileInput = Omit<LearningProfile, "id" | "studentId">;
 
 export interface LearningProfileUpdateResult {
   profileId: number;
-  isCompleted: boolean;
 }

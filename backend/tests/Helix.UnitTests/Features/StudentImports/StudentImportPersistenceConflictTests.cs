@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Helix.Application.Common.Exceptions;
 using Helix.Domain.Entities;
+using Helix.Domain.Enums;
 using Helix.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -122,6 +123,36 @@ public class StudentImportPersistenceConflictTests
 
         Assert.Same(originalError, actual);
         Assert.Equal(0, connectionGuard.OpenAttempts);
+    }
+
+    [Fact]
+    public async Task SaveChanges_ActiveEnrollmentUniqueViolation_ReturnsEnrollmentAlreadyActiveConflict()
+    {
+        var originalError = Wrap(PostgresError(PostgresErrorCodes.UniqueViolation, "uq_enrollments_student_class_active"), 1);
+        var connectionGuard = new RejectDatabaseConnection();
+        await using var context = Context(originalError, connectionGuard);
+        context.Entry(new Enrollment { StudentId = 3, ClassId = 4, Status = EnrollmentStatus.Active }).State = EntityState.Added;
+
+        var conflict = await Assert.ThrowsAsync<ConflictException>(() => context.SaveChangesAsync());
+
+        Assert.Equal("ENROLLMENT_ALREADY_ACTIVE", conflict.Code);
+        Assert.Same(originalError, conflict.InnerException);
+        Assert.Equal(0, connectionGuard.OpenAttempts);
+    }
+
+    [Fact]
+    public async Task SaveChanges_ActiveEnrollmentUniqueViolationDuringImportReview_IsNotRelabelledAsImportConflict()
+    {
+        var originalError = Wrap(PostgresError(PostgresErrorCodes.UniqueViolation, "uq_enrollments_student_class_active"), 1);
+        var connectionGuard = new RejectDatabaseConnection();
+        await using var context = Context(originalError, connectionGuard);
+        context.Entry(Batch()).State = EntityState.Modified;
+        context.Entry(new Enrollment { StudentId = 3, ClassId = 4, Status = EnrollmentStatus.Active }).State = EntityState.Added;
+
+        var conflict = await Assert.ThrowsAsync<ConflictException>(() => context.SaveChangesAsync());
+
+        Assert.IsNotType<StudentImportConflictException>(conflict);
+        Assert.Equal("ENROLLMENT_ALREADY_ACTIVE", conflict.Code);
     }
 
     private static ImportBatch Batch() => new()

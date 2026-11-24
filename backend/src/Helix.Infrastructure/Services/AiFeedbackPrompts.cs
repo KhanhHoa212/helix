@@ -5,9 +5,7 @@ using Helix.Application.Features.Exercises.DTOs;
 namespace Helix.Infrastructure.Services;
 
 /// <summary>
-/// The assignment AI feedback prompts and result rules, shared by every provider so a Mentor gets the same
-/// guidance whichever one <c>Ai:Provider</c> selects. Providers only add their own wire format (a response schema
-/// for Gemini, a JSON description for DeepSeek).
+/// The assignment AI feedback prompts and result rules. The Gemini client adds its own wire format (a response schema).
 /// </summary>
 internal static class AiFeedbackPrompts
 {

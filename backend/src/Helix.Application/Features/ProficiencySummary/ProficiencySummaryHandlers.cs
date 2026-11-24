@@ -28,21 +28,33 @@ internal static class ProficiencySummaryPolicy
     }
 
     public static ProficiencySummaryView Unavailable(string language) =>
-        new(ProficiencySummaryStatus.Unavailable, language, null, null, null, new([], []), new(0, null, 0, 0, 0, false));
+        new(ProficiencySummaryStatus.Unavailable, language, null, null, null, new([], []), new(0, null, 0, 0, 0, false), []);
+
+    /// <summary>What the evidence says about each assessable skill, for the basis line under its assessment.</summary>
+    public static ProficiencySkillBasis[] SkillBasis(ProficiencyEvidence evidence) =>
+        ProficiencySummaryPrompt.AssessableSkills(evidence).Select(skill =>
+        {
+            var state = evidence.Skills.FirstOrDefault(s => s.Skill == skill);
+            return new ProficiencySkillBasis(skill, state?.Level, state?.Verdict ?? SkillVerdicts.NotEnoughEvidence,
+                evidence.Bands.Where(b => b.Skill == skill).Select(b => new ProficiencyBandBasis(b.Cefr, b.Correct, b.Total)).ToArray(),
+                evidence.Topics.Where(t => t.Skill == skill && t.Signal == TopicSignal.Strong).Select(t => t.Topic).ToArray(),
+                evidence.Topics.Where(t => t.Skill == skill && t.Signal == TopicSignal.Weak).Select(t => t.Topic).ToArray());
+        }).ToArray();
 
     /// <summary>What the page shows for a stored row (or none) and the evidence as it is now.</summary>
     public static ProficiencySummaryView View(StudentProficiencySummary? row, ProficiencyEvidence evidence, string language, DateTimeOffset now)
     {
         var fallback = ProficiencySummaryFallbackRules.Build(evidence);
         var basis = ProficiencySummaryFallbackRules.Basis(evidence);
+        var skillBasis = SkillBasis(evidence);
         if (!evidence.Enough)
-            return new(ProficiencySummaryStatus.NotEnoughEvidence, language, null, null, null, fallback, basis);
+            return new(ProficiencySummaryStatus.NotEnoughEvidence, language, null, null, null, fallback, basis, skillBasis);
         if (row is null)
-            return new(ProficiencySummaryStatus.Missing, language, null, null, null, fallback, basis);
+            return new(ProficiencySummaryStatus.Missing, language, null, null, null, fallback, basis, skillBasis);
 
-        var content = Read(row.SummaryJson);
+        // A summary written by an older prompt has another shape: it is not shown, and a new one is due.
+        var content = row.PromptVersion == ProficiencySummaryPrompt.Version ? Read(row.SummaryJson, evidence) : null;
         var current = row.EvidenceFingerprint == evidence.Fingerprint && row.PromptVersion == ProficiencySummaryPrompt.Version;
-        var generatedAt = content is null ? null : row.FinishedAt;
         var status = row.Status switch
         {
             "Generating" when row.LeaseUntil > now => ProficiencySummaryStatus.Generating,
@@ -54,18 +66,23 @@ internal static class ProficiencySummaryPolicy
         // A failed attempt shows the system's own picks, not a summary of older evidence.
         var shown = status == ProficiencySummaryStatus.Failed ? null : content;
         return new(status, language, shown, status == ProficiencySummaryStatus.Failed ? row.ErrorCode : null,
-            shown is null ? null : generatedAt, fallback, basis);
+            shown is null ? null : row.FinishedAt, fallback, basis, skillBasis);
     }
 
-    private static ProficiencySummaryContentView? Read(string json)
+    private static ProficiencySummaryContentView? Read(string json, ProficiencyEvidence evidence)
     {
         try
         {
             var content = JsonSerializer.Deserialize<ProficiencySummaryContent>(json, ProficiencySummaryPrompt.Json);
-            if (content is null || string.IsNullOrWhiteSpace(content.Summary)) return null;
-            ProficiencySummaryPointView[] Points(ProficiencySummaryPoint[]? points) =>
-                (points ?? []).Select(p => new ProficiencySummaryPointView(p.Text, ProficiencySummaryPrompt.Sources(p.EvidenceIds ?? []))).ToArray();
-            return new(content.Summary, Points(content.Strengths), Points(content.Improvements), Points(content.NextSteps));
+            if (content is null || string.IsNullOrWhiteSpace(content.Headline)) return null;
+            // Level and verdict come from the evidence as it is now, never from what the model wrote.
+            var skills = (content.Skills ?? []).Select(a =>
+            {
+                var state = evidence.Skills.FirstOrDefault(s => s.Skill == a.Skill);
+                return new ProficiencySkillAssessmentView(a.Skill, state?.Level, state?.Verdict ?? SkillVerdicts.NotEnoughEvidence, a.CanDo,
+                    a.WorkOn, a.NextGoal, ProficiencySummaryPrompt.Sources(a.EvidenceIds ?? []));
+            }).ToArray();
+            return new(content.Headline, content.Overview, skills, content.NextSteps ?? [], content.Encouragement);
         }
         catch (JsonException) { return null; }
     }

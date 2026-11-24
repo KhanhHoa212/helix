@@ -3,6 +3,7 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Classes.Commands.UpdateClass;
 using Helix.Application.Features.Classes.DTOs;
+using Helix.Application.Features.Enrollments.Commands.DropStudent;
 using Helix.Application.Features.Enrollments.Commands.TransferStudent;
 using Helix.Application.Features.HopeSchool.Notifications;
 using Helix.Domain.Entities;
@@ -16,7 +17,7 @@ using Moq;
 
 namespace Helix.UnitTests.Features.HopeSchool;
 
-/// <summary>Hope School representatives hear about transfers and completed classes of their students.</summary>
+/// <summary>Hope School representatives hear about transfers, drops and completed classes of their students.</summary>
 public class HopeSchoolPlacementNotificationTests
 {
     private readonly Mock<IApplicationDbContext> _context = new();
@@ -30,7 +31,7 @@ public class HopeSchoolPlacementNotificationTests
             new() { Id = 10, FullName = "Rep", Role = UserRole.HopeSchoolRepresentative, Status = UserStatus.Active },
             new() { Id = 11, FullName = "Old Rep", Role = UserRole.HopeSchoolRepresentative, Status = UserStatus.Inactive },
             new() { Id = 101, FullName = "Hope Student", Role = UserRole.Student, Status = UserStatus.Active },
-            new() { Id = 200, FullName = "Other Student", Role = UserRole.Student, Status = UserStatus.Active },
+            new() { Id = 200, FullName = "Other Student", Role = UserRole.Student, Status = UserStatus.Pending },
         }.BuildMockDbSet().Object);
 
         var batch = new ImportBatch { Id = 1, Status = ImportBatchStatus.Approved, CreatedAt = DateTimeOffset.UtcNow };
@@ -62,6 +63,8 @@ public class HopeSchoolPlacementNotificationTests
 
         Assert.Single(services, d => d.ServiceType == typeof(IRequestPostProcessor<TransferStudentCommand, Unit>)
             && d.ImplementationType == typeof(TransferNotificationPostProcessor));
+        Assert.Single(services, d => d.ServiceType == typeof(IRequestPostProcessor<DropStudentCommand, Unit>)
+            && d.ImplementationType == typeof(DropNotificationPostProcessor));
         Assert.Single(services, d => d.ServiceType == typeof(IRequestPreProcessor<UpdateClassCommand>)
             && d.ImplementationType == typeof(ClassStatusBeforeUpdatePreProcessor));
         Assert.Single(services, d => d.ServiceType == typeof(IRequestPostProcessor<UpdateClassCommand, ClassDto>)
@@ -100,6 +103,50 @@ public class HopeSchoolPlacementNotificationTests
         _publisher.Verify(p => p.EnqueueMany(It.IsAny<IEnumerable<long>>(), It.IsAny<NotificationType>(),
             It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>()), Times.Never);
         _context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Drop_OfHopeStudent_NotifiesEveryActiveRepresentative()
+    {
+        Arrange();
+        var processor = new DropNotificationPostProcessor(_context.Object, Notifier());
+
+        await processor.Process(new DropStudentCommand(101, 25), Unit.Value, CancellationToken.None);
+
+        _publisher.Verify(p => p.EnqueueMany(
+            It.Is<IEnumerable<long>>(ids => ids.SequenceEqual(new long[] { 10 })),
+            NotificationType.Enrollment,
+            "Học viên Hope bị rút khỏi lớp",
+            "Hope Student đã bị rút khỏi lớp ENG-A.",
+            "/hope-school-rep/students?status=Moved"), Times.Once);
+        _context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _publisher.Verify(p => p.DispatchQueuedRealtimeAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Drop_OfNonHopeStudent_NotifiesNobody()
+    {
+        Arrange();
+        var processor = new DropNotificationPostProcessor(_context.Object, Notifier());
+
+        await processor.Process(new DropStudentCommand(200, 26), Unit.Value, CancellationToken.None);
+
+        _publisher.Verify(p => p.EnqueueMany(It.IsAny<IEnumerable<long>>(), It.IsAny<NotificationType>(),
+            It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>()), Times.Never);
+        _context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Drop_NotificationFailure_IsSwallowed_SoTheDropStillSucceeds()
+    {
+        Arrange();
+        _context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("db down"));
+        var processor = new DropNotificationPostProcessor(_context.Object, Notifier());
+
+        var exception = await Record.ExceptionAsync(() =>
+            processor.Process(new DropStudentCommand(101, 25), Unit.Value, CancellationToken.None));
+
+        Assert.Null(exception);
     }
 
     [Theory]

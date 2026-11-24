@@ -74,3 +74,45 @@ export function classSessionQuery(
     staleTime: 60 * 1000,
   };
 }
+
+/** Class-wide materials (Materials view of the workspace). */
+export function classMaterialsQuery(
+  userId: number | undefined,
+  classId: number,
+) {
+  return {
+    queryKey: ["hope-school", userId, "classes", classId, "materials"] as const,
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      hopeSchoolApi.getClassMaterials(classId, signal),
+    staleTime: 60 * 1000,
+  };
+}
+
+/** Class-wide assignments with per-student results (Assignments view). */
+export function classAssignmentsQuery(
+  userId: number | undefined,
+  classId: number,
+) {
+  return {
+    queryKey: [
+      "hope-school",
+      userId,
+      "classes",
+      classId,
+      "assignments",
+    ] as const,
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      hopeSchoolApi.getClassAssignments(classId, signal),
+    staleTime: 60 * 1000,
+  };
+}
+
+/** Classes the representative can switch between (first 100, filtered locally). */
+export function classSwitcherQuery(userId: number | undefined) {
+  return {
+    queryKey: ["hope-school", userId, "class-switcher"] as const,
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      hopeSchoolApi.getClasses({ pageNumber: 1, pageSize: 100 }, signal),
+    staleTime: 60 * 1000,
+  };
+}

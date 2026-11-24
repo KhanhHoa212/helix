@@ -11,7 +11,11 @@ import type {
   ClassResults,
 } from "@/features/grades/types";
 import type { ClassRecord } from "@/features/coordinator/types";
-import { mentorText, type MentorCopyKey } from "@/features/mentor/i18n";
+import {
+  mentorStatus,
+  mentorText,
+  type MentorCopyKey,
+} from "@/features/mentor/i18n";
 import { useTranslation } from "@/shared/i18n";
 import { formatDateTime } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
@@ -27,8 +31,11 @@ const URGENT = new Set(["HighAbsence", "LowScore"]);
 /** One place for a mentor to follow every student: work, scores, attendance and who needs attention. */
 export function ClassResultsView({
   currentClass,
+  readOnly = false,
 }: {
   currentClass: ClassRecord;
+  /** Admin reads the matrix only: no link into the mentor's grading screen. */
+  readOnly?: boolean;
 }) {
   useTranslation("mentor");
   const navigate = useNavigate();
@@ -193,14 +200,23 @@ export function ClassResultsView({
                         scope="col"
                         className="max-w-40 px-3 py-3 align-bottom font-medium"
                       >
-                        <button
-                          type="button"
-                          onClick={() => openWork(a.id)}
-                          className="line-clamp-2 text-left font-semibold text-ink hover:text-brand-700 hover:underline"
-                          title={a.title}
-                        >
-                          {a.title}
-                        </button>
+                        {readOnly ? (
+                          <span
+                            className="line-clamp-2 text-left font-semibold text-ink"
+                            title={a.title}
+                          >
+                            {a.title}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openWork(a.id)}
+                            className="line-clamp-2 text-left font-semibold text-ink hover:text-brand-700 hover:underline"
+                            title={a.title}
+                          >
+                            {a.title}
+                          </button>
+                        )}
                         <span className="mt-0.5 block whitespace-nowrap tabular-nums">
                           {formatDateTime(a.deadline)}
                         </span>
@@ -214,6 +230,7 @@ export function ClassResultsView({
                       key={student.studentId}
                       student={student}
                       data={data}
+                      readOnly={readOnly}
                       onOpen={openWork}
                     />
                   ))}
@@ -235,10 +252,12 @@ export function ClassResultsView({
 function StudentRow({
   student,
   data,
+  readOnly,
   onOpen,
 }: {
   student: ClassResultStudent;
   data: ClassResults;
+  readOnly: boolean;
   onOpen: (assignmentId: number, cell?: ClassResultCell) => void;
 }) {
   const a = student.attendance;
@@ -315,6 +334,7 @@ function StudentRow({
             <ResultCell
               cell={cell}
               maxScore={assignment.maxScore}
+              readOnly={readOnly}
               onOpen={() => onOpen(cell.assignmentId, cell)}
             />
           </td>
@@ -327,10 +347,12 @@ function StudentRow({
 function ResultCell({
   cell,
   maxScore,
+  readOnly,
   onOpen,
 }: {
   cell: ClassResultCell;
   maxScore: number;
+  readOnly: boolean;
   onOpen: () => void;
 }) {
   if (cell.status === "Open") return <span className="text-ink-muted">—</span>;
@@ -346,8 +368,31 @@ function ResultCell({
     cell.status === "Missing"
       ? mentorText("resultsMissing")
       : cell.status === "Submitted"
-        ? mentorText("resultsGradeNow")
+        ? readOnly
+          ? mentorStatus("Submitted")
+          : mentorText("resultsGradeNow")
         : `${cell.score} / ${maxScore}`;
+  const content = (
+    <>
+      {label}
+      {cell.status === "Graded" && (
+        <span className="text-[10px] font-medium opacity-80">
+          {mentorText("resultsNotReturned")}
+        </span>
+      )}
+    </>
+  );
+  if (readOnly)
+    return (
+      <span
+        className={cn(
+          "inline-flex min-h-9 flex-col justify-center rounded-lg border px-2.5 py-1 text-left text-xs font-semibold tabular-nums",
+          tone,
+        )}
+      >
+        {content}
+      </span>
+    );
   return (
     <button
       type="button"
@@ -357,12 +402,7 @@ function ResultCell({
         tone,
       )}
     >
-      {label}
-      {cell.status === "Graded" && (
-        <span className="text-[10px] font-medium opacity-80">
-          {mentorText("resultsNotReturned")}
-        </span>
-      )}
+      {content}
     </button>
   );
 }

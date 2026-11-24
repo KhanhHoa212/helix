@@ -30,8 +30,9 @@ export interface HopeSchoolStudentTracking {
   email: string;
   phone: string | null;
   accountStatus: string;
-  importBatchId: number;
-  importedAt: string;
+  /** Null for students without an import row (admin-created or bulk-imported). */
+  importBatchId: number | null;
+  importedAt: string | null;
   placements: HopeSchoolStudentPlacement[];
 }
 
@@ -104,50 +105,6 @@ export interface HopeSchoolStudentsTrackingParams {
   courseId?: number;
   pageNumber?: number;
   pageSize?: number;
-}
-
-export interface HopeSchoolProgramsParams {
-  searchTerm?: string;
-  status?: string;
-  hasEnrolledStudents?: boolean;
-  sortBy?: string;
-  pageNumber?: number;
-  pageSize?: number;
-}
-
-export interface HopeSchoolProgramCourse {
-  id: number;
-  name: string;
-  level: string;
-  classCount: number;
-  enrolledStudents: number;
-  classes: HopeSchoolProgramClass[];
-}
-
-/** A non-archived class with its seats and Hope School head-count. */
-export interface HopeSchoolProgramClass {
-  id: number;
-  name: string;
-  status: "Upcoming" | "InProgress" | "Completed";
-  startDate: string | null;
-  endDate: string | null;
-  capacity: number;
-  activeEnrollments: number;
-  hopeStudents: number;
-}
-
-export interface HopeSchoolProgram {
-  id: number;
-  name: string;
-  description: string | null;
-  status: string;
-  startDate: string | null;
-  endDate: string | null;
-  courseCount: number;
-  classCount: number;
-  hopeSchoolStudentsEnrolled: number;
-  hopeSchoolLink?: string | null;
-  courses: HopeSchoolProgramCourse[];
 }
 
 // ── Shared reports (Phase 3) ─────────────────────────────────────
@@ -382,6 +339,20 @@ export interface HopeMaterial {
   uploadedAt: string;
   scope: "Session" | "Class";
   isPostSession: boolean;
+}
+
+/** A material of the whole class, shared or tied to one lesson (`sessionId` is null for class-wide). */
+export interface HopeClassMaterial extends HopeMaterial {
+  sessionId: number | null;
+  sessionNumber: number | null;
+  sessionDate: string | null;
+}
+
+/** An assignment of the whole class with every student's result. */
+export interface HopeClassAssignment extends HopeSessionAssignment {
+  sessionId: number | null;
+  sessionNumber: number | null;
+  studentCount: number;
 }
 
 /** One lesson, read-only. `meetingLink` is only sent from 15 minutes before the start (BR-18). */

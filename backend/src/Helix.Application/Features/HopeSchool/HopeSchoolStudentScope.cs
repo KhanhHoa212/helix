@@ -7,11 +7,15 @@ namespace Helix.Application.Features.HopeSchool;
 
 /// <summary>
 /// Single definition of "a Hope School student" shared by every Hope School read.
-/// A student counts once the coordinator accepted at least one of their import rows:
-/// new accounts (<see cref="ImportBatchRow.CreatedUserId"/>) and existing accounts
-/// re-imported by Hope School (<see cref="ImportBatchRow.MatchedUserId"/>) alike.
-/// Rejected, skipped, cancelled, and still-pending rows never count.
-/// All Hope School accounts share this dataset regardless of who submitted each batch.
+/// Every student in HELIX is a Hope School student: any account with
+/// <see cref="UserRole.Student"/> whose status is not <see cref="UserStatus.Pending"/>
+/// counts, however it was created (Hope School import, Admin bulk import, or created
+/// directly by an Admin), with or without import rows. Inactive students stay included.
+/// Pending students never count: they are either awaiting the coordinator's review of a
+/// Hope School list (see <see cref="AwaitingReviewStudentIds"/>) or invited but not yet
+/// activated. All Hope School accounts share this dataset regardless of who submitted
+/// each batch. <see cref="AcceptedRows"/> is kept only for the import history itself
+/// (latest list, a student's import rows, import-review guards).
 /// </summary>
 public static class HopeSchoolStudentScope
 {
@@ -22,9 +26,9 @@ public static class HopeSchoolStudentScope
                 && (r.CreatedUserId != null || r.MatchedUserId != null));
 
     public static IQueryable<long> StudentIds(IApplicationDbContext context) =>
-        AcceptedRows(context)
-            .Select(r => (r.CreatedUserId ?? r.MatchedUserId)!.Value)
-            .Distinct();
+        context.Users.AsNoTracking()
+            .Where(u => u.Role == UserRole.Student && u.Status != UserStatus.Pending)
+            .Select(u => u.Id);
 
     /// <summary>
     /// Students whose import rows are still waiting for the coordinator's decision.

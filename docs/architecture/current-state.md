@@ -80,9 +80,9 @@ PostgreSQL and external services
 | Student profile | Get/update current student's learning profile |
 | Account (all roles) | `/api/account`: own profile (`GET/PUT me`: phone for everyone, full name for non-students only, since student names come from the Hope School import; email/role never editable), change password (checks the current one; wrong attempts count towards the BR-01 lockout) or set a first password for Google-only accounts, sign out of other devices; each of these ends every other session, renews the current one and (for passwords) emails a notice. Profile picture upload/remove: bytes are recognised as JPEG/PNG/WebP, EXIF/text metadata stripped, stored in R2 under `profile/avatar/`; `users.avatar_url` holds `/api/account/avatars/{random}` which redirects to a 10-minute presigned URL, and an uploaded picture is not overwritten by the Google picture at sign-in |
 | Lookups/skills | Learning profile options and skill-area list |
-| Enrollments | Paged class enrollments, transfer targets, transfer (before delivery starts), remove from class (`POST /api/enrollments/drop`: enrollment becomes `Dropped`, history kept, Upcoming/InProgress classes only); capacity-checked batch enrollment from approved import batches |
+| Enrollments | Paged class enrollments, transfer targets, transfer (before delivery starts), remove from class (`POST /api/enrollments/drop`: enrollment becomes `Dropped`, history kept, Upcoming/InProgress classes only); enrolling a batch into a class happens only through the import review (`POST /api/student-imports/{id}/review`, capacity-checked), there is no separate batch-enroll endpoint |
 | Notifications | Paged list with category/read filters, unread count, mark read/all read; SignalR realtime push |
-| Hope School | Dashboard summary (accepted students only, awaiting-review count, classes holding Hope students); student tracking with Placed/Unassigned/Moved filters, student detail (current classes, past classes, list history) and Excel export; dashboard widgets for today's lessons and attendance alerts (20% absence rule; the earlier below-60% submission warning was dropped on 2026-11-16); read-only class workspace under `/api/hope-school/classes` for every class holding Hope students (class list with mentor, schedule, progress and seats; lesson slots; per-lesson overview with the room link per BR-18, recording and notes, attendance with mentor notes, assignments with each student's result, materials with preview/download; whole-class figures, per-student class detail and class Excel export); student attendance log and gradebook (assignment results and placement test results); filter options (Active + Completed programs); rejected-rows workbook for resubmission; placement-change notifications to all active representatives (transfer, class completed) via MediatR post-processors. The class workspace, today/attention widgets and per-student attendance/gradebook endpoints are restricted to `HopeSchoolRepresentative`; summary, student tracking/export and program lookups still allow Coordinator/Admin |
+| Hope School | Dashboard summary (every non-pending student, awaiting-review count, classes holding Hope students); student tracking with Placed/Unassigned/Moved filters, student detail (current classes, past classes, list history) and Excel export; dashboard widgets for today's lessons and attendance alerts (20% absence rule; the earlier below-60% submission warning was dropped on 2026-11-16); read-only class workspace under `/api/hope-school/classes` for every class holding Hope students (class list with mentor, schedule, progress and seats; lesson slots; per-lesson overview with the room link per BR-18, recording and notes, attendance with mentor notes, assignments with each student's result, materials with preview/download; whole-class figures, per-student class detail and class Excel export); student attendance log and gradebook (assignment results and placement test results); filter options (Active + Completed programs); rejected-rows workbook for resubmission; placement-change notifications to all active representatives (transfer, removal from a class, class completed) via MediatR post-processors. The class workspace, today/attention widgets and per-student attendance/gradebook endpoints are restricted to `HopeSchoolRepresentative`; summary, student tracking/export and program lookups still allow Coordinator/Admin |
 
 Additional modules landed after the 2026-09-17 verification (exercises, assessments
 and placement, coordinator dashboard, and material library); their own feature
@@ -205,13 +205,19 @@ Frontend behavior and conventions:
 Live API-backed areas include authentication, admin users/audit, coordinator academic
 structure and sessions, mentor teaching workflows, and student learning-profile,
 session, assignment/submission, and grade workflows. Representative student import,
-batch review/cancel, batch class enrollment, notifications (REST + SignalR), and the
+batch review/cancel (the review also enrolls accepted students into the batch's class), notifications (REST + SignalR), and the
 Hope School dashboard, class workspace, student-tracking views, student detail and history,
 and Excel exports are also backed by real API endpoints.
 
-Hope School rules worth knowing before changing these queries: a "Hope School student" is
-any account whose import row a coordinator **accepted** (new or matched existing account),
-defined once in `HopeSchoolStudentScope`; Draft and Archived programs are never shown to
+Hope School rules worth knowing before changing these queries: every student in HELIX is a
+"Hope School student": any account with role Student whose status is not Pending (Inactive
+stays included), however it was created (Hope School import, Admin bulk import, or created
+directly by an Admin), defined once in `HopeSchoolStudentScope.StudentIds` as a server-side
+subquery. Pending students are excluded (awaiting coordinator review, counted separately by
+`AwaitingReviewStudentIds`, or invited but not yet activated). Students without an import row
+show "—" for the latest list and submitted-on date (tracking list and Excel export) because
+`HopeSchoolStudentScope.AcceptedRows` is kept only for the import history itself (latest list,
+a student's import history, the resend-activation import-review guard); Draft and Archived programs are never shown to
 representatives; imports are only accepted into Active programs. Class visibility is defined
 once in `HopeSchoolClassAccess`: a class is visible when it is not archived, its program is
 Active or Completed, and a Hope student is or was enrolled; inside a visible class every
@@ -262,9 +268,8 @@ redirect off-site or hand out a link that bypasses a page's own rules (e.g. BR-1
 Google sign-in binds the Google subject (`users.google_id`) on first use, with one conditional
 UPDATE (`google_id IS NULL`) so concurrent first sign-ins cannot both bind, and then requires the
 same subject: a different Google identity for the same email is rejected with the generic
-sign-in answer instead of being re-linked. An admin can remove the binding after verifying the
-person (`DELETE /api/users/{id}/google-link`, audited as `User.GoogleUnlinked`); unlinking ends
-every session of the account (refresh tokens revoked, security version bumped). Changes that
+sign-in answer instead of being re-linked. There is no admin or self-service unlink endpoint; the audit label `User.GoogleUnlinked` is kept
+only for old rows. Changes that
 remove an active Admin (deactivate, demote, edit) check the remaining Admins, end sessions and
 save inside one transaction holding the `helix:admin-roster` advisory lock, so concurrent
 requests cannot leave the system without an active Admin. Outside Development the API refuses
@@ -286,7 +291,7 @@ These are current code facts, not replacement requirements:
 | BR-16 24-hour attendance grace | Mentor updates are limited to the Vietnam-local session date |
 | BR-19/20 late submission and penalty | Validator and DB require late submission off and penalty zero |
 | BR-30–38 risk/class health | No model, job, API, or UI implementation |
-| BR-42 no hard-delete business data | Material deletion currently removes DB row and R2 object. Programs, courses and classes can be deleted with their contents by Admin or Coordinator (typed name, Serializable transaction, `ACADEMIC_DELETE_*` conflict codes); assessments, question banks, materials and import batches are unlinked, not deleted |
+| BR-42 no hard-delete business data | Material deletion currently removes DB row and R2 object. Programs, courses and classes can be deleted with their contents by Admin or Coordinator (typed name, Serializable transaction, `ACADEMIC_DELETE_*` conflict codes); assessments, question banks, materials and import batches are unlinked, not deleted. Decided exception: a Pending account created by a student import row that is then rejected or cancelled is hard-deleted in the same transaction, only if never activated and unreferenced (`UnusedImportAccountCleanup`; the row keeps name/email/phone and its created/matched user link is cleared) |
 
 When a task touches one of these rows, confirm intended business behavior instead of
 assuming the current implementation or the target rule should silently win.

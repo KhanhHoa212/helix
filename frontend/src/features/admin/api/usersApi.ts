@@ -72,6 +72,7 @@ export const usersApi = {
           phone: input.phone?.trim() || null,
           role: input.role,
           status: input.status,
+          expectedUpdatedAt: input.expectedUpdatedAt,
         },
         config,
       )
@@ -124,6 +125,7 @@ export const usersApi = {
         phone: input.phone,
         role: input.role,
         status: input.status,
+        expectedUpdatedAt: input.expectedUpdatedAt,
       },
       config,
     ),

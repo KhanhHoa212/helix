@@ -290,7 +290,11 @@ public class BulkImportUsersCommandHandler
                 classEntity.Status,
                 classEntity.EndDate,
                 classEntity.Enrollments.Count(enrollment =>
-                    enrollment.Status == EnrollmentStatus.Active)))
+                    enrollment.Status == EnrollmentStatus.Active),
+                classEntity.Course.Name,
+                classEntity.Course.Status,
+                classEntity.Course.Program.Name,
+                classEntity.Course.Program.Status))
             .SingleOrDefaultAsync(cancellationToken);
     }
 
@@ -301,6 +305,22 @@ public class BulkImportUsersCommandHandler
             throw new ConflictException(
                 $"Class '{targetClass.Name}' is not open for admission.",
                 "CLASS_NOT_OPEN");
+        }
+
+        if (targetClass.ProgramStatus != ProgramStatus.Active)
+        {
+            throw new ConflictException(
+                $"Program '{targetClass.ProgramName}' is {targetClass.ProgramStatus}. " +
+                $"Activate (publish) it before importing students into class '{targetClass.Name}'.",
+                "IMPORT_PROGRAM_NOT_PUBLISHED");
+        }
+
+        if (targetClass.CourseStatus == CourseStatus.Archived)
+        {
+            throw new ConflictException(
+                $"Course '{targetClass.CourseName}' is archived. " +
+                $"Students cannot be imported into class '{targetClass.Name}'.",
+                "IMPORT_COURSE_ARCHIVED");
         }
 
         var (today, _) = AcademicDeliveryPolicy.LocalTime(_clock.UtcNow);
@@ -402,5 +422,9 @@ public class BulkImportUsersCommandHandler
         short Capacity,
         ClassStatus Status,
         DateOnly? EndDate,
-        int ActiveEnrollmentsCount);
+        int ActiveEnrollmentsCount,
+        string CourseName,
+        CourseStatus CourseStatus,
+        string ProgramName,
+        ProgramStatus ProgramStatus);
 }

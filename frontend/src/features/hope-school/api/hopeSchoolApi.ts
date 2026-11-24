@@ -1,17 +1,18 @@
 import axiosInstance from "@/shared/api/client";
+import { apiErrorFromBlobResponse } from "@/shared/api/apiError";
 import type { PagedResponse } from "@/shared/types/api";
 import type {
   HopeSchoolSummary,
   HopeSchoolStudentTracking,
   HopeSchoolStudentsTrackingParams,
-  HopeSchoolProgram,
-  HopeSchoolProgramsParams,
   HopeSchoolProgramLookup,
   HopeSchoolFilterProgram,
   HopeSchoolStudentDetail,
+  HopeClassAssignment,
   HopeClassCard,
   HopeClassDetail,
   HopeClassesParams,
+  HopeClassMaterial,
   HopeAttention,
   HopeSessionDetail,
   HopeStudentAttendance,
@@ -48,11 +49,15 @@ export const hopeSchoolApi = {
       language?: string;
     },
   ) => {
-    const res = await axiosInstance.get<Blob>("/hope-school/students/export", {
-      params,
-      responseType: "blob",
-    });
-    return res.data;
+    try {
+      const res = await axiosInstance.get<Blob>(
+        "/hope-school/students/export",
+        { params, responseType: "blob" },
+      );
+      return res.data;
+    } catch (error) {
+      throw await apiErrorFromBlobResponse(error);
+    }
   },
 
   // ── Dashboard widgets and student history ──────────────────────
@@ -118,6 +123,24 @@ export const hopeSchoolApi = {
     return res.data;
   },
 
+  /** Every material of the class (class-wide and per lesson), no paging. */
+  getClassMaterials: async (classId: number, signal?: AbortSignal) => {
+    const res = await axiosInstance.get<HopeClassMaterial[]>(
+      `/hope-school/classes/${classId}/materials`,
+      { signal },
+    );
+    return res.data;
+  },
+
+  /** Every assignment of the class with each student's result, no paging. */
+  getClassAssignments: async (classId: number, signal?: AbortSignal) => {
+    const res = await axiosInstance.get<HopeClassAssignment[]>(
+      `/hope-school/classes/${classId}/assignments`,
+      { signal },
+    );
+    return res.data;
+  },
+
   /** Every lesson and assignment of one student inside one class. */
   getClassStudent: async (
     classId: number,
@@ -145,28 +168,21 @@ export const hopeSchoolApi = {
   },
 
   exportClass: async (classId: number, language: string) => {
-    const res = await axiosInstance.get<Blob>(
-      `/hope-school/classes/${classId}/export`,
-      { params: { language }, responseType: "blob" },
-    );
-    return res.data;
+    try {
+      const res = await axiosInstance.get<Blob>(
+        `/hope-school/classes/${classId}/export`,
+        { params: { language }, responseType: "blob" },
+      );
+      return res.data;
+    } catch (error) {
+      throw await apiErrorFromBlobResponse(error);
+    }
   },
 
   getStudent: async (studentId: number, signal?: AbortSignal) => {
     const res = await axiosInstance.get<HopeSchoolStudentDetail>(
       `/hope-school/students/${studentId}`,
       { signal },
-    );
-    return res.data;
-  },
-
-  getPrograms: async (
-    params: HopeSchoolProgramsParams = {},
-    signal?: AbortSignal,
-  ) => {
-    const res = await axiosInstance.get<PagedResponse<HopeSchoolProgram>>(
-      "/hope-school/programs",
-      { params, signal },
     );
     return res.data;
   },

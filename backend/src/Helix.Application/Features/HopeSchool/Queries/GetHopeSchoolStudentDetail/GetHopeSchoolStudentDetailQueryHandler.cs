@@ -25,7 +25,7 @@ public class GetHopeSchoolStudentDetailQueryHandler(
             throw new ForbiddenAccessException("Only Hope School Representatives, Coordinators, or Admins can view Hope School students.", "HOPE_WORKSPACE_FORBIDDEN");
         }
 
-        // Only accepted Hope School students are visible here; any other user id is "not found",
+        // Only Hope School students (non-pending student accounts) are visible here; any other user id is "not found",
         // so the endpoint cannot be used to look up arbitrary accounts.
         var isHopeStudent = await HopeSchoolStudentScope.StudentIds(context)
             .AnyAsync(id => id == request.StudentId, cancellationToken);

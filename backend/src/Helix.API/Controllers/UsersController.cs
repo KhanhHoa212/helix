@@ -3,7 +3,6 @@ using Helix.Application.Features.Users.Commands.ChangeUserRole;
 using Helix.Application.Features.Users.Commands.CreateUser;
 using Helix.Application.Features.Users.Commands.ResendActivationEmail;
 using Helix.Application.Features.Users.Commands.SetUserStatus;
-using Helix.Application.Features.Users.Commands.UnlinkGoogleAccount;
 using Helix.Application.Features.Users.Commands.UpdateUser;
 using Helix.Application.Features.Users.Queries.GenerateImportTemplate;
 using Helix.Application.Features.Users.Queries.GetUserById;
@@ -27,7 +26,8 @@ public record UpdateUserRequest(
     string FullName,
     string? Phone,
     UserRole Role,
-    UserStatus Status
+    UserStatus Status,
+    DateTimeOffset ExpectedUpdatedAt
 );
 
 
@@ -123,7 +123,7 @@ public class UsersController : BaseApiController
         CancellationToken cancellationToken)
     {
         var result = await _mediator.Send(
-            new UpdateUserCommand(id, request.FullName, request.Phone, request.Role, request.Status),
+            new UpdateUserCommand(id, request.FullName, request.Phone, request.Role, request.Status, request.ExpectedUpdatedAt),
             cancellationToken);
 
         return Ok(result);
@@ -199,17 +199,5 @@ public class UsersController : BaseApiController
         var result = await _mediator.Send(new ResendActivationEmailCommand(id), cancellationToken);
 
         return Ok(result);
-    }
-
-    /// <summary>
-    /// Removes the Google identity bound to the account; the next Google sign-in binds afresh.
-    /// </summary>
-    [HttpDelete("{id:long}/google-link")]
-    public async Task<IActionResult> UnlinkGoogleAccount(
-        long id,
-        CancellationToken cancellationToken)
-    {
-        await _mediator.Send(new UnlinkGoogleAccountCommand(id), cancellationToken);
-        return NoContent();
     }
 }

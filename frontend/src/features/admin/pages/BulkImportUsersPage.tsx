@@ -11,7 +11,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { toast } from "@/shared/utils/toast";
-import { PageHeader, Button } from "@/components/ui";
+import { PageHeader, Button, formatStatusLabel } from "@/components/ui";
 import { ImportDropZone } from "@/components/common/ImportWizard/ImportDropZone";
 import { ImportPreviewTable } from "@/components/common/ImportWizard/ImportPreviewTable";
 import { useTranslation } from "@/shared/i18n";
@@ -46,7 +46,7 @@ function findSelectedClass(
       const match = course.classes.find(
         (classItem) => classItem.id === classId,
       );
-      if (match) return match;
+      if (match) return { classItem: match, program };
     }
   }
   return null;
@@ -74,11 +74,21 @@ export default function BulkImportUsersPage() {
   const confirmMutation = useConfirmBulkImport();
   const classLookup = useClassLookup();
 
-  const selectedClass = useMemo(
+  const selection = useMemo(
     () => findSelectedClass(classLookup.data, classAdmission.classId),
     [classLookup.data, classAdmission.classId],
   );
-  const classSelectionReady = selectedClass !== null;
+  const selectedClass = selection?.classItem ?? null;
+  const programNotActive =
+    selection !== null && selection.program.status !== "Active";
+  const classSelectionReady = selectedClass !== null && !programNotActive;
+  const selectionMessage =
+    selection !== null && programNotActive
+      ? t("bulkImport.classAdmission.programNotActive", {
+          program: selection.program.name,
+          status: formatStatusLabel(selection.program.status),
+        })
+      : t("bulkImport.classAdmission.selectionRequired");
   const capacityExceeded = Boolean(
     selectedClass &&
       validationResult &&
@@ -94,7 +104,7 @@ export default function BulkImportUsersPage() {
 
   const handleFileSelected = async (file: File) => {
     if (!classSelectionReady) {
-      const errorMsg = t("bulkImport.classAdmission.selectionRequired");
+      const errorMsg = selectionMessage;
       setGeneralError(errorMsg);
       toast.error(errorMsg);
       return;
@@ -131,7 +141,7 @@ export default function BulkImportUsersPage() {
 
     const classId = selectedClass?.id ?? null;
     if (!classSelectionReady || classId === null) {
-      const errorMsg = t("bulkImport.classAdmission.selectionRequired");
+      const errorMsg = selectionMessage;
       setGeneralError(errorMsg);
       toast.error(errorMsg);
       return;
@@ -319,7 +329,7 @@ export default function BulkImportUsersPage() {
             serverError={generalError}
             onClearServerError={() => setGeneralError(null)}
             proceedDisabled={!classSelectionReady}
-            proceedHint={t("bulkImport.classAdmission.selectionRequired")}
+            proceedHint={selectionMessage}
           />
         </div>
       )}

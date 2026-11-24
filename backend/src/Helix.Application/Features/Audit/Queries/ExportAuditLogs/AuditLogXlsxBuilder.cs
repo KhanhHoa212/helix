@@ -17,18 +17,18 @@ internal static class AuditLogXlsxBuilder
         DateTimeOffset exportedAt)
     {
         using var workbook = new XLWorkbook();
-        var sheet = workbook.Worksheets.Add("Audit Trail");
+        var sheet = workbook.Worksheets.Add("Nhật ký kiểm toán");
 
-        sheet.Cell(1, 1).Value = "HELIX SYSTEM AUDIT TRAIL REPORT";
+        sheet.Cell(1, 1).Value = "BÁO CÁO NHẬT KÝ KIỂM TOÁN HỆ THỐNG HELIX";
         sheet.Cell(1, 1).Style.Font.SetBold().Font.SetFontSize(14);
-        sheet.Cell(2, 1).Value = $"Exported At (UTC): {exportedAt.UtcDateTime:dd/MM/yyyy HH:mm}";
-        sheet.Cell(3, 1).Value = $"Filter Applied: {DescribeFilters(filters)}";
-        sheet.Cell(4, 1).Value = $"Total Matching Records: {totalCount}";
+        sheet.Cell(2, 1).Value = $"Thời điểm xuất (UTC): {exportedAt.UtcDateTime:dd/MM/yyyy HH:mm}";
+        sheet.Cell(3, 1).Value = $"Bộ lọc áp dụng: {DescribeFilters(filters)}";
+        sheet.Cell(4, 1).Value = $"Tổng số bản ghi khớp: {totalCount}";
 
         const int headerRow = 6;
         string[] headers =
         [
-            "Event ID", "Date & Time (UTC)", "Action", "Operator", "Target", "Modifications", "Source IP",
+            "Mã sự kiện", "Thời gian (UTC)", "Thao tác", "Người thực hiện", "Đối tượng", "Nội dung thay đổi", "IP nguồn",
         ];
         for (var col = 0; col < headers.Length; col++)
         {
@@ -47,7 +47,7 @@ internal static class AuditLogXlsxBuilder
             var dateCell = sheet.Cell(row, 2);
             dateCell.Value = item.CreatedAt.UtcDateTime;
             dateCell.Style.DateFormat.Format = "dd/mm/yyyy hh:mm";
-            sheet.Cell(row, 3).Value = AuditActionLabels.TryGetValue(item.Action, out var label) ? label : item.Action;
+            sheet.Cell(row, 3).Value = AuditActionLabels.Resolve(item.Action);
             sheet.Cell(row, 4).Value = AuditLogQueryFilters.FormatOperator(item);
             sheet.Cell(row, 5).Value = AuditLogQueryFilters.FormatTarget(item);
             var detailsCell = sheet.Cell(row, 6);
@@ -73,65 +73,6 @@ internal static class AuditLogXlsxBuilder
     }
 
     public const string ContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-
-    private static readonly Dictionary<string, string> AuditActionLabels = new()
-    {
-        ["User.Created"] = "Create account",
-        ["User.Updated"] = "Update account",
-        ["User.RoleChanged"] = "Change role",
-        ["User.StatusChanged"] = "Change status",
-        ["User.BulkImported"] = "Bulk import accounts",
-        ["User.ActivationResent"] = "Resend activation",
-        ["Program.Created"] = "Create program",
-        ["Program.Updated"] = "Update program",
-        ["Program.Archived"] = "Archive program",
-        ["Program.Restored"] = "Restore program",
-        ["Program.Deleted"] = "Delete program",
-        ["Program.Duplicated"] = "Duplicate program",
-        ["Course.Created"] = "Create course",
-        ["Course.Updated"] = "Update course",
-        ["Course.Archived"] = "Archive course",
-        ["Course.Restored"] = "Restore course",
-        ["Course.Deleted"] = "Delete course",
-        ["Course.Duplicated"] = "Duplicate course",
-        ["Course.AttendanceLimitChanged"] = "Change attendance limit",
-        ["Class.Created"] = "Create class",
-        ["Class.Updated"] = "Update class",
-        ["Class.Archived"] = "Archive class",
-        ["Class.Deleted"] = "Delete class",
-        ["Class.Duplicated"] = "Duplicate class",
-        ["Class.MentorAssigned"] = "Assign mentor to class",
-        ["Class.MentorRemoved"] = "Remove mentor from class",
-        ["Class.SessionsGenerated"] = "Generate class sessions",
-        ["Class.TimetableRebuilt"] = "Rebuild class timetable",
-        ["Enrollment.Transferred"] = "Transfer student",
-        ["Enrollment.Dropped"] = "Remove student from class",
-        ["User.GoogleUnlinked"] = "Unlink Google account",
-        ["StudentImport.Reviewed"] = "Review import batch rows",
-        ["Attendance.SheetSaved"] = "Save attendance sheet",
-        ["Assignment.Created"] = "Create assignment",
-        ["Assignment.StatusChanged"] = "Change assignment status",
-        ["Assignment.DeadlineChanged"] = "Change assignment deadline",
-        ["Assignment.Deleted"] = "Delete assignment",
-        ["Grade.Graded"] = "Grade submission",
-        ["Grade.Returned"] = "Return grade to student",
-        ["SubmissionAiFeedback.Approved"] = "Approve AI feedback",
-        ["Material.Deleted"] = "Delete material",
-        ["Catalog.DetailLabelChanged"] = "Change question label",
-        ["LearningEvidence.PlacementBackfilled"] = "Backfill placement evidence",
-        ["LearningState.Rebuilt"] = "Rebuild learning state",
-        ["StudentImport.EnrolledToClass"] = "Enroll students into class",
-        ["StudentImport.Submitted"] = "Submit import",
-        ["StudentImport.Approved"] = "Approve import",
-        ["StudentImport.Rejected"] = "Reject import",
-        ["StudentImport.Cancelled"] = "Cancel import",
-        ["Session.Created"] = "Create session",
-        ["Session.Rescheduled"] = "Reschedule session",
-        ["Session.Cancelled"] = "Cancel session",
-        ["Session.Completed"] = "Complete session",
-        ["Attendance.Recorded"] = "Record attendance",
-        ["Audit.Exported"] = "Export report",
-    };
 
     private static string DescribeFilters(ExportAuditLogsQuery filters) =>
         AuditLogQueryFilters.DescribeFilters(

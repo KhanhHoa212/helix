@@ -40,8 +40,7 @@ public class HopeSchoolAuthorizationTests : IDisposable
             var endpoints = new[]
             {
                 nameof(HopeSchoolController.GetSummary),
-                nameof(HopeSchoolController.GetStudents),
-                nameof(HopeSchoolController.GetPrograms)
+                nameof(HopeSchoolController.GetStudents)
             };
 
             // The class workspace and dashboard reads are for the Hope School representative only.

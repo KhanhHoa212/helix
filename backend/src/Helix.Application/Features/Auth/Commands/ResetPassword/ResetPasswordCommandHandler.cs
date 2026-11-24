@@ -2,6 +2,7 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Auth.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -13,17 +14,20 @@ public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand,
     private readonly IApplicationDbContext _context;
     private readonly IIdentityService _identityService;
     private readonly IDateTimeService _clock;
+    private readonly ICurrentUserService _currentUser;
     private readonly ILogger<ResetPasswordCommandHandler> _logger;
 
     public ResetPasswordCommandHandler(
         IApplicationDbContext context,
         IIdentityService identityService,
         IDateTimeService clock,
+        ICurrentUserService currentUser,
         ILogger<ResetPasswordCommandHandler> logger)
     {
         _context = context;
         _identityService = identityService;
         _clock = clock;
+        _currentUser = currentUser;
         _logger = logger;
     }
 
@@ -79,6 +83,20 @@ public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand,
             return new ResetPasswordResult(
                 false,
                 "Invalid or expired password reset link. Please request a new link.");
+        }
+
+        // The reset itself is one atomic SQL statement, so the audit row is a separate save right
+        // after it. The password is already changed at this point, so a failed audit write must
+        // not turn a successful reset into an error: it is logged instead.
+        try
+        {
+            _context.AuditLogs.Add(AuthAuditLog.ForSelf(
+                AuthAuditLog.PasswordReset, user.Id, "Password reset via emailed link", _currentUser));
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not write the password-reset audit record for user {UserId}.", user.Id);
         }
 
         _logger.LogInformation(

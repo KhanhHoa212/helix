@@ -29,6 +29,69 @@ public class CancelImportBatchTests
         Assert.Single(fixture.Batches);
     }
 
+    [Fact]
+    public async Task Handle_CancelPendingBatch_RemovesUnusedCreatedAccountsAndAuditsCount()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.HopeSchoolRepresentative);
+        var batch = fixture.AddBatch(ownerId: fixture.Actor.Id);
+        var row = Assert.Single(batch.Rows);
+        var user = new Helix.Domain.Entities.User { Id = 70, FullName = row.FullName, Email = row.Email, Role = UserRole.Student, Status = UserStatus.Pending };
+        fixture.Users.Add(user);
+        row.CreatedUserId = user.Id;
+        row.CreatedUser = user;
+
+        await Handler(fixture).Handle(new(batch.Id, batch.UpdatedAt), CancellationToken.None);
+
+        Assert.DoesNotContain(user, fixture.Users);
+        Assert.Null(row.CreatedUserId);
+        Assert.Null(row.CreatedUser);
+        Assert.Equal(ImportRowReviewStatus.Skipped, row.ReviewStatus);
+        Assert.Equal("student10@example.com", row.Email);
+        var details = fixture.AuditScope.Current!.Details!;
+        Assert.Contains("1 pending accounts removed", details);
+        Assert.DoesNotContain("@", details);
+        fixture.Context.Verify(c => c.LockUsersAsync(It.Is<long[]>(ids => ids.SequenceEqual(new[] { 70L })), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_CancelPendingBatch_KeepsAccountReferencedByAnotherPendingRow()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.HopeSchoolRepresentative);
+        var batch = fixture.AddBatch(ownerId: fixture.Actor.Id);
+        var row = Assert.Single(batch.Rows);
+        var user = new Helix.Domain.Entities.User { Id = 71, FullName = row.FullName, Email = row.Email, Role = UserRole.Student, Status = UserStatus.Pending };
+        fixture.Users.Add(user);
+        row.CreatedUserId = user.Id;
+        row.CreatedUser = user;
+        var other = fixture.AddBatch(id: 11, ownerId: 999);
+        var otherRow = Assert.Single(other.Rows);
+        otherRow.MatchedUserId = user.Id;
+        otherRow.MatchedUser = user;
+
+        await Handler(fixture).Handle(new(batch.Id, batch.UpdatedAt), CancellationToken.None);
+
+        Assert.Contains(user, fixture.Users);
+        Assert.Equal(user.Id, row.CreatedUserId);
+        Assert.DoesNotContain("pending accounts removed", fixture.AuditScope.Current!.Details);
+    }
+
+    [Fact]
+    public async Task Handle_CancelPendingBatch_LeavesMatchedExistingAccountUntouched()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.HopeSchoolRepresentative);
+        var batch = fixture.AddBatch(ownerId: fixture.Actor.Id);
+        var row = Assert.Single(batch.Rows);
+        var existing = new Helix.Domain.Entities.User { Id = 72, FullName = row.FullName, Email = row.Email, Role = UserRole.Student, Status = UserStatus.Pending };
+        fixture.Users.Add(existing);
+        row.MatchedUserId = existing.Id;
+        row.MatchedUser = existing;
+
+        await Handler(fixture).Handle(new(batch.Id, batch.UpdatedAt), CancellationToken.None);
+
+        Assert.Contains(existing, fixture.Users);
+        Assert.Equal(existing.Id, row.MatchedUserId);
+    }
+
     [Theory]
     [InlineData(UserRole.Coordinator)]
     [InlineData(UserRole.Admin)]

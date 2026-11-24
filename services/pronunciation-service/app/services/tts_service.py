@@ -23,14 +23,16 @@ from app.config import (
 
 logger = logging.getLogger("pronunciation_service.tts")
 
-# Voices used by the AI Speaking personas. The Multilingual ones are the newer conversational
-# voices: they follow punctuation and interjections, so replies sound far less flat.
+# Voices used by the AI Speaking personas. Standard (non-Multilingual) voices: measured on
+# 2026-11-24 the Multilingual ones took 1-3.6 s to the first audio chunk (up to 5.5 s, one 19.6 s),
+# Andrew Multilingual returned no audio on most requests and William (AU) on every one, while these
+# answered in about 0.5-0.65 s without failing. The time to first audio is the learner's wait before
+# the AI starts talking, so it outweighs the Multilingual voices' livelier delivery.
 CURATED_VOICES: List[Dict[str, Any]] = [
-    {"id": "en-US-AvaMultilingualNeural", "name": "Ava (US)", "gender": "Female", "locale": "en-US", "style": "Expressive, caring, friendly"},
-    {"id": "en-US-EmmaMultilingualNeural", "name": "Emma (US)", "gender": "Female", "locale": "en-US", "style": "Cheerful, clear, conversational"},
-    {"id": "en-US-AndrewMultilingualNeural", "name": "Andrew (US)", "gender": "Male", "locale": "en-US", "style": "Warm, confident, authentic"},
-    {"id": "en-US-BrianMultilingualNeural", "name": "Brian (US)", "gender": "Male", "locale": "en-US", "style": "Approachable, casual, sincere"},
-    {"id": "en-AU-WilliamMultilingualNeural", "name": "William (AU)", "gender": "Male", "locale": "en-AU", "style": "Australian, friendly, positive"},
+    {"id": "en-US-AvaNeural", "name": "Ava (US)", "gender": "Female", "locale": "en-US", "style": "Expressive, caring, friendly"},
+    {"id": "en-US-JennyNeural", "name": "Jenny (US)", "gender": "Female", "locale": "en-US", "style": "Friendly, clear, conversational"},
+    {"id": "en-US-GuyNeural", "name": "Guy (US)", "gender": "Male", "locale": "en-US", "style": "Warm, lively"},
+    {"id": "en-US-ChristopherNeural", "name": "Christopher (US)", "gender": "Male", "locale": "en-US", "style": "Calm, reliable"},
     {"id": "en-GB-SoniaNeural", "name": "Sonia (UK)", "gender": "Female", "locale": "en-GB", "style": "British, precise"},
     {"id": "en-GB-RyanNeural", "name": "Ryan (UK)", "gender": "Male", "locale": "en-GB", "style": "British, articulate"},
 ]

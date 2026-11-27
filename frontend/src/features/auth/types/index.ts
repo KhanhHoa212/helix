@@ -24,6 +24,8 @@ export interface AuthUser {
   role: UserRole;
   status: UserStatus;
   avatarUrl?: string | null;
+  /** Students only: the account already owns its pond dolphin (from the sign-in response). */
+  hasDolphin?: boolean | null;
 }
 
 export interface AuthSession {

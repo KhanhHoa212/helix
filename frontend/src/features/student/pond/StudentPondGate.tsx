@@ -11,7 +11,11 @@ export default function StudentPondGate({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   if (user?.role !== "Student") return children;
   return (
-    <AdoptionGate key={user.id} name={user.fullName}>
+    <AdoptionGate
+      key={user.id}
+      name={user.fullName}
+      owner={user.hasDolphin === true}
+    >
       {children}
     </AdoptionGate>
   );
@@ -20,14 +24,20 @@ export default function StudentPondGate({ children }: { children: ReactNode }) {
 function AdoptionGate({
   children,
   name,
+  owner,
 }: {
   children: ReactNode;
   name: string;
+  /** The sign-in response already says this account owns a dolphin. */
+  owner: boolean;
 }) {
   const pond = usePond({ loadLeaderboard: false, verifyOnMount: true });
   const { t } = useTranslation("pond");
   // Keep existing owners learning during a failed background refresh.
   if (pond.state?.dolphin) return children;
+  // A known owner opens the page at once; the pond is still checked in the background and the adoption step only
+  // appears if the server then reports no dolphin.
+  if (owner && pond.mode !== "live") return children;
   const loading = (
     <div className="grid min-h-dvh place-items-center">
       <DolphinLoader label={t("loading")} />

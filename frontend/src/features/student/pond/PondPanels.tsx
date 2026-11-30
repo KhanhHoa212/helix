@@ -1119,20 +1119,60 @@ function StreakWeek({ streak }: { streak: number }) {
   return (
     <section
       aria-label={t("earn.streakTitle")}
-      className="mt-4 rounded-2xl bg-gradient-to-r from-orange-50 via-amber-50 to-yellow-50 p-4 ring-1 ring-amber-100"
+      className="relative mt-4 overflow-hidden rounded-[22px] border border-amber-200/80 bg-[linear-gradient(135deg,#fffdf8_0%,#fff6e5_55%,#ffedd5_100%)] p-5 shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_28px_rgb(245,158,11,0.08)]"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="flex items-center gap-2 font-black text-slate-900">
-          <Flame className="h-5 w-5 text-orange-500" aria-hidden />
-          {t("earn.streakTitle")}
-        </h3>
-        <p className="text-xs font-semibold text-amber-800">
-          {streak > 0
-            ? t("earn.streakNow", { count: streak, day: today })
-            : t("earn.streakStart")}
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span
+            className={cn(
+              "grid h-10 w-10 shrink-0 place-items-center rounded-2xl shadow-sm",
+              streak > 0
+                ? "bg-gradient-to-br from-orange-500 to-amber-500 text-white shadow-[0_6px_14px_rgba(249,115,22,0.3)]"
+                : "bg-amber-100 text-amber-700",
+            )}
+          >
+            <Flame className="h-5 w-5" aria-hidden />
+          </span>
+          <div>
+            <h3 className="font-black text-slate-900">
+              {t("earn.streakTitle")}
+            </h3>
+            <p className="text-xs font-semibold text-amber-800">
+              {streak > 0
+                ? t("earn.streakNow", { count: streak, day: today })
+                : t("earn.streakStart")}
+            </p>
+          </div>
+        </div>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/90 bg-white/90 px-3 py-1 text-xs font-extrabold tabular-nums text-amber-900 shadow-2xs">
+          <Flame className="h-3.5 w-3.5 text-orange-500" aria-hidden />
+          {today}/{week.length}
+        </span>
       </div>
-      <ol className="mt-3 grid grid-cols-7 gap-1.5 sm:gap-2">
+
+      {/* 7-day cycle progress bar leading to the Day 7 A-rank skin chest */}
+      <div aria-hidden className="mt-3.5 grid grid-cols-7 gap-1.5">
+        {week.map((_, i) => {
+          const day = i + 1;
+          const reached = today > 0 && day <= today;
+          const active = day === today;
+          return (
+            <span
+              key={day}
+              className={cn(
+                "h-1.5 rounded-full transition-all",
+                active
+                  ? "bg-gradient-to-r from-orange-500 to-amber-400 shadow-[0_0_8px_rgba(249,115,22,0.45)]"
+                  : reached
+                    ? "bg-emerald-500"
+                    : "bg-amber-200/70",
+              )}
+            />
+          );
+        })}
+      </div>
+
+      <ol className="mt-3.5 grid grid-cols-4 gap-2 sm:grid-cols-7">
         {week.map((coins, i) => {
           const day = i + 1;
           const done = day < today;
@@ -1142,31 +1182,76 @@ function StreakWeek({ streak }: { streak: number }) {
             <li
               key={day}
               className={cn(
-                "flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-center ring-1 transition",
-                chest
-                  ? "bg-gradient-to-b from-violet-100 to-white ring-violet-200"
-                  : "bg-white ring-amber-100",
-                done && "opacity-60",
-                isToday && "scale-105 shadow-md ring-2 ring-orange-400",
+                "relative flex flex-col items-center justify-between gap-1.5 rounded-2xl border px-2 py-2.5 text-center transition",
+                chest && "col-span-2 sm:col-span-1",
+                isToday
+                  ? "border-orange-400 bg-gradient-to-b from-orange-500 via-orange-500 to-amber-500 text-white shadow-[0_8px_20px_rgba(249,115,22,0.32)] ring-2 ring-orange-200 sm:-translate-y-0.5"
+                  : chest
+                    ? "border-amber-300 bg-gradient-to-b from-amber-100/90 via-yellow-50 to-sky-50 text-amber-950 shadow-[0_4px_14px_rgba(245,158,11,0.14)]"
+                    : done
+                      ? "border-emerald-200/90 bg-emerald-50/90 text-emerald-900"
+                      : "border-amber-200/70 bg-white/95 text-slate-800",
               )}
             >
-              <span className="text-[10px] font-bold uppercase text-slate-400">
+              <span
+                className={cn(
+                  "text-[10px] font-bold uppercase tracking-wide",
+                  isToday
+                    ? "text-white/95"
+                    : done
+                      ? "text-emerald-700"
+                      : chest
+                        ? "text-amber-800"
+                        : "text-slate-400",
+                )}
+              >
                 {t("earn.streakDayShort", { day })}
               </span>
-              {chest ? (
-                <Gift className="h-6 w-6 text-violet-600" aria-hidden />
-              ) : done ? (
-                <Check className="h-6 w-6 text-emerald-500" aria-hidden />
-              ) : (
-                <Coins className="h-6 w-6 text-amber-500" aria-hidden />
-              )}
-              <span className="text-xs font-black text-slate-800">
+
+              <span
+                className={cn(
+                  "grid h-9 w-9 place-items-center rounded-xl",
+                  isToday
+                    ? "bg-white/20 text-white ring-1 ring-white/30"
+                    : done
+                      ? "bg-emerald-500 text-white shadow-2xs"
+                      : chest
+                        ? "bg-amber-200/70 text-amber-800"
+                        : "bg-amber-50 text-amber-500",
+                )}
+              >
+                {chest ? (
+                  <Gift className="h-5 w-5" aria-hidden />
+                ) : done ? (
+                  <Check className="h-5 w-5" aria-hidden />
+                ) : (
+                  <Coins className="h-5 w-5" aria-hidden />
+                )}
+              </span>
+
+              <span
+                className={cn(
+                  "text-xs font-black tabular-nums",
+                  isToday
+                    ? "text-white"
+                    : done
+                      ? "text-emerald-800"
+                      : "text-slate-800",
+                )}
+              >
                 +{coins}
               </span>
-              {chest && (
-                <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[9px] font-black text-white">
-                  {t("earn.chestBadge")}
+
+              {isToday ? (
+                <span className="rounded-full bg-white/25 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-white">
+                  {chest ? t("earn.chestBadge") : t("earn.streakToday")}
                 </span>
+              ) : (
+                chest && (
+                  <span className="rounded-full bg-gradient-to-r from-amber-500 to-orange-500 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-white shadow-2xs">
+                    {t("earn.chestBadge")}
+                  </span>
+                )
               )}
             </li>
           );

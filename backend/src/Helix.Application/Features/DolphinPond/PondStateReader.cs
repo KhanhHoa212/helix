@@ -43,6 +43,16 @@ public static class PondStateReader
 
     public static PondCoinEntryDto Entry(DolphinCoinEntry e) => new(e.SourceType, e.Amount, e.Detail, e.CreatedAt);
 
+    private sealed class CoinEntryRow
+    {
+        public bool Recent { get; init; }
+        public string SourceKey { get; init; } = "";
+        public string SourceType { get; init; } = "";
+        public int Amount { get; init; }
+        public string? Detail { get; init; }
+        public DateTimeOffset CreatedAt { get; init; }
+    }
+
     private sealed class ScoredDolphin
     {
         public StudentDolphin Dolphin { get; init; } = null!;
@@ -72,6 +82,11 @@ public static class PondStateReader
 
     /// <summary>1-based place, computed in SQL without loading the school's dolphins.</summary>
     public static async Task<int> RankAsync(
+        IApplicationDbContext context, StudentDolphin dolphin, DateOnly today, CancellationToken cancellationToken) =>
+        (await RankAndCountAsync(context, dolphin, today, cancellationToken)).Rank;
+
+    /// <summary>The 1-based place and the number of dolphins in the pond.</summary>
+    public static async Task<(int Rank, int PondCount)> RankAndCountAsync(
         IApplicationDbContext context, StudentDolphin dolphin, DateOnly today, CancellationToken cancellationToken)
     {
         var rows = Scores(context.StudentDolphins.AsNoTracking(), today);
@@ -82,14 +97,28 @@ public static class PondStateReader
         var grams = PondCatalog.SettledMass(dolphin, today).Weight;
         var gain = grams - PondCatalog.StartWeightGrams;
         if (gain <= 0)
-            return 1 + await rows.CountAsync(row => row.Dolphin.Id != id &&
-                (row.Score > score || (row.Score == score &&
-                    (row.Dolphin.CoinsEarnedTotal > coins || (row.Dolphin.CoinsEarnedTotal == coins && row.Dolphin.Id < id)))), cancellationToken);
+        {
+            // The places ahead and the pond size in one round trip.
+            var tally = await rows.GroupBy(_ => 1).Select(g => new
+            {
+                Total = g.Count(),
+                Ahead = g.Count(row => row.Dolphin.Id != id &&
+                    (row.Score > score || (row.Score == score &&
+                        (row.Dolphin.CoinsEarnedTotal > coins || (row.Dolphin.CoinsEarnedTotal == coins && row.Dolphin.Id < id)))))
+            }).FirstAsync(cancellationToken);
+            return (1 + tally.Ahead, tally.Total);
+        }
 
         // Scores closer than about one gram are ties on the displayed weight: compare those
         // by rounded grams, then coins earned, then the oldest dolphin, exactly like the list.
         var band = 1.0 / gain;
-        var above = await rows.CountAsync(row => row.Dolphin.Id != id && row.Score > score + band, cancellationToken);
+        var upper = score + band;
+        var aboveTally = await rows.GroupBy(_ => 1).Select(g => new
+        {
+            Total = g.Count(),
+            Above = g.Count(row => row.Dolphin.Id != id && row.Score > upper)
+        }).FirstAsync(cancellationToken);
+        var above = aboveTally.Above;
         var near = await rows.Where(row => row.Dolphin.Id != id && row.Score >= score - band && row.Score <= score + band)
             .Select(row => new { row.Dolphin.Id, row.Dolphin.WeightGrams, row.Dolphin.StoredNutritionGrams,
                 row.Dolphin.WeightUpdatedOn, row.Dolphin.LastFedOn, row.Dolphin.CoinsEarnedTotal })
@@ -101,7 +130,7 @@ public static class PondStateReader
             return theirs > grams || (theirs == grams &&
                 (r.CoinsEarnedTotal > coins || (r.CoinsEarnedTotal == coins && r.Id < id)));
         });
-        return 1 + above + nearAhead;
+        return (1 + above + nearAhead, aboveTally.Total);
     }
 
     /// <summary>
@@ -160,27 +189,30 @@ public static class PondStateReader
             .ToListAsync(cancellationToken);
         var inventory = owned.ToDictionary(i => i.ItemKey, i => i.Quantity);
 
-        var recent = await context.DolphinCoinEntries.AsNoTracking()
-            .Where(e => e.DolphinId == dolphin.Id)
+        // The 20 latest entries and every claimed set/milestone key, read together in one round trip.
+        var dolphinId = dolphin.Id;
+        var entryRows = await context.DolphinCoinEntries.AsNoTracking()
+            .Where(e => e.DolphinId == dolphinId)
             .OrderByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id)
             .Take(20)
+            .Select(e => new CoinEntryRow { Recent = true, SourceKey = e.SourceKey, SourceType = e.SourceType, Amount = e.Amount, Detail = e.Detail, CreatedAt = e.CreatedAt })
+            .Concat(context.DolphinCoinEntries.AsNoTracking()
+                .Where(e => e.DolphinId == dolphinId &&
+                            (e.SourceKey.StartsWith("set:") || e.SourceKey.StartsWith("milestone:")))
+                .Select(e => new CoinEntryRow { Recent = false, SourceKey = e.SourceKey, SourceType = e.SourceType, Amount = e.Amount, Detail = e.Detail, CreatedAt = e.CreatedAt }))
             .ToListAsync(cancellationToken);
+        var recent = entryRows.Where(r => r.Recent)
+            .Select(r => new PondCoinEntryDto(r.SourceType, r.Amount, r.Detail, r.CreatedAt)).ToList();
+        var claimed = entryRows.Where(r => !r.Recent).Select(r => r.SourceKey).ToList();
 
-        var claimed = await context.DolphinCoinEntries.AsNoTracking()
-            .Where(e => e.DolphinId == dolphin.Id &&
-                        (e.SourceKey.StartsWith("set:") || e.SourceKey.StartsWith("milestone:")))
-            .Select(e => e.SourceKey)
-            .ToListAsync(cancellationToken);
-
-        var rank = await RankAsync(context, dolphin, today, cancellationToken);
-        var pondCount = await context.StudentDolphins.CountAsync(cancellationToken);
+        var (rank, pondCount) = await RankAndCountAsync(context, dolphin, today, cancellationToken);
         var weight = CurrentWeight(dolphin, today);
 
         return new PondStateDto(
             ToDolphin(dolphin, today),
             PondCatalog.Species,
             PondCatalog.Items.Select(i => ToItem(i, PondCatalog.FreeItems.Contains(i.Key) ? 1 : inventory.GetValueOrDefault(i.Key), deals, dolphin, weight)).ToList(),
-            recent.Select(Entry).ToList(),
+            recent,
             rank,
             pondCount,
             claimed,

@@ -32,7 +32,6 @@ import {
 } from "@/components/common/AsyncStates";
 import { ClassCoursework } from "@/features/student/components/ClassCoursework";
 import { useAuth } from "@/features/auth/AuthContext";
-import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import type { Assignment } from "@/features/assignments/types";
 import { attendanceApi } from "@/features/attendance/api/attendanceApi";
 import type { AttendanceHistoryRow } from "@/features/attendance/types";
@@ -56,6 +55,11 @@ import {
 } from "@/features/student/home/homeTime";
 import { collectPagedItems } from "@/shared/api/collectPagedItems";
 import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
+import {
+  loadClassSessions,
+  loadClassTasks,
+  studentClassKeys,
+} from "@/features/student/api/studentClassQueries";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 
@@ -144,23 +148,14 @@ function ClassSessionSpace({
   // Class-level data stays mounted while the learner moves between sessions.
   const ready = valid;
   const classSessions = useApiResource(
-    (signal) =>
-      collectPagedItems((pageNumber) =>
-        sessionsApi.list(
-          { classId, pageNumber, pageSize: 100, excludeCancelled: true },
-          { signal },
-        ),
-      ),
+    (signal) => loadClassSessions(classId, signal),
     [classId],
-    { enabled: ready },
+    { enabled: ready, queryKey: studentClassKeys.sessions(classId) },
   );
   const classTasks = useApiResource(
-    (signal) =>
-      collectPagedItems((pageNumber) =>
-        assignmentsApi.list({ classId, pageNumber, pageSize: 100 }, { signal }),
-      ),
+    (signal) => loadClassTasks(classId, signal),
     [classId],
-    { enabled: ready },
+    { enabled: ready, queryKey: studentClassKeys.tasks(classId) },
   );
   const materials = useApiResource(
     (signal) => sessionsApi.materials(sessionId, { signal }),

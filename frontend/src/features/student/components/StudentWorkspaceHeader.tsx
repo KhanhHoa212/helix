@@ -14,7 +14,7 @@ export function StudentWorkspaceHeader({
   actions?: ReactNode;
 }) {
   return (
-    <header className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-surface p-4 sm:px-5 xl:flex-row xl:items-center xl:justify-between">
+    <header className="flex min-w-0 flex-col gap-4 rounded-[22px] border border-[var(--blue-100)] bg-white p-4 shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)] sm:px-5 xl:flex-row xl:items-center xl:justify-between">
       <div className="flex min-w-0 items-center gap-3">
         <span
           aria-hidden="true"
@@ -24,7 +24,7 @@ export function StudentWorkspaceHeader({
         </span>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight text-ink">
+            <h1 className="text-xl font-bold tracking-tight text-[var(--blue-950)]">
               {title}
             </h1>
             {count !== undefined && (

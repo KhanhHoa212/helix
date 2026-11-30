@@ -2,16 +2,11 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "@/shared/i18n";
+import { buttonClassName } from "@/components/ui";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
 import { toast } from "@/shared/utils/toast";
-import {
-  ArrowLeft,
-  Flame,
-  Gauge,
-  Headphones,
-  PenLine,
-} from "lucide-react";
+import { ArrowLeft, Flame, Gauge, Headphones, PenLine } from "lucide-react";
 import { dictationPracticeApi } from "../api/dictationPracticeApi";
 import { WordShooterArena } from "../components/WordShooterArena";
 import { GameVictoryModal } from "../components/GameVictoryModal";
@@ -21,10 +16,7 @@ import {
   type ShooterPace,
   type ShooterSubMode,
 } from "../utils/wordShooterTargets";
-import type {
-  DictationGameMode,
-  SubmitDictationAttemptResult,
-} from "../types";
+import type { DictationGameMode, SubmitDictationAttemptResult } from "../types";
 
 const PACE_OPTIONS: ShooterPace[] = ["easy", "normal", "hard"];
 
@@ -146,12 +138,16 @@ export default function DictationGameArenaPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-3 pb-10">
       {/* Compact Arcade Config Ribbon: Back + 3 Core Modes + Difficulty */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-slate-900 shadow-2xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[22px] border border-[var(--blue-100)] bg-white px-3.5 py-2.5 text-[var(--blue-950)] shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={handleExitToMap}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            className={buttonClassName({
+              variant: "outline",
+              size: "sm",
+              className: "bg-white",
+            })}
           >
             <ArrowLeft size={13} />
             {t("pond:games.typing.backToArcade")}

@@ -22,7 +22,12 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { Navigate, useNavigate, useParams } from "react-router-dom";
+import {
+  Navigate,
+  useLocation,
+  useNavigate,
+  useParams,
+} from "react-router-dom";
 import { Button, InlineNotice, StatusBadge, Toast } from "@/components/ui";
 
 function getFileExtensionBadge(fileName: string) {
@@ -277,6 +282,9 @@ export default function AssignmentDetailPage() {
 function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
   useTranslation("studentAssignments");
   const navigate = useNavigate();
+  const location = useLocation();
+  const showDemoPreset =
+    new URLSearchParams(location.search).get("demo") === "1";
   const assignmentIdNumber = Number(assignmentId);
   const validId =
     /^\d+$/.test(assignmentId ?? "") &&
@@ -605,12 +613,13 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
   const { isPastDue, canSubmit, canWithdraw, maxAttempts } = state!;
 
   return (
-    <main className="mx-auto min-w-0 max-w-6xl overflow-hidden rounded-2xl border border-line bg-surface">
-      <header className="border-b border-line px-4 py-4 sm:px-5">
+    <main className="mx-auto min-w-0 max-w-6xl overflow-hidden rounded-[22px] border border-[var(--blue-100)] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]">
+      <header className="border-b border-[var(--blue-100)] px-4 py-4 sm:px-5">
         <Button
           size="sm"
-          variant="ghost"
+          variant="outline"
           icon={ArrowLeft}
+          className="bg-white"
           onClick={() =>
             navigate(
               assignment.sessionId
@@ -626,7 +635,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
             <p className="mb-1 text-xs text-ink-muted">
               {assignment.className}
             </p>
-            <h1 className="break-words text-xl font-semibold text-ink">
+            <h1 className="break-words text-xl font-bold text-[var(--blue-950)]">
               {assignment.title}
             </h1>
             <p className="mt-1 text-sm text-ink-muted">
@@ -926,37 +935,39 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                   </div>
                 )}
 
-                {/* Demo Re-run Helper Card when already submitted */}
-                <details className="border-t border-line pt-4 text-xs">
-                  <summary className="cursor-pointer font-medium text-ink">
-                    {studentText("demoPreset")}
-                  </summary>
-                  <div className="mt-3 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-brand-950 flex items-center gap-1.5">
-                        {studentText("demoControlsSubmissionActive")}
-                      </span>
-                      <span className="text-[10px] uppercase font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                        {studentText("liveOnServer")}
-                      </span>
+                {/* Demo Re-run Helper Card when already submitted (?demo=1) */}
+                {showDemoPreset && (
+                  <details className="border-t border-line pt-4 text-xs">
+                    <summary className="cursor-pointer font-medium text-ink">
+                      {studentText("demoPreset")}
+                    </summary>
+                    <div className="mt-3 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-brand-950 flex items-center gap-1.5">
+                          {studentText("demoControlsSubmissionActive")}
+                        </span>
+                        <span className="text-[10px] uppercase font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                          {studentText("liveOnServer")}
+                        </span>
+                      </div>
+                      <p className="text-brand-900/80 leading-relaxed text-[11px]">
+                        {studentText("yourWorkIsRecordedOnTheServerAnd")}
+                      </p>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon={RotateCcw}
+                        disabled={busy}
+                        onClick={handleResetDemoSubmission}
+                        className="w-full text-brand-700 border-brand-200 hover:bg-brand-100"
+                      >
+                        {busy
+                          ? studentText("resetting")
+                          : studentText("withdrawReloadSampleForDemo")}
+                      </Button>
                     </div>
-                    <p className="text-brand-900/80 leading-relaxed text-[11px]">
-                      {studentText("yourWorkIsRecordedOnTheServerAnd")}
-                    </p>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      icon={RotateCcw}
-                      disabled={busy}
-                      onClick={handleResetDemoSubmission}
-                      className="w-full text-brand-700 border-brand-200 hover:bg-brand-100"
-                    >
-                      {busy
-                        ? studentText("resetting")
-                        : studentText("withdrawReloadSampleForDemo")}
-                    </Button>
-                  </div>
-                </details>
+                  </details>
+                )}
 
                 {/* Withdraw Submission Button (Guarded by Deadline) */}
                 {canWithdraw && (
@@ -978,78 +989,80 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
             ) : canSubmit ? (
               /* State 2: Form to Upload & Submit */
               <div className="space-y-4">
-                {/* Demo Presentation Bar */}
-                <details className="rounded-xl border border-line bg-surface-muted p-3">
-                  <summary className="cursor-pointer text-sm font-medium text-ink">
-                    {studentText("demoPreset")}
-                  </summary>
-                  <div className="mt-3 space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-brand-600 text-white shadow-2xs">
-                            {" "}
-                            {studentText("demoPreset")}
-                          </span>
-                          <span className="text-xs font-bold text-slate-800">
-                            {studentText("sampleSubmissionForMentorReview")}
-                          </span>
+                {/* Demo Presentation Bar (?demo=1) */}
+                {showDemoPreset && (
+                  <details className="rounded-xl border border-line bg-surface-muted p-3">
+                    <summary className="cursor-pointer text-sm font-medium text-ink">
+                      {studentText("demoPreset")}
+                    </summary>
+                    <div className="mt-3 space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-brand-600 text-white shadow-2xs">
+                              {" "}
+                              {studentText("demoPreset")}
+                            </span>
+                            <span className="text-xs font-bold text-slate-800">
+                              {studentText("sampleSubmissionForMentorReview")}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-600">
+                            {studentText("fillASampleEssayAndAttachADemo")}
+                          </p>
                         </div>
-                        <p className="text-[11px] text-slate-600">
-                          {studentText("fillASampleEssayAndAttachADemo")}
-                        </p>
                       </div>
-                    </div>
 
-                    {/* Action buttons */}
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleFillDemo("pdf")}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white hover:bg-brand-700 shadow-xs cursor-pointer transition active:scale-95 disabled:opacity-50"
-                        title={studentText("fillASampleEssayAndAttachAPdf")}
-                      >
-                        <span>{studentText("fillSampleAttachPdf")}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleFillDemo("docx")}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-brand-700 border border-brand-200 hover:bg-brand-50 shadow-2xs cursor-pointer transition active:scale-95 disabled:opacity-50"
-                        title={studentText("fillASampleEssayAndAttachAWord")}
-                      >
-                        <FileText size={13} className="text-brand-600" />
-                        <span>{studentText("attachWordDocx")}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleDownloadSampleFile("pdf")}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 cursor-pointer transition"
-                        title={studentText("downloadASampleFileToTryDragAnd")}
-                      >
-                        <Download size={13} />
-                        <span>{studentText("downloadSampleFile")}</span>
-                      </button>
-
-                      {(textResponse.trim() || files.length > 0) && (
+                      {/* Action buttons */}
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={handleClearDraft}
-                          className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-rose-600 cursor-pointer ml-auto transition"
-                          title={studentText("clearTheDraftToStartAgain")}
+                          onClick={() => handleFillDemo("pdf")}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white hover:bg-brand-700 shadow-xs cursor-pointer transition active:scale-95 disabled:opacity-50"
+                          title={studentText("fillASampleEssayAndAttachAPdf")}
                         >
-                          <RotateCcw size={12} />
-                          <span>{studentText("clearDraft")}</span>
+                          <span>{studentText("fillSampleAttachPdf")}</span>
                         </button>
-                      )}
+
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleFillDemo("docx")}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-brand-700 border border-brand-200 hover:bg-brand-50 shadow-2xs cursor-pointer transition active:scale-95 disabled:opacity-50"
+                          title={studentText("fillASampleEssayAndAttachAWord")}
+                        >
+                          <FileText size={13} className="text-brand-600" />
+                          <span>{studentText("attachWordDocx")}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleDownloadSampleFile("pdf")}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 cursor-pointer transition"
+                          title={studentText("downloadASampleFileToTryDragAnd")}
+                        >
+                          <Download size={13} />
+                          <span>{studentText("downloadSampleFile")}</span>
+                        </button>
+
+                        {(textResponse.trim() || files.length > 0) && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={handleClearDraft}
+                            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-rose-600 cursor-pointer ml-auto transition"
+                            title={studentText("clearTheDraftToStartAgain")}
+                          >
+                            <RotateCcw size={12} />
+                            <span>{studentText("clearDraft")}</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                </details>
+                  </details>
+                )}
 
                 {/* Text Response Field */}
                 <div>

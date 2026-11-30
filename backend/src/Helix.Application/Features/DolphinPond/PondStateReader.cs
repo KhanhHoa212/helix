@@ -141,6 +141,9 @@ public static class PondStateReader
         {
             var pending = await context.DolphinLoginDays.AsNoTracking()
                 .Where(d => d.StudentId == studentId && !d.Paid).SumAsync(d => d.Coins, cancellationToken);
+            if (context.VocabTestAttempts is not null && context.VocabStudySessions is not null)
+                pending += await Helix.Application.Features.Vocabulary.VocabRewards.PendingAsync(context, studentId, cancellationToken);
+            pending += await ArcadeRewards.PendingAsync(context, studentId, cancellationToken);
             var total = await context.StudentDolphins.CountAsync(cancellationToken);
             var catalog = PondCatalog.Items
                 .Select(i => ToItem(i, PondCatalog.FreeItems.Contains(i.Key) ? 1 : 0, deals, null, PondCatalog.StartWeightGrams))

@@ -8572,7 +8572,8 @@
       "change": "Đổi cá heo",
       "vocab-test": "Bài test từ vựng",
       "vocab-study": "Học thẻ từ vựng",
-      "checkin-chest": "Rương chuỗi tuần"
+      "checkin-chest": "Rương chuỗi tuần",
+      "ArcadeGame": "Trò chơi gõ từ"
     },
     "errors": {
       "notEnoughCoins": "Chưa đủ xu.",

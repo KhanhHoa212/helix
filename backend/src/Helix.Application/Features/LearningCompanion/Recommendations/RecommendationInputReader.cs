@@ -1,25 +1,28 @@
 using System.Text.Json;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.AdaptivePlacement;
+using Helix.Application.Features.AiPractice.Common;
+using Helix.Application.Features.SelfStudy;
 using Helix.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace Helix.Application.Features.LearningCompanion.Recommendations;
 
 /// <summary>
-/// Gathers what the planner looks at. It only reads. At most six statements: the skill state, the latest placement result, an open
-/// placement test, the profile, the skill areas and the self-study bank (the caller has already read the user). Round trips to the
-/// database are the slow part of this screen, so a new read has to earn its place and the native acceptance run counts them.
+/// Gathers what the planner looks at. It only reads. At most seven statements: the skill state, the latest placement result, an open
+/// placement test, the profile, the skill areas, the self-study bank and the student's own answers per knowledge point (the caller
+/// has already read the user; the one-time table check is not counted). Round trips to the database are the slow part of this screen,
+/// so a new read has to earn its place and the native acceptance run counts them.
 /// </summary>
 public static class RecommendationInputReader
 {
     public static async Task<RecommendationInput> ReadAsync(
         IApplicationDbContext db, long studentId, DateTimeOffset now, RecommendationPolicy policy, CancellationToken cancellationToken)
     {
-        var skillMastery = await db.StudentAiMemories.AsNoTracking()
-            .Where(memory => memory.StudentId == studentId).Select(memory => memory.SkillMasteryJson)
+        var memory = await db.StudentAiMemories.AsNoTracking()
+            .Where(row => row.StudentId == studentId).Select(row => new { row.SkillMasteryJson, row.LearningMemoryJson })
             .FirstOrDefaultAsync(cancellationToken);
-        var state = LearningStateReader.Read(skillMastery) ?? CompanionState.Empty;
+        var state = LearningStateReader.Read(memory?.SkillMasteryJson) ?? CompanionState.Empty;
 
         // Placement. Only reads: the availability handler of the placement feature also settles tests that ran out of time, which a
         // read of recommendations must never do. The wait is a pure function of the date of the last saved result.
@@ -40,9 +43,18 @@ public static class RecommendationInputReader
             .SelectMany(area => CompanionSkills.FromSkillArea(area.Name)).Select(share => share.Skill).Distinct().ToList();
 
         var counts = await SelfStudyCatalog.SetCountsBySkillAreaAsync(db, cancellationToken);
-        var studiable = Studiable(areas.Select(area => (area.Id, area.Name)), counts, policy.MinStudiableSets);
+        // Only the skills a self-study session can be about: a listening question in the bank cannot be practised there.
+        var studiable = Studiable(areas.Select(area => (area.Id, area.Name)), counts, policy.MinStudiableSets)
+            .Where(SelfStudyPolicy.Skills.Contains).ToList();
 
-        return new RecommendationInput(state, latest is not null, open, cooling, targets, studiable, [], now);
+        var weak = await db.HasSelfStudySchemaAsync(cancellationToken)
+            ? await SelfStudyHistory.DetailsAsync(db, studentId, now, SelfStudyPolicy.Default, cancellationToken)
+            : [];
+
+        return new RecommendationInput(state, latest is not null, open, cooling, targets, studiable, weak, now)
+        {
+            OpenMistakeCount = MistakeMastery.WrittenReviewCount(memory?.LearningMemoryJson),
+        };
     }
 
     /// <summary>

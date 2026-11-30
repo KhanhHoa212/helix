@@ -234,7 +234,9 @@ public static class ProficiencyEvidenceRules
         var canonical = new
         {
             tests, latest = latest.ToUniversalTime().ToString("O"), answers,
-            skills = skills.Select(s => new { s.Id, s.Level, s.HeldLevel, s.Status, s.EvidenceCount }),
+            // How many rows a skill has is left out: every practice session adds one, and the summary is only worth rewriting when
+            // what it says (levels, states, test answers, feedback, goals) changes.
+            skills = skills.Select(s => new { s.Id, s.Level, s.HeldLevel, s.Status }),
             bands, topics = topics.Select(t => new { t.Id, t.Correct, t.Total }), patterns,
             mentor = mentor is null ? null : new { mentor.Text, at = mentor.At.ToUniversalTime().ToString("O") },
             goals, focus, items = items?.ToArray() ?? []

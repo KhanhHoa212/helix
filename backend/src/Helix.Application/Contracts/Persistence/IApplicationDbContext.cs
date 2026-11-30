@@ -69,6 +69,12 @@ public interface IApplicationDbContext
     Task<bool> HasLearningLedgerSchemaAsync(CancellationToken cancellationToken = default);
     /// <summary>Whether the database has the proficiency summary table (its migration is applied).</summary>
     Task<bool> HasProficiencySummarySchemaAsync(CancellationToken cancellationToken = default);
+    /// <summary>Whether the self-study tables exist (their migration is applied). Until they do, self-study answers
+    /// "unavailable" and everything else behaves as before.</summary>
+    Task<bool> HasSelfStudySchemaAsync(CancellationToken cancellationToken = default);
+    /// <summary>Runs a self-study write in one transaction, one at a time per student.</summary>
+    Task ExecuteSelfStudyAsync(long studentId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
     Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default);
     Task ExecuteCatalogAuthoringAsync(Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
@@ -125,6 +131,9 @@ public interface IApplicationDbContext
     DbSet<PlacementItemPresentation> PlacementItemPresentations { get; }
     DbSet<PlacementResultFeedback> PlacementResultFeedback { get; }
     DbSet<StudentProficiencySummary> StudentProficiencySummaries { get; }
+    DbSet<SelfStudySession> SelfStudySessions { get; }
+    DbSet<SelfStudyItem> SelfStudyItems { get; }
+    DbSet<SelfStudyQuestionReport> SelfStudyQuestionReports { get; }
     DbSet<DeliveryBlock> DeliveryBlocks { get; }
     DbSet<DeliveryItem> DeliveryItems { get; }
     DbSet<DeliveryResponseDraft> DeliveryResponseDrafts { get; }

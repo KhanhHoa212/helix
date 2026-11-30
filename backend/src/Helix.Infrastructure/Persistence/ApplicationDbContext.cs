@@ -119,6 +119,9 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<PlacementItemPresentation> PlacementItemPresentations => Set<PlacementItemPresentation>();
     public DbSet<PlacementResultFeedback> PlacementResultFeedback => Set<PlacementResultFeedback>();
     public DbSet<StudentProficiencySummary> StudentProficiencySummaries => Set<StudentProficiencySummary>();
+    public DbSet<SelfStudySession> SelfStudySessions => Set<SelfStudySession>();
+    public DbSet<SelfStudyItem> SelfStudyItems => Set<SelfStudyItem>();
+    public DbSet<SelfStudyQuestionReport> SelfStudyQuestionReports => Set<SelfStudyQuestionReport>();
     public DbSet<DeliveryBlock> DeliveryBlocks => Set<DeliveryBlock>();
     public DbSet<DeliveryItem> DeliveryItems => Set<DeliveryItem>();
     public DbSet<DeliveryResponseDraft> DeliveryResponseDrafts => Set<DeliveryResponseDraft>();
@@ -222,6 +225,47 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
             "SELECT to_regclass('public.student_proficiency_summaries') IS NOT NULL AS \"Value\"").SingleAsync(cancellationToken);
         if (present) proficiencySummarySchemaConfirmed = true;
         return present;
+    }
+
+    private static volatile bool selfStudySchemaConfirmed;
+
+    public async Task<bool> HasSelfStudySchemaAsync(CancellationToken cancellationToken = default)
+    {
+        // The tables are only ever added, so a positive answer holds until restart; a negative one is never cached, so applying
+        // the migration is noticed without a restart.
+        if (selfStudySchemaConfirmed) return true;
+        var present = await Database.SqlQueryRaw<bool>("""
+            SELECT to_regclass('public.self_study_sessions') IS NOT NULL
+               AND to_regclass('public.self_study_items') IS NOT NULL
+               AND to_regclass('public.self_study_question_reports') IS NOT NULL AS "Value"
+            """).SingleAsync(cancellationToken);
+        if (present) selfStudySchemaConfirmed = true;
+        return present;
+    }
+
+    public async Task ExecuteSelfStudyAsync(long studentId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default)
+    {
+        // As in a placement session, nothing carries on after a failed save (the whole transaction is rolled back), so the
+        // savepoints EF would put around every save are only extra round trips between two taps of the student.
+        var savepoints = Database.AutoSavepointsEnabled;
+        Database.AutoSavepointsEnabled = false;
+        try
+        {
+            await ExecuteInTransactionAsync(async token =>
+            {
+                // One writer per student: two tabs cannot open two sessions or count one answer twice.
+                var key = FormattableString.Invariant($"self-study:student:{studentId}");
+                await Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key},0))", token);
+                await operation(token);
+            }, cancellationToken);
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: "23505" or "40001" or "40P01" })
+        {
+            throw new ConflictException("The practice changed while saving. Refresh and try again.",
+                Helix.Application.Features.SelfStudy.SelfStudyCodes.Changed);
+        }
+        finally { Database.AutoSavepointsEnabled = savepoints; }
     }
 
     private static volatile bool catalogSchemaConfirmed;

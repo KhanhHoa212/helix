@@ -42,6 +42,17 @@ internal static class NativeCatalogAcceptance
         return 0;
     }
 
+    /// <summary>Only the self-study scenario, which makes its own database.</summary>
+    public static async Task<int> RunSelfStudyAsync()
+    {
+        await using var admin = new NpgsqlConnection(Server);
+        await admin.OpenAsync();
+        var dataDirectory = Convert.ToString(await Scalar(admin, "SHOW data_directory"))!.Replace('\\', '/');
+        Require(dataDirectory.EndsWith("/helix-catalog-v2-native/data", StringComparison.OrdinalIgnoreCase), "Refusing a server outside the dedicated temporary cluster.");
+        await NativeSelfStudyAcceptance.RunAsync(admin);
+        return 0;
+    }
+
     public static async Task<int> RunAsync()
     {
         await using var admin = new NpgsqlConnection(Server);
@@ -166,13 +177,15 @@ internal static class NativeCatalogAcceptance
             await Exec(cn, $"INSERT INTO question_set_versions(set_key,version_number,bank_id,title,instructions,review_status,eligibility_status,content_hash,is_current_for_selection,created_by,created_at,updated_at) VALUES('foreign',1,{practice.Id},'Foreign','','Draft','Unvalidated','',false,{coordinator.Id},now(),now())");
             await MustFail(cn, $"INSERT INTO question_set_items(set_version_id,question_version_id,bank_id,display_order,created_at,updated_at) SELECT s.id,q.id,{practice.Id},0,now(),now() FROM question_set_versions s CROSS JOIN question_content_versions q WHERE s.set_key='foreign' AND q.question_id={legacy.Id} LIMIT 1", "FK_");
             await MustFail(cn, $"UPDATE learning_objectives SET code='changed-meaning' WHERE id={objective}", "QUESTION_VERSION_IMMUTABLE");
+            // These two check what happens before their migration. Their schema probes cache a positive answer for the whole process,
+            // so they run before any scenario that reaches the ledger or self-study through the application.
+            await NativeLearningLedgerAcceptance.RunAsync(admin);
+            await NativeSelfStudyAcceptance.RunAsync(admin);
             await NativeStudyAcceptance.RunAsync(cn, practice.Id, coordinator.Id, student.Id, skill.Id, objective, topic);
             await NativeCatalogAuthoringAcceptance.RunAsync(db, coordinator.Id);
             await NativeCatalogDocumentAcceptance.RunAsync(db, coordinator.Id);
             await NativeCatalogLegacyAcceptance.RunAsync(db, assessment.Id);
             await NativeAiMemoryAcceptance.RunAsync(() => new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(connection).Options));
-            // Before any scenario that reaches the ledger through the application: the schema probe caches a positive answer.
-            await NativeLearningLedgerAcceptance.RunAsync(admin);
             await NativeAcademicDeletionAcceptance.RunAsync(admin);
             await NativeSessionCompletionAcceptance.RunAsync(admin);
             // v3 first: it proves the "before the migration" behavior, which the schema probe's positive cache would hide once any publish ran.

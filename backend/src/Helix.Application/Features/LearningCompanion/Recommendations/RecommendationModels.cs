@@ -39,7 +39,7 @@ public sealed record WeakDetail(string Skill, string Tag, decimal Ratio, int Ans
 /// <param name="PlacementCoolingDown">The wait after the last saved result has not passed, so a new test cannot start yet.</param>
 /// <param name="TargetSkills">The skills the student chose in their profile, as companion skills.</param>
 /// <param name="StudiableSkills">Skills that have enough approved questions in the self-study bank for a session.</param>
-/// <param name="WeakDetails">Weak points by skill. Empty until a source records them.</param>
+/// <param name="WeakDetails">Knowledge points the student answered in self-study lately, by skill, with how well.</param>
 public sealed record RecommendationInput(
     CompanionState State,
     bool HasPlacementResult,
@@ -48,7 +48,11 @@ public sealed record RecommendationInput(
     IReadOnlyCollection<string> TargetSkills,
     IReadOnlyCollection<string> StudiableSkills,
     IReadOnlyCollection<WeakDetail> WeakDetails,
-    DateTimeOffset Now);
+    DateTimeOffset Now)
+{
+    /// <summary>Recorded mistakes (from speaking) a written review still has to work on. The planner ignores it.</summary>
+    public int OpenMistakeCount { get; init; }
+}
 
 /// <summary>
 /// Every number behind the recommendations, in one place. They are a rule-based starting point nobody has calibrated against real

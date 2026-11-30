@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
-using Helix.Application.Features.AiPractice.Commands.GenerateAiSkillWorkout;
+using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 using MediatR;
@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Helix.Application.Features.AiPractice.Commands.GenerateMistakeWorkout;
 
+/// <summary>Questions that review the student's own recorded mistakes. With none left to review, the set is empty.</summary>
 public sealed record GenerateMistakeWorkoutCommand(
     string Mode = "adaptive_mix",
     long? FromSessionId = null
@@ -41,8 +42,6 @@ public sealed class GenerateMistakeWorkoutCommandHandler
         if (!_currentUser.IsAuthenticated || !long.TryParse(_currentUser.UserId, out var studentId))
             throw new UnauthorizedAccessException();
 
-        var studentContext = await _sender.Send(new GetStudentAiContextQuery(), cancellationToken);
-
         var memory = await _context.StudentAiMemories
             .AsNoTracking()
             .FirstOrDefaultAsync(m => m.StudentId == studentId, cancellationToken);
@@ -53,10 +52,9 @@ public sealed class GenerateMistakeWorkoutCommandHandler
 
         var recordedMistakes = learningPayload?.RecordedMistakes ?? [];
 
-        // 1. Filter mistakes: prioritize unmastered mistakes
-        var unmastered = recordedMistakes
-            .Where(m => !string.Equals(m.MasteryStatus, "Mastered", StringComparison.OrdinalIgnoreCase))
-            .ToList();
+        // 1. Filter mistakes: prioritize unmastered mistakes. Weak sounds stay out: a multiple-choice text question cannot
+        //    practise one, the spoken "Fix it" drill does.
+        var unmastered = recordedMistakes.Where(MistakeMastery.NeedsWrittenReview).ToList();
 
         // If fromSessionId is specified, prioritize those mistakes first
         if (request.FromSessionId.HasValue && request.FromSessionId.Value > 0)
@@ -74,23 +72,18 @@ public sealed class GenerateMistakeWorkoutCommandHandler
 
         var targetMistakes = unmastered.Take(10).ToList();
 
-        // If no unmastered recorded mistakes, fallback to standard personalized skill workout
-        if (targetMistakes.Count == 0)
-        {
-            return await _sender.Send(new GenerateAiSkillWorkoutCommand(SkillAreaId: null), cancellationToken);
-        }
+        // A review is only about recorded mistakes: with none, the set is empty rather than a quiz about something else.
+        if (targetMistakes.Count == 0) return [];
 
         // 2. Call AI service to generate personalized questions
+        var studentContext = await _sender.Send(new GetStudentAiContextQuery(), cancellationToken);
         var questions = await _aiService.GenerateMistakeWorkoutAsync(
             studentContext,
             request.Mode ?? "adaptive_mix",
             targetMistakes,
             cancellationToken);
 
-        if (questions is null || questions.Count == 0)
-        {
-            return await _sender.Send(new GenerateAiSkillWorkoutCommand(SkillAreaId: null), cancellationToken);
-        }
+        if (questions is null || questions.Count == 0) return [];
 
         // 3. Ensure SourceSessionCreatedAt is populated if mistakeId matches a recorded mistake
         var questionsWithMeta = questions.Select(q =>

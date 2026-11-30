@@ -3,6 +3,7 @@ import { PlacementPoolHealth } from "../components/PlacementPoolHealth";
 import { catalogDocumentApi } from "../api/catalogDocumentApi";
 import {
   catalogRecord,
+  computeCatalogApprovalPercent,
   isCatalogDraft,
   isMutableCatalogDraft,
 } from "../review/catalogReviewModel";
@@ -465,10 +466,27 @@ export function QuestionBankWorkspacePage() {
     0,
     taxonomy.totalItems - taxonomy.approvedCount,
   );
-  const approvalPercent =
-    taxonomy.totalItems > 0
-      ? Math.round((taxonomy.approvedCount / taxonomy.totalItems) * 100)
-      : 0;
+  const approvalPercent = computeCatalogApprovalPercent(
+    taxonomy.approvedCount,
+    taxonomy.totalItems,
+  );
+
+  const activeSkillBranch =
+    selection.mode === "skill" && selection.skillCode
+      ? (taxonomy.skills.find((s) => s.skillCode === selection.skillCode) ??
+        null)
+      : null;
+  const scopeApprovedCount = activeSkillBranch
+    ? activeSkillBranch.approvedCount
+    : taxonomy.approvedCount;
+  const scopeTotalCount = activeSkillBranch
+    ? activeSkillBranch.totalCount
+    : taxonomy.totalItems;
+  const scopeDraftCount = Math.max(0, scopeTotalCount - scopeApprovedCount);
+  const scopeStimulusSetCount =
+    (activeSkillBranch
+      ? activeSkillBranch.stimulusSetCount
+      : taxonomy.stimulusSetCount) ?? 0;
 
   const practiceApproved =
     bankType === "Practice"
@@ -1061,7 +1079,7 @@ export function QuestionBankWorkspacePage() {
           </div>
         </header>
         <div className="mx-4 mb-5 mt-2 flex min-w-0 flex-col items-start gap-3 sm:mx-5 lg:mx-6 min-[900px]:flex-row">
-          <div className="hidden w-56 shrink-0 flex-col gap-2 rounded-2xl border border-line/70 bg-white p-3 min-[900px]:flex">
+          <div className="hidden w-64 shrink-0 flex-col gap-2 rounded-2xl border border-line/70 bg-white p-3 min-[900px]:flex min-[1200px]:w-[272px]">
             {[1, 2, 3, 4, 5].map((item) => (
               <div key={item} className="h-10 rounded-xl assessments-shimmer" />
             ))}
@@ -1119,24 +1137,6 @@ export function QuestionBankWorkspacePage() {
       : []),
   ];
 
-  const railQuickStatus: "All" | "Approved" | "Draft" =
-    selection.mode === "needsReview" || statusFilter === "Draft"
-      ? "Draft"
-      : statusFilter === "Approved"
-        ? "Approved"
-        : "All";
-
-  const applyQuickStatus = (next: "All" | "Approved" | "Draft") => {
-    if (next === "Draft") {
-      setStatusFilter("Draft");
-    } else if (next === "Approved") {
-      setStatusFilter("Approved");
-    } else {
-      updateDirectoryParams({ status: null, view: null });
-    }
-    setWorkspaceTab("questions");
-  };
-
   return (
     <CatalogLookupContext.Provider value={lookups}>
       {/* Cloned floating-card shell matching Mentor TeachingWorkspacePage */}
@@ -1184,7 +1184,7 @@ export function QuestionBankWorkspacePage() {
                 {bankSwitcherOpen && (
                   <div
                     role="menu"
-                    className="absolute left-0 top-full z-50 mt-1.5 w-72 max-w-[calc(100vw-32px)] rounded-xl border border-line/90 bg-white p-2 shadow-xl ring-1 ring-slate-900/5"
+                    className="absolute left-0 top-full z-50 mt-1.5 w-80 max-w-[calc(100vw-32px)] rounded-xl border border-line/90 bg-white p-2 shadow-xl ring-1 ring-slate-900/5"
                   >
                     <div className="flex items-center justify-between px-2 py-1 text-xs font-semibold text-ink-muted">
                       <span>{t("assessments:catalog.title")}</span>
@@ -1248,62 +1248,24 @@ export function QuestionBankWorkspacePage() {
               </div>
             </div>
 
-            {/* Right: Floating White Pill Nav + Refresh (exact TeachingWorkspacePage clone) */}
+            {/* Right: Standalone Results Link (Placement) + Refresh */}
             <div className="flex min-w-0 max-w-full items-center gap-1.5">
-              <nav
-                aria-label={t("assessments:catalog.title")}
-                className="flex min-w-0 items-center gap-1 overflow-x-auto rounded-xl border border-line bg-white p-1"
-              >
-                {workspaceTabs.map((tab) => {
-                  const Icon = tab.icon;
-                  const isActive = activeTab === tab.key;
-                  return (
-                    <button
-                      key={tab.key}
-                      type="button"
-                      onClick={() => setWorkspaceTab(tab.key)}
-                      aria-current={isActive ? "page" : undefined}
-                      className={cn(
-                        "inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs transition-colors sm:px-3",
-                        isActive
-                          ? "bg-brand-50 font-semibold text-brand-800"
-                          : "text-ink-muted hover:bg-slate-100 hover:text-ink",
-                      )}
-                    >
-                      <Icon className="size-4 shrink-0" />
-                      <span>{tab.label}</span>
-                      {tab.badge !== undefined && (
-                        <span
-                          className={cn(
-                            "text-xs tabular-nums",
-                            !isActive && "hidden sm:inline",
-                          )}
-                        >
-                          {tab.badge}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-                {bankType === "Placement" && (
-                  <Link
-                    to="/coordinator/assessments/results"
-                    className="inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs text-ink-muted transition-colors hover:bg-slate-100 hover:text-ink sm:px-3"
-                  >
-                    <ClipboardCheck className="size-4 shrink-0 text-emerald-600" />
-                    <span>
-                      {t("assessments:catalog.viewCompetencyResults")}
-                    </span>
-                  </Link>
-                )}
-              </nav>
+              {bankType === "Placement" && (
+                <Link
+                  to="/coordinator/assessments/results"
+                  className="inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-line bg-white px-3 text-xs font-medium text-ink shadow-2xs transition-colors hover:border-brand-300 hover:bg-brand-50/40 hover:text-brand-800"
+                >
+                  <ClipboardCheck className="size-4 shrink-0 text-emerald-600" />
+                  <span>{t("assessments:catalog.viewCompetencyResults")}</span>
+                </Link>
+              )}
 
               <button
                 type="button"
                 onClick={() => void refreshCatalogQueries()}
                 aria-label={t("common:actions.refresh")}
                 title={t("common:actions.refresh")}
-                className="hidden size-10 shrink-0 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-white hover:text-brand-700 sm:inline-flex"
+                className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-line/70 bg-white/80 text-ink-muted transition-colors hover:bg-white hover:text-brand-700"
               >
                 <RotateCcw
                   className={cn(
@@ -1317,7 +1279,7 @@ export function QuestionBankWorkspacePage() {
         </header>
 
         {/* ─── 2. Collapsed Left Panel Re-Open Bar ─── */}
-        {!panelOpen && (
+        {!panelOpen && activeTab !== "settings" && (
           <div className="mx-4 mb-3 sm:mx-5 lg:mx-6">
             <Button
               variant="secondary"
@@ -1339,9 +1301,9 @@ export function QuestionBankWorkspacePage() {
 
         {/* ─── 3. 2-Column Floating Rounded-2xl Cards over Sky-Blue Grid Canvas ─── */}
         <div className="mx-4 mb-5 flex min-w-0 flex-1 flex-col items-start gap-3 sm:mx-5 lg:mx-6 min-[900px]:flex-row">
-          {/* Left Floating Card (exact ClassMasterPanel clone) */}
-          {panelOpen && (
-            <div className="flex w-full shrink-0 flex-col self-start rounded-2xl border border-line/70 bg-white min-[900px]:w-56">
+          {/* Left Sticky Floating Card */}
+          {panelOpen && activeTab !== "settings" && (
+            <div className="flex w-full shrink-0 flex-col self-start rounded-2xl border border-line/70 bg-white min-[900px]:sticky min-[900px]:top-3 min-[900px]:max-h-[calc(100dvh-76px)] min-[900px]:w-64 min-[900px]:overflow-hidden min-[1200px]:w-[272px]">
               <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-2 pt-3">
                 <h2 className="text-sm font-semibold text-ink">
                   {t("assessments:catalog.navTitle")}
@@ -1357,8 +1319,8 @@ export function QuestionBankWorkspacePage() {
                 </button>
               </div>
 
-              {/* Progress + 3-pill Status Toggle */}
-              <div className="px-4 pb-3">
+              {/* Overall Progress Gauge */}
+              <div className="shrink-0 px-4 pb-2.5">
                 <div className="mb-1 flex justify-between gap-2 text-[10px] tabular-nums text-ink-muted">
                   <span>
                     {taxonomy.approvedCount} / {taxonomy.totalItems}
@@ -1377,35 +1339,10 @@ export function QuestionBankWorkspacePage() {
                     style={{ width: `${approvalPercent}%` }}
                   />
                 </div>
-
-                <div className="mt-2 flex rounded-lg bg-slate-50 p-0.5">
-                  {(
-                    [
-                      ["All", "assessments:catalog.filterAll"],
-                      ["Approved", "assessments:catalog.filterApproved"],
-                      ["Draft", "assessments:catalog.filterDraft"],
-                    ] as const
-                  ).map(([val, key]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      aria-pressed={railQuickStatus === val}
-                      onClick={() => applyQuickStatus(val)}
-                      className={cn(
-                        "min-h-7 flex-1 rounded-md px-1 text-[11px] font-medium transition-colors",
-                        railQuickStatus === val
-                          ? "bg-white text-brand-800 shadow-sm"
-                          : "text-ink-muted hover:text-ink",
-                      )}
-                    >
-                      {t(key)}
-                    </button>
-                  ))}
-                </div>
               </div>
 
               {/* Taxonomy List */}
-              <div className="px-2 pb-3">
+              <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
                 <CatalogTaxonomySidebar
                   embedded
                   taxonomy={taxonomy}
@@ -1426,23 +1363,29 @@ export function QuestionBankWorkspacePage() {
             </div>
           )}
 
-          {/* Right Floating Main White Card (exact TeachingWorkspacePage detail card clone) */}
-          <div className="flex w-full min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line/70 bg-white">
+          {/* Right Floating Main White Card */}
+          <div className="flex w-full min-w-0 flex-1 flex-col overflow-clip rounded-2xl border border-line/70 bg-white">
             {/* Card Top Bar */}
             <div className="shrink-0 bg-white px-4 pt-4 sm:px-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="flex min-w-0 flex-1 items-start gap-3">
-                  {/* Square Soft-Blue Stat Badge (exact 29/T11 badge clone) */}
+                  {/* Square Soft-Blue Context Badge */}
                   <div
                     aria-hidden="true"
                     className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-50 text-brand-800"
                   >
-                    <strong className="text-lg font-semibold leading-6 tabular-nums">
-                      {entriesQuery.isPending ? "…" : totalCount}
-                    </strong>
-                    <span className="text-[10px] font-medium leading-3">
-                      {t("assessments:catalog.unitQuestion")}
-                    </span>
+                    {activeTab === "settings" ? (
+                      <Settings2 className="size-5 text-brand-700" />
+                    ) : (
+                      <>
+                        <strong className="text-lg font-semibold leading-6 tabular-nums">
+                          {entriesQuery.isPending ? "…" : totalCount}
+                        </strong>
+                        <span className="text-[10px] font-medium leading-3">
+                          {t("assessments:catalog.unitQuestion")}
+                        </span>
+                      </>
+                    )}
                   </div>
 
                   <div className="min-w-0 flex-1">
@@ -1450,7 +1393,7 @@ export function QuestionBankWorkspacePage() {
                       <span className="text-xs font-medium text-ink-muted">
                         {bankTitle}
                       </span>
-                      {cefrFilter !== "All" && (
+                      {activeTab !== "settings" && cefrFilter !== "All" && (
                         <button
                           type="button"
                           data-active-cefr-filter={cefrFilter}
@@ -1467,64 +1410,58 @@ export function QuestionBankWorkspacePage() {
                       )}
                     </div>
                     <h2 className="break-words text-lg font-semibold text-ink">
-                      {activeScopeLabel}
+                      {activeTab === "settings"
+                        ? t("assessments:catalog.tabs.deliverySettings")
+                        : activeScopeLabel}
                     </h2>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums text-ink-muted">
-                      <span className="inline-flex items-center gap-1">
-                        <CheckCircle2 className="size-3.5 text-emerald-500" />
-                        {taxonomy.approvedCount}{" "}
-                        {t("assessments:catalog.filterApproved")}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          handleSelectTaxonomyView(
-                            { mode: "needsReview", skillCode: null },
-                            "All",
-                          );
-                          setWorkspaceTab("questions");
-                        }}
-                        className="inline-flex items-center gap-1 transition-colors hover:text-brand-700"
-                      >
-                        <Clock className="size-3.5 text-amber-500" />
-                        {pendingReviewCount}{" "}
-                        {t("assessments:catalog.viewNeedsReview")}
-                      </button>
-                    </div>
+                    {activeTab === "settings" ? (
+                      <p className="mt-1 text-xs leading-5 text-ink-muted">
+                        {t("assessments:catalog.bankPlacementSubtitle")}
+                      </p>
+                    ) : (
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums text-ink-muted">
+                        <span className="inline-flex items-center gap-1">
+                          <CheckCircle2 className="size-3.5 text-emerald-500" />
+                          {scopeApprovedCount}{" "}
+                          {t("assessments:catalog.filterApproved")}
+                        </span>
+                        {activeSkillBranch && scopeStimulusSetCount > 0 && (
+                          <span className="inline-flex items-center gap-1">
+                            <Layers className="size-3.5 text-brand-500" />
+                            {t(
+                              "assessments:catalog.coverageBanner.stimulusSetsCount",
+                              { count: scopeStimulusSetCount },
+                            )}
+                          </span>
+                        )}
+                        {(scopeDraftCount > 0 || !activeSkillBranch) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (activeSkillBranch) {
+                                setStatusFilter("Draft");
+                              } else {
+                                handleSelectTaxonomyView(
+                                  { mode: "needsReview", skillCode: null },
+                                  "All",
+                                );
+                              }
+                              setWorkspaceTab("questions");
+                            }}
+                            className="inline-flex items-center gap-1 transition-colors hover:text-brand-700"
+                          >
+                            <Clock className="size-3.5 text-amber-500" />
+                            {scopeDraftCount}{" "}
+                            {t("assessments:catalog.viewNeedsReview")}
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
 
                 {/* Right Primary Actions (mobile-safe wrapping, zero clipping) */}
-                <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-                  {resumableAiRun && (
-                    <button
-                      type="button"
-                      onClick={() => openAiWorkspace(true)}
-                      className={cn(
-                        "inline-flex h-8 max-w-full items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors",
-                        aiRunProcessing
-                          ? "border-brand-200 bg-brand-50 text-brand-800 hover:bg-brand-100"
-                          : aiRunReady
-                            ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                            : "border-brand-200 bg-brand-50/70 text-brand-800 hover:bg-brand-100",
-                      )}
-                    >
-                      {aiRunProcessing ? (
-                        <Loader2 className="size-3.5 shrink-0 animate-spin text-brand-600" />
-                      ) : aiRunReady ? (
-                        <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" />
-                      ) : (
-                        <FileUp className="size-3.5 shrink-0 text-brand-600" />
-                      )}
-                      <span className="truncate">
-                        {aiRunProcessing
-                          ? t("assessments:aiWorkspace.backgroundProcessing")
-                          : aiRunReady
-                            ? t("assessments:aiWorkspace.backgroundReady")
-                            : t("assessments:aiWorkspace.resume")}
-                      </span>
-                    </button>
-                  )}
+                <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:shrink-0">
                   <Button
                     variant="outline"
                     icon={FileUp}
@@ -1542,12 +1479,50 @@ export function QuestionBankWorkspacePage() {
                 </div>
               </div>
 
-              {/* Clean Sub-Tabs Bar INSIDE White Card */}
+              {/* Separated Background AI Status Strip */}
+              {resumableAiRun && (
+                <button
+                  type="button"
+                  onClick={() => openAiWorkspace(true)}
+                  className={cn(
+                    "mt-3 flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-left text-xs font-medium transition-colors",
+                    aiRunProcessing
+                      ? "border-brand-200 bg-brand-50/70 text-brand-900 hover:bg-brand-100/70"
+                      : aiRunReady
+                        ? "border-emerald-200 bg-emerald-50/80 text-emerald-900 hover:bg-emerald-100/80"
+                        : "border-brand-200/80 bg-slate-50 text-ink hover:bg-slate-100",
+                  )}
+                >
+                  <span className="inline-flex min-w-0 items-center gap-1.5">
+                    {aiRunProcessing ? (
+                      <Loader2 className="size-3.5 shrink-0 animate-spin text-brand-600" />
+                    ) : aiRunReady ? (
+                      <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" />
+                    ) : (
+                      <FileUp className="size-3.5 shrink-0 text-brand-600" />
+                    )}
+                    <span className="truncate">
+                      {aiRunProcessing
+                        ? t("assessments:aiWorkspace.backgroundProcessing")
+                        : aiRunReady
+                          ? t("assessments:aiWorkspace.backgroundReady")
+                          : t("assessments:aiWorkspace.resume")}
+                    </span>
+                  </span>
+                  <ChevronDown
+                    className="size-3.5 shrink-0 -rotate-90 opacity-70"
+                    aria-hidden="true"
+                  />
+                </button>
+              )}
+
+              {/* Unified Single Tab Bar INSIDE White Card */}
               <nav
                 aria-label={t("assessments:catalog.title")}
                 className="mt-3 flex min-w-0 items-center gap-4 overflow-x-auto border-b border-line/60 sm:gap-6"
               >
                 {workspaceTabs.map((tab) => {
+                  const TabIcon = tab.icon;
                   const isActive = activeTab === tab.key;
                   return (
                     <button
@@ -1556,17 +1531,21 @@ export function QuestionBankWorkspacePage() {
                       onClick={() => setWorkspaceTab(tab.key)}
                       aria-current={isActive ? "page" : undefined}
                       className={cn(
-                        "min-h-9 shrink-0 whitespace-nowrap border-b-2 text-xs font-medium transition-colors",
+                        "inline-flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 text-xs font-medium transition-colors",
                         isActive
                           ? "border-brand-600 text-brand-700"
                           : "border-transparent text-ink-muted hover:text-ink",
                       )}
                     >
-                      {tab.label}
+                      <TabIcon
+                        className="size-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>{tab.label}</span>
                       {tab.badge !== undefined && (
                         <span
                           aria-hidden="true"
-                          className="ml-1 rounded bg-brand-50 px-1 text-[10px] tabular-nums"
+                          className="rounded bg-brand-50 px-1.5 py-0.5 text-[10px] tabular-nums"
                         >
                           {tab.badge}
                         </span>
@@ -1614,6 +1593,7 @@ export function QuestionBankWorkspacePage() {
                     <PlacementPoolHealth />
                   )}
                   <GroupCoverageBanner
+                    defaultMatrixOpen
                     taxonomy={taxonomy}
                     selection={selection}
                     activeCefrFilter={cefrFilter}
@@ -1664,48 +1644,14 @@ export function QuestionBankWorkspacePage() {
 
                       <div className="flex min-w-0 flex-wrap items-center gap-2">
                         {selectedEntryIds.length > 0 ? (
-                          <div className="assessments-fade-enter flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedEntryIds([])}
-                              className="rounded-lg px-2 py-1 text-xs font-semibold text-ink-muted hover:bg-white hover:text-ink"
-                            >
-                              {t("assessments:catalog.actions.clearSelection")}
-                            </button>
-                            {selectedDraftIds.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => setBatchDeleteConfirmOpen(true)}
-                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-200/80 bg-rose-500/10 px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-500/15"
-                              >
-                                <Trash2 className="size-3.5" />
-                                <span>
-                                  {t(
-                                    preview
-                                      ? "assessments:catalog.actions.deleteSelectedDrafts"
-                                      : "assessments:live.removeSelected",
-                                    { count: selectedDraftIds.length },
-                                  )}
-                                </span>
-                              </button>
+                          <span className="inline-flex h-8 items-center rounded-lg border border-brand-200 bg-brand-50 px-2.5 text-xs font-semibold tabular-nums text-brand-800">
+                            {t(
+                              "assessments:catalog.actions.selectedCountLabel",
+                              {
+                                count: selectedEntryIds.length,
+                              },
                             )}
-                            <Button
-                              size="sm"
-                              isLoading={isApprovingDirect}
-                              disabled={
-                                isApprovingDirect || !selectedApprovalIds.length
-                              }
-                              onClick={() =>
-                                void openApproval(selectedApprovalIds)
-                              }
-                            >
-                              <ShieldCheck className="mr-1 size-3.5" />
-                              {t(
-                                "assessments:catalog.actions.approveSelectedDirect",
-                                { count: selectedApprovalIds.length },
-                              )}
-                            </Button>
-                          </div>
+                          </span>
                         ) : (
                           <>
                             {isDraftView && draftScopeCount > 0 && (
@@ -2205,6 +2151,67 @@ export function QuestionBankWorkspacePage() {
                       </footer>
                     )}
                   </div>
+
+                  {selectedEntryIds.length > 0 && (
+                    <div
+                      role="region"
+                      data-catalog-sticky-bulk-bar
+                      aria-label={t(
+                        "assessments:catalog.actions.selectedCountLabel",
+                        { count: selectedEntryIds.length },
+                      )}
+                      className="assessments-fade-enter sticky bottom-3 z-20 mt-2 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-brand-200 bg-white/95 px-3.5 py-2.5 shadow-lg shadow-slate-900/10 backdrop-blur-sm [overflow-anchor:none]"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-brand-800">
+                          {t("assessments:catalog.actions.selectedCountLabel", {
+                            count: selectedEntryIds.length,
+                          })}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedEntryIds([])}
+                          className="rounded-lg px-2 py-1 text-xs font-semibold text-ink-muted transition-colors hover:bg-slate-100 hover:text-ink"
+                        >
+                          {t("assessments:catalog.actions.clearSelection")}
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {selectedDraftIds.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setBatchDeleteConfirmOpen(true)}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-200/80 bg-rose-500/10 px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-500/15"
+                          >
+                            <Trash2 className="size-3.5" />
+                            <span>
+                              {t(
+                                preview
+                                  ? "assessments:catalog.actions.deleteSelectedDrafts"
+                                  : "assessments:live.removeSelected",
+                                { count: selectedDraftIds.length },
+                              )}
+                            </span>
+                          </button>
+                        )}
+                        <Button
+                          size="sm"
+                          isLoading={isApprovingDirect}
+                          disabled={
+                            isApprovingDirect || !selectedApprovalIds.length
+                          }
+                          onClick={() => void openApproval(selectedApprovalIds)}
+                        >
+                          <ShieldCheck className="mr-1 size-3.5" />
+                          {t(
+                            "assessments:catalog.actions.approveSelectedDirect",
+                            { count: selectedApprovalIds.length },
+                          )}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </>
               )}
             </div>

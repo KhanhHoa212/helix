@@ -1,4 +1,8 @@
+using Helix.Application.Common.Responses;
 using Helix.Application.Features.LearningCompanion.Recommendations;
+using Helix.Application.Features.SelfStudy;
+using Helix.Application.Features.SelfStudy.Commands;
+using Helix.Application.Features.SelfStudy.Queries;
 using Helix.Shared.Constants;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -23,4 +27,49 @@ public sealed class StudentSelfStudyController : ControllerBase
     [HttpGet("recommendations")]
     public async Task<ActionResult<StudentRecommendationsDto>> GetRecommendations(CancellationToken cancellationToken) =>
         Ok(await _sender.Send(new GetStudentRecommendationsQuery(), cancellationToken));
+
+    // Practice sessions use only approved questions and grade on the server, so none of these calls an AI model.
+
+    /// <summary>Starts a session, or returns the open one of that skill. Without a skill, today's suggestion is used.</summary>
+    [HttpPost("sessions")]
+    public async Task<ActionResult<SelfStudySessionDto>> Start([FromBody] StartSelfStudySessionCommand command,
+        CancellationToken cancellationToken) =>
+        Ok(await _sender.Send(command, cancellationToken));
+
+    /// <summary>The student's finished sessions, newest first.</summary>
+    [HttpGet("sessions")]
+    public async Task<ActionResult<PagedResponse<SelfStudyHistoryItemDto>>> History([FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 10, CancellationToken cancellationToken = default) =>
+        Ok(await _sender.Send(new GetSelfStudyHistoryQuery(pageNumber, pageSize), cancellationToken));
+
+    [HttpGet("sessions/{sessionId:long}")]
+    public async Task<ActionResult<SelfStudySessionDto>> GetSession(long sessionId, CancellationToken cancellationToken) =>
+        Ok(await _sender.Send(new GetSelfStudySessionQuery(sessionId), cancellationToken));
+
+    /// <summary>Answers one question; the reply holds the right answer and the explanation.</summary>
+    [HttpPost("sessions/{sessionId:long}/items/{itemId:long}/answer")]
+    public async Task<ActionResult<SelfStudyAnswerResultDto>> Answer(long sessionId, long itemId,
+        [FromBody] SelfStudyAnswerRequest request, CancellationToken cancellationToken) =>
+        Ok(await _sender.Send(new AnswerSelfStudyItemCommand(sessionId, itemId, request.SelectedKeys), cancellationToken));
+
+    [HttpPost("sessions/{sessionId:long}/complete")]
+    public async Task<ActionResult<SelfStudySessionDto>> Complete(long sessionId, CancellationToken cancellationToken) =>
+        Ok(await _sender.Send(new CompleteSelfStudySessionCommand(sessionId), cancellationToken));
+
+    [HttpPost("sessions/{sessionId:long}/abandon")]
+    public async Task<ActionResult<SelfStudySessionDto>> Abandon(long sessionId, CancellationToken cancellationToken) =>
+        Ok(await _sender.Send(new AbandonSelfStudySessionCommand(sessionId), cancellationToken));
+
+    /// <summary>Reports an answered question that looks wrong.</summary>
+    [HttpPost("items/{itemId:long}/report")]
+    public async Task<IActionResult> Report(long itemId, [FromBody] SelfStudyReportRequest request,
+        CancellationToken cancellationToken)
+    {
+        await _sender.Send(new ReportSelfStudyQuestionCommand(itemId, request.Reason, request.Note), cancellationToken);
+        return NoContent();
+    }
 }
+
+public sealed record SelfStudyAnswerRequest(IReadOnlyList<string> SelectedKeys);
+
+public sealed record SelfStudyReportRequest(string Reason, string? Note = null);

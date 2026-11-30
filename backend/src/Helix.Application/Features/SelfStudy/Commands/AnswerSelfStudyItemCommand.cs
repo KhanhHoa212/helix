@@ -1,0 +1,111 @@
+using FluentValidation;
+using Helix.Application.Common.Exceptions;
+using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.LearningCompanion;
+using Helix.Domain.Entities;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using ValidationException = Helix.Application.Common.Exceptions.ValidationException;
+
+namespace Helix.Application.Features.SelfStudy.Commands;
+
+/// <summary>
+/// Answers one question and returns the verdict with the explanation. An answer is final; sending the same one again returns the
+/// same result, so a retry after a lost reply is safe. The last answer finishes the session.
+/// </summary>
+public sealed record AnswerSelfStudyItemCommand(long SessionId, long ItemId, IReadOnlyList<string> SelectedKeys)
+    : IRequest<SelfStudyAnswerResultDto>;
+
+public sealed class AnswerSelfStudyItemCommandValidator : AbstractValidator<AnswerSelfStudyItemCommand>
+{
+    public AnswerSelfStudyItemCommandValidator()
+    {
+        RuleFor(x => x.SessionId).GreaterThan(0);
+        RuleFor(x => x.ItemId).GreaterThan(0);
+        RuleFor(x => x.SelectedKeys).NotEmpty().Must(keys => keys is null || keys.Count <= 10)
+            .WithMessage("Too many options were chosen.");
+        RuleForEach(x => x.SelectedKeys).NotEmpty().MaximumLength(40);
+    }
+}
+
+public sealed class AnswerSelfStudyItemCommandHandler : IRequestHandler<AnswerSelfStudyItemCommand, SelfStudyAnswerResultDto>
+{
+    private readonly IApplicationDbContext _context;
+    private readonly ICurrentUserService _currentUser;
+    private readonly IDateTimeService _clock;
+    private readonly ILogger<AnswerSelfStudyItemCommandHandler>? _logger;
+
+    public AnswerSelfStudyItemCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser, IDateTimeService clock,
+        ILogger<AnswerSelfStudyItemCommandHandler>? logger = null)
+    {
+        _context = context;
+        _currentUser = currentUser;
+        _clock = clock;
+        _logger = logger;
+    }
+
+    public async Task<SelfStudyAnswerResultDto> Handle(AnswerSelfStudyItemCommand request, CancellationToken cancellationToken)
+    {
+        var studentId = await SelfStudyAccess.StudentIdAsync(_context, _currentUser, cancellationToken);
+        var now = SelfStudyAccess.Now(_clock);
+
+        SelfStudySession? session = null;
+        SelfStudyItem? item = null;
+        var finished = false;
+        await _context.ExecuteSelfStudyAsync(studentId, async token =>
+        {
+            session = await _context.SelfStudySessions.Include(s => s.Items)
+                .FirstOrDefaultAsync(s => s.Id == request.SessionId && s.StudentId == studentId, token)
+                ?? throw new NotFoundException("Practice session not found.");
+            item = session.Items.FirstOrDefault(i => i.Id == request.ItemId)
+                ?? throw new NotFoundException("This question is not part of the practice session.");
+
+            var question = SelfStudySnapshots.Question(item.SnapshotJson);
+            var chosen = Chosen(request.SelectedKeys, question);
+            if (item.AnsweredAt is not null)
+            {
+                if (SelfStudySnapshots.Keys(item.SelectedKeysJson)?.ToHashSet(StringComparer.Ordinal).SetEquals(chosen) == true)
+                    return;
+                throw new ConflictException("This question was already answered.", SelfStudyCodes.AlreadyAnswered);
+            }
+            if (session.Status != SelfStudyStatuses.InProgress)
+                throw new ConflictException("This practice session has ended.", SelfStudyCodes.SessionClosed);
+
+            item.SelectedKeysJson = SelfStudySnapshots.Write(chosen);
+            item.IsCorrect = chosen.ToHashSet(StringComparer.Ordinal).SetEquals(question.CorrectKeys);
+            item.AnsweredAt = now;
+            if (item.IsCorrect == true) session.CorrectCount++;
+            session.UpdatedAt = now;
+
+            if (session.Items.All(i => i.AnsweredAt is not null))
+            {
+                await SelfStudyLifecycle.CompleteAsync(_context, session, now, token);
+                finished = true;
+            }
+            await _context.SaveChangesAsync(token);
+        }, cancellationToken);
+
+        // After the commit: the skill state is rebuilt from the ledger, and a failure here never undoes the session.
+        if (finished) await LearningStateWriter.RefreshAsync(_context, studentId, now, cancellationToken, _logger);
+
+        var reported = await SelfStudyViews.ReportedAsync(_context, studentId, [item!.QuestionVersionId], cancellationToken);
+        return new SelfStudyAnswerResultDto(
+            SelfStudyViews.Item(item, reported.Contains(item.QuestionVersionId)),
+            session!.Status, session.Items.Count(i => i.AnsweredAt is not null), session.CorrectCount, session.EndedAt);
+    }
+
+    /// <summary>The chosen keys in the order the question shows them; refused when they are not an answer to this question.</summary>
+    private static List<string> Chosen(IReadOnlyList<string> keys, QuestionSnapshot question)
+    {
+        var chosen = keys.ToHashSet(StringComparer.Ordinal);
+        var known = question.Options.Select(o => o.Key).Where(chosen.Contains).ToList();
+        if (chosen.Count != keys.Count || known.Count != chosen.Count)
+            throw new ValidationException(nameof(AnswerSelfStudyItemCommand.SelectedKeys),
+                "Choose from the options of this question, each once.");
+        if (known.Count == 0 || question.Type == "SingleChoice" && known.Count != 1)
+            throw new ValidationException(nameof(AnswerSelfStudyItemCommand.SelectedKeys), "Choose one option.");
+        return known;
+    }
+}

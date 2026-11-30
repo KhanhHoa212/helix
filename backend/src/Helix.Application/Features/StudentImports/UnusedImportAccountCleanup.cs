@@ -85,6 +85,11 @@ internal static class UnusedImportAccountCleanup
         referenced.UnionWith(await context.DictationGameAttempts.Where(x => ids.Contains(x.StudentId)).Select(x => x.StudentId).Distinct().ToListAsync(cancellationToken));
         referenced.UnionWith(await context.StudentContentExposures.Where(x => ids.Contains(x.StudentId)).Select(x => x.StudentId).Distinct().ToListAsync(cancellationToken));
         referenced.UnionWith(await context.LearningEvidenceLedger.Where(x => ids.Contains(x.StudentId)).Select(x => x.StudentId).Distinct().ToListAsync(cancellationToken));
+        // A report or a session cannot exist without signing in, but their foreign keys are RESTRICT, so they are checked like the rest.
+        if (await context.HasSelfStudySchemaAsync(cancellationToken))
+        {
+            referenced.UnionWith(await context.SelfStudySessions.Where(x => ids.Contains(x.StudentId)).Select(x => x.StudentId).Distinct().ToListAsync(cancellationToken));
+        }
         referenced.UnionWith(await context.StudentLearningPlans.Where(x => ids.Contains(x.StudentId)).Select(x => x.StudentId).Distinct().ToListAsync(cancellationToken));
         referenced.UnionWith(await context.StudySessions.Where(x => ids.Contains(x.StudentId)).Select(x => x.StudentId).Distinct().ToListAsync(cancellationToken));
         referenced.UnionWith(await context.GradeComments.Where(x => ids.Contains(x.UserId)).Select(x => x.UserId).Distinct().ToListAsync(cancellationToken));

@@ -11,6 +11,7 @@ using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Helix.Application.Features.AdaptivePlacement;
+using Helix.Application.Features.SelfStudy;
 using Helix.Application.Features.StudentProfile;
 
 namespace Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
@@ -91,7 +92,7 @@ public sealed class GetStudentAiContextQueryHandler
             }
         }
 
-        // 2. Streak and this week's active days come from speaking sessions, counted by Vietnam calendar day
+        // 2. Streak and this week's active days come from practice sessions, counted by Vietnam calendar day
         // (UTC+7), so a session at 00:30 Vietnam time counts for that day and not the day before.
         var today = PondCatalog.VietnamDate(_clock.UtcNow);
 
@@ -127,6 +128,18 @@ public sealed class GetStudentAiContextQueryHandler
                 .Select(a => a.CreatedAt)
                 .ToListAsync(cancellationToken);
             recentSessionDates.AddRange(listeningDates);
+        }
+
+        // So is a finished self-study session (its table may not be there yet).
+        if (await _context.HasSelfStudySchemaAsync(cancellationToken))
+        {
+            var windowStart = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero).AddDays(-31);
+            var selfStudyDates = await _context.SelfStudySessions
+                .AsNoTracking()
+                .Where(s => s.StudentId == studentId && s.Status == SelfStudyStatuses.Completed && s.EndedAt >= windowStart)
+                .Select(s => s.EndedAt!.Value)
+                .ToListAsync(cancellationToken);
+            recentSessionDates.AddRange(selfStudyDates);
         }
 
         // The same calculator the rest of the app uses for study days, so the Hub and the Overview cannot disagree.

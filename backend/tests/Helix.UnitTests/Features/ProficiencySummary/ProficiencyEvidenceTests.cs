@@ -107,6 +107,22 @@ public class ProficiencyEvidenceTests
         Assert.NotEqual(first.Fingerprint, newGoal.Fingerprint);
     }
 
+    [Fact]
+    public void Build_FingerprintIgnoresHowManyRowsASkillHas()
+    {
+        var placed = new LearningEvidence(EvidenceSources.Placement, "1", "Grammar", null, 0.8m, EvidenceFinality.Final, 1.0m, "B1", Now.AddDays(-2));
+        // A short practice session only shows the student studied: one more row, nothing the summary would say differently.
+        var studied = new LearningEvidence(EvidenceSources.SelfStudy, "self-study:1", "Grammar", null, null, EvidenceFinality.Engagement, 0m, null,
+            Now.AddHours(-1));
+        var answers = Many("Grammar", "B1", "Inversion", 2, 1).ToList();
+
+        var before = ProficiencyEvidenceRules.Build(Input(answers, state: SkillMasteryProjector.Project([placed], Now)));
+        var after = ProficiencyEvidenceRules.Build(Input(answers, state: SkillMasteryProjector.Project([placed, studied], Now)));
+
+        Assert.NotEqual(Assert.Single(before.Skills).EvidenceCount, Assert.Single(after.Skills).EvidenceCount);
+        Assert.Equal(before.Fingerprint, after.Fingerprint);
+    }
+
     // ---- reading the database
 
     [Fact]

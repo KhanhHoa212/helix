@@ -379,6 +379,13 @@ function isStudentClassContent(pathname: string) {
   ].some((prefix) => pathname.startsWith(prefix));
 }
 
+/** Self-study is opened from the Learning Hub and has no entry of its own, so the hub's entry stays lit. */
+function isPartOfLearningHub(itemTo: string, pathname: string) {
+  return (
+    itemTo === "/student/learning" && pathname.startsWith("/student/self-study")
+  );
+}
+
 function isChildItemActive(
   pathname: string,
   childTo: string,
@@ -481,6 +488,7 @@ function DesktopNavigation({ nav }: { nav: NavItem[] }) {
         const isItemActive =
           (item.to === "/student/courses" &&
             isStudentClassContent(location.pathname)) ||
+          isPartOfLearningHub(item.to, location.pathname) ||
           location.pathname === item.to ||
           (!isRoot && location.pathname.startsWith(item.to)) ||
           ((item.to === "/student/timetable" ||
@@ -703,6 +711,7 @@ export default function AppShell({
         (item) =>
           (item.to === "/student/courses" &&
             isStudentClassContent(location.pathname)) ||
+          isPartOfLearningHub(item.to, location.pathname) ||
           location.pathname === item.to ||
           (item.to !== rootPath && location.pathname.startsWith(item.to)) ||
           ((item.to === "/student/timetable" ||
@@ -1158,6 +1167,7 @@ export default function AppShell({
               const isItemActive =
                 (to === "/student/courses" &&
                   isStudentClassContent(location.pathname)) ||
+                isPartOfLearningHub(to, location.pathname) ||
                 location.pathname === to ||
                 (!isRoot && location.pathname.startsWith(to)) ||
                 ((to === "/student/timetable" || to === "/student/sessions") &&

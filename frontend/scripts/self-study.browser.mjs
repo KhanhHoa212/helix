@@ -1,0 +1,766 @@
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
+import { chromium } from "playwright-core";
+
+// Self-study against a mocked API: what the page shows, what it sends, and that a right answer is never on the
+// screen before the student checks theirs.
+const root = fileURLToPath(new URL("..", import.meta.url));
+const output = path.join(root, "artifacts/self-study");
+await fs.mkdir(output, { recursive: true });
+const shell = `import React from 'react';import{createRoot}from'react-dom/client';import{createMemoryRouter,RouterProvider}from'react-router-dom';import App from'/src/app/App.tsx';import AppToaster from'/src/components/ui/AppToaster.tsx';import{changeLanguage,translate}from'/src/shared/i18n/config.ts';import'@fontsource/inter/400.css';import'@fontsource/inter/600.css';import'/src/index.css';const router=createMemoryRouter([{path:'*',element:React.createElement(App,{initialSession:{user:{id:777002,email:'self-study-test@example.invalid',fullName:'Self Study UI Test',role:'Student',status:'Active'}},restore:false})}],{initialEntries:['/student/self-study']});window.studyTest={changeLanguage,translate,router};createRoot(document.getElementById('root')).render(React.createElement(React.Fragment,null,React.createElement(RouterProvider,{router}),React.createElement(AppToaster)));`;
+const html =
+  '<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/@self-study-test.js"></script></body></html>';
+const vite = await createServer({
+  root,
+  cacheDir: "artifacts/self-study/.vite",
+  server: { host: "127.0.0.1", port: 0, hmr: false },
+  plugins: [
+    {
+      name: "self-study-isolated",
+      enforce: "pre",
+      resolveId(id) {
+        if (id === "/@self-study-test.js") return "\0self-study-test.js";
+      },
+      load(id) {
+        if (id === "\0self-study-test.js") return shell;
+      },
+      configureServer(server) {
+        server.middlewares.use(async (req, res, next) => {
+          if (req.url !== "/__self-study-test") return next();
+          res.setHeader("Content-Type", "text/html");
+          res.end(await server.transformIndexHtml("/__self-study-test", html));
+        });
+      },
+    },
+  ],
+});
+
+const overview = {
+  items: [
+    {
+      kind: "Practice",
+      reason: "WeakestSkill",
+      skill: "Grammar",
+      detailTag: "Articles",
+      minutes: 10,
+      target: "self-study",
+    },
+    {
+      kind: "Placement",
+      reason: "PlacementStale",
+      skill: null,
+      detailTag: null,
+      minutes: 20,
+      target: "placement",
+    },
+  ],
+  selfStudyAvailable: true,
+  sessionsReady: true,
+  skills: [
+    {
+      skill: "Grammar",
+      available: true,
+      practiceLevel: "A2",
+      openSessionId: null,
+    },
+    {
+      skill: "Vocabulary",
+      available: true,
+      practiceLevel: "A1",
+      openSessionId: 77,
+    },
+    {
+      skill: "Reading",
+      available: false,
+      practiceLevel: "A1",
+      openSessionId: null,
+    },
+  ],
+  openMistakeCount: 2,
+  generatedAt: "2026-11-27T01:00:00Z",
+};
+
+// The answer key stays on the "server": an item carries it only once answered, as the API does.
+const key = {
+  1: {
+    correct: ["B"],
+    label: "Articles",
+    rationale: "Use “an” before a vowel sound.",
+  },
+  2: {
+    correct: ["A"],
+    label: "Past simple",
+    rationale: "The action is finished.",
+  },
+  3: {
+    correct: ["A", "C"],
+    label: "Plurals",
+    rationale: "Both nouns are countable.",
+  },
+};
+const grammarItem = (n) => ({
+  id: n,
+  position: n,
+  prompt: `Grammar question ${n}`,
+  instructions: n === 1 ? "Read and choose." : "",
+  type: n === 3 ? "MultipleChoice" : "SingleChoice",
+  level: "A2",
+  source: "Approved",
+  isReview: n === 2,
+  label: null,
+  options: ["A", "B", "C"].map((id) => ({
+    key: id,
+    content: `Choice ${id} of question ${n}`,
+  })),
+  answer: null,
+  reported: false,
+});
+const answered = (item, selectedKeys) => {
+  const truth = key[item.id];
+  return {
+    ...item,
+    label: truth.label,
+    answer: {
+      selectedKeys,
+      correctKeys: truth.correct,
+      isCorrect:
+        [...selectedKeys].sort().join() === [...truth.correct].sort().join(),
+      explanation: { rationale: truth.rationale },
+      answeredAt: "2026-11-27T01:05:00Z",
+    },
+  };
+};
+const newSession = (id) => ({
+  id,
+  skill: "Grammar",
+  practiceLevel: "A2",
+  status: "InProgress",
+  reason: "WeakestSkill",
+  focusLabel: "Articles",
+  questionCount: 3,
+  answeredCount: 0,
+  correctCount: 0,
+  createdAt: "2026-11-27T01:00:00Z",
+  endedAt: null,
+  passage: null,
+  items: [1, 2, 3].map(grammarItem),
+});
+const readingSession = {
+  id: 88,
+  skill: "Reading",
+  practiceLevel: "A1",
+  status: "Completed",
+  reason: "StudentChoice",
+  focusLabel: null,
+  questionCount: 1,
+  answeredCount: 1,
+  correctCount: 1,
+  createdAt: "2026-11-20T01:00:00Z",
+  endedAt: "2026-11-20T01:08:00Z",
+  passage: {
+    title: "A day at the library",
+    text: "Mina goes to the library on Saturday.\nShe borrows two books.",
+  },
+  items: [
+    {
+      ...grammarItem(1),
+      id: 41,
+      prompt: "When does Mina go to the library?",
+      instructions: "",
+      label: "Detail",
+      answer: {
+        selectedKeys: ["A"],
+        correctKeys: ["A"],
+        isCorrect: true,
+        explanation: {
+          rationale: "The text says so.",
+          evidenceQuote: "Mina goes to the library on Saturday.",
+        },
+        answeredAt: "2026-11-20T01:07:00Z",
+      },
+    },
+  ],
+};
+const sessions = new Map([[88, readingSession]]);
+const history = Array.from({ length: 12 }, (_, index) => ({
+  id: index === 0 ? 88 : 200 + index,
+  skill: index === 0 ? "Reading" : "Grammar",
+  practiceLevel: "A1",
+  questionCount: 5,
+  answeredCount: 5,
+  correctCount: index % 6,
+  endedAt: new Date(Date.UTC(2026, 10, 20 - index, 3)).toISOString(),
+}));
+
+const posts = []; // every request that changes something: { path, body }
+const historyPages = [];
+let answeredElsewhere = false;
+let nextSessionId = 501;
+
+const requests = [],
+  errors = [],
+  checks = [];
+let browser, page;
+function note(text) {
+  checks.push(text);
+  console.log("PASS " + text);
+}
+const reply = (route, data, status = 200) =>
+  route.fulfill({
+    status,
+    contentType: "application/json",
+    body: JSON.stringify(data),
+  });
+
+function selfStudy(route, url) {
+  const method = route.request().method();
+  const rest = url.pathname.replace("/api/student/self-study/", "");
+  const body = method === "POST" ? route.request().postDataJSON() : null;
+  if (method === "POST") posts.push({ path: rest, body });
+  if (rest === "recommendations") return reply(route, overview);
+  if (rest === "sessions" && method === "GET") {
+    const pageNumber = Number(url.searchParams.get("pageNumber"));
+    const pageSize = Number(url.searchParams.get("pageSize"));
+    historyPages.push([pageNumber, pageSize]);
+    return reply(route, {
+      items: history.slice((pageNumber - 1) * pageSize, pageNumber * pageSize),
+      pageNumber,
+      pageSize,
+      totalCount: history.length,
+      totalPages: Math.ceil(history.length / pageSize),
+    });
+  }
+  if (rest === "sessions") {
+    const session = newSession(nextSessionId++);
+    sessions.set(session.id, session);
+    return reply(route, session);
+  }
+  let match = rest.match(/^sessions\/(\d+)$/);
+  if (match) {
+    const session = sessions.get(Number(match[1]));
+    return session
+      ? reply(route, session)
+      : reply(route, { message: "Practice session not found." }, 404);
+  }
+  match = rest.match(/^sessions\/(\d+)\/items\/(\d+)\/answer$/);
+  if (match) {
+    const session = sessions.get(Number(match[1]));
+    const itemId = Number(match[2]);
+    const mine = answeredElsewhere ? ["A", "C"] : body.selectedKeys;
+    const items = session.items.map((item) =>
+      item.id === itemId ? answered(item, mine) : item,
+    );
+    const done = items.filter((item) => item.answer);
+    const next = {
+      ...session,
+      items,
+      answeredCount: done.length,
+      correctCount: done.filter((item) => item.answer.isCorrect).length,
+      status: done.length === items.length ? "Completed" : "InProgress",
+      endedAt: done.length === items.length ? "2026-11-27T01:09:00Z" : null,
+    };
+    sessions.set(next.id, next);
+    if (answeredElsewhere) {
+      answeredElsewhere = false;
+      return reply(
+        route,
+        {
+          success: false,
+          message: "This question was already answered.",
+          code: "SELF_STUDY_ALREADY_ANSWERED",
+        },
+        409,
+      );
+    }
+    return reply(route, {
+      item: items.find((item) => item.id === itemId),
+      status: next.status,
+      answeredCount: next.answeredCount,
+      correctCount: next.correctCount,
+      endedAt: next.endedAt,
+    });
+  }
+  match = rest.match(/^sessions\/(\d+)\/complete$/);
+  if (match) {
+    const session = sessions.get(Number(match[1]));
+    const next = {
+      ...session,
+      status: session.answeredCount ? "Completed" : "Abandoned",
+      endedAt: "2026-11-27T01:09:00Z",
+    };
+    sessions.set(next.id, next);
+    return reply(route, next);
+  }
+  if (/^items\/\d+\/report$/.test(rest)) {
+    return route.fulfill({ status: 204 });
+  }
+  return reply(route, {}, 404);
+}
+
+try {
+  await vite.listen();
+  browser = await chromium.launch({
+    headless: true,
+    executablePath:
+      process.env.CHROME_PATH ??
+      (process.platform === "win32"
+        ? "C:/Program Files/Google/Chrome/Application/chrome.exe"
+        : "/usr/bin/chromium"),
+  });
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+    locale: "en-US",
+    reducedMotion: "reduce",
+  });
+  await context.addInitScript(() =>
+    localStorage.setItem("helix.ui.language.v1", "en"),
+  );
+  await context.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/hubs/")) {
+      requests.push(url.pathname);
+      if (url.pathname.startsWith("/hubs/")) {
+        return reply(route, { message: "Realtime disabled" }, 503);
+      }
+      if (url.pathname === "/api/auth/refresh") {
+        return reply(route, {
+          isAuthenticated: true,
+          accessToken: "mock-token",
+          user: {
+            id: 777002,
+            role: "Student",
+            status: "Active",
+            fullName: "Self Study UI Test",
+            email: "self-study-test@example.invalid",
+          },
+        });
+      }
+      if (url.pathname.toLowerCase() === "/api/learningprofiles/me")
+        return reply(route, { id: 1, studentId: 777002, isCompleted: true });
+      if (url.pathname.startsWith("/api/student/self-study/"))
+        return selfStudy(route, url);
+      if (url.pathname === "/api/student/ai-practice/context")
+        return reply(route, {
+          effectiveCefrLevel: "A1",
+          effectiveCourseLevel: "Beginner",
+          learningGoals: [],
+          deviceAvailability: [],
+          activeWeaknesses: [],
+          streakDays: 3,
+          weeklyActiveDays: [0, 1, 2],
+        });
+      return reply(route, {}, 404);
+    }
+    if (
+      url.hostname !== "127.0.0.1" &&
+      !["blob:", "data:"].includes(url.protocol)
+    )
+      return route.abort();
+    return route.continue();
+  });
+  page = await context.newPage();
+  page.setDefaultNavigationTimeout(60000);
+  page.setDefaultTimeout(20000);
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  const tr = (key, params = {}) =>
+    page.evaluate(
+      ({ key, params }) => window.studyTest.translate(key, params),
+      { key, params },
+    );
+  const text = async (key, params) =>
+    page.getByText(await tr(key, params), { exact: true });
+  const button = async (key, params) =>
+    page.getByRole("button", { name: await tr(key, params), exact: true });
+  const heading = async (key, params) =>
+    page.getByRole("heading", { name: await tr(key, params), exact: true });
+  const skill = (name) => tr(`selfStudy:skills.${name}`);
+  const search = () =>
+    page.evaluate(() => window.studyTest.router.state.location.search);
+  const go = (to) =>
+    page.evaluate((value) => window.studyTest.router.navigate(value), to);
+  const radio = (letter) =>
+    page.getByRole("radio", { name: new RegExp(`^${letter}\\s*Choice`) });
+  const sent = (pattern) => posts.filter((post) => pattern.test(post.path));
+  const noSideScroll = async (label) => {
+    const overflow = await page.evaluate(() =>
+      [...document.querySelectorAll("body, main, main *")]
+        .filter((el) => getComputedStyle(el).overflowY === "auto")
+        .concat(document.documentElement)
+        .some((el) => el.scrollWidth > el.clientWidth + 1),
+    );
+    assert.equal(overflow, false, `${label}: the page scrolls sideways`);
+  };
+  const shot = (name) =>
+    page.screenshot({ path: path.join(output, `${name}.png`) });
+  // The panel beside the practice screens: what Phin says and how the set is going.
+  const phinSays = async (key) =>
+    page
+      .getByRole("complementary", {
+        name: await tr("studentHome:practice.companionTitle"),
+      })
+      .getByText(await tr(key), { exact: true })
+      .waitFor();
+  const standing = async (score, accuracy) => {
+    const panel = page.getByRole("complementary", {
+      name: await tr("studentHome:practice.companionTitle"),
+    });
+    await panel.getByText(score, { exact: true }).waitFor();
+    await panel.getByText(accuracy, { exact: true }).waitFor();
+  };
+
+  await page.goto(
+    `http://127.0.0.1:${vite.httpServer.address().port}/__self-study-test`,
+  );
+
+  // 1. The home: one main suggestion, the placement as a second line, the three skills, mistakes and history.
+  const today = await tr("selfStudy:suggestTitleDetail", {
+    skill: "Grammar",
+    label: "Articles",
+  });
+  await page.getByRole("heading", { name: today, exact: true }).waitFor();
+  await (
+    await text("selfStudy:reasons.WeakestSkill", { skill: "Grammar" })
+  ).waitFor();
+  await (await button("selfStudy:placement.link")).waitFor();
+  const tile = (name) => page.locator(`button[data-skill="${name}"]`);
+  assert.equal(await tile("Reading").isDisabled(), true);
+  assert.match(
+    await tile("Reading").innerText(),
+    new RegExp(await tr("selfStudy:notEnough")),
+  );
+  assert.match(
+    await tile("Vocabulary").innerText(),
+    new RegExp(await tr("selfStudy:open")),
+  );
+  assert.match(
+    await tile("Vocabulary").innerText(),
+    new RegExp(await tr("selfStudy:level", { level: "A1" })),
+  );
+  await (await heading("selfStudy:mistakesTitle", { count: 2 })).waitFor();
+  const rows = page.locator(
+    'section[aria-labelledby="self-study-history"] ul > li',
+  );
+  await rows.first().waitFor();
+  assert.equal(await rows.count(), 4);
+  await phinSays("selfStudy:companion.home");
+  await (await text("selfStudy:companion.streak", { count: 3 })).waitFor();
+  await page
+    .getByRole("complementary", {
+      name: await tr("studentHome:practice.companionTitle"),
+    })
+    .getByText(await tr("studentHome:hub.daysOfSeven", { active: 3 }), {
+      exact: true,
+    })
+    .waitFor();
+  await shot("home-en");
+  await (await button("selfStudy:historyShowAll", { count: 12 })).click();
+  await page.waitForFunction(
+    () =>
+      document.querySelectorAll(
+        'section[aria-labelledby="self-study-history"] ul > li',
+      ).length === 10,
+  );
+  await page
+    .getByRole("button", { name: await tr("common:pagination.nextPage") })
+    .click();
+  await page.waitForFunction(
+    () =>
+      document.querySelectorAll(
+        'section[aria-labelledby="self-study-history"] ul > li',
+      ).length === 2,
+  );
+  assert.deepEqual(historyPages.at(-1), [2, 10]);
+  await (await button("selfStudy:historyShowFewer")).click();
+  await page.waitForFunction(
+    () =>
+      document.querySelectorAll(
+        'section[aria-labelledby="self-study-history"] ul > li',
+      ).length === 4,
+  );
+  assert.equal(posts.length, 0, "looking at the home changed something");
+  note(
+    "the home shows one suggestion, the skills, the mistakes and the history one page at a time",
+  );
+
+  // 2. A skill named in the address is highlighted, and nothing starts by itself.
+  await go("/student/self-study?skill=Grammar");
+  await page
+    .locator('button[data-skill="Grammar"][data-preselected]')
+    .waitFor();
+  await page.waitForTimeout(600);
+  assert.equal(posts.length, 0, "a link started a session");
+  note("a skill in the address is highlighted without starting a session");
+
+  // 3. The main suggestion starts the session it describes. No answer, and no hint, is on the screen yet.
+  await (await button("selfStudy:start")).click();
+  await page.getByRole("heading", { name: "Grammar question 1" }).waitFor();
+  assert.equal(await search(), "?session=501");
+  assert.deepEqual(sent(/^sessions$/).at(-1).body, {
+    skill: "Grammar",
+    detailLabel: "Articles",
+    reason: "WeakestSkill",
+  });
+  assert.equal(
+    await (
+      await text("selfStudy:player.knowledgePoint", { label: "Articles" })
+    ).count(),
+    0,
+    "the knowledge point gave a hint before answering",
+  );
+  assert.equal(await page.getByText(key[1].rationale).count(), 0);
+  assert.equal(
+    await (await button("selfStudy:player.check")).isDisabled(),
+    true,
+  );
+  await phinSays("studentHome:practice.companionDefault");
+  await standing("0 / 3", "0%");
+  await shot("question-en");
+  await page.setViewportSize({ width: 390, height: 900 });
+  await noSideScroll("a question on a phone");
+  await shot("question-en-mobile");
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await noSideScroll("a question on a small laptop");
+  await shot("question-en-1024");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  note("starting sends the suggestion and shows the question with no hint");
+
+  // 4. A checked answer says whether it was right, why, and which point it practised. It cannot be changed.
+  await radio("A").click();
+  await (await button("selfStudy:player.check")).click();
+  await (await text("selfStudy:player.incorrect")).waitFor();
+  await (
+    await text("selfStudy:player.rightAnswer", {
+      answer: "B. Choice B of question 1",
+    })
+  ).waitFor();
+  await page.getByText(key[1].rationale).waitFor();
+  await (
+    await text("selfStudy:player.knowledgePoint", { label: "Articles" })
+  ).waitFor();
+  assert.equal(await radio("B").isDisabled(), true);
+  assert.deepEqual(sent(/\/answer$/).at(-1), {
+    path: "sessions/501/items/1/answer",
+    body: { selectedKeys: ["A"] },
+  });
+  await phinSays("studentHome:practice.companionWrong");
+  await standing("0 / 3", "0%");
+  await shot("feedback-en");
+  note("a checked answer is explained at once and cannot be changed");
+
+  // 5. Reporting the question sends the reason and the note.
+  await (await button("selfStudy:player.report")).click();
+  await page
+    .getByLabel(await tr("selfStudy:report.reasons.Ambiguous"), { exact: true })
+    .check();
+  await page
+    .getByLabel(await tr("selfStudy:report.note"))
+    .fill("  Both A and B work.  ");
+  await (await button("selfStudy:report.send")).click();
+  await (await text("selfStudy:player.reported")).waitFor();
+  assert.deepEqual(sent(/report$/).at(-1), {
+    path: "items/1/report",
+    body: { reason: "Ambiguous", note: "Both A and B work." },
+  });
+  assert.equal(await (await button("selfStudy:player.report")).count(), 0);
+  note("a question can be reported with a reason and a note");
+
+  // 6. A question seen before says so. Ending early asks first, then shows what was answered.
+  await (await button("selfStudy:player.next")).click();
+  await page.getByRole("heading", { name: "Grammar question 2" }).waitFor();
+  await (await text("selfStudy:player.reviewBadge")).waitFor();
+  await radio("A").click();
+  await (await button("selfStudy:player.check")).click();
+  await (await text("selfStudy:player.correct")).waitFor();
+  await phinSays("studentHome:practice.companionCorrect");
+  await standing("1 / 3", "50%");
+  await page
+    .getByRole("button", {
+      name: await tr("selfStudy:player.finishEarly"),
+      exact: true,
+    })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByText(
+      await tr("selfStudy:player.answeredSoFar", { answered: 2, total: 3 }),
+    )
+    .waitFor();
+  assert.equal(sent(/complete$/).length, 0, "it ended without asking");
+  await dialog
+    .getByRole("button", {
+      name: await tr("selfStudy:player.finishEarly"),
+      exact: true,
+    })
+    .click();
+  await (
+    await heading("selfStudy:player.resultScore", { correct: 1, answered: 2 })
+  ).waitFor();
+  await (await text("selfStudy:player.resultSkipped", { count: 1 })).waitFor();
+  await (await text("selfStudy:player.resultCounted")).waitFor();
+  assert.equal(sent(/complete$/).length, 1);
+  await shot("result-en");
+  note("ending early asks first and shows the score of the checked answers");
+
+  // 7. "Practise again" starts the same skill. A question with several right answers takes several choices.
+  const again = await tr("selfStudy:player.another", {
+    skill: await skill("Grammar"),
+  });
+  await page.getByRole("button", { name: again, exact: true }).click();
+  await page.getByRole("heading", { name: "Grammar question 1" }).waitFor();
+  assert.equal(await search(), "?session=502");
+  assert.deepEqual(sent(/^sessions$/).at(-1).body, { skill: "Grammar" });
+  assert.equal(
+    await page.getByText(key[1].rationale).count(),
+    0,
+    "the last session's answer was carried over",
+  );
+  await page
+    .getByRole("button", {
+      name: await tr("selfStudy:player.progress", { current: 3, total: 3 }),
+    })
+    .click();
+  await page.getByRole("heading", { name: "Grammar question 3" }).waitFor();
+  await (await text("selfStudy:player.chooseMany")).waitFor();
+  const box = (letter) =>
+    page.getByRole("checkbox", { name: new RegExp(`^${letter}\\s*Choice`) });
+  await box("A").click();
+  await box("B").click();
+  // 8. Answered meanwhile in another window: say so, and show what the server holds.
+  answeredElsewhere = true;
+  await (await button("selfStudy:player.check")).click();
+  await page.getByText(await tr("selfStudy:errors.alreadyAnswered")).waitFor();
+  await page.getByText(key[3].rationale).waitFor();
+  assert.equal(await box("C").getAttribute("aria-checked"), "true");
+  assert.equal(await box("B").getAttribute("aria-checked"), "false");
+  note(
+    "practising again starts clean, and an answer given elsewhere is shown as the server has it",
+  );
+
+  // 9. The last open question: after it, the explanation stays until the student asks for the result.
+  await (await button("selfStudy:player.next")).click();
+  await page.getByRole("heading", { name: "Grammar question 1" }).waitFor();
+  await radio("B").click();
+  await (await button("selfStudy:player.check")).click();
+  await (await button("selfStudy:player.next")).click();
+  await radio("A").click();
+  await (await button("selfStudy:player.check")).click();
+  await page.getByText(key[2].rationale).waitFor();
+  await (await button("selfStudy:player.next")).click();
+  await (
+    await button("selfStudy:player.seeResult")
+  ).waitFor({
+    state: "attached",
+  });
+  await page
+    .getByRole("button", {
+      name: await tr("selfStudy:player.progress", { current: 3, total: 3 }),
+    })
+    .click();
+  await (await button("selfStudy:player.seeResult")).click();
+  await (
+    await heading("selfStudy:player.resultScore", { correct: 3, answered: 3 })
+  ).waitFor();
+  note("finishing the last question keeps its explanation until asked");
+
+  // 10. A past reading session opens on its result, and each question can be looked at beside the passage.
+  await (await button("selfStudy:backToSelfStudy")).first().click();
+  await page.getByRole("heading", { name: today, exact: true }).waitFor();
+  await rows.first().getByRole("button").click();
+  await (
+    await heading("selfStudy:player.resultScore", { correct: 1, answered: 1 })
+  ).waitFor();
+  await (await button("selfStudy:player.reviewQuestion")).click();
+  const passage = page.getByRole("region", {
+    name: await tr("selfStudy:player.passage"),
+  });
+  await passage.getByText("She borrows two books.").waitFor();
+  const question = page.getByRole("heading", {
+    name: "When does Mina go to the library?",
+  });
+  const left = await passage.boundingBox();
+  const right = await question.boundingBox();
+  assert.ok(
+    left.x + left.width <= right.x,
+    "the passage is not beside the question on a wide screen",
+  );
+  await shot("reading-en");
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await noSideScroll("reading on a wide screen");
+  const panelBox = await page
+    .getByRole("complementary", {
+      name: await tr("studentHome:practice.companionTitle"),
+    })
+    .boundingBox();
+  const questionBox = await question.boundingBox();
+  assert.ok(
+    questionBox.x + questionBox.width <= panelBox.x,
+    "Phin is not beside the question on a very wide screen",
+  );
+  await shot("reading-en-1920");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.setViewportSize({ width: 390, height: 900 });
+  await noSideScroll("reading on a phone");
+  const above = await passage.boundingBox();
+  const below = await question.boundingBox();
+  assert.ok(
+    above.y + above.height <= below.y,
+    "the passage is not above the question on a phone",
+  );
+  await shot("reading-en-mobile");
+  await go("/student/self-study");
+  await page.getByRole("heading", { name: today, exact: true }).waitFor();
+  await rows.first().waitFor();
+  await noSideScroll("home on a phone");
+  await shot("home-en-mobile");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  note("a past reading session shows the passage beside its questions");
+
+  // 11. A session that does not exist says so instead of showing an empty player.
+  await go("/student/self-study?session=999");
+  await (await button("common:actions.retry")).waitFor();
+  note("a missing session shows an error with a way to try again");
+
+  // 12. The same screens in Vietnamese come from the locale file.
+  await go("/student/self-study");
+  const englishTitle = await tr("selfStudy:chooseTitle");
+  await page.evaluate(() => window.studyTest.changeLanguage("vi"));
+  const vietnameseTitle = await tr("selfStudy:chooseTitle");
+  assert.notEqual(vietnameseTitle, englishTitle);
+  await page.getByText(vietnameseTitle, { exact: true }).waitFor();
+  await shot("home-vi");
+  await page.locator('button[data-skill="Grammar"]').click();
+  await page.getByRole("heading", { name: "Grammar question 1" }).waitFor();
+  await phinSays("studentHome:practice.companionDefault");
+  await (
+    await text("selfStudy:player.progress", { current: 1, total: 3 })
+  ).waitFor();
+  // The notices of earlier steps are left to fade, so that they do not cover the picture.
+  await page.waitForFunction(
+    () => !document.querySelector("[data-sonner-toast]"),
+  );
+  await shot("question-vi");
+  note("the page and the question switch to Vietnamese");
+
+  assert.deepEqual(errors, []);
+  await fs.rm(path.join(output, "failure.json"), { force: true });
+  await fs.writeFile(
+    path.join(output, "results.json"),
+    JSON.stringify({ checks, errors, requestCount: requests.length }, null, 2),
+  );
+} catch (error) {
+  await page
+    ?.screenshot({ path: path.join(output, "failure.png"), fullPage: true })
+    .catch(() => {});
+  await fs.writeFile(
+    path.join(output, "failure.json"),
+    JSON.stringify({ error: error.stack, checks, errors, requests }, null, 2),
+  );
+  throw error;
+} finally {
+  await browser?.close();
+  await vite.close();
+}

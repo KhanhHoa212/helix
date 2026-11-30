@@ -22,6 +22,10 @@ const COMMON_TAG_LABELS: Record<string, string> = {
   "possessive-adjectives": "Possessive adjectives",
 };
 
+/** True for the line of a weak sound. It is practised aloud: a multiple-choice text question cannot train it. */
+export const isSoundWeakness = (weakness: string): boolean =>
+  /^pronunciation:/i.test(weakness.trim());
+
 export function formatMistakeTag(
   tag?: string | null,
   type?: string | null,

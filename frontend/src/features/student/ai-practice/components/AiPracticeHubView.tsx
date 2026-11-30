@@ -10,7 +10,6 @@ import {
   Mic,
   RotateCcw,
   Sparkles,
-  Target,
   Trophy,
   type LucideIcon,
 } from "lucide-react";
@@ -21,12 +20,8 @@ import { StudentProficiencyCard } from "../../placement/components/StudentProfic
 import { isLevelConfirmed } from "../../proficiency/proficiencyModel";
 import { DolphinMascot } from "@/components/common/DolphinMascot";
 import { cn } from "@/shared/utils/cn";
-import { formatMistakeTag } from "../utils/formatMistake";
-import type {
-  PracticeCategory,
-  SkillFocus,
-  StudentAiContextSummary,
-} from "../types";
+import { formatMistakeTag, isSoundWeakness } from "../utils/formatMistake";
+import type { PracticeCategory, StudentAiContextSummary } from "../types";
 
 export interface AiPracticeHubViewProps {
   context: StudentAiContextSummary;
@@ -35,10 +30,7 @@ export interface AiPracticeHubViewProps {
   /** True when loading the context failed and nothing is being retried. */
   isContextError?: boolean;
   onRetryContext?: () => void;
-  onSelectCategory: (
-    category: PracticeCategory,
-    options?: { skillFocus?: SkillFocus },
-  ) => void;
+  onSelectCategory: (category: PracticeCategory) => void;
 }
 
 const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
@@ -194,18 +186,26 @@ export function AiPracticeHubView({
   const today = (new Date().getDay() + 6) % 7; // 0 = Mon … 6 = Sun
 
   // One suggestion, chosen from what the student actually has: a recorded mistake to review, else a first
-  // conversation. Nothing here is a made-up default.
+  // conversation. Nothing here is a made-up default. The review is multiple-choice text, so it is only suggested
+  // for a mistake it can practise; a student whose mistakes are all weak sounds is sent back to speaking.
   const topMistake = context.activeWeaknesses[0]
     ? formatMistakeTag(context.activeWeaknesses[0])
     : null;
-  const nextStep = topMistake
+  const textMistake = context.activeWeaknesses.find(
+    (weakness) => !isSoundWeakness(weakness),
+  );
+  const suggested = textMistake ? formatMistakeTag(textMistake) : topMistake;
+  const speak = () => onSelectCategory("roleplay");
+  const nextStep = suggested
     ? {
-        category: "workout" as const,
+        open: textMistake
+          ? () => navigate("/student/self-study?review=1")
+          : speak,
         title: t("studentHome:hub.nextStepMistakeTitle"),
-        body: t("studentHome:hub.nextStepMistakeBody", { mistake: topMistake }),
+        body: t("studentHome:hub.nextStepMistakeBody", { mistake: suggested }),
       }
     : {
-        category: "roleplay" as const,
+        open: speak,
         title: t("studentHome:hub.nextStepFirstTitle"),
         body: t("studentHome:hub.nextStepFirstBody"),
       };
@@ -364,7 +364,7 @@ export function AiPracticeHubView({
                       <Button
                         variant="primary"
                         icon={ArrowRight}
-                        onClick={() => onSelectCategory(nextStep.category)}
+                        onClick={nextStep.open}
                         className="rounded-xl px-6 py-2.5 font-bold cursor-pointer shadow-sm hover:shadow-md transition-all text-sm"
                       >
                         {t("studentHome:hub.start")}
@@ -467,7 +467,7 @@ export function AiPracticeHubView({
                 </h2>
               </div>
 
-              {/* Bento Grid: 2 Flagship Cards (Row 1: 6-6) + 3 Complementary Cards (Row 2: 4-4-4) */}
+              {/* Bento Grid: two rows of two */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
                 {/* 1. AI Speaking (Row 1 - Left) */}
                 <ActionCard
@@ -493,51 +493,30 @@ export function AiPracticeHubView({
                   onClick={() => onSelectCategory("roleplay")}
                 />
 
-                {/* 2. Targeted Weakness Workout (Row 1 - Right) */}
-                <ActionCard
-                  icon={Target}
-                  accent="amber"
-                  tag={t("studentHome:hub.tagAdaptive")}
-                  title={t("studentHome:hub.workoutTitle")}
-                  description={t("studentHome:hub.cardWorkoutDesc")}
-                  className="col-span-12 sm:col-span-6"
-                  visual={
-                    <div className="flex items-center gap-1 rounded-full bg-amber-100/80 border border-amber-200/70 px-2.5 py-1 text-[10px] font-extrabold text-amber-900 shadow-2xs">
-                      <Flame size={12} className="text-amber-600" aria-hidden />
-                      <span>{t("studentHome:hub.tagAdaptive")}</span>
-                    </div>
-                  }
-                  onClick={() => onSelectCategory("workout")}
-                />
-
-                {/* 3. Grammar & Vocabulary Drills (Row 2 - 1/3) */}
+                {/* 2. Self-study: questions from the school's bank, and the review of mistakes (Row 1 - Right) */}
                 <ActionCard
                   icon={BookOpen}
                   accent="emerald"
-                  tag={t("studentHome:hub.tagDrills")}
-                  title={t("studentHome:hub.grammarTitle")}
-                  description={t("studentHome:hub.topicDrills")}
-                  className="col-span-12 sm:col-span-4"
+                  tag={t("selfStudy:card.tag")}
+                  title={t("selfStudy:card.title")}
+                  description={t("selfStudy:card.description")}
+                  className="col-span-12 sm:col-span-6"
                   visual={
-                    <div className="flex items-center gap-1 rounded-full bg-emerald-100/80 border border-emerald-200/70 px-2 py-0.5 text-[10px] font-extrabold text-emerald-900 shadow-2xs">
-                      <span>{t("studentHome:hub.tagDrills")}</span>
+                    <div className="flex items-center gap-1 rounded-full bg-emerald-100/80 border border-emerald-200/70 px-2.5 py-1 text-[10px] font-extrabold text-emerald-900 shadow-2xs">
+                      <span>{t("selfStudy:card.tag")}</span>
                     </div>
                   }
-                  onClick={() =>
-                    onSelectCategory("skill-drill", {
-                      skillFocus: "grammar-vocabulary",
-                    })
-                  }
+                  onClick={() => navigate("/student/self-study")}
                 />
 
-                {/* 4. Listening Video Hub (Row 2 - 2/3) */}
+                {/* 3. Listening Video Hub (Row 2 - Left) */}
                 <ActionCard
                   icon={Headphones}
                   accent="purple"
                   tag={t("studentHome:hub.tagYoutube")}
                   title={t("studentHome:hub.cardListeningTitle")}
                   description={t("studentHome:hub.cardListeningDesc")}
-                  className="col-span-12 sm:col-span-4"
+                  className="col-span-12 sm:col-span-6"
                   visual={
                     <div className="flex items-center gap-1 rounded-full bg-purple-100/80 border border-purple-200/70 px-2 py-0.5 text-[10px] font-extrabold text-purple-900 shadow-2xs">
                       <span
@@ -550,14 +529,14 @@ export function AiPracticeHubView({
                   onClick={() => onSelectCategory("listening")}
                 />
 
-                {/* 5. Word Games & Dolphin Pond (Row 2 - 3/3) */}
+                {/* 4. Word Games & Dolphin Pond (Row 2 - Right) */}
                 <ActionCard
                   icon={Gamepad2}
                   accent="rose"
                   tag={t("studentHome:hub.tagGames")}
                   title={t("studentHome:hub.gamesTitle")}
                   description={t("studentHome:hub.gamesDesc")}
-                  className="col-span-12 sm:col-span-4"
+                  className="col-span-12 sm:col-span-6"
                   visual={
                     <div className="flex items-center gap-1 rounded-full bg-rose-100/80 border border-rose-200/70 px-2.5 py-0.5 text-[10px] font-extrabold text-rose-900 shadow-2xs">
                       <Trophy size={11} className="text-rose-600" aria-hidden />

@@ -40,6 +40,7 @@ export const namespaces = [
   "attendanceSheet",
   "studentAssignments",
   "studentHome",
+  "selfStudy",
   "pond",
   "vocab",
   "admin",

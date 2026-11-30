@@ -90,16 +90,29 @@ public static partial class ExerciseExtraction
             _ => null
         };
 
-    [GeneratedRegex(@"^\W*(?:answer\s*keys?|answers?|keys?|đáp\s*án|dap\s*an|key\s*to\s*the\s*test)\W*$", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
+    // A heading line of its own ("ĐÁP ÁN", "Answer key"), or one the key follows on the same line ("Đáp án: 1-B 2-C").
+    [GeneratedRegex(@"^\W*(?:answer\s*keys?|answers?|keys?|đáp\s*án|dap\s*an|key\s*to\s*the\s*test)(?:\W*$|\s*[:：])", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
     private static partial Regex KeySectionHeading();
 
-    // The normalized quotation appears after the last answer-key heading of the batch.
-    private static bool InKeySection(string corpus, string normalizedQuote)
+    [GeneratedRegex(@"[\p{L}\p{N}]+")]
+    private static partial Regex Token();
+
+    // The quotation appears after the last answer-key heading of the batch.
+    private static bool InKeySection(string corpus, string quote, string normalizedQuote, IReadOnlyList<string> answers)
     {
         var headings = KeySectionHeading().Matches(corpus);
-        if (headings.Count == 0 || normalizedQuote.Length < 3) return false;
-        var section = CatalogEvidenceText.Normalize(corpus[headings[^1].Index..]);
-        return section.Contains(normalizedQuote, StringComparison.Ordinal);
+        if (headings.Count == 0) return false;
+        var section = corpus[headings[^1].Index..];
+        if (normalizedQuote.Length >= 3)
+            return CatalogEvidenceText.Normalize(section).Contains(normalizedQuote, StringComparison.Ordinal);
+        // A key line such as "1. B" or "1-B" keeps only two characters once punctuation is dropped, too short to compare
+        // as text. It counts when its item number and key appear as whole tokens on one line of the key section (so
+        // "11. B" or "1. BC" do not match) and the key is the answer that was taken.
+        var tokens = Token().Matches(quote).Select(m => m.Value).ToList();
+        if (tokens.Count != 2 || !tokens[0].All(char.IsAsciiDigit) ||
+            !answers.Any(a => string.Equals(a, tokens[1], StringComparison.OrdinalIgnoreCase))) return false;
+        var line = $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(tokens[0])}[^\p{{L}}\p{{N}}\r\n]*{Regex.Escape(tokens[1])}(?![\p{{L}}\p{{N}}])";
+        return Regex.IsMatch(section, line, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
     }
 
     private static ExerciseQuestionDto? Shape(ExtractedExerciseQuestion raw, string normalizedCorpus, string corpus, int page)
@@ -170,9 +183,9 @@ public static partial class ExerciseExtraction
             // A key counts as the document's when the quotation names it as a key, or sits in the answer-key section
             // ("ANSWER KEY", "Đáp án"...) at the end of the file, where lines like "12. B" carry no key word.
             var fromDocument = string.Equals(raw.AnswerSource, "document", StringComparison.OrdinalIgnoreCase) &&
-                normalizedQuote.Length >= 3 &&
-                (KeyWord().IsMatch(quote) && (normalizedCorpus.Contains(normalizedQuote, StringComparison.Ordinal) || CatalogEvidenceText.IsSupportedBy(corpus, quote))
-                    || InKeySection(corpus, normalizedQuote));
+                (normalizedQuote.Length >= 3 && KeyWord().IsMatch(quote) &&
+                        (normalizedCorpus.Contains(normalizedQuote, StringComparison.Ordinal) || CatalogEvidenceText.IsSupportedBy(corpus, quote))
+                    || InKeySection(corpus, quote, normalizedQuote, answers));
             origin = fromDocument ? OriginSource : OriginAi;
             evidence = fromDocument ? quote : null;
         }

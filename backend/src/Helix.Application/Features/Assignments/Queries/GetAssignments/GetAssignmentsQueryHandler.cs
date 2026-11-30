@@ -78,6 +78,7 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, A
                 item.Class.Name.ToLower().Contains(search) || item.SkillArea.Name.ToLower().Contains(search));
         }
         AssignmentCountsDto? counts = null;
+        int? knownTotal = null;
         if (actor.Role == UserRole.Student)
         {
             var categorized = query.Select(item => new
@@ -86,10 +87,19 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, A
                 LatestStatus = _context.Submissions.Where(s => s.AssignmentId == item.Id && s.StudentId == actor.Id)
                     .OrderByDescending(s => s.AttemptNumber).Select(s => (SubmissionStatus?)s.Status).FirstOrDefault()
             });
-            var all = await categorized.CountAsync(cancellationToken);
-            var pending = await categorized.CountAsync(x => x.LatestStatus == null || x.LatestStatus == SubmissionStatus.NotSubmitted, cancellationToken);
-            var graded = await categorized.CountAsync(x => x.LatestStatus == SubmissionStatus.Returned, cancellationToken);
+            // The three tab counts in one round trip instead of three.
+            var tabCounts = await categorized.GroupBy(_ => 1).Select(g => new
+            {
+                All = g.Count(),
+                Pending = g.Count(x => x.LatestStatus == null || x.LatestStatus == SubmissionStatus.NotSubmitted),
+                Graded = g.Count(x => x.LatestStatus == SubmissionStatus.Returned)
+            }).FirstOrDefaultAsync(cancellationToken);
+            var all = tabCounts?.All ?? 0;
+            var pending = tabCounts?.Pending ?? 0;
+            var graded = tabCounts?.Graded ?? 0;
             counts = new(all, pending, all - pending - graded, graded);
+            // Without a tab filter the page total is the "all" count just read.
+            if (request.SubmissionState is null or "" or "all") knownTotal = all;
             categorized = request.SubmissionState switch
             {
                 "pending" => categorized.Where(x => x.LatestStatus == null || x.LatestStatus == SubmissionStatus.NotSubmitted),
@@ -106,23 +116,24 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, A
         else if (actor.Role != UserRole.Student)
         {
             var all = await query.CountAsync(cancellationToken);
+            knownTotal = all;
             var assignmentIdQuery = query.Select(a => a.Id);
-            var pendingGrading = await _context.Submissions
-                .Where(s => assignmentIdQuery.Contains(s.AssignmentId) && s.Status != SubmissionStatus.NotSubmitted
-                    && !_context.Submissions.Any(n => n.AssignmentId == s.AssignmentId && n.StudentId == s.StudentId && n.AttemptNumber > s.AttemptNumber) && s.Status == SubmissionStatus.Submitted)
-                .CountAsync(cancellationToken);
-            var graded = await _context.Submissions
-                .Where(s => assignmentIdQuery.Contains(s.AssignmentId) && s.Status != SubmissionStatus.NotSubmitted
-                    && !_context.Submissions.Any(n => n.AssignmentId == s.AssignmentId && n.StudentId == s.StudentId && n.AttemptNumber > s.AttemptNumber) && s.Status == SubmissionStatus.Returned)
-                .CountAsync(cancellationToken);
-            var submitted = await _context.Submissions
+            // Every student's latest real attempt, counted three ways in one round trip instead of three.
+            var latest = await _context.Submissions
                 .Where(s => assignmentIdQuery.Contains(s.AssignmentId) && s.Status != SubmissionStatus.NotSubmitted
                     && !_context.Submissions.Any(n => n.AssignmentId == s.AssignmentId && n.StudentId == s.StudentId && n.AttemptNumber > s.AttemptNumber))
-                .CountAsync(cancellationToken);
-            counts = new(all, pendingGrading, submitted, graded);
+                .GroupBy(_ => 1)
+                .Select(g => new
+                {
+                    Submitted = g.Count(),
+                    PendingGrading = g.Count(s => s.Status == SubmissionStatus.Submitted),
+                    Graded = g.Count(s => s.Status == SubmissionStatus.Returned)
+                })
+                .FirstOrDefaultAsync(cancellationToken);
+            counts = new(all, latest?.PendingGrading ?? 0, latest?.Submitted ?? 0, latest?.Graded ?? 0);
         }
 
-        var totalCount = await query.CountAsync(cancellationToken);
+        var totalCount = knownTotal ?? await query.CountAsync(cancellationToken);
         var rows = await query
             .OrderBy(item => item.Deadline)
             .ThenBy(item => item.Id)

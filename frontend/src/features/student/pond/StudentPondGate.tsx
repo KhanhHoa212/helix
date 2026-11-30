@@ -10,6 +10,9 @@ const Onboarding = lazy(() => import("./StudentPondOnboarding"));
 export default function StudentPondGate({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   if (user?.role !== "Student") return children;
+  // The sign-in and refresh responses come from the server, so an owner skips the pond request on every page load;
+  // it competed with the page's own data for database time.
+  if (user.hasDolphin === true) return children;
   return (
     <AdoptionGate key={user.id} name={user.fullName}>
       {children}

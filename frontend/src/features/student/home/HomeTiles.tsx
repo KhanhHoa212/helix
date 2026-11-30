@@ -333,24 +333,34 @@ export function StreakTile({ days }: { days: number }) {
   const { t } = useTranslation("studentHome");
   const shown = useCountUp(days);
   const hot = days > 0;
+  const cycleDay = hot ? ((days - 1) % 7) + 1 : 0;
   return (
     <section
       className={cn(
-        "flex items-center gap-4 rounded-[22px] p-4",
+        "relative flex items-center gap-4 overflow-hidden rounded-[22px] p-4",
         hot
-          ? "bg-[linear-gradient(135deg,#ff9f74,var(--orange-600))] text-white"
-          : "border border-[#ffe0d0] bg-[var(--orange-100)] text-[var(--orange-700)]",
+          ? "bg-[linear-gradient(135deg,#fb923c_0%,#f97316_45%,#ea580c_100%)] text-white shadow-[0_12px_28px_rgb(234,88,12,0.22)]"
+          : "border border-[#fed7aa] bg-[linear-gradient(135deg,#fffbf5_0%,#fff3e6_100%)] text-[var(--orange-700)]",
       )}
     >
       <span
+        aria-hidden="true"
         className={cn(
-          "streak-flame grid h-12 w-12 shrink-0 place-items-center rounded-2xl",
-          hot ? "bg-white/20" : "bg-white",
+          "pointer-events-none absolute -right-5 -top-6 h-24 w-24 rounded-full blur-md",
+          hot ? "bg-amber-200/25" : "bg-orange-200/40",
+        )}
+      />
+      <span
+        className={cn(
+          "streak-flame relative grid h-12 w-12 shrink-0 place-items-center rounded-2xl",
+          hot
+            ? "bg-white/20 ring-1 ring-white/30"
+            : "bg-white shadow-2xs ring-1 ring-orange-200/80",
         )}
       >
         <Flame size={24} aria-hidden="true" />
       </span>
-      <div className="min-w-0">
+      <div className="relative min-w-0 flex-1">
         <p className="m-0 flex items-baseline gap-1.5">
           <span className="text-[30px] font-extrabold leading-none tabular-nums">
             {shown}
@@ -365,6 +375,24 @@ export function StreakTile({ days }: { days: number }) {
         >
           {hot ? t("streakKeep") : t("streakStart")}
         </p>
+        <div aria-hidden="true" className="mt-2 flex items-center gap-1">
+          {Array.from({ length: 7 }, (_, i) => {
+            const filled = i + 1 <= cycleDay;
+            return (
+              <span
+                key={i}
+                className={cn(
+                  "h-1.5 flex-1 rounded-full transition-all",
+                  hot
+                    ? filled
+                      ? "bg-white shadow-[0_0_6px_rgba(255,255,255,0.65)]"
+                      : "bg-white/25"
+                    : "bg-orange-200/75",
+                )}
+              />
+            );
+          })}
+        </div>
       </div>
       <style>{`
         @media (prefers-reduced-motion:no-preference){

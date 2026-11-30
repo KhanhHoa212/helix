@@ -132,8 +132,6 @@ const untranslatedCopyBacklog = new Set([
   "features/student/ai-practice/components/AiSessionDetailModal.tsx",
   "features/student/ai-practice/components/AiSessionHistoryView.tsx",
   "features/student/ai-practice/components/AiSessionReportView.tsx",
-  "features/student/ai-practice/components/AiSkillDrillView.tsx",
-  "features/student/ai-practice/components/AiSkillWorkoutView.tsx",
   "features/student/ai-practice/components/AiSpeakingHeader.tsx",
   "features/student/ai-practice/components/AiTopicLobby.tsx",
   "features/student/ai-practice/components/AiVoiceCallView.tsx",

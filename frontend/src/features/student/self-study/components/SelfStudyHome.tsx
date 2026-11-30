@@ -1,0 +1,584 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  Clock3,
+  Flame,
+  History,
+  Lightbulb,
+} from "lucide-react";
+import { Badge, Button } from "@/components/ui";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  UnavailableState,
+} from "@/components/common/AsyncStates";
+import Pagination from "@/components/common/Pagination";
+import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
+import type { PagedResponse } from "@/shared/types/api";
+import { formatDateTime } from "@/shared/utils/date";
+import { cn } from "@/shared/utils/cn";
+import { useTranslation } from "@/shared/i18n";
+import { selfStudyApi } from "../api/selfStudyApi";
+import type {
+  SelfStudyHistoryItem,
+  SelfStudyOverview,
+  SelfStudyRecommendation,
+  SelfStudySkill,
+  SelfStudySkillState,
+  StartSelfStudyInput,
+} from "../types";
+import { CompanionRail, type CompanionHomeSummary } from "./CompanionRail";
+import { PRACTICE_CARD, SELF_STUDY_SKILL_ICONS } from "./PracticeStage";
+
+const COLLAPSED_HISTORY_COUNT = 4;
+
+function getHistoryScoreTone(
+  correctCount: number,
+  answeredCount: number,
+): "success" | "warning" | "danger" | "neutral" {
+  if (answeredCount <= 0) return "neutral";
+  const ratio = correctCount / answeredCount;
+  if (ratio >= 0.8) return "success";
+  if (ratio >= 0.5) return "warning";
+  return "danger";
+}
+
+function buildHomeSummary(
+  skills: SelfStudySkillState[],
+  history: PagedResponse<SelfStudyHistoryItem> | undefined,
+  historyLoading: boolean,
+): CompanionHomeSummary {
+  if (!history) {
+    return {
+      skills,
+      completedSessions: null,
+      recentAccuracy: null,
+      historyLoading,
+    };
+  }
+  const answered = history.items.reduce(
+    (sum, item) => sum + item.answeredCount,
+    0,
+  );
+  const correct = history.items.reduce(
+    (sum, item) => sum + item.correctCount,
+    0,
+  );
+  return {
+    skills,
+    completedSessions: history.totalCount,
+    recentAccuracy:
+      answered > 0 ? Math.round((correct / answered) * 100) : null,
+    historyLoading: false,
+  };
+}
+
+/** Placement is taken from the Learning Hub, which starts or resumes the test. */
+const PLACEMENT_ROUTE = "/student/learning";
+
+interface SelfStudyHomeProps {
+  preselectedSkill: string | null;
+  onOpenSession: (sessionId: number) => void;
+  onStart: (input: StartSelfStudyInput) => void;
+  isStarting: boolean;
+  onReviewMistakes: () => void;
+}
+
+export function SelfStudyHome({
+  preselectedSkill,
+  onOpenSession,
+  onStart,
+  isStarting,
+  onReviewMistakes,
+}: SelfStudyHomeProps) {
+  const { t } = useTranslation();
+  const overview = useQuery({
+    queryKey: ["self-study", "overview"],
+    queryFn: selfStudyApi.getOverview,
+    // What is suggested changes with every answer, call and placement made elsewhere in the app.
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
+  const sessionsReady = Boolean(overview.data?.sessionsReady);
+  // Shares the first-page query key with HistorySection so both read from one request.
+  const latestHistory = useQuery({
+    queryKey: ["self-study", "history", 1, DEFAULT_PAGE_SIZE],
+    queryFn: () => selfStudyApi.getHistory(1, DEFAULT_PAGE_SIZE),
+    enabled: sessionsReady,
+    placeholderData: keepPreviousData,
+  });
+  const homeSummary = overview.data?.sessionsReady
+    ? buildHomeSummary(
+        overview.data.skills,
+        latestHistory.data,
+        latestHistory.isPending,
+      )
+    : undefined;
+
+  return (
+    <div className="space-y-6">
+      <header className="space-y-1.5">
+        <h1 className="text-[clamp(1.5rem,2.2vw,2rem)] font-extrabold leading-tight tracking-tight text-[var(--blue-950)]">
+          {t("selfStudy:title")}
+        </h1>
+        <p className="max-w-2xl text-sm leading-relaxed text-ink-muted">
+          {t("selfStudy:subtitle")}
+        </p>
+      </header>
+
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        <div className="min-w-0 space-y-6 lg:col-span-8">
+          {overview.isPending ? (
+            <LoadingState />
+          ) : !overview.data ? (
+            <ErrorState
+              error={overview.error}
+              onRetry={() => void overview.refetch()}
+            />
+          ) : (
+            <>
+              {overview.data.sessionsReady ? (
+                <>
+                  <TodayCard
+                    overview={overview.data}
+                    isStarting={isStarting}
+                    onOpenSession={onOpenSession}
+                    onStart={onStart}
+                  />
+                  <TopicPicker
+                    skills={overview.data.skills}
+                    preselectedSkill={preselectedSkill}
+                    isStarting={isStarting}
+                    onOpenSession={onOpenSession}
+                    onStart={onStart}
+                  />
+                </>
+              ) : (
+                <div className={PRACTICE_CARD}>
+                  <UnavailableState
+                    title={t("selfStudy:notReadyTitle")}
+                    description={t("selfStudy:notReadyBody")}
+                  />
+                </div>
+              )}
+
+              {overview.data.openMistakeCount > 0 && (
+                <section
+                  aria-labelledby="self-study-mistakes"
+                  className={cn(
+                    PRACTICE_CARD,
+                    "flex flex-wrap items-center justify-between gap-4 border-amber-200 p-5 sm:p-6",
+                  )}
+                >
+                  <div className="flex min-w-0 flex-1 basis-64 items-start gap-3">
+                    <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-amber-50 text-amber-700">
+                      <Flame size={22} aria-hidden />
+                    </span>
+                    <div className="min-w-0 space-y-1">
+                      <h2
+                        id="self-study-mistakes"
+                        className="text-base font-extrabold text-[var(--blue-950)]"
+                      >
+                        {t("selfStudy:mistakesTitle", {
+                          count: overview.data.openMistakeCount,
+                        })}
+                      </h2>
+                      <p className="max-w-xl text-sm text-ink-muted">
+                        {t("selfStudy:mistakesBody")}
+                      </p>
+                    </div>
+                  </div>
+                  <Button variant="outline" onClick={onReviewMistakes}>
+                    {t("selfStudy:reviewMistakes")}
+                  </Button>
+                </section>
+              )}
+
+              {overview.data.sessionsReady && (
+                <HistorySection onOpenSession={onOpenSession} />
+              )}
+            </>
+          )}
+        </div>
+
+        <CompanionRail
+          className="space-y-4 lg:sticky lg:top-4 lg:col-span-4"
+          mood="happy"
+          message={t(
+            overview.data && !overview.data.sessionsReady
+              ? "selfStudy:companion.homeNotReady"
+              : "selfStudy:companion.home",
+          )}
+          homeSummary={homeSummary}
+          tip={t("selfStudy:tips.home")}
+        />
+      </div>
+    </div>
+  );
+}
+
+function TodayCard({
+  overview,
+  isStarting,
+  onOpenSession,
+  onStart,
+}: {
+  overview: SelfStudyOverview;
+  isStarting: boolean;
+  onOpenSession: (sessionId: number) => void;
+  onStart: (input: StartSelfStudyInput) => void;
+}) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const practice = overview.items.find(
+    (item): item is SelfStudyRecommendation & { skill: SelfStudySkill } =>
+      item.target === "self-study" && Boolean(item.skill),
+  );
+  const placement = overview.items.find((item) => item.target === "placement");
+  const openSessionId = practice
+    ? overview.skills.find((state) => state.skill === practice.skill)
+        ?.openSessionId
+    : null;
+
+  const reasonText = (item: SelfStudyRecommendation) =>
+    t(`selfStudy:reasons.${item.reason}`, {
+      skill: item.skill ? t(`selfStudy:skills.${item.skill}`) : "",
+    });
+  const placementTitle = (item: SelfStudyRecommendation) =>
+    item.reason === "PlacementInProgress"
+      ? t("selfStudy:placement.inProgressTitle")
+      : t("selfStudy:placement.title");
+
+  if (!practice && !placement) {
+    return (
+      <div className={PRACTICE_CARD}>
+        <EmptyState
+          title={t("selfStudy:nothingTitle")}
+          description={t("selfStudy:nothingBody")}
+        />
+      </div>
+    );
+  }
+
+  const main = practice ?? placement!;
+  return (
+    <section
+      aria-labelledby="self-study-today"
+      className={cn(
+        PRACTICE_CARD,
+        "space-y-4 bg-gradient-to-br from-white via-sky-50/30 to-amber-50/20 p-5 sm:p-6",
+      )}
+    >
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 flex-1 space-y-2">
+          <p className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-sky-900">
+            <Lightbulb size={12} aria-hidden />
+            {t("selfStudy:today")}
+          </p>
+          <h2
+            id="self-study-today"
+            className="text-lg font-extrabold tracking-tight text-[var(--blue-950)] sm:text-xl"
+          >
+            {!practice
+              ? placementTitle(main)
+              : practice.detailTag
+                ? t("selfStudy:suggestTitleDetail", {
+                    skill: t(`selfStudy:skills.${practice.skill}`),
+                    label: practice.detailTag,
+                  })
+                : t("selfStudy:suggestTitle", {
+                    skill: t(`selfStudy:skills.${practice.skill}`),
+                  })}
+          </h2>
+          <p className="max-w-2xl text-sm leading-relaxed text-ink-muted">
+            {reasonText(main)}
+          </p>
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
+            <Clock3 size={13} aria-hidden />
+            {t("selfStudy:minutes", { count: main.minutes })}
+          </p>
+        </div>
+
+        <Button
+          icon={ArrowRight}
+          isLoading={Boolean(practice) && isStarting}
+          onClick={() => {
+            if (!practice) navigate(PLACEMENT_ROUTE);
+            else if (openSessionId) onOpenSession(openSessionId);
+            else {
+              onStart({
+                skill: practice.skill,
+                detailLabel: practice.detailTag,
+                reason: practice.reason,
+              });
+            }
+          }}
+          className="shrink-0 self-start sm:self-center"
+        >
+          {!practice
+            ? t("selfStudy:placement.action")
+            : openSessionId
+              ? t("selfStudy:continue")
+              : t("selfStudy:start")}
+        </Button>
+      </div>
+
+      {practice && placement && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--blue-100)] pt-3 text-sm">
+          <span className="min-w-0 text-ink-muted">
+            {reasonText(placement)}
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => navigate(PLACEMENT_ROUTE)}
+          >
+            {t("selfStudy:placement.link")}
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function TopicPicker({
+  skills,
+  preselectedSkill,
+  isStarting,
+  onOpenSession,
+  onStart,
+}: {
+  skills: SelfStudySkillState[];
+  preselectedSkill: string | null;
+  isStarting: boolean;
+  onOpenSession: (sessionId: number) => void;
+  onStart: (input: StartSelfStudyInput) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <section aria-labelledby="self-study-topics" className="space-y-3">
+      <h2
+        id="self-study-topics"
+        className="text-xs font-extrabold uppercase tracking-wider text-ink-muted"
+      >
+        {t("selfStudy:chooseTitle")}
+      </h2>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
+        {skills.map((state) => {
+          const Icon = SELF_STUDY_SKILL_ICONS[state.skill];
+          const open = state.openSessionId;
+          const preselected = preselectedSkill === state.skill;
+          return (
+            <button
+              key={state.skill}
+              type="button"
+              data-skill={state.skill}
+              data-preselected={preselected || undefined}
+              disabled={!state.available || isStarting}
+              onClick={() =>
+                open ? onOpenSession(open) : onStart({ skill: state.skill })
+              }
+              className={cn(
+                PRACTICE_CARD,
+                "flex cursor-pointer flex-col gap-3 p-5 text-left transition-all hover:-translate-y-0.5 hover:border-brand-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:border-[var(--blue-100)]",
+                open &&
+                  !preselected &&
+                  "border-amber-200/90 bg-gradient-to-br from-white to-amber-50/20 hover:border-amber-400",
+                preselected && "border-brand-500 ring-2 ring-brand-500/30",
+              )}
+            >
+              <span className="flex items-start justify-between gap-2">
+                <span
+                  className={cn(
+                    "grid size-11 shrink-0 place-items-center rounded-2xl",
+                    open
+                      ? "bg-amber-50 text-amber-700"
+                      : "bg-brand-50 text-brand-700",
+                  )}
+                >
+                  <Icon size={22} aria-hidden />
+                </span>
+                <span className="flex flex-wrap items-center justify-end gap-1.5">
+                  {state.available && (
+                    <Badge tone="info">
+                      {t("selfStudy:level", { level: state.practiceLevel })}
+                    </Badge>
+                  )}
+                  {open && <Badge tone="warning">{t("selfStudy:open")}</Badge>}
+                </span>
+              </span>
+              <span className="flex-1 space-y-1">
+                <span className="block text-base font-extrabold text-[var(--blue-950)]">
+                  {t(`selfStudy:skills.${state.skill}`)}
+                </span>
+                <span className="block text-xs leading-relaxed text-ink-muted">
+                  {state.available
+                    ? t(`selfStudy:skillHints.${state.skill}`)
+                    : t("selfStudy:notEnough")}
+                </span>
+              </span>
+              {state.available && (
+                <span className="mt-auto flex items-center gap-1 pt-1 text-sm font-bold text-brand-700">
+                  {open ? t("selfStudy:continue") : t("selfStudy:start")}
+                  <ArrowRight size={15} aria-hidden />
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function HistorySection({
+  onOpenSession,
+}: {
+  onOpenSession: (sessionId: number) => void;
+}) {
+  const { t } = useTranslation();
+  const [page, setPage] = useState(1);
+  const [expanded, setExpanded] = useState(false);
+  const history = useQuery({
+    queryKey: ["self-study", "history", page, DEFAULT_PAGE_SIZE],
+    queryFn: () => selfStudyApi.getHistory(page, DEFAULT_PAGE_SIZE),
+    placeholderData: keepPreviousData,
+  });
+
+  const canCollapse =
+    Boolean(history.data) && history.data!.totalCount > COLLAPSED_HISTORY_COUNT;
+  const showFullPage = expanded || page > 1 || !canCollapse;
+  const visibleItems = history.data
+    ? showFullPage
+      ? history.data.items
+      : history.data.items.slice(0, COLLAPSED_HISTORY_COUNT)
+    : [];
+
+  return (
+    <section
+      aria-labelledby="self-study-history"
+      className={cn(PRACTICE_CARD, "space-y-3 p-5 sm:p-6")}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <History size={16} className="text-brand-600" aria-hidden />
+          <h2 id="self-study-history" className="text-sm font-bold text-ink">
+            {t("selfStudy:historyTitle")}
+          </h2>
+          {history.data && history.data.totalCount > 0 && (
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold tabular-nums text-ink-muted">
+              {history.data.totalCount}
+            </span>
+          )}
+        </div>
+        {history.data && canCollapse && showFullPage && (
+          <button
+            type="button"
+            onClick={() => {
+              setExpanded(false);
+              setPage(1);
+            }}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-ink-muted transition-colors hover:bg-slate-100 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span>{t("selfStudy:historyShowFewer")}</span>
+            <ChevronUp size={14} aria-hidden />
+          </button>
+        )}
+      </div>
+
+      {history.isPending ? (
+        <p role="status" className="text-sm text-ink-muted">
+          {t("common:states.loadingContent")}
+        </p>
+      ) : !history.data ? (
+        <ErrorState
+          error={history.error}
+          onRetry={() => void history.refetch()}
+        />
+      ) : history.data.items.length === 0 ? (
+        <p className="text-sm text-ink-muted">{t("selfStudy:historyEmpty")}</p>
+      ) : (
+        <>
+          <ul className="divide-y divide-slate-100">
+            {visibleItems.map((entry) => {
+              const SkillIcon = SELF_STUDY_SKILL_ICONS[entry.skill];
+              return (
+                <li key={entry.id}>
+                  <button
+                    type="button"
+                    onClick={() => onOpenSession(entry.id)}
+                    className="group flex w-full cursor-pointer flex-wrap items-center justify-between gap-2 rounded-xl px-2.5 py-2.5 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-slate-100 text-brand-700">
+                        <SkillIcon size={15} aria-hidden />
+                      </span>
+                      <span className="text-sm font-bold text-ink">
+                        {t(`selfStudy:skills.${entry.skill}`)}
+                      </span>
+                      <Badge tone="info">
+                        {t("selfStudy:level", { level: entry.practiceLevel })}
+                      </Badge>
+                    </span>
+                    <span className="flex flex-wrap items-center gap-2.5 text-xs text-ink-muted sm:gap-3">
+                      <Badge
+                        tone={getHistoryScoreTone(
+                          entry.correctCount,
+                          entry.answeredCount,
+                        )}
+                      >
+                        {t("selfStudy:historyScore", {
+                          correct: entry.correctCount,
+                          answered: entry.answeredCount,
+                        })}
+                      </Badge>
+                      <span className="tabular-nums">
+                        {formatDateTime(entry.endedAt)}
+                      </span>
+                      <ArrowRight
+                        size={15}
+                        className="text-ink-muted transition-transform group-hover:translate-x-0.5 group-hover:text-brand-700"
+                        aria-hidden
+                      />
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+
+          {canCollapse && !showFullPage && (
+            <button
+              type="button"
+              onClick={() => setExpanded(true)}
+              className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-2 text-xs font-bold text-brand-700 transition-colors hover:border-brand-200 hover:bg-brand-50/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span>
+                {t("selfStudy:historyShowAll", {
+                  count: history.data.totalCount,
+                })}
+              </span>
+              <ChevronDown size={14} aria-hidden />
+            </button>
+          )}
+
+          {showFullPage && (
+            <Pagination
+              page={page}
+              totalPages={history.data.totalPages}
+              totalCount={history.data.totalCount}
+              pageSize={DEFAULT_PAGE_SIZE}
+              onChange={setPage}
+              disabled={history.isPlaceholderData}
+            />
+          )}
+        </>
+      )}
+    </section>
+  );
+}

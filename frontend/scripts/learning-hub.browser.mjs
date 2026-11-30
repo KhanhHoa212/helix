@@ -63,6 +63,32 @@ const contexts = {
     weeklyActiveDays: [0, 1, 2],
   },
 };
+// A weak sound is practised aloud, so it must never send the student to the multiple-choice workout.
+const SOUND_LINE = "pronunciation:/z/: the sound is not clear yet";
+contexts.sound = { ...contexts.mistake, activeWeaknesses: [SOUND_LINE] };
+contexts.soundFirst = {
+  ...contexts.mistake,
+  activeWeaknesses: [SOUND_LINE, "past_simple"],
+};
+// What the page asked the question generator for. "hold" keeps a reply back until release().
+const workoutCalls = [];
+let workoutMode = "ok"; // ok | hold | error
+const submissions = [];
+const workoutSet = (set) =>
+  [1, 2, 3, 4, 5].map((n) => ({
+    id: `q_${n}`,
+    // The last question is not about a recorded mistake: its answer is not sent.
+    mistakeId: n < 5 ? `mistake-${n}` : null,
+    type: "SingleChoice",
+    skillAreaName: "Grammar",
+    prompt: `Practice set ${set}, question ${n}`,
+    options: ["A", "B", "C", "D"].map((id) => ({
+      id,
+      content: `Option ${id} of set ${set}`,
+    })),
+    acceptedAnswers: ["A"],
+    explanation: "Because.",
+  }));
 // A measured level (attempt 11, level A1), and the test history that goes with it. Newest first. Attempts 14, 13 and
 // 12 ended without a level for three different reasons; only attempt 11 set one.
 const measuredContext = {
@@ -202,6 +228,8 @@ try {
           await new Promise((resolve) => held.push(resolve));
         if (contextMode === "error")
           return reply(route, { message: "Temporary service error" }, 500);
+        if (contextMode === "sound" || contextMode === "soundFirst")
+          return reply(route, contexts[contextMode]);
         return reply(
           route,
           contextMode === "mistake"
@@ -278,11 +306,38 @@ try {
           totalPages: items.length ? 1 : 0,
         });
       }
-      if (url.pathname === "/api/skillareas")
-        return reply(route, [
-          { id: 1, name: "Grammar" },
-          { id: 2, name: "Vocabulary" },
-        ]);
+      if (url.pathname === "/api/student/ai-practice/workout/mistakes") {
+        workoutCalls.push(route.request().postDataJSON());
+        const set = workoutCalls.length;
+        if (workoutMode === "hold")
+          await new Promise((resolve) => held.push(resolve));
+        if (workoutMode === "error")
+          return reply(route, { message: "Temporary service error" }, 500);
+        // The first reply is the slow one: a second request for the same set would overtake it and then be replaced by it.
+        await new Promise((resolve) =>
+          setTimeout(resolve, set % 2 === 1 ? 900 : 150),
+        );
+        return reply(route, workoutSet(set));
+      }
+      if (url.pathname === "/api/student/ai-practice/workout/submit-results") {
+        submissions.push(route.request().postDataJSON());
+        return reply(route, {
+          totalSubmitted: 4,
+          masteredCount: 1,
+          reviewingCount: 3,
+          newlyMasteredTags: ["past_simple"],
+        });
+      }
+      // The self-study home, as a server without the session tables answers it.
+      if (url.pathname === "/api/student/self-study/recommendations")
+        return reply(route, {
+          items: [],
+          selfStudyAvailable: false,
+          sessionsReady: false,
+          skills: [],
+          openMistakeCount: 1,
+          generatedAt: "2026-11-27T00:00:00Z",
+        });
       return reply(route, {}, 404);
     }
     if (
@@ -309,6 +364,20 @@ try {
     page.getByText(text, { exact }).count();
   const search = () =>
     page.evaluate(() => window.hubTest.router.state.location.search);
+  const address = () =>
+    page.evaluate(
+      () =>
+        window.hubTest.router.state.location.pathname +
+        window.hubTest.router.state.location.search,
+    );
+  const atAddress = (expected) =>
+    page.waitForFunction(
+      (value) =>
+        window.hubTest.router.state.location.pathname +
+          window.hubTest.router.state.location.search ===
+        value,
+      expected,
+    );
   // The hub sits in its own scroll area, so the page width alone proves nothing: its section must fit the viewport.
   const noSideOverflow = async (label) => {
     const width = await page.evaluate(() => window.innerWidth);
@@ -408,7 +477,7 @@ try {
       exact: true,
     })
     .click();
-  assert.match(await search(), /category=workout/);
+  assert.equal(await address(), "/student/self-study?review=1");
   note("a recorded mistake is suggested for review, with the mentor note");
 
   // 4. The student's data failed to load: say so, keep the practice cards usable, and recover on retry.
@@ -730,6 +799,190 @@ try {
   await noSideOverflow("cooldown on mobile");
   await page.setViewportSize({ width: 1440, height: 1000 });
   note("the retake is closed until the date shown after a saved result");
+
+  // Written practice has one card, and it leads to the self-study page.
+  historyMode = "empty";
+  levelHoldMode = false;
+  await load("mistake");
+  await waitState("ready");
+  const cardTitle = await tr("selfStudy:card.title");
+  await page
+    .getByRole("button", { name: new RegExp(cardTitle) })
+    .first()
+    .click();
+  await atAddress("/student/self-study");
+  // A server that cannot keep sessions says so, and the review of mistakes stays available.
+  await page.getByText(await tr("selfStudy:notReadyTitle")).waitFor();
+  await page
+    .getByRole("button", {
+      name: await tr("selfStudy:reviewMistakes"),
+      exact: true,
+    })
+    .waitFor();
+  await page.screenshot({
+    path: path.join(output, "self-study-not-ready-en.png"),
+  });
+  await page.evaluate(() =>
+    window.hubTest.router.navigate("/student/learning?category=skill-drill"),
+  );
+  await atAddress("/student/self-study");
+  note(
+    "the hub has one self-study card, and the old drill address leads to the same page",
+  );
+
+  // A review set is asked for once, and the set on screen is never swapped under the student.
+  workoutCalls.length = 0; // an earlier step opened the review too
+  const setTitle = page.getByRole("heading", {
+    name: /^Practice set \d+, question 1$/,
+  });
+  const button = async (key) =>
+    page.getByRole("button", { name: await tr(key), exact: true });
+  const checkAnswer = await button("selfStudy:player.check");
+  const newSet = await button("selfStudy:review.newSet");
+  const chooseFirstOption = () =>
+    page.getByRole("radiogroup").getByRole("radio").first().click();
+  const shows = async (set) => {
+    await page
+      .getByRole("heading", { name: `Practice set ${set}, question 1` })
+      .waitFor();
+    // Long enough for a slower second reply to arrive and replace the set.
+    await page.waitForTimeout(1300);
+    assert.equal(
+      await setTitle.textContent(),
+      `Practice set ${set}, question 1`,
+    );
+  };
+  await load("mistake");
+  await waitState("ready");
+  await state()
+    .getByRole("button", {
+      name: await tr("studentHome:hub.start"),
+      exact: true,
+    })
+    .click();
+  await setTitle.waitFor();
+  await chooseFirstOption();
+  await page.waitForTimeout(1300);
+  assert.equal(workoutCalls.length, 1, "opening the review asks once");
+  assert.equal(workoutCalls[0].mode, "adaptive_mix");
+  await shows(1);
+  assert.equal(await checkAnswer.isEnabled(), true);
+  note("opening the review asks for one set and keeps it on screen");
+
+  workoutMode = "hold";
+  await newSet.click();
+  await page.getByText(await tr("selfStudy:review.loading")).waitFor();
+  assert.equal(
+    await setTitle.count(),
+    0,
+    "the old set can still be answered while the next one is on its way",
+  );
+  workoutMode = "ok";
+  release();
+  await shows(2);
+  assert.equal(workoutCalls.length, 2, "a new set asks once");
+  assert.equal(
+    await checkAnswer.isDisabled(),
+    true,
+    "an answer was carried over to the new set",
+  );
+  note("a new set asks once, hides the old set and carries no answer over");
+
+  // Every question checked: the answers about recorded mistakes are sent, once.
+  const next = await button("selfStudy:player.next");
+  for (let question = 1; question <= 5; question++) {
+    await page
+      .getByRole("heading", { name: `Practice set 2, question ${question}` })
+      .waitFor();
+    await chooseFirstOption();
+    await checkAnswer.click();
+    assert.equal(submissions.length, question < 5 ? 0 : 1);
+    if (question < 5) await next.click();
+  }
+  await (await button("selfStudy:player.seeResult")).click();
+  await page
+    .getByRole("heading", {
+      name: await tr("selfStudy:review.score", { correct: 5, total: 5 }),
+    })
+    .waitFor();
+  await page.getByText(await tr("selfStudy:review.mastered")).waitFor();
+  await (await button("selfStudy:review.lookAgain")).click();
+  await setTitle.waitFor();
+  await page.waitForTimeout(500);
+  assert.equal(submissions.length, 1, "looking again sent the results twice");
+  assert.deepEqual(
+    submissions[0].results.map((result) => result.mistakeId),
+    ["mistake-1", "mistake-2", "mistake-3", "mistake-4"],
+  );
+  assert.equal(workoutCalls.length, 2, "answering asked for another set");
+  await page.screenshot({ path: path.join(output, "review-en.png") });
+  note("a finished set sends the answers about recorded mistakes exactly once");
+
+  workoutMode = "error";
+  await newSet.click();
+  const retry = await button("common:actions.retry");
+  await retry.waitFor();
+  await page.waitForTimeout(1300);
+  assert.equal(workoutCalls.length, 3, "a failed set was asked for again");
+  workoutMode = "ok";
+  await retry.click();
+  await shows(4);
+  assert.equal(workoutCalls.length, 4);
+  note("a failed set is not retried by itself, and the student can ask again");
+
+  const beforeLink = workoutCalls.length;
+  await load("mistake");
+  await waitState("ready");
+  await page.evaluate(() =>
+    window.hubTest.router.navigate(
+      "/student/learning?category=workout&fromSessionId=9",
+    ),
+  );
+  await atAddress("/student/self-study?review=1&fromSessionId=9");
+  await setTitle.waitFor();
+  await page.waitForTimeout(1300);
+  assert.equal(workoutCalls.length, beforeLink + 1, "a link asks once");
+  assert.equal(workoutCalls.at(-1).fromSessionId, 9);
+  await page.setViewportSize({ width: 390, height: 900 });
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+    ),
+    "the review scrolls sideways on a phone",
+  );
+  await page.screenshot({ path: path.join(output, "review-en-mobile.png") });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await (await button("selfStudy:backToSpeaking")).click();
+  await atAddress("/student/learning?category=roleplay");
+  note(
+    "the old review address still works, asks once and leads back to speaking",
+  );
+
+  const beforeSound = workoutCalls.length;
+  await load("soundFirst");
+  await waitState("ready");
+  assert.equal(
+    await count(
+      await tr("studentHome:hub.nextStepMistakeBody", {
+        mistake: "Past simple",
+      }),
+    ),
+    1,
+    "the suggested review is about a weak sound",
+  );
+  await load("sound");
+  await waitState("ready");
+  await state()
+    .getByRole("button", {
+      name: await tr("studentHome:hub.start"),
+      exact: true,
+    })
+    .click();
+  assert.match(await search(), /category=roleplay/);
+  assert.equal(workoutCalls.length, beforeSound);
+  note(
+    "a weak sound is never suggested for the multiple-choice review: it leads to speaking",
+  );
 
   assert.deepEqual(errors, []);
   await fs.rm(path.join(output, "failure.json"), { force: true });

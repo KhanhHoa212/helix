@@ -6,14 +6,7 @@ import type {
 
 export * from "./listening";
 
-export type PracticeCategory =
-  | "roleplay"
-  | "workout"
-  | "skill-drill"
-  | "dictation-game"
-  | "listening";
-
-export type SkillFocus = "grammar-vocabulary" | "listening-reading";
+export type PracticeCategory = "roleplay" | "dictation-game" | "listening";
 
 export interface StudentAiContextSummary {
   effectiveCefrLevel: CefrLevel;

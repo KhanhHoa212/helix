@@ -3489,6 +3489,7 @@
         "importFile": "Nhập từ tệp",
         "fastApproveSelected": "Duyệt mục đã chọn ({{count, number}})…",
         "fastApproveAllInView": "Duyệt bản nháp đang hiển thị",
+        "selectedCountLabel": "Đã chọn {{count, number}} mục",
         "clearSelection": "Bỏ chọn",
         "previewStudent": "Góc nhìn Học viên",
         "previewCoordinator": "Góc nhìn Điều phối viên",

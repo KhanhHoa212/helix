@@ -3489,6 +3489,7 @@
         "importFile": "Import from file",
         "fastApproveSelected": "Approve selected ({{count, number}})…",
         "fastApproveAllInView": "Fast-Approve Drafts in View",
+        "selectedCountLabel": "{{count, number}} selected",
         "clearSelection": "Clear selection",
         "previewStudent": "Student View",
         "previewCoordinator": "Coordinator View",

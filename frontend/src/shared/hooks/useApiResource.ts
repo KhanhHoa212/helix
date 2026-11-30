@@ -15,6 +15,9 @@ export function useApiResource<T>(
     enabled?: boolean;
     refetchOnWindowFocus?: boolean | "always";
     refetchInterval?: number;
+    /** Data to show at once (for example a saved copy); it is refetched when older than the stale time. */
+    initialData?: T;
+    initialDataUpdatedAt?: number;
   } = {},
 ) {
   const scopeId = useId();
@@ -32,6 +35,12 @@ export function useApiResource<T>(
       : {}),
     ...(options.refetchInterval !== undefined
       ? { refetchInterval: options.refetchInterval }
+      : {}),
+    ...(options.initialData !== undefined
+      ? {
+          initialData: options.initialData,
+          initialDataUpdatedAt: options.initialDataUpdatedAt,
+        }
       : {}),
     queryFn: async ({ signal }) => {
       try {

@@ -526,18 +526,23 @@ try {
     1,
     "the overall level says it is being confirmed",
   );
-  await card("Reading")
+  // Grammar is selected by default in the Master-Detail inspector; switching skills shows each skill's detail.
+  const detail = () => page.locator("[data-skill-detail]");
+  assert.match(
+    await detail().innerText(),
+    new RegExp(await tr("assessments:adaptive.profile.evidence.high")),
+  );
+  await card("Reading").click();
+  await detail()
     .getByText(
       await tr("assessments:adaptive.profile.heldNote", { level: "B1" }),
     )
     .waitFor();
-  await card("Listening")
+  await card("Listening").click();
+  await detail()
     .getByText(await tr("assessments:adaptive.profile.gatheringNote"))
     .waitFor();
-  assert.match(
-    await card("Grammar").innerText(),
-    new RegExp(await tr("assessments:adaptive.profile.evidence.high")),
-  );
+  await card("Grammar").click();
   assert.equal(
     await page
       .getByText(await tr("assessments:adaptive.retakeHoldingHint"))
@@ -573,12 +578,20 @@ try {
   );
   note("a test in the history opens its report");
 
-  // 5. The history is paged one server page at a time.
+  // 5. The history is paged one server page at a time, defaulting to 5 visible rows with an inline expand toggle.
   await load("measured", { history: 23 });
   await ready();
   await rows.first().waitFor();
-  assert.equal(await rows.count(), 10);
+  assert.equal(await rows.count(), 5);
   assert.deepEqual(historyPages, [1]);
+  await page
+    .getByRole("button", {
+      name: await tr("assessments:adaptive.profile.historyShowMore", {
+        count: 5,
+      }),
+    })
+    .click();
+  assert.equal(await rows.count(), 10);
   await page
     .getByRole("button", {
       name: await tr("common:pagination.goTo", { page: 2 }),
@@ -586,9 +599,17 @@ try {
     })
     .click();
   await page.waitForFunction(
-    () => document.querySelectorAll("[data-test-history] li").length === 10,
+    () => document.querySelectorAll("[data-test-history] li").length === 5,
   );
   assert.ok(historyPages.includes(2), "page 2 was requested from the server");
+  await page
+    .getByRole("button", {
+      name: await tr("assessments:adaptive.profile.historyShowMore", {
+        count: 5,
+      }),
+    })
+    .click();
+  assert.equal(await rows.count(), 10);
   await page
     .getByRole("button", {
       name: await tr("common:pagination.goTo", { page: 3 }),
@@ -742,19 +763,26 @@ try {
       }),
     )
     .waitFor();
-  // Each skill's assessment sits in that skill's card, with the verdict the server decided and the basis line.
+  // Each skill's assessment sits in the detail inspector when selected, with the verdict on both the list and panel.
   const grammarCard = page.locator('[data-skill-card="Grammar"]');
-  await grammarCard.getByText(writtenSummary.skills[0].workOn).waitFor();
+  const grammarDetail = page.locator('[data-skill-detail="Grammar"]');
+  await grammarDetail.getByText(writtenSummary.skills[0].workOn).waitFor();
   assert.equal(
     await grammarCard
       .locator("[data-skill-verdict]")
       .getAttribute("data-skill-verdict"),
     "NeedsWork",
   );
-  await grammarCard
+  // Basis mini bar chart is visible directly in the detail panel and can be toggled.
+  await grammarDetail.getByText(/B1.*0\/4/).waitFor();
+  await grammarDetail
     .getByText(await tr("assessments:adaptive.profile.review.basisTitle"))
     .click();
-  await grammarCard.getByText(/B1.*0\/4/).waitFor();
+  assert.equal(await grammarDetail.getByText(/B1.*0\/4/).count(), 0);
+  await grammarDetail
+    .getByText(await tr("assessments:adaptive.profile.review.basisTitle"))
+    .click();
+  await grammarDetail.getByText(/B1.*0\/4/).waitFor();
   assert.equal(
     await page
       .locator('[data-skill-card="Vocabulary"] [data-skill-verdict]')

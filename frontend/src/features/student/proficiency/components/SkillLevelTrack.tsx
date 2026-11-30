@@ -4,112 +4,160 @@ import { CEFR_LEVELS, levelIndex } from "../proficiencyModel";
 import { cn } from "@/shared/utils/cn";
 
 /**
- * Modern CEFR Progression Track:
- * - emphasis=true: Gamified Milestone Journey (Roadmap Stepper) with connecting rail,
- *   achieved checkmark nodes, pulsing current milestone badge, and upcoming targets.
- * - emphasis=false: Ultra-clean 7-segment Energy Bar with stage counter and next goal indicator.
+ * CEFR Progression Track:
+ * - emphasis=true: Connected Milestone Rail (continuous progress line from PreA1 to C2 with
+ *   achieved check nodes, active beacon, dashed next-step link + target ring, and quiet remaining path).
+ * - compact=true: Ultra-slim 7-segment progress strip for Master skill list rows.
+ * - default: 7-segment bar with stage progress counter & next level label.
  */
 export function SkillLevelTrack({
   level,
   label,
   emphasis = false,
+  compact = false,
+  announce = true,
 }: {
   level: string | null;
   /** The sentence a screen reader gets for the whole row. */
   label: string;
   emphasis?: boolean;
+  compact?: boolean;
+  /** Whether to expose role="img" and data-level-track on this instance. */
+  announce?: boolean;
 }) {
   const { t } = useTranslation();
   const reached = levelIndex(level);
 
   if (emphasis) {
-    const progressPercent =
-      reached !== null && reached >= 0 ? Math.round((reached / 6) * 100) : 0;
+    const nextLevel =
+      reached !== null && reached < CEFR_LEVELS.length - 1
+        ? CEFR_LEVELS[reached + 1]
+        : null;
+    const isTopLevel = reached === CEFR_LEVELS.length - 1;
 
     return (
       <div
         role="img"
         aria-label={label}
         data-level-track={level ?? "none"}
-        className="rounded-2xl border border-brand-100/70 bg-gradient-to-b from-white to-slate-50/70 p-4 sm:p-5 shadow-2xs space-y-4"
+        className="select-none space-y-3"
       >
-        {/* Milestone Road Track */}
-        <div className="relative flex items-center justify-between pt-1 pb-1 select-none">
-          {/* Base Background Rail */}
-          <div className="absolute top-5 left-5 right-5 h-1.5 -translate-y-1/2 rounded-full bg-slate-200/80" />
+        {/* Compact Journey Header: stage count on left, next milestone (or C2 mastery) on right */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-1.5">
+            <span className="font-medium text-slate-500">
+              {t("assessments:adaptive.profile.cefrPathLabel")}
+            </span>
+            <span className="text-slate-300" aria-hidden>
+              ·
+            </span>
+            <span className="font-semibold text-slate-800 tabular-nums">
+              {reached !== null
+                ? `${reached + 1}/${CEFR_LEVELS.length}`
+                : "0/7"}
+            </span>
+          </div>
 
-          {/* Active Filled Gradient Rail */}
-          {reached !== null && reached > 0 && (
-            <div
-              className="absolute top-5 left-5 h-1.5 -translate-y-1/2 rounded-full bg-gradient-to-r from-brand-600 via-sky-500 to-emerald-500 transition-all duration-300"
-              style={{
-                width: `calc(${progressPercent}% - (${progressPercent / 100} * 2.5rem))`,
-              }}
-            />
-          )}
+          {nextLevel ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200/80 bg-white/85 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 shadow-[0_1px_2px_rgb(8,46,79,0.03)]">
+              <span
+                className="proficiency-target-dot size-1.5 rounded-full border-[1.5px] border-brand-600 bg-white"
+                aria-hidden
+              />
+              <span>
+                {t("assessments:adaptive.profile.nextMilestone")}:{" "}
+                <strong className="font-bold text-brand-700">
+                  {nextLevel}
+                </strong>
+              </span>
+            </span>
+          ) : isTopLevel ? (
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50/90 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+              <Check size={11} strokeWidth={2.5} aria-hidden />
+              <span>{t("assessments:adaptive.profile.topLevelReached")}</span>
+            </span>
+          ) : null}
+        </div>
 
-          {/* 7 Milestone Stations */}
+        {/* Connected Milestone Rail: exact center-to-center connectors across all 7 CEFR checkpoints */}
+        <div className="grid grid-cols-7">
           {CEFR_LEVELS.map((step, index) => {
             const isCurrent = reached === index;
             const isPast = reached !== null && index < reached;
             const isNext = reached !== null && index === reached + 1;
 
+            const segmentKind =
+              reached === null
+                ? "future"
+                : index < reached
+                  ? "done"
+                  : index === reached
+                    ? "next"
+                    : "future";
+
             return (
-              <div
-                key={step}
-                className="relative z-10 flex flex-col items-center group flex-1 min-w-0"
-              >
-                {/* Milestone Node Container with unified center height */}
-                <div className="h-10 flex items-center justify-center">
+              <div key={step} className="relative flex flex-col items-center">
+                {/* Node & Seamless Inter-Node Connector Row (fixed 28px height so connector bisects nodes) */}
+                <div className="relative flex h-7 w-full items-center justify-center">
+                  {index < CEFR_LEVELS.length - 1 && (
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "pointer-events-none absolute left-1/2 top-1/2 z-0 w-full -translate-y-1/2 transition-colors duration-300",
+                        segmentKind === "done"
+                          ? "h-[3px] bg-brand-600"
+                          : segmentKind === "next"
+                            ? "proficiency-dash-flow"
+                            : "h-[2px] bg-slate-200/90",
+                      )}
+                    />
+                  )}
+
+                  {/* Checkpoint Node */}
                   {isCurrent ? (
-                    <div className="relative flex size-9 sm:size-10 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-600 to-sky-600 text-white font-black text-xs sm:text-sm shadow-md ring-4 ring-brand-100 scale-110">
-                      <span>{step}</span>
-                      <span className="absolute -top-1 -right-1 flex size-2.5">
-                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                        <span className="relative inline-flex size-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
-                      </span>
-                    </div>
+                    <span className="relative z-10 flex size-6 items-center justify-center rounded-full bg-brand-600 ring-4 ring-sky-100 shadow-[0_2px_8px_rgb(13,121,199,0.32)]">
+                      <span
+                        aria-hidden
+                        className="proficiency-beacon-ring pointer-events-none absolute inset-0 rounded-full bg-brand-500/45"
+                      />
+                      <span className="relative size-2 rounded-full bg-white" />
+                    </span>
                   ) : isPast ? (
-                    <div className="flex size-7 sm:size-8 items-center justify-center rounded-full bg-brand-600 text-white font-bold shadow-2xs ring-2 ring-white transition-transform hover:scale-105">
-                      <Check size={14} className="stroke-[3]" aria-hidden />
-                    </div>
+                    <span className="relative z-10 flex size-5 items-center justify-center rounded-full bg-brand-600 text-white shadow-[0_1px_2px_rgb(8,46,79,0.12)] transition-transform duration-200">
+                      <Check size={11} strokeWidth={3} aria-hidden />
+                    </span>
                   ) : isNext ? (
-                    <div className="flex size-7 sm:size-8 items-center justify-center rounded-full bg-white text-brand-700 font-bold border-2 border-dashed border-brand-400 shadow-2xs transition-transform hover:scale-105">
-                      <span className="size-2 rounded-full bg-brand-500" />
-                    </div>
+                    <span className="relative z-10 flex size-5 items-center justify-center rounded-full border-2 border-brand-500 bg-white shadow-[0_0_0_3px_rgba(240,249,255,0.95)]">
+                      <span className="proficiency-target-dot size-1.5 rounded-full bg-brand-500" />
+                    </span>
                   ) : (
-                    <div className="flex size-6 sm:size-7 items-center justify-center rounded-full bg-slate-100 text-slate-400 border border-slate-200/80 shadow-2xs">
-                      <span className="size-1.5 rounded-full bg-slate-300" />
-                    </div>
+                    <span className="relative z-10 size-2.5 rounded-full border-2 border-slate-300 bg-white" />
                   )}
                 </div>
 
-                {/* Step Subtitle / Tag - Clean & Responsive */}
-                <div className="mt-1.5 text-center min-h-[22px] sm:min-h-[38px] flex flex-col items-center justify-start w-full px-0.5">
-                  <span
-                    className={cn(
-                      "text-[10px] sm:text-xs truncate max-w-full",
-                      isCurrent
-                        ? "font-extrabold text-brand-900"
-                        : isPast
-                          ? "font-semibold text-slate-700"
-                          : isNext
-                            ? "font-semibold text-brand-700"
+                {/* Checkpoint Label Row */}
+                <div className="mt-1.5 flex flex-col items-center text-center">
+                  {isCurrent ? (
+                    <>
+                      <span className="rounded-full bg-brand-600 px-2 py-0.5 text-[10px] sm:text-[11px] font-bold leading-tight text-white shadow-[0_1px_2px_rgb(8,46,79,0.14)]">
+                        {step}
+                      </span>
+                      <span className="mt-1 hidden sm:block text-[10px] font-medium leading-none text-brand-700 whitespace-nowrap">
+                        {t("assessments:adaptive.profile.currentMilestone")}
+                      </span>
+                    </>
+                  ) : (
+                    <span
+                      className={cn(
+                        "py-0.5 text-[10px] sm:text-xs leading-tight tabular-nums",
+                        isNext
+                          ? "font-semibold text-brand-700"
+                          : isPast
+                            ? "font-medium text-slate-700"
                             : "font-medium text-slate-400",
-                    )}
-                  >
-                    {step}
-                  </span>
-
-                  {/* Contextual Badges shown on tablet & desktop (sm+) */}
-                  {isCurrent && (
-                    <span className="mt-0.5 hidden sm:inline-block text-[10px] font-bold text-brand-800 bg-brand-100/90 px-1.5 py-0.5 rounded-full border border-brand-200/80 shadow-2xs whitespace-nowrap">
-                      {t("assessments:adaptive.profile.currentMilestone")}
-                    </span>
-                  )}
-                  {isNext && (
-                    <span className="mt-0.5 hidden sm:inline-block text-[10px] font-semibold text-brand-700 bg-brand-50 px-1.5 py-0.5 rounded-md border border-brand-200/70 whitespace-nowrap">
-                      {t("assessments:adaptive.profile.nextMilestone")}
+                      )}
+                    >
+                      {step}
                     </span>
                   )}
                 </div>
@@ -121,15 +169,44 @@ export function SkillLevelTrack({
     );
   }
 
-  /* Compact 7-segment Energy Bar for Skill Cards */
+  if (compact) {
+    return (
+      <div
+        role="img"
+        aria-label={label}
+        data-level-track={level ?? "none"}
+        className="flex items-center gap-1 select-none"
+      >
+        {CEFR_LEVELS.map((step, index) => {
+          const isCurrent = reached === index;
+          const isPast = reached !== null && index < reached;
+          return (
+            <div
+              key={step}
+              className={cn(
+                "h-1.5 flex-1 rounded-full transition-colors",
+                isCurrent
+                  ? "bg-brand-600"
+                  : isPast
+                    ? "bg-brand-300"
+                    : "bg-slate-200/70",
+              )}
+            />
+          );
+        })}
+      </div>
+    );
+  }
+
+  /* Standard 7-segment bar for Skill Detail Panel */
   return (
     <div
-      role="img"
-      aria-label={label}
-      data-level-track={level ?? "none"}
+      role={announce ? "img" : undefined}
+      aria-label={announce ? label : undefined}
+      data-level-track={announce ? (level ?? "none") : undefined}
       className="space-y-2 select-none"
     >
-      <div className="flex items-center gap-1 sm:gap-1.5">
+      <div className="flex items-center gap-1.5">
         {CEFR_LEVELS.map((step, index) => {
           const isCurrent = reached === index;
           const isPast = reached !== null && index < reached;
@@ -139,20 +216,20 @@ export function SkillLevelTrack({
               key={step}
               title={`${step}${isCurrent ? ` (${t("assessments:adaptive.profile.currentMilestone")})` : ""}`}
               className={cn(
-                "h-2 flex-1 rounded-full transition-all duration-200",
+                "h-1.5 flex-1 rounded-full transition-colors duration-200",
                 isCurrent
-                  ? "bg-gradient-to-r from-brand-600 to-sky-500 ring-2 ring-brand-300 shadow-xs scale-y-125 z-10"
+                  ? "bg-brand-600"
                   : isPast
-                    ? "bg-brand-500"
-                    : "bg-slate-100 border border-slate-200/60",
+                    ? "bg-sky-300"
+                    : "bg-slate-200/75",
               )}
             />
           );
         })}
       </div>
 
-      <div className="flex items-center justify-between text-xs pt-0.5">
-        <span className="font-semibold text-slate-700">
+      <div className="flex items-center justify-between text-xs">
+        <span className="font-medium text-slate-600 tabular-nums">
           {reached !== null
             ? t("assessments:adaptive.profile.stageProgress", {
                 current: reached + 1,
@@ -162,9 +239,9 @@ export function SkillLevelTrack({
             : t("assessments:adaptive.profile.notMeasured")}
         </span>
         {reached !== null && reached < 6 && (
-          <span className="text-slate-400 font-medium text-[11px]">
-            {t("assessments:adaptive.profile.nextMilestone")}:{" "}
-            <strong className="text-brand-700 font-bold">
+          <span className="text-slate-400 font-medium text-xs">
+            {t("assessments:adaptive.profile.nextBandLabel")}:{" "}
+            <strong className="text-slate-800 font-semibold">
               {CEFR_LEVELS[reached + 1]}
             </strong>
           </span>

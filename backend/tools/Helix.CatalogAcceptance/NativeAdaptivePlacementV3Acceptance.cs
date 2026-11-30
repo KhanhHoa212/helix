@@ -365,13 +365,10 @@ internal static partial class NativeAdaptivePlacementAcceptance
                     "A skill that nothing measured was given a level.");
                 Require(aiContext.EffectiveCefrLevel == "A1" && aiContext.EffectiveCourseLevel == "Beginner",
                     "Writing the skill state changed the fields the speaking features read.");
-                // What a practice prompt would say for this learner, and which skill a practice set would default to (one placement is too
-                // little to rank a skill, so the combined area, as before).
+                // What a practice prompt would say for this learner.
                 var grammarBand = rows.Single(r => r.Skill == "Grammar").CefrBand;
                 Require(StudentLevelWording.PracticeLevelBlock(skillLevels, ["Grammar"]).Contains($"Grammar: {grammarBand} (question level, measured ", StringComparison.Ordinal),
                     "The practice prompt did not state the level measured for Grammar.");
-                Require(PracticeSkills.DefaultTarget(aiContext) == PracticeSkills.Combined,
-                    "A learner with a single placement should not yet have a weakest skill to practise.");
                 // Proficiency summary, PP3: the evidence pack reads this test's graded answers through the real SQL (joins, label lookup).
                 var evidence = await Helix.Application.Features.ProficiencySummary.ProficiencyEvidenceReader.ReadAsync(db, strongId, DateTimeOffset.UtcNow, default);
                 Require(evidence.Enough && evidence.Tests == 1 && evidence.AnswersRead == strongAnswered &&

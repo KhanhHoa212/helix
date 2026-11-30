@@ -297,15 +297,15 @@ public class GeminiPersonalizationServiceTests
             {
                 urls.Add(req.RequestUri!.ToString());
                 return req.RequestUri!.ToString().Contains("analysis-model")
-                    ? Json(HttpStatusCode.OK, """{"candidates":[{"content":{"parts":[{"text":"[]"}]}}]}""")
+                    ? Json(HttpStatusCode.OK, PracticeReplies.Usable)
                     : Json(HttpStatusCode.OK, OkTurnResponse);
             }),
             new GeminiOptions { ApiKey = "test-key", Model = "default-model", FastModel = "fast-model", AnalysisModel = "analysis-model" });
 
         await service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null);
-        await service.GenerateSkillWorkoutAsync(
+        await service.GenerateMistakeWorkoutAsync(
             new StudentAiContextSummaryDto("B1", "Intermediate", ["Grammar"], ["Laptop"], null, null, ["Past Tense"], null),
-            "Grammar");
+            "adaptive_mix", []);
 
         Assert.Contains("models/fast-model:generateContent", urls[0]);
         Assert.Contains("models/analysis-model:generateContent", urls[1]);
@@ -538,23 +538,9 @@ public class GeminiPersonalizationServiceTests
     }
 
     [Fact]
-    public async Task GenerateSkillWorkoutAsync_SuccessfulResponse_ReturnsQuestions()
+    public async Task GenerateMistakeWorkoutAsync_SuccessfulResponse_ReturnsQuestions()
     {
-        var jsonResponse = """
-        {
-            "candidates": [
-                {
-                    "content": {
-                        "parts": [
-                            {
-                                "text": "[{\"id\":\"q1\",\"skillAreaName\":\"Grammar\",\"type\":\"multiple_choice\",\"prompt\":\"Choose the correct verb\",\"options\":[{\"id\":\"A\",\"content\":\"goes\"},{\"id\":\"B\",\"content\":\"went\"}],\"acceptedAnswers\":[\"B\"],\"explanation\":\"Past tense of go is went.\"}]"
-                            }
-                        ]
-                    }
-                }
-            ]
-        }
-        """;
+        var jsonResponse = PracticeReplies.Usable;
 
         var handler = new TestHttpMessageHandler(req =>
         {
@@ -584,23 +570,21 @@ public class GeminiPersonalizationServiceTests
             ActiveWeaknesses: new[] { "Past Tense" },
             LastMentorFeedback: null);
 
-        var result = await service.GenerateSkillWorkoutAsync(summary, "Grammar");
+        var result = await service.GenerateMistakeWorkoutAsync(summary, "adaptive_mix", []);
 
         Assert.NotNull(result);
-        Assert.Single(result);
-        Assert.Equal("q1", result[0].Id);
+        Assert.Equal(5, result.Count);
+        Assert.Equal("q_1", result[0].Id);
         Assert.Equal("Grammar", result[0].SkillAreaName);
     }
 
     [Theory]
     [InlineData("A1", "Beginner", true)]
     [InlineData("B1", "Intermediate", false)]
-    public async Task GenerateSkillWorkoutAsync_StatesALevelOnlyWhenItWasSet(string cefr, string course, bool unmeasured)
+    public async Task GenerateMistakeWorkoutAsync_StatesALevelOnlyWhenItWasSet(string cefr, string course, bool unmeasured)
     {
         // The default "A1 / Beginner" was never measured; the prompt must not present it as the student's level.
-        var jsonResponse = """
-        {"candidates":[{"content":{"parts":[{"text":"[{\"id\":\"q1\",\"skillAreaName\":\"Grammar\",\"type\":\"multiple_choice\",\"prompt\":\"Choose\",\"options\":[{\"id\":\"A\",\"content\":\"goes\"},{\"id\":\"B\",\"content\":\"went\"}],\"acceptedAnswers\":[\"B\"],\"explanation\":\"went\"}]"}]}}]}
-        """;
+        var jsonResponse = PracticeReplies.Usable;
         string? body = null;
         var handler = new TestHttpMessageHandler(req =>
         {
@@ -619,7 +603,7 @@ public class GeminiPersonalizationServiceTests
             ActiveWeaknesses: new[] { "Past Tense" },
             LastMentorFeedback: null);
 
-        await service.GenerateSkillWorkoutAsync(summary, "Grammar");
+        await service.GenerateMistakeWorkoutAsync(summary, "adaptive_mix", []);
 
         using var json = JsonDocument.Parse(body!);
         var prompt = json.RootElement.GetProperty("system_instruction").GetProperty("parts")[0].GetProperty("text").GetString()!;
@@ -872,15 +856,13 @@ public class GeminiPersonalizationServiceTests
 
     // ---- the level a practice prompt states for each skill (learning companion, step 3)
 
-    private const string WorkoutReply = """{"candidates":[{"content":{"parts":[{"text":"[{\"id\":\"q1\",\"skillAreaName\":\"Grammar\",\"type\":\"multiple_choice\",\"prompt\":\"Choose\",\"options\":[{\"id\":\"A\",\"content\":\"a\"},{\"id\":\"B\",\"content\":\"b\"}],\"acceptedAnswers\":[\"B\"],\"explanation\":\"e\"}]"}]}}]}""";
-
     private static async Task<string> PromptSentAsync(Func<GeminiPersonalizationService, Task> call)
     {
         string? body = null;
         var handler = new TestHttpMessageHandler(request =>
         {
             body = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(WorkoutReply, Encoding.UTF8, "application/json") };
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(PracticeReplies.Usable, Encoding.UTF8, "application/json") };
         });
         var service = new GeminiPersonalizationService(new HttpClient(handler),
             Options.Create(new GeminiOptions { ApiKey = "test-key", Model = "gemini-2.5-flash" }), NullLogger<GeminiPersonalizationService>.Instance);
@@ -901,75 +883,29 @@ public class GeminiPersonalizationServiceTests
         band is null ? null : "Placement", band is null ? null : new DateTimeOffset(2026, 11, 18, 9, 0, 0, TimeSpan.Zero));
 
     [Fact]
-    public async Task GenerateSkillWorkoutAsync_WithASkillState_StatesTheLevelOfTheSkillItIsAbout()
+    public async Task GenerateMistakeWorkoutAsync_WhenTheLevelIsHeld_TellsTheModelNotToAssumeALowerOne()
     {
-        var levels = new[] { PracticeLevel("Grammar", "B2"), PracticeLevel("Vocabulary", null), PracticeLevel("Reading", "C1"), PracticeLevel("Speaking", null) };
-
-        var prompt = await PromptSentAsync(service => service.GenerateSkillWorkoutAsync(PracticeStudent(levels), "Grammar"));
-
-        Assert.Contains("Grammar: B2 (question level, measured 2026-11-18)", prompt);
-        Assert.Contains("Other skills with a measured level: Reading C1", prompt);
-        Assert.Contains("Do not infer Speaking, Pronunciation or Writing ability", prompt);
-        // The old, contradictory lines are gone: a skill that was measured is not also "not measured yet", and the default A1 is not stated.
-        Assert.DoesNotContain("not measured yet", prompt);
-        Assert.DoesNotContain("Student level: ", prompt);
-        Assert.DoesNotContain("A1", prompt);
-    }
-
-    [Fact]
-    public async Task GenerateSkillWorkoutAsync_ForACombinedSkill_StatesEachPartSeparately()
-    {
-        var levels = new[] { PracticeLevel("Grammar", "B2"), PracticeLevel("Vocabulary", null) };
-
-        var prompt = await PromptSentAsync(service => service.GenerateSkillWorkoutAsync(PracticeStudent(levels), "Grammar & Vocabulary"));
-
-        Assert.Contains("Grammar: B2 (question level, measured 2026-11-18)", prompt);
-        Assert.Contains("Vocabulary: not measured yet - start with easy tasks", prompt);
-    }
-
-    [Fact]
-    public async Task GenerateSkillWorkoutAsync_ForASkillTheCompanionDoesNotKnow_SaysItsLevelIsUnknown()
-    {
-        var prompt = await PromptSentAsync(service => service.GenerateSkillWorkoutAsync(PracticeStudent([PracticeLevel("Grammar", "B2")]), "Cooking"));
-
-        Assert.Contains("The skill of this task: not measured yet", prompt);
-    }
-
-    [Fact]
-    public async Task GenerateSkillWorkoutAsync_WhenTheLevelIsHeld_TellsTheModelNotToAssumeALowerOne()
-    {
-        var prompt = await PromptSentAsync(service => service.GenerateSkillWorkoutAsync(PracticeStudent([PracticeLevel("Grammar", "B2", held: "B1")]), "Grammar"));
+        var prompt = await PromptSentAsync(service => service.GenerateMistakeWorkoutAsync(
+            PracticeStudent([PracticeLevel("Grammar", "B2", held: "B1")]), "adaptive_mix", []));
 
         Assert.Contains("the newest result (B1) was lower and is not confirmed yet", prompt);
     }
 
     [Fact]
-    public async Task GenerateSkillWorkoutAsync_WithASkillState_SendsNoRawPlacementEvidence()
+    public async Task GenerateMistakeWorkoutAsync_WithASkillState_SendsNoRawPlacementEvidence()
     {
         var placement = new Helix.Application.Features.AdaptivePlacement.AdaptivePlacementResult(
             1, 10, DateTimeOffset.UtcNow, "Completed", "StudentFinished", "Provisional", "B2", 10, 20, "adaptive-placement-rule-v3",
             [new(1, "Grammar", 10, 8, 10, "B2", [new("B2", 4, 3, 4)])]);
 
-        var prompt = await PromptSentAsync(service => service.GenerateSkillWorkoutAsync(
-            PracticeStudent([PracticeLevel("Grammar", "B2")], placement: placement), "Grammar"));
+        var prompt = await PromptSentAsync(service => service.GenerateMistakeWorkoutAsync(
+            PracticeStudent([PracticeLevel("Grammar", "B2")], placement: placement), "adaptive_mix", []));
 
         Assert.DoesNotContain("SupportedQuestionLevel", prompt);
         Assert.DoesNotContain("Bands", prompt);
         Assert.DoesNotContain("EstimationStatus", prompt);
         Assert.DoesNotContain("0.81", prompt);
         Assert.DoesNotContain("0.33", prompt);
-    }
-
-    [Fact]
-    public async Task GenerateSkillWorkoutAsync_WithoutASkillState_SendsWhatItAlwaysSent()
-    {
-        var prompt = await PromptSentAsync(service => service.GenerateSkillWorkoutAsync(PracticeStudent(null, cefr: "B1", course: "Intermediate"), "Grammar"));
-
-        Assert.Contains("- Student level: B1 (Intermediate)", prompt);
-        Assert.Contains("- Provisional placement evidence: No structured adaptive-placement evidence is available.", prompt);
-        Assert.Contains("Use placement evidence only for the skills it covers. Do not infer Speaking/Writing ability,", prompt);
-        Assert.Contains("convert raw scores directly to CEFR, or treat this evidence as a certified overall level.", prompt);
-        Assert.DoesNotContain("Student level by skill", prompt);
     }
 
     [Fact]
@@ -983,7 +919,12 @@ public class GeminiPersonalizationServiceTests
         Assert.Contains("Grammar: B2 (question level, measured 2026-11-18)", prompt);
         Assert.Contains("Vocabulary: C1 (question level, measured 2026-11-18)", prompt);
         Assert.Contains("Other skills with a measured level: Reading B1", prompt);
+        Assert.Contains("Do not infer Speaking, Pronunciation or Writing ability", prompt);
         Assert.DoesNotContain("Provisional placement evidence", prompt);
+        // A measured skill is not also "not measured yet", and the default A1 is not stated.
+        Assert.DoesNotContain("not measured yet", prompt);
+        Assert.DoesNotContain("Student level: ", prompt);
+        Assert.DoesNotContain("A1", prompt);
     }
 
     [Fact]
@@ -993,7 +934,9 @@ public class GeminiPersonalizationServiceTests
             PracticeStudent(null), "adaptive_mix", Array.Empty<AiRecordedMistakeItem>()));
 
         Assert.Contains("- Student level: not measured yet", prompt);
-        Assert.Contains("- Provisional placement evidence:", prompt);
+        Assert.Contains("- Provisional placement evidence: No structured adaptive-placement evidence is available.", prompt);
+        Assert.Contains("Use placement evidence only for the skills it covers. Do not infer Speaking/Writing ability,", prompt);
+        Assert.Contains("convert raw scores directly to CEFR, or treat this evidence as a certified overall level.", prompt);
         Assert.DoesNotContain("Student level by skill", prompt);
     }
 

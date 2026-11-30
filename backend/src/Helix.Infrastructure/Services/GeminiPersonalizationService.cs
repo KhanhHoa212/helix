@@ -244,59 +244,6 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             ? result with { Feedback = feedback with { CorrectedSentence = null } }
             : result;
     }
-    public async Task<IReadOnlyList<AiWorkoutQuestionDto>> GenerateSkillWorkoutAsync(
-        StudentAiContextSummaryDto context,
-        string targetSkillName,
-        CancellationToken cancellationToken = default)
-    {
-        var systemPrompt = PracticePrompts.SkillWorkout(context, targetSkillName);
-
-        var userParts = new List<object>
-        {
-            new { text = "Generate 5 personalized multiple-choice workout questions now." }
-        };
-
-        var responseSchema = new
-        {
-            type = "ARRAY",
-            items = new
-            {
-                type = "OBJECT",
-                properties = new
-                {
-                    id = new { type = "STRING" },
-                    skillAreaName = new { type = "STRING" },
-                    type = new { type = "STRING" },
-                    prompt = new { type = "STRING" },
-                    options = new
-                    {
-                        type = "ARRAY",
-                        items = new
-                        {
-                            type = "OBJECT",
-                            properties = new
-                            {
-                                id = new { type = "STRING" },
-                                content = new { type = "STRING" }
-                            },
-                            required = new[] { "id", "content" }
-                        }
-                    },
-                    acceptedAnswers = new { type = "ARRAY", items = new { type = "STRING" } },
-                    explanation = new { type = "STRING" }
-                },
-                required = new[] { "id", "skillAreaName", "type", "prompt", "options", "acceptedAnswers", "explanation" }
-            }
-        };
-
-        return await SendGeminiStructuredRequestAsync<List<AiWorkoutQuestionDto>>(
-            GeminiCallKind.Analysis,
-            systemPrompt,
-            userParts,
-            responseSchema,
-            cancellationToken);
-    }
-
     public async Task<GeminiSessionSummaryResult> AnalyzeSessionSummaryAsync(
         AiRoleplayPromptContext context,
         IReadOnlyList<(string Role, string Content, AiTurnFeedbackDto? Feedback)> allTurns,
@@ -453,12 +400,50 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             }
         };
 
-        return await SendGeminiStructuredRequestAsync<List<AiWorkoutQuestionDto>>(
-            GeminiCallKind.Analysis,
-            systemPrompt,
-            userParts,
-            responseSchema,
-            cancellationToken);
+        return await GeneratePracticeSetAsync(
+            systemPrompt, userParts, responseSchema, targetMistakes.Select(m => m.Id).ToList(), cancellationToken);
+    }
+
+    /// <summary>One more try when a practice set is unreadable or fails the shape check. A student is waiting, so no more than that.</summary>
+    private const int PracticeSetAttempts = 2;
+
+    /// <summary>
+    /// Asks for a practice set and shows it to the student only when every question passes <see cref="PracticeQuestionValidator"/>: the
+    /// response schema fixes the field names, not that there are four different options or that the marked answer is one of them.
+    /// </summary>
+    private async Task<IReadOnlyList<AiWorkoutQuestionDto>> GeneratePracticeSetAsync(
+        string systemPrompt,
+        List<object> userParts,
+        object responseSchema,
+        IReadOnlyCollection<string>? mistakeIds,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            string? problem;
+            try
+            {
+                var questions = await SendGeminiStructuredRequestAsync<List<AiWorkoutQuestionDto>>(
+                    GeminiCallKind.Analysis,
+                    systemPrompt,
+                    userParts,
+                    responseSchema,
+                    cancellationToken);
+                if (PracticeQuestionValidator.Validate(questions, mistakeIds, out problem) is { } usable)
+                    return usable;
+            }
+            catch (JsonException)
+            {
+                problem = "the reply is not valid JSON for these questions";
+            }
+
+            // The problem names a question number and a rule only; the reply itself can hold what the student said.
+            _logger.LogWarning(
+                "Gemini practice questions were not usable (attempt {Attempt} of {Attempts}): {Problem}",
+                attempt, PracticeSetAttempts, problem);
+            if (attempt >= PracticeSetAttempts)
+                throw new ConflictException("Dịch vụ AI không trả về kết quả hợp lệ. Vui lòng thử lại.");
+        }
     }
 
     /// <summary>

@@ -1,10 +1,12 @@
 import { Tabs } from "@/components/ui";
 import { Navigate, useParams, useSearchParams } from "react-router-dom";
 import { useApiResource } from "@/shared/hooks/useApiResource";
-import { collectPagedItems } from "@/shared/api/collectPagedItems";
 import { classesApi } from "@/features/coordinator/api/classesApi";
-import { sessionsApi } from "@/features/sessions/api/sessionsApi";
-import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
+import {
+  loadClassSessions,
+  loadClassTasks,
+  studentClassKeys,
+} from "@/features/student/api/studentClassQueries";
 import {
   EmptyState,
   ErrorState,
@@ -12,7 +14,20 @@ import {
 } from "@/components/common/AsyncStates";
 import { ClassCoursework } from "@/features/student/components/ClassCoursework";
 import { sessionInstant } from "@/features/student/home/homeTime";
+import type { Session } from "@/features/sessions/types";
 import { useTranslation } from "@/shared/i18n";
+
+/** The first session that has not ended yet, or the last one when the class is over. */
+function nextOrLastSession(slots: Session[]) {
+  const now = Date.now();
+  const ordered = slots
+    .filter((s) => s.status !== "Cancelled")
+    .sort(
+      (a, b) =>
+        sessionInstant(a, "start") - sessionInstant(b, "start") || a.id - b.id,
+    );
+  return ordered.find((s) => sessionInstant(s, "end") > now) || ordered.at(-1);
+}
 
 export default function ClassEntryPage() {
   const { classId: rawId } = useParams();
@@ -25,45 +40,28 @@ export default function ClassEntryPage() {
   const classId = Number(rawId);
   const valid =
     /^\d+$/.test(rawId || "") && Number.isSafeInteger(classId) && classId > 0;
-  const resource = useApiResource(
-    async (signal) => {
-      const [slots, tasks, classDetail] = await Promise.all([
-        collectPagedItems((pageNumber) =>
-          sessionsApi.list(
-            { classId, pageNumber, pageSize: 100, excludeCancelled: true },
-            { signal },
-          ),
-        ),
-        collectPagedItems((pageNumber) =>
-          assignmentsApi.list(
-            { classId, pageNumber, pageSize: 100 },
-            { signal },
-          ),
-        ),
-        classesApi.get(classId, { signal }).catch(() => null),
-      ]);
-      const ordered = slots
-        .filter((s) => s.status !== "Cancelled")
-        .sort(
-          (a, b) =>
-            sessionInstant(a, "start") - sessionInstant(b, "start") ||
-            a.id - b.id,
-        );
-      return {
-        target:
-          ordered.find((s) => sessionInstant(s, "end") > Date.now()) ||
-          ordered.at(-1),
-        tasks,
-        classDetail,
-      };
-    },
+  // Sessions alone decide where to go, so the redirect does not wait for assignments or the class card.
+  // All three share their cache entries with the session workspace and the overview.
+  const slots = useApiResource(
+    (signal) => loadClassSessions(classId, signal),
     [classId],
-    { enabled: valid },
+    { enabled: valid, queryKey: studentClassKeys.sessions(classId) },
+  );
+  const tasks = useApiResource(
+    (signal) => loadClassTasks(classId, signal),
+    [classId],
+    { enabled: valid, queryKey: studentClassKeys.tasks(classId) },
+  );
+  const classDetail = useApiResource(
+    (signal) => classesApi.get(classId, { signal }).catch(() => null),
+    [classId],
+    { enabled: valid, queryKey: ["student", "class-detail", classId] },
   );
   if (!valid) return <Navigate to="/student/courses" replace />;
-  if (resource.error)
-    return <ErrorState error={resource.error} onRetry={resource.reload} />;
-  if (!resource.data) return <SkeletonState />;
+  if (slots.error)
+    return <ErrorState error={slots.error} onRetry={slots.reload} />;
+  if (!slots.data) return <SkeletonState />;
+  const target = nextOrLastSession(slots.data);
   const requestedView = params.get("view");
   const requestedTab = params.get("tab");
   const view =
@@ -78,14 +76,18 @@ export default function ClassEntryPage() {
       : requestedTab === "tasks"
         ? "tasks"
         : "overview";
-  if (resource.data.target)
+  if (target)
     return (
       <Navigate
-        to={`/student/classes/${classId}/sessions/${resource.data.target.id}?${view ? `view=${view}` : `tab=${tab}`}`}
+        to={`/student/classes/${classId}/sessions/${target.id}?${view ? `view=${view}` : `tab=${tab}`}`}
         replace
       />
     );
-  const { classDetail, tasks } = resource.data;
+  if (tasks.error)
+    return <ErrorState error={tasks.error} onRetry={tasks.reload} />;
+  if (!tasks.data) return <SkeletonState />;
+  const taskList = tasks.data;
+  const detail = classDetail.data;
   const fallbackSection =
     view === "attendance" || requestedTab === "attendance"
       ? "attendance"
@@ -98,11 +100,11 @@ export default function ClassEntryPage() {
     <section className="mx-auto max-w-6xl overflow-hidden rounded-2xl border border-line bg-white">
       <header className="border-b border-line p-5">
         <h1 className="text-xl font-semibold">
-          {classDetail?.name || tasks[0]?.className || t("workspaceClasses")}
+          {detail?.name || taskList[0]?.className || t("workspaceClasses")}
         </h1>
-        {(classDetail?.courseName || classDetail?.mentor?.fullName) && (
+        {(detail?.courseName || detail?.mentor?.fullName) && (
           <p className="mt-1 text-sm text-ink-muted">
-            {[classDetail.courseName, classDetail.mentor?.fullName]
+            {[detail.courseName, detail.mentor?.fullName]
               .filter(Boolean)
               .join(" · ")}
           </p>
@@ -137,7 +139,7 @@ export default function ClassEntryPage() {
         </div>
       ) : (
         <ClassCoursework
-          tasks={resource.data.tasks}
+          tasks={taskList}
           grades={fallbackSection === "grades"}
         />
       )}

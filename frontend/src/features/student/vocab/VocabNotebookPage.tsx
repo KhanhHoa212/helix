@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Search, Volume2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { buttonClassName } from "@/components/ui";
 import { ErrorState } from "@/components/common/AsyncStates";
 import { DolphinLoader } from "@/components/common/DolphinMascot";
 import { useTranslation } from "@/shared/i18n";
@@ -56,12 +57,16 @@ function VocabNotebook() {
       <style>{VOCAB_CSS}</style>
       <Link
         to="/student/vocab"
-        className="inline-flex items-center gap-1.5 text-sm font-bold text-sky-700 hover:underline"
+        className={buttonClassName({
+          variant: "outline",
+          size: "sm",
+          className: "bg-white",
+        })}
       >
         <ArrowLeft className="h-4 w-4" /> {t("backToMap")}
       </Link>
-      <header className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-100 sm:p-6">
-        <h1 className="text-2xl font-black text-brand-950">
+      <header className="rounded-[22px] border border-[var(--blue-100)] bg-white p-5 shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)] sm:p-6">
+        <h1 className="text-2xl font-bold text-[var(--blue-950)]">
           {t("notebook.title")}
         </h1>
         <VocabPhin
@@ -86,7 +91,7 @@ function VocabNotebook() {
               className={cn(
                 "rounded-full px-4 py-1.5 text-sm font-bold transition",
                 filter === f
-                  ? "bg-sky-500 text-white"
+                  ? "bg-brand-600 text-white"
                   : "bg-slate-100 text-slate-600 hover:bg-slate-200",
               )}
             >

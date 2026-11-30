@@ -1215,7 +1215,7 @@ export function EarnPanel({ streak = 0 }: { streak?: number }) {
       title: t("earn.vocab"),
       coins: t("earn.vocabCoins"),
       body: t("earn.vocabBody"),
-      to: "/student/games",
+      to: "/student/vocab",
       cta: t("earn.vocabCta"),
     },
     {
@@ -1334,6 +1334,7 @@ const SOURCE_ICON: Record<string, typeof Coins> = {
   "checkin-chest": Gift,
   "vocab-test": BookOpenCheck,
   "vocab-study": BookOpen,
+  ArcadeGame: Gamepad2,
 };
 
 export function CoinLedger({

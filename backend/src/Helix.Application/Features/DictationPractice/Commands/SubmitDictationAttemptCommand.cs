@@ -221,25 +221,31 @@ public sealed class SubmitDictationAttemptCommandHandler
         // Compute fair, non-farmable Dolphin coins: 0 on 0 correct items, daily top-up cap per deck (max 40/deck/VN day).
         var vnToday = Helix.Application.Features.DolphinPond.PondCatalog.VietnamDate(_clock.UtcNow);
         var vnTodayStart = new DateTimeOffset(vnToday.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7));
-        var rawCoinReward = ComputeCoinReward(correctCount, accuracyPercent, request.PlayStyle);
-        var alreadyPaidToday = existingAttempts
+        var rawCoinReward = Helix.Application.Features.DolphinPond.ArcadeRewards.ComputeCoinReward(
+            correctCount, accuracyPercent, request.PlayStyle);
+        var todayAttemptKeys = existingAttempts
             .Where(a => a.DeckId == deck.Id && a.CompletedAt >= vnTodayStart)
-            .Select(a => ComputeCoinReward(a.CorrectItems, a.AccuracyPercent, a.PlayStyle))
-            .DefaultIfEmpty(0)
-            .Max();
-        var eligibleCoins = Math.Max(0, rawCoinReward - alreadyPaidToday);
+            .Select(a => Helix.Application.Features.DolphinPond.ArcadeRewards.AttemptKey(a.Id))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
         var actualCoinsCredited = 0;
 
-        if (eligibleCoins > 0 && _context.StudentDolphins is not null)
+        if (rawCoinReward > 0 && _context.StudentDolphins is not null && _context.DolphinCoinEntries is not null)
         {
             await _context.ExecuteDolphinPondAsync(studentId, async token =>
             {
                 var dolphin = await _context.StudentDolphins.FirstOrDefaultAsync(d => d.StudentId == studentId, token);
                 if (dolphin is null) return;
 
-                var coinKey = attempt.Id > 0
-                    ? $"arcade:attempt:{attempt.Id}"
-                    : $"arcade:attempt:{Guid.NewGuid():N}";
+                var alreadyPaidToday = todayAttemptKeys.Count == 0
+                    ? 0
+                    : await _context.DolphinCoinEntries.AsNoTracking()
+                        .Where(e => e.DolphinId == dolphin.Id && todayAttemptKeys.Contains(e.SourceKey))
+                        .SumAsync(e => e.Amount, token);
+                var eligibleCoins = Math.Max(0, rawCoinReward - alreadyPaidToday);
+                if (eligibleCoins <= 0) return;
+
+                var coinKey = Helix.Application.Features.DolphinPond.ArcadeRewards.AttemptKey(attempt.Id);
                 var alreadyCredited = await _context.DolphinCoinEntries.AsNoTracking()
                     .AnyAsync(e => e.DolphinId == dolphin.Id && e.SourceKey == coinKey, token);
                 if (alreadyCredited) return;
@@ -248,7 +254,7 @@ public sealed class SubmitDictationAttemptCommandHandler
                 {
                     DolphinId = dolphin.Id,
                     SourceKey = coinKey,
-                    SourceType = "ArcadeGame",
+                    SourceType = Helix.Application.Features.DolphinPond.ArcadeRewards.SourceType,
                     Amount = eligibleCoins,
                     Detail = $"{request.GameMode}: {accuracyPercent}% accuracy"
                 };
@@ -294,15 +300,7 @@ public sealed class SubmitDictationAttemptCommandHandler
             CoinsEarned: actualCoinsCredited);
     }
 
-    internal static int ComputeCoinReward(int correctCount, int accuracyPercent, string playStyle)
-    {
-        if (correctCount <= 0) return 0;
-        var baseCoins = accuracyPercent == 100 ? 40
-            : accuracyPercent >= 80 ? 25
-            : accuracyPercent >= 50 ? 15
-            : Math.Min(12, Math.Max(5, correctCount * 2));
-        return playStyle == "Chill"
-            ? (int)Math.Round(baseCoins * 0.75, MidpointRounding.AwayFromZero)
-            : baseCoins;
-    }
+    internal static int ComputeCoinReward(int correctCount, int accuracyPercent, string playStyle) =>
+        Helix.Application.Features.DolphinPond.ArcadeRewards.ComputeCoinReward(
+            correctCount, accuracyPercent, playStyle);
 }

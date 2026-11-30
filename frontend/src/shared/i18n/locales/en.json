@@ -8572,7 +8572,8 @@
       "change": "Changed dolphin",
       "vocab-test": "Vocabulary test",
       "vocab-study": "Vocabulary study",
-      "checkin-chest": "Weekly streak chest"
+      "checkin-chest": "Weekly streak chest",
+      "ArcadeGame": "Typing arcade"
     },
     "errors": {
       "notEnoughCoins": "Not enough coins yet.",

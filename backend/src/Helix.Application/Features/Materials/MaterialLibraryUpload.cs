@@ -17,11 +17,14 @@ public static class MaterialLibraryUpload
 {
     public const string OperationType = "material-library-upload";
     public static async Task<MaterialDto> CreateAsync(IApplicationDbContext context, IFileStorageService storage,
-        AuthenticatedActor actor, CreateMaterialCommand request, IAppNotificationPublisher? publisher, CancellationToken cancellationToken)
+        AuthenticatedActor actor, CreateMaterialCommand request, IAppNotificationPublisher? publisher, CancellationToken cancellationToken,
+        SkillArea? knownSkill = null)
     {
         var owner = MaterialLibraryAccess.Owner(actor, request.Shared, write: true);
         await MaterialLibraryAccess.RequireFolderAsync(context, request.FolderId, owner, cancellationToken);
-        var skill = await context.SkillAreas.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.SkillAreaId, cancellationToken)
+        // A class upload has already read its skill together with the class check.
+        var skill = knownSkill
+            ?? await context.SkillAreas.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.SkillAreaId, cancellationToken)
             ?? throw new NotFoundException(nameof(SkillArea), request.SkillAreaId);
         // Buffer at most the existing upload limit, never an unbounded document.
         using var content = new MemoryStream();
@@ -67,12 +70,19 @@ public static class MaterialLibraryUpload
                     x => x.Id == upload.Id && x.Status == "pending", token))
                 throw new ConflictException("This upload expired. Please upload the file again.");
             await MaterialLibraryAccess.RequireFolderAsync(context, request.FolderId, owner, token);
-            var sameName = await context.Materials.AsNoTracking().SingleOrDefaultAsync(x => x.LibraryOwnerId == owner
-                && x.FolderId == request.FolderId && x.NormalizedName == normalized, token);
+            // The same name in this folder and the same content anywhere in the library, read together; a same-name
+            // row sorts first.
+            var folderId = request.FolderId;
+            var candidates = await context.Materials.AsNoTracking()
+                .Where(x => x.LibraryOwnerId == owner &&
+                            (x.FolderId == folderId && x.NormalizedName == normalized || x.ContentHash == hash))
+                .OrderByDescending(x => x.FolderId == folderId && x.NormalizedName == normalized)
+                .Take(2)
+                .ToListAsync(token);
+            var sameName = candidates.FirstOrDefault(x => x.FolderId == folderId && x.NormalizedName == normalized);
             if (sameName is not null && sameName.ContentHash != hash)
                 throw new ConflictException("A different file already has this name in this folder. Rename your document or use the existing file.");
-            var existing = sameName ?? await context.Materials.AsNoTracking()
-                .FirstOrDefaultAsync(x => x.LibraryOwnerId == owner && x.ContentHash == hash, token);
+            var existing = sameName ?? candidates.FirstOrDefault(x => x.ContentHash == hash);
             if (existing is not null)
             {
                 if (existing.FileType != request.FileType)
@@ -80,21 +90,7 @@ public static class MaterialLibraryUpload
                 if (existing.ArchivedAt != null) throw new ConflictException("This material is archived. Restore it before using it in another class.");
                 var existingSkill = await context.SkillAreas.AsNoTracking().Where(x => x.Id == existing.SkillAreaId)
                     .Select(x => x.Name).SingleAsync(token);
-                var wasAttached = await AttachToClassAsync(context, existing, request.ClassId, actor.Id, token);
-                if (wasAttached && publisher != null)
-                {
-                    var studentIds = await context.Enrollments.AsNoTracking()
-                        .Where(e => e.ClassId == request.ClassId!.Value && e.Status == EnrollmentStatus.Active && e.StudentId != actor.Id)
-                        .Select(e => e.StudentId)
-                        .ToListAsync(token);
-
-                    publisher.EnqueueMany(
-                        studentIds,
-                        NotificationType.MaterialAdded,
-                        "Tài liệu học tập mới",
-                        $"Tài liệu \"{existing.Title}\" đã được thêm vào lớp học.",
-                        "/student/courses");
-                }
+                await AttachToClassAsync(context, existing, request.ClassId, actor.Id, publisher, token);
                 if (upload is not null)
                     upload.Status = "completed";
                 await context.SaveChangesAsync(token);
@@ -121,21 +117,7 @@ public static class MaterialLibraryUpload
                 UploadedBy = actor.Id
             };
             context.Materials.Add(material);
-            var attached = await AttachToClassAsync(context, material, request.ClassId, actor.Id, token);
-            if (attached && publisher != null)
-            {
-                var studentIds = await context.Enrollments.AsNoTracking()
-                    .Where(e => e.ClassId == request.ClassId!.Value && e.Status == EnrollmentStatus.Active && e.StudentId != actor.Id)
-                    .Select(e => e.StudentId)
-                    .ToListAsync(token);
-
-                publisher.EnqueueMany(
-                    studentIds,
-                    NotificationType.MaterialAdded,
-                    "Tài liệu học tập mới",
-                    $"Tài liệu \"{material.Title}\" đã được thêm vào lớp học.",
-                    "/student/courses");
-            }
+            await AttachToClassAsync(context, material, request.ClassId, actor.Id, publisher, token);
             if (upload is not null)
                 upload.Status = "completed";
             await context.SaveChangesAsync(token);
@@ -150,17 +132,45 @@ public static class MaterialLibraryUpload
         return result!;
     }
 
-    private static async Task<bool> AttachToClassAsync(IApplicationDbContext context, Material material,
-        long? classId, long actorId, CancellationToken cancellationToken)
+    /// <summary>
+    /// Links the material to the class and tells its students. Inside the library transaction, one read confirms the
+    /// actor still teaches the class, whether the material is already linked, and who is enrolled.
+    /// </summary>
+    private static async Task AttachToClassAsync(IApplicationDbContext context, Material material,
+        long? classId, long actorId, IAppNotificationPublisher? publisher, CancellationToken cancellationToken)
     {
         if (!classId.HasValue)
-            return false;
-        if (!await context.Classes.AsNoTracking().AnyAsync(
-                x => x.Id == classId && x.MentorId == actorId, cancellationToken))
+            return;
+        var id = classId.Value;
+        var materialId = material.Id;
+        var taught = context.Classes.AsNoTracking().Where(x => x.Id == id && x.MentorId == actorId);
+        bool? alreadyLinked;
+        List<long> studentIds = [];
+        if (publisher is null)
+        {
+            alreadyLinked = await taught
+                .Select(x => (bool?)(materialId != 0 && context.ClassMaterials.Any(m => m.ClassId == x.Id && m.MaterialId == materialId)))
+                .SingleOrDefaultAsync(cancellationToken);
+        }
+        else
+        {
+            var row = await taught
+                .Select(x => new
+                {
+                    Linked = materialId != 0 && context.ClassMaterials.Any(m => m.ClassId == x.Id && m.MaterialId == materialId),
+                    Students = context.Enrollments
+                        .Where(e => e.ClassId == x.Id && e.Status == EnrollmentStatus.Active && e.StudentId != actorId)
+                        .Select(e => e.StudentId)
+                        .ToList()
+                })
+                .SingleOrDefaultAsync(cancellationToken);
+            alreadyLinked = row?.Linked;
+            studentIds = row?.Students ?? [];
+        }
+        if (alreadyLinked is null)
             throw new ForbiddenAccessException("Only the assigned mentor may add class materials.");
-        if (material.Id != 0 && await context.ClassMaterials.AnyAsync(
-                x => x.ClassId == classId && x.MaterialId == material.Id, cancellationToken))
-            return false;
+        if (alreadyLinked.Value)
+            return;
 
         var link = new ClassMaterial
         {
@@ -171,7 +181,12 @@ public static class MaterialLibraryUpload
         if (material.Id == 0)
             link.Material = material;
         context.ClassMaterials.Add(link);
-        return true;
+        publisher?.EnqueueMany(
+            studentIds,
+            NotificationType.MaterialAdded,
+            "Tài liệu học tập mới",
+            $"Tài liệu \"{material.Title}\" đã được thêm vào lớp học.",
+            "/student/courses");
     }
 
     private static MaterialDto ToDto(Material material, string skillName) => new(

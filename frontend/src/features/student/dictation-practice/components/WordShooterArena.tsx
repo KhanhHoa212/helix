@@ -1001,7 +1001,7 @@ export function WordShooterArena({
             onClick={onReshuffle}
             title={t("dictation.shooter.reshuffleBtn")}
             aria-label={t("dictation.shooter.reshuffleBtn")}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/80 border border-white/20 text-indigo-300 hover:bg-indigo-500/30 transition-colors cursor-pointer backdrop-blur-sm"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/80 border border-white/20 text-sky-300 hover:bg-sky-500/30 transition-colors cursor-pointer backdrop-blur-sm"
           >
             <Shuffle size={15} />
           </button>
@@ -1312,7 +1312,7 @@ export function WordShooterArena({
           className="pointer-events-none absolute bottom-16 right-4 sm:right-8 z-30 flex items-end gap-3 animate-bounce"
           style={{ animationDuration: "1.2s" }}
         >
-          <div className="relative rounded-2xl border-2 border-sky-300 bg-gradient-to-r from-sky-950/95 via-indigo-950/95 to-slate-900/95 px-4 py-2.5 text-white shadow-[0_0_25px_rgba(56,189,248,0.5)] backdrop-blur-md">
+          <div className="relative rounded-2xl border-2 border-sky-300 bg-gradient-to-r from-sky-950/95 via-brand-950/95 to-slate-900/95 px-4 py-2.5 text-white shadow-[0_0_25px_rgba(56,189,248,0.5)] backdrop-blur-md">
             <div className="flex items-center gap-1.5 pb-0.5">
               <span className="text-[10px] font-black uppercase tracking-wider text-sky-400">
                 {t("dictation.arena.phinCheerLabel")}

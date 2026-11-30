@@ -8941,6 +8941,11 @@
       "empty": "No dolphins have been ranked yet."
     },
     "vocabDetail": "Stage {{list}} · Lesson {{lesson}}",
+    "arcadeDetail": "{{mode}}: {{accuracy}}% accuracy",
+    "arcadeModes": {
+      "ListenAndType": "Listen & Type",
+      "MeaningRecall": "Meaning Recall"
+    },
     "chestSkin": "A-rank skin: {{item}}",
     "chestCoins": "All chest skins owned: bonus coins",
     "loginRewardStreak": "Streak day {{day}}: +{{coins}} coins",

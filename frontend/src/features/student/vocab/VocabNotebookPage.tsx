@@ -111,7 +111,7 @@ function VocabNotebook() {
       </header>
 
       {words.length === 0 ? (
-        <p className="rounded-3xl bg-white p-8 text-center text-slate-500">
+        <p className="rounded-[22px] border border-[var(--blue-100)] bg-white p-8 text-center text-slate-500 shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]">
           {t("notebook.empty")}
         </p>
       ) : (

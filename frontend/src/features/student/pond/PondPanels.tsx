@@ -1245,7 +1245,7 @@ export function EarnPanel({ streak = 0 }: { streak?: number }) {
     <div>
       <p className="max-w-[68ch] text-sm text-slate-600">{t("earn.intro")}</p>
       <StreakWeek streak={streak} />
-      <ul className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <ul className="mt-4 grid gap-3 md:grid-cols-2">
         {rules.map(({ icon: Icon, title, coins, body, to, cta }) => {
           const content = (
             <>
@@ -1381,6 +1381,17 @@ export function CoinLedger({
                         lesson: (e.detail ?? "").split(".")[1],
                       })
                     : e.detail;
+        if (e.sourceType === "ArcadeGame" && e.detail) {
+          const match = e.detail.match(
+            /^([A-Za-z0-9]+):\s*(\d+)%\s*accuracy$/i,
+          );
+          if (match) {
+            detail = t("arcadeDetail", {
+              mode: t(`arcadeModes.${match[1]}`, { defaultValue: match[1] }),
+              accuracy: match[2],
+            });
+          }
+        }
         if (e.sourceType === "upgrade") {
           detail = t("upgrade.ledgerResult");
           try {

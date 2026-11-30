@@ -8941,6 +8941,11 @@
       "empty": "Chưa có cá heo nào được xếp hạng."
     },
     "vocabDetail": "Chặng {{list}} · Bài {{lesson}}",
+    "arcadeDetail": "{{mode}}: {{accuracy}}% chính xác",
+    "arcadeModes": {
+      "ListenAndType": "Nghe & Gõ",
+      "MeaningRecall": "Đoán nghĩa"
+    },
     "chestSkin": "Skin bậc A: {{item}}",
     "chestCoins": "Đã có đủ skin trong rương: thưởng xu",
     "loginRewardStreak": "Chuỗi ngày {{day}}: +{{coins}} xu",

@@ -96,7 +96,8 @@ public sealed class StudentAiPracticeController : ControllerBase
             AudioStream: audioStream,
             AudioFileName: request.Audio?.FileName,
             AudioContentType: request.Audio?.ContentType,
-            AudioFileSize: request.Audio?.Length);
+            AudioFileSize: request.Audio?.Length,
+            UsedHint: request.UsedHint);
 
         var result = await _sender.Send(command, cancellationToken);
         return Ok(result);
@@ -153,6 +154,7 @@ public sealed class StudentAiPracticeController : ControllerBase
             AudioFileName: request.Audio?.FileName,
             AudioContentType: request.Audio?.ContentType,
             AudioFileSize: request.Audio?.Length,
+            UsedHint: request.UsedHint,
             OnReplyReady: (preview, token) => WriteEventAsync(
                 new { type = "reply", transcript = preview.StudentTranscript, text = preview.AiReplyText },
                 token));
@@ -312,6 +314,8 @@ public sealed class SendAiTurnFormRequest
 {
     public string? Text { get; set; }
     public IFormFile? Audio { get; set; }
+    /// <summary>A suggested reply or nudge was on screen when the learner spoke.</summary>
+    public bool UsedHint { get; set; }
 }
 
 public sealed class FixItAttemptFormRequest

@@ -430,9 +430,9 @@ export function useAiSpeech() {
   );
 
   /** Pre-synthesizes the filler phrases for a voice so they play instantly later. */
-  const warmFillers = useCallback((options: SpeakOptions = {}) => {
+  const warmFillers = useCallback((options: SpeakOptions = {}, phrases: readonly string[] = FILLER_PHRASES) => {
     const { voice, rate } = resolveVoice(options);
-    const key = `${voice}|${rate}`;
+    const key = `${voice}|${rate}|${phrases[0]}`;
     if (warmedVoicesRef.current.has(key) || !neuralAvailable()) return;
     warmedVoicesRef.current.add(key);
 
@@ -440,7 +440,7 @@ export function useAiSpeech() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        items: FILLER_PHRASES.map((text) => ({ text, voice, rate })),
+        items: phrases.map((text) => ({ text, voice, rate })),
       }),
     })
       .then((response) => {
@@ -450,7 +450,7 @@ export function useAiSpeech() {
           throw new Error(`TTS warmup failed: ${response.status}`);
         }
         // Pull the files into the browser cache too (the endpoint sends long-lived cache headers).
-        FILLER_PHRASES.forEach((text) => {
+        phrases.forEach((text) => {
           fetch(ttsUrl(text, voice, rate)).catch(() => {});
         });
       })
@@ -464,12 +464,13 @@ export function useAiSpeech() {
    * keeps showing "thinking". Any real speech (`speak` / `stop`) cuts it off.
    */
   const playFiller = useCallback(
-    (options: SpeakOptions = {}) => {
+    (options: SpeakOptions = {}, phrases: readonly string[] = FILLER_PHRASES) => {
       stopFiller();
       // Fillers are neural-only (see FILLER_PHRASES): while the voice is down, the wait stays quiet.
       if (!neuralAvailable()) return;
       const { voice, rate } = resolveVoice(options);
-      const choices = FILLER_PHRASES.filter((p) => p !== lastFillerRef.current);
+      const others = phrases.filter((p) => p !== lastFillerRef.current);
+      const choices = others.length ? others : phrases;
       const text = choices[Math.floor(Math.random() * choices.length)];
       lastFillerRef.current = text;
 

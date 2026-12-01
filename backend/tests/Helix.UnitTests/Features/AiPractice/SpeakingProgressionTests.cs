@@ -27,18 +27,24 @@ public class SpeakingProgressionTests
         }
 
         /// <summary>Ends one call. <paramref name="valid"/> false leaves out the pronunciation scores, as a call whose audio was not scored.</summary>
-        public Task<SpeakingLevelProgressDto?> Finish(int overall, string level = "A1", bool valid = true, long? sessionId = null)
+        public Task<SpeakingLevelProgressDto?> Finish(int overall, string level = "A1", bool valid = true, long? sessionId = null, int vietnamese = 0, int flagged = 0,
+            int voice = 4, int typed = 0, int scored = 4)
         {
+            // voice: turns spoken into the microphone; typed: text messages; scored: how many voice turns got a GOP score.
             var session = new AiPracticeSession
             {
                 Id = sessionId ?? _next++,
                 StudentId = StudentId,
                 CefrLevel = level,
-                Turns = Enumerable.Range(0, 4).Select(i => new AiPracticeTurn { Role = "user", Content = $"I like turn {i}" }).ToList(),
+                Turns = Enumerable.Range(0, voice).Select(i => new AiPracticeTurn { Role = "user", Content = $"I like turn {i}", AudioStorageKey = $"audio/{i}" })
+                    .Concat(Enumerable.Range(0, typed).Select(i => new AiPracticeTurn { Role = "user", Content = $"I typed {i}" })).ToList(),
             };
             var scores = new SessionScores(overall, overall, overall, overall, overall, GrammarCheckedTurns: 3, GrammarCleanTurns: 3);
-            var pronunciation = valid ? new AiSessionPronunciationDto(overall, overall, 4, []) : null;
-            return SpeakingProgression.AssessAsync(Context.Object, session, scores, pronunciation, Start.AddMinutes(_minutes++), CancellationToken.None);
+            var pronunciation = valid ? new AiSessionPronunciationDto(overall, overall, scored, []) : null;
+            var feedback = new List<AiTurnFeedbackDto?>();
+            feedback.AddRange(Enumerable.Range(0, vietnamese).Select(_ => new AiTurnFeedbackDto(0, null, null, DetectedLanguage: "vi")));
+            feedback.AddRange(Enumerable.Range(0, flagged).Select(_ => new AiTurnFeedbackDto(0, null, null, Inappropriate: true)));
+            return SpeakingProgression.AssessAsync(Context.Object, session, scores, pronunciation, feedback, Start.AddMinutes(_minutes++), CancellationToken.None);
         }
 
         public StudentLearningEvidence[] Levels => Ledger.Where(e => e.Source == EvidenceSources.SpeakingAssessment).ToArray();
@@ -146,6 +152,64 @@ public class SpeakingProgressionTests
         Assert.Equal("Engagement", call.Finality);
         Assert.Null(call.ScoreRatio);
         Assert.Empty(f.Levels);
+    }
+
+    [Fact]
+    public async Task SomeVietnamese_DoesNotCostTheCall_ButAMostlyVietnameseCallDoesNotCount()
+    {
+        var f = new Fixture();
+
+        Assert.Equal(1, (await f.Finish(80, vietnamese: 2))!.ValidSessions);   // 2 of 4 heard turns: still counts
+        Assert.Equal(1, (await f.Finish(80, vietnamese: 3))!.ValidSessions);   // 3 of 4: left out, count stays
+        Assert.Single(f.Ledger, e => e.Finality == "Engagement");
+    }
+
+    [Fact]
+    public async Task OneInappropriateRemark_IsForgiven_ButRepeatedOnesLeaveTheCallOut()
+    {
+        var f = new Fixture();
+
+        Assert.Equal(1, (await f.Finish(80, flagged: 1))!.ValidSessions);
+        Assert.Equal(1, (await f.Finish(80, flagged: 2))!.ValidSessions);
+    }
+
+    [Theory]
+    [InlineData(16, 0, 8, true)]   // exactly half of the voice turns were scored
+    [InlineData(16, 0, 7, false)]  // under half: the score stands for too little of the call
+    [InlineData(16, 0, 3, false)]  // 3 scored turns used to be enough whatever the length
+    [InlineData(6, 10, 3, true)]   // typed messages are not attempts at speaking: 3 of 6 voice turns
+    [InlineData(4, 0, 2, false)]   // fewer than 3 scored turns never counts
+    public async Task TheScoredTurnsMustStandForAtLeastHalfOfTheVoiceTurns(int voice, int typed, int scored, bool counts)
+    {
+        var f = new Fixture();
+
+        var progress = await f.Finish(80, voice: voice, typed: typed, scored: scored);
+
+        Assert.Equal(counts ? 1 : 0, progress!.ValidSessions);
+        Assert.Equal(counts, f.Ledger.Any(e => e.Source == EvidenceSources.SpeakingSession && e.Finality == "Provisional"));
+    }
+
+    [Fact]
+    public async Task VietnameseTurns_AreLeftOutOfTheCoverageCount()
+    {
+        var f = new Fixture();
+        var session = new AiPracticeSession
+        {
+            Id = 900, StudentId = StudentId, CefrLevel = "A1",
+            Turns = Enumerable.Range(0, 8).Select(i => new AiPracticeTurn
+            {
+                Role = "user", Content = $"I like turn {i}", AudioStorageKey = $"audio/{i}",
+                // 4 turns are Vietnamese (left out of the count); 4 are English and 3 of them were scored.
+                FeedbackJson = System.Text.Json.JsonSerializer.Serialize(new AiTurnFeedbackDto(0, null, null, DetectedLanguage: i < 4 ? "vi" : "en")),
+            }).ToList(),
+        };
+        var scores = new SessionScores(80, 80, 80, 80, 80, GrammarCheckedTurns: 3, GrammarCleanTurns: 3);
+        var vietnamese = Enumerable.Range(0, 4).Select(_ => (AiTurnFeedbackDto?)new AiTurnFeedbackDto(0, null, null, DetectedLanguage: "vi")).ToList();
+
+        var progress = await SpeakingProgression.AssessAsync(
+            f.Context.Object, session, scores, new AiSessionPronunciationDto(80, 80, 3, []), vietnamese, Start, CancellationToken.None);
+
+        Assert.Equal(1, progress!.ValidSessions); // 3 of the 4 English voice turns, and the Vietnamese turns are exactly half of the call
     }
 
     [Fact]

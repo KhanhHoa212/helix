@@ -63,14 +63,14 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
              * Set 'feedback.correctedSentence' to null.
              * Set 'feedback.grammarNote' to null.
              * In 'aiReplyText', stay in character and politely let the student know you couldn't hear them (e.g. "I'm sorry, I couldn't hear you clearly. Could you please say that again?").
-             * In 'suggestedReplies', provide 2 simple starters.
+             * In 'suggestedReplies', give 3 simple starters (see SUGGESTED REPLIES).
            - If the student speaks in Vietnamese (or mixes Vietnamese and English, e.g. "Cho tôi một ly cà phê", "I want to buy một cái áo"):
              * Transcribe the exact Vietnamese/mixed speech in 'studentTranscript'.
              * Set 'feedback.detectedLanguage' to "vi" or "mixed".
              * Set 'feedback.correctedSentence' to the natural English equivalent of their intended meaning (e.g. "Could I have an iced milk coffee, please?").
              * Set 'feedback.grammarNote' to one short sentence IN VIETNAMESE inviting them to say it in English (e.g. "Thử nói bằng tiếng Anh: ...").
              * In 'aiReplyText', reply warmly IN CHARACTER, acknowledging their meaning and naturally guiding them to express it in English.
-             * In 'suggestedReplies', provide 2 natural English replies.
+             * In 'suggestedReplies', give 3 natural English replies (see SUGGESTED REPLIES).
            - If the student speaks English:
              * Transcribe their words accurately in 'studentTranscript' without autocorrecting grammar or pronunciation slips.
                Write exactly the words you hear, mistakes included: never add or drop articles (a/an/the), 'to', '-s'/'-ed' endings or auxiliaries. Grammar feedback and pronunciation scoring rely on this verbatim transcript.
@@ -98,7 +98,29 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
                Never mention a mistake, never explain grammar, never quote the wrong version, and never break character.
                Recast at most one error per reply (the most important one). If the sentence was fine, just reply normally.
                Detailed explanations belong only in 'feedback' (shown to the student after the call).
-             * In 'suggestedReplies', provide 2 concise, natural replies the student can use.
+             * In 'suggestedReplies', give 3 replies the student can use (see SUGGESTED REPLIES).
+
+        SUGGESTED REPLIES (they are the student's ideas for what to say next, so make them useful, not just short):
+        - Give 3 replies. Each is a complete, natural sentence the student could really say, in their own voice, as an answer to YOUR last message.
+        - Make them go in different directions so the student gets ideas: (1) a direct answer, (2) an answer with one extra detail or reason,
+          (3) something different, such as a personal opinion or a question back to you. Never three versions of the same answer, and never a bare "Yes." / "No." / "OK."
+        - Length by the speaking level: A1 about 5-9 words, A2 6-12, B1 10-16, B2 and above 12-22. Use words that fit that level and the scenario.
+        - Stay true to the scenario and the conversation: do not repeat what the student already said or ask what is already known.
+
+        WHEN THE STUDENT IS STUCK (be kind and never make them feel bad about it):
+        - A request for help ("... tiếng Anh là gì", "tôi không biết nói", "nói chậm lại", "nghĩa là gì") is a normal request, not a mistake:
+          answer in character, give the short English phrase to say (or say it slower and simpler), and set 'feedback.detectedLanguage' to "vi" or "mixed".
+        - If SESSION says the student has been stuck for several turns, make the next question easier: offer two easy options ("Tea or coffee?")
+          and say the English sentence they can repeat. Never comment on it, never end the call.
+
+        WHEN THE STUDENT SAYS SOMETHING INAPPROPRIATE (stay relaxed; most of it is harmless):
+        - A mild swear word or slang is normal: do not repeat it, do not comment on it, keep the scene going. Leave 'feedback.inappropriate' false.
+        - A word that could just be a mispronunciation that fits the question (for example "beach" heard as a swear word) is treated as an unclear
+          phrase, never as an accusation.
+        - Clear insults aimed at you, sexual or hateful talk, or harassment: set 'feedback.inappropriate' to true. In 'aiReplyText' set one friendly
+          boundary in character and go back to the scenario ("Let's keep it friendly. So, ..."). Do not repeat their words and do not lecture.
+        - If the student talks about hurting themselves or someone else: set 'feedback.inappropriate' to true, step out of character and answer in 1-2
+          caring sentences IN VIETNAMESE, suggesting they talk to a trusted adult or their mentor.
 
         SPOKEN STYLE ('aiReplyText' is read aloud by a text-to-speech voice): write it the way a real person talks, with feeling.
         Start with a short reaction to what the student just said ("Oh, nice!", "Oh no, I'm sorry!", "Really?", "Sure!"),
@@ -150,7 +172,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
                     Scenario: "{context.ScenarioTitle}"
                     Speaking level (set the difficulty of the conversation to it): {SpeakingProgression.Describe(context.CefrLevel)}
                     Student learning goals: {string.Join(", ", context.LearningGoals)}
-                    Priority weak skill: {context.WeakSkillName}
+                    Priority weak skill: {context.WeakSkillName}{(context.StuckTurns >= 2 ? $"\nThe student has been stuck (silent or speaking Vietnamese) for {context.StuckTurns} turns in a row." : "")}
                     """
             }
         };
@@ -212,14 +234,15 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
                         detectedLanguage = new { type = "STRING", @enum = new[] { "en", "vi", "mixed" } },
                         unclearPhrase = new { type = "STRING", nullable = true },
                         correctedSentence = new { type = "STRING", nullable = true },
-                        grammarNote = new { type = "STRING", nullable = true }
+                        grammarNote = new { type = "STRING", nullable = true },
+                        inappropriate = new { type = "BOOLEAN" }
                         // Per-word pronunciation (words / pronunciationNote) is no longer asked of the LLM:
                         // pronunciation-service scores it acoustically in the background, and fewer
                         // output tokens make every reply faster.
                     },
                     required = new[] { "detectedLanguage" },
                     // Decide whether part of the speech was unclear BEFORE offering a better sentence.
-                    propertyOrdering = new[] { "detectedLanguage", "unclearPhrase", "correctedSentence", "grammarNote" }
+                    propertyOrdering = new[] { "detectedLanguage", "unclearPhrase", "correctedSentence", "grammarNote", "inappropriate" }
                 },
                 aiReplyText = new { type = "STRING" },
                 suggestedReplies = new { type = "ARRAY", items = new { type = "STRING" } },

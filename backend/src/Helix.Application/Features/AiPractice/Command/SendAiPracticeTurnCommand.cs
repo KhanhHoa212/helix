@@ -21,6 +21,7 @@ public sealed record SendAiPracticeTurnCommand(
     string? AudioFileName,
     string? AudioContentType,
     long? AudioFileSize,
+    bool UsedHint = false,
     // Set by the streaming endpoint: runs as soon as the reply text is ready, before the feedback
     // and the database write, so the client can start speaking it.
     Func<AiTurnPreviewDto, CancellationToken, Task>? OnReplyReady = null) : IRequest<IReadOnlyList<AiConversationTurnDto>>;
@@ -169,7 +170,8 @@ public sealed class SendAiPracticeTurnCommandHandler
             CloseWhenGoalsDone: !session.IsExtended,
             IsGuided: AiCallPlan.IsGuided(session.CefrLevel),
             CurrentTurn: userTurnsBefore + 1,
-            Persona: ScenarioPersonas.Find(session.ScenarioId));
+            Persona: ScenarioPersonas.Find(session.ScenarioId),
+            StuckTurns: AiCallPlan.StuckTurns(session.Turns));
 
         // Upload to storage concurrently while Gemini evaluates turn
         long geminiMs = 0;
@@ -190,6 +192,8 @@ public sealed class SendAiPracticeTurnCommandHandler
         }
 
         var evaluation = await evaluationTask;
+        // A hint on screen means the sentence may have been read out: it is kept, but not judged for grammar.
+        if (request.UsedHint && evaluation.Feedback is { } hinted) evaluation = evaluation with { Feedback = hinted with { UsedHint = true } };
 
         var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
 

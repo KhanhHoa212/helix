@@ -80,6 +80,7 @@ public static class SpeakingProgression
         Domain.Entities.AiPracticeSession session,
         SessionScores scores,
         AiSessionPronunciationDto? pronunciation,
+        IReadOnlyCollection<AiTurnFeedbackDto?> userFeedback,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
@@ -91,8 +92,17 @@ public static class SpeakingProgression
         var sessionKey = $"speaking:{session.Id}";
 
         // Valid: every part of the score was measured, so the scores of different calls can be compared.
-        var valid = AiCallPlan.CountUserTurns(session.Turns) >= MinHeardTurns
-            && pronunciation is { } p && p.ScoredTurns >= MinPronunciationTurns
+        // Not too strict: speaking some Vietnamese, or one stray remark, never costs a call. Only a call that is mostly Vietnamese
+        // (more than half of the heard turns) or has repeated inappropriate talk is left out.
+        var heard = AiCallPlan.CountUserTurns(session.Turns);
+        // The scores must stand for the call: at least half of the turns the student really tried to answer in English by voice were scored.
+        // Turns that could not be scored (unclear speech, a failed scoring job) stay in the count; typed messages, silence and Vietnamese turns are left out.
+        var attempts = session.Turns.Count(t => t.Role == "user" && t.AudioStorageKey is not null && t.Content != AiCallPlan.NoSpeechTranscript
+            && !AiCallPlan.IsLanguageBridge(AiPracticeJson.Read<AiTurnFeedbackDto>(t.FeedbackJson)));
+        var valid = heard >= MinHeardTurns
+            && userFeedback.Count(AiCallPlan.IsLanguageBridge) * 2 <= heard
+            && userFeedback.Count(f => f?.Inappropriate == true) < 2
+            && pronunciation is { } p && p.ScoredTurns >= MinPronunciationTurns && p.ScoredTurns * 2 >= attempts
             && scores.Pronunciation is not null && scores.Fluency is not null && scores.Goals is not null
             && scores.Grammar is not null && scores.GrammarCheckedTurns >= MinGrammarTurns;
 

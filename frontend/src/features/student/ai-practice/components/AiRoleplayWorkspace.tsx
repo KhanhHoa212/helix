@@ -191,8 +191,9 @@ export function AiRoleplayWorkspace({
   } = useAiSpeech();
 
   const speak = useCallback(
-    (text: string) =>
+    (text: string, expressive = false) =>
       speakAiVoice(text, {
+        expressive,
         voiceName: selectedScenario?.voiceName,
         cefrLevel,
         isElementary,
@@ -229,7 +230,7 @@ export function AiRoleplayWorkspace({
       lastSpokenTurnIdRef.current !== latestTurn.id
     ) {
       lastSpokenTurnIdRef.current = latestTurn.id;
-      speak(latestTurn.content);
+      speak(latestTurn.content, true);
     }
   }, [session, autoSpeechEnabled, turns, speak]);
 

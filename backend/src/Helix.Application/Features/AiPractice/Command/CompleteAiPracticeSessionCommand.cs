@@ -200,7 +200,7 @@ public sealed class CompleteAiPracticeSessionCommandHandler
         var gate = await SpeakingProgression.EnterAsync(studentId, cancellationToken);
         try
         {
-            levelProgress = await SpeakingProgression.AssessAsync(_context, session, scores, pronunciation, now, cancellationToken);
+            levelProgress = await SpeakingProgression.AssessAsync(_context, session, scores, pronunciation, userTurns.Select(t => t.Feedback).ToList(), now, cancellationToken);
             summaryResult = summaryResult with { LevelProgress = levelProgress };
 
             session.Status = "Completed";

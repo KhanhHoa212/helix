@@ -53,6 +53,9 @@ export interface CallHelper {
   speakText?: string;
   /** Vietnamese meaning shown under the text (guided mode). */
   textVi?: string | null;
+  /** Shows the next idea when there are several ("1/3"); each one goes in a different direction. */
+  onNext?: () => void;
+  nextLabel?: string;
   tone?: "neutral" | "warning";
 }
 
@@ -348,17 +351,31 @@ export function AiVoiceCallView({
                       <span>{helper.text}</span>
                     </button>
                   ) : (
-                    <div className="inline-flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/95 px-3.5 py-1.5 text-xs font-medium text-slate-800 shadow-2xs">
-                      <Lightbulb size={13} className="shrink-0 text-amber-500" />
-                      <span>{helper.text}</span>
-                      {helper.speakText && onSpeak && (
+                    <div className="inline-flex max-w-md flex-col items-start gap-1 rounded-2xl border border-slate-200/90 bg-white/95 px-3.5 py-2 text-left text-xs font-medium text-slate-800 shadow-2xs">
+                      <div className="flex items-start gap-2">
+                        <Lightbulb size={13} className="mt-0.5 shrink-0 text-amber-500" />
+                        <span className="leading-snug">{helper.text}</span>
+                        {helper.speakText && onSpeak && (
+                          <button
+                            type="button"
+                            onClick={() => onSpeak(helper.speakText!)}
+                            aria-label="Listen to hint"
+                            className="mt-0.5 ml-1 shrink-0 cursor-pointer text-slate-500 hover:text-slate-900"
+                          >
+                            <Volume2 size={13} />
+                          </button>
+                        )}
+                      </div>
+                      {helper.textVi && (
+                        <span className="pl-5 font-normal leading-snug text-slate-500">{helper.textVi}</span>
+                      )}
+                      {helper.onNext && (
                         <button
                           type="button"
-                          onClick={() => onSpeak(helper.speakText!)}
-                          aria-label="Listen to hint"
-                          className="text-slate-500 hover:text-slate-900 cursor-pointer ml-1"
+                          onClick={helper.onNext}
+                          className="cursor-pointer pl-5 font-semibold text-brand-700 hover:text-brand-800"
                         >
-                          <Volume2 size={13} />
+                          Another idea{helper.nextLabel ? ` · ${helper.nextLabel}` : ""}
                         </button>
                       )}
                     </div>

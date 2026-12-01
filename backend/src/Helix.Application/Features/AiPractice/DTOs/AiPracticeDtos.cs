@@ -82,7 +82,12 @@ public sealed record AiTurnFeedbackDto(
     IReadOnlyList<AiWordPronunciationDto>? Words = null,
     string? DetectedLanguage = "en",
     AiPronunciationScoresDto? PronunciationScores = null,
-    string? UnclearPhrase = null);
+    string? UnclearPhrase = null,
+    // Clear insults, sexual or hateful talk, or talk of self-harm. Mild swearing and mispronounced words are not flagged.
+    bool Inappropriate = false,
+    // The learner had a suggested reply or a nudge on screen when they spoke, so the sentence may be read out: it still counts for the goals and
+    // the pronunciation, but not for grammar.
+    bool UsedHint = false);
 
 /// <summary>
 /// The part of a streamed turn that is ready before the feedback: what the learner said and the
@@ -212,7 +217,9 @@ public sealed record AiRoleplayPromptContext(
     // Call report only: the measured scores, so the feedback text agrees with the numbers shown.
     Common.SessionScores? MeasuredScores = null,
     // The character's name and a few facts about them (built-in scenarios only).
-    Common.ScenarioPersona? Persona = null);
+    Common.ScenarioPersona? Persona = null,
+    // How many of the learner's latest turns in a row were silent or in Vietnamese (the partner then makes its question easier).
+    int StuckTurns = 0);
 
 public sealed record GeminiRoleplayEvaluationResult(
     string StudentTranscript,

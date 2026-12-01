@@ -89,6 +89,23 @@ public static class AiCallPlan
     public static int CountUserTurns(IEnumerable<AiPracticeTurn> turns) =>
         turns.Count(t => t.Role == "user" && !string.Equals(t.Content, NoSpeechTranscript, StringComparison.Ordinal));
 
+    /// <summary>A Vietnamese or mixed turn: it is answered with the English phrase to say but reaches no goal.</summary>
+    public static bool IsLanguageBridge(AiTurnFeedbackDto? feedback) =>
+        string.Equals(feedback?.DetectedLanguage, "vi", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(feedback?.DetectedLanguage, "mixed", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>How many of the learner's latest turns in a row were silent or in Vietnamese. Two or more makes the partner ease the next question.</summary>
+    public static int StuckTurns(IEnumerable<AiPracticeTurn> turns)
+    {
+        var stuck = 0;
+        foreach (var turn in turns.Where(t => t.Role == "user").Reverse())
+        {
+            if (turn.Content != NoSpeechTranscript && !IsLanguageBridge(AiPracticeJson.Read<AiTurnFeedbackDto>(turn.FeedbackJson))) break;
+            stuck++;
+        }
+        return stuck;
+    }
+
     public static bool HasEnded(AiPracticeSession session, IReadOnlyCollection<ObjectiveState> objectives, int userTurnCount)
     {
         if (session.MaxUserTurns <= 0)

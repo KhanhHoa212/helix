@@ -98,7 +98,7 @@ export function useAiRoleplaySession() {
   );
 
   const sendTurn = useCallback(
-    async (payload: { audioBlob?: Blob; fileName?: string; text?: string }) => {
+    async (payload: { audioBlob?: Blob; fileName?: string; text?: string; usedHint?: boolean }) => {
       if (!currentSession) {
         throw new Error("No active session");
       }

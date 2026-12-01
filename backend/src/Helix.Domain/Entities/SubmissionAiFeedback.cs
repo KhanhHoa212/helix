@@ -69,6 +69,12 @@ public class SubmissionAiFeedback : BaseEntity
     public DateTimeOffset? GeneratedAt { get; set; }
 
     /// <summary>
+    /// Language ("vi" or "en") the AI feedback was written in. Null for rows created before
+    /// the language option existed (those were always Vietnamese).
+    /// </summary>
+    public string? Language { get; set; }
+
+    /// <summary>
     /// Mentor review gate. Only <see cref="AiFeedbackReviewStatus.Approved"/> content is shown to the student.
     /// </summary>
     public AiFeedbackReviewStatus ReviewStatus { get; set; } = AiFeedbackReviewStatus.Pending;

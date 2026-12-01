@@ -1,90 +1,148 @@
 import { Tabs } from "@/components/ui";
 import { Navigate, useParams, useSearchParams } from "react-router-dom";
 import { useApiResource } from "@/shared/hooks/useApiResource";
-import { collectPagedItems } from "@/shared/api/collectPagedItems";
-import { sessionsApi } from "@/features/sessions/api/sessionsApi";
-import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
-import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
+import { classesApi } from "@/features/coordinator/api/classesApi";
+import {
+  loadClassSessions,
+  loadClassTasks,
+  studentClassKeys,
+} from "@/features/student/api/studentClassQueries";
+import {
+  EmptyState,
+  ErrorState,
+  SkeletonState,
+} from "@/components/common/AsyncStates";
 import { ClassCoursework } from "@/features/student/components/ClassCoursework";
 import { sessionInstant } from "@/features/student/home/homeTime";
+import type { Session } from "@/features/sessions/types";
 import { useTranslation } from "@/shared/i18n";
+
+/** The first session that has not ended yet, or the last one when the class is over. */
+function nextOrLastSession(slots: Session[]) {
+  const now = Date.now();
+  const ordered = slots
+    .filter((s) => s.status !== "Cancelled")
+    .sort(
+      (a, b) =>
+        sessionInstant(a, "start") - sessionInstant(b, "start") || a.id - b.id,
+    );
+  return ordered.find((s) => sessionInstant(s, "end") > now) || ordered.at(-1);
+}
 
 export default function ClassEntryPage() {
   const { classId: rawId } = useParams();
   const [params, setParams] = useSearchParams();
-  const { t } = useTranslation("studentAssignments");
+  const { t } = useTranslation([
+    "studentAssignments",
+    "classSpace",
+    "studentHome",
+  ]);
   const classId = Number(rawId);
   const valid =
     /^\d+$/.test(rawId || "") && Number.isSafeInteger(classId) && classId > 0;
-  const resource = useApiResource(
-    async (signal) => {
-      const [slots, tasks] = await Promise.all([
-        collectPagedItems((pageNumber) =>
-          sessionsApi.list(
-            { classId, pageNumber, pageSize: 100, excludeCancelled: true },
-            { signal },
-          ),
-        ),
-        collectPagedItems((pageNumber) =>
-          assignmentsApi.list(
-            { classId, pageNumber, pageSize: 100 },
-            { signal },
-          ),
-        ),
-      ]);
-      const ordered = slots
-        .filter((s) => s.status !== "Cancelled")
-        .sort(
-          (a, b) =>
-            sessionInstant(a, "start") - sessionInstant(b, "start") ||
-            a.id - b.id,
-        );
-      return {
-        target:
-          ordered.find((s) => sessionInstant(s, "end") > Date.now()) ||
-          ordered.at(-1),
-        tasks,
-      };
-    },
+  // Sessions alone decide where to go, so the redirect does not wait for assignments or the class card.
+  // All three share their cache entries with the session workspace and the overview.
+  const slots = useApiResource(
+    (signal) => loadClassSessions(classId, signal),
     [classId],
-    { enabled: valid },
+    { enabled: valid, queryKey: studentClassKeys.sessions(classId) },
+  );
+  const tasks = useApiResource(
+    (signal) => loadClassTasks(classId, signal),
+    [classId],
+    { enabled: valid, queryKey: studentClassKeys.tasks(classId) },
+  );
+  const classDetail = useApiResource(
+    (signal) => classesApi.get(classId, { signal }).catch(() => null),
+    [classId],
+    { enabled: valid, queryKey: ["student", "class-detail", classId] },
   );
   if (!valid) return <Navigate to="/student/courses" replace />;
-  if (resource.error)
-    return <ErrorState error={resource.error} onRetry={resource.reload} />;
-  if (!resource.data) return <SkeletonState />;
+  if (slots.error)
+    return <ErrorState error={slots.error} onRetry={slots.reload} />;
+  if (!slots.data) return <SkeletonState />;
+  const target = nextOrLastSession(slots.data);
+  const requestedView = params.get("view");
+  const requestedTab = params.get("tab");
+  const view =
+    requestedView === "materials" ||
+    requestedView === "tasks" ||
+    requestedView === "attendance"
+      ? requestedView
+      : null;
   const tab =
-    params.get("tab") === "grades"
+    requestedTab === "grades"
       ? "grades"
-      : params.get("tab") === "tasks"
+      : requestedTab === "tasks"
         ? "tasks"
         : "overview";
-  if (resource.data.target)
+  if (target)
     return (
       <Navigate
-        to={`/student/classes/${classId}/sessions/${resource.data.target.id}?tab=${tab}`}
+        to={`/student/classes/${classId}/sessions/${target.id}?${view ? `view=${view}` : `tab=${tab}`}`}
         replace
       />
     );
+  if (tasks.error)
+    return <ErrorState error={tasks.error} onRetry={tasks.reload} />;
+  if (!tasks.data) return <SkeletonState />;
+  const taskList = tasks.data;
+  const detail = classDetail.data;
+  const fallbackSection =
+    view === "attendance" || requestedTab === "attendance"
+      ? "attendance"
+      : view === "materials" || requestedTab === "materials"
+        ? "materials"
+        : tab === "grades"
+          ? "grades"
+          : "tasks";
   return (
-    <section className="overflow-hidden rounded-2xl border border-line bg-white">
+    <section className="mx-auto max-w-6xl overflow-hidden rounded-2xl border border-line bg-white">
       <header className="border-b border-line p-5">
         <h1 className="text-xl font-semibold">
-          {resource.data.tasks[0]?.className || t("workspaceClasses")}
+          {detail?.name || taskList[0]?.className || t("workspaceClasses")}
         </h1>
+        {(detail?.courseName || detail?.mentor?.fullName) && (
+          <p className="mt-1 text-sm text-ink-muted">
+            {[detail.courseName, detail.mentor?.fullName]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        )}
       </header>
       <div className="px-5 pt-4">
         <Tabs
           label={t("classWorkScope")}
-          active={tab === "grades" ? "grades" : "tasks"}
+          active={fallbackSection}
           items={[
             { key: "tasks", label: t("workspaceAssignments") },
             { key: "grades", label: t("workspaceGrades") },
+            { key: "materials", label: t("classSpace:tab.materials") },
+            { key: "attendance", label: t("workspaceAttendance") },
           ]}
           onChange={(value) => setParams({ tab: value }, { replace: true })}
         />
       </div>
-      <ClassCoursework tasks={resource.data.tasks} grades={tab === "grades"} />
+      {fallbackSection === "attendance" ? (
+        <div className="p-5">
+          <EmptyState
+            title={t("classSpace:attendanceNoSessions")}
+            description={t("studentHome:journeyNoSessions")}
+          />
+        </div>
+      ) : fallbackSection === "materials" ? (
+        <div className="p-5">
+          <EmptyState
+            title={t("classSpace:tab.materials")}
+            description={t("classSpace:noClassMaterials")}
+          />
+        </div>
+      ) : (
+        <ClassCoursework
+          tasks={taskList}
+          grades={fallbackSection === "grades"}
+        />
+      )}
     </section>
   );
 }

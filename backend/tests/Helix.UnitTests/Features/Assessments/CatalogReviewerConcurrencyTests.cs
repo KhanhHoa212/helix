@@ -140,7 +140,8 @@ public sealed class CatalogReviewerConcurrencyTests
         Assert.Equal(["ONLY"], result.Findings.Select(f => f.Code));
     }
 
+    // The paid Gemini key allows parallel requests; one review batch at a time made approving 20 questions slow.
     [Fact]
-    public void TheDefault_KeepsGeminiReviewsSequential() =>
-        Assert.Equal(1, new GeminiOptions().ReviewConcurrency);
+    public void TheDefault_RunsFourReviewBatchesAtOnce() =>
+        Assert.Equal(4, new GeminiOptions().ReviewConcurrency);
 }

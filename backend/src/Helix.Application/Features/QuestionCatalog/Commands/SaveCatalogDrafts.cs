@@ -176,7 +176,6 @@ internal static class CatalogDraftWriter
             ? known
             : await CatalogAuthoringAccess.BankAsync(db, input.BankType, ct);
         var saved = await QuestionAsync(db, input, bank.BankId, actorId, null, ct, context);
-        await db.SaveChangesAsync(ct);
         // Standalone cards remain single questions in the UI. Versioned delivery always pins a set.
         // A version created by this call (no Id) cannot belong to a set yet, so that lookup is only for an edit.
         var membership = input.Id is null ? null : await db.QuestionSetItems.Include(x => x.SetVersion)
@@ -194,8 +193,9 @@ internal static class CatalogDraftWriter
             var set = new QuestionSetVersion { SetKey=key, BankId=bank.BankId, VersionNumber=version+1, CreatedBy=actorId,
                 Title=saved.Prompt.Length>300 ? saved.Prompt[..300] : saved.Prompt };
             db.QuestionSetVersions.Add(set);
-            await db.SaveChangesAsync(ct);
-            db.QuestionSetItems.Add(new QuestionSetItem { BankId=bank.BankId, SetVersionId=set.Id, QuestionVersionId=saved.Id, DisplayOrder=0 });
+            // The set and its item go to the database with the question's options and labels in one statement batch: the
+            // item points at the new set through the navigation, so no save is needed just to learn the set's id.
+            db.QuestionSetItems.Add(new QuestionSetItem { BankId=bank.BankId, SetVersion=set, QuestionVersionId=saved.Id, DisplayOrder=0 });
         }
         else
         {

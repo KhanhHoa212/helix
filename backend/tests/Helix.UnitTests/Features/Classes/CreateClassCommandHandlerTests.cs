@@ -1,5 +1,6 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Classes.Commands.CreateClass;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -41,6 +42,7 @@ public class CreateClassCommandHandlerTests
         _contextMock.Setup(c => c.Courses).Returns(coursesMock.Object);
         _contextMock.Setup(c => c.Users).Returns(usersMock.Object);
         _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
+        _contextMock.Setup(c => c.Sessions).Returns(new List<Session>().BuildMockDbSet().Object);
         _contextMock.Setup(c => c.Classes.Add(It.IsAny<Class>()))
             .Callback<Class>(cl => classes.Add(cl));
         _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
@@ -160,6 +162,7 @@ public class CreateClassCommandHandlerTests
         _contextMock.Setup(c => c.Courses).Returns(coursesMock.Object);
         _contextMock.Setup(c => c.Users).Returns(usersMock.Object);
         _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
+        _contextMock.Setup(c => c.Sessions).Returns(new List<Session>().BuildMockDbSet().Object);
         _contextMock.Setup(c => c.Classes.Add(It.IsAny<Class>()))
             .Callback<Class>(cl =>
             {
@@ -191,5 +194,71 @@ public class CreateClassCommandHandlerTests
         Assert.Equal(99, result.Id);
         Assert.Equal("99", auditScope.Current.EntityId);
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task Handle_WhenMentorIdProvided_EnqueuesNotificationForMentorAndDispatchesRealtime()
+    {
+        // Arrange
+        var course = new Course
+        {
+            Id = 1,
+            Name = "English A1",
+            ProgramId = 10,
+            Program = new Program { Id = 10, Name = "Hope Program", StartDate = new(2026, 9, 1), EndDate = new(2026, 12, 31) },
+            Status = CourseStatus.Active
+        };
+
+        var mentor = new User
+        {
+            Id = 55,
+            FullName = "Mentor Test",
+            Role = UserRole.Mentor,
+            Status = UserStatus.Active
+        };
+
+        var coursesMock = new List<Course> { course }.BuildMockDbSet();
+        var usersMock = new List<User> { mentor }.BuildMockDbSet();
+        var classes = new List<Class>();
+        var classesMock = classes.BuildMockDbSet();
+
+        _contextMock.Setup(c => c.Courses).Returns(coursesMock.Object);
+        _contextMock.Setup(c => c.Users).Returns(usersMock.Object);
+        _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
+        _contextMock.Setup(c => c.Sessions).Returns(new List<Session>().BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.Classes.Add(It.IsAny<Class>()))
+            .Callback<Class>(cl =>
+            {
+                cl.Id = 77;
+                classes.Add(cl);
+            });
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1);
+
+        var publisherMock = new Mock<IAppNotificationPublisher>();
+        var handler = new CreateClassCommandHandler(_contextMock.Object, publisherMock.Object);
+        var command = new CreateClassCommand(
+            1,
+            "Class With Mentor",
+            25,
+            new DateOnly(2026, 9, 15),
+            new DateOnly(2026, 12, 15),
+            "T2, T5",
+            MentorId: 55L
+        );
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Equal(55, result.MentorId);
+        publisherMock.Verify(p => p.Enqueue(
+            55,
+            NotificationType.MentorAssigned,
+            It.Is<string>(t => t.Contains("Class With Mentor")),
+            It.Is<string>(c => c.Contains("English A1")),
+            "/mentor/classes/77"), Times.Once);
+        publisherMock.Verify(p => p.DispatchQueuedRealtimeAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 }

@@ -6,17 +6,22 @@ import { Link } from "react-router-dom";
 import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
 import {
   ArrowUpRight,
+  BarChart3,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Info,
   Layers,
   RotateCcw,
   Search,
-  X,
+  UserCheck,
   Users,
-  Clock,
-  Info,
-  BarChart3,
+  X,
 } from "lucide-react";
-import { Button, Modal, buttonClassName } from "@/components/ui";
+import { Button } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
 import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
@@ -41,10 +46,10 @@ type ResultView = "HasResult" | "All" | PlacementProgressStatus;
 
 function getCefrBadgeStyle(level: string) {
   if (level.includes("C")) {
-    return "bg-purple-50 text-purple-800 border-purple-200/90";
+    return "bg-teal-50 text-teal-800 border-teal-200";
   }
   if (level.includes("B")) {
-    return "bg-sky-50 text-sky-800 border-sky-200/90";
+    return "bg-brand-50 text-brand-800 border-brand-200";
   }
   if (level.includes("A2")) {
     return "bg-emerald-50 text-emerald-800 border-emerald-200/90";
@@ -53,15 +58,15 @@ function getCefrBadgeStyle(level: string) {
 }
 
 function getCefrDotColor(level: string) {
-  if (level.includes("C")) return "bg-purple-500";
-  if (level.includes("B")) return "bg-sky-500";
+  if (level.includes("C")) return "bg-teal-600";
+  if (level.includes("B")) return "bg-brand-600";
   if (level.includes("A2")) return "bg-emerald-500";
   return "bg-amber-500";
 }
 
 function getCefrBarColor(level: string) {
-  if (level.includes("C")) return "bg-purple-500";
-  if (level.includes("B")) return "bg-sky-500";
+  if (level.includes("C")) return "bg-teal-600";
+  if (level.includes("B")) return "bg-brand-600";
   if (level.includes("A2")) return "bg-emerald-500";
   return "bg-amber-400";
 }
@@ -111,7 +116,7 @@ function Score({
           <div className="flex items-center gap-1.5 flex-wrap">
             <span
               className={cn(
-                "inline-flex items-center justify-center rounded-md px-2 py-0.5 text-xs font-bold border shadow-2xs",
+                "inline-flex items-center justify-center rounded-full px-2.5 py-0.5 text-xs font-bold border",
                 getCefrBadgeStyle(cefr),
               )}
             >
@@ -126,7 +131,10 @@ function Score({
         </div>
       )}
       {row.levelHolding && row.estimatedCefr && (
-        <p data-level-holding className="text-[11px] font-medium text-amber-700 flex items-center gap-1 mt-0.5">
+        <p
+          data-level-holding
+          className="text-[11px] font-medium text-amber-700 flex items-center gap-1 mt-0.5"
+        >
           <span className="size-1.5 rounded-full bg-amber-500 shrink-0" />
           <span>
             {t("assessments:adaptive.overviewHolding", {
@@ -263,6 +271,12 @@ export function PlacementResultsPage() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<PlacementOverviewRow | null>(null);
   const [attemptId, setAttemptId] = useState<number | null>(null);
+  const [activeTab, setActiveTab] = useState<"overview" | "detail">("overview");
+  const [panelOpen, setPanelOpen] = useState(() =>
+    typeof window !== "undefined"
+      ? window.matchMedia("(min-width: 900px)").matches
+      : true,
+  );
   const programsQuery = useProgramOptions();
   useEffect(() => {
     if (search.trim() === appliedSearch) return;
@@ -339,21 +353,6 @@ export function PlacementResultsPage() {
               buttonClassName="!h-10 rounded-xl border-slate-200 text-sm font-medium"
               matchTriggerWidth
             />
-            <select
-              aria-label={t("assessments:resultsView.attempt")}
-              value={attemptId ?? ""}
-              onChange={(e) => setAttemptId(Number(e.target.value))}
-              className="sr-only"
-              tabIndex={-1}
-            >
-              {historyItems?.map((item) => (
-                <option key={item.attemptId} value={item.attemptId}>
-                  {formatDateTime(item.testedAt)} · {item.assessmentTitle} ·{" "}
-                  {item.estimatedCefr ??
-                    t("assessments:adaptive.notEnoughEvidence")}
-                </option>
-              ))}
-            </select>
           </div>
         </div>
         {historyQuery.hasNextPage && (
@@ -383,6 +382,13 @@ export function PlacementResultsPage() {
   function openResult(row: PlacementOverviewRow) {
     setSelected(row);
     setAttemptId(row.hasResult ? row.attemptId : null);
+    setActiveTab("detail");
+    if (
+      typeof window !== "undefined" &&
+      !window.matchMedia("(min-width: 900px)").matches
+    ) {
+      setPanelOpen(false);
+    }
   }
   function statusText(row: PlacementOverviewRow) {
     if (row.hasResult && row.status === "InProgress")
@@ -405,8 +411,13 @@ export function PlacementResultsPage() {
     }
     return acc;
   }, {});
-  const cefrLevels = Object.entries(cefrCounts).sort(([a], [b]) => a.localeCompare(b));
-  const totalCefrStudents = cefrLevels.reduce((sum, [, count]) => sum + count, 0);
+  const cefrLevels = Object.entries(cefrCounts).sort(([a], [b]) =>
+    a.localeCompare(b),
+  );
+  const totalCefrStudents = cefrLevels.reduce(
+    (sum, [, count]) => sum + count,
+    0,
+  );
 
   const programOptions: DropdownOption<string | number>[] = [
     { value: "All", label: t("assessments:allPrograms") },
@@ -424,628 +435,770 @@ export function PlacementResultsPage() {
     { value: "All", label: t("assessments:allStatuses") },
   ];
 
+  const completedPercent =
+    summary &&
+    isResultNumber(summary.totalStudents) &&
+    summary.totalStudents > 0 &&
+    isResultNumber(summary.resultCount)
+      ? Math.round((summary.resultCount / summary.totalStudents) * 100)
+      : 0;
+  const selectedIndex = selected
+    ? items.findIndex((r) => r.studentId === selected.studentId)
+    : -1;
+
   return (
-    <div className="space-y-4" data-placement-results>
-      <header className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              {t("assessments:resultsTitle")}
-            </h1>
-            <p className="mt-1 text-sm leading-6 text-slate-500">
-              {t("assessments:resultsView.intro")}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Link
-              to="/coordinator/assessments"
-              className={buttonClassName({ variant: "outline", size: "sm" })}
-            >
-              <Layers size={15} />
-              {t("assessments:catalog.results.openQuestionBankBtn")}
-            </Link>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={overviewQuery.isFetching}
-              onClick={() => void overviewQuery.refetch()}
-            >
-              <RotateCcw
-                size={15}
-                className={
-                  overviewQuery.isFetching ? "animate-spin" : undefined
-                }
-              />
-              {t("common:actions.refresh")}
-            </Button>
-          </div>
-        </div>
-
-        <div
-          className="mt-4 grid grid-cols-3 gap-2.5 sm:gap-3.5"
-          aria-busy={overviewQuery.isLoading}
-        >
-          <div
-            data-placement-metric="resultCount"
-            className="min-w-0 rounded-2xl border border-emerald-100/90 bg-emerald-50/40 p-3.5 sm:p-4 shadow-2xs transition-all hover:shadow-xs"
-          >
-            <div className="flex items-center justify-between gap-1 text-emerald-800 text-xs sm:text-sm font-semibold">
-              <span className="truncate">{t("assessments:resultsView.resultsCount")}</span>
-              <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+    <div
+      className="flex h-full min-h-0 w-full flex-col overflow-y-auto bg-transparent"
+      data-placement-results
+    >
+      {/* ─── 1. Floating Transparent Top Bar on Canvas (exact TeachingWorkspacePage clone) ─── */}
+      <header className="relative z-30 shrink-0 px-4 py-2 sm:px-5 lg:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="mb-1 flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
+              <Link
+                to="/coordinator/assessments"
+                className="inline-flex min-h-6 shrink-0 items-center gap-1 hover:text-brand-700"
+              >
+                <ChevronLeft className="size-4" />
+                {t("assessments:catalog.title")}
+              </Link>
+              <span aria-hidden="true">/</span>
+              <span className="truncate">{t("assessments:resultsTitle")}</span>
             </div>
-            <p className="mt-2 text-2xl sm:text-3xl font-extrabold tabular-nums text-emerald-950">
-              {overviewQuery.isLoading ? (
-                <span className="inline-block h-8 w-12 animate-pulse rounded bg-emerald-200/60" />
-              ) : (
-                metric("resultCount")
-              )}
-            </p>
-            {summary && isResultNumber(summary.totalStudents) && summary.totalStudents > 0 && isResultNumber(summary.resultCount) && (
-              <div className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
-                <span className="font-bold">
-                  {Math.round((summary.resultCount / summary.totalStudents) * 100)}%
-                </span>
-                <span>{t("assessments:resultsView.completedRate")}</span>
-              </div>
-            )}
-          </div>
 
-          <div
-            data-placement-metric="inProgressCount"
-            className="min-w-0 rounded-2xl border border-amber-100/90 bg-amber-50/40 p-3.5 sm:p-4 shadow-2xs transition-all hover:shadow-xs"
-          >
-            <div className="flex items-center justify-between gap-1 text-amber-800 text-xs sm:text-sm font-semibold">
-              <span className="truncate">{t("assessments:resultsView.takingCount")}</span>
-              <Clock size={16} className="text-amber-600 shrink-0" />
-            </div>
-            <p className="mt-2 text-2xl sm:text-3xl font-extrabold tabular-nums text-amber-950">
-              {overviewQuery.isLoading ? (
-                <span className="inline-block h-8 w-12 animate-pulse rounded bg-amber-200/60" />
-              ) : (
-                metric("inProgressCount")
-              )}
-            </p>
-            {summary && isResultNumber(summary.totalStudents) && summary.totalStudents > 0 && isResultNumber(summary.inProgressCount) ? (
-              <div className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-amber-700">
-                <span className="font-bold">
-                  {Math.round((summary.inProgressCount / summary.totalStudents) * 100)}%
-                </span>
-                <span>{t("assessments:resultsView.inProgressHint")}</span>
-              </div>
-            ) : (
-              <p className="mt-2 text-[11px] font-medium text-amber-700 truncate">
-                {t("assessments:resultsView.inProgressHint")}
-              </p>
-            )}
-          </div>
-
-          <div
-            data-placement-metric="totalStudents"
-            className="min-w-0 rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5 sm:p-4 shadow-2xs transition-all hover:shadow-xs"
-          >
-            <div className="flex items-center justify-between gap-1 text-slate-700 text-xs sm:text-sm font-semibold">
-              <span className="truncate">{t("assessments:resultsView.scopeStudents")}</span>
-              <Users size={16} className="text-brand-600 shrink-0" />
-            </div>
-            <p className="mt-2 text-2xl sm:text-3xl font-extrabold tabular-nums text-slate-900">
-              {overviewQuery.isLoading ? (
-                <span className="inline-block h-8 w-12 animate-pulse rounded bg-slate-200" />
-              ) : (
-                metric("totalStudents")
-              )}
-            </p>
-            <p className="mt-2 text-[11px] font-medium text-slate-500 truncate">
-              {t("assessments:resultsView.cohortScope")}
-            </p>
-          </div>
-        </div>
-
-        {cefrLevels.length > 0 && (
-          <div className="mt-3.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <BarChart3 size={15} className="text-brand-600 shrink-0" />
-                <span className="text-xs font-bold text-slate-700 uppercase tracking-wide">
-                  {t("assessments:resultsView.cefrBreakdown")}
-                </span>
-              </div>
-              <span className="text-xs font-medium text-slate-500">
-                {t("assessments:resultsView.listCount", { count: totalCefrStudents })}
+            <div className="flex min-w-0 flex-wrap items-center gap-3">
+              <h1 className="min-w-0 break-words text-xl font-semibold text-ink">
+                {t("assessments:resultsTitle")}
+              </h1>
+              <span className="hidden items-center gap-1.5 text-xs tabular-nums text-ink-muted sm:inline-flex">
+                <Users className="size-3.5" />
+                {metric("resultCount")} / {metric("totalStudents")}
               </span>
             </div>
-
-            {/* Visual stacked multi-color bar */}
-            <div className="h-2.5 w-full flex overflow-hidden rounded-full bg-slate-200/70 shadow-inner">
-              {cefrLevels.map(([level, count]) => {
-                const percent =
-                  totalCefrStudents > 0
-                    ? (count / totalCefrStudents) * 100
-                    : 0;
-                return (
-                  <div
-                    key={level}
-                    style={{ width: `${percent}%` }}
-                    className={cn(
-                      "h-full transition-all duration-300 first:rounded-l-full last:rounded-r-full",
-                      getCefrBarColor(level),
-                    )}
-                    title={`${level}: ${count} (${Math.round(percent)}%)`}
-                  />
-                );
-              })}
-            </div>
-
-            {/* Legend pills below the bar */}
-            <div className="flex items-center gap-2 flex-wrap pt-0.5">
-              {cefrLevels.map(([level, count]) => {
-                const percent =
-                  totalCefrStudents > 0
-                    ? Math.round((count / totalCefrStudents) * 100)
-                    : 0;
-                return (
-                  <span
-                    key={level}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-slate-200/90 text-slate-800 shadow-2xs"
-                  >
-                    <span
-                      className={cn(
-                        "size-2 rounded-full shrink-0",
-                        getCefrDotColor(level),
-                      )}
-                    />
-                    <span className="font-bold">{level}</span>
-                    <span className="text-slate-400 font-normal">·</span>
-                    <span className="font-extrabold text-slate-900">{count}</span>
-                    <span className="text-[11px] text-slate-400">({percent}%)</span>
-                  </span>
-                );
-              })}
-            </div>
           </div>
-        )}
 
-        <div className="mt-3.5 rounded-xl border border-sky-100 bg-sky-50/60 p-3 sm:p-3.5 text-xs leading-relaxed text-sky-900 flex items-start gap-2.5">
-          <Info size={16} className="text-sky-700 shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            <p>{t("assessments:resultsView.summaryHelp")}</p>
-            {(summary?.resultCount ?? 0) > 0 && (
-              <p className="font-semibold text-sky-950">
-                {t("assessments:adaptive.scoreLimit")}
-              </p>
-            )}
+          <div className="flex min-w-0 max-w-full items-center gap-1.5">
+            <nav
+              aria-label={t("assessments:resultsTitle")}
+              className="flex min-w-0 items-center gap-1 overflow-x-auto rounded-xl border border-line bg-white p-1"
+            >
+              <button
+                type="button"
+                aria-current={activeTab === "overview" ? "page" : undefined}
+                onClick={() => setActiveTab("overview")}
+                className={cn(
+                  "inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs transition-colors sm:px-3",
+                  activeTab === "overview"
+                    ? "bg-brand-50 font-semibold text-brand-800"
+                    : "text-ink-muted hover:bg-slate-100 hover:text-ink",
+                )}
+              >
+                <BarChart3 className="size-4 shrink-0" />
+                <span>{t("assessments:resultsView.tabs.overview")}</span>
+              </button>
+              <button
+                type="button"
+                aria-current={activeTab === "detail" ? "page" : undefined}
+                onClick={() => setActiveTab("detail")}
+                className={cn(
+                  "inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs transition-colors sm:px-3",
+                  activeTab === "detail"
+                    ? "bg-brand-50 font-semibold text-brand-800"
+                    : "text-ink-muted hover:bg-slate-100 hover:text-ink",
+                )}
+              >
+                <UserCheck className="size-4 shrink-0" />
+                <span>{t("assessments:resultsView.tabs.studentDetail")}</span>
+              </button>
+              <Link
+                to="/coordinator/assessments"
+                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs text-ink-muted transition-colors hover:bg-slate-100 hover:text-ink sm:px-3"
+              >
+                <Layers className="size-4 shrink-0 text-brand-600" />
+                <span>
+                  {t("assessments:catalog.results.openQuestionBankBtn")}
+                </span>
+              </Link>
+            </nav>
+
+            <button
+              type="button"
+              disabled={overviewQuery.isFetching}
+              onClick={() => void overviewQuery.refetch()}
+              aria-label={t("common:actions.refresh")}
+              title={t("common:actions.refresh")}
+              className="hidden size-10 shrink-0 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-white hover:text-brand-700 sm:inline-flex"
+            >
+              <RotateCcw
+                className={cn(
+                  "size-4",
+                  overviewQuery.isFetching && "animate-spin",
+                )}
+              />
+            </button>
           </div>
         </div>
       </header>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4">
-        <div className="flex flex-col gap-3 md:flex-row md:items-end">
-          <label className="min-w-0 flex-1">
-            <span className="sr-only">{t("assessments:searchStudent")}</span>
-            <div className="relative">
-              <Search
-                size={17}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-              />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t("assessments:searchStudent")}
-                className="h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white pl-10 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
-              />
-            </div>
-          </label>
-          <div className="relative min-w-0 md:w-60">
-            <CoordinatorSelectDropdown<string | number>
-              ariaLabel={t("assessments:programCohort")}
-              disabled={programsQuery.loading}
-              value={programId}
-              onChange={(val) => {
-                setPage(1);
-                setProgramId(val === "All" ? "All" : Number(val));
-              }}
-              options={programOptions}
-              buttonClassName="!h-10 rounded-xl border-slate-200 text-sm font-medium"
-              matchTriggerWidth
-            />
-            <select
-              aria-label={t("assessments:programCohort")}
-              value={programId}
-              disabled={programsQuery.loading}
-              onChange={(e) => {
-                setPage(1);
-                setProgramId(
-                  e.target.value === "All" ? "All" : Number(e.target.value),
-                );
-              }}
-              className="sr-only"
-              tabIndex={-1}
-            >
-              <option value="All">{t("assessments:allPrograms")}</option>
-              {programsQuery.data?.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="relative min-w-0 md:w-52">
-            <CoordinatorSelectDropdown<ResultView>
-              ariaLabel={t("assessments:resultsView.show")}
-              value={view}
-              onChange={(val) => {
-                setPage(1);
-                setView(val);
-              }}
-              options={viewOptions}
-              buttonClassName="!h-10 rounded-xl border-slate-200 text-sm font-medium"
-              matchTriggerWidth
-            />
-            <select
-              aria-label={t("assessments:resultsView.show")}
-              value={view}
-              onChange={(e) => {
-                setPage(1);
-                setView(e.target.value as ResultView);
-              }}
-              className="sr-only"
-              tabIndex={-1}
-            >
-              <option value="HasResult">
-                {t("assessments:resultsView.withResults")}
-              </option>
-              <option value="InProgress">
-                {t("assessments:progress.InProgress")}
-              </option>
-              <option value="NotStarted">
-                {t("assessments:progress.NotStarted")}
-              </option>
-              <option value="Expired">
-                {t("assessments:progress.Expired")}
-              </option>
-              <option value="All">{t("assessments:allStatuses")}</option>
-            </select>
-          </div>
-          {hasFilters && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setSearch("");
-                setAppliedSearch("");
-                setPage(1);
-                setProgramId("All");
-                setView("HasResult");
-              }}
-            >
-              <X size={14} />
-              {t("assessments:resultsView.reset")}
-            </Button>
-          )}
-        </div>
-        {programsQuery.error && (
-          <p role="alert" className="mt-3 text-sm text-red-700">
-            {t("assessments:resultsView.programError")}{" "}
-            <button
-              type="button"
-              className="underline"
-              onClick={() => void programsQuery.reload()}
-            >
-              {t("common:actions.retry")}
-            </button>
-          </p>
-        )}
-      </div>
-
-      {overviewQuery.isLoading ? (
-        <div
-          aria-label={t("common:states.loading")}
-          className="h-64 animate-pulse rounded-2xl bg-slate-100"
-        />
-      ) : overviewQuery.isError ? (
-        <RetryNotice
-          text={formatUiMessage(
-            normalizeUiError(overviewQuery.error, {
-              key: "assessments:overviewFailed",
-            }),
-          )}
-          retry={() => void overviewQuery.refetch()}
-        />
-      ) : !items.length ? (
-        <div className="rounded-2xl border border-slate-200 bg-white px-5 py-14 text-center">
-          <CheckCircle2 size={30} className="mx-auto mb-3 text-slate-400" />
-          <h2 className="font-semibold text-slate-900">
-            {t(
-              appliedSearch || programId !== "All" || view !== "HasResult"
-                ? view === "HasResult"
-                  ? "assessments:resultsView.filteredResultsEmpty"
-                  : "assessments:resultsView.filteredEmpty"
-                : "assessments:resultsView.emptyTitle",
-            )}
-          </h2>
-          <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-500">
-            {t(
-              appliedSearch || programId !== "All" || view !== "HasResult"
-                ? "assessments:resultsView.filteredHelp"
-                : "assessments:resultsView.emptyHelp",
-            )}
-          </p>
-        </div>
-      ) : (
-        <section
-          className="overflow-hidden rounded-2xl border border-slate-200 bg-white"
-          aria-label={t("assessments:resultsTitle")}
-        >
-          <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
-            <p className="text-sm font-semibold text-slate-800">
-              {t("assessments:resultsView.listCount", {
-                count: data!.totalCount,
-              })}
-            </p>
-            <span className="text-xs text-slate-500">
-              {t("assessments:vietnamTime")}
+      {/* Collapsed Student Panel Re-Open Bar */}
+      {!panelOpen && (
+        <div className="mx-4 mb-3 sm:mx-5 lg:mx-6">
+          <Button
+            variant="secondary"
+            size="sm"
+            className="w-full justify-between bg-white min-[900px]:w-auto"
+            onClick={() => setPanelOpen(true)}
+          >
+            <span className="inline-flex items-center gap-2">
+              <Users className="size-4 shrink-0 text-brand-600" />
+              {selected
+                ? selected.fullName
+                : t("assessments:resultsView.backToList")}
             </span>
-          </div>
-          <div className="hidden overflow-x-auto md:block">
-            <table className="w-full min-w-[620px] text-left text-sm lg:min-w-[900px]">
-              <thead className="border-b border-slate-100 bg-slate-50/70 text-xs text-slate-500">
-                <tr>
-                  <th className="px-4 py-3 font-medium">
-                    {t("assessments:student")}
-                  </th>
-                  <th className="px-4 py-3 font-medium">
-                    {t("assessments:resultsView.score")}
-                  </th>
-                  <th className="hidden w-72 px-4 py-3 font-medium lg:table-cell">
-                    {t("assessments:resultsView.skills")}
-                  </th>
-                  <th className="px-4 py-3 font-medium">
-                    {t("assessments:resultsView.completedAt")}
-                  </th>
-                  <th className="px-4 py-3">
-                    <span className="sr-only">{t("assessments:details")}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {items.map((row) => {
-                  const initials =
-                    row.fullName
-                      .split(" ")
-                      .filter(Boolean)
-                      .slice(-2)
-                      .map((n) => n[0])
-                      .join("")
-                      .toUpperCase() || "ST";
-                  return (
-                    <tr
-                      key={row.studentId}
-                      data-placement-student={row.studentId}
-                      className="hover:bg-slate-50/60 transition-colors"
-                    >
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-start gap-3">
-                          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 font-bold text-xs border border-brand-200/60 shadow-2xs mt-0.5">
-                            {initials}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="max-w-60 break-words font-bold text-slate-900 leading-snug">
-                              {row.fullName}
-                            </p>
-                            <p className="mt-0.5 max-w-60 break-all text-xs text-slate-500">
-                              {row.email}
-                            </p>
-                            <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
-                              <span
-                                className={cn(
-                                  "inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border shadow-2xs",
-                                  row.hasResult && row.status === "InProgress"
-                                    ? "bg-amber-50 text-amber-700 border-amber-200/70"
-                                    : row.hasResult
-                                      ? "bg-emerald-50 text-emerald-700 border-emerald-200/70"
-                                      : "bg-slate-50 text-slate-600 border-slate-200/70",
-                                )}
-                              >
-                                <span
-                                  className={cn(
-                                    "size-1.5 rounded-full shrink-0",
-                                    row.hasResult && row.status === "InProgress"
-                                      ? "bg-amber-500"
-                                      : row.hasResult
-                                        ? "bg-emerald-500"
-                                        : "bg-slate-400",
-                                  )}
-                                />
-                                {statusText(row)}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <Score row={row} />
-                      </td>
-                      <td className="hidden px-4 py-3.5 lg:table-cell">
-                        {row.hasResult ? (
-                          <Skills
-                            lookupState={
-                              areasQuery.isLoading
-                                ? "loading"
-                                : areasQuery.isError
-                                  ? "error"
-                                  : "ready"
-                            }
-                            compact
-                            scores={parsePlacementSkills(
-                              row.skillScores,
-                              areasQuery.data,
-                            )}
-                          />
-                        ) : (
-                          <span className="text-xs text-slate-400 font-medium">
-                            {t("assessments:resultsView.notAssessed")}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 text-xs tabular-nums text-slate-600 font-medium">
-                        {row.testedAt ? formatDate(row.testedAt) : "—"}
-                      </td>
-                      <td className="px-4 py-3.5 text-right">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => openResult(row)}
-                          aria-label={t("assessments:resultsView.openFor", {
-                            name: row.fullName,
-                          })}
-                          className="h-8.5 px-3 rounded-xl border-slate-200 bg-white hover:bg-brand-50 hover:border-brand-200 hover:text-brand-700 text-xs font-semibold shadow-2xs flex items-center gap-1.5 transition-colors"
-                        >
-                          <span>
-                            {t(
-                              row.hasResult
-                                ? "assessments:resultsView.open"
-                                : "assessments:viewDetails",
-                            )}
-                          </span>
-                          <ArrowUpRight size={13} />
-                        </Button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <div className="divide-y divide-slate-100 md:hidden">
-            {items.map((row) => {
-              const initials =
-                row.fullName
-                  .split(" ")
-                  .filter(Boolean)
-                  .slice(-2)
-                  .map((n) => n[0])
-                  .join("")
-                  .toUpperCase() || "ST";
-              return (
-                <article
-                  key={row.studentId}
-                  data-placement-mobile-student={row.studentId}
-                  className="space-y-3 p-4"
-                >
-                  <div className="flex items-start gap-3">
-                    <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 font-bold text-xs border border-brand-200/60 shadow-2xs">
-                      {initials}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <h2 className="break-words font-bold text-slate-900 leading-snug">
-                        {row.fullName}
-                      </h2>
-                      <p className="mt-0.5 break-all text-xs text-slate-500">
-                        {row.email}
-                      </p>
-                      <div className="mt-1 flex items-center gap-2">
-                        <span className="text-[11px] font-semibold text-slate-600">
-                          {statusText(row)}
-                        </span>
-                        {row.testedAt && (
-                          <span className="text-[11px] text-slate-400">
-                            · {formatDate(row.testedAt)}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100">
-                    <Score row={row} />
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => openResult(row)}
-                      aria-label={t("assessments:resultsView.openFor", {
-                        name: row.fullName,
-                      })}
-                      className="h-8.5 px-3 rounded-xl border-slate-200 bg-white hover:bg-brand-50 hover:text-brand-700 text-xs font-semibold"
-                    >
-                      {t(
-                        row.hasResult
-                          ? "assessments:resultsView.open"
-                          : "assessments:viewDetails",
-                      )}
-                    </Button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-          <div className="border-t border-slate-100 p-3">
-            <Pagination
-              page={data!.pageNumber}
-              totalPages={data!.totalPages}
-              pageSize={data!.pageSize}
-              totalCount={data!.totalCount}
-              onChange={setPage}
-            />
-          </div>
-        </section>
+            <span className="inline-flex items-center gap-1.5 font-normal text-ink-muted">
+              {t("assessments:resultsView.showStudents")}
+              <ChevronDown className="size-4" />
+            </span>
+          </Button>
+        </div>
       )}
 
-      <Modal
-        open={selected !== null}
-        onClose={() => setSelected(null)}
-        title={selected?.fullName ?? t("assessments:resultsTitle")}
-        description={selected?.email}
-        size="lg"
-      >
-        {selected && (
-          <div className="space-y-5">
-            {!selected.hasResult ? (
-              <div className="rounded-xl bg-slate-50 p-5">
-                <h2 className="font-semibold text-slate-900">
-                  {statusText(selected)}
-                </h2>
-                <p className="mt-2 text-sm leading-6 text-slate-600">
+      {/* ─── 2. 2-Column Floating Rounded-2xl Cards over Sky-Blue Grid Canvas ─── */}
+      <div className="mx-4 mb-5 flex min-w-0 flex-1 flex-col items-start gap-3 sm:mx-5 lg:mx-6 min-[900px]:flex-row">
+        {/* Left Floating Card: Student List (exact ClassMasterPanel clone) */}
+        {panelOpen && (
+          <aside
+            aria-label={t("assessments:resultsTitle")}
+            className="flex w-full shrink-0 flex-col self-start rounded-2xl border border-line/70 bg-white min-[900px]:w-64"
+          >
+            <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-2 pt-3">
+              <h2 className="text-sm font-semibold text-ink">
+                {t("assessments:resultsView.backToList")}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setPanelOpen(false)}
+                aria-label={t("assessments:resultsView.hideStudents")}
+                title={t("assessments:resultsView.hideStudents")}
+                className="inline-flex size-7 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-brand-50 hover:text-brand-700"
+              >
+                <ChevronLeft className="size-4" />
+              </button>
+            </div>
+
+            {/* Slim Progress + Search + 2 Compact Dropdowns */}
+            <div className="space-y-2 px-3 pb-3">
+              <div className="px-1">
+                <div className="mb-1 flex justify-between gap-2 text-[10px] tabular-nums text-ink-muted">
+                  <span>
+                    {metric("resultCount")} / {metric("totalStudents")}
+                  </span>
+                  <span>{completedPercent}%</span>
+                </div>
+                <div className="h-1 overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-brand-500 transition-all duration-300"
+                    style={{ width: `${completedPercent}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="relative">
+                <Search
+                  size={13}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
+                />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  aria-label={t("assessments:searchStudent")}
+                  placeholder={t("assessments:searchStudent")}
+                  className="h-8 w-full rounded-lg border border-line bg-slate-50/50 pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-brand-600"
+                />
+              </div>
+
+              <div className="flex gap-1.5">
+                <CoordinatorSelectDropdown<string | number>
+                  ariaLabel={t("assessments:programCohort")}
+                  disabled={programsQuery.loading}
+                  value={programId}
+                  onChange={(val) => {
+                    setPage(1);
+                    setProgramId(val === "All" ? "All" : Number(val));
+                  }}
+                  options={programOptions}
+                  size="sm"
+                  className="min-w-0 flex-1"
+                />
+                <CoordinatorSelectDropdown<ResultView>
+                  ariaLabel={t("assessments:resultsView.show")}
+                  value={view}
+                  onChange={(val) => {
+                    setPage(1);
+                    setView(val);
+                  }}
+                  options={viewOptions}
+                  size="sm"
+                  align="right"
+                  className="min-w-0 flex-1"
+                />
+              </div>
+
+              {hasFilters && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch("");
+                      setAppliedSearch("");
+                      setPage(1);
+                      setProgramId("All");
+                      setView("HasResult");
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 hover:underline"
+                  >
+                    <X size={12} />
+                    {t("assessments:resultsView.reset")}
+                  </button>
+                </div>
+              )}
+              {programsQuery.error && (
+                <p role="alert" className="text-xs text-rose-700">
+                  {t("assessments:resultsView.programError")}{" "}
+                  <button
+                    type="button"
+                    className="underline"
+                    onClick={() => void programsQuery.reload()}
+                  >
+                    {t("common:actions.retry")}
+                  </button>
+                </p>
+              )}
+            </div>
+
+            {/* Student List */}
+            <div className="space-y-0.5 px-2 pb-3">
+              {overviewQuery.isLoading ? (
+                <div className="space-y-1.5 px-1">
+                  {[0, 1, 2, 3, 4].map((i) => (
+                    <div
+                      key={i}
+                      className="h-12 rounded-xl assessments-shimmer"
+                    />
+                  ))}
+                </div>
+              ) : overviewQuery.isError ? (
+                <div className="p-2">
+                  <RetryNotice
+                    text={formatUiMessage(
+                      normalizeUiError(overviewQuery.error, {
+                        key: "assessments:overviewFailed",
+                      }),
+                    )}
+                    retry={() => void overviewQuery.refetch()}
+                  />
+                </div>
+              ) : !items.length ? (
+                <p className="px-3 py-6 text-center text-xs text-ink-muted">
                   {t(
-                    selected.status === "NotStarted"
-                      ? "assessments:resultsView.optionalHelp"
-                      : "assessments:resultsView.waitingHelp",
+                    appliedSearch || programId !== "All" || view !== "HasResult"
+                      ? view === "HasResult"
+                        ? "assessments:resultsView.filteredResultsEmpty"
+                        : "assessments:resultsView.filteredEmpty"
+                      : "assessments:resultsView.emptyTitle",
                   )}
                 </p>
-                {selected.startedAt && (
-                  <p className="mt-3 text-xs text-slate-500">
-                    {t("assessments:resultsView.startedAt")}:{" "}
-                    {formatDateTime(selected.startedAt)}
+              ) : (
+                items.map((row) => {
+                  const isSelected = selected?.studentId === row.studentId;
+                  const cefr = row.currentCefr ?? row.estimatedCefr;
+                  return (
+                    <button
+                      key={row.studentId}
+                      type="button"
+                      data-placement-student={row.studentId}
+                      aria-pressed={isSelected}
+                      onClick={() => openResult(row)}
+                      className={cn(
+                        "flex min-h-11 w-full items-center gap-2 rounded-xl border border-transparent px-2 py-1.5 text-left transition-colors",
+                        isSelected
+                          ? "border-brand-100 bg-brand-50 text-ink"
+                          : "text-ink-muted hover:bg-slate-50 hover:text-ink",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "grid size-4 shrink-0 place-items-center rounded-full",
+                          row.hasResult
+                            ? "bg-emerald-600 text-white"
+                            : isSelected
+                              ? "border-2 border-brand-500 ring-2 ring-brand-100"
+                              : "border border-slate-300 bg-white",
+                        )}
+                      >
+                        {row.hasResult && (
+                          <Check className="size-3" aria-hidden />
+                        )}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span
+                          className={cn(
+                            "block truncate text-xs leading-4 text-ink",
+                            isSelected && "font-semibold",
+                          )}
+                        >
+                          {row.fullName}
+                        </span>
+                        <span className="mt-0.5 block truncate text-[10px] leading-3 text-ink-muted">
+                          {row.hasResult && isResultNumber(row.percent)
+                            ? `${formatPercentageValue(row.percent)} · ${row.testedAt ? formatDate(row.testedAt) : "—"}`
+                            : statusText(row)}
+                        </span>
+                      </span>
+                      {cefr && row.hasResult && (
+                        <span
+                          className={cn(
+                            "shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-bold leading-none",
+                            getCefrBadgeStyle(cefr),
+                          )}
+                        >
+                          {cefr}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            {data && (
+              <Pagination
+                page={data.pageNumber}
+                totalPages={data.totalPages}
+                pageSize={data.pageSize}
+                totalCount={data.totalCount}
+                onChange={setPage}
+                disabled={overviewQuery.isLoading}
+                hideOnSinglePage
+                variant="docked"
+              />
+            )}
+          </aside>
+        )}
+
+        {/* Right Floating Main White Card */}
+        <div className="flex w-full min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line/70 bg-white">
+          {/* Card Top Bar */}
+          <div className="shrink-0 bg-white px-4 pt-4 sm:px-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex min-w-0 flex-1 items-start gap-3">
+                <div
+                  aria-hidden="true"
+                  className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-50 text-brand-800"
+                >
+                  <strong className="text-lg font-semibold leading-6 tabular-nums">
+                    {activeTab === "detail" && selected
+                      ? (selected.currentCefr ?? selected.estimatedCefr ?? "—")
+                      : metric("resultCount")}
+                  </strong>
+                  <span className="text-[10px] font-medium leading-3">
+                    {activeTab === "detail" && selected ? "CEFR" : "KQ"}
+                  </span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h2 className="break-words text-lg font-semibold text-ink">
+                    {activeTab === "detail" && selected
+                      ? selected.fullName
+                      : t("assessments:resultsTitle")}
+                  </h2>
+                  <p className="mt-0.5 text-xs tabular-nums text-ink-muted">
+                    {activeTab === "detail" && selected
+                      ? `${selected.email}${selected.testedAt ? ` · ${formatDateTime(selected.testedAt)}` : ""}`
+                      : `${metric("resultCount")} ${t("assessments:resultsView.resultsCount")} · ${metric("inProgressCount")} ${t("assessments:resultsView.takingCount")} · ${metric("totalStudents")} ${t("assessments:resultsView.scopeStudents")}`}
                   </p>
+                </div>
+              </div>
+
+              {activeTab === "detail" && selected && items.length > 1 && (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={selectedIndex <= 0}
+                    onClick={() => {
+                      const prev = items[selectedIndex - 1];
+                      if (prev) openResult(prev);
+                    }}
+                    aria-label={t("assessments:aiWorkspace.prevItem")}
+                    className="grid size-8 place-items-center rounded-lg border border-line text-ink-muted hover:bg-slate-50 disabled:opacity-35"
+                  >
+                    <ChevronLeft className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={
+                      selectedIndex < 0 || selectedIndex >= items.length - 1
+                    }
+                    onClick={() => {
+                      const next = items[selectedIndex + 1];
+                      if (next) openResult(next);
+                    }}
+                    aria-label={t("assessments:aiWorkspace.nextItem")}
+                    className="grid size-8 place-items-center rounded-lg border border-line text-ink-muted hover:bg-slate-50 disabled:opacity-35"
+                  >
+                    <ChevronRight className="size-4" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Sub-Tabs Bar INSIDE White Card */}
+            <nav
+              aria-label={t("assessments:resultsTitle")}
+              className="mt-3 flex min-w-0 items-center gap-6 overflow-x-auto border-b border-line/60"
+            >
+              <button
+                type="button"
+                aria-current={activeTab === "overview" ? "page" : undefined}
+                onClick={() => setActiveTab("overview")}
+                className={cn(
+                  "min-h-9 shrink-0 whitespace-nowrap border-b-2 text-xs font-medium transition-colors",
+                  activeTab === "overview"
+                    ? "border-brand-600 text-brand-700"
+                    : "border-transparent text-ink-muted hover:text-ink",
+                )}
+              >
+                {t("assessments:resultsView.tabs.overview")}
+              </button>
+              <button
+                type="button"
+                aria-current={activeTab === "detail" ? "page" : undefined}
+                onClick={() => setActiveTab("detail")}
+                className={cn(
+                  "min-h-9 shrink-0 whitespace-nowrap border-b-2 text-xs font-medium transition-colors",
+                  activeTab === "detail"
+                    ? "border-brand-600 text-brand-700"
+                    : "border-transparent text-ink-muted hover:text-ink",
+                )}
+              >
+                {t("assessments:resultsView.tabs.studentDetail")}
+              </button>
+            </nav>
+          </div>
+
+          {/* Card Body */}
+          <div
+            key={activeTab}
+            className="assessments-fade-enter min-w-0 p-4 sm:p-5"
+          >
+            {activeTab === "overview" ? (
+              <div className="space-y-4">
+                <div
+                  className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+                  aria-busy={overviewQuery.isLoading}
+                >
+                  <div
+                    data-placement-metric="resultCount"
+                    className="rounded-xl border border-line/80 bg-white p-4"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
+                      <span>{t("assessments:resultsView.resultsCount")}</span>
+                      <CheckCircle2 size={15} className="text-emerald-600" />
+                    </div>
+                    <p className="mt-2 text-2xl font-bold tabular-nums text-ink">
+                      {overviewQuery.isLoading ? (
+                        <span className="inline-block h-7 w-12 rounded assessments-shimmer" />
+                      ) : (
+                        metric("resultCount")
+                      )}
+                    </p>
+                  </div>
+
+                  <div
+                    data-placement-metric="inProgressCount"
+                    className="rounded-xl border border-line/80 bg-white p-4"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
+                      <span>{t("assessments:resultsView.takingCount")}</span>
+                      <Clock size={15} className="text-amber-600" />
+                    </div>
+                    <p className="mt-2 text-2xl font-bold tabular-nums text-ink">
+                      {overviewQuery.isLoading ? (
+                        <span className="inline-block h-7 w-12 rounded assessments-shimmer" />
+                      ) : (
+                        metric("inProgressCount")
+                      )}
+                    </p>
+                  </div>
+
+                  <div
+                    data-placement-metric="totalStudents"
+                    className="rounded-xl border border-line/80 bg-white p-4"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
+                      <span>{t("assessments:resultsView.scopeStudents")}</span>
+                      <Users size={15} className="text-brand-600" />
+                    </div>
+                    <p className="mt-2 text-2xl font-bold tabular-nums text-ink">
+                      {overviewQuery.isLoading ? (
+                        <span className="inline-block h-7 w-12 rounded assessments-shimmer" />
+                      ) : (
+                        metric("totalStudents")
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                {cefrLevels.length > 0 && (
+                  <section className="space-y-3 rounded-xl border border-line/80 bg-white p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="flex items-center gap-2 text-xs font-semibold text-ink">
+                        <BarChart3 size={14} className="text-brand-600" />
+                        {t("assessments:resultsView.cefrBreakdown")}
+                      </h3>
+                      <span className="text-xs tabular-nums text-ink-muted">
+                        {t("assessments:resultsView.listCount", {
+                          count: totalCefrStudents,
+                        })}
+                      </span>
+                    </div>
+                    <div className="flex h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                      {cefrLevels.map(([level, count]) => {
+                        const percent =
+                          totalCefrStudents > 0
+                            ? (count / totalCefrStudents) * 100
+                            : 0;
+                        return (
+                          <div
+                            key={level}
+                            style={{ width: `${percent}%` }}
+                            className={cn(
+                              "h-full first:rounded-l-full last:rounded-r-full",
+                              getCefrBarColor(level),
+                            )}
+                            title={`${level}: ${count} (${Math.round(percent)}%)`}
+                          />
+                        );
+                      })}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {cefrLevels.map(([level, count]) => {
+                        const percent =
+                          totalCefrStudents > 0
+                            ? Math.round((count / totalCefrStudents) * 100)
+                            : 0;
+                        return (
+                          <span
+                            key={level}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-line/80 bg-slate-50/50 px-2.5 py-1 text-xs font-medium text-ink"
+                          >
+                            <span
+                              className={cn(
+                                "size-2 shrink-0 rounded-full",
+                                getCefrDotColor(level),
+                              )}
+                            />
+                            <span className="font-bold">{level}</span>
+                            <span className="tabular-nums">{count}</span>
+                            <span className="text-[11px] tabular-nums text-ink-muted">
+                              ({percent}%)
+                            </span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+
+                {items.length > 0 && (
+                  <section
+                    className="overflow-hidden rounded-xl border border-line/80 bg-white"
+                    aria-label={t("assessments:resultsTitle")}
+                  >
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[600px] text-left text-sm">
+                        <thead className="border-b border-line/80 bg-slate-50/60 text-xs text-ink-muted">
+                          <tr>
+                            <th className="px-4 py-2.5 font-medium">
+                              {t("assessments:student")}
+                            </th>
+                            <th className="px-4 py-2.5 font-medium">
+                              {t("assessments:resultsView.score")}
+                            </th>
+                            <th className="hidden w-60 px-4 py-2.5 font-medium xl:table-cell">
+                              {t("assessments:resultsView.skills")}
+                            </th>
+                            <th className="px-4 py-2.5 font-medium">
+                              {t("assessments:resultsView.completedAt")}
+                            </th>
+                            <th className="px-4 py-2.5">
+                              <span className="sr-only">
+                                {t("assessments:details")}
+                              </span>
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-line/60">
+                          {items.map((row) => (
+                            <tr
+                              key={row.studentId}
+                              className="transition-colors hover:bg-slate-50/50"
+                            >
+                              <td className="px-4 py-3">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <p className="font-semibold text-ink">
+                                    {row.fullName}
+                                  </p>
+                                  <span
+                                    className={cn(
+                                      "inline-flex items-center rounded-full border px-2 py-0.5 text-[10.5px] font-medium",
+                                      row.hasResult
+                                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                        : "border-slate-200 bg-slate-50 text-slate-600",
+                                    )}
+                                  >
+                                    {statusText(row)}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-ink-muted">
+                                  {row.email}
+                                </p>
+                              </td>
+                              <td className="px-4 py-3">
+                                <Score row={row} />
+                              </td>
+                              <td className="hidden px-4 py-3 xl:table-cell">
+                                {row.hasResult ? (
+                                  <Skills
+                                    lookupState={
+                                      areasQuery.isLoading
+                                        ? "loading"
+                                        : areasQuery.isError
+                                          ? "error"
+                                          : "ready"
+                                    }
+                                    compact
+                                    scores={parsePlacementSkills(
+                                      row.skillScores,
+                                      areasQuery.data,
+                                    )}
+                                  />
+                                ) : (
+                                  <span className="text-xs text-ink-subtle">
+                                    {t("assessments:resultsView.notAssessed")}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 text-xs tabular-nums text-ink-muted">
+                                {row.testedAt ? formatDate(row.testedAt) : "—"}
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => openResult(row)}
+                                  aria-label={t(
+                                    "assessments:resultsView.openFor",
+                                    { name: row.fullName },
+                                  )}
+                                >
+                                  <span>
+                                    {t(
+                                      row.hasResult
+                                        ? "assessments:resultsView.open"
+                                        : "assessments:viewDetails",
+                                    )}
+                                  </span>
+                                  <ArrowUpRight size={13} />
+                                </Button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                )}
+
+                <div className="flex items-start gap-2 rounded-xl border border-line/80 bg-slate-50/50 px-3.5 py-2.5 text-xs text-ink-muted">
+                  <Info size={14} className="mt-0.5 shrink-0 text-brand-600" />
+                  <p>{t("assessments:resultsView.summaryHelp")}</p>
+                </div>
+              </div>
+            ) : selected ? (
+              <div className="space-y-4">
+                {!selected.hasResult ? (
+                  <div className="rounded-xl border border-line/80 bg-slate-50/50 p-5">
+                    <h3 className="font-semibold text-ink">
+                      {statusText(selected)}
+                    </h3>
+                    <p className="mt-1.5 text-sm leading-6 text-ink-muted">
+                      {t(
+                        selected.status === "NotStarted"
+                          ? "assessments:resultsView.optionalHelp"
+                          : "assessments:resultsView.waitingHelp",
+                      )}
+                    </p>
+                    {selected.startedAt && (
+                      <p className="mt-2 text-xs text-ink-subtle">
+                        {t("assessments:resultsView.startedAt")}:{" "}
+                        {formatDateTime(selected.startedAt)}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {historyControl && (
+                      <div className="rounded-xl border border-line/80 bg-slate-50/40 p-3.5">
+                        {historyControl}
+                      </div>
+                    )}
+                    {historyQuery.isError && (
+                      <RetryNotice
+                        text={t("assessments:resultsView.historyError")}
+                        retry={() => void historyQuery.refetch()}
+                      />
+                    )}
+                    {adaptiveDetail.data ? (
+                      <div className="space-y-4">
+                        <div className="rounded-xl border border-line/80 bg-white p-4">
+                          <AdaptivePlacementResult
+                            result={adaptiveDetail.data}
+                          />
+                        </div>
+                        <div className="rounded-xl border border-line/80 bg-white p-4">
+                          <PlacementResultDetails
+                            attemptId={adaptiveDetail.data.attemptId}
+                          />
+                        </div>
+                      </div>
+                    ) : adaptiveDetail.isError ? (
+                      <RetryNotice
+                        text={t("assessments:resultsDetailFailed")}
+                        retry={() => void adaptiveDetail.refetch()}
+                      />
+                    ) : (
+                      <p role="status" className="text-sm text-ink-muted">
+                        {t("assessments:adaptive.loading")}
+                      </p>
+                    )}
+                  </div>
                 )}
               </div>
             ) : (
-              <div className="space-y-4">
-                {historyControl}
-                {historyQuery.isError && (
-                  <RetryNotice
-                    text={t("assessments:resultsView.historyError")}
-                    retry={() => void historyQuery.refetch()}
-                  />
-                )}
-                {adaptiveDetail.data ? (
-                  <>
-                    <AdaptivePlacementResult result={adaptiveDetail.data} />
-                    <PlacementResultDetails
-                      attemptId={adaptiveDetail.data.attemptId}
-                    />
-                  </>
-                ) : adaptiveDetail.isError ? (
-                  <RetryNotice
-                    text={t("assessments:resultsDetailFailed")}
-                    retry={() => void adaptiveDetail.refetch()}
-                  />
-                ) : (
-                  <p role="status">{t("assessments:adaptive.loading")}</p>
-                )}
+              <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+                  <UserCheck size={24} />
+                </div>
+                <p className="max-w-sm text-sm text-ink-muted">
+                  {t("assessments:resultsView.selectStudentHint")}
+                </p>
               </div>
             )}
           </div>
-        )}
-      </Modal>
+        </div>
+      </div>
     </div>
   );
 }

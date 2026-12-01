@@ -124,13 +124,23 @@ export default function StudentAttendanceReport({
       label: t("attendanceStatus"),
       render: (s) => {
         const status = records.get(s.id)?.status;
+        const badgeStyle =
+          status === "Present"
+            ? "bg-emerald-50 text-emerald-700"
+            : status === "Absent"
+              ? "bg-red-50 text-red-700"
+              : status === "Late"
+                ? "bg-amber-50 text-amber-800"
+                : status === "Excused"
+                  ? "bg-sky-50 text-sky-700"
+                  : "bg-surface-muted text-ink-muted";
         return (
           <div>
             <span
               title={
                 status ? t(`attendance.${status}`) : t("attendance.pending")
               }
-              className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-medium ${status === "Present" ? "bg-emerald-50 text-emerald-700" : status === "Absent" ? "bg-red-50 text-red-700" : "bg-surface-muted text-ink-muted"}`}
+              className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-medium ${badgeStyle}`}
             >
               {status === "Present" && <Check size={14} aria-hidden />}
               {status === "Absent" && <X size={14} aria-hidden />}
@@ -254,9 +264,28 @@ export default function StudentAttendanceReport({
               })}
             </div>
           </div>
-          <p className="text-xs text-ink-muted">
-            {t("attendanceRecordedHint")}
-          </p>
+          {(() => {
+            const recordedCount = sessions.filter((s) =>
+              records.has(s.id),
+            ).length;
+            const attendedCount = sessions.filter((s) => {
+              const st = records.get(s.id)?.status;
+              return st === "Present" || st === "Late";
+            }).length;
+            const rateLabel =
+              recordedCount > 0
+                ? `${Math.round((attendedCount / recordedCount) * 100)}%`
+                : "—";
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
+                <p>{t("attendanceRecordedHint")}</p>
+                <p className="font-medium tabular-nums">
+                  {t("attendanceRate")}:{" "}
+                  <strong className="text-brand-700">{rateLabel}</strong>
+                </p>
+              </div>
+            );
+          })()}
           <div className="overflow-hidden rounded-xl border border-line [&_table]:min-w-0 [&_th]:bg-surface-muted [&_th]:text-xs [&_th]:font-medium [&_th]:normal-case [&_th]:tracking-normal [&_td]:h-14 [&_td]:py-2.5">
             {visibleSessions.length ? (
               <DataTable

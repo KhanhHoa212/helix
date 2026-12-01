@@ -57,8 +57,13 @@ export interface ClassResultStudent {
     absent: number;
     notRecorded: number;
     allowedAbsences: number;
+    late?: number;
+    excused?: number;
   };
   flags: ClassResultFlag[];
+  currentLevel?: string | null;
+  latestLevel?: string | null;
+  levelHolding?: boolean;
 }
 
 /** Every current student of a class with work, scores, attendance and follow-up flags. */
@@ -71,4 +76,5 @@ export interface ClassResults {
   allowedAbsences: number;
   lowScorePercent: number;
   assignmentsTruncated: boolean;
+  totalSessions?: number;
 }

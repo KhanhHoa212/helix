@@ -212,9 +212,9 @@ public static class RateLimitingExtensions
     }
 
     private static string ResolveClientIp(HttpContext httpContext) =>
-        httpContext.Connection.RemoteIpAddress?.ToString()
-        ?? httpContext.Request.Headers["X-Forwarded-For"].FirstOrDefault()
-        ?? "unknown_client";
+        // Forwarded headers are already resolved by UseForwardedHeaders (trusted proxies only);
+        // the raw X-Forwarded-For header is client-controlled and must never pick the bucket.
+        httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown_client";
 
     private static RateLimitPartition<string> CreateSlidingWindowPartition(
         string partitionKey,

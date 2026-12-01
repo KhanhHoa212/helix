@@ -10,6 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button, ConfirmDialog } from "@/components/ui";
+import { CoordinatorSelectDropdown } from "@/features/coordinator/components/CoordinatorSelectDropdown";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils";
 import { CATALOG_SKILL_META } from "../catalogSeedData";
@@ -84,11 +85,11 @@ export function QuestionFields({
     (q.detailLabel ?? null) === (defaultDetailLabel ?? null);
 
   const propertiesCard = (
-    <div className="rounded-xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-2xs space-y-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+    <div className="space-y-3 rounded-xl border border-line/80 bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/60 pb-2.5">
         <div className="flex items-center gap-2 min-w-0 flex-wrap">
           {grouped && (
-            <span className="inline-flex items-center rounded-md bg-sky-50 px-2 py-0.5 text-xs font-bold text-sky-700 ring-1 ring-inset ring-sky-600/20 shrink-0">
+            <span className="inline-flex items-center rounded-md rounded-full border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-xs font-bold text-brand-800 shrink-0">
               {t("assessments:authoring.questionNumber", { number: index + 1 })}
             </span>
           )}
@@ -96,7 +97,7 @@ export function QuestionFields({
             {t("assessments:authoring.questionProperties")}
           </h4>
           {grouped && isInherited && (
-            <span className="inline-flex items-center rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-600/20">
+            <span className="inline-flex items-center rounded-md rounded-full border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-700">
               {t("assessments:authoring.inheritedFromSet")}
             </span>
           )}
@@ -143,23 +144,29 @@ export function QuestionFields({
               className={grouped ? "flex-1 basis-[210px]" : undefined}
             >
               {(a) => (
-                <select
-                  {...a}
-                  className={controlClass}
-                  value={q.type}
-                  onChange={(e) => {
-                    const type = e.target.value as EditorQuestion["type"];
-                    if (q.options.some((o) => o.isCorrect)) setNextType(type);
-                    else onChange({ ...q, type });
-                  }}
-                >
-                  <option value="SingleChoice">
-                    {t("assessments:authoring.singleChoice")}
-                  </option>
-                  <option value="MultipleChoice">
-                    {t("assessments:authoring.multipleChoice")}
-                  </option>
-                </select>
+                <div {...a} tabIndex={-1} className="outline-none">
+                  <CoordinatorSelectDropdown<EditorQuestion["type"]>
+                    size="lg"
+                    matchTriggerWidth
+                    ariaLabel={t("assessments:authoring.answerType")}
+                    value={q.type}
+                    onChange={(type) => {
+                      if (q.options.some((o) => o.isCorrect)) setNextType(type);
+                      else onChange({ ...q, type });
+                    }}
+                    buttonClassName="!h-10 rounded-xl border-line-dark text-sm font-medium"
+                    options={[
+                      {
+                        value: "SingleChoice",
+                        label: t("assessments:authoring.singleChoice"),
+                      },
+                      {
+                        value: "MultipleChoice",
+                        label: t("assessments:authoring.multipleChoice"),
+                      },
+                    ]}
+                  />
+                </div>
               )}
             </AuthoringField>
 
@@ -174,28 +181,26 @@ export function QuestionFields({
                   label={t("assessments:authoring.skill")}
                 >
                   {(a) => (
-                    <select
-                      {...a}
-                      className={controlClass}
-                      value={q.skillCode}
-                      onChange={(e) =>
-                        onChange(
-                          setQuestionSkill(
-                            q,
-                            e.target.value as CatalogSkillCode,
-                            lookups,
+                    <div {...a} tabIndex={-1} className="outline-none">
+                      <CoordinatorSelectDropdown<CatalogSkillCode>
+                        size="lg"
+                        matchTriggerWidth
+                        ariaLabel={t("assessments:authoring.skill")}
+                        value={q.skillCode}
+                        onChange={(val) =>
+                          onChange(setQuestionSkill(q, val, lookups))
+                        }
+                        buttonClassName="!h-10 rounded-xl border-line-dark text-sm font-medium"
+                        options={CATALOG_SKILL_META.filter(
+                          (s) => s.itemFormat === "standalone",
+                        ).map((s) => ({
+                          value: s.skillCode,
+                          label: t(
+                            `assessments:catalog.skillName.${s.skillCode}`,
                           ),
-                        )
-                      }
-                    >
-                      {CATALOG_SKILL_META.filter(
-                        (s) => s.itemFormat === "standalone",
-                      ).map((s) => (
-                        <option key={s.skillCode} value={s.skillCode}>
-                          {t(`assessments:catalog.skillName.${s.skillCode}`)}
-                        </option>
-                      ))}
-                    </select>
+                        }))}
+                      />
+                    </div>
                   )}
                 </AuthoringField>
               )}
@@ -203,29 +208,32 @@ export function QuestionFields({
               <AuthoringField
                 name={field("targetCefr")}
                 label={t("assessments:authoring.cefr")}
-                hint={t("assessments:authoring.cefrHint")}
                 required
                 className={grouped ? "flex-1 basis-[210px]" : undefined}
               >
                 {(a) => (
-                  <select
-                    {...a}
-                    className={controlClass}
-                    value={q.targetCefr ?? ""}
-                    onChange={(e) =>
-                      onChange({
-                        ...q,
-                        targetCefr: (e.target.value || null) as CefrBand | null,
-                      })
-                    }
-                  >
-                    <option value="">
-                      {t("assessments:authoring.notSelected")}
-                    </option>
-                    {ALL_CEFR_BANDS.map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
-                  </select>
+                  <div {...a} tabIndex={-1} className="outline-none">
+                    <CoordinatorSelectDropdown<string>
+                      size="lg"
+                      matchTriggerWidth
+                      ariaLabel={t("assessments:authoring.cefr")}
+                      value={q.targetCefr ?? ""}
+                      onChange={(val) =>
+                        onChange({
+                          ...q,
+                          targetCefr: (val || null) as CefrBand | null,
+                        })
+                      }
+                      buttonClassName="!h-10 rounded-xl border-line-dark text-sm font-medium"
+                      options={[
+                        {
+                          value: "",
+                          label: t("assessments:authoring.notSelected"),
+                        },
+                        ...ALL_CEFR_BANDS.map((c) => ({ value: c, label: c })),
+                      ]}
+                    />
+                  </div>
                 )}
               </AuthoringField>
             </div>
@@ -233,7 +241,6 @@ export function QuestionFields({
             <AuthoringField
               name={field("detailLabel")}
               label={t("assessments:authoring.detailLabel")}
-              hint={t("assessments:authoring.detailLabelHint")}
               labelTrailing={
                 <span className="text-[11px] tabular-nums text-slate-400">
                   {(q.detailLabel?.trim() ?? "").length}/60
@@ -284,20 +291,19 @@ export function QuestionFields({
   );
 
   const promptCard = (
-    <div className="rounded-xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-2xs space-y-3">
+    <div className="space-y-2.5 rounded-xl border border-line/80 bg-white p-4">
       <AuthoringField
         name={field("prompt")}
         label={t("assessments:authoring.prompt")}
         required
-        hint={t("assessments:authoring.contentLanguage")}
       >
         {(a) => (
           <GrowingTextArea
             {...a}
-            minHeight={72}
-            maxHeight={280}
+            minHeight={68}
+            maxHeight={260}
             rows={2}
-            className="bg-slate-50/30 p-3.5 font-medium leading-relaxed text-sm text-slate-900 focus:bg-white transition-colors"
+            className="bg-slate-50/40 p-3 text-sm font-medium leading-relaxed text-ink transition-colors focus:bg-white"
             placeholder={t("assessments:authoring.emptyQuestion")}
             value={q.prompt}
             onChange={(e) => onChange({ ...q, prompt: e.target.value })}
@@ -308,20 +314,11 @@ export function QuestionFields({
   );
 
   const optionsCard = (
-    <div className="rounded-xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-2xs space-y-3.5">
+    <div className="space-y-3 rounded-xl border border-line/80 bg-white p-4">
       <AuthoringField
         name={field("options")}
         label={t("assessments:authoring.options")}
         required
-        labelTrailing={
-          <span className="text-xs text-slate-500">
-            {t(
-              q.type === "MultipleChoice"
-                ? "assessments:authoring.selectMultiple"
-                : "assessments:authoring.selectOne",
-            )}
-          </span>
-        }
       >
         {(a) => (
           <div
@@ -434,7 +431,7 @@ export function QuestionFields({
                   </button>
                   <button
                     type="button"
-                    className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-700 disabled:opacity-20 transition-colors"
+                    className="rounded p-1 text-slate-400 hover:bg-rose-500/10 hover:text-rose-700 disabled:opacity-20 transition-colors"
                     disabled={q.options.length <= 2}
                     onClick={() =>
                       onChange({
@@ -475,11 +472,10 @@ export function QuestionFields({
   );
 
   const explanationCard = (
-    <div className="rounded-xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-2xs space-y-3">
+    <div className="space-y-2.5 rounded-xl border border-line/80 bg-white p-4">
       <AuthoringField
         name={field("explanation")}
         label={t("assessments:authoring.explanation")}
-        hint={t("assessments:authoring.explanationHint")}
       >
         {(a) => (
           <GrowingTextArea
@@ -503,8 +499,8 @@ export function QuestionFields({
   );
 
   const sourceDetails = q.sourceDocumentName && (
-    <details className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-sm">
-      <summary className="cursor-pointer font-semibold text-indigo-900">
+    <details className="rounded-lg border border-brand-200 bg-brand-50/70 p-3 text-sm">
+      <summary className="cursor-pointer font-semibold text-brand-900">
         {t("assessments:authoring.source")}:{" "}
         <span className="break-all font-normal">{q.sourceDocumentName}</span>
       </summary>

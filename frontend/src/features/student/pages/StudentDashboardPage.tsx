@@ -1,12 +1,11 @@
 import { useNavigate } from "react-router-dom";
 import { BookOpen, MessageCircle, Video } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { ErrorState } from "@/components/common/AsyncStates";
-import {
-  DolphinLoader,
-  type PhinMood,
-} from "@/components/common/DolphinMascot";
+import type { PhinMood } from "@/components/common/DolphinMascot";
 import { useAuth } from "@/features/auth/AuthContext";
+import { classesApi } from "@/features/coordinator/api/classesApi";
+import type { ClassRecord } from "@/features/coordinator/types";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { aiPracticeApi } from "@/features/student/ai-practice/api/aiPracticeApi";
@@ -61,17 +60,32 @@ import {
   weekdayLabel,
 } from "@/features/student/home/homeTime";
 import { useApiResource } from "@/shared/hooks/useApiResource";
+import { useQueryClient } from "@tanstack/react-query";
+import { seedClassCaches } from "@/features/student/api/studentClassQueries";
+import { OverviewSkeleton } from "@/features/student/home/OverviewSkeleton";
 import { collectPagedItems } from "@/shared/api/collectPagedItems";
 import { useTranslation } from "@/shared/i18n";
 import { statedLevel } from "@/features/student/ai-practice/utils/studentLevel";
 
-function buildTracks(sessions: Session[]): ClassTrack[] {
+function buildTracks(
+  sessions: Session[],
+  classes: ClassRecord[],
+  fallbackMentor: string,
+): ClassTrack[] {
   const byClass = new Map<number, ClassTrack>();
+  for (const cls of classes) {
+    byClass.set(cls.id, {
+      classId: cls.id,
+      className: cls.name,
+      mentorName: cls.mentorName || fallbackMentor,
+      sessions: [],
+    });
+  }
   for (const session of sessions) {
     const track = byClass.get(session.classId) ?? {
       classId: session.classId,
       className: session.className,
-      mentorName: session.mentorName,
+      mentorName: session.mentorName || fallbackMentor,
       sessions: [],
     };
     track.sessions.push(session);
@@ -86,7 +100,37 @@ function buildTracks(sessions: Session[]): ClassTrack[] {
           sessionInstant(a, "start") - sessionInstant(b, "start"),
       ),
     }))
-    .sort((a, b) => b.sessions.length - a.sessions.length);
+    .sort(
+      (a, b) => b.sessions.length - a.sessions.length || a.classId - b.classId,
+    );
+}
+
+type OverviewData = {
+  classes: ClassRecord[];
+  sessions: Session[];
+  assignments: Assignment[];
+};
+
+function readSavedOverview(key: string | null) {
+  if (!key) return null;
+  try {
+    const raw = sessionStorage.getItem(key);
+    const parsed = raw
+      ? (JSON.parse(raw) as { savedAt: number; data: OverviewData })
+      : null;
+    return parsed && Array.isArray(parsed.data?.sessions) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveOverview(key: string | null, data: OverviewData, savedAt: number) {
+  if (!key) return;
+  try {
+    sessionStorage.setItem(key, JSON.stringify({ savedAt, data }));
+  } catch {
+    // A full or blocked storage only costs the instant reload.
+  }
 }
 
 export default function StudentDashboardPage() {
@@ -95,34 +139,50 @@ export default function StudentDashboardPage() {
   const { t } = useTranslation("studentHome");
   const now = useNow();
 
-  const resource = useApiResource(async (signal) => {
-    const [sessions, assignmentsPage, aiContext] = await Promise.all([
-      sessionsApi.listAll({ excludeCancelled: true }, { signal }),
-      collectPagedItems((pageNumber) =>
-        assignmentsApi.list({ pageNumber, pageSize: 100 }, { signal }),
-      ),
-      // The AI coach summary only adds detail, so the page still loads without it.
-      aiPracticeApi.getContextSummary({ signal }).catch(() => null),
-    ]);
-    return {
-      sessions,
-      assignments: assignmentsPage,
-      aiContext,
-    };
-  }, []);
+  const queryClient = useQueryClient();
+  // A copy of the last overview for this account in this browser tab, so a reload shows it at once while the
+  // fresh data loads behind it.
+  const storageKey = user?.id ? `helix:student-overview:${user.id}` : null;
+  const [saved] = useState(() => readSavedOverview(storageKey));
+  const resource = useApiResource(
+    async (signal) => {
+      const [classes, sessions, assignmentsPage] = await Promise.all([
+        collectPagedItems((pageNumber) =>
+          classesApi.list({ pageNumber, pageSize: 100 }, { signal }),
+        ),
+        sessionsApi.listAll({ excludeCancelled: true }, { signal }),
+        collectPagedItems((pageNumber) =>
+          assignmentsApi.list({ pageNumber, pageSize: 100 }, { signal }),
+        ),
+      ]);
+      const loadedAt = Date.now();
+      // Opening a class from here reuses these lists instead of loading them again.
+      seedClassCaches(queryClient, sessions, assignmentsPage, loadedAt);
+      const data = { classes, sessions, assignments: assignmentsPage };
+      saveOverview(storageKey, data, loadedAt);
+      return data;
+    },
+    [],
+    {
+      queryKey: ["student", "overview", user?.id],
+      initialData: saved?.data,
+      initialDataUpdatedAt: saved?.savedAt,
+    },
+  );
+  // The AI coach summary only adds detail and is the slowest call, so the page does not wait for it.
+  const aiResource = useApiResource(
+    (signal) => aiPracticeApi.getContextSummary({ signal }).catch(() => null),
+    [],
+    { queryKey: ["student", "ai-context-summary"] },
+  );
 
-  if (resource.loading && !resource.data) {
-    return <DolphinLoader label={t("loading")} />;
-  }
-  if (resource.error && !resource.data) {
-    return <ErrorState error={resource.error} onRetry={resource.reload} />;
-  }
 
   const {
+    classes = [],
     sessions = [],
     assignments: loadedAssignments = [],
-    aiContext = null,
   } = resource.data ?? {};
+  const aiContext = aiResource.data;
   // The server's isPastDue is a snapshot from load time; the clock keeps moving.
   const assignments = loadedAssignments.map((a) =>
     !a.isPastDue && Date.parse(a.deadline) <= now
@@ -158,8 +218,9 @@ export default function StudentDashboardPage() {
     ? Math.round(percents.reduce((sum, p) => sum + p, 0) / percents.length)
     : null;
   const lessonsDone = sessions.length - upcoming.length;
-  const isNewStudent = sessions.length === 0 && assignments.length === 0;
-  const tracks = buildTracks(sessions);
+  const isNewStudent =
+    classes.length === 0 && sessions.length === 0 && assignments.length === 0;
+  const tracks = buildTracks(sessions, classes, t("journeyNoMentor"));
 
   const name =
     user?.fullName?.trim().split(/\s+/).pop() ?? user?.fullName ?? "";
@@ -172,6 +233,20 @@ export default function StudentDashboardPage() {
         : "greetingEvening",
     { name },
   );
+  const todayLabel = `${weekdayLabel(vnDateKey(now), "long")}, ${shortDayMonth(vnDateKey(now))}`;
+  if (resource.error && !resource.data) {
+    return <ErrorState error={resource.error} onRetry={resource.reload} />;
+  }
+  if (!resource.data) {
+    return (
+      <OverviewSkeleton
+        eyebrow={todayLabel}
+        greeting={greeting}
+        name={name}
+        label={t("loading")}
+      />
+    );
+  }
 
   const phinSays = isNewStudent
     ? t("phinNew")
@@ -321,15 +396,19 @@ export default function StudentDashboardPage() {
   ];
 
   let order = 0;
-  const cell = (zone: string, className: string, child: ReactNode) => (
-    <div
-      data-zone={zone}
-      className={`rise min-w-0 ${className}`}
-      style={{ "--i": order++ } as CSSProperties}
-    >
-      {child}
-    </div>
-  );
+  const cell = (zone: string, className: string, child: ReactNode) => {
+    const index = order++;
+    return (
+      <div
+        key={index}
+        data-zone={zone}
+        className={`rise min-w-0 ${className}`}
+        style={{ "--i": index } as CSSProperties}
+      >
+        {child}
+      </div>
+    );
+  };
 
   return (
     <>
@@ -340,14 +419,14 @@ export default function StudentDashboardPage() {
         }
         @keyframes home-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
       `}</style>
-      <div className="mx-auto grid w-full max-w-[1760px] grid-cols-2 gap-3 pb-40 sm:gap-4 md:grid-cols-6 xl:grid-cols-12">
+      <div className="mx-auto grid w-full max-w-[1760px] grid-flow-row-dense grid-cols-2 gap-3 pb-40 sm:gap-4 md:grid-cols-6 xl:grid-cols-12">
         {cell(
           "surface",
           "col-span-2 md:col-span-6 xl:col-span-6",
           <HeroTile
             greeting={greeting}
             name={name}
-            eyebrow={`${weekdayLabel(today, "long")}, ${shortDayMonth(today)}`}
+            eyebrow={todayLabel}
             summary={summary}
             primary={isNewStudent ? null : primary}
             onNavigate={navigate}
@@ -394,6 +473,7 @@ export default function StudentDashboardPage() {
                     initialClassId={nextLesson?.classId ?? null}
                     now={now}
                     onOpenSession={openSession}
+                    onOpenClass={(id) => navigate(`/student/classes/${id}`)}
                     onOpenTimetable={() => navigate("/student/timetable")}
                   />,
                 ),

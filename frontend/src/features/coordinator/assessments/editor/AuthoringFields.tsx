@@ -13,7 +13,7 @@ import type { QuestionLinterIssueDto } from "../types/catalog";
 
 export const AuthoringIssues = createContext<QuestionLinterIssueDto[]>([]);
 export const controlClass =
-  "block h-10 w-full min-w-0 rounded-lg border border-slate-200/95 bg-white px-3 text-sm text-slate-900 shadow-2xs outline-none transition-colors hover:border-slate-300 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 disabled:bg-slate-100 disabled:text-slate-500";
+  "block h-10 w-full min-w-0 rounded-xl border border-line-dark bg-surface px-3 text-sm text-ink shadow-2xs outline-none transition-colors hover:border-slate-400 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 disabled:bg-surface-muted disabled:text-ink-subtle";
 type InputA11y = {
   id: string;
   "data-field": string;
@@ -50,12 +50,12 @@ export function AuthoringField({
       <div className="flex items-center justify-between gap-2 min-h-[1.375rem]">
         <label
           htmlFor={id}
-          className="block text-xs font-semibold tracking-tight text-slate-700 sm:text-sm break-words"
+          className="block text-xs font-semibold tracking-tight text-ink-muted sm:text-sm break-words"
           title={label}
         >
           {label}
           {required && (
-            <span className="ml-1 text-red-500 font-bold" aria-hidden="true">
+            <span className="ml-1 text-rose-600 font-bold" aria-hidden="true">
               *
             </span>
           )}
@@ -74,7 +74,7 @@ export function AuthoringField({
         <p
           id={`${id}-error`}
           role="alert"
-          className="break-words text-xs font-medium leading-5 text-red-600"
+          className="break-words text-xs font-medium leading-5 text-rose-700"
         >
           {t(message.i18nKey, {
             defaultValue: t("assessments:authoring.validation.checkField"),
@@ -82,7 +82,7 @@ export function AuthoringField({
           })}
         </p>
       ) : hint ? (
-        <p id={`${id}-hint`} className="text-xs leading-5 text-slate-500">
+        <p id={`${id}-hint`} className="text-xs leading-5 text-ink-subtle">
           {hint}
         </p>
       ) : null}

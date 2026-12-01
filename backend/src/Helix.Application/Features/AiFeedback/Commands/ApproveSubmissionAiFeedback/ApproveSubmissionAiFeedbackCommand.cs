@@ -13,7 +13,8 @@ public record ApproveSubmissionAiFeedbackCommand(
     long SubmissionId,
     string? OverallFeedback,
     IReadOnlyList<ReleasedEssayQuestionFeedback> Questions,
-    DateTimeOffset ExpectedUpdatedAt) : IRequest<SubmissionAiFeedbackReviewResult>, IAuditableCommand
+    DateTimeOffset ExpectedUpdatedAt,
+    bool NotifyStudent = true) : IRequest<SubmissionAiFeedbackReviewResult>, IAuditableCommand
 {
     public string AuditAction => "SubmissionAiFeedback.Approved";
     public string? AuditEntityType => "Submission";

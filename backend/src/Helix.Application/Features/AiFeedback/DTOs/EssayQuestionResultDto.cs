@@ -12,6 +12,8 @@ public record EssayQuestionResultDto(
     IReadOnlyList<string> VocabularyNotes,
     IReadOnlyList<string> Strengths,
     IReadOnlyList<string> Improvements,
-    string? ContentAnalysis = null
+    string? ContentAnalysis = null,
+    IReadOnlyList<EssayErrorDto>? Errors = null,
+    EssayCriteriaDto? Criteria = null
 );
 

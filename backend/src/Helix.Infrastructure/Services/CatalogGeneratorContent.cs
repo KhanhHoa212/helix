@@ -11,7 +11,7 @@ internal sealed record CatalogParsedProposals(CatalogGeneratedProposal[] Proposa
 // this, so a prompt change applies to all of them; only the transport differs.
 internal static class CatalogGeneratorContent
 {
-    internal const string Version = "catalog-document-v11";
+    internal const string Version = "catalog-document-v12";
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = true, Converters = { new JsonStringEnumConverter() }
@@ -27,6 +27,12 @@ internal static class CatalogGeneratorContent
             A., A) or (A): the label belongs only in optionKey; likewise leave out the source's own question number at the start
             of a prompt, such as "8." or "Question 31.", because the test numbers questions itself), and an answer key only when it is explicitly in the source. If no
             key is supplied, leave all isCorrect=false, explanation.rationale="", and add warning MISSING_SOURCE_ANSWER.
+            Extraction must be complete: count the numbered questions in SOURCE_DATA first and return every one that can be a
+            choice question (up to REQUEST.count), in source order; never stop after a sample. Skip only items that cannot be a
+            choice question, such as open writing, matching without options or word ordering. A true/false statement is a
+            SingleChoice question with the two options "True" and "False". An answer key may be a separate list at the end
+            (for example "ANSWER KEY 1. B 2. C"): match each line to its question number; answerEvidenceQuote then quotes that
+            key line together with the key heading when they are close, otherwise the key line itself.
             Do not turn a textbook explanation into an extracted question. If the source includes a written answer explanation
             alongside an explicit key, you may copy its core rationale into explanation.rationale. If copying a key, supply
             answerEvidenceQuote: an exact source quotation containing an explicit Answer/Key label and the copied key.
@@ -56,6 +62,9 @@ internal static class CatalogGeneratorContent
             In ExtractQuestions mode, give each such question the source's own label as its prompt, copied exactly
             (for example "Question 1:", the one case where a number stays because it names the blank), and copy the passage
             exactly including numbered blanks.
+            That label-as-prompt rule is ONLY for blanks of a cloze passage. A numbered question that has its own sentence
+            ("Question 2. The committee recommended that ...") keeps that sentence as its prompt, and every option line
+            (A, B, C, D ...) under it is copied; never return a prompt that is just "Question 2:".
             Every entry needs at least one exact source quote. Quote each distinct place once, keep every quote under 40 words, and for a reading/listening set quote its passage once rather than once per question. Fewer suitable items are allowed; return partial=true only when the model cannot fit all requested items cleanly.
             Unknown classification may be left null for human review in ExtractQuestions mode. Do not fill missing evidence or answers from memory
             in extraction mode. Keep questions, options, passages, and detailLabel in English. In GenerateQuestions mode, write explanation.rationale in clear, concise Vietnamese. Return JSON only.

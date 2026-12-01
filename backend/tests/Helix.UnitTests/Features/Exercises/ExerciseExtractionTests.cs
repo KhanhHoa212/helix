@@ -12,6 +12,52 @@ public class ExerciseExtractionTests
     private static IReadOnlyList<ExerciseQuestionDto> Map(params ExtractedExerciseQuestion[] questions) =>
         ExerciseExtraction.Map(questions, [], [Page], 1);
 
+    private static readonly ExtractedExercisePage KeyedAtEnd = new(1,
+        "Câu 1. She ___ to school. A. go B. goes C. going\r\nCâu 2. They ___ football. A. play B. plays C. played\r\n" +
+        "Câu 11. We ___ here. A. live B. lives C. living\r\nĐÁP ÁN\r\n1. B\r\n2. C\r\n11. A", "text", [], "");
+
+    private static ExerciseQuestionDto MapKeyed(string prompt, string answer, string quote, ExtractedExercisePage? page = null) =>
+        Assert.Single(ExerciseExtraction.Map([new ExtractedExerciseQuestion("SingleChoice", prompt, "",
+            [new("A", "a"), new("B", "b"), new("C", "c")], [answer], "document", quote, null, 1)], [], [page ?? KeyedAtEnd], 1));
+
+    [Theory]
+    [InlineData("She ___ to school.", "B", "1. B")]
+    [InlineData("They ___ football.", "C", "2. C")]
+    [InlineData("We ___ here.", "A", "11. A")]
+    public void ShortKeyLine_InAnswerKeySection_IsLabelledSource(string prompt, string answer, string quote) =>
+        Assert.Equal(ExerciseExtraction.OriginSource, MapKeyed(prompt, answer, quote).AnswerOrigin);
+
+    [Fact]
+    public void ShortKeyLine_OnOneKeyLine_IsLabelledSource()
+    {
+        var page = new ExtractedExercisePage(1, "Câu 1. She ___ to school. A. go B. goes\nĐáp án:\n1-B  2-A  3-C", "text", [], "");
+        Assert.Equal(ExerciseExtraction.OriginSource, MapKeyed("She ___ to school.", "B", "1-B", page).AnswerOrigin);
+    }
+
+    [Fact]
+    public void ShortKeyLine_AfterHeadingOnSameLine_IsLabelledSource()
+    {
+        var page = new ExtractedExercisePage(1, "Câu 1. She ___ to school. A. go B. goes\r\nĐÁP ÁN: 1-B  2-C  3-A", "text", [], "");
+        Assert.Equal(ExerciseExtraction.OriginSource, MapKeyed("She ___ to school.", "B", "1-B", page).AnswerOrigin);
+    }
+
+    [Theory]
+    // The key line says C, the answer taken is B.
+    [InlineData("She ___ to school.", "B", "1. C")]
+    // "1. A" is not a line of the key: only "11. A" is.
+    [InlineData("She ___ to school.", "A", "1. A")]
+    // A number and letter that are not in the key section at all.
+    [InlineData("She ___ to school.", "B", "7. B")]
+    public void ShortKeyLine_NotMatchingTheKey_IsLabelledAi(string prompt, string answer, string quote) =>
+        Assert.Equal(ExerciseExtraction.OriginAi, MapKeyed(prompt, answer, quote).AnswerOrigin);
+
+    [Fact]
+    public void ShortKeyLine_WithoutAnswerKeyHeading_IsLabelledAi()
+    {
+        var page = new ExtractedExercisePage(1, "Câu 1. She ___ to school. A. go B. goes\n1. B", "text", [], "");
+        Assert.Equal(ExerciseExtraction.OriginAi, MapKeyed("She ___ to school.", "B", "1. B", page).AnswerOrigin);
+    }
+
     [Fact]
     public void DocumentKey_WithQuotationInSource_IsLabelledSource()
     {

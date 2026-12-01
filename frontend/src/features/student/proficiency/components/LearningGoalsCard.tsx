@@ -7,7 +7,11 @@ import { LEARNING_GOAL_PRESETS } from "@/features/student/constants";
 import { lookupsApi } from "@/features/lookups/api/lookupsApi";
 import type { SkillArea } from "@/features/lookups/types";
 import type { LearningProfile } from "@/features/student/types";
-import { normalizeApiError } from "@/shared/api/apiError";
+import {
+  DATABASE_BUSY_RETRY_DELAY,
+  normalizeApiError,
+  shouldRetryDatabaseBusy,
+} from "@/shared/api/apiError";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 
@@ -66,11 +70,19 @@ export function LearningGoalsCard({ userId }: { userId: number }) {
     queryKey: ["student", "learning-profile", userId],
     queryFn: () => learningProfilesApi.getMine(),
     staleTime: 5 * 60 * 1000,
+    retry: shouldRetryDatabaseBusy,
+    retryDelay: DATABASE_BUSY_RETRY_DELAY,
   });
+  const saved = toForm(profileQuery.data);
+  const editing = draft !== null;
   const areasQuery = useQuery({
     queryKey: ["skill-areas"],
     queryFn: lookupsApi.skillAreas,
-    staleTime: 10 * 60 * 1000,
+    // Load skill lookup options only when saved skills exist or the editor is opened.
+    enabled: profileQuery.isSuccess && (saved.skills.length > 0 || editing),
+    staleTime: 30 * 60 * 1000,
+    retry: shouldRetryDatabaseBusy,
+    retryDelay: DATABASE_BUSY_RETRY_DELAY,
   });
 
   const save = useMutation({
@@ -90,8 +102,6 @@ export function LearningGoalsCard({ userId }: { userId: number }) {
     },
   });
 
-  const saved = toForm(profileQuery.data);
-  const editing = draft !== null;
   const form = draft ?? saved;
   const areas: SkillArea[] = (areasQuery.data ?? []).filter((area) =>
     PICKABLE.has(area.name),
@@ -168,8 +178,12 @@ export function LearningGoalsCard({ userId }: { userId: number }) {
           <Button
             variant="outline"
             onClick={() => {
-              void profileQuery.refetch();
-              void areasQuery.refetch();
+              if (profileQuery.isError && profileQuery.data === undefined) {
+                void profileQuery.refetch();
+              }
+              if (areasQuery.isError && !areasQuery.data) {
+                void areasQuery.refetch();
+              }
             }}
           >
             {t("assessments:adaptive.retry")}

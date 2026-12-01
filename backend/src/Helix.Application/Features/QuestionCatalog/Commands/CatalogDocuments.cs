@@ -96,6 +96,61 @@ internal static class CatalogDocumentJobs
     // Tolerant text comparison for source evidence: ignores case, spacing, quote and dash styles, numbered blanks and
     // punctuation, but never the words themselves, so a quotation or copied passage must still come from the source.
     internal static string NormalizeForMatch(string text) => CatalogEvidenceText.Normalize(text);
+
+    /// <summary>
+    /// An extracted entry whose quotation is not found in its segment gets one that is: the first sentence of its passage,
+    /// or else its first stem, when that text is in a source segment. Entries whose quotes are fine are left alone; one
+    /// with no quotable text keeps its quotes and is refused as before.
+    /// </summary>
+    internal static CatalogGeneratedProposal WithSourceQuotes(CatalogGeneratedProposal p, IReadOnlyList<CatalogGenerationSource> sources)
+    {
+        if (p.References is null || sources.Count == 0) return p;
+        bool Found(CatalogGeneratedReference r) => r is not null && NormalizeForMatch(r.Quote ?? "") is { Length: >= 3 } quote &&
+            sources.Any(s => s.SegmentId == r.SegmentId && NormalizeForMatch(s.Text).Contains(quote, StringComparison.Ordinal));
+        if (p.References.Count > 0 && p.References.All(Found)) return p;
+        var candidates = new List<string>();
+        var passage = p.Set?.Stimulus?.Text ?? p.Set?.Stimulus?.Transcript;
+        if (!string.IsNullOrWhiteSpace(passage))
+            candidates.AddRange(Regex.Split(passage, @"(?<=[.!?])\s+").Where(x => x.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length is >= 3 and <= 40).Take(3));
+        candidates.AddRange((p.Question is not null ? [p.Question] : p.Set?.Questions ?? [])
+            .Select(q => q?.Prompt ?? "").Where(x => x.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length is >= 3 and <= 40));
+        foreach (var candidate in candidates)
+        {
+            var quote = NormalizeForMatch(candidate);
+            if (quote.Length < 8) continue;
+            var segment = sources.FirstOrDefault(s => NormalizeForMatch(s.Text).Contains(quote, StringComparison.Ordinal));
+            if (segment is not null) return p with { References = [new CatalogGeneratedReference(segment.SegmentId, candidate.Trim())] };
+        }
+        return p;
+    }
+
+    private static readonly Regex KeyHeading = new(@"^\W*(?:answer\s*keys?|answers?|keys?|đáp\s*án|dap\s*an)\W*$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex KeyLine = new(@"^\s*\d{1,3}\s*[.):]\s*([A-H](?:\s*[,;/&]\s*[A-H])*)\s*$", RegexOptions.CultureInvariant);
+
+    /// <summary>The normalized lines after the last answer-key heading, when that heading is in the second half of the text.</summary>
+    internal static HashSet<string> AnswerKeyLines(string corpus)
+    {
+        var lines = corpus.Replace("\r\n", "\n").Split('\n');
+        var heading = Array.FindLastIndex(lines, line => KeyHeading.IsMatch(line));
+        if (heading < 0 || heading < lines.Length / 2) return [];
+        return lines.Skip(heading + 1).Where(line => KeyLine.IsMatch(line))
+            .Select(line => NormalizeForMatch(line.Trim())).ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// A key quoted as one answer-key line ("16. A, C") counts only when that exact line is in the key section and its
+    /// letters are exactly the options the proposal marks correct (for a single question).
+    /// </summary>
+    internal static bool KeyLineMatches(string evidence, IReadOnlySet<string> keyLines, IReadOnlyList<CatalogQuestionInput> questions)
+    {
+        var match = KeyLine.Match(evidence.Trim());
+        if (!match.Success || questions.Count != 1 || !keyLines.Contains(NormalizeForMatch(evidence.Trim()))) return false;
+        var letters = Regex.Matches(match.Groups[1].Value, "[A-H]").Select(m => m.Value).ToHashSet(StringComparer.Ordinal);
+        var marked = questions[0].Options.Where(o => o.IsCorrect)
+            .Select(o => (o.OptionKey ?? "").Trim().ToUpperInvariant()).ToHashSet(StringComparer.Ordinal);
+        return letters.Count > 0 && letters.SetEquals(marked);
+    }
     internal static IEnumerable<string> Stems(CatalogGeneratedProposal p) =>
         (p.Question is not null ? new[] { p.Question } : p.Set?.Questions ?? [])
             .Where(q => q is not null && !string.IsNullOrWhiteSpace(q.Prompt))
@@ -312,11 +367,18 @@ public sealed class RunCatalogDocumentJobHandler(IApplicationDbContext db, ICurr
             .Select(q => CatalogWorkflowPolicy.Fingerprint(q.Prompt, q.Options.Select(o => o.Content), p.Set?.Stimulus.Text ?? p.Set?.Stimulus.Transcript)));
         var seen = previousManifest.Proposals.Select(p => ProposalKey(p.Proposal)).ToHashSet(StringComparer.Ordinal);
         var alreadyProposed = previousManifest.Proposals.Where(p => !p.Discarded).SelectMany(p => CatalogDocumentJobs.Stems(p.Proposal)).ToList();
+        var acceptedStems = previousManifest.Proposals.Where(p => !p.Discarded)
+            .SelectMany(p => p.Proposal.Question is not null ? [p.Proposal.Question] : p.Proposal.Set?.Questions ?? [])
+            .Select(q => CatalogEvidenceText.PromptKey(q.Prompt)).Where(k => k.Length > 0).ToHashSet(StringComparer.Ordinal);
         string model = "", promptVersion = ""; string? errorCode = null;
         var anyPartial = false; var generatedCount = 0; var calls = 0;
         var isExtract = settings.Mode == "ExtractQuestions";
         // A rationale taken from the source must be found in it; one the model wrote itself is not an extracted explanation.
         var sourceCorpus = isExtract ? string.Join("\n", sources.Select(s => s.Text)) : "";
+        // Lines of a separate answer key at the end of the document ("ANSWER KEY" then "1. B", "16. A, C"). A copied key may
+        // quote one such line; it must be a whole line of that section, not just text that happens to occur somewhere.
+        var sourceKeyLines = isExtract ? CatalogDocumentJobs.AnswerKeyLines(sourceCorpus) : new HashSet<string>();
+        var sourceLines = isExtract ? sourceCorpus.Replace("\r\n", "\n").Split('\n') : [];
         var clock = Stopwatch.StartNew();
         // ExtractRequests ask once with the full ceiling (up to MaxQuestionsPerRun) so existing questions aren't silently
         // chopped at QuestionsPerCall; GenerateRequests still ask in smaller chunks and top up when time allows.
@@ -353,7 +415,7 @@ public sealed class RunCatalogDocumentJobHandler(IApplicationDbContext db, ICurr
             var acceptedBefore = accepted.Count;
             // Labels are removed before fingerprints are taken, so duplicate detection sees the text that will be saved.
             IReadOnlyList<CatalogGeneratedProposal> proposals = isExtract
-                ? generated.Proposals.Select(StripOptionLabels).ToArray()
+                ? CatalogSourceRepair.GroupClozeBlanks(generated.Proposals.Select(StripOptionLabels).ToArray(), sourceLines, lookups)
                 : generated.Proposals;
             var candidateFingerprints = proposals
                 .Where(p => p is not null && (p.Question is not null || p.Set?.Questions is not null))
@@ -375,9 +437,17 @@ public sealed class RunCatalogDocumentJobHandler(IApplicationDbContext db, ICurr
                 // A reading/listening set is kept whole, so the total may pass the target by at most one set.
                 if (totalQuestions >= settings.Count) { Reject("COUNT_LIMIT"); continue; }
                 var proposal = SanitizeProposalDetailLabel(NormalizeProposal(rawProposal, lookups), existingLabelKeysBySkillId);
+                if (isExtract)
+                {
+                    proposal = CatalogDocumentJobs.WithSourceQuotes(CatalogSourceRepair.Repair(proposal, sourceLines), sources);
+                    if (proposal.Question is not null && CatalogSourceRepair.HasInventedOptions(proposal.Question, sourceLines)) { Reject("OPTIONS_INVALID"); continue; }
+                }
                 var reason = ProposalRejection(proposal, settings, sources, lookups);
                 if (reason is not null) { Reject(reason); continue; }
                 if (!seen.Add(ProposalKey(proposal))) { Reject("DUPLICATE"); continue; }
+                var stemKeys = (proposal.Question is not null ? [proposal.Question] : proposal.Set!.Questions)
+                    .Select(q => CatalogEvidenceText.PromptKey(q.Prompt)).ToArray();
+                if (isExtract && stemKeys.Length > 0 && stemKeys.All(k => k.Length > 0 && acceptedStems.Contains(k))) { Reject("DUPLICATE"); continue; }
                 var questions = proposal.Question is not null ? [proposal.Question] : proposal.Set!.Questions;
                 if (totalQuestions + questions.Length > CatalogDocumentJobs.MaxQuestionsPerRun) { Reject("COUNT_LIMIT"); continue; }
                 totalQuestions += questions.Length;
@@ -385,16 +455,22 @@ public sealed class RunCatalogDocumentJobHandler(IApplicationDbContext db, ICurr
                 if (isExtract)
                 {
                     var evidence = proposal.AnswerEvidenceQuote;
-                    var hasSourceKey = evidence is { Length: > 0 } && Regex.IsMatch(evidence, @"\b(answers?|key|correct)\b", RegexOptions.IgnoreCase) &&
+                    var labelledKey = evidence is { Length: > 0 } && Regex.IsMatch(evidence, @"\b(answers?|key|correct)\b|đáp\s*án|dap\s*an", RegexOptions.IgnoreCase) &&
                         CatalogDocumentJobs.NormalizeForMatch(evidence) is { Length: >= 3 } normalizedEvidence &&
                         sources.Any(s => CatalogDocumentJobs.NormalizeForMatch(s.Text).Contains(normalizedEvidence, StringComparison.Ordinal));
-                    CatalogQuestionInput Extract(CatalogQuestionInput q) => q with
+                    var hasSourceKey = labelledKey || evidence is { Length: > 0 } && CatalogDocumentJobs.KeyLineMatches(evidence, sourceKeyLines,
+                        proposal.Question is not null ? [proposal.Question] : proposal.Set!.Questions);
+                    CatalogQuestionInput Extract(CatalogQuestionInput q)
                     {
-                        Explanation = new(hasSourceKey && !string.IsNullOrWhiteSpace(q.Explanation.Rationale) &&
-                            CatalogEvidenceText.IsSupportedBy(sourceCorpus, q.Explanation.Rationale.Trim())
-                            ? q.Explanation.Rationale.Trim() : ""),
-                        Options = q.Options.Select(o => o with { IsCorrect = hasSourceKey && o.IsCorrect }).ToArray()
-                    };
+                        var keyed = hasSourceKey || CatalogSourceRepair.KeyMatchesSource(q, sourceLines);
+                        return q with
+                        {
+                            Explanation = new(keyed && !string.IsNullOrWhiteSpace(q.Explanation.Rationale) &&
+                                CatalogEvidenceText.IsSupportedBy(sourceCorpus, q.Explanation.Rationale.Trim())
+                                ? q.Explanation.Rationale.Trim() : ""),
+                            Options = q.Options.Select(o => o with { IsCorrect = keyed && o.IsCorrect }).ToArray()
+                        };
+                    }
                     var extractedQuestion = proposal.Question is null ? null : Extract(proposal.Question);
                     var extractedSet = proposal.Set is null ? null : proposal.Set with { Questions = proposal.Set.Questions.Select(Extract).ToArray() };
                     var extractedWarnings = proposal.Warnings.ToList();
@@ -402,7 +478,8 @@ public sealed class RunCatalogDocumentJobHandler(IApplicationDbContext db, ICurr
                     {
                         if (!extractedWarnings.Contains(code, StringComparer.Ordinal)) extractedWarnings.Add(code);
                     }
-                    AddExtractWarning(hasSourceKey ? "SOURCE_ANSWER_REVIEW_REQUIRED" : "MISSING_SOURCE_ANSWER");
+                    var extractedKeys = (extractedQuestion is not null ? [extractedQuestion] : extractedSet!.Questions).All(q => q.Options.Any(o => o.IsCorrect));
+                    AddExtractWarning(extractedKeys ? "SOURCE_ANSWER_REVIEW_REQUIRED" : "MISSING_SOURCE_ANSWER");
                     var extractedQuestions = extractedQuestion is not null ? [extractedQuestion] : extractedSet!.Questions;
                     if (extractedQuestions.Any(q => string.IsNullOrWhiteSpace(q.Explanation.Rationale)))
                         AddExtractWarning("EXPLANATION_REVIEW_REQUIRED");
@@ -419,6 +496,7 @@ public sealed class RunCatalogDocumentJobHandler(IApplicationDbContext db, ICurr
                         reviewed = reviewed with { Warnings = reviewed.Warnings.Append(dupWarning).ToArray() };
                 }
                 accepted.Add(new(reviewed with { Id = $"p{previousManifest.Proposals.Count + accepted.Count + 1}" }));
+                acceptedStems.UnionWith(stemKeys);
                 alreadyProposed.AddRange(CatalogDocumentJobs.Stems(proposal));
             }
             if (accepted.Count == acceptedBefore) break; // No progress: asking again would only repeat the result.
@@ -932,8 +1010,20 @@ public sealed class SaveCatalogDocumentProposalsBatchHandler(IApplicationDbConte
             var changed = false;
             long[]? sourceIds = null;
             var context = new CatalogSaveContext(bank); // what cannot change under the lock is asked of the database once
+            // New standalone questions are written together in a fixed number of round trips; anything else (a set, a
+            // proposal saved before) goes through the one-by-one save below, in the same transaction.
+            var bulk = r.Items.Where(i => CatalogBulkQuestionSaver.Accepts(manifest, i.ProposalId, i.Question, i.Set)).ToArray();
+            IReadOnlyDictionary<string, string> bulkIds = new Dictionary<string, string>();
+            if (bulk.Length > 1)
+            {
+                sourceIds ??= await db.ContentJobSources.Where(s => s.ContentJobId == job.Id).Select(s => s.DocumentVersionId).ToArrayAsync(token);
+                (bulkIds, manifest) = await CatalogBulkQuestionSaver.SaveAsync(db, actor, bank, r.BankType, job, manifest, sourceIds,
+                    bulk.Select(i => new CatalogBulkQuestionSaver.Item(i.ProposalId, i.Question!)).ToArray(), context, token);
+                changed = true;
+            }
             foreach (var item in r.Items)
             {
+                if (bulkIds.TryGetValue(item.ProposalId, out var bulkId)) { saved.Add((item.ProposalId, bulkId)); continue; }
                 var (id, next) = await CatalogProposalSaver.SaveAsync(db, actor, bank, r.BankType, job, manifest,
                     async () => sourceIds ??= await db.ContentJobSources.Where(s => s.ContentJobId == job.Id).Select(s => s.DocumentVersionId).ToArrayAsync(token),
                     item.ProposalId, item.Question, item.Set, token, context);

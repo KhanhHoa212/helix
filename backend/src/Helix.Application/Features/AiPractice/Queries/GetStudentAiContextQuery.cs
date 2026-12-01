@@ -48,19 +48,25 @@ public sealed class GetStudentAiContextQueryHandler
         else if (!_currentUser.IsAuthenticated || !long.TryParse(_currentUser.UserId, out studentId))
             throw new UnauthorizedAccessException();
 
+        // The account check and the AI memory row in one round trip.
+        // 1. Read-only: a GET must not create rows. A student with no memory yet gets the defaults in memory;
+        // the row is created lazily by the first write (StudentAiMemoryStore).
         var student = await _context.Users
             .AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Id == studentId, cancellationToken)
+            .Where(u => u.Id == studentId)
+            .Select(u => new
+            {
+                u.Role,
+                u.Status,
+                Memory = _context.StudentAiMemories.FirstOrDefault(m => m.StudentId == u.Id)
+            })
+            .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException("Student account not found.");
 
         if (student.Role != UserRole.Student || student.Status != UserStatus.Active)
             throw new ForbiddenAccessException();
 
-        // 1. Read-only: a GET must not create rows. A student with no memory yet gets the defaults in memory;
-        // the row is created lazily by the first write (StudentAiMemoryStore).
-        var memory = await _context.StudentAiMemories
-            .AsNoTracking()
-            .FirstOrDefaultAsync(m => m.StudentId == studentId, cancellationToken);
+        var memory = student.Memory;
 
         var memoryData = DeserializeSafe<MemoryPayload>(memory?.LearningMemoryJson ?? string.Empty) ?? new MemoryPayload();
         var masteryData = DeserializeSafe<SkillMasteryPayload>(memory?.SkillMasteryJson ?? string.Empty) ?? new SkillMasteryPayload();
@@ -95,39 +101,29 @@ public sealed class GetStudentAiContextQueryHandler
         // (UTC+7), so a session at 00:30 Vietnam time counts for that day and not the day before.
         var today = PondCatalog.VietnamDate(_clock.UtcNow);
 
-        List<DateTimeOffset> recentSessionDates = [];
+        // Speaking calls, finished dictations and finished listening quizzes of the last month, read in one round trip.
+        var windowStart = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero).AddDays(-31);
+        IQueryable<DateTimeOffset>? studyMoments = null;
         if (_context.AiPracticeSessions is not null)
-        {
-            var windowStart = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero).AddDays(-31);
-            recentSessionDates = await _context.AiPracticeSessions
-                .AsNoTracking()
-                .Where(s => s.StudentId == studentId && s.CreatedAt >= windowStart)
-                .Select(s => s.CreatedAt)
-                .ToListAsync(cancellationToken);
-        }
-
+            studyMoments = _context.AiPracticeSessions.AsNoTracking()
+                .Where(x => x.StudentId == studentId && x.CreatedAt >= windowStart)
+                .Select(x => x.CreatedAt);
         if (_context.DictationGameAttempts is not null)
         {
-            var windowStart = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero).AddDays(-31);
-            var recentDictationDates = await _context.DictationGameAttempts
-                .AsNoTracking()
+            var dictations = _context.DictationGameAttempts.AsNoTracking()
                 .Where(a => a.StudentId == studentId && a.CompletedAt >= windowStart)
-                .Select(a => a.CompletedAt)
-                .ToListAsync(cancellationToken);
-            recentSessionDates.AddRange(recentDictationDates);
+                .Select(a => a.CompletedAt);
+            studyMoments = studyMoments is null ? dictations : studyMoments.Concat(dictations);
         }
-
         // A finished listening quiz is a study day too (a speaking call counts from the moment it starts).
         if (_context.ListeningQuizAttempts is not null)
         {
-            var windowStart = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero).AddDays(-31);
-            var listeningDates = await _context.ListeningQuizAttempts
-                .AsNoTracking()
+            var listening = _context.ListeningQuizAttempts.AsNoTracking()
                 .Where(a => a.StudentId == studentId && a.CreatedAt >= windowStart)
-                .Select(a => a.CreatedAt)
-                .ToListAsync(cancellationToken);
-            recentSessionDates.AddRange(listeningDates);
+                .Select(a => a.CreatedAt);
+            studyMoments = studyMoments is null ? listening : studyMoments.Concat(listening);
         }
+        var recentSessionDates = studyMoments is null ? [] : await studyMoments.ToListAsync(cancellationToken);
 
         // The same calculator the rest of the app uses for study days, so the Hub and the Overview cannot disagree.
         var activeDays = ActivityDayCalculator.ActiveDays(recentSessionDates);

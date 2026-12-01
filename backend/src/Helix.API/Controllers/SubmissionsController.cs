@@ -1,4 +1,5 @@
 using Helix.Application.Features.AiFeedback.Commands.ApproveSubmissionAiFeedback;
+using Helix.Application.Features.AiFeedback.Commands.ReEvaluateSubmissionAiFeedback;
 using Helix.Application.Features.AiFeedback.Queries.GetSubmissionAiFeedback;
 using Helix.Application.Features.Submissions.Commands.CreateSubmission;
 using Helix.Application.Features.Submissions.Commands.WithdrawSubmission;
@@ -98,6 +99,20 @@ public class SubmissionsController : BaseApiController
     public async Task<IActionResult> GetExerciseReview(long submissionId, CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(new GetSubmissionExerciseReviewQuery(submissionId), cancellationToken));
 
+    /// <summary>
+    /// Assigned mentor asks the AI to evaluate the essay answers again in another language
+    /// (only while the feedback has not been released to the student).
+    /// </summary>
+    [HttpPost("{submissionId:long}/ai-feedback/re-evaluate")]
+    [Authorize(Roles = Roles.Mentor)]
+    [EnableRateLimiting(RateLimitingPolicies.AiGeneration)]
+    public async Task<IActionResult> ReEvaluateAiFeedback(
+        long submissionId,
+        [FromBody] ReEvaluateSubmissionAiFeedbackRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(
+            new ReEvaluateSubmissionAiFeedbackCommand(submissionId, request.Language), cancellationToken));
+
     [HttpGet("{submissionId:long}/ai-feedback")]
     [Authorize(Roles = Roles.Student + "," + Roles.Mentor + "," + Roles.Admin)]
     public async Task<IActionResult> GetAiFeedback(long submissionId, CancellationToken cancellationToken) =>
@@ -117,16 +132,20 @@ public class SubmissionsController : BaseApiController
                 submissionId,
                 request.OverallFeedback,
                 request.Questions ?? [],
-                request.ExpectedUpdatedAt),
+                request.ExpectedUpdatedAt,
+                request.NotifyStudent),
             cancellationToken));
 }
 
 public record WithdrawSubmissionRequest(DateTimeOffset ExpectedUpdatedAt);
 
+public record ReEvaluateSubmissionAiFeedbackRequest(string? Language = null);
+
 public record ApproveSubmissionAiFeedbackRequest(
     string? OverallFeedback,
     IReadOnlyList<ReleasedEssayQuestionFeedback>? Questions,
-    DateTimeOffset ExpectedUpdatedAt);
+    DateTimeOffset ExpectedUpdatedAt,
+    bool NotifyStudent = true);
 
 public sealed class CreateSubmissionRequest
 {

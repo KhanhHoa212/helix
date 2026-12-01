@@ -63,7 +63,9 @@ public sealed class GeminiOptions
     /// How many batches of a large quality check (eight questions each) are reviewed at the same time. 1 keeps them one
     /// after another, which is gentler on a rate-limited plan; the maximum is 8.
     /// </summary>
-    public int ReviewConcurrency { get; set; } = 1;
+    // Review batches of one check run at the same time; each batch is two AI requests, so one at a time made approving
+    // 20 questions wait for six requests in a row.
+    public int ReviewConcurrency { get; set; } = 4;
 
     /// <summary>
     /// Timeout for one roleplay turn attempt. A turn that hangs is cut here and retried once,

@@ -124,6 +124,40 @@ public class HopeSchoolProgramReportTests
     }
 
     [Fact]
+    public async Task Report_WithTwoHopeStudents_AggregatesTheirAttendanceAndExcludesOtherStudents()
+    {
+        Arrange();
+        var classRow = _program.Courses.Single().Classes.Single(item => item.Id == 25);
+        var learners = _context.Object.Users.AsEnumerable().Append(new User
+        {
+            Id = 102, FullName = "Second Hope Student", Role = UserRole.Student, Status = UserStatus.Active
+        }).ToList();
+        var firstImport = _context.Object.ImportBatchRows.Single();
+        var imports = new List<ImportBatchRow>
+        {
+            firstImport,
+            new() { Id = 2, ImportBatchId = firstImport.ImportBatchId, ImportBatch = firstImport.ImportBatch,
+                CreatedUserId = 102, ReviewStatus = ImportRowReviewStatus.Accepted }
+        };
+        var attendance = _context.Object.AttendanceRecords.AsEnumerable().Concat(new AttendanceRecord[]
+        {
+            new() { Id = 4, SessionId = 1, StudentId = 102, Status = AttendanceStatus.Present },
+            new() { Id = 5, SessionId = 2, StudentId = 102, Status = AttendanceStatus.Present }
+        }).ToList();
+        classRow.Enrollments.Add(new Enrollment { Id = 3, ClassId = 25, StudentId = 102, Status = EnrollmentStatus.Active, EnrolledAt = Joined });
+        _context.Setup(c => c.Users).Returns(learners.BuildMockDbSet().Object);
+        _context.Setup(c => c.ImportBatchRows).Returns(imports.BuildMockDbSet().Object);
+        _context.Setup(c => c.AttendanceRecords).Returns(attendance.BuildMockDbSet().Object);
+
+        var result = Assert.Single((await Build()).Classes);
+
+        Assert.Equal(new long[] { 101, 102 }, result.Students.Select(student => student.StudentId).OrderBy(id => id));
+        Assert.Equal(3, result.Attendance.Present);
+        Assert.Equal(1, result.Attendance.Absent);
+        Assert.Equal(0.75m, result.Attendance.Rate);
+    }
+
+    [Fact]
     public async Task Report_NothingRecordedYet_HasNoRateInsteadOfZero()
     {
         Arrange();

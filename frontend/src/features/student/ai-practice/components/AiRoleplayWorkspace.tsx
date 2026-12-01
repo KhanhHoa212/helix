@@ -145,17 +145,11 @@ export function AiRoleplayWorkspace({
   const fixItItems = fixItQuery.data ?? [];
   const infoButtonRef = useRef<HTMLButtonElement>(null);
 
-  const isElementary =
-    context?.effectiveCefrLevel === "A1" ||
-    context?.effectiveCefrLevel === "A2";
-  const cefrLevel =
-    selectedScenario?.cefrLevel ||
-    session?.cefrLevel ||
-    context?.effectiveCefrLevel;
-  // Same rule as the server: A1 learners, or any A1 scenario, get beginner help.
-  const isGuided =
-    context?.effectiveCefrLevel === "A1" ||
-    (selectedScenario?.cefrLevel ?? session?.cefrLevel) === "A1";
+  // The call is held at the student's speaking level: the one the call started at, else the level the next call will start at.
+  const cefrLevel = session?.cefrLevel || context?.speakingLevel;
+  const isElementary = cefrLevel === "A1" || cefrLevel === "A2";
+  // Same rule as the server: only a call held at A1 gets beginner help.
+  const isGuided = cefrLevel === "A1";
   const persona = getScenarioPersona(selectedScenario);
 
   // Call preferences (remembered per browser)
@@ -656,7 +650,7 @@ export function AiRoleplayWorkspace({
     return (
       <div className="relative flex h-full flex-col overflow-hidden bg-canvas">
         <AiSpeakingHeader
-          cefrLevel={context?.effectiveCefrLevel}
+          cefrLevel={context?.speakingLevel}
           hasActiveSession={false}
           onBackToHub={onBackToHub}
           onToggleContext={() => setIsContextOpen((v) => !v)}

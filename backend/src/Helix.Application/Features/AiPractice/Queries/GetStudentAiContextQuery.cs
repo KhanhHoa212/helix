@@ -175,7 +175,8 @@ public sealed class GetStudentAiContextQueryHandler
             PlacementLevel: placementLevel.Confirmed,
             PlacementLevelHolding: placementLevel.Holding,
             SkillLevels: skillLevels,
-            TargetSkills: targetSkills ?? []);
+            TargetSkills: targetSkills ?? [],
+            SpeakingLevel: await SpeakingProgression.LevelAsync(_context, studentId, cancellationToken));
     }
 
     private static T? DeserializeSafe<T>(string json) where T : class

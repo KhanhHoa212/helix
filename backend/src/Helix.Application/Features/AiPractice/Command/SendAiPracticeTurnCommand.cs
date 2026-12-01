@@ -157,7 +157,7 @@ public sealed class SendAiPracticeTurnCommandHandler
             .ToList();
 
         var promptContext = new AiRoleplayPromptContext(
-            CefrLevel: studentContext.EffectiveCefrLevel,
+            CefrLevel: session.CefrLevel,
             ScenarioTitle: session.ScenarioTitle,
             AiRole: session.AiRole,
             WeakSkillName: studentContext.WeakestSkill?.Name ?? "Speaking",
@@ -167,7 +167,7 @@ public sealed class SendAiPracticeTurnCommandHandler
             Objectives: AiCallPlan.ToDtos(objectives),
             TurnsLeftAfterThis: session.MaxUserTurns > 0 ? Math.Max(0, session.MaxUserTurns - userTurnsBefore - 1) : null,
             CloseWhenGoalsDone: !session.IsExtended,
-            IsGuided: AiCallPlan.IsGuided(studentContext.EffectiveCefrLevel, session.CefrLevel),
+            IsGuided: AiCallPlan.IsGuided(session.CefrLevel),
             CurrentTurn: userTurnsBefore + 1,
             Persona: ScenarioPersonas.Find(session.ScenarioId));
 

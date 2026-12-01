@@ -4561,7 +4561,8 @@
         },
         "sources": {
           "Placement": "Placement test",
-          "MentorGrade": "Mentor grade"
+          "MentorGrade": "Mentor grade",
+          "SpeakingAssessment": "Speaking practice"
         },
         "measuredBy": "{{source}}, {{date}}",
         "trackLabel": "{{skill}}: level {{level}} on a scale from PreA1 to C2",
@@ -7853,6 +7854,7 @@
       "clearSearch": "Clear search",
       "allLevels": "All Levels",
       "targetLevel": "Target level:",
+      "speakingLevel": "Estimated speaking level:",
       "showingCount": "Showing {{count}} scenarios",
       "categories": {
         "All": "All Topics",
@@ -7870,7 +7872,6 @@
       "hero": {
         "sessionInProgress": "Session in progress",
         "recommendedForYou": "Recommended for you",
-        "levelAccent": "Level {{level}} · {{accent}}",
         "roleplayWith": "Roleplay with {{persona}}",
         "turnProgress": "Turn {{turns}} of {{max}}",
         "goalsProgress": "{{done}}/{{total}} goals done",
@@ -8020,6 +8021,8 @@
     },
     "report": {
       "callReportWith": "Call report · with {{name}}, {{role}}",
+      "levelUp": "Your estimated speaking level is now {{level}}.",
+      "levelProgress": "Speaking {{level}}: {{count}}/3 valid calls, average {{average}} (need 75, none under 60).",
       "callReport": "Call report",
       "clearSounds": "Clear sounds",
       "fluency": "Fluency",

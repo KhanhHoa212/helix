@@ -30,7 +30,6 @@ import {
   getLocalizedScenario,
 } from "../data/scenarios";
 import { AiSessionHistoryView } from "./AiSessionHistoryView";
-import { statedLevel } from "../utils/studentLevel";
 import type {
   AiScenarioPreset,
   AiTopicCategory,
@@ -115,20 +114,17 @@ function formatRecommendationReason(
   reason: string | undefined,
   scenario: AiScenarioPreset,
   t: ReturnType<typeof useTranslation>["t"],
+  level: string,
 ): string {
   if (!reason) return scenario.description || "";
   if (reason.includes("completed every")) {
-    return t("studentHome:roleplay.hero.reasons.completedAll", {
-      level: scenario.cefrLevel,
-    });
+    return t("studentHome:roleplay.hero.reasons.completedAll", { level });
   }
   if (reason.includes("started this topic but did not finish")) {
     return t("studentHome:roleplay.hero.reasons.resumeUnfinished");
   }
   if (reason.includes("not tried yet")) {
-    return t("studentHome:roleplay.hero.reasons.newTopicAtLevel", {
-      level: scenario.cefrLevel,
-    });
+    return t("studentHome:roleplay.hero.reasons.newTopicAtLevel", { level });
   }
   return scenario.description || reason;
 }
@@ -163,7 +159,6 @@ export function AiTopicLobby({
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] =
     useState<AiTopicCategory>("All");
-  const [selectedCefr, setSelectedCefr] = useState<string>("All");
 
   const [pendingScenario, setPendingScenario] =
     useState<AiScenarioPreset | null>(null);
@@ -203,9 +198,6 @@ export function AiTopicLobby({
         if (selectedCategory !== "All" && s.category !== selectedCategory) {
           return false;
         }
-        if (selectedCefr !== "All" && s.cefrLevel !== selectedCefr) {
-          return false;
-        }
         if (!query) return true;
         return (
           s.title.toLowerCase().includes(query) ||
@@ -218,18 +210,12 @@ export function AiTopicLobby({
       .map((scenario, order) => ({ scenario, order }))
       .sort(
         (a, b) =>
-          cefrDistance(context?.effectiveCefrLevel, a.scenario.cefrLevel) -
-            cefrDistance(context?.effectiveCefrLevel, b.scenario.cefrLevel) ||
+          cefrDistance(context?.speakingLevel, a.scenario.cefrLevel) -
+            cefrDistance(context?.speakingLevel, b.scenario.cefrLevel) ||
           a.order - b.order,
       )
       .map(({ scenario }) => scenario);
-  }, [
-    scenarios,
-    selectedCategory,
-    selectedCefr,
-    searchQuery,
-    context?.effectiveCefrLevel,
-  ]);
+  }, [scenarios, selectedCategory, searchQuery, context?.speakingLevel]);
 
   const handleSelectScenario = (
     scenario: AiScenarioPreset,
@@ -374,6 +360,7 @@ export function AiTopicLobby({
                     <RecommendedHeroCard
                       scenario={recommended}
                       reason={recommendation.reason}
+                      level={context?.speakingLevel ?? "A1"}
                       isLoading={isLoadingSession}
                       onStart={() => handleSelectScenario(recommended)}
                     />
@@ -414,28 +401,6 @@ export function AiTopicLobby({
                     </button>
                   )}
                 </div>
-
-                {/* Level selector */}
-                <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200/90 bg-slate-100 p-1 shadow-2xs shrink-0">
-                  {["All", "A1", "A2", "B1", "B2"].map((lvl) => {
-                    const active = selectedCefr === lvl;
-                    return (
-                      <button
-                        key={lvl}
-                        type="button"
-                        onClick={() => setSelectedCefr(lvl)}
-                        className={cn(
-                          "h-8 px-3 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap",
-                          active
-                            ? "bg-white text-slate-900 shadow-xs ring-1 ring-slate-900/5 font-extrabold"
-                            : "text-slate-600 hover:text-slate-900 hover:bg-white/50",
-                        )}
-                      >
-                        {lvl === "All" ? t("studentHome:roleplay.allLevels") : lvl}
-                      </button>
-                    );
-                  })}
-                </div>
               </div>
 
               {/* Category Filter Tabs */}
@@ -473,11 +438,11 @@ export function AiTopicLobby({
                     count: filteredScenarios.length,
                   })}
                 </span>
-                {statedLevel(context) && (
+                {context?.speakingLevel && (
                   <span className="text-slate-600">
-                    {t("studentHome:roleplay.targetLevel")}{" "}
+                    {t("studentHome:roleplay.speakingLevel")}{" "}
                     <strong className="font-bold text-slate-900">
-                      {statedLevel(context)}
+                      {context.speakingLevel}
                     </strong>
                   </span>
                 )}
@@ -503,7 +468,6 @@ export function AiTopicLobby({
                     onClick={() => {
                       setSearchQuery("");
                       setSelectedCategory("All");
-                      setSelectedCefr("All");
                     }}
                     className="mt-2 text-xs font-bold rounded-xl"
                   >
@@ -596,18 +560,20 @@ export function AiTopicLobby({
 function RecommendedHeroCard({
   scenario,
   reason,
+  level,
   isLoading,
   onStart,
 }: {
   scenario: AiScenarioPreset;
   reason?: string;
+  level: string;
   isLoading: boolean;
   onStart: () => void;
 }) {
   const { t } = useTranslation();
   const accentKey = getVoiceAccentKey(scenario.voiceName);
   const accentLabel = t(`studentHome:roleplay.accents.${accentKey}`);
-  const localizedReason = formatRecommendationReason(reason, scenario, t);
+  const localizedReason = formatRecommendationReason(reason, scenario, t, level);
 
   return (
     <article className="rounded-[22px] border border-sky-200/80 bg-gradient-to-br from-white via-sky-50/40 to-indigo-50/25 p-5 sm:p-6 shadow-[0_1px_3px_rgb(8,46,79,0.04),0_10px_24px_rgb(8,46,79,0.05)] h-full flex flex-col justify-between gap-4">
@@ -619,10 +585,7 @@ function RecommendedHeroCard({
             <span>{t("studentHome:roleplay.hero.recommendedForYou")}</span>
           </span>
           <span className="text-xs font-bold text-slate-600 bg-white/80 px-2.5 py-0.5 rounded-full border border-slate-200/70 shadow-2xs">
-            {t("studentHome:roleplay.hero.levelAccent", {
-              level: scenario.cefrLevel,
-              accent: accentLabel,
-            })}
+            {accentLabel}
           </span>
         </div>
 
@@ -723,10 +686,7 @@ function ContinueCard({
             <span>{t("studentHome:roleplay.hero.sessionInProgress")}</span>
           </span>
           <span className="text-xs font-bold text-slate-600 bg-white/80 px-2.5 py-0.5 rounded-full border border-slate-200/70 shadow-2xs">
-            {t("studentHome:roleplay.hero.levelAccent", {
-              level: scenario.cefrLevel,
-              accent: accentLabel,
-            })}
+            {accentLabel}
           </span>
         </div>
 
@@ -841,10 +801,7 @@ function ScenarioCard({
         {/* Top Metadata Row: Level badge & Completion state */}
         <div className="flex items-center justify-between text-xs text-slate-500">
           <span className="font-semibold text-slate-600 bg-slate-50 px-2.5 py-0.5 rounded-full border border-slate-200/70">
-            {t("studentHome:roleplay.hero.levelAccent", {
-              level: scenario.cefrLevel,
-              accent: accentLabel,
-            })}
+            {accentLabel}
           </span>
           {isCompleted && (
             <span className="flex items-center gap-1 font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">

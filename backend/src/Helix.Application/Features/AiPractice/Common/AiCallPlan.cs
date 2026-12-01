@@ -33,12 +33,11 @@ public static class AiCallPlan
     };
 
     /// <summary>
-    /// Guided (beginner) mode: the learner is A1, or practises an A1 scenario. Replies then carry
+    /// Guided (beginner) mode: the call is held at A1 (the student's speaking level). Replies then carry
     /// Vietnamese meanings and hints appear sooner.
     /// </summary>
-    public static bool IsGuided(string? studentLevel, string? scenarioLevel) =>
-        string.Equals(studentLevel?.Trim(), "A1", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(scenarioLevel?.Trim(), "A1", StringComparison.OrdinalIgnoreCase);
+    public static bool IsGuided(string? level) =>
+        string.Equals(level?.Trim(), "A1", StringComparison.OrdinalIgnoreCase);
 
     public static int ExtensionTurns(string? cefrLevel) => (int)Math.Ceiling(BaseTurnsForLevel(cefrLevel) / 2.0);
 

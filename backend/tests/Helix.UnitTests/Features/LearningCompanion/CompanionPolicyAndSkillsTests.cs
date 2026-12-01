@@ -10,6 +10,7 @@ public class CompanionPolicyAndSkillsTests
     [InlineData(EvidenceSources.MentorGrade, EvidenceFinality.Final, 1.0)]
     [InlineData(EvidenceSources.Placement, EvidenceFinality.Final, 1.0)]
     [InlineData(EvidenceSources.SpeakingSession, EvidenceFinality.Provisional, 0.6)]
+    [InlineData(EvidenceSources.SpeakingAssessment, EvidenceFinality.Final, 1.0)]
     [InlineData(EvidenceSources.SpeakingMistake, EvidenceFinality.Provisional, 0.5)]
     [InlineData(EvidenceSources.ListeningQuiz, EvidenceFinality.Provisional, 0.4)]
     [InlineData(EvidenceSources.FixIt, EvidenceFinality.Provisional, 0.4)]
@@ -30,6 +31,7 @@ public class CompanionPolicyAndSkillsTests
     [Theory]
     [InlineData(EvidenceSources.SpeakingSession, EvidenceFinality.Final)]    // an AI-summarised session is never a final measurement
     [InlineData(EvidenceSources.Vocabulary, EvidenceFinality.Final)]
+    [InlineData(EvidenceSources.SpeakingAssessment, EvidenceFinality.Provisional)] // only the progression rule sets a speaking level
     [InlineData(EvidenceSources.MentorGrade, EvidenceFinality.Provisional)]
     [InlineData("SomethingNew", EvidenceFinality.Provisional)]
     public void WeightFor_ASourceMayNotClaimAFinalityItDoesNotHave(string source, EvidenceFinality finality) =>

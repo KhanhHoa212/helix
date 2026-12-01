@@ -21,6 +21,11 @@ import {
   type AuthSessionIdentity,
   type AuthSessionMessage,
 } from "@/features/auth/sessionChannel";
+import {
+  clearPendingLogout,
+  hasPendingLogout,
+  markPendingLogout,
+} from "@/features/auth/pendingLogout";
 import type { AuthSession, AuthUser, UserRole } from "@/features/auth/types";
 import {
   beginAuthSessionTransition,
@@ -28,6 +33,7 @@ import {
   getAuthSessionVersion,
   getJwtExpirationMs,
   isTransientError,
+  refreshAccessToken,
   setActiveSessionIdentity,
   setAuthenticationFailureHandler,
   setSessionIdentityChangedHandler,
@@ -261,9 +267,25 @@ export function AuthProvider({
     if (!restore || initialSession) return undefined;
     const controller = new AbortController();
     const version = getAuthSessionVersion();
-    authApi
-      .refresh({ signal: controller.signal })
+    // A sign-out that could not reach the server last time is finished first, and the user
+    // stays signed out: refreshing would resurrect the very session they ended.
+    const settle = hasPendingLogout()
+      ? authApi
+          .logout({ signal: controller.signal })
+          .then(() => clearPendingLogout())
+          .catch((error: unknown) => {
+            // The server answered (not a connectivity problem): nothing more to retry.
+            if (!isTransientError(error)) clearPendingLogout();
+          })
+          .then(() => null)
+      : authApi.refresh({ signal: controller.signal });
+    settle
       .then((data) => {
+        if (!data) {
+          if (getAuthSessionVersion() !== version) return;
+          applyUser(null);
+          return;
+        }
         if (getAuthSessionVersion() !== version) return;
         if (data.isAuthenticated && data.user) {
           applyUser(data.user);
@@ -284,6 +306,21 @@ export function AuthProvider({
     return () => controller.abort();
   }, [applyUser, initialSession, restore]);
 
+  // Finish a sign-out that could not reach the server once the connection returns.
+  useEffect(() => {
+    const finishPendingLogout = () => {
+      if (!hasPendingLogout() || userRef.current) return;
+      authApi
+        .logout()
+        .then(() => clearPendingLogout())
+        .catch((error: unknown) => {
+          if (!isTransientError(error)) clearPendingLogout();
+        });
+    };
+    window.addEventListener("online", finishPendingLogout);
+    return () => window.removeEventListener("online", finishPendingLogout);
+  }, []);
+
   // Proactive token refresh: schedule refresh before access token expires
   useEffect(() => {
     if (!user) return undefined;
@@ -297,8 +334,9 @@ export function AuthProvider({
       expMs - Date.now() - 5 * 60 * 1000,
     );
     const timer = setTimeout(() => {
-      authApi
-        .refresh()
+      // Shared single-flight refresh: the timer, the 401 interceptor and SignalR never
+      // race two POST /auth/refresh calls in this tab.
+      refreshAccessToken()
         .then((data) => {
           if (data.isAuthenticated && data.user) {
             applyUser(data.user);
@@ -316,6 +354,8 @@ export function AuthProvider({
   const establish = useCallback(
     async (operation: () => Promise<AuthSession>) => {
       const result = await operation();
+      // A new sign-in must never be ended by a leftover pending sign-out.
+      clearPendingLogout();
       clearDismissibleStorage();
       toast.dismiss();
       queryClient.clear();
@@ -339,16 +379,32 @@ export function AuthProvider({
   const logout = useCallback(async () => {
     const version = beginAuthSessionTransition();
     setIsRestoring(false);
+    let unreachable = false;
+    let failure: unknown = null;
     try {
       await authApi.logout();
-    } finally {
-      if (getAuthSessionVersion() !== version) return;
-      clearDismissibleStorage();
-      toast.dismiss();
-      queryClient.clear();
-      applyUser(null);
-      announceAuthSessionEnded();
+    } catch (error) {
+      if (isTransientError(error)) unreachable = true;
+      else failure = error;
     }
+    if (getAuthSessionVersion() !== version) {
+      if (failure) throw failure;
+      return;
+    }
+    // The user's intent wins even when the server could not be reached: clear local state,
+    // but remember to end the server session (and its HttpOnly cookie) when back online.
+    if (unreachable) markPendingLogout();
+    clearDismissibleStorage();
+    toast.dismiss();
+    queryClient.clear();
+    applyUser(null);
+    announceAuthSessionEnded();
+    if (unreachable) {
+      toast.info(
+        "The server could not be reached. You are signed out here, and the session will be ended on the server when the connection returns.",
+      );
+    }
+    if (failure) throw failure;
   }, [applyUser, queryClient]);
 
   const updateUserProfile = useCallback(

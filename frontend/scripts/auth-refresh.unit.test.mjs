@@ -17,6 +17,7 @@ const compile = (file) =>
   }).outputText;
 const compiled = compile("src/shared/api/client.ts");
 const compiledErrors = compile("src/shared/api/apiError.ts");
+const compiledReadRetry = compile("src/shared/api/readRetry.ts");
 const compiledAuth = compile("src/features/auth/api/authApi.ts");
 
 function fixture(adapter) {
@@ -27,12 +28,21 @@ function fixture(adapter) {
     errors.exports,
     require,
   );
+  const readRetry = { exports: {} };
+  new Function("module", "exports", "require", compiledReadRetry)(
+    readRetry,
+    readRetry.exports,
+    require,
+  );
   const module = { exports: {} };
   new Function("module", "exports", "require", compiled)(
     module,
     module.exports,
-    (name) =>
-      name === "@/shared/api/apiError" ? errors.exports : require(name),
+    (name) => {
+      if (name === "@/shared/api/apiError") return errors.exports;
+      if (name === "@/shared/api/readRetry") return readRetry.exports;
+      return require(name);
+    },
   );
   module.exports.default.defaults.adapter = adapter;
   const auth = { exports: {} };
@@ -130,4 +140,27 @@ test("Refresh_MissingSessionStopsAfterOneCookieRotationRetry", async () => {
   });
   await assert.rejects(api.refreshSession(), /Session could not be restored/);
   assert.equal(requests, 2);
+});
+
+test("RefreshAccessToken_ConcurrentCallsShareOneRefreshRequest", async () => {
+  let requests = 0;
+  const api = fixture(async (config) => {
+    requests++;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return {
+      data: { isAuthenticated: true, accessToken: "synthetic-test-token" },
+      status: 200,
+      statusText: "OK",
+      headers: {},
+      config,
+    };
+  });
+  const [first, second] = await Promise.all([
+    api.refreshAccessToken(),
+    api.refreshAccessToken(),
+  ]);
+  assert.equal(requests, 1);
+  assert.equal(first, second);
+  assert.equal(first.accessToken, "synthetic-test-token");
+  assert.equal(api.getAccessToken(), "synthetic-test-token");
 });

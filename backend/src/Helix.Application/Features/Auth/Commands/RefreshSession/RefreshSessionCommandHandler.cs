@@ -2,34 +2,39 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Auth.Common;
 using Helix.Application.Features.Auth.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Helix.Application.Features.Auth.Commands.RefreshSession;
 
 public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionCommand, AuthResult>
 {
-    // Two tabs sharing one HttpOnly cookie refresh at the same time: the loser reaches this
-    // handler after the winner committed the rotation. Treating that immediate replay as a
-    // theft would revoke the winner's fresh token and log every tab out. A replay outside
-    // this short window is still handled as a compromise.
-    private static readonly TimeSpan RotationReplayGracePeriod = TimeSpan.FromSeconds(30);
-
     private readonly IApplicationDbContext _context;
     private readonly ITokenService _tokenService;
     private readonly IDateTimeService _clock;
+    private readonly ICurrentUserService _currentUser;
+    private readonly ILogger<RefreshSessionCommandHandler> _logger;
+    private readonly INotificationRealtimeService? _realtime;
 
     public RefreshSessionCommandHandler(
         IApplicationDbContext context,
         ITokenService tokenService,
-        IDateTimeService clock)
+        IDateTimeService clock,
+        ICurrentUserService currentUser,
+        ILogger<RefreshSessionCommandHandler> logger,
+        INotificationRealtimeService? realtime = null)
     {
         _context = context;
         _tokenService = tokenService;
         _clock = clock;
+        _currentUser = currentUser;
+        _logger = logger;
+        _realtime = realtime;
     }
 
     public async Task<AuthResult> Handle(RefreshSessionCommand request, CancellationToken cancellationToken)
@@ -50,52 +55,51 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
             throw new UnauthorizedAccessException("Phiên đăng nhập không tồn tại hoặc không hợp lệ.");
         }
 
-        // Detect reuse attack (RFC 6819 §5.2.2.3: if an already revoked token is used,
-        // it indicates a replay/compromise attack. Revoke entire token family for this user.)
         if (storedToken.IsRevoked)
         {
-            var isBenignRotationRace =
-                storedToken.RevokedReason == "rotated"
-                && storedToken.RevokedAt.HasValue
-                && now - storedToken.RevokedAt.Value <= RotationReplayGracePeriod
-                && !string.IsNullOrEmpty(storedToken.ReplacedByToken);
-
-            // Only a replayed *rotated* token proves reuse of a token that was replaced by
+            // Only a replayed *rotated* token can prove reuse of a token that was replaced by
             // a live session. Tokens revoked by logout, password reset/deactivation, or
             // expiry are terminal: replaying one (a stale tab, a delayed request, or an
             // attacker holding an already-dead token) must not log out the user's other
             // devices or their newer session.
-            if (storedToken.RevokedReason == "rotated" && !isBenignRotationRace)
+            if (storedToken.RevokedReason == "rotated"
+                && storedToken.RevokedAt.HasValue
+                && !string.IsNullOrEmpty(storedToken.ReplacedByToken))
             {
-                var activeTokens = await _context.RefreshTokens
-                    .Where(rt => rt.UserId == storedToken.UserId && !rt.IsRevoked)
-                    .ToListAsync(cancellationToken);
+                var sinceRotation = now - storedToken.RevokedAt.Value;
 
-                if (activeTokens.Count > 0)
+                // Two tabs sharing one cookie: the loser replays right after the winner
+                // committed. The cookie jar already holds the winner's token; revoke nothing.
+                if (sinceRotation <= AuthSessionPolicy.RotationReplayGracePeriod)
                 {
-                    foreach (var token in activeTokens)
-                    {
-                        token.IsRevoked = true;
-                        token.RevokedAt = now;
-                        // Phải nằm trong ck_refresh_tokens_revoked_reason
-                        // ('logout','rotated','compromised','expired') và MaxLength(20).
-                        token.RevokedReason = "compromised";
-                    }
+                    throw new UnauthorizedAccessException(RevokedMessage);
+                }
 
-                    try
+                // "Lost response": the rotation committed but the client never received the
+                // new cookie (network drop). If the successor was never used and the same
+                // client (user agent) comes back shortly after, rotate the successor again.
+                if (sinceRotation <= AuthSessionPolicy.LostResponseRecoveryWindow)
+                {
+                    var successor = await _context.RefreshTokens
+                        .FirstOrDefaultAsync(
+                            rt => rt.Token == storedToken.ReplacedByToken && rt.UserId == storedToken.UserId,
+                            cancellationToken);
+
+                    if (successor is not null
+                        && !successor.IsRevoked
+                        && successor.ExpiresAt > now
+                        && successor.SessionExpiresAt > now
+                        && string.Equals(successor.UserAgent, request.UserAgent, StringComparison.Ordinal))
                     {
-                        await _context.SaveChangesAsync(cancellationToken);
-                    }
-                    catch (DbUpdateConcurrencyException)
-                    {
-                        // A concurrent request already revoked part of the family (e.g. the
-                        // legitimate client rotated while this replay was in flight). The reuse
-                        // is still refused below; the winner's request owns the final state.
+                        EnsureActive(storedToken.User);
+                        return await RotateAsync(successor, storedToken.User, request, now, cancellationToken);
                     }
                 }
+
+                await HandleReuseAsync(storedToken, now, cancellationToken);
             }
 
-            throw new UnauthorizedAccessException("Phiên đăng nhập đã bị thu hồi hoặc đã hết hiệu lực.");
+            throw new UnauthorizedAccessException(RevokedMessage);
         }
 
         // A session cannot be extended forever: past its hard end (AuthSessionPolicy) the user
@@ -118,27 +122,71 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
         }
 
         var user = storedToken.User;
+        EnsureActive(user);
+
+        return await RotateAsync(storedToken, user, request, now, cancellationToken);
+    }
+
+    private const string RevokedMessage = "Phiên đăng nhập đã bị thu hồi hoặc đã hết hiệu lực.";
+
+    private static void EnsureActive(User user)
+    {
         if (user.Status != UserStatus.Active)
         {
             throw new UnauthorizedAccessException("Tài khoản của bạn đang ở trạng thái không hoạt động hoặc đang chờ duyệt.");
         }
+    }
 
-        // Token rotation: revoke old token and issue a new one
+    /// <summary>
+    /// A rotated token was replayed outside both benign windows (or its successor was already
+    /// used): treat it as theft. Revokes every session of the user in one statement (which also
+    /// bumps security_version so stolen access tokens stop working), audits it and tells the
+    /// user's devices.
+    /// </summary>
+    private async Task HandleReuseAsync(RefreshToken storedToken, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        // Phải nằm trong ck_refresh_tokens_revoked_reason
+        // ('logout','rotated','compromised','expired') và MaxLength(20).
+        await _context.RevokeUserRefreshTokensAsync(storedToken.UserId, "compromised", now, cancellationToken);
+
+        try
+        {
+            _context.AuditLogs.Add(AuthAuditLog.ForAnonymous(
+                AuthAuditLog.RefreshTokenReuseDetected,
+                storedToken.UserId,
+                "Rotated refresh token replayed; all sessions revoked",
+                _currentUser));
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not write the refresh-token reuse audit record for user {UserId}.", storedToken.UserId);
+        }
+
+        _logger.LogWarning("Refresh token reuse detected for user {UserId}; every session was revoked.", storedToken.UserId);
+
+        await SessionRevocationNotifier.TryNotifyAsync(_realtime, storedToken.UserId, _logger);
+    }
+
+    /// <summary>Revokes <paramref name="current"/> as rotated and issues its successor plus a new access token.</summary>
+    private async Task<AuthResult> RotateAsync(
+        RefreshToken current, User user, RefreshSessionCommand request, DateTimeOffset now, CancellationToken cancellationToken)
+    {
         var newRefreshTokenString = _tokenService.GenerateRefreshToken();
         var hashedNewRefreshToken = _tokenService.HashRefreshToken(newRefreshTokenString);
-        var newExpiresAt = AuthSessionPolicy.TokenExpiry(now, storedToken.SessionExpiresAt);
+        var newExpiresAt = AuthSessionPolicy.TokenExpiry(now, current.SessionExpiresAt);
 
-        storedToken.IsRevoked = true;
-        storedToken.RevokedAt = now;
-        storedToken.RevokedReason = "rotated";
-        storedToken.ReplacedByToken = hashedNewRefreshToken;
+        current.IsRevoked = true;
+        current.RevokedAt = now;
+        current.RevokedReason = "rotated";
+        current.ReplacedByToken = hashedNewRefreshToken;
 
         var newRefreshToken = new RefreshToken
         {
             UserId = user.Id,
             Token = hashedNewRefreshToken,
             ExpiresAt = newExpiresAt,
-            SessionExpiresAt = storedToken.SessionExpiresAt,
+            SessionExpiresAt = current.SessionExpiresAt,
             IsRevoked = false,
             IpAddress = request.IpAddress,
             UserAgent = request.UserAgent,
@@ -156,7 +204,7 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
             // The loser must not mint a second live session; the client retries with the
             // winner's cookie (or re-authenticates). A later replay of the stale token is
             // still caught by the reuse detection above.
-            throw new UnauthorizedAccessException("Phiên đăng nhập đã bị thu hồi hoặc đã hết hiệu lực.");
+            throw new UnauthorizedAccessException(RevokedMessage);
         }
 
         var roleString = user.Role.ToString();
@@ -168,7 +216,8 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
             user.FullName,
             roleString,
             user.Status.ToString(),
-            user.AvatarUrl
+            user.AvatarUrl,
+            await AuthUserDolphin.HasDolphinAsync(_context, user, cancellationToken)
         );
 
         return new AuthResult(accessToken, newRefreshTokenString, newExpiresAt, userDto);

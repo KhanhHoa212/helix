@@ -75,7 +75,8 @@ export default function PondLoginReward() {
         busy = false;
       }
     };
-    void check();
+    // Let the page load its own data first; the reward toast can arrive a few seconds later.
+    const firstCheck = window.setTimeout(() => void check(), 4_000);
     const visit = () => void check();
     const timer = window.setInterval(visit, 60_000);
     window.addEventListener("focus", visit);
@@ -83,6 +84,7 @@ export default function PondLoginReward() {
     document.addEventListener("visibilitychange", visit);
     return () => {
       controller.abort();
+      window.clearTimeout(firstCheck);
       window.clearInterval(timer);
       window.removeEventListener("focus", visit);
       window.removeEventListener("online", visit);

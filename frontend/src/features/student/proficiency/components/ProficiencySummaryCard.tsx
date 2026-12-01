@@ -17,13 +17,8 @@ import type {
   ProficiencySummaryView,
 } from "../api/proficiencySummaryApi";
 import type { ProficiencySummaryState } from "../useProficiencySummary";
+import { SKILL_PRACTICE_ROUTE } from "../proficiencyModel";
 
-/** Where to practise a skill from a next step. */
-const PRACTICE_ROUTE: Record<string, string> = {
-  Listening: "/student/dictation-practice",
-  Speaking: "/student/ai-practice",
-  Pronunciation: "/student/ai-practice",
-};
 const HUB_ROUTE = "/student/learning";
 
 /**
@@ -206,7 +201,10 @@ function Written({ view }: { view: ProficiencySummaryView }) {
                   )}
                 </div>
                 <Link
-                  to={(step.skill && PRACTICE_ROUTE[step.skill]) || HUB_ROUTE}
+                  to={
+                    (step.skill && SKILL_PRACTICE_ROUTE[step.skill]) ||
+                    HUB_ROUTE
+                  }
                   className="ml-9 inline-flex shrink-0 items-center gap-1 rounded-lg border border-brand-200 px-2.5 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-50 sm:ml-0"
                 >
                   {t("assessments:adaptive.profile.review.practice")}

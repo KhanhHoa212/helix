@@ -63,6 +63,7 @@ public class GenerateExerciseFeedbackCommandHandler : IRequestHandler<GenerateEx
         }
 
         var draft = ExerciseJson.Draft(assignment.Exercise!.DraftJson);
+        var language = AiFeedbackLanguages.Normalize(draft.AiFeedbackLanguage);
         var allQuestions = draft.Questions;
         if (allQuestions.Count == 0)
         {
@@ -84,7 +85,7 @@ public class GenerateExerciseFeedbackCommandHandler : IRequestHandler<GenerateEx
         {
             if (allQuestions.Count > ExerciseFeedbackPolicy.MaxBatchSize)
             {
-                throw new ConflictException($"Bài tập có hơn {ExerciseFeedbackPolicy.MaxBatchSize} câu hỏi. Vui lòng chỉ định danh sách tối đa {ExerciseFeedbackPolicy.MaxBatchSize} câu hỏi cần sinh feedback.");
+                throw new ConflictException($"Bài tập có hơn {ExerciseFeedbackPolicy.MaxBatchSize} câu hỏi. Vui lòng gửi danh sách tối đa {ExerciseFeedbackPolicy.MaxBatchSize} câu hỏi mỗi lượt và chia thành nhiều lượt để sinh feedback.");
             }
             targetQuestions = allQuestions;
         }
@@ -146,6 +147,7 @@ public class GenerateExerciseFeedbackCommandHandler : IRequestHandler<GenerateEx
                     item.Question.AcceptedAnswers,
                     skillAreaName,
                     assignment.Instructions,
+                    language,
                     effectiveToken);
 
                 return (item, Explanation: explanationResult, Error: (Exception?)null);

@@ -309,7 +309,7 @@ function buildNavigation(
             to: "/student/timetable",
             label: t("classSchedule"),
             icon: CalendarDays,
-            description: t("teachingScheduleDescription"),
+            description: t("studentScheduleDescription"),
             accent: "blue",
           },
         ],

@@ -14,11 +14,16 @@ public class UpdateClassCommandHandler : IRequestHandler<UpdateClassCommand, Cla
 {
     private readonly IApplicationDbContext _context;
     private readonly IDateTimeService _clock;
+    private readonly IAppNotificationPublisher? _publisher;
 
-    public UpdateClassCommandHandler(IApplicationDbContext context, IDateTimeService clock)
+    public UpdateClassCommandHandler(
+        IApplicationDbContext context,
+        IDateTimeService clock,
+        IAppNotificationPublisher? publisher = null)
     {
         _context = context;
         _clock = clock;
+        _publisher = publisher;
     }
 
     public async Task<ClassDto> Handle(UpdateClassCommand request, CancellationToken cancellationToken)
@@ -99,6 +104,7 @@ public class UpdateClassCommandHandler : IRequestHandler<UpdateClassCommand, Cla
                 "Không thể thay đổi thời gian hoạt động vì lớp đang có buổi học nằm ngoài khoảng ngày mới. Vui lòng dời hoặc hủy các buổi học đó trước.");
         }
 
+        var oldMentorId = targetClass.MentorId;
         string? mentorName = targetClass.Mentor?.FullName;
         if (request.MentorId != targetClass.MentorId)
         {
@@ -152,6 +158,34 @@ public class UpdateClassCommandHandler : IRequestHandler<UpdateClassCommand, Cla
                 {
                     s.MentorId = mentor.Id;
                 }
+
+                if (_publisher is not null)
+                {
+                    var notificationTitle = $"Phân công phụ trách lớp {targetClass.Name}";
+                    var notificationContent = $"Bạn đã được phân công làm Giảng viên phụ trách lớp {targetClass.Name} thuộc khóa học {targetClass.Course.Name}.";
+                    var notificationLink = $"/mentor/classes/{targetClass.Id}";
+
+                    _publisher.Enqueue(mentor.Id, NotificationType.MentorAssigned, notificationTitle, notificationContent, notificationLink);
+
+                    if (oldMentorId.HasValue && oldMentorId.Value != mentor.Id)
+                    {
+                        var oldMentorTitle = $"Điều chỉnh phân công lớp {targetClass.Name}";
+                        var oldMentorContent = $"Bạn không còn phụ trách lớp {targetClass.Name} thuộc khóa học {targetClass.Course.Name}.";
+                        _publisher.Enqueue(oldMentorId.Value, NotificationType.MentorAssigned, oldMentorTitle, oldMentorContent, "/mentor/classes");
+                    }
+
+                    var activeStudentIds = targetClass.Enrollments
+                        .Where(e => e.Status == EnrollmentStatus.Active)
+                        .Select(e => e.StudentId)
+                        .ToList();
+
+                    if (activeStudentIds.Count > 0)
+                    {
+                        var studentTitle = $"Cập nhật giảng viên - {targetClass.Name}";
+                        var studentContent = $"Lớp {targetClass.Name} đã được phân công giảng viên phụ trách mới: {mentor.FullName}.";
+                        _publisher.EnqueueMany(activeStudentIds, NotificationType.MentorAssigned, studentTitle, studentContent, "/student/courses");
+                    }
+                }
             }
             else
             {
@@ -172,6 +206,13 @@ public class UpdateClassCommandHandler : IRequestHandler<UpdateClassCommand, Cla
 
                 targetClass.MentorId = null;
                 mentorName = null;
+
+                if (oldMentorId.HasValue && _publisher is not null)
+                {
+                    var oldMentorTitle = $"Điều chỉnh phân công lớp {targetClass.Name}";
+                    var oldMentorContent = $"Bạn không còn phụ trách lớp {targetClass.Name} thuộc khóa học {targetClass.Course.Name}.";
+                    _publisher.Enqueue(oldMentorId.Value, NotificationType.MentorAssigned, oldMentorTitle, oldMentorContent, "/mentor/classes");
+                }
             }
         }
 
@@ -225,6 +266,11 @@ public class UpdateClassCommandHandler : IRequestHandler<UpdateClassCommand, Cla
         targetClass.SchedulePattern = pattern;
 
         await _context.SaveChangesAsync(cancellationToken);
+
+        if (_publisher is not null)
+        {
+            await _publisher.DispatchQueuedRealtimeAsync(cancellationToken);
+        }
 
         return new ClassDto(
             targetClass.Id,

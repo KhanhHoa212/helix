@@ -132,6 +132,7 @@ public class EvaluateSubmissionEssayAiCommandHandler
 
         var feedbackMap = approvedFeedbacks.ToDictionary(f => f.QuestionId, StringComparer.Ordinal);
         var skillAreaName = submission.Assignment.SkillArea?.Name ?? "English";
+        var language = AiFeedbackLanguages.Normalize(submission.AiFeedback.Language ?? draft.AiFeedbackLanguage);
 
         var essayResults = new List<EssayQuestionResultDto>();
         if (!string.IsNullOrWhiteSpace(submission.AiFeedback.PerQuestionJson))
@@ -202,7 +203,10 @@ public class EvaluateSubmissionEssayAiCommandHandler
                     skillAreaName,
                     scoringGuide,
                     keyExpectedPoints,
+                    language,
                     cancellationToken);
+
+                var locatedErrors = EssayErrorLocator.Locate(studentAnswer, result.Errors);
 
                 essayResults.Add(new EssayQuestionResultDto(
                     QuestionId: q.Id,
@@ -213,7 +217,9 @@ public class EvaluateSubmissionEssayAiCommandHandler
                     VocabularyNotes: result.VocabularyNotes,
                     Strengths: result.Strengths,
                     Improvements: result.Improvements,
-                    ContentAnalysis: result.ContentAnalysis));
+                    ContentAnalysis: result.ContentAnalysis,
+                    Errors: locatedErrors,
+                    Criteria: result.Criteria));
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -255,8 +261,9 @@ public class EvaluateSubmissionEssayAiCommandHandler
             .ToList();
         var hasUnresolvedQuestions = unresolvedQuestionIds.Count > 0;
 
+        submission.AiFeedback.Language = language;
         submission.AiFeedback.SuggestedScore = totalSuggestedScore;
-        submission.AiFeedback.OverallFeedback = string.Join("\n\n", essayResults.Select(r => $"Question {r.QuestionId}: {r.EvaluationSummary}"));
+        submission.AiFeedback.OverallFeedback = ComposeOverallFeedback(essayResults, draft.Questions);
         submission.AiFeedback.PerQuestionJson = EssayFeedbackJson.Write(essayResults);
         submission.AiFeedback.AiModel = _aiService.EffectiveFeedbackModel;
         submission.AiFeedback.FailureReason = hasUnresolvedQuestions
@@ -291,6 +298,34 @@ public class EvaluateSubmissionEssayAiCommandHandler
         }
 
         return submission.AiFeedback.GenerationStatus != AiFeedbackGenerationStatus.Failed;
+    }
+
+    /// <summary>
+    /// The summaries without internal question ids: one essay shows just its summary, several are
+    /// labelled "Câu {n}" by their order in the exercise.
+    /// </summary>
+    internal static string ComposeOverallFeedback(
+        IReadOnlyList<EssayQuestionResultDto> results,
+        IReadOnlyList<ExerciseQuestionDto> questions)
+    {
+        var order = questions
+            .Select((question, index) => (question.Id, Number: index + 1))
+            .ToDictionary(item => item.Id, item => item.Number, StringComparer.Ordinal);
+
+        var ordered = results
+            .Where(result => !string.IsNullOrWhiteSpace(result.EvaluationSummary))
+            .OrderBy(result => order.GetValueOrDefault(result.QuestionId, int.MaxValue))
+            .ToList();
+
+        if (ordered.Count == 1)
+        {
+            return ordered[0].EvaluationSummary.Trim();
+        }
+
+        return string.Join("\n\n", ordered.Select(result =>
+            order.TryGetValue(result.QuestionId, out var number)
+                ? $"Câu {number}: {result.EvaluationSummary.Trim()}"
+                : result.EvaluationSummary.Trim()));
     }
 
     /// <summary>

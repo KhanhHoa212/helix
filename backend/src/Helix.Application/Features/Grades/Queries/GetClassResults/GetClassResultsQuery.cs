@@ -2,6 +2,7 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AdaptivePlacement;
 using Helix.Application.Features.Attendance;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -18,7 +19,7 @@ public sealed record ClassResultAssignmentDto(long Id, string Title, DateTimeOff
 /// <param name="Status">Returned, Graded, Submitted, Missing (past deadline, nothing submitted) or Open.</param>
 public sealed record ClassResultCellDto(long AssignmentId, string Status, decimal? Score, long? SubmissionId, bool Returned);
 
-public sealed record ClassResultAttendanceDto(int Held, int Present, int Absent, int NotRecorded, int AllowedAbsences);
+public sealed record ClassResultAttendanceDto(int Held, int Present, int Absent, int NotRecorded, int AllowedAbsences, int Late = 0, int Excused = 0);
 
 /// <param name="Flags">HighAbsence, NearAbsenceLimit, LowScore and/or MissingWork, most urgent first.</param>
 public sealed record ClassResultStudentDto(
@@ -29,7 +30,10 @@ public sealed record ClassResultStudentDto(
     int MissingCount,
     int AwaitingGradeCount,
     ClassResultAttendanceDto Attendance,
-    IReadOnlyList<string> Flags);
+    IReadOnlyList<string> Flags,
+    string? CurrentLevel = null,
+    string? LatestLevel = null,
+    bool LevelHolding = false);
 
 /// <param name="AbsenceRule">"Course" when the course sets a limit, otherwise "TwentyPercent" of the scheduled sessions.</param>
 public sealed record ClassResultsDto(
@@ -40,7 +44,8 @@ public sealed record ClassResultsDto(
     string AbsenceRule,
     int AllowedAbsences,
     decimal LowScorePercent,
-    bool AssignmentsTruncated);
+    bool AssignmentsTruncated,
+    int TotalSessions = 0);
 
 public sealed class GetClassResultsQueryHandler(IApplicationDbContext context, ICurrentUserService currentUser, IDateTimeService clock)
     : IRequestHandler<GetClassResultsQuery, ClassResultsDto>
@@ -113,6 +118,13 @@ public sealed class GetClassResultsQueryHandler(IApplicationDbContext context, I
         var allowed = policyLimit ?? (int)Math.Floor(scheduled.Count * 0.2m);
         var rule = policyLimit.HasValue ? "Course" : "TwentyPercent";
 
+        var levels = studentIds.Length > 0
+            && context.ResultEstimates is not null
+            && context.AssessmentAttempts is not null
+            && await context.HasCatalogAuthoringSchemaAsync(cancellationToken)
+            ? await CurrentLevels.ForStudentsAsync(context, studentIds, cancellationToken)
+            : new Dictionary<long, CurrentLevel>();
+
         var students = enrollments
             .OrderBy(item => item.FullName).ThenBy(item => item.Enrollment.StudentId)
             .Select(item =>
@@ -145,6 +157,8 @@ public sealed class GetClassResultsQueryHandler(IApplicationDbContext context, I
                 var eligible = held.Count(session => decisions.ContainsKey(session.Id)
                     || AttendanceRoster.Includes(item.Enrollment, AttendanceWindow.StartsAt(session.SessionDate, session.StartTime)));
                 var present = decisions.Values.Count(record => record.Status is AttendanceStatus.Present or AttendanceStatus.Late);
+                var late = decisions.Values.Count(record => record.Status == AttendanceStatus.Late);
+                var excused = decisions.Values.Count(record => record.Status == AttendanceStatus.Excused);
                 var absent = decisions.Values.Count(record => record.Status == AttendanceStatus.Absent);
 
                 var flags = new List<string>();
@@ -153,12 +167,14 @@ public sealed class GetClassResultsQueryHandler(IApplicationDbContext context, I
                 if (average is < LowScorePercent) flags.Add("LowScore");
                 if (missing > 0) flags.Add("MissingWork");
 
+                var level = levels.GetValueOrDefault(studentId) ?? CurrentLevel.None;
+
                 return new ClassResultStudentDto(studentId, item.FullName, cells, average, missing, awaiting,
-                    new ClassResultAttendanceDto(eligible, present, absent, Math.Max(0, eligible - decisions.Count), allowed),
-                    flags);
+                    new ClassResultAttendanceDto(eligible, present, absent, Math.Max(0, eligible - decisions.Count), allowed, late, excused),
+                    flags, level.Confirmed, level.Latest, level.Holding);
             })
             .ToList();
 
-        return new ClassResultsDto(classItem.Id, classItem.Name, assignments, students, rule, allowed, LowScorePercent, truncated);
+        return new ClassResultsDto(classItem.Id, classItem.Name, assignments, students, rule, allowed, LowScorePercent, truncated, scheduled.Count);
     }
 }

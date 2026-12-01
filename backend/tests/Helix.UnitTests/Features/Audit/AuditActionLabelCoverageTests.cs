@@ -25,6 +25,8 @@ public class AuditActionLabelCoverageTests
         // The Auth handlers (Login, ResetPassword, SetupPassword) write these rows by hand: they
         // must not be IAuditableCommand, or every successful sign-in would be logged too.
         "Auth.LoginFailed",
+        "Auth.LoginSucceeded",
+        "Auth.RefreshTokenReuse",
         "Auth.AccountLocked",
         "Auth.PasswordReset",
         "Account.Activated",

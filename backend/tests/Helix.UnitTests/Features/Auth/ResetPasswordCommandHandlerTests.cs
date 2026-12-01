@@ -18,6 +18,7 @@ public class ResetPasswordCommandHandlerTests
     private readonly Mock<IIdentityService> _identityMock = new();
     private readonly Mock<IDateTimeService> _clockMock = new();
     private readonly Mock<ICurrentUserService> _currentUserMock = new();
+    private readonly Mock<INotificationRealtimeService> _realtimeMock = new();
     private readonly List<AuditLog> _auditLogs = new();
     private readonly ResetPasswordCommandHandler _handler;
 
@@ -38,7 +39,38 @@ public class ResetPasswordCommandHandlerTests
             _identityMock.Object,
             _clockMock.Object,
             _currentUserMock.Object,
-            Mock.Of<ILogger<ResetPasswordCommandHandler>>());
+            Mock.Of<ILogger<ResetPasswordCommandHandler>>(),
+            _realtimeMock.Object);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Handle_WhenResetConsumed_NotifiesDevicesAndSurvivesRealtimeFailure(bool realtimeThrows)
+    {
+        // Arrange
+        var user = new User
+        {
+            Id = 31, Email = "rt@helix.local", PasswordHash = "OLD", Status = UserStatus.Active,
+            PasswordResetToken = OneTimeToken.Hash("rt_token"),
+            PasswordResetTokenExpiresAt = DateTimeOffset.UtcNow.AddMinutes(10)
+        };
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.ConsumePasswordResetTokenAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        if (realtimeThrows)
+        {
+            _realtimeMock.Setup(r => r.NotifySessionsRevokedAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new InvalidOperationException("hub down"));
+        }
+
+        // Act
+        var result = await _handler.Handle(new ResetPasswordCommand("rt_token", "BrandNewPass123!"), CancellationToken.None);
+
+        // Assert
+        Assert.True(result.Success);
+        _realtimeMock.Verify(r => r.NotifySessionsRevokedAsync(31, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

@@ -505,8 +505,8 @@ public class CatalogDocumentCompletionTests
         var extResult = await generator.GenerateAsync(
             new("ExtractQuestions", ["Grammar"], ["B1"], 40, "", lookups, sources, AutoClassify: true), default);
 
-        Assert.Equal("catalog-document-v11", genResult.PromptVersion);
-        Assert.Equal("catalog-document-v11", extResult.PromptVersion);
+        Assert.Equal("catalog-document-v12", genResult.PromptVersion);
+        Assert.Equal("catalog-document-v12", extResult.PromptVersion);
         Assert.Equal(2, requests.Count);
         Assert.Contains("clear, concise Vietnamese", requests[0], StringComparison.Ordinal);
         Assert.Contains("always choose a valid targetCefr", requests[0], StringComparison.Ordinal);
@@ -675,7 +675,7 @@ public class CatalogDocumentCompletionTests
             Options = [new("A", "A/ lives", 0, false), new("B", "B/ has lived", 1, true), new("C", "C/ lived", 2, false), new("D", "D/ living", 3, false)]
         };
         var generator = new DelegateGenerator((_, _) => Task.FromResult(new CatalogGenerationResult(
-            "gemini-2.5-flash", "catalog-document-v11",
+            "gemini-2.5-flash", "catalog-document-v12",
             [MakeStandaloneProposal("g1", 10, labelled, quote: "Question 1. Choose one", answerEvidenceQuote: "Answer: B")], false)));
         var fixture = CreateHandlerFixture(
             new CatalogDocumentSettings("ExtractQuestions", [1], [], [], 40, "", true, "idem-labels", AutoClassify: true),
@@ -745,7 +745,7 @@ public class CatalogDocumentCompletionTests
         };
         var proposal = new CatalogGeneratedProposal("g1", "questionSet", null, set, references, [], "Answer: B");
         var generator = new DelegateGenerator((_, _) =>
-            Task.FromResult(new CatalogGenerationResult("gemini-2.5-flash", "catalog-document-v11", [proposal], false)));
+            Task.FromResult(new CatalogGenerationResult("gemini-2.5-flash", "catalog-document-v12", [proposal], false)));
         var fixture = CreateHandlerFixture(
             new CatalogDocumentSettings("ExtractQuestions", [1], [], [], 40, "", true, "idem-refs", AutoClassify: true),
             passage + "\nQuestion 1. Choose one\nA. lives\nB. has lived\nC. lived\nD. living\nAnswer: B\n" +
@@ -769,7 +769,7 @@ public class CatalogDocumentCompletionTests
             new CatalogStoredProposal(MakeStandaloneProposal("p2", 20, MakeQuestion("Doc2 Question 1", null, "", null), warnings: ["MISSING_SOURCE_ANSWER", "EXPLANATION_REVIEW_REQUIRED"]))
         };
         var manifest = new CatalogDocumentManifest(
-            "gemini-2.5-flash", "catalog-document-v11", false, initialProposals,
+            "gemini-2.5-flash", "catalog-document-v12", false, initialProposals,
             ProcessedSegments: 2, TotalSegments: 2, CompletedBatches: 1, AiCalls: 1, CompletionStatus: "Pending");
         var active = 0;
         var maxActive = 0;
@@ -804,7 +804,7 @@ public class CatalogDocumentCompletionTests
             new CatalogStoredProposal(MakeStandaloneProposal("p2", 20, MakeQuestion("Doc2 Question 1", null, "", null), warnings: ["MISSING_SOURCE_ANSWER", "EXPLANATION_REVIEW_REQUIRED"]))
         };
         var manifest = new CatalogDocumentManifest(
-            "gemini-2.5-flash", "catalog-document-v11", false, initialProposals,
+            "gemini-2.5-flash", "catalog-document-v12", false, initialProposals,
             ProcessedSegments: 2, TotalSegments: 2, CompletedBatches: 1, AiCalls: 1, CompletionStatus: "Pending");
         var completer = new DelegateCompleter(async (req, _) =>
         {

@@ -103,6 +103,7 @@ export function GameVictoryModal({
           ? t("dictation.shooter.modeMeteorLobbyTitle")
           : t("dictation.shooter.modeWordLobbyTitle");
   const rankGradient = RANK_STYLES[result.rankGrade] ?? RANK_STYLES.C;
+  const coinsEarned = result.coinsEarned ?? 0;
   const levelProgressPct = Math.min(
     100,
     Math.round(
@@ -126,11 +127,11 @@ export function GameVictoryModal({
     >
       <div className="space-y-5">
         {/* Rank + Stars Hero */}
-        <div className="rounded-3xl border border-slate-200 bg-gradient-to-br from-slate-900 via-brand-950 to-indigo-950 p-6 text-white">
+        <div className="rounded-2xl border border-brand-200 bg-gradient-to-br from-brand-50 via-sky-50 to-white p-5 text-slate-900">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-4">
               <div
-                className={`grid h-20 w-20 shrink-0 place-items-center rounded-2xl bg-gradient-to-br text-4xl font-black shadow-lg ${rankGradient}`}
+                className={`grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-gradient-to-br text-3xl font-black shadow-md ${rankGradient}`}
               >
                 {result.rankGrade}
               </div>
@@ -139,21 +140,21 @@ export function GameVictoryModal({
                   {[1, 2, 3].map((starIdx) => (
                     <Star
                       key={starIdx}
-                      size={24}
+                      size={22}
                       className={
                         starIdx <= result.starsEarned
-                          ? "fill-amber-400 text-amber-300"
-                          : "text-slate-600"
+                          ? "fill-amber-400 text-amber-500"
+                          : "text-slate-300"
                       }
                     />
                   ))}
                   {result.isNewBestStars && (
-                    <span className="ml-2 rounded-full bg-amber-400/20 border border-amber-300/40 px-2 py-0.5 text-[10px] font-black text-amber-200">
+                    <span className="ml-2 rounded-full bg-amber-100 border border-amber-300 px-2 py-0.5 text-[10px] font-bold text-amber-800">
                       {t("dictation.victory.newBest")}
                     </span>
                   )}
                 </div>
-                <p className="text-sm font-bold text-slate-200 m-0">
+                <p className="text-sm font-bold text-slate-700 m-0">
                   {t("dictation.victory.accuracySummary", {
                     correct: result.correctItems,
                     total: result.totalItems,
@@ -164,32 +165,33 @@ export function GameVictoryModal({
             </div>
 
             <div className="text-center sm:text-right">
-              <div className="inline-flex items-center gap-1.5 text-2xl font-black text-amber-300">
-                <Sparkles size={22} />+{result.scoreXp} XP
+              <div className="inline-flex items-center gap-1.5 text-2xl font-black text-brand-700">
+                <Sparkles size={20} className="text-amber-500" />+{result.scoreXp}{" "}
+                XP
               </div>
-              <p className="text-xs font-bold text-slate-300 m-0 flex items-center sm:justify-end gap-1 mt-1">
-                <Flame size={13} className="text-orange-400" />
+              <p className="text-xs font-bold text-slate-600 m-0 flex items-center sm:justify-end gap-1 mt-1">
+                <Flame size={13} className="text-orange-500" />
                 {t("dictation.victory.maxCombo", { combo: result.maxCombo })}
               </p>
             </div>
           </div>
 
           {/* Player Level Bar */}
-          <div className="mt-5 pt-4 border-t border-white/10 space-y-1.5">
-            <div className="flex items-center justify-between text-xs font-bold text-slate-200">
+          <div className="mt-4 pt-4 border-t border-brand-200/70 space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-bold text-slate-700">
               <span>
                 {t("dictation.lobby.levelLabel", {
                   level: result.updatedStats.level,
                 })}
               </span>
-              <span className="tabular-nums text-sky-200">
+              <span className="tabular-nums text-brand-700">
                 {result.updatedStats.currentLevelXp} /{" "}
                 {result.updatedStats.nextLevelXp} XP
               </span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-white/15">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-sky-400 to-emerald-400"
+                className="h-full rounded-full bg-gradient-to-r from-brand-500 to-emerald-500"
                 style={{ width: `${levelProgressPct}%` }}
               />
             </div>
@@ -228,35 +230,25 @@ export function GameVictoryModal({
         </div>
 
         {/* Dolphin Pond Coin Reward Banner */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-sky-400/30 bg-gradient-to-r from-sky-950/85 via-blue-950/75 to-slate-900/90 p-4 text-white shadow-md">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-slate-900">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-400/20 text-amber-300 border border-amber-400/40">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-600 border border-amber-200">
               <Coins size={22} />
             </div>
             <div>
-              <div className="text-sm font-black text-amber-300 flex items-center gap-1.5">
+              <div className="text-sm font-black text-amber-900 flex items-center gap-1.5">
                 <span>
-                  +{result.accuracyPercent === 100 ? 40 : result.accuracyPercent >= 80 ? 25 : Math.max(15, Math.round(result.scoreXp / 10))}{" "}
-                  {t("dictation.victory.dolphinCoins")}
+                  +{coinsEarned} {t("dictation.victory.dolphinCoins")}
                 </span>
               </div>
-              <p className="text-xs text-slate-300 m-0">
+              <p className="text-xs text-slate-600 m-0">
                 {t("dictation.victory.dolphinCoinsHint")}
               </p>
-              {result.accuracyPercent === 100 ? (
-                <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-amber-400/20 border border-amber-400/40 px-2 py-0.5 text-[11px] font-black text-amber-300">
-                  {t("dictation.victory.bonusTreatSalmon")}
-                </div>
-              ) : result.accuracyPercent >= 80 ? (
-                <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-emerald-400/20 border border-emerald-400/40 px-2 py-0.5 text-[11px] font-black text-emerald-300">
-                  {t("dictation.victory.bonusTreatShrimp")}
-                </div>
-              ) : null}
             </div>
           </div>
           <Link
             to="/student/pond"
-            className="shrink-0 rounded-xl bg-sky-500/25 hover:bg-sky-500/35 border border-sky-400/40 px-3.5 py-2 text-xs font-black text-sky-200 transition-all cursor-pointer whitespace-nowrap active:scale-95"
+            className="shrink-0 rounded-xl bg-brand-600 hover:bg-brand-700 px-3.5 py-2 text-xs font-bold text-white transition-all cursor-pointer whitespace-nowrap active:scale-95"
           >
             {t("dictation.victory.visitPond")}
           </Link>

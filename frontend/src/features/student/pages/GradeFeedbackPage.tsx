@@ -61,7 +61,7 @@ export default function GradeFeedbackPage() {
     ? `/student/assignments/${assignment.id}${assignment.hasInteractiveExercise ? "/exercise" : ""}`
     : "/student/courses";
   return (
-    <section className="min-w-0 overflow-hidden rounded-2xl border border-line bg-surface">
+    <section className="mx-auto min-w-0 max-w-6xl overflow-hidden rounded-2xl border border-line bg-surface">
       <header className="border-b border-line p-4 sm:p-5">
         <Button
           size="sm"
@@ -145,16 +145,18 @@ export default function GradeFeedbackPage() {
                   </p>
                 </section>
               )}
-              {aiFeedbackQuery.data?.overallFeedback && (
-                <section className="border-t border-line pt-4">
-                  <h2 className="text-sm font-semibold">
-                    {t("practiceFeedback")}
-                  </h2>
-                  <p className="mt-2 whitespace-pre-wrap break-words text-sm text-ink-muted">
-                    {aiFeedbackQuery.data.overallFeedback}
-                  </p>
-                </section>
-              )}
+              {aiFeedbackQuery.data?.overallFeedback &&
+                aiFeedbackQuery.data.overallFeedback.trim() !==
+                  (grade.feedback ?? "").trim() && (
+                  <section className="border-t border-line pt-4">
+                    <h2 className="text-sm font-semibold">
+                      {t("practiceFeedback")}
+                    </h2>
+                    <p className="mt-2 whitespace-pre-wrap break-words text-sm text-ink-muted">
+                      {aiFeedbackQuery.data.overallFeedback}
+                    </p>
+                  </section>
+                )}
               {aiFeedbackQuery.isError && (
                 <ErrorState
                   error={aiFeedbackQuery.error}

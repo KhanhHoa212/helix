@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Info, Settings2, ShieldCheck, X } from "lucide-react";
 import { Button } from "@/components/ui";
+import { CoordinatorSelectDropdown } from "@/features/coordinator/components/CoordinatorSelectDropdown";
 import { useTranslation } from "@/shared/i18n";
 import {
   ALL_CEFR_BANDS,
@@ -66,17 +67,17 @@ export function PlacementBlueprintDrawer({
       role="dialog"
       aria-modal="true"
       aria-labelledby="placement-blueprint-title"
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-xs"
+      className="assessments-fade-enter fixed inset-0 z-50 flex justify-end bg-slate-950/45 backdrop-blur-xs"
     >
-      <div className="w-full max-w-xl bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col">
+      <div className="assessments-drawer-in flex h-full w-full max-w-xl flex-col border-l border-line bg-surface shadow-md">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 bg-slate-50/80">
+        <div className="flex items-start justify-between gap-4 border-b border-line bg-surface-muted/80 px-6 py-4">
           <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-brand-200 bg-brand-50 text-brand-700">
               <Settings2 className="h-5 w-5" />
             </div>
             <div>
-              <span className="inline-flex items-center rounded-md bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-800">
+              <span className="inline-flex items-center rounded-full border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-800">
                 {t("assessments:catalog.blueprint.versionBadge", {
                   version: blueprint.versionNumber,
                   author: blueprint.updatedByName,
@@ -84,11 +85,11 @@ export function PlacementBlueprintDrawer({
               </span>
               <h2
                 id="placement-blueprint-title"
-                className="text-base sm:text-lg font-extrabold text-slate-900 mt-1"
+                className="mt-1 text-base font-bold text-ink sm:text-lg"
               >
                 {t("assessments:catalog.blueprint.drawerTitle")}
               </h2>
-              <p className="text-xs text-slate-600 mt-0.5">
+              <p className="mt-0.5 text-xs text-ink-muted">
                 {t("assessments:catalog.blueprint.drawerSubtitle")}
               </p>
             </div>
@@ -97,30 +98,30 @@ export function PlacementBlueprintDrawer({
             type="button"
             onClick={onClose}
             aria-label={t("common:actions.closeDialog")}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700"
+            className="rounded-lg p-1.5 text-ink-subtle transition-colors hover:bg-surface-muted hover:text-ink"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
+        <div className="flex-1 space-y-5 overflow-y-auto p-6 text-xs">
           {/* Reference-Only Policy Banner */}
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-1.5">
-            <div className="font-bold text-emerald-950 flex items-center gap-1.5">
+          <div className="space-y-1.5 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
+            <div className="flex items-center gap-1.5 font-bold text-emerald-950">
               <ShieldCheck className="h-4 w-4 text-emerald-700" />
               {t("assessments:catalog.blueprint.referenceBannerTitle")}
             </div>
-            <p className="text-emerald-900 leading-relaxed">
+            <p className="leading-relaxed text-emerald-900">
               {t("assessments:catalog.blueprint.referenceBannerDesc")}
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label
                 htmlFor="bp-time-limit"
-                className="block font-bold text-slate-800"
+                className="block font-bold text-ink"
               >
                 {t("assessments:catalog.blueprint.timeLimitLabel")}
               </label>
@@ -133,49 +134,40 @@ export function PlacementBlueprintDrawer({
                 onChange={(e) =>
                   setTimeLimitMinutes(Math.max(10, Number(e.target.value)))
                 }
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 font-semibold"
+                className="h-11 w-full rounded-xl border border-line-dark bg-surface px-3 text-sm font-semibold tabular-nums text-ink outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label
-                htmlFor="bp-stage1-band"
-                className="block font-bold text-slate-800"
-              >
+              <span className="block font-bold text-ink">
                 {t("assessments:catalog.blueprint.stage1BandLabel")}
-              </label>
-              <select
-                id="bp-stage1-band"
+              </span>
+              <CoordinatorSelectDropdown
+                size="lg"
+                matchTriggerWidth
                 value={stage1InitialBand}
-                onChange={(e) =>
-                  setStage1InitialBand(e.target.value as CefrBand)
-                }
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 font-semibold"
-              >
-                {ALL_CEFR_BANDS.map((b) => (
-                  <option key={b} value={b}>
-                    {b}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setStage1InitialBand(val)}
+                ariaLabel={t("assessments:catalog.blueprint.stage1BandLabel")}
+                options={ALL_CEFR_BANDS.map((b) => ({ value: b, label: b }))}
+              />
             </div>
           </div>
 
           {/* 3-Stage Adaptive Routing */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-slate-800">
+          <div className="space-y-3 rounded-2xl border border-line bg-surface-muted/60 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-ink">
                 {t("assessments:catalog.blueprint.stageCountsLabel")}
               </span>
-              <span className="rounded-md bg-slate-900 px-2 py-0.5 text-[11px] font-bold text-white">
+              <span className="rounded-full bg-brand-700 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-white">
                 {t("assessments:catalog.blueprint.totalQuestionsLabel")}:{" "}
                 {totalQuestionsTarget}
               </span>
             </div>
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                  Stage 1 (Anchor)
+                <label className="mb-1 block text-[11px] font-semibold text-ink-muted">
+                  {t("assessments:catalog.blueprint.stage1Anchor")}
                 </label>
                 <input
                   type="number"
@@ -185,12 +177,12 @@ export function PlacementBlueprintDrawer({
                   onChange={(e) =>
                     setStage1ItemCount(Math.max(2, Number(e.target.value)))
                   }
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-bold text-slate-900"
+                  className="h-9 w-full rounded-lg border border-line-dark bg-surface px-2.5 font-bold tabular-nums text-ink outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                  Stage 2 (Adaptive)
+                <label className="mb-1 block text-[11px] font-semibold text-ink-muted">
+                  {t("assessments:catalog.blueprint.stage2Adaptive")}
                 </label>
                 <input
                   type="number"
@@ -200,12 +192,12 @@ export function PlacementBlueprintDrawer({
                   onChange={(e) =>
                     setStage2ItemCount(Math.max(2, Number(e.target.value)))
                   }
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-bold text-slate-900"
+                  className="h-9 w-full rounded-lg border border-line-dark bg-surface px-2.5 font-bold tabular-nums text-ink outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                  Stage 3 (Refinement)
+                <label className="mb-1 block text-[11px] font-semibold text-ink-muted">
+                  {t("assessments:catalog.blueprint.stage3Refinement")}
                 </label>
                 <input
                   type="number"
@@ -215,17 +207,17 @@ export function PlacementBlueprintDrawer({
                   onChange={(e) =>
                     setStage3ItemCount(Math.max(2, Number(e.target.value)))
                   }
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-bold text-slate-900"
+                  className="h-9 w-full rounded-lg border border-line-dark bg-surface px-2.5 font-bold tabular-nums text-ink outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
                 />
               </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label
                 htmlFor="bp-min-coverage"
-                className="block font-bold text-slate-800"
+                className="block font-bold text-ink"
               >
                 {t("assessments:catalog.blueprint.minCoverageLabel")}
               </label>
@@ -238,15 +230,12 @@ export function PlacementBlueprintDrawer({
                 onChange={(e) =>
                   setMinimumEligible(Math.max(1, Number(e.target.value)))
                 }
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 font-semibold"
+                className="h-11 w-full rounded-xl border border-line-dark bg-surface px-3 text-sm font-semibold tabular-nums text-ink outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label
-                htmlFor="bp-cooldown"
-                className="block font-bold text-slate-800"
-              >
+              <label htmlFor="bp-cooldown" className="block font-bold text-ink">
                 {t("assessments:catalog.blueprint.cooldownDaysLabel")}
               </label>
               <input
@@ -258,27 +247,27 @@ export function PlacementBlueprintDrawer({
                 onChange={(e) =>
                   setCooldownDays(Math.max(0, Number(e.target.value)))
                 }
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 font-semibold"
+                className="h-11 w-full rounded-xl border border-line-dark bg-surface px-3 text-sm font-semibold tabular-nums text-ink outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
               />
             </div>
           </div>
 
           {/* Pilot Calibration Toggle */}
-          <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 cursor-pointer">
+          <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line bg-surface-muted/60 p-4">
             <input
               type="checkbox"
               checked={allowPilotItems}
               onChange={(e) => setAllowPilotItems(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600"
+              className="mt-0.5 h-4 w-4 rounded border-line-dark accent-brand-600"
             />
             <div className="space-y-1">
-              <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                <Info className="h-3.5 w-3.5 text-indigo-600" />
+              <div className="flex items-center gap-1.5 font-bold text-ink">
+                <Info className="h-3.5 w-3.5 text-brand-600" />
                 {t("assessments:catalog.blueprint.allowPilotToggle", {
                   max: blueprint.pilotItemsMaxPerAttempt,
                 })}
               </div>
-              <p className="text-slate-600 leading-relaxed">
+              <p className="leading-relaxed text-ink-muted">
                 {t("assessments:catalog.blueprint.allowPilotHelp")}
               </p>
             </div>
@@ -286,7 +275,7 @@ export function PlacementBlueprintDrawer({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-6 py-4">
+        <div className="flex items-center justify-end gap-2.5 border-t border-line bg-surface-muted/80 px-6 py-4">
           <Button variant="outline" size="sm" onClick={onClose}>
             {t("common:actions.cancel")}
           </Button>

@@ -23,7 +23,12 @@ public sealed record StudentAiContextSummaryDto(
     IReadOnlyList<StudentSkillLevelDto>? SkillLevels = null,
     // The companion skills (Grammar, Reading…) the student chose to focus on in their learning profile, in the companion's order. Empty when
     // none were chosen.
-    IReadOnlyList<string>? TargetSkills = null);
+    IReadOnlyList<string>? TargetSkills = null,
+    // The level the student's next speaking call is held at, read from the learning ledger (A1 until the progression rule moves it up).
+    string SpeakingLevel = "A1");
+
+/// <summary>Where a finished speaking call left the student's level: the level after it, whether it just went up, and how many valid calls (of 3) count toward the next level, with their average.</summary>
+public sealed record SpeakingLevelProgressDto(string Level, bool Promoted, int ValidSessions, int? AverageScore);
 
 /// <summary>One skill of the student as the AI prompts need it: the level measured for that skill (null when none), and how much to trust it.</summary>
 /// <param name="Level">The confirmed question level (PreA1 to C2) a Final measurement supports. Null when the skill was never measured.</param>
@@ -260,7 +265,8 @@ public sealed record GeminiSessionSummaryResult(
     IReadOnlyList<GeminiExtractedMistake> ExtractedMistakes,
     int? GoalsScore = null,
     AiSessionPronunciationDto? Pronunciation = null,
-    bool ScoresMeasured = false);
+    bool ScoresMeasured = false,
+    SpeakingLevelProgressDto? LevelProgress = null);
 
 public sealed record GeminiExtractedMistake(
     string MistakeType,
@@ -286,7 +292,8 @@ public sealed record AiSessionSummaryDto(
     AiSessionPronunciationDto? Pronunciation = null,
     IReadOnlyList<AiObjectiveDto>? Objectives = null,
     int? GoalsScore = null,
-    bool ScoresMeasured = false);
+    bool ScoresMeasured = false,
+    SpeakingLevelProgressDto? LevelProgress = null);
 
 /// <summary>A sound that was weak several times during one session (from GOP phone scores).</summary>
 public sealed record AiWeakSoundDto(

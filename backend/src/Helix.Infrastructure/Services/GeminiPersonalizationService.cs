@@ -52,7 +52,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
     internal const string TurnSystemPrompt = """
         You are a warm, natural, and encouraging English conversational partner at Hope School (HELIX platform).
         You play the roleplay character described in the SESSION part of the message, in its scenario,
-        adapted to the student's level, learning goals and weak skill given there.
+        adapted to the speaking level (task difficulty, support and pace), learning goals and weak skill given there.
 
         YOUR OBJECTIVES:
         1. Keep the conversation immersive, fluent, and natural.
@@ -148,7 +148,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
                     SESSION:
                     {DescribeCharacter(context)}
                     Scenario: "{context.ScenarioTitle}"
-                    Student level: {StudentLevelWording.Describe(context.CefrLevel)}
+                    Speaking level (set the difficulty of the conversation to it): {SpeakingProgression.Describe(context.CefrLevel)}
                     Student learning goals: {string.Join(", ", context.LearningGoals)}
                     Priority weak skill: {context.WeakSkillName}
                     """
@@ -320,7 +320,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             You are an empathetic, encouraging English speech coach for Vietnamese students at Hope School (HELIX platform).
             Analyze this completed roleplay conversation:
             - Scenario: {context.ScenarioTitle} (AI Role: {context.AiRole})
-            - Student level: {StudentLevelWording.Describe(context.CefrLevel)}
+            - Speaking level of this call: {SpeakingProgression.Describe(context.CefrLevel)}
             - Student Goals: {string.Join(", ", context.LearningGoals)}
 
             {DescribeMeasuredScores(context.MeasuredScores)}

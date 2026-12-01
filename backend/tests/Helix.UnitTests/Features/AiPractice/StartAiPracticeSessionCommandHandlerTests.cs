@@ -177,6 +177,9 @@ public class StartAiPracticeSessionCommandHandlerTests
         Assert.Equal("music-movies", result.ScenarioId);
         Assert.Equal("Favorite Music & Movies", result.ScenarioTitle);
         Assert.Equal("Active", result.Status);
+        // The level sent with the request (the scenario's) is ignored: a student with no speaking level yet is held at A1 (8 turns).
+        Assert.Equal("A1", result.CefrLevel);
+        Assert.Equal(8, result.CallState!.MaxUserTurns);
         Assert.Single(result.Turns);
         Assert.Equal("assistant", result.Turns[0].Role);
         // Loaded in the background while the greeting plays, so the first turn does not wait on it.

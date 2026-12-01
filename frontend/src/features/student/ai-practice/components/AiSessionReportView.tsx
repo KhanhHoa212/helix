@@ -368,6 +368,24 @@ export function AiSessionReportBody({
                 grammar (sentences that needed no fix) 30%, goals 20%.
               </p>
             )}
+            {summary.levelProgress && !summary.isAbandoned && (
+              <p
+                className="mt-3 rounded-xl bg-brand-50 px-3 py-2 text-[12px] font-semibold leading-snug text-brand-800"
+                data-level-progress
+              >
+                {summary.levelProgress.promoted
+                  ? t("studentHome:report.levelUp", {
+                      level: summary.levelProgress.level,
+                      defaultValue: `Your estimated speaking level is now ${summary.levelProgress.level}.`,
+                    })
+                  : t("studentHome:report.levelProgress", {
+                      level: summary.levelProgress.level,
+                      count: summary.levelProgress.validSessions,
+                      average: summary.levelProgress.averageScore ?? 0,
+                      defaultValue: `Speaking ${summary.levelProgress.level}: ${summary.levelProgress.validSessions}/3 valid calls, average ${summary.levelProgress.averageScore ?? 0}/75 needed (none under 60).`,
+                    })}
+              </p>
+            )}
             {goals.length > 0 && (
               <div className="mt-4 hidden border-t border-line/70 pt-4 lg:block">
                 <GoalList goals={goals} />
@@ -822,7 +840,7 @@ export function AiSessionReportView({
           turns={turns}
           persona={persona}
           title={scenario?.title || session?.scenarioTitle || "Your call"}
-          level={scenario?.cefrLevel || session?.cefrLevel}
+          level={session?.cefrLevel || scenario?.cefrLevel}
           onSpeak={onSpeak}
           fixItCount={fixItCount}
           onStartFixIt={onStartFixIt}

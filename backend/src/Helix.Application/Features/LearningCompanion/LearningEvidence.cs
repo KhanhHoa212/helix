@@ -21,6 +21,8 @@ public static class EvidenceSources
     public const string Placement = "Placement";
     public const string MentorGrade = "MentorGrade";
     public const string SpeakingSession = "SpeakingSession";
+    /// <summary>The speaking level, set by the progression rule over several finished calls (see SpeakingProgression), never by one call.</summary>
+    public const string SpeakingAssessment = "SpeakingAssessment";
     public const string SpeakingMistake = "SpeakingMistake";
     public const string FixIt = "FixIt";
     public const string Workout = "Workout";

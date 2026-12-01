@@ -4561,7 +4561,8 @@
         },
         "sources": {
           "Placement": "Bài kiểm tra đầu vào",
-          "MentorGrade": "Điểm của mentor"
+          "MentorGrade": "Điểm của mentor",
+          "SpeakingAssessment": "Luyện nói"
         },
         "measuredBy": "{{source}}, {{date}}",
         "trackLabel": "{{skill}}: mức {{level}} trên thang từ PreA1 đến C2",
@@ -7853,6 +7854,7 @@
       "clearSearch": "Xóa tìm kiếm",
       "allLevels": "Tất cả",
       "targetLevel": "Trình độ mục tiêu:",
+      "speakingLevel": "Trình độ nói ước lượng:",
       "showingCount": "Hiển thị {{count}} kịch bản",
       "categories": {
         "All": "Tất cả chủ đề",
@@ -7870,7 +7872,6 @@
       "hero": {
         "sessionInProgress": "Cuộc gọi đang diễn ra",
         "recommendedForYou": "Đề xuất cho bạn",
-        "levelAccent": "Trình độ {{level}} · {{accent}}",
         "roleplayWith": "Nhập vai cùng {{persona}}",
         "turnProgress": "Lượt {{turns}} / {{max}}",
         "goalsProgress": "Đã xong {{done}}/{{total}} mục tiêu",
@@ -8020,6 +8021,8 @@
     },
     "report": {
       "callReportWith": "Báo cáo cuộc gọi · cùng {{name}}, {{role}}",
+      "levelUp": "Trình độ nói ước lượng của bạn đã lên {{level}}.",
+      "levelProgress": "Nói {{level}}: {{count}}/3 buổi hợp lệ, trung bình {{average}} (cần 75, không buổi nào dưới 60).",
       "callReport": "Báo cáo cuộc gọi",
       "clearSounds": "Độ rõ của âm",
       "fluency": "Độ lưu loát",

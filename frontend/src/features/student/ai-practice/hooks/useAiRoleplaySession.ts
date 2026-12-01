@@ -62,7 +62,6 @@ export function useAiRoleplaySession() {
           scenarioId: scenario.id,
           scenarioTitle: scenario.title,
           aiRole: scenario.aiRole,
-          cefrLevel: scenario.cefrLevel,
           targetSkillName: scenario.targetSkill,
           openingPrompt: scenario.openingPrompt,
           suggestedStarters: scenario.suggestedStarters,

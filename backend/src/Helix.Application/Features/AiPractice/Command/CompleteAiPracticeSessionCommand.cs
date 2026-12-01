@@ -7,6 +7,7 @@ using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
+using Helix.Application.Features.LearningCompanion;
 using Helix.Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -121,7 +122,8 @@ public sealed class CompleteAiPracticeSessionCommandHandler
                 Pronunciation: existingSummary.Pronunciation ?? pronunciation,
                 Objectives: AiCallPlan.ObjectiveDtos(session.ObjectivesJson),
                 GoalsScore: existingSummary.GoalsScore,
-                ScoresMeasured: existingSummary.ScoresMeasured);
+                ScoresMeasured: existingSummary.ScoresMeasured,
+                LevelProgress: existingSummary.LevelProgress);
         }
 
         // A call without one heard turn ("[No speech detected]" only) is Abandoned without calling AI:
@@ -152,7 +154,7 @@ public sealed class CompleteAiPracticeSessionCommandHandler
 
         var studentContext = await _sender.Send(new GetStudentAiContextQuery(), cancellationToken);
         var promptContext = new AiRoleplayPromptContext(
-            CefrLevel: studentContext.EffectiveCefrLevel,
+            CefrLevel: session.CefrLevel,
             ScenarioTitle: session.ScenarioTitle,
             AiRole: session.AiRole,
             WeakSkillName: studentContext.WeakestSkill?.Name ?? "Speaking",
@@ -193,13 +195,30 @@ public sealed class CompleteAiPracticeSessionCommandHandler
         }
         RecordSessionMistakes(memory);
 
-        session.Status = "Completed";
-        session.CompletedAt = now;
-        session.OverallScore = summaryResult.OverallScore;
-        session.SummaryFeedbackJson = JsonSerializer.Serialize(summaryResult);
-        session.UpdatedAt = now;
+        // The speaking level is judged and saved under the student's lock, so two calls ending together cannot both move it up.
+        SpeakingLevelProgressDto? levelProgress;
+        var gate = await SpeakingProgression.EnterAsync(studentId, cancellationToken);
+        try
+        {
+            levelProgress = await SpeakingProgression.AssessAsync(_context, session, scores, pronunciation, now, cancellationToken);
+            summaryResult = summaryResult with { LevelProgress = levelProgress };
 
-        await StudentAiMemoryStore.SaveAsync(_context, memory, RecordSessionMistakes, cancellationToken);
+            session.Status = "Completed";
+            session.CompletedAt = now;
+            session.OverallScore = summaryResult.OverallScore;
+            session.SummaryFeedbackJson = JsonSerializer.Serialize(summaryResult);
+            session.UpdatedAt = now;
+
+            await StudentAiMemoryStore.SaveAsync(_context, memory, RecordSessionMistakes, cancellationToken);
+        }
+        finally
+        {
+            gate.Release();
+        }
+
+        // The skill state shown on the profile is rebuilt from the ledger (best effort: a failure leaves the ledger, the truth, intact).
+        if (levelProgress is not null)
+            await LearningStateWriter.RefreshAsync(_context, studentId, now, cancellationToken);
 
         var allUnmasteredMistakes = learningPayload.RecordedMistakes.Where(m => !MistakeMastery.IsMastered(m)).ToList();
 
@@ -215,7 +234,8 @@ public sealed class CompleteAiPracticeSessionCommandHandler
             Pronunciation: pronunciation,
             Objectives: AiCallPlan.ObjectiveDtos(session.ObjectivesJson),
             GoalsScore: scores.Goals,
-            ScoresMeasured: true);
+            ScoresMeasured: true,
+            LevelProgress: levelProgress);
     }
 
     /// <summary>

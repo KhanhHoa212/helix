@@ -762,7 +762,8 @@ export function recommendScenario(
     return { recommendedScenario: scenarios[0] };
   }
 
-  const level = context.effectiveCefrLevel;
+  // The learner's speaking level; a scenario's own level is only a hint for which topics to suggest first.
+  const level = context.speakingLevel ?? "A1";
   const nearest = Math.min(
     ...scenarios.map((s) => cefrDistance(level, s.cefrLevel)),
   );

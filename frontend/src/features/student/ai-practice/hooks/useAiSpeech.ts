@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { expressionFor, pitchParam, shiftRate } from "../utils/expression";
 
 interface SpeakOptions {
   voiceName?: string;
@@ -6,6 +7,8 @@ interface SpeakOptions {
   cefrLevel?: string;
   isElementary?: boolean;
   speedMultiplier?: number;
+  /** The partner's own reply: its voice gets a little expression. Hints and single words stay neutral. */
+  expressive?: boolean;
 }
 
 export function getSpeedByCefrLevel(
@@ -86,10 +89,10 @@ export const FILLER_PHRASES = [
  * The neural voice: Edge TTS in pronunciation-service, reached through the backend (`/api/tts`) so it
  * works on the deployed origin too. When it fails, the browser's own speechSynthesis voice speaks.
  */
-function ttsUrl(text: string, voice: string, rate: string): string {
+function ttsUrl(text: string, voice: string, rate: string, pitch?: string | null): string {
   return `/api/tts/synthesize?text=${encodeURIComponent(
     text,
-  )}&voice=${encodeURIComponent(voice)}&rate=${encodeURIComponent(rate)}`;
+  )}&voice=${encodeURIComponent(voice)}&rate=${encodeURIComponent(rate)}${pitch ? `&pitch=${encodeURIComponent(pitch)}` : ""}`;
 }
 
 /** A reply whose neural audio has not started by then is spoken by the browser instead. */
@@ -352,7 +355,11 @@ export function useAiSpeech() {
         ...options,
       };
 
-      const { voice, rate, browserRate } = resolveVoice(effectiveOptions);
+      const { voice, rate: baseRate, browserRate } = resolveVoice(effectiveOptions);
+      // A little expression on the partner's replies (never when the learner chose a slower or faster speed).
+      const expression = effectiveOptions.expressive ? expressionFor(clean) : null;
+      const rate = expression && effectiveOptions.speedMultiplier === 1 ? shiftRate(baseRate, expression.ratePoints) : baseRate;
+      const pitch = expression ? pitchParam(expression.pitchHz) : null;
 
       // The neural voice failed a moment ago: don't make every sentence wait for it to fail again.
       // A newer speak() or stop() invalidates earlier audio and fallback callbacks (generation check).
@@ -370,7 +377,7 @@ export function useAiSpeech() {
 
       const currentGen = beginSpeech();
 
-      const audio = new Audio(ttsUrl(clean, voice, rate));
+      const audio = new Audio(ttsUrl(clean, voice, rate, pitch));
       activeAudioRef.current = audio;
       setIsPlaying(true);
       setCurrentText(clean);

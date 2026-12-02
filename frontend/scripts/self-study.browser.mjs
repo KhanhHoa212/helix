@@ -110,6 +110,7 @@ const grammarItem = (n) => ({
   level: "A2",
   source: "Approved",
   isReview: n === 2,
+  scored: n !== 2,
   label: null,
   options: ["A", "B", "C"].map((id) => ({
     key: id,
@@ -235,6 +236,16 @@ function selfStudy(route, url) {
   }
   if (rest === "sessions") {
     const session = newSession(nextSessionId++);
+    // The second session had to make do: one AI draft, and a word that new questions are on their way.
+    if (session.id === 502) {
+      session.notice = "NewQuestionsPreparing";
+      session.items[0] = {
+        ...session.items[0],
+        source: "AiDraft",
+        // An AI question at the level counts toward the practice level.
+        scored: true,
+      };
+    }
     sessions.set(session.id, session);
     return reply(route, session);
   }
@@ -290,6 +301,18 @@ function selfStudy(route, url) {
       ...session,
       status: session.answeredCount ? "Completed" : "Abandoned",
       endedAt: "2026-11-27T01:09:00Z",
+      outcome: {
+        counted: false,
+        scoredCount: 1,
+        scoredCorrect: 1,
+        level: {
+          level: "A2",
+          nextLevel: "B1",
+          sessionsToNext: 2,
+          upRatio: 0.8,
+        },
+        labels: [{ label: "Articles", correct: 1, answered: 1 }],
+      },
     };
     sessions.set(next.id, next);
     return reply(route, next);
@@ -404,12 +427,14 @@ try {
       })
       .getByText(await tr(key), { exact: true })
       .waitFor();
-  const standing = async (score, accuracy) => {
+  // Phin's column counts the scored questions (approved, met for the first time) and the accuracy so far.
+  const standing = async (scored, accuracy) => {
     const panel = page.getByRole("complementary", {
       name: await tr("studentHome:practice.companionTitle"),
     });
-    await panel.getByText(score, { exact: true }).waitFor();
-    await panel.getByText(accuracy, { exact: true }).waitFor();
+    const figures = panel.locator("dd");
+    await figures.getByText(scored, { exact: true }).waitFor();
+    await figures.getByText(accuracy, { exact: true }).waitFor();
   };
 
   await page.goto(
@@ -495,7 +520,18 @@ try {
   assert.equal(posts.length, 0, "a link started a session");
   note("a skill in the address is highlighted without starting a session");
 
-  // 3. The main suggestion starts the session it describes. No answer, and no hint, is on the screen yet.
+  // 3. The student chooses ten questions; the main suggestion starts the session it describes. No answer, and no hint, is
+  // on the screen yet.
+  await page.locator('[data-session-size="10"]').click();
+  assert.equal(
+    await page.locator('[data-session-size="10"]').getAttribute("aria-checked"),
+    "true",
+  );
+  assert.match(
+    await tile("Grammar").innerText(),
+    new RegExp(await tr("selfStudy:size.optionLabel", { count: 10 })),
+  );
+  await (await button("selfStudy:combo.action")).waitFor();
   await (await button("selfStudy:start")).click();
   await page.getByRole("heading", { name: "Grammar question 1" }).waitFor();
   assert.equal(await search(), "?session=501");
@@ -503,6 +539,7 @@ try {
     skill: "Grammar",
     detailLabel: "Articles",
     reason: "WeakestSkill",
+    questionCount: 10,
   });
   assert.equal(
     await (
@@ -517,7 +554,7 @@ try {
     true,
   );
   await phinSays("studentHome:practice.companionDefault");
-  await standing("0 / 3", "0%");
+  await standing("0", "0%");
   await shot("question-en");
   await page.setViewportSize({ width: 390, height: 900 });
   await noSideScroll("a question on a phone");
@@ -547,7 +584,7 @@ try {
     body: { selectedKeys: ["A"] },
   });
   await phinSays("studentHome:practice.companionWrong");
-  await standing("0 / 3", "0%");
+  await standing("1", "0%");
   await shot("feedback-en");
   note("a checked answer is explained at once and cannot be changed");
 
@@ -576,7 +613,7 @@ try {
   await (await button("selfStudy:player.check")).click();
   await (await text("selfStudy:player.correct")).waitFor();
   await phinSays("studentHome:practice.companionCorrect");
-  await standing("1 / 3", "50%");
+  await standing("1", "50%");
   await page
     .getByRole("button", {
       name: await tr("selfStudy:player.finishEarly"),
@@ -600,10 +637,56 @@ try {
     await heading("selfStudy:player.resultScore", { correct: 1, answered: 2 })
   ).waitFor();
   await (await text("selfStudy:player.resultSkipped", { count: 1 })).waitFor();
-  await (await text("selfStudy:player.resultCounted")).waitFor();
+  await (
+    await text("selfStudy:result.notCounted", { min: 3, scored: 1 })
+  ).waitFor();
+  await (
+    await text("selfStudy:result.levelNext", {
+      count: 2,
+      percent: 80,
+      level: "A2",
+      next: "B1",
+    })
+  ).waitFor();
+  await page.getByText("Articles · 1/1").waitFor();
+  await (await button("selfStudy:result.retry", { count: 1 })).waitFor();
+  await (await button("selfStudy:result.combo")).waitFor();
+  await (
+    await button("selfStudy:result.other", { skill: await skill("Vocabulary") })
+  ).waitFor();
+  await page
+    .getByRole("tab", {
+      name: await tr("selfStudy:result.filterIncorrect", { count: 1 }),
+      exact: true,
+    })
+    .click();
+  await page.waitForFunction(
+    () =>
+      document.querySelectorAll(
+        'section[aria-labelledby="self-study-questions"] ol > li',
+      ).length === 1,
+  );
+  await page
+    .getByRole("tab", {
+      name: await tr("selfStudy:result.filterAll", { count: 3 }),
+      exact: true,
+    })
+    .click();
+  await page.waitForFunction(
+    () =>
+      document.querySelectorAll(
+        'section[aria-labelledby="self-study-questions"] ol > li',
+      ).length === 3,
+  );
   assert.equal(sent(/complete$/).length, 1);
   await shot("result-en");
-  note("ending early asks first and shows the score of the checked answers");
+  await page.setViewportSize({ width: 390, height: 900 });
+  await noSideScroll("the result on a phone");
+  await shot("result-en-mobile");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  note(
+    "ending early shows the score, whether it counted, the level progress, the knowledge points and the next steps",
+  );
 
   // 7. "Practise again" starts the same skill. A question with several right answers takes several choices.
   const again = await tr("selfStudy:player.another", {
@@ -612,7 +695,17 @@ try {
   await page.getByRole("button", { name: again, exact: true }).click();
   await page.getByRole("heading", { name: "Grammar question 1" }).waitFor();
   assert.equal(await search(), "?session=502");
-  assert.deepEqual(sent(/^sessions$/).at(-1).body, { skill: "Grammar" });
+  assert.deepEqual(sent(/^sessions$/).at(-1).body, {
+    skill: "Grammar",
+    questionCount: 10,
+  });
+  await page
+    .getByText(await tr("selfStudy:notices.NewQuestionsPreparing"))
+    .waitFor();
+  await (await text("selfStudy:player.aiBadge")).waitFor();
+  note(
+    "a session with an AI question says new questions are coming and labels the AI question",
+  );
   assert.equal(
     await page.getByText(key[1].rationale).count(),
     0,
@@ -666,6 +759,15 @@ try {
   ).waitFor();
   note("finishing the last question keeps its explanation until asked");
 
+  await (await button("selfStudy:result.combo")).click();
+  await page.getByRole("heading", { name: "Grammar question 1" }).waitFor();
+  assert.match(await search(), /^\?session=\d+&then=Vocabulary$/);
+  assert.deepEqual(sent(/^sessions$/).at(-1).body, {
+    skill: "Grammar",
+    questionCount: 10,
+  });
+  note("the combo starts Grammar and keeps Vocabulary as the next part");
+
   // 10. A past reading session opens on its result, and each question can be looked at beside the passage.
   await (await button("selfStudy:backToSelfStudy")).first().click();
   await page.getByRole("heading", { name: today, exact: true }).waitFor();
@@ -678,6 +780,7 @@ try {
     name: await tr("selfStudy:player.passage"),
   });
   await passage.getByText("She borrows two books.").waitFor();
+  await passage.locator("mark").waitFor();
   const question = page.getByRole("heading", {
     name: "When does Mina go to the library?",
   });

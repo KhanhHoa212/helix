@@ -3448,7 +3448,9 @@
         "Manual": "Tự biên soạn",
         "AI": "AI tạo từ tài liệu",
         "Import": "Nhập từ tệp",
-        "LegacyReconstructed": "Chuyển từ dữ liệu cũ"
+        "LegacyReconstructed": "Chuyển từ dữ liệu cũ",
+        "SelfStudyAi": "AI soạn cho tự học",
+        "Reported": "Có học sinh báo lỗi"
       },
       "tabApprovedBadge": "{{count, number}} đã duyệt",
       "activeScopeLabel": "Đang xem:",
@@ -3616,7 +3618,8 @@
         "readingPassageShort": "Đoạn văn bài đọc ngắn hơn 25 từ; hãy kiểm tra lại ngữ cảnh.",
         "listeningAudioRequired": "Bộ câu hỏi Nghe hiểu bắt buộc có tệp âm thanh đính kèm.",
         "listeningTranscriptRecommended": "Nên bổ sung lời thoại bài nghe để kiểm tra nội dung và giải thích đáp án.",
-        "setQuestionsRequired": "Bộ bài đọc hoặc bài nghe cần có ít nhất một câu hỏi."
+        "setQuestionsRequired": "Bộ bài đọc hoặc bài nghe cần có ít nhất một câu hỏi.",
+        "explanationNotVietnamese": "Phần giải thích chưa có tiếng Việt. Phần tự học hiện giải thích ngay sau khi học sinh trả lời, nên hãy bổ sung giải thích tiếng Việt."
       },
       "fastApprove": {
         "modalTitle": "Xác nhận Duyệt nhanh & Tự duyệt nội dung (Fast-Approve)",
@@ -3717,7 +3720,16 @@
       "showPanel": "Hiện danh mục kỹ năng",
       "hidePanel": "Thu gọn danh mục",
       "switchBank": "Đổi ngân hàng",
-      "unitQuestion": "mục"
+      "unitQuestion": "mục",
+      "studentReports": {
+        "systemMade": "Hệ thống tạo (tự học)",
+        "count": "{{count, number}} báo lỗi",
+        "title": "Học sinh báo lỗi",
+        "hint": "Học sinh gửi các báo lỗi này từ phần tự học. Nếu câu không có lỗi thì đóng báo lỗi: câu AI đang bị ẩn sẽ được phát lại. Muốn sửa câu thì chỉnh sửa hoặc xóa câu.",
+        "resolve": "Đóng báo lỗi",
+        "resolved": "Đã đóng báo lỗi",
+        "noNote": "Không có ghi chú"
+      }
     },
     "authoring": {
       "previewNotice": "Bản mẫu dùng dữ liệu minh họa. Thay đổi chỉ giữ trong tab này và mất khi tải lại. Dữ liệu thật không bị cập nhật.",
@@ -4293,6 +4305,7 @@
       "deleteTitle": "Xóa khỏi ngân hàng câu hỏi?",
       "deleteHelp": "Nội dung này sẽ không được chọn cho hoạt động mới. Bài làm, kết quả và các phiên bản đã sử dụng vẫn được giữ.",
       "reviewIncomplete": "Một số mục vẫn là bản nháp. Vui lòng xem các vấn đề sau:",
+      "blockerEvidence": "(liên quan: {{evidence}})",
       "documentFlowPending": "Chức năng xử lý tài liệu chưa sẵn sàng. Bạn vẫn có thể tự soạn câu hỏi.",
       "errors": {
         "DEFAULT": "Chưa thể hoàn tất thao tác. Vui lòng thử lại.",
@@ -7656,7 +7669,8 @@
         "systemAction": "Thao tác hệ thống",
         "authLoginSucceeded": "Đăng nhập thành công",
         "authRefreshTokenReuse": "Phát hiện dùng lại token phiên đăng nhập",
-        "submissionAiFeedbackReEvaluationRequested": "Yêu cầu AI đánh giá lại bài nộp"
+        "submissionAiFeedbackReEvaluationRequested": "Yêu cầu AI đánh giá lại bài nộp",
+        "catalogStudentReportsResolved": "Đóng báo lỗi của học sinh"
       },
       "entities": {
         "user": "Tài khoản",
@@ -9409,20 +9423,22 @@
     "title": "Tự học",
     "companion": {
       "home": "Chọn một kỹ năng, mình luyện cùng bạn nhé!",
-      "homeNotReady": "Phiên luyện chưa mở. Hẹn gặp bạn sau nhé!",
+      "homeNotReady": "Bài tự học chưa mở. Hẹn gặp bạn sau nhé!",
       "streak": "{{count}} ngày",
       "streakLabel": "Chuỗi ngày học: {{count}} ngày",
       "snapshotTitle": "Tổng quan tự học",
-      "sessionsDone": "Phiên đã làm",
+      "sessionsDone": "Bài đã làm",
       "recentAccuracy": "Độ chính xác",
+      "scored": "Câu tính điểm",
       "levelsTitle": "Mức luyện theo kỹ năng",
-      "notEnough": "Chưa mở"
+      "notEnough": "Chưa mở",
+      "scoredHint": "Bài được tính khi có từ {{min}} câu"
     },
     "tips": {
       "Grammar": "Đọc hết câu trước khi chọn: chủ ngữ và từ chỉ thời gian thường cho biết dạng đúng.",
       "Vocabulary": "Đoán nghĩa từ các từ xung quanh trước, rồi mới xem đáp án.",
       "Reading": "Với mỗi đáp án, hãy tìm câu trong bài đọc làm bằng chứng.",
-      "home": "Mỗi ngày một phiên ngắn giúp bạn nhớ lâu hơn là dồn vào một lần."
+      "home": "Mỗi ngày làm một bài ngắn giúp bạn nhớ lâu hơn là dồn vào một lần."
     },
     "subtitle": "Luyện ngắn ngữ pháp, từ vựng và đọc hiểu bằng câu hỏi trong kho của trường. Kết quả giúp hồ sơ năng lực và các gợi ý sát với bạn hơn.",
     "card": {
@@ -9457,8 +9473,8 @@
       "SkillIdle": "{{skill}} là mục tiêu của bạn nhưng đã lâu bạn chưa luyện.",
       "PlacementRecheck": "Bài kiểm tra trước chưa đo được đủ các kỹ năng. Bạn có thể làm lại.",
       "PlacementStale": "Trình độ của bạn được đo đã lâu. Làm lại bài kiểm tra để cập nhật.",
-      "FirstSteps": "Một phiên ngắn đầu tiên để làm quen.",
-      "KeepSharp": "Một phiên ngắn giúp bạn giữ vững {{skill}}."
+      "FirstSteps": "Một bài luyện ngắn đầu tiên để làm quen.",
+      "KeepSharp": "Một bài luyện ngắn giúp bạn giữ vững {{skill}}."
     },
     "placement": {
       "title": "Làm bài kiểm tra xếp trình độ",
@@ -9474,19 +9490,20 @@
     "mistakesTitle_other": "{{count}} lỗi khi luyện nói cần ôn",
     "mistakesBody": "AI soạn một bài ngắn từ những lỗi ghi lại khi bạn luyện nói.",
     "reviewMistakes": "Ôn lỗi sai",
-    "historyTitle": "Các phiên đã làm",
-    "historyEmpty": "Các phiên bạn làm xong sẽ hiện ở đây.",
+    "historyTitle": "Các bài đã làm",
+    "historyEmpty": "Các bài bạn hoàn thành sẽ hiện ở đây.",
     "historyScore": "Đúng {{correct}}/{{answered}}",
-    "historyShowAll": "Xem tất cả ({{count}} phiên)",
+    "historyShowAll": "Xem tất cả ({{count}} bài)",
     "historyShowFewer": "Thu gọn",
-    "notReadyTitle": "Chưa mở phiên tự học",
-    "notReadyBody": "Máy chủ chưa lưu được phiên tự học. Bạn hãy quay lại sau.",
+    "notReadyTitle": "Chưa mở bài tự học",
+    "notReadyBody": "Máy chủ chưa lưu được bài tự học. Bạn hãy quay lại sau.",
     "nothingTitle": "Chưa có gợi ý",
-    "nothingBody": "Chưa đủ câu hỏi để tạo phiên luyện.",
+    "nothingBody": "Chưa đủ câu hỏi để tạo bài luyện.",
     "player": {
       "progress": "Câu {{current}} / {{total}}",
       "focus": "Trọng tâm: {{label}}",
-      "reviewBadge": "Câu đã gặp: chỉ để ôn",
+      "reviewBadge": "Câu ôn · không tính điểm",
+      "easierBadge": "Câu mức {{level}} · không tính điểm",
       "aiBadge": "Câu do AI soạn, chưa được duyệt",
       "chooseMany": "Chọn tất cả đáp án đúng.",
       "check": "Kiểm tra",
@@ -9494,9 +9511,9 @@
       "previous": "Câu trước",
       "seeResult": "Xem kết quả",
       "shortcutHint": "Phím 1–4 chọn · Enter tiếp tục",
-      "finishEarly": "Kết thúc phiên",
-      "finishTitle": "Kết thúc phiên này ngay?",
-      "finishBody": "Những câu đã kiểm tra được giữ lại. Nếu bạn chưa kiểm tra câu nào, phiên sẽ đóng và không có kết quả.",
+      "finishEarly": "Kết thúc bài",
+      "finishTitle": "Kết thúc bài luyện ngay?",
+      "finishBody": "Những câu đã kiểm tra được giữ lại. Nếu bạn chưa kiểm tra câu nào, bài luyện sẽ đóng và không có kết quả.",
       "keepGoing": "Làm tiếp",
       "answeredSoFar": "Bạn đã kiểm tra {{answered}}/{{total}} câu.",
       "correct": "Đúng",
@@ -9508,13 +9525,16 @@
       "commonMistake": "Lỗi hay gặp:",
       "noExplanation": "Câu này chưa có lời giải thích.",
       "passage": "Đoạn đọc",
+      "decreaseTextSize": "Giảm cỡ chữ",
+      "increaseTextSize": "Tăng cỡ chữ",
+      "evidenceHighlight": "Bằng chứng câu {{number}}",
       "report": "Báo lỗi câu hỏi",
       "reported": "Bạn đã báo lỗi câu này.",
       "resultScore": "Bạn đúng {{correct}}/{{answered}} câu",
-      "resultCounted": "Đã lưu. Phiên được tính vào hồ sơ năng lực khi bạn làm ít nhất 3 câu chưa gặp trước đó.",
+      "resultCounted": "Đã lưu. Bài luyện được tính vào hồ sơ năng lực khi bạn làm ít nhất 3 câu chưa gặp trước đó.",
       "resultSkipped_one": "Còn {{count}} câu chưa làm.",
       "resultSkipped_other": "Còn {{count}} câu chưa làm.",
-      "closedTitle": "Phiên này đã đóng",
+      "closedTitle": "Bài luyện này đã đóng",
       "closedBody": "Chưa có câu nào được kiểm tra nên không có kết quả.",
       "reviewQuestion": "Xem lại",
       "another": "Luyện tiếp {{skill}}"
@@ -9537,7 +9557,7 @@
     "review": {
       "title": "Ôn lại lỗi sai",
       "notScored": "AI soạn các câu này từ lỗi khi bạn luyện nói. Chúng giúp bạn sửa lỗi và không làm đổi trình độ.",
-      "fromSession": "Từ một phiên luyện nói",
+      "fromSession": "Từ một lượt luyện nói",
       "loading": "Đang soạn câu hỏi…",
       "emptyTitle": "Chưa có câu ôn lúc này",
       "emptyBody": "Có thể bạn không còn lỗi nói nào cần ôn, hoặc AI chưa soạn được câu hỏi. Bạn có thể thử lại sau.",
@@ -9551,11 +9571,62 @@
       "unavailable": "Phần tự học chưa sẵn sàng.",
       "noContent": "Chưa có câu luyện cho phần này.",
       "alreadyAnswered": "Câu này đã được trả lời.",
-      "sessionClosed": "Phiên này đã kết thúc.",
+      "sessionClosed": "Bài luyện này đã kết thúc.",
       "notAnswered": "Hãy kiểm tra câu trả lời trước khi báo lỗi.",
       "alreadyReported": "Bạn đã báo lỗi câu này rồi.",
       "reportLimit": "Bạn đã gửi đủ số báo lỗi trong hôm nay. Hãy thử lại vào ngày mai.",
-      "changed": "Phiên luyện vừa thay đổi ở nơi khác. Hãy tải lại trang rồi thử lại."
+      "changed": "Bài luyện vừa thay đổi ở nơi khác. Hãy tải lại trang rồi thử lại.",
+      "nothingToRetry": "Bài này bạn đúng hết nên không có câu sai để làm lại."
+    },
+    "notices": {
+      "NewQuestionsPreparing": "Câu hỏi mới đang được chuẩn bị cho bài sau. Hôm nay có vài câu ôn hoặc câu ở mức khác nhé.",
+      "NewQuestionsLimit": "Bạn đã làm hết câu mới ở mức này. Bài hôm nay có cả câu ôn hoặc câu ở mức khác.",
+      "FewNewQuestions": "Chỉ còn {{count}} câu mới ở mức {{level}}. Phần còn lại là câu ôn hoặc câu ở mức khác."
+    },
+    "size": {
+      "label": "Số câu mỗi bài",
+      "hint": "Áp dụng cho Ngữ pháp và Từ vựng · Đọc hiểu luôn là 1 bài đọc.",
+      "option": "{{count}} câu",
+      "optionLabel": "{{count}} câu",
+      "readingMeta": "1 bài đọc"
+    },
+    "combo": {
+      "title": "Combo Ngữ pháp + Từ vựng",
+      "description": "2 bài nối tiếp · mỗi kỹ năng {{count}} câu.",
+      "action": "Bắt đầu combo"
+    },
+    "result": {
+      "summaryTitle": "Tóm tắt bài luyện",
+      "mistakesLabel": "Chưa đúng",
+      "counted": "Bài này đã được tính vào tiến độ lên mức và hồ sơ năng lực của bạn.",
+      "countedLevelOnly": "Bài này được tính vào tiến độ lên mức. Câu AI chưa được duyệt không ghi vào hồ sơ năng lực.",
+      "notCounted": "Bài này chưa được tính: cần ít nhất {{min}} câu mới đúng mức của bạn, bài này có {{scored}} câu.",
+      "retryNote": "Bài làm lại câu sai chỉ để ôn, không tính vào hồ sơ.",
+      "levelTitle": "Mức luyện",
+      "levelNext_one": "Thêm {{count}} bài đúng từ {{percent}}% ở mức {{level}} để lên {{next}}.",
+      "levelNext_other": "Thêm {{count}} bài đúng từ {{percent}}% ở mức {{level}} để lên {{next}}.",
+      "levelTop": "Bạn đang ở mức luyện cao nhất của phần tự học cho kỹ năng này ({{level}}).",
+      "labelsTitle": "Theo điểm kiến thức",
+      "questionsTitle": "Các câu trong bài",
+      "filterAll": "Tất cả ({{count}})",
+      "filterIncorrect": "Chưa đúng ({{count}})",
+      "filterCorrect": "Đúng ({{count}})",
+      "filterSkipped": "Chưa làm ({{count}})",
+      "showAllQuestions": "Xem tất cả ({{count}} câu)",
+      "yourAnswer": "Bạn chọn: {{answer}}",
+      "rightAnswer": "Đáp án: {{answer}}",
+      "nextTitle": "Luyện tiếp",
+      "other": "Luyện {{skill}}",
+      "combo": "Combo Ngữ pháp + Từ vựng",
+      "comboNext": "Tiếp: {{skill}}",
+      "comboPart": "Phần {{part}}/2",
+      "comboSummary": "Kết quả combo",
+      "retry_one": "Làm lại {{count}} câu sai",
+      "retry_other": "Làm lại {{count}} câu sai",
+      "aiBadge": "AI soạn",
+      "phinGreat": "Tuyệt vời! Bạn làm đúng gần hết rồi.",
+      "phinGood": "Làm tốt lắm! Xem lại các câu sai rồi luyện tiếp nhé.",
+      "phinKeep": "Mỗi bài luyện đều có ích. Làm lại các câu sai để nhớ quy tắc nhé."
     }
   }
 }

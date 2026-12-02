@@ -32,6 +32,7 @@ export function QuestionFooterBar({
   onCheck,
   nextLabel,
   onNext,
+  hideShortcutHint = false,
 }: {
   canPrevious: boolean;
   onPrevious: () => void;
@@ -41,6 +42,7 @@ export function QuestionFooterBar({
   onCheck: () => void;
   nextLabel: string;
   onNext: () => void;
+  hideShortcutHint?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -56,9 +58,11 @@ export function QuestionFooterBar({
       </Button>
 
       <div className="flex items-center gap-3">
-        <span className="hidden text-[11px] font-medium text-slate-400 lg:inline">
-          {t("selfStudy:player.shortcutHint")}
-        </span>
+        {!hideShortcutHint && (
+          <span className="hidden text-[11px] font-medium text-slate-400 lg:inline">
+            {t("selfStudy:player.shortcutHint")}
+          </span>
+        )}
         {showActionButton === "check" ? (
           <Button disabled={!canCheck} isLoading={isChecking} onClick={onCheck}>
             {t("selfStudy:player.check")}

@@ -13,6 +13,7 @@ const errorKeys = {
   SELF_STUDY_ALREADY_REPORTED: "selfStudy:errors.alreadyReported",
   SELF_STUDY_REPORT_LIMIT: "selfStudy:errors.reportLimit",
   SELF_STUDY_CHANGED: "selfStudy:errors.changed",
+  SELF_STUDY_NOTHING_TO_RETRY: "selfStudy:errors.nothingToRetry",
   HTTP_400: "errors:review",
   HTTP_401: "errors:sessionExpired",
   HTTP_403: "errors:forbidden",

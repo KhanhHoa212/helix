@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpenText, Flag, Flame, Target, Trophy } from "lucide-react";
+import { Flag, Flame, Target } from "lucide-react";
 import { Badge, Button, Modal } from "@/components/ui";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import { ApiError } from "@/shared/api/apiError";
@@ -9,6 +9,8 @@ import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
 import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { selfStudyApi } from "../api/selfStudyApi";
+import type { ComboStep } from "../pages/SelfStudyPage";
+import { isOffLevel } from "../types";
 import type { SelfStudySession, StartSelfStudyInput } from "../types";
 import { AnswerFeedback } from "./AnswerFeedback";
 import { CompanionRail } from "./CompanionRail";
@@ -20,22 +22,26 @@ import {
   useQuestionKeyboardShortcuts,
 } from "./PracticeStage";
 import { QuestionChoices, describeOptions } from "./QuestionChoices";
+import { ReadingPassagePane } from "./ReadingPassagePane";
 import { ReportQuestionDialog } from "./ReportQuestionDialog";
+import { SessionResult } from "./SessionResult";
 
 export const sessionKey = (sessionId: number) =>
   ["self-study", "session", sessionId] as const;
 
 interface SelfStudyPlayerProps {
   sessionId: number;
+  combo: ComboStep;
   onExit: () => void;
-  onStartAgain: (input: StartSelfStudyInput) => void;
+  onStart: (input: StartSelfStudyInput, step?: ComboStep) => void;
   isStarting: boolean;
 }
 
 export function SelfStudyPlayer({
   sessionId,
+  combo,
   onExit,
-  onStartAgain,
+  onStart,
   isStarting,
 }: SelfStudyPlayerProps) {
   const session = useQuery({
@@ -58,8 +64,9 @@ export function SelfStudyPlayer({
       // Another session starts clean: no position or half-chosen answer is carried over.
       key={session.data.id}
       session={session.data}
+      combo={combo}
       onExit={onExit}
-      onStartAgain={onStartAgain}
+      onStart={onStart}
       isStarting={isStarting}
     />
   );
@@ -67,8 +74,9 @@ export function SelfStudyPlayer({
 
 function SessionView({
   session,
+  combo,
   onExit,
-  onStartAgain,
+  onStart,
   isStarting,
 }: Omit<SelfStudyPlayerProps, "sessionId"> & { session: SelfStudySession }) {
   const { t } = useTranslation();
@@ -92,8 +100,10 @@ function SessionView({
       (current) => (current ? update(current) : current),
     );
 
-  // What a finished session changes elsewhere: the suggestions, the history, the streak.
+  // What a finished session changes elsewhere: the suggestions, the history, the streak. The session itself is read again
+  // for its outcome (the practice level depends on the student's history, which only the server knows).
   const refreshAfterEnd = () => {
+    void queryClient.invalidateQueries({ queryKey: sessionKey(session.id) });
     void queryClient.invalidateQueries({
       queryKey: ["self-study", "overview"],
     });
@@ -182,14 +192,14 @@ function SessionView({
     return (
       <SessionResult
         session={session}
-        skill={skill}
+        combo={combo}
         isStarting={isStarting}
         onReview={(position) => {
           setIndex(position);
           setShowResult(false);
         }}
         onExit={onExit}
-        onStartAgain={() => onStartAgain({ skill: session.skill })}
+        onStart={onStart}
       />
     );
   }
@@ -235,37 +245,26 @@ function SessionView({
       <div
         className={cn(
           "grid grid-cols-1 items-start gap-5",
-          // A passage needs the room beside its question, so Phin only moves to the side on very wide screens.
-          session.passage ? "2xl:grid-cols-12" : "lg:grid-cols-12",
+          // Reading gives the passage and question most of the canvas, keeping Phin in a compact right rail on very wide screens.
+          session.passage
+            ? "2xl:grid-cols-[minmax(0,1fr)_292px]"
+            : "lg:grid-cols-12",
         )}
       >
         <div
           className={
             session.passage
-              ? "grid grid-cols-1 items-start gap-5 lg:grid-cols-2 2xl:col-span-9"
+              ? "grid min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.16fr)_minmax(0,1fr)]"
               : "min-w-0 lg:col-span-8"
           }
         >
           {session.passage && (
-            <section
-              aria-label={t("selfStudy:player.passage")}
-              className={cn(
-                PRACTICE_CARD,
-                "max-h-[70vh] overflow-y-auto p-5 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-132px)] sm:p-6",
-              )}
-            >
-              <h2 className="mb-3 flex items-center gap-2 text-base font-extrabold text-[var(--blue-950)]">
-                <BookOpenText
-                  size={18}
-                  className="text-brand-600"
-                  aria-hidden
-                />
-                {session.passage.title}
-              </h2>
-              <p className="whitespace-pre-line text-sm leading-7 text-slate-800 sm:text-base">
-                {session.passage.text}
-              </p>
-            </section>
+            <ReadingPassagePane
+              title={session.passage.title}
+              text={session.passage.text}
+              evidenceQuote={item.answer?.explanation.evidenceQuote}
+              questionNumber={item.position}
+            />
           )}
 
           <section className={cn(PRACTICE_CARD, "overflow-clip")}>
@@ -294,7 +293,8 @@ function SessionView({
                 />
                 {(session.focusLabel ||
                   item.isReview ||
-                  item.source === "AiDraft") && (
+                  item.source === "AiDraft" ||
+                  isOffLevel(item)) && (
                   <div className="flex flex-wrap items-center gap-2 pt-0.5">
                     {session.focusLabel && (
                       <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-900">
@@ -311,6 +311,13 @@ function SessionView({
                     {item.isReview && (
                       <Badge tone="neutral">
                         {t("selfStudy:player.reviewBadge")}
+                      </Badge>
+                    )}
+                    {isOffLevel(item) && (
+                      <Badge tone="neutral">
+                        {t("selfStudy:player.easierBadge", {
+                          level: item.level,
+                        })}
                       </Badge>
                     )}
                     {item.source === "AiDraft" && (
@@ -343,6 +350,7 @@ function SessionView({
                 selected={selected}
                 correctKeys={item.answer?.correctKeys}
                 disabled={!open || answer.isPending}
+                maxCompactLength={session.passage ? 16 : 38}
                 onToggle={toggle}
               />
 
@@ -396,6 +404,7 @@ function SessionView({
                   : t("selfStudy:player.next")
               }
               onNext={goNext}
+              hideShortcutHint={Boolean(session.passage)}
             />
           </section>
         </div>
@@ -403,7 +412,7 @@ function SessionView({
         <CompanionRail
           className={
             session.passage
-              ? "grid grid-cols-1 items-start gap-4 md:grid-cols-3 2xl:sticky 2xl:top-4 2xl:col-span-3 2xl:grid-cols-1"
+              ? "grid grid-cols-1 items-start gap-4 md:grid-cols-3 2xl:sticky 2xl:top-4 2xl:grid-cols-1"
               : "space-y-4 lg:sticky lg:top-4 lg:col-span-4"
           }
           mood={phin.mood}
@@ -413,6 +422,9 @@ function SessionView({
             correct: session.correctCount,
             answered: session.answeredCount,
             total: items.length,
+            // The answers that decide whether the session counts, as the server marks them.
+            scored: items.filter((entry) => entry.answer && entry.scored)
+              .length,
           }}
         />
       </div>
@@ -460,111 +472,6 @@ function SessionView({
           })}
         </p>
       </Modal>
-    </div>
-  );
-}
-
-function SessionResult({
-  session,
-  skill,
-  isStarting,
-  onReview,
-  onExit,
-  onStartAgain,
-}: {
-  session: SelfStudySession;
-  skill: string;
-  isStarting: boolean;
-  onReview: (position: number) => void;
-  onExit: () => void;
-  onStartAgain: () => void;
-}) {
-  const { t } = useTranslation();
-  const completed = session.status === "Completed";
-  const skipped = session.items.length - session.answeredCount;
-
-  return (
-    <div
-      className={cn(
-        "mx-auto max-w-2xl space-y-6 rounded-[24px] border p-6 text-center shadow-sm sm:p-10",
-        completed
-          ? "border-emerald-200 bg-gradient-to-b from-emerald-50/60 via-white to-white"
-          : "border-[var(--blue-100)] bg-white",
-      )}
-    >
-      {completed && (
-        <span className="mx-auto grid size-16 place-items-center rounded-2xl bg-emerald-600 text-white shadow-md shadow-emerald-600/25">
-          <Trophy size={32} aria-hidden />
-        </span>
-      )}
-      <div className="space-y-2">
-        <h1 className="text-2xl font-extrabold text-slate-900">
-          {completed
-            ? t("selfStudy:player.resultScore", {
-                correct: session.correctCount,
-                answered: session.answeredCount,
-              })
-            : t("selfStudy:player.closedTitle")}
-        </h1>
-        <p className="text-sm text-ink-muted">
-          {completed
-            ? t("selfStudy:player.resultCounted")
-            : t("selfStudy:player.closedBody")}
-        </p>
-        {completed && skipped > 0 && (
-          <p className="text-sm text-ink-muted">
-            {t("selfStudy:player.resultSkipped", { count: skipped })}
-          </p>
-        )}
-      </div>
-
-      {completed && (
-        <ol className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white text-left">
-          {session.items.map((entry, position) => (
-            <li
-              key={entry.id}
-              className="flex items-center justify-between gap-3 px-4 py-3"
-            >
-              <span className="min-w-0 truncate text-sm text-slate-800">
-                {entry.position}. {entry.prompt}
-              </span>
-              <span className="flex shrink-0 items-center gap-2">
-                <Badge
-                  tone={
-                    !entry.answer
-                      ? "neutral"
-                      : entry.answer.isCorrect
-                        ? "success"
-                        : "danger"
-                  }
-                >
-                  {!entry.answer
-                    ? t("selfStudy:player.skipped")
-                    : entry.answer.isCorrect
-                      ? t("selfStudy:player.correct")
-                      : t("selfStudy:player.incorrect")}
-                </Badge>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => onReview(position)}
-                >
-                  {t("selfStudy:player.reviewQuestion")}
-                </Button>
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
-
-      <div className="flex flex-wrap justify-center gap-3">
-        <Button isLoading={isStarting} onClick={onStartAgain}>
-          {t("selfStudy:player.another", { skill })}
-        </Button>
-        <Button variant="outline" onClick={onExit}>
-          {t("selfStudy:backToSelfStudy")}
-        </Button>
-      </div>
     </div>
   );
 }

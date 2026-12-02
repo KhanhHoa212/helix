@@ -28,6 +28,8 @@ interface QuestionChoicesProps {
   /** Set once the answer was checked: the right options are marked and nothing can be changed. */
   correctKeys?: string[] | null;
   disabled?: boolean;
+  /** Maximum option length that can use the 2-column compact grid (set lower in narrow layouts like Reading). */
+  maxCompactLength?: number;
   onToggle: (key: string) => void;
 }
 
@@ -38,6 +40,7 @@ export function QuestionChoices({
   selected,
   correctKeys,
   disabled = false,
+  maxCompactLength = 38,
   onToggle,
 }: QuestionChoicesProps) {
   const checked = Boolean(correctKeys);
@@ -47,7 +50,8 @@ export function QuestionChoices({
     options.length <= 4 &&
     options.every(
       (option) =>
-        option.content.trim().length <= 38 && !option.content.includes("\n"),
+        option.content.trim().length <= maxCompactLength &&
+        !option.content.includes("\n"),
     );
 
   return (

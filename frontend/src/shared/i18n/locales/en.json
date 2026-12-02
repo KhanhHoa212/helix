@@ -3448,7 +3448,9 @@
         "Manual": "Written manually",
         "AI": "AI-generated from documents",
         "Import": "Imported from file",
-        "LegacyReconstructed": "Migrated from earlier records"
+        "LegacyReconstructed": "Migrated from earlier records",
+        "SelfStudyAi": "AI-written for self-study",
+        "Reported": "Reported by students"
       },
       "tabApprovedBadge": "{{count, number}} approved",
       "activeScopeLabel": "Viewing:",
@@ -3616,7 +3618,8 @@
         "readingPassageShort": "Reading passage is under 25 words; verify that it provides sufficient context.",
         "listeningAudioRequired": "Choose an audio file for this listening set.",
         "listeningTranscriptRecommended": "Add a transcript to help review the audio and explain answers.",
-        "setQuestionsRequired": "A reading or listening set needs at least one question."
+        "setQuestionsRequired": "A reading or listening set needs at least one question.",
+        "explanationNotVietnamese": "The explanation has no Vietnamese. Self-study shows it to students right after they answer, so add a Vietnamese explanation."
       },
       "fastApprove": {
         "modalTitle": "Fast-Approve & Seal Content (Self-Approval)",
@@ -3717,7 +3720,16 @@
       "showPanel": "Show skills",
       "hidePanel": "Collapse panel",
       "switchBank": "Switch bank",
-      "unitQuestion": "items"
+      "unitQuestion": "items",
+      "studentReports": {
+        "systemMade": "Made by the system (self-study)",
+        "count": "{{count, number}} student reports",
+        "title": "Student reports",
+        "hint": "Students sent these from self-study. Close them if the question has no mistake: a hidden AI question is then served again. To fix the question, edit or delete it instead.",
+        "resolve": "Close reports",
+        "resolved": "Reports closed",
+        "noNote": "No note"
+      }
     },
     "authoring": {
       "previewNotice": "Prototype with sample data. Changes stay in this tab and are lost on reload. No live data is updated.",
@@ -4293,6 +4305,7 @@
       "deleteTitle": "Remove from the question bank?",
       "deleteHelp": "This content will no longer be selected for new activities. Existing answers, results and the versions used in them will be kept.",
       "reviewIncomplete": "Some items remain drafts. Review the following issues:",
+      "blockerEvidence": "(related: {{evidence}})",
       "documentFlowPending": "Document processing is not available yet. You can continue authoring questions manually.",
       "errors": {
         "DEFAULT": "The action could not be completed. Please try again.",
@@ -7656,7 +7669,8 @@
         "systemAction": "System action",
         "authLoginSucceeded": "Successful sign-in",
         "authRefreshTokenReuse": "Session token reuse detected",
-        "submissionAiFeedbackReEvaluationRequested": "Request AI re-evaluation"
+        "submissionAiFeedbackReEvaluationRequested": "Request AI re-evaluation",
+        "catalogStudentReportsResolved": "Close student reports"
       },
       "entities": {
         "user": "Account",
@@ -8174,7 +8188,7 @@
       "scoreEncourage": "Great effort! Review the explanations above to solidify your understanding.",
       "practiceMore": "Practice 5 More Questions",
       "reviewQuestions": "Review Questions",
-      "sessionProgress": "Session Progress",
+      "sessionProgress": "Practice progress",
       "questionsAnswered": "{{count}} / {{total}} answered",
       "correctCount": "{{count}} correct",
       "coachTipTitle": "Phin's Tip",
@@ -9409,20 +9423,22 @@
     "title": "Self-study",
     "companion": {
       "home": "Pick a skill and we will practise together!",
-      "homeNotReady": "Practice sessions are not open yet. See you soon!",
+      "homeNotReady": "Self-study sets are not open yet. See you soon!",
       "streak": "{{count}}d",
       "streakLabel": "Study streak: {{count}} days",
       "snapshotTitle": "Self-study progress",
-      "sessionsDone": "Completed sessions",
+      "sessionsDone": "Completed sets",
       "recentAccuracy": "Recent accuracy",
+      "scored": "Scored questions",
       "levelsTitle": "Practice levels",
-      "notEnough": "Not open"
+      "notEnough": "Not open",
+      "scoredHint": "Counts from {{min}} questions"
     },
     "tips": {
       "Grammar": "Read the whole sentence first: the subject and the time words often show which form is right.",
       "Vocabulary": "Guess the meaning from the sentence around the word before you look at the choices.",
       "Reading": "For each answer, find the sentence in the passage that supports it.",
-      "home": "A short session on most days helps you remember more than one long session."
+      "home": "A short practice set on most days helps you remember more than one long one."
     },
     "subtitle": "Short grammar, vocabulary and reading practice from the school's question bank. Your answers shape your skill profile and what is suggested next.",
     "card": {
@@ -9457,8 +9473,8 @@
       "SkillIdle": "{{skill}} is one of your goals and you have not practised it for a while.",
       "PlacementRecheck": "The last test did not measure every skill. You can take it again.",
       "PlacementStale": "Your level was measured a while ago. Take the test again to update it.",
-      "FirstSteps": "A short first session to get started.",
-      "KeepSharp": "A short session keeps your {{skill}} fresh."
+      "FirstSteps": "A short first practice set to get started.",
+      "KeepSharp": "A short practice set keeps your {{skill}} fresh."
     },
     "placement": {
       "title": "Take the placement test",
@@ -9474,19 +9490,20 @@
     "mistakesTitle_other": "{{count}} speaking mistakes to review",
     "mistakesBody": "AI writes a short quiz from the mistakes noted while you practised speaking.",
     "reviewMistakes": "Review mistakes",
-    "historyTitle": "Past sessions",
-    "historyEmpty": "Sessions you finish show up here.",
+    "historyTitle": "Past practice",
+    "historyEmpty": "Practice sets you finish show up here.",
     "historyScore": "{{correct}}/{{answered}} correct",
-    "historyShowAll": "Show all sessions ({{count}})",
+    "historyShowAll": "Show all ({{count}} sets)",
     "historyShowFewer": "Show fewer",
-    "notReadyTitle": "Practice sessions are not available yet",
-    "notReadyBody": "The server cannot save practice sessions yet. Please come back later.",
+    "notReadyTitle": "Self-study is not available yet",
+    "notReadyBody": "The server cannot save practice sets yet. Please come back later.",
     "nothingTitle": "Nothing to suggest yet",
-    "nothingBody": "There are not enough questions for a session yet.",
+    "nothingBody": "There are not enough questions for a practice set yet.",
     "player": {
       "progress": "Question {{current}} of {{total}}",
       "focus": "Focus: {{label}}",
-      "reviewBadge": "Seen before: practice only",
+      "reviewBadge": "Review · not scored",
+      "easierBadge": "Level {{level}} · not scored",
       "aiBadge": "AI question, not reviewed yet",
       "chooseMany": "Choose every correct answer.",
       "check": "Check answer",
@@ -9494,9 +9511,9 @@
       "previous": "Previous",
       "seeResult": "See result",
       "shortcutHint": "Keys 1–4 pick · Enter continues",
-      "finishEarly": "End session",
-      "finishTitle": "End this session now?",
-      "finishBody": "Answers you have checked are kept. If you have checked none, the session closes without a result.",
+      "finishEarly": "End practice",
+      "finishTitle": "End this practice set now?",
+      "finishBody": "Answers you have checked are kept. If you have checked none, the set closes without a result.",
       "keepGoing": "Keep going",
       "answeredSoFar": "You have checked {{answered}} of {{total}} questions.",
       "correct": "Correct",
@@ -9508,13 +9525,16 @@
       "commonMistake": "Common mistake:",
       "noExplanation": "This question has no explanation yet.",
       "passage": "Reading passage",
+      "decreaseTextSize": "Decrease text size",
+      "increaseTextSize": "Increase text size",
+      "evidenceHighlight": "Evidence for Q{{number}}",
       "report": "Report this question",
       "reported": "You reported this question.",
       "resultScore": "You got {{correct}} of {{answered}} right",
-      "resultCounted": "Saved. A session counts toward your skill profile when you answer at least 3 questions you had not seen before.",
+      "resultCounted": "Saved. A practice set counts toward your skill profile when you answer at least 3 questions you had not seen before.",
       "resultSkipped_one": "{{count}} question was left unanswered.",
       "resultSkipped_other": "{{count}} questions were left unanswered.",
-      "closedTitle": "This session was closed",
+      "closedTitle": "This practice set was closed",
       "closedBody": "No answer was checked, so there is no result.",
       "reviewQuestion": "View",
       "another": "Practise {{skill}} again"
@@ -9537,7 +9557,7 @@
     "review": {
       "title": "Review your mistakes",
       "notScored": "AI writes these questions from your speaking mistakes. They help you fix those mistakes and do not change your level.",
-      "fromSession": "From one speaking session",
+      "fromSession": "From one speaking practice",
       "loading": "Writing your questions…",
       "emptyTitle": "No review questions right now",
       "emptyBody": "There may be no speaking mistake left to practise, or the AI could not write questions. You can try again later.",
@@ -9551,11 +9571,62 @@
       "unavailable": "Self-study is not available yet.",
       "noContent": "There are no practice questions for this yet.",
       "alreadyAnswered": "This question was already answered.",
-      "sessionClosed": "This session has ended.",
+      "sessionClosed": "This practice set has ended.",
       "notAnswered": "Check your answer before you report the question.",
       "alreadyReported": "You have already reported this question.",
       "reportLimit": "You have reached today's limit for reports. Try again tomorrow.",
-      "changed": "Your practice changed in another window. Reload the page and try again."
+      "changed": "Your practice changed in another window. Reload the page and try again.",
+      "nothingToRetry": "Every answer in this set was right, so there is nothing to practise again."
+    },
+    "notices": {
+      "NewQuestionsPreparing": "New questions are being prepared for your next set. Today some questions are review or from another level.",
+      "NewQuestionsLimit": "You have done every new question at this level for now. Today's set also has review or questions from another level.",
+      "FewNewQuestions": "Only {{count}} new questions left at {{level}}. The rest are review or questions from another level."
+    },
+    "size": {
+      "label": "Questions per set",
+      "hint": "Applies to Grammar and Vocabulary · Reading is always 1 passage.",
+      "option": "{{count}} questions",
+      "optionLabel": "{{count}} questions",
+      "readingMeta": "1 passage"
+    },
+    "combo": {
+      "title": "Grammar + Vocabulary combo",
+      "description": "2 sets back-to-back · {{count}} questions each.",
+      "action": "Start combo"
+    },
+    "result": {
+      "summaryTitle": "Set summary",
+      "mistakesLabel": "Missed",
+      "counted": "This set counts toward your practice level and your skill profile.",
+      "countedLevelOnly": "This set counts toward your practice level. AI questions not yet reviewed stay out of your skill profile.",
+      "notCounted": "This set does not count yet: it needs at least {{min}} new questions at your level and had {{scored}}.",
+      "retryNote": "Practising mistakes again is review only: it does not count toward your profile.",
+      "levelTitle": "Practice level",
+      "levelNext_one": "{{count}} more set at {{percent}}% or better at {{level}} moves you up to {{next}}.",
+      "levelNext_other": "{{count}} more sets at {{percent}}% or better at {{level}} move you up to {{next}}.",
+      "levelTop": "You are at the highest practice level self-study sets for this skill ({{level}}).",
+      "labelsTitle": "By knowledge point",
+      "questionsTitle": "Questions in this set",
+      "filterAll": "All ({{count}})",
+      "filterIncorrect": "Missed ({{count}})",
+      "filterCorrect": "Correct ({{count}})",
+      "filterSkipped": "Skipped ({{count}})",
+      "showAllQuestions": "Show all ({{count}} questions)",
+      "yourAnswer": "You chose: {{answer}}",
+      "rightAnswer": "Answer: {{answer}}",
+      "nextTitle": "Keep practising",
+      "other": "Practise {{skill}}",
+      "combo": "Grammar + Vocabulary combo",
+      "comboNext": "Next: {{skill}}",
+      "comboPart": "Part {{part}} of 2",
+      "comboSummary": "Combo result",
+      "retry_one": "Practise {{count}} mistake again",
+      "retry_other": "Practise {{count}} mistakes again",
+      "aiBadge": "AI",
+      "phinGreat": "Excellent! You answered almost everything right.",
+      "phinGood": "Good work! Look at the questions you missed, then keep going.",
+      "phinKeep": "Every practice set helps. Practise the mistakes again to remember the rule."
     }
   }
 }

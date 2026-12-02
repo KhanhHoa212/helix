@@ -16,15 +16,38 @@ public sealed record SelfStudyOverview(ILookup<string, PracticedSession> Practic
 /// <summary>What a student's earlier sessions say. Every read here needs the self-study tables to exist.</summary>
 public static class SelfStudyHistory
 {
-    /// <summary>Every question family the student has been given, with when it was last given.</summary>
+    /// <summary>
+    /// Every question family the student has met, with when it was last given. Met means answered, or waiting in the open session: a
+    /// question left unanswered in a session that was closed (ended early or given up) is still new and can be given again.
+    /// </summary>
     public static async Task<Dictionary<long, DateTimeOffset>> SeenFamiliesAsync(IApplicationDbContext db, long studentId,
         CancellationToken cancellationToken) =>
         await db.SelfStudyItems.AsNoTracking()
-            .Where(item => item.Session.StudentId == studentId)
+            .Where(item => item.Session.StudentId == studentId &&
+                           (item.AnsweredAt != null || item.Session.Status == SelfStudyStatuses.InProgress))
             .Select(item => new { item.FamilyId, At = item.Session.CreatedAt })
             .GroupBy(row => row.FamilyId)
             .Select(group => new { FamilyId = group.Key, At = group.Max(row => row.At) })
             .ToDictionaryAsync(row => row.FamilyId, row => row.At, cancellationToken);
+
+    /// <summary>
+    /// Every question family the student has met (as <see cref="SeenFamiliesAsync"/> counts them), with when it was last given, and
+    /// the families whose latest answer was wrong. One read; the grouping is done here because a student has at most a few hundred items.
+    /// </summary>
+    public static async Task<(Dictionary<long, DateTimeOffset> LastSeen, HashSet<long> LastWrong)> SeenAsync(IApplicationDbContext db,
+        long studentId, CancellationToken cancellationToken)
+    {
+        var rows = await db.SelfStudyItems.AsNoTracking()
+            .Where(item => item.Session.StudentId == studentId &&
+                           (item.AnsweredAt != null || item.Session.Status == SelfStudyStatuses.InProgress))
+            .Select(item => new { item.FamilyId, At = item.Session.CreatedAt, item.IsCorrect, item.AnsweredAt })
+            .ToListAsync(cancellationToken);
+        var lastSeen = rows.GroupBy(r => r.FamilyId).ToDictionary(g => g.Key, g => g.Max(r => r.At));
+        var lastWrong = rows.Where(r => r.AnsweredAt is not null).GroupBy(r => r.FamilyId)
+            .Where(g => g.OrderByDescending(r => r.AnsweredAt).First().IsCorrect == false)
+            .Select(g => g.Key).ToHashSet();
+        return (lastSeen, lastWrong);
+    }
 
     /// <summary>The open sessions, and the recent finished ones that count for the practice level. One read.</summary>
     public static async Task<SelfStudyOverview> OverviewAsync(IApplicationDbContext db, long studentId,
@@ -39,8 +62,12 @@ public static class SelfStudyHistory
             .Select(s => new
             {
                 s.Id, s.Skill, s.Status, s.PracticeLevel, s.EndedAt,
-                Scored = s.Items.Count(i => i.AnsweredAt != null && !i.IsReview && i.Source == SelfStudySources.Approved),
-                ScoredCorrect = s.Items.Count(i => i.IsCorrect == true && !i.IsReview && i.Source == SelfStudySources.Approved),
+                // The rule of SelfStudyScoring.Counts, in SQL: approved and gated AI questions alike, at the session's level (read
+                // from the question's version, which is sealed), met for the first time.
+                Scored = s.Items.Count(i => i.AnsweredAt != null && !i.IsReview &&
+                                            db.QuestionContentVersions.Any(v => v.Id == i.QuestionVersionId && v.TargetCefr == s.PracticeLevel)),
+                ScoredCorrect = s.Items.Count(i => i.IsCorrect == true && !i.IsReview &&
+                                                   db.QuestionContentVersions.Any(v => v.Id == i.QuestionVersionId && v.TargetCefr == s.PracticeLevel)),
             })
             .Where(row => row.Status == SelfStudyStatuses.InProgress || row.Scored >= minimum)
             .ToListAsync(cancellationToken);
@@ -74,6 +101,33 @@ public static class SelfStudyHistory
                 group.Count()))
             .OrderBy(detail => detail.Skill, StringComparer.Ordinal).ThenBy(detail => detail.Ratio).ThenBy(detail => detail.Tag, StringComparer.Ordinal)
             .ToList();
+    }
+
+    /// <summary>Practice starts at the level that was measured, and follows how the recent sessions went.</summary>
+    public static async Task<string> PracticeLevelAsync(IApplicationDbContext db, long studentId, string skill, DateTimeOffset now,
+        SelfStudyPolicy policy, CancellationToken cancellationToken)
+    {
+        var (measured, measuredAt, sessions) = await LevelInputAsync(db, studentId, skill, now, policy, cancellationToken);
+        return SelfStudyLevels.Practice(measured, measuredAt, sessions, policy);
+    }
+
+    /// <summary>Where the next session of a skill stands against the level above. Two reads.</summary>
+    public static async Task<SelfStudyLevelProgressDto> LevelProgressAsync(IApplicationDbContext db, long studentId, string skill,
+        DateTimeOffset now, SelfStudyPolicy policy, CancellationToken cancellationToken)
+    {
+        var (measured, measuredAt, sessions) = await LevelInputAsync(db, studentId, skill, now, policy, cancellationToken);
+        var (level, next, needed) = SelfStudyLevels.Progress(measured, measuredAt, sessions, policy);
+        return new SelfStudyLevelProgressDto(level, next, needed, policy.LevelUpRatio);
+    }
+
+    private static async Task<(string? Measured, DateTimeOffset? MeasuredAt, IReadOnlyList<PracticedSession> Sessions)> LevelInputAsync(
+        IApplicationDbContext db, long studentId, string skill, DateTimeOffset now, SelfStudyPolicy policy, CancellationToken cancellationToken)
+    {
+        var mastery = await db.StudentAiMemories.AsNoTracking()
+            .Where(m => m.StudentId == studentId).Select(m => m.SkillMasteryJson).FirstOrDefaultAsync(cancellationToken);
+        var measured = LearningCompanion.LearningStateReader.Read(mastery)?.Of(skill).Measured;
+        var sessions = await OverviewAsync(db, studentId, now, policy, cancellationToken);
+        return (measured?.Band, measured?.At, sessions.Practiced[skill].ToList());
     }
 
     /// <summary>The label keys of a skill's weak points, by the same thresholds the recommendations use.</summary>

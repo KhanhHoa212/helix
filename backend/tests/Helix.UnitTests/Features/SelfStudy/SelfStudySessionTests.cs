@@ -114,7 +114,9 @@ public class SelfStudySessionTests
         for (var id = 1; id <= 6; id++) fixture.AddQuestion(id);
 
         var first = await fixture.Start.Handle(new StartSelfStudySessionCommand("Grammar"), CancellationToken.None);
-        fixture.Sessions[0].Status = SelfStudyStatuses.Abandoned;
+        // The first session was answered and ended: its questions are met. (Unanswered ones would still be new.)
+        fixture.Sessions[0].Status = SelfStudyStatuses.Completed;
+        foreach (var item in fixture.Sessions[0].Items) (item.AnsweredAt, item.IsCorrect) = (SelfStudyFixture.Now, true);
         var second = await fixture.Start.Handle(new StartSelfStudySessionCommand("Grammar"), CancellationToken.None);
 
         var unseen = Assert.Single(second.Items, i => !i.IsReview);

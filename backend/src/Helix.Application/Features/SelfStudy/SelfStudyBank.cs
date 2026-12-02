@@ -36,6 +36,28 @@ public static class SelfStudyBank
         return rows.Select(r => new BankQuestion(r.QuestionVersionId, r.FamilyId, r.TargetCefr, r.LabelKey, r.Label)).ToList();
     }
 
+    /// <summary>
+    /// Which of these approved questions are still in a usable set right now. A small read by id, for the questions a new session
+    /// picked from a cached bank: a question retired or replaced since the bank was read must not be served.
+    /// </summary>
+    public static async Task<HashSet<long>> StillUsableAsync(IApplicationDbContext db, IReadOnlyCollection<long> versionIds,
+        CancellationToken cancellationToken)
+    {
+        var ids = versionIds.Distinct().ToList();
+        if (ids.Count == 0) return [];
+        return (await (
+                from item in db.QuestionSetItems.AsNoTracking()
+                where ids.Contains(item.QuestionVersionId)
+                let set = item.SetVersion
+                let version = item.QuestionVersion
+                where set.DeletedAt == null && set.ReviewStatus == "Approved" && set.EligibilityStatus == "Eligible" &&
+                      set.IsCurrentForSelection && set.SealedAt != null &&
+                      version.DeletedAt == null && version.ReviewStatus == "Approved" && version.EligibilityStatus == "Eligible" &&
+                      version.SealedAt != null
+                select item.QuestionVersionId)
+            .Distinct().ToListAsync(cancellationToken)).ToHashSet();
+    }
+
     /// <summary>The reading passages with text, each with all its questions in the order the set shows them.</summary>
     public static async Task<List<BankPassage>> PassagesAsync(IApplicationDbContext db, List<int> areaIds,
         CancellationToken cancellationToken)

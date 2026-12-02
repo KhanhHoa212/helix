@@ -18,6 +18,8 @@ public sealed record SelfStudyAnswerDto(
 
 /// <param name="Source">Approved, or AiDraft (shown to the student as "made by AI, not yet checked").</param>
 /// <param name="Label">The knowledge point. Only after answering: before that it would be a hint.</param>
+/// <param name="Scored">Whether an answer here counts toward the practice level: a question met for the first time at the session's level
+/// (approved, or AI that passed the gate). Known before answering, so the screen can say so.</param>
 public sealed record SelfStudyItemDto(
     long Id,
     int Position,
@@ -30,10 +32,13 @@ public sealed record SelfStudyItemDto(
     string? Label,
     IReadOnlyList<SelfStudyOptionDto> Options,
     SelfStudyAnswerDto? Answer,
-    bool Reported);
+    bool Reported,
+    bool Scored);
 
 public sealed record SelfStudyPassageDto(string Title, string Text);
 
+/// <param name="Notice">Only on the reply that created the session, never stored: NewQuestionsPreparing when the session had to fall
+/// back on easier or earlier questions and the AI is writing more, NewQuestionsLimit when it could not be asked to.</param>
 public sealed record SelfStudySessionDto(
     long Id,
     string Skill,
@@ -47,7 +52,41 @@ public sealed record SelfStudySessionDto(
     DateTimeOffset CreatedAt,
     DateTimeOffset? EndedAt,
     SelfStudyPassageDto? Passage,
-    IReadOnlyList<SelfStudyItemDto> Items);
+    IReadOnlyList<SelfStudyItemDto> Items,
+    string? Notice = null,
+    int? NewQuestionCount = null,
+    SelfStudyOutcomeDto? Outcome = null);
+
+/// <summary>What a finished session amounted to. Sent with an ended session, never with an open one.</summary>
+/// <param name="Counted">Enough new questions at the session's level (approved or gated AI) for the session to count toward the
+/// practice level.</param>
+/// <param name="ScoredCount">Those questions answered, and below the ones right.</param>
+/// <param name="Level">Null when it was not worked out (only the session's own reads give it).</param>
+/// <param name="ProfileCounted">Enough of them were approved questions for the session to count toward the profile's score too.</param>
+public sealed record SelfStudyOutcomeDto(
+    bool Counted,
+    int ScoredCount,
+    int ScoredCorrect,
+    SelfStudyLevelProgressDto? Level,
+    IReadOnlyList<SelfStudyLabelResultDto> Labels,
+    bool ProfileCounted = false);
+
+/// <param name="Level">The level the next session of the skill will have.</param>
+/// <param name="NextLevel">The level above it, or null when self-study goes no higher for now.</param>
+/// <param name="SessionsToNext">Sessions of at least the level-up share still needed at <paramref name="Level"/>.</param>
+/// <param name="UpRatio">The share of right answers that counts, so the screen can name it.</param>
+public sealed record SelfStudyLevelProgressDto(string Level, string? NextLevel, int SessionsToNext, decimal UpRatio);
+
+public sealed record SelfStudyLabelResultDto(string Label, int Correct, int Answered);
+
+public static class SelfStudyNotices
+{
+    public const string NewQuestionsPreparing = "NewQuestionsPreparing";
+    public const string NewQuestionsLimit = "NewQuestionsLimit";
+    /// <summary>Fewer new questions at the level were left than the student asked for; the rest are review or easier.</summary>
+    public const string FewNewQuestions = "FewNewQuestions";
+}
+
 
 public sealed record SelfStudyAnswerResultDto(
     SelfStudyItemDto Item,
@@ -59,7 +98,7 @@ public sealed record SelfStudyAnswerResultDto(
 /// <summary>Turns stored sessions into what the student may see. The only place the answer key leaves the server.</summary>
 public static class SelfStudyViews
 {
-    public static SelfStudyItemDto Item(SelfStudyItem item, bool reported)
+    public static SelfStudyItemDto Item(SelfStudyItem item, bool reported, string practiceLevel)
     {
         var question = SelfStudySnapshots.Question(item.SnapshotJson);
         var answer = item.AnsweredAt is { } answeredAt
@@ -74,10 +113,13 @@ public static class SelfStudyViews
 
         return new SelfStudyItemDto(item.Id, item.Position, question.Prompt, question.Instructions, question.Type, question.Cefr,
             item.Source, item.IsReview, answer is null ? null : item.DetailLabel,
-            question.Options.Select(o => new SelfStudyOptionDto(o.Key, o.Content)).ToList(), answer, reported);
+            question.Options.Select(o => new SelfStudyOptionDto(o.Key, o.Content)).ToList(), answer, reported,
+            SelfStudyScoring.Scores(item, practiceLevel));
     }
 
-    public static SelfStudySessionDto Session(SelfStudySession session, IReadOnlySet<long> reportedVersionIds)
+    /// <param name="level">The practice-level progress, for an ended session whose caller worked it out.</param>
+    public static SelfStudySessionDto Session(SelfStudySession session, IReadOnlySet<long> reportedVersionIds,
+        SelfStudyLevelProgressDto? level = null)
     {
         var items = session.Items.OrderBy(i => i.Position).ToList();
         var passage = SelfStudySnapshots.Passage(session.PassageJson);
@@ -87,7 +129,26 @@ public static class SelfStudyViews
         return new SelfStudySessionDto(session.Id, session.Skill, session.PracticeLevel, session.Status, session.ReasonCode, focus,
             session.QuestionCount, items.Count(i => i.AnsweredAt is not null), session.CorrectCount, session.CreatedAt, session.EndedAt,
             passage is null ? null : new SelfStudyPassageDto(passage.Title, passage.Text),
-            items.Select(i => Item(i, reportedVersionIds.Contains(i.QuestionVersionId))).ToList());
+            items.Select(i => Item(i, reportedVersionIds.Contains(i.QuestionVersionId), session.PracticeLevel)).ToList(),
+            Outcome: Outcome(session, level));
+    }
+
+    /// <summary>The outcome of an ended session, from its own items; <paramref name="level"/> comes from the student's history.</summary>
+    public static SelfStudyOutcomeDto? Outcome(SelfStudySession session, SelfStudyLevelProgressDto? level, SelfStudyPolicy? policy = null)
+    {
+        if (session.Status == SelfStudyStatuses.InProgress) return null;
+        var rules = policy ?? SelfStudyPolicy.Default;
+        var (scored, scoredCorrect) = SelfStudyScoring.Tally(session.Items, session.PracticeLevel);
+        var (profileScored, _) = SelfStudyScoring.TallyProfile(session.Items, session.PracticeLevel);
+        var labels = session.Items
+            .Where(i => i.AnsweredAt is not null && i.DetailLabelKey is not null && i.DetailLabel is not null)
+            .GroupBy(i => i.DetailLabelKey!)
+            .Select(g => new SelfStudyLabelResultDto(g.First().DetailLabel!, g.Count(i => i.IsCorrect == true), g.Count()))
+            .OrderBy(l => (decimal)l.Correct / l.Answered).ThenBy(l => l.Label, StringComparer.Ordinal)
+            .ToList();
+        var completed = session.Status == SelfStudyStatuses.Completed;
+        return new SelfStudyOutcomeDto(completed && scored >= rules.MinScoredAnswers,
+            scored, scoredCorrect, level, labels, completed && profileScored >= rules.MinScoredAnswers);
     }
 
     /// <summary>Which of these questions the student has already reported.</summary>

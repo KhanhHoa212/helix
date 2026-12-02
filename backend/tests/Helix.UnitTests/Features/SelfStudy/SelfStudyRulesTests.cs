@@ -97,11 +97,53 @@ public class SelfStudyRulesTests
         var picked = SelfStudySelector.Questions(bank, seen, "A2", new HashSet<string> { "tense" }, seed: 7, count: 6);
 
         Assert.Equal(2, picked[0].Question.VersionId);
-        Assert.Equal([1L, 4L], picked.Skip(1).Take(2).Select(p => p.Question.VersionId).Order());
-        Assert.Equal(3, picked[3].Question.VersionId);
-        // The review: seen longest ago first. B1 is never used while anything else is left.
-        Assert.Equal([7L, 6L], picked.Skip(4).Select(p => p.Question.VersionId));
-        Assert.Equal([false, false, false, false, true, true], picked.Select(p => p.IsReview));
+        Assert.Equal([1L, 3L, 4L], picked.Skip(1).Take(3).Select(p => p.Question.VersionId).Order());
+        // Nothing new is left at A2 or A1: the new B1 question comes before older review, then review seen longest ago first.
+        Assert.Equal([5L, 7L], picked.Skip(4).Select(p => p.Question.VersionId));
+        Assert.Equal([false, false, false, false, false, true], picked.Select(p => p.IsReview));
+    }
+
+    [Fact]
+    public void Questions_ReviewOnlyWhatWasLastAnsweredWrong_AndOnlyALittle()
+    {
+        var bank = Enumerable.Range(1, 30).Select(i => Q(i, "A2")).ToArray();
+        var seen = Enumerable.Range(1, 10).ToDictionary(i => (long)i, i => Day.AddDays(-i));
+        var wrong = new HashSet<long> { 3, 4, 5 };
+
+        var ten = SelfStudySelector.Questions(bank, seen, "A2", NoWeakness, seed: 7, count: 10, lastWrong: wrong);
+        var five = SelfStudySelector.Questions(bank, seen, "A2", NoWeakness, seed: 7, count: 5, lastWrong: wrong);
+
+        // 10 % of 10 is one review, and it is one the student got wrong; a session of 5 has none.
+        var review = Assert.Single(ten, p => p.IsReview);
+        Assert.Contains(review.Question.VersionId, wrong);
+        Assert.Equal(9, ten.Count(p => !p.IsReview));
+        Assert.DoesNotContain(five, p => p.IsReview);
+    }
+
+    [Fact]
+    public void Questions_WithTheLevelAndTheOneBelowUsedUp_TakeAFewHarderOnes_BeforeOldReview()
+    {
+        // As a student who has done every A2 and A1 question: 20 B2 questions are new, 10 A2 ones were seen.
+        var bank = Enumerable.Range(1, 10).Select(i => Q(i, "A2")).Concat(Enumerable.Range(21, 10).Select(i => Q(i, "A1")))
+            .Concat(Enumerable.Range(101, 20).Select(i => Q(i, "B1"))).ToArray();
+        var seen = Enumerable.Range(1, 30).ToDictionary(i => (long)i, i => Day.AddDays(-i));
+
+        var picked = SelfStudySelector.Questions(bank, seen, "A2", NoWeakness, seed: 7, count: 10);
+
+        Assert.Equal(3, picked.Count(p => p.Question.Cefr == "B1" && !p.IsReview)); // 30 % of 10
+        Assert.Equal(7, picked.Count(p => p.IsReview));
+        Assert.All(picked.Take(3), p => Assert.Equal("B1", p.Question.Cefr));
+    }
+
+    [Fact]
+    public void Questions_WithNothingAnsweredWrong_HaveNoReviewWhileThereIsSomethingNew()
+    {
+        var bank = Enumerable.Range(1, 30).Select(i => Q(i, "A2")).ToArray();
+        var seen = Enumerable.Range(1, 10).ToDictionary(i => (long)i, i => Day.AddDays(-i));
+
+        var picked = SelfStudySelector.Questions(bank, seen, "A2", NoWeakness, seed: 7, count: 20, lastWrong: new HashSet<long>());
+
+        Assert.DoesNotContain(picked, p => p.IsReview);
     }
 
     [Fact]
@@ -169,9 +211,12 @@ public class SelfStudyRulesTests
 
     // ---- what counts
 
-    private static SelfStudyItem Item(bool? correct, bool review = false, string source = SelfStudySources.Approved) => new()
+    private static SelfStudyItem Item(bool? correct, bool review = false, string source = SelfStudySources.Approved,
+        string level = "A2") => new()
     {
         Source = source,
+        SnapshotJson = SelfStudySnapshots.Write(new QuestionSnapshot("Q ___", "", "SingleChoice", level,
+            [new SnapshotOption("A", "a"), new SnapshotOption("B", "b")], ["A"], new SnapshotExplanation("r", null, null))),
         IsReview = review,
         IsCorrect = correct,
         AnsweredAt = correct is null ? null : Day,
@@ -200,6 +245,39 @@ public class SelfStudyRulesTests
         Assert.Contains("\"scored\":3", evidence.DetailJson);
         Assert.Contains("\"correct\":2", evidence.DetailJson);
         Assert.Contains("\"total\":6", evidence.DetailJson);
+    }
+
+    [Fact]
+    public void Evidence_IgnoresQuestionsFromAnotherLevel()
+    {
+        // An A2 session filled with easier A1 questions: those answers say nothing about A2.
+        var items = new[] { Item(true), Item(false), Item(false), Item(true, level: "A1"), Item(true, level: "A1"), Item(true, level: "A1") };
+
+        var evidence = SelfStudyScoring.Evidence(Session(), items, Day)!;
+
+        Assert.Equal(1m / 3m, evidence.ScoreRatio);
+        Assert.Contains("\"scored\":3", evidence.DetailJson);
+        Assert.True(SelfStudyScoring.Scores(items[0], "A2"));
+        Assert.False(SelfStudyScoring.Scores(items[3], "A2"));
+    }
+
+    [Fact]
+    public void Tally_CountsGatedAiQuestionsForTheLevel_ButNotForTheProfile()
+    {
+        var items = new[] { Item(true), Item(true), Item(true, source: SelfStudySources.AiDraft), Item(false, source: SelfStudySources.AiDraft) };
+
+        Assert.Equal((4, 3), SelfStudyScoring.Tally(items, "A2"));
+        Assert.Equal((2, 2), SelfStudyScoring.TallyProfile(items, "A2"));
+        Assert.Null(SelfStudyScoring.Evidence(Session(), items, Day)!.ScoreRatio); // two approved answers: not enough for a score
+    }
+
+    [Fact]
+    public void Evidence_WithOnlyEasierQuestions_OnlyShowsTheStudentStudied()
+    {
+        var evidence = SelfStudyScoring.Evidence(Session(), [Item(true, level: "A1"), Item(true, level: "A1"), Item(true, level: "A1")], Day)!;
+
+        Assert.Equal(EvidenceFinality.Engagement, evidence.Finality);
+        Assert.Null(evidence.ScoreRatio);
     }
 
     [Fact]

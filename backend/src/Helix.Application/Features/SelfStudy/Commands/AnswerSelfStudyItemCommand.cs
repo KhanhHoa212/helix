@@ -3,6 +3,7 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.LearningCompanion;
+using Helix.Application.Features.SelfStudy.Ai;
 using Helix.Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -36,14 +37,18 @@ public sealed class AnswerSelfStudyItemCommandHandler : IRequestHandler<AnswerSe
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
     private readonly ILogger<AnswerSelfStudyItemCommandHandler>? _logger;
+    private readonly SelfStudyAiPolicy? _ai;
+    private readonly ISelfStudyAiQueue? _aiQueue;
 
     public AnswerSelfStudyItemCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser, IDateTimeService clock,
-        ILogger<AnswerSelfStudyItemCommandHandler>? logger = null)
+        ILogger<AnswerSelfStudyItemCommandHandler>? logger = null, SelfStudyAiPolicy? ai = null, ISelfStudyAiQueue? aiQueue = null)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
         _logger = logger;
+        _ai = ai;
+        _aiQueue = aiQueue;
     }
 
     public async Task<SelfStudyAnswerResultDto> Handle(AnswerSelfStudyItemCommand request, CancellationToken cancellationToken)
@@ -88,11 +93,16 @@ public sealed class AnswerSelfStudyItemCommandHandler : IRequestHandler<AnswerSe
         }, cancellationToken);
 
         // After the commit: the skill state is rebuilt from the ledger, and a failure here never undoes the session.
-        if (finished) await LearningStateWriter.RefreshAsync(_context, studentId, now, cancellationToken, _logger);
+        if (finished)
+        {
+            await LearningStateWriter.RefreshAsync(_context, studentId, now, cancellationToken, _logger);
+            // The next session of this skill should find new questions waiting. Runs in the background.
+            SelfStudyAiTrigger.RequestCheck(_ai, _aiQueue, studentId, session!.Skill, session.QuestionCount);
+        }
 
         var reported = await SelfStudyViews.ReportedAsync(_context, studentId, [item!.QuestionVersionId], cancellationToken);
         return new SelfStudyAnswerResultDto(
-            SelfStudyViews.Item(item, reported.Contains(item.QuestionVersionId)),
+            SelfStudyViews.Item(item, reported.Contains(item.QuestionVersionId), session!.PracticeLevel),
             session!.Status, session.Items.Count(i => i.AnsweredAt is not null), session.CorrectCount, session.EndedAt);
     }
 

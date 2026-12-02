@@ -245,8 +245,11 @@ public class RecommendationQueryTests
         finished.Items = Enumerable.Range(1, 4).Select(i => new SelfStudyItem
         {
             Id = i, Session = finished, Source = "Approved", DetailLabel = "Articles", DetailLabelKey = "articles",
-            IsCorrect = i == 1, AnsweredAt = now.AddDays(-2),
+            IsCorrect = i == 1, AnsweredAt = now.AddDays(-2), QuestionVersionId = 700 + i,
         }).ToList();
+        // The questions were at the session's level, so the session counts toward the practice level.
+        f.Context.Setup(c => c.QuestionContentVersions).Returns(Enumerable.Range(1, 4)
+            .Select(i => new QuestionContentVersion { Id = 700 + i, TargetCefr = "A2" }).ToList().BuildMockDbSet().Object);
         var open = new SelfStudySession { Id = 55, StudentId = StudentId, Skill = "Reading", PracticeLevel = "B1", Status = "InProgress" };
         f.Context.Setup(c => c.HasSelfStudySchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
         f.Context.Setup(c => c.SelfStudySessions).Returns(new List<SelfStudySession> { finished, open }.BuildMockDbSet().Object);

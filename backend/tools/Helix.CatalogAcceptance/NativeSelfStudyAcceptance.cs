@@ -143,6 +143,18 @@ internal static class NativeSelfStudyAcceptance
             Require(first.FocusLabel == "Articles", "The knowledge point the session was asked to practise must be named.");
             Require((await Start("Grammar")).Id == first.Id, "Starting again made a second open session.");
 
+            // The cached bank's freshness check, on the real tables: the questions just given are usable, an unknown id is not.
+            var givenIds = await Ask(studentId, (db, _) => db.SelfStudyItems.Where(i => i.SessionId == first.Id).Select(i => i.QuestionVersionId).ToListAsync());
+            var usable = await Ask(studentId, (db, _) => SelfStudyBank.StillUsableAsync(db, [.. givenIds, -1], default));
+            Require(usable.SetEquals(givenIds), "The freshness check must find every question just given, and nothing else.");
+            var cache = new SelfStudyBankCache();
+            var grammarIds = await Ask(studentId, async (db, _) => SelfStudyBank.AreaIds(
+                await db.SkillAreas.Select(a => new ValueTuple<int, string>(a.Id, a.Name)).ToListAsync(), "Grammar"));
+            var direct = await Ask(studentId, (db, _) => SelfStudyBank.QuestionsAsync(db, grammarIds, default));
+            var cachedBank = await Ask(studentId, (db, _) => cache.QuestionsAsync(db, grammarIds, default));
+            Require(cachedBank.Select(q => q.VersionId).Order().SequenceEqual(direct.Select(q => q.VersionId).Order()),
+                "The cached bank must hold what the bank read gives.");
+
             var race = await Task.WhenAll(Start("Reading"), Start("Reading"));
             Require(race[0].Id == race[1].Id, "Two taps at once made two sessions.");
             Require(Convert.ToInt64(await Scalar(cn, $"SELECT count(*) FROM self_study_sessions WHERE student_id={studentId} AND skill='Reading'")) == 1, "Two reading sessions were stored.");
@@ -226,6 +238,22 @@ internal static class NativeSelfStudyAcceptance
             var done = await Ask(studentId, (db, user) =>
                 new EndSelfStudySessionCommandHandler(db, user, new Clock()).Handle(new CompleteSelfStudySessionCommand(race[0].Id), default));
             Require(done.Status == SelfStudyStatuses.Abandoned, "Ending a session with no answers must only leave it.");
+
+            // Practising the three mistakes of the first session again: review only, so no score and no level change.
+            var retry = await Ask(studentId, (db, user) =>
+                new StartSelfStudySessionCommandHandler(db, user, new Clock()).Handle(new(RetryOfSessionId: first.Id), default));
+            Require(retry.Items.Count == 3 && retry.Items.All(i => i.IsReview) && retry.Reason == SelfStudyReasons.RetryMistakes,
+                "Practising mistakes must give exactly the wrong answers, as review.");
+            Dictionary<long, IReadOnlyList<string>> retryKeys;
+            await using (var db = Open())
+                retryKeys = (await db.SelfStudyItems.AsNoTracking().Where(i => i.SessionId == retry.Id).ToListAsync())
+                    .ToDictionary(i => i.Id, i => SelfStudySnapshots.Question(i.SnapshotJson).CorrectKeys);
+            foreach (var item in retry.Items) answered = await Answer(retry.Id, item.Id, [.. retryKeys[item.Id]]);
+            Require(answered.Status == SelfStudyStatuses.Completed, "Answering every mistake must finish the retry.");
+            var retryResult = await Ask(studentId, (db, user) => new SelfStudyQueryHandler(db, user).Handle(new GetSelfStudySessionQuery(retry.Id), default));
+            Require(retryResult.Outcome is { Counted: false, ScoredCount: 0, Level.Level: "A1" }, "A retry must not count, and the level must stay.");
+            Require(Convert.ToString(await Scalar(cn, $"SELECT string_agg(finality, ',' ORDER BY id) FROM student_learning_evidence WHERE student_id={studentId} AND source='SelfStudy'"))
+                    == "Provisional,Engagement", "A retry may only record the study day, never a score.");
 
             // 5. What the tables themselves refuse.
             var open = (await Start("Grammar")).Id;

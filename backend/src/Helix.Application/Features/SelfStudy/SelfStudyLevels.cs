@@ -34,6 +34,27 @@ public static class SelfStudyLevels
         return SelfStudyPolicy.Levels[Math.Clamp(next, 0, SelfStudyPolicy.Levels.Count - 1)];
     }
 
+    /// <summary>
+    /// How far the next session's level is from the one above, by the same rule as <see cref="Practice"/>: the sessions at that level
+    /// still needed at or above the level-up share (one when the last counted session already was one, two otherwise). Null for the
+    /// next level when self-study goes no higher: the top of the scale, or one level above where practice started.
+    /// </summary>
+    public static (string Level, string? NextLevel, int SessionsToNext) Progress(string? measured, DateTimeOffset? measuredAt,
+        IEnumerable<PracticedSession> newestFirst, SelfStudyPolicy? policy = null)
+    {
+        var rules = policy ?? SelfStudyPolicy.Default;
+        var sessions = newestFirst.ToList();
+        var level = Practice(measured, measuredAt, sessions, rules);
+        var start = IndexOf(measured) is var index && index >= 0 ? index : IndexOf(rules.StartLevel);
+        var current = IndexOf(level);
+        if (current >= Math.Min(start + 1, SelfStudyPolicy.Levels.Count - 1)) return (level, null, 0);
+
+        var last = sessions.FirstOrDefault(s => s.Scored >= rules.MinScoredAnswers && (measuredAt is null || s.EndedAt >= measuredAt) &&
+                                                IndexOf(s.Level) >= 0);
+        var needed = last is not null && last.Level == level && Share(last) >= rules.LevelUpRatio ? 1 : 2;
+        return (level, SelfStudyPolicy.Levels[current + 1], needed);
+    }
+
     /// <summary>The level of a passage: the most common level of its questions, the higher one on a tie. Null without any level.</summary>
     public static string? OfPassage(IEnumerable<string?> questionLevels) =>
         questionLevels.Where(level => IndexOf(level) >= 0)

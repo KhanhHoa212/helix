@@ -173,6 +173,8 @@ public static class DependencyInjection
         services.AddDataProtection();
         services.AddSingleton<IListeningAnswerKeyProtector, ListeningAnswerKeyProtector>();
         AiTextProviderRegistration.AddListening(services);
+        // Self-study AI questions: off unless SelfStudyAi:Enabled is true.
+        SelfStudyAiRegistration.Add(services, configuration);
 
         // Per-session caches (e.g. the student's AI context during a speaking call).
         services.AddMemoryCache();

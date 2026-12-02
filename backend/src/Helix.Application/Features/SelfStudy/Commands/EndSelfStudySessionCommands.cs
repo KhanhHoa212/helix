@@ -3,6 +3,7 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.LearningCompanion;
+using Helix.Application.Features.SelfStudy.Ai;
 using Helix.Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -37,14 +38,18 @@ public sealed class EndSelfStudySessionCommandHandler :
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
     private readonly ILogger<EndSelfStudySessionCommandHandler>? _logger;
+    private readonly SelfStudyAiPolicy? _ai;
+    private readonly ISelfStudyAiQueue? _aiQueue;
 
     public EndSelfStudySessionCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser, IDateTimeService clock,
-        ILogger<EndSelfStudySessionCommandHandler>? logger = null)
+        ILogger<EndSelfStudySessionCommandHandler>? logger = null, SelfStudyAiPolicy? ai = null, ISelfStudyAiQueue? aiQueue = null)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
         _logger = logger;
+        _ai = ai;
+        _aiQueue = aiQueue;
     }
 
     public Task<SelfStudySessionDto> Handle(CompleteSelfStudySessionCommand request, CancellationToken cancellationToken) =>
@@ -90,9 +95,14 @@ public sealed class EndSelfStudySessionCommandHandler :
 
         if (changed && session!.Status == SelfStudyStatuses.Completed)
             await LearningStateWriter.RefreshAsync(_context, studentId, now, cancellationToken, _logger);
+        // The next session of this skill should find new questions waiting.
+        if (changed) SelfStudyAiTrigger.RequestCheck(_ai, _aiQueue, studentId, session!.Skill, session.QuestionCount);
 
         var reported = await SelfStudyViews.ReportedAsync(_context, studentId, session!.Items.Select(i => i.QuestionVersionId),
             cancellationToken);
-        return SelfStudyViews.Session(session, reported);
+        var level = session.Status == SelfStudyStatuses.InProgress
+            ? null
+            : await SelfStudyHistory.LevelProgressAsync(_context, studentId, session.Skill, now, SelfStudyPolicy.Default, cancellationToken);
+        return SelfStudyViews.Session(session, reported, level);
     }
 }

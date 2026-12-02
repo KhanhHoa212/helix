@@ -84,6 +84,18 @@ internal sealed class SelfStudyFixture
     }
 
     public StartSelfStudySessionCommandHandler Start => new(Context.Object, CurrentUser(), Clock());
+
+    /// <summary>A start handler that reads the bank through this cache, as the API does.</summary>
+    public StartSelfStudySessionCommandHandler StartWith(SelfStudyBankCache cache) =>
+        new(Context.Object, CurrentUser(), Clock(), bankCache: cache);
+
+    /// <summary>Makes the set items readable on their own (the cache's freshness check reads them), linked to their sets.</summary>
+    public void ExposeSetItems()
+    {
+        foreach (var set in Sets)
+            foreach (var item in set.Items) item.SetVersion = set;
+        Context.Setup(c => c.QuestionSetItems).Returns(() => MockDbSetFactory.Create(Sets.SelectMany(s => s.Items).ToList()).Object);
+    }
     public AnswerSelfStudyItemCommandHandler Answer => new(Context.Object, CurrentUser(), Clock());
     public EndSelfStudySessionCommandHandler End => new(Context.Object, CurrentUser(), Clock());
     public ReportSelfStudyQuestionCommandHandler Report => new(Context.Object, CurrentUser(), Clock());

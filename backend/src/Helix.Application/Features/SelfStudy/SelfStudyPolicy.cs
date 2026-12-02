@@ -44,7 +44,10 @@ public static class SelfStudyReportStatuses
 public static class SelfStudyReasons
 {
     public const string StudentChoice = "StudentChoice";
-    public static readonly IReadOnlyList<string> All = [StudentChoice, .. Enum.GetNames<RecommendationReason>()];
+
+    /// <summary>The questions answered wrong in a finished session, practised again. Nothing of such a session is scored.</summary>
+    public const string RetryMistakes = "RetryMistakes";
+    public static readonly IReadOnlyList<string> All = [StudentChoice, RetryMistakes, .. Enum.GetNames<RecommendationReason>()];
 }
 
 /// <summary>Conflict and availability codes the screen translates.</summary>
@@ -58,6 +61,7 @@ public static class SelfStudyCodes
     public const string AlreadyReported = "SELF_STUDY_ALREADY_REPORTED";
     public const string ReportLimit = "SELF_STUDY_REPORT_LIMIT";
     public const string Changed = "SELF_STUDY_CHANGED";
+    public const string NothingToRetry = "SELF_STUDY_NOTHING_TO_RETRY";
 }
 
 /// <summary>
@@ -73,8 +77,35 @@ public sealed record SelfStudyPolicy
 
     public static readonly IReadOnlyList<string> Levels = ["PreA1", "A1", "A2", "B1", "B2", "C1", "C2"];
 
-    /// <summary>Questions in a Grammar or Vocabulary session.</summary>
+    /// <summary>Questions in a Grammar or Vocabulary session when the student does not choose.</summary>
     public int QuestionsPerSession { get; init; } = 5;
+
+    /// <summary>The session sizes a student may choose for Grammar and Vocabulary.</summary>
+    public static readonly IReadOnlyList<int> QuestionCounts = [5, 10, 15, 20];
+
+    /// <summary>
+    /// The share of a Grammar or Vocabulary session given to AI questions at the level, the student's weak points first, even while
+    /// the bank still has approved ones. When the approved questions at the level run out, AI questions fill the rest as well.
+    /// </summary>
+    public decimal AiShare { get; init; } = 0.3m;
+
+    /// <summary>At most this share of a session is review, and only of questions the student last answered wrong. Often none.</summary>
+    public decimal ReviewShare { get; init; } = 0.1m;
+
+    /// <summary>
+    /// When nothing new is left at the level or below, at most this share of a session is new questions one level up before older
+    /// review is used. They are practice: they do not count toward the level.
+    /// </summary>
+    public decimal HarderShare { get; init; } = 0.3m;
+
+    /// <summary>Places for harder questions before review: 5 → 2, 10 → 3, 15 → 5, 20 → 6.</summary>
+    public int HarderSlots(int count) => (int)Math.Round(count * HarderShare, MidpointRounding.AwayFromZero);
+
+    /// <summary>AI places in a session of this size: 5 → 2, 10 → 3, 15 → 5, 20 → 6.</summary>
+    public int AiSlots(int count) => (int)Math.Round(count * AiShare, MidpointRounding.AwayFromZero);
+
+    /// <summary>Review places in a session of this size: 5 → 0, 10 and 15 → 1, 20 → 2.</summary>
+    public int ReviewSlots(int count) => (int)Math.Floor(count * ReviewShare);
 
     /// <summary>Where a skill with no measured level starts.</summary>
     public string StartLevel { get; init; } = "A1";

@@ -39,12 +39,16 @@ public sealed class SelfStudyQueryHandler :
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
+    private readonly IDateTimeService _clock;
 
-    public SelfStudyQueryHandler(IApplicationDbContext context, ICurrentUserService currentUser)
+    public SelfStudyQueryHandler(IApplicationDbContext context, ICurrentUserService currentUser, IDateTimeService? clock = null)
     {
         _context = context;
         _currentUser = currentUser;
+        _clock = clock ?? new SystemClock();
     }
+
+    private sealed class SystemClock : IDateTimeService { public DateTime UtcNow => DateTime.UtcNow; }
 
     public async Task<SelfStudySessionDto> Handle(GetSelfStudySessionQuery request, CancellationToken cancellationToken)
     {
@@ -55,7 +59,12 @@ public sealed class SelfStudyQueryHandler :
             ?? throw new NotFoundException("Practice session not found.");
         var reported = await SelfStudyViews.ReportedAsync(_context, studentId, session.Items.Select(i => i.QuestionVersionId),
             cancellationToken);
-        return SelfStudyViews.Session(session, reported);
+        // An ended session shows where practice stands now: two more reads, only for the result screen.
+        var level = session.Status == SelfStudyStatuses.InProgress
+            ? null
+            : await SelfStudyHistory.LevelProgressAsync(_context, studentId, session.Skill, SelfStudyAccess.Now(_clock),
+                SelfStudyPolicy.Default, cancellationToken);
+        return SelfStudyViews.Session(session, reported, level);
     }
 
     public async Task<PagedResponse<SelfStudyHistoryItemDto>> Handle(GetSelfStudyHistoryQuery request,

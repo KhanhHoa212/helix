@@ -14,7 +14,8 @@ namespace Helix.Application.Features.AiPractice.Queries.GetListeningQuiz;
 
 /// <summary>
 /// Comprehension questions for a library video, written by Gemini from the video's saved transcript each time the
-/// student starts it, pitched at the student's current CEFR level. The questions are not saved: the answer key goes
+/// student starts it, pitched at the student's current LISTENING level (<see cref="ListeningLevel"/>). How many questions
+/// and how hard they are is drawn at random around that level (<see cref="ListeningQuizPlanner"/>). The questions are not saved: the answer key goes
 /// back with the quiz as a protected token (<see cref="IListeningAnswerKeyProtector"/>) so the attempt is still graded
 /// by the server.
 /// </summary>
@@ -287,7 +288,9 @@ public sealed class GetListeningQuizQueryHandler : IRequestHandler<GetListeningQ
     private readonly IListeningAnswerKeyProtector _keys;
     private readonly IDateTimeService _clock;
     private readonly ICurrentUserService _currentUser;
+    private readonly Random _random;
 
+    /// <param name="random">Draws the quiz's size and difficulty; tests pass a seeded one.</param>
     public GetListeningQuizQueryHandler(
         IApplicationDbContext context,
         ISender sender,
@@ -295,8 +298,10 @@ public sealed class GetListeningQuizQueryHandler : IRequestHandler<GetListeningQ
         IListeningVideoLibrary library,
         IListeningAnswerKeyProtector keys,
         IDateTimeService clock,
-        ICurrentUserService currentUser)
+        ICurrentUserService currentUser,
+        Random? random = null)
     {
+        _random = random ?? Random.Shared;
         _context = context;
         _sender = sender;
         _writer = writer;
@@ -384,12 +389,14 @@ public sealed class GetListeningQuizQueryHandler : IRequestHandler<GetListeningQ
             throw new ConflictException("This video is too short for a quiz. Try a longer video.");
 
         var covered = ListeningQuizRules.Cover(transcript.Sentences);
-        var count = ListeningQuizRules.QuestionCountFor(covered[^1].EndSeconds - covered[0].StartSeconds);
+        // How many questions and how hard is drawn at random around the student's listening level, so every start differs.
+        var plan = ListeningQuizPlanner.Create(level, covered[^1].EndSeconds - covered[0].StartSeconds, _random);
+        var count = plan.QuestionCount;
 
         // Write a few more than needed, drop malformed ones, let a strict second reading drop the
         // weak ones, then keep the right number spread over the video.
-        var candidates = ListeningQuizRules.CandidateCountFor(count);
-        var generated = await _writer.GenerateAsync(transcript.Title, covered, candidates, level, previous, cancellationToken);
+        var candidates = plan.CandidateCount;
+        var generated = await _writer.GenerateAsync(transcript.Title, covered, candidates, level, plan.Mix, previous, cancellationToken);
         // A question asked word for word last time is dropped: the student already knows its answer.
         var asked = previous.Select(ListeningQuizRules.Normalize).ToHashSet();
         var fresh = generated.Where(q => q is not null && !asked.Contains(ListeningQuizRules.Normalize(q.Question))).ToList();

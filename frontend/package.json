@@ -20,6 +20,7 @@
     "test:audit-labels": "node --test scripts/audit-labels.unit.test.mjs",
     "test:auth-refresh": "node --test scripts/auth-refresh.unit.test.mjs",
     "test:read-retry": "node --experimental-strip-types --test scripts/read-retry.unit.test.mjs",
+    "test:listening-script": "node --experimental-strip-types --test scripts/listening-script.unit.test.mjs",
     "test:voice-activity": "node --experimental-strip-types --test scripts/voice-activity.unit.test.mjs",
     "test:mentor-i18n": "node scripts/mentor-i18n.browser.mjs",
     "preview": "vite preview --host 0.0.0.0",

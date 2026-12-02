@@ -15,17 +15,23 @@ public static partial class ListeningLevel
     public const string Unmeasured = "A2";
 
     /// <summary>
-    /// The best evidence first: the listening part of the latest placement test, then the student's confirmed level
-    /// across placement tests, then the latest test's overall result, then the level kept in the student's AI memory
-    /// (ignored while it is still the untouched default).
+    /// The level is the student's LISTENING level, not an overall one. Best evidence first: the level the learning ledger
+    /// holds for the Listening skill (placement listening part, mentor grades), then the listening part of the latest
+    /// placement test. Only a student whose listening was never measured falls back to their overall level (confirmed
+    /// placement level, the latest test's overall result, the level kept in their AI memory, ignored while it is still
+    /// the untouched default), and then to <see cref="Unmeasured"/>.
     /// </summary>
     public static string For(StudentAiContextSummaryDto context)
     {
         var placement = context.PlacementEvidence;
+        var ledger = context.SkillLevels?
+            .FirstOrDefault(s => string.Equals(s.Skill, "Listening", StringComparison.OrdinalIgnoreCase))
+            ?.Level;
         var listening = placement?.Skills?
             .FirstOrDefault(s => string.Equals(s.SkillCode, "Listening", StringComparison.OrdinalIgnoreCase))
             ?.SupportedQuestionLevel;
-        return Normalize(listening)
+        return Normalize(ledger)
+            ?? Normalize(listening)
             ?? Normalize(context.PlacementLevel)
             ?? Normalize(placement?.EstimatedCefr)
             ?? (StudentLevelWording.IsUnmeasuredDefault(context.EffectiveCefrLevel, context.EffectiveCourseLevel)

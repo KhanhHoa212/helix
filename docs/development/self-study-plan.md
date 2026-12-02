@@ -313,6 +313,10 @@ Việc này tốn hạn mức Gemini, cần bạn đồng ý trước khi chạy
 
 ### GĐ2. AI bù khi thiếu, lưu nháp (lớn, dự kiến không thêm migration)
 
+**Kế hoạch chi tiết (2026-11-30):** [self-study-stage2-plan.md](self-study-stage2-plan.md). Chỗ nào khác tóm tắt dưới đây thì theo file đó;
+các điểm khác biệt đang chờ chốt ở mục 8 của file đó. **Đã đổi:** học sinh không chờ AI; câu được soạn trước khi hết, chạy nền (phần soạn sẵn
+của GĐ3 chuyển lên GĐ2). Hai dòng "tạo ngay khi thiếu" và "màn chờ" dưới đây không còn áp dụng.
+
 - Bộ viết câu mới (giao diện riêng và prompt có phiên bản; không sửa prompt đang có test so khớp), cổng kiểm tra, luồng lưu nháp, bộ lọc "nháp được phát".
 - Giới hạn chi phí; báo lỗi thì ẩn nháp ngay; màn chờ nói rõ đang soạn câu, lỗi thì chuyển sang ôn lại.
 - Bản đầu tạo **ngay khi thiếu** (học sinh chờ).

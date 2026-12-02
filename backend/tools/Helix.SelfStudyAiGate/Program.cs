@@ -18,8 +18,23 @@ using Helix.SelfStudyAiGate;
 //     (reviews again only the batches whose review could not run; see Replay.cs)
 // dotnet run --project backend/tools/Helix.SelfStudyAiGate -- --self-check    (no network, no quota)
 
+// Slice 2.0, with the application's own writer, gate, reviewer and judge (AppPipeline.cs):
+// dotnet run --project backend/tools/Helix.SelfStudyAiGate -- --judge-saved <run>/candidates.jsonl --env backend/.env --out judged
+//     [--clear 15,48] [--unsure 23,40] [--judge-model <name>]
+// dotnet run --project backend/tools/Helix.SelfStudyAiGate -- --app-run --bank bank.jsonl --env backend/.env --out results
+//     [--levels PreA1,A1,A2,B1,B2] [--skills Grammar,Vocabulary] [--batches 2] [--judge-model <name>]
+
 if (args is ["--self-check"]) return SelfCheck.Run();
 var arguments = Arguments.Parse(args);
+HashSet<long> Ids(string name) => (arguments.Optional(name) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+    .Select(long.Parse).ToHashSet();
+if (arguments.Optional("judge-saved") is { } savedRun)
+    return await AppPipeline.JudgeSavedAsync(savedRun, arguments.Required("out"),
+        AppPipeline.Read(arguments.Required("env"), arguments.Optional("judge-model")), Ids("clear"), Ids("unsure"));
+if (arguments.Optional("app-run") is not null)
+    return await AppPipeline.RunAsync(Bank.Load(arguments.Required("bank")), arguments.Required("out"),
+        AppPipeline.Read(arguments.Required("env"), arguments.Optional("judge-model")),
+        arguments.List("skills", "Grammar,Vocabulary"), arguments.List("levels", "PreA1,A1,A2,B1,B2"), arguments.Number("batches", 2));
 if (arguments.Optional("replay") is { } previousRun)
     return await Replay.RunAsync(previousRun, arguments.Required("out"), arguments.Optional("unwrap") == "yes",
         GeminiSettings(arguments.Required("env")));

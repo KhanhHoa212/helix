@@ -9,11 +9,30 @@ import { selfStudyApi } from "../api/selfStudyApi";
 import { MistakeReview } from "../components/MistakeReview";
 import { SelfStudyHome } from "../components/SelfStudyHome";
 import { SelfStudyPlayer, sessionKey } from "../components/SelfStudyPlayer";
+import { readSessionSize } from "../sessionSize";
+import type {
+  SelfStudySession,
+  SelfStudySkill,
+  StartSelfStudyInput,
+} from "../types";
 
 const positiveId = (value: string | null): number | null => {
   const id = Number(value);
   return Number.isInteger(id) && id > 0 ? id : null;
 };
+
+const SKILLS: readonly SelfStudySkill[] = ["Grammar", "Vocabulary", "Reading"];
+const skillParam = (value: string | null): SelfStudySkill | null =>
+  SKILLS.includes(value as SelfStudySkill) ? (value as SelfStudySkill) : null;
+
+/**
+ * A combo is two ordinary sessions in a row. The address carries it: `then` names the skill that follows this session, and
+ * `prev` the session that came before, so the second result can show both.
+ */
+export interface ComboStep {
+  then?: SelfStudySkill;
+  prev?: number;
+}
 
 /**
  * The one place for self-study: what is suggested today, a topic to choose, the review of speaking mistakes and the
@@ -28,18 +47,44 @@ export default function SelfStudyPage() {
   const sessionId = positiveId(searchParams.get("session"));
   const reviewing = !sessionId && searchParams.get("review") === "1";
   const fromSessionId = positiveId(searchParams.get("fromSessionId"));
+  const combo: ComboStep = {
+    then: skillParam(searchParams.get("then")) ?? undefined,
+    prev: positiveId(searchParams.get("prev")) ?? undefined,
+  };
+
+  const notify = (session: SelfStudySession) => {
+    // Only a new session carries one; it is not kept with the session.
+    if (!session.notice) return;
+    toast.info(
+      t(`selfStudy:notices.${session.notice}`, {
+        count: session.newQuestionCount ?? 0,
+        level: session.practiceLevel,
+      }),
+    );
+  };
 
   const start = useMutation({
-    mutationFn: selfStudyApi.start,
-    onSuccess: (session) => {
+    mutationFn: ({ input }: { input: StartSelfStudyInput; step?: ComboStep }) =>
+      // The size the student chose last; the server ignores it for Reading and for practising mistakes.
+      selfStudyApi.start({
+        ...input,
+        questionCount: input.questionCount ?? readSessionSize(),
+      }),
+    onSuccess: (session, { step }) => {
+      notify(session);
       queryClient.setQueryData(sessionKey(session.id), session);
       void queryClient.invalidateQueries({
         queryKey: ["self-study", "overview"],
       });
-      setSearchParams({ session: String(session.id) });
+      const next: Record<string, string> = { session: String(session.id) };
+      if (step?.then) next.then = step.then;
+      if (step?.prev) next.prev = String(step.prev);
+      setSearchParams(next);
     },
     onError: (error) => toast.error(getErrorMessage(error)),
   });
+  const begin = (input: StartSelfStudyInput, step?: ComboStep) =>
+    start.mutate({ input, step });
 
   const goHome = () => setSearchParams({});
   const back =
@@ -59,9 +104,9 @@ export default function SelfStudyPage() {
     <div
       // Each view starts at the top.
       key={sessionId ? `session-${sessionId}` : reviewing ? "review" : "home"}
-      className="h-full overflow-y-auto bg-canvas px-[clamp(16px,2.5vw,48px)] pb-12 pt-4 max-md:pb-[90px]"
+      className="h-full overflow-y-auto bg-canvas px-[clamp(16px,2.5vw,48px)] pb-10 pt-3.5 max-md:pb-[90px]"
     >
-      <div className="mx-auto w-full max-w-[1480px] space-y-3">
+      <div className="mx-auto w-full max-w-[1480px] space-y-2.5">
         <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={back.go}>
           {back.label}
         </Button>
@@ -69,8 +114,9 @@ export default function SelfStudyPage() {
         {sessionId ? (
           <SelfStudyPlayer
             sessionId={sessionId}
+            combo={combo}
             onExit={goHome}
-            onStartAgain={(input) => start.mutate(input)}
+            onStart={begin}
             isStarting={start.isPending}
           />
         ) : reviewing ? (
@@ -79,7 +125,7 @@ export default function SelfStudyPage() {
           <SelfStudyHome
             preselectedSkill={searchParams.get("skill")}
             onOpenSession={(id) => setSearchParams({ session: String(id) })}
-            onStart={(input) => start.mutate(input)}
+            onStart={begin}
             isStarting={start.isPending}
             onReviewMistakes={() => setSearchParams({ review: "1" })}
           />

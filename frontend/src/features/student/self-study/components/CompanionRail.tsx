@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Check, Flame, Lightbulb, Sparkles } from "lucide-react";
+import { Check, Flame, Lightbulb, Sparkles, TrendingUp } from "lucide-react";
 import { Badge } from "@/components/ui";
 import {
   DolphinMascot,
@@ -8,7 +8,7 @@ import {
 import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
 import { aiPracticeApi } from "@/features/student/ai-practice/api/aiPracticeApi";
-import type { SelfStudySkillState } from "../types";
+import type { SelfStudyOutcome, SelfStudySkillState } from "../types";
 import { PRACTICE_CARD, SELF_STUDY_SKILL_ICONS } from "./PracticeStage";
 
 const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
@@ -20,14 +20,28 @@ export interface CompanionHomeSummary {
   historyLoading?: boolean;
 }
 
+export interface CompanionResultSummary {
+  accuracyPercent: number;
+  scoredCount: number | null;
+  mistakesCount: number;
+  levelProgress?: SelfStudyOutcome["level"];
+}
+
 interface CompanionRailProps {
   mood: PhinMood;
   message: string;
   tip: string;
-  /** Left out where nothing is being answered. */
-  progress?: { correct: number; answered: number; total: number };
+  /** Left out where nothing is being answered. With `scored`, the first figure is the scored questions instead of the score. */
+  progress?: {
+    correct: number;
+    answered: number;
+    total: number;
+    scored?: number;
+  };
   /** Shown on the home screen alongside Phin: weekly study rhythm, totals, and practice levels. */
   homeSummary?: CompanionHomeSummary;
+  /** Shown on the result screen alongside Phin: set metrics and practice level progress. */
+  resultSummary?: CompanionResultSummary;
   className?: string;
 }
 
@@ -38,6 +52,7 @@ export function CompanionRail({
   tip,
   progress,
   homeSummary,
+  resultSummary,
   className,
 }: CompanionRailProps) {
   const { t } = useTranslation();
@@ -93,19 +108,30 @@ export function CompanionRail({
             {t("studentHome:practice.sessionProgress")}
           </h2>
           <dl className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-              <dt className="text-[11px] text-slate-500">
-                {t("studentHome:practice.sessionScore")}
-              </dt>
-              <dd className="text-base font-extrabold text-slate-900">
-                {progress.correct} / {progress.total}
-              </dd>
-            </div>
+            {progress.scored === undefined ? (
+              <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                <dt className="text-[11px] text-slate-500">
+                  {t("studentHome:practice.sessionScore")}
+                </dt>
+                <dd className="text-base font-extrabold text-slate-900">
+                  {progress.correct} / {progress.total}
+                </dd>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                <dt className="text-[11px] text-slate-500">
+                  {t("selfStudy:companion.scored")}
+                </dt>
+                <dd className="text-base font-extrabold tabular-nums text-slate-900">
+                  {progress.scored}
+                </dd>
+              </div>
+            )}
             <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
               <dt className="text-[11px] text-slate-500">
                 {t("studentHome:practice.sessionAccuracy")}
               </dt>
-              <dd className="text-base font-extrabold text-emerald-600">
+              <dd className="text-base font-extrabold tabular-nums text-emerald-600">
                 {progress.answered > 0
                   ? Math.round((progress.correct / progress.answered) * 100)
                   : 0}
@@ -113,6 +139,11 @@ export function CompanionRail({
               </dd>
             </div>
           </dl>
+          {progress.scored !== undefined && (
+            <p className="text-[11px] leading-snug text-slate-500">
+              {t("selfStudy:companion.scoredHint", { min: 3 })}
+            </p>
+          )}
         </div>
       )}
 
@@ -250,6 +281,73 @@ export function CompanionRail({
               })}
             </ul>
           </div>
+        </div>
+      )}
+
+      {!progress && !homeSummary && resultSummary && (
+        <div className={cn(PRACTICE_CARD, "space-y-4 p-5")}>
+          <div className="space-y-2.5">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              {t("selfStudy:result.summaryTitle")}
+            </h2>
+            <dl className="grid grid-cols-2 gap-2.5">
+              <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                <dt className="text-[11px] text-slate-500">
+                  {t("studentHome:practice.sessionAccuracy")}
+                </dt>
+                <dd
+                  className={cn(
+                    "text-base font-extrabold tabular-nums",
+                    resultSummary.accuracyPercent >= 80
+                      ? "text-emerald-600"
+                      : resultSummary.accuracyPercent >= 50
+                        ? "text-brand-700"
+                        : "text-amber-600",
+                  )}
+                >
+                  {resultSummary.accuracyPercent}%
+                </dd>
+              </div>
+              <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                <dt className="text-[11px] text-slate-500">
+                  {resultSummary.scoredCount !== null
+                    ? t("selfStudy:companion.scored")
+                    : t("selfStudy:result.mistakesLabel")}
+                </dt>
+                <dd className="text-base font-extrabold tabular-nums text-slate-900">
+                  {resultSummary.scoredCount !== null
+                    ? resultSummary.scoredCount
+                    : resultSummary.mistakesCount}
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          {resultSummary.levelProgress && (
+            <div className="space-y-2 border-t border-slate-100 pt-3.5">
+              <h2
+                id="self-study-level"
+                className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500"
+              >
+                <TrendingUp size={13} className="text-brand-600" aria-hidden />
+                <span>{t("selfStudy:result.levelTitle")}</span>
+              </h2>
+              <p className="text-xs font-semibold leading-relaxed text-slate-700">
+                {resultSummary.levelProgress.nextLevel
+                  ? t("selfStudy:result.levelNext", {
+                      count: resultSummary.levelProgress.sessionsToNext,
+                      percent: Math.round(
+                        resultSummary.levelProgress.upRatio * 100,
+                      ),
+                      level: resultSummary.levelProgress.level,
+                      next: resultSummary.levelProgress.nextLevel,
+                    })
+                  : t("selfStudy:result.levelTop", {
+                      level: resultSummary.levelProgress.level,
+                    })}
+              </p>
+            </div>
+          )}
         </div>
       )}
 

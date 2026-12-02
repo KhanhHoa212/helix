@@ -8,7 +8,10 @@ import {
   Clock3,
   Flame,
   History,
+  Layers,
   Lightbulb,
+  ListChecks,
+  SlidersHorizontal,
 } from "lucide-react";
 import { Badge, Button } from "@/components/ui";
 import {
@@ -24,6 +27,12 @@ import { formatDateTime } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
 import { selfStudyApi } from "../api/selfStudyApi";
+import type { ComboStep } from "../pages/SelfStudyPage";
+import {
+  SESSION_SIZES,
+  useSessionSize,
+  type SessionSize,
+} from "../sessionSize";
 import type {
   SelfStudyHistoryItem,
   SelfStudyOverview,
@@ -84,7 +93,7 @@ const PLACEMENT_ROUTE = "/student/learning";
 interface SelfStudyHomeProps {
   preselectedSkill: string | null;
   onOpenSession: (sessionId: number) => void;
-  onStart: (input: StartSelfStudyInput) => void;
+  onStart: (input: StartSelfStudyInput, step?: ComboStep) => void;
   isStarting: boolean;
   onReviewMistakes: () => void;
 }
@@ -97,6 +106,7 @@ export function SelfStudyHome({
   onReviewMistakes,
 }: SelfStudyHomeProps) {
   const { t } = useTranslation();
+  const [size, setSize] = useSessionSize();
   const overview = useQuery({
     queryKey: ["self-study", "overview"],
     queryFn: selfStudyApi.getOverview,
@@ -121,8 +131,8 @@ export function SelfStudyHome({
     : undefined;
 
   return (
-    <div className="space-y-6">
-      <header className="space-y-1.5">
+    <div className="space-y-5">
+      <header className="space-y-1">
         <h1 className="text-[clamp(1.5rem,2.2vw,2rem)] font-extrabold leading-tight tracking-tight text-[var(--blue-950)]">
           {t("selfStudy:title")}
         </h1>
@@ -131,8 +141,8 @@ export function SelfStudyHome({
         </p>
       </header>
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-        <div className="min-w-0 space-y-6 lg:col-span-8">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        <div className="min-w-0 space-y-5 lg:col-span-8">
           {overview.isPending ? (
             <LoadingState />
           ) : !overview.data ? (
@@ -146,12 +156,15 @@ export function SelfStudyHome({
                 <>
                   <TodayCard
                     overview={overview.data}
+                    size={size}
                     isStarting={isStarting}
                     onOpenSession={onOpenSession}
                     onStart={onStart}
                   />
                   <TopicPicker
                     skills={overview.data.skills}
+                    size={size}
+                    onSizeChange={setSize}
                     preselectedSkill={preselectedSkill}
                     isStarting={isStarting}
                     onOpenSession={onOpenSession}
@@ -172,7 +185,7 @@ export function SelfStudyHome({
                   aria-labelledby="self-study-mistakes"
                   className={cn(
                     PRACTICE_CARD,
-                    "flex flex-wrap items-center justify-between gap-4 border-amber-200 p-5 sm:p-6",
+                    "flex flex-wrap items-center justify-between gap-4 border-amber-200 p-5",
                   )}
                 >
                   <div className="flex min-w-0 flex-1 basis-64 items-start gap-3">
@@ -224,14 +237,16 @@ export function SelfStudyHome({
 
 function TodayCard({
   overview,
+  size,
   isStarting,
   onOpenSession,
   onStart,
 }: {
   overview: SelfStudyOverview;
+  size: SessionSize;
   isStarting: boolean;
   onOpenSession: (sessionId: number) => void;
-  onStart: (input: StartSelfStudyInput) => void;
+  onStart: (input: StartSelfStudyInput, step?: ComboStep) => void;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -266,6 +281,13 @@ function TodayCard({
   }
 
   const main = practice ?? placement!;
+  const sizeBadgeText =
+    practice && !openSessionId
+      ? practice.skill === "Reading"
+        ? t("selfStudy:size.readingMeta")
+        : t("selfStudy:size.optionLabel", { count: size })
+      : null;
+
   return (
     <section
       aria-labelledby="self-study-today"
@@ -298,10 +320,18 @@ function TodayCard({
           <p className="max-w-2xl text-sm leading-relaxed text-ink-muted">
             {reasonText(main)}
           </p>
-          <p className="flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
-            <Clock3 size={13} aria-hidden />
-            {t("selfStudy:minutes", { count: main.minutes })}
-          </p>
+          <div className="flex flex-wrap items-center gap-2.5 text-xs font-semibold text-ink-muted">
+            <span className="inline-flex items-center gap-1.5">
+              <Clock3 size={13} aria-hidden />
+              {t("selfStudy:minutes", { count: main.minutes })}
+            </span>
+            {sizeBadgeText && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-sky-200/80 bg-white/85 px-2.5 py-0.5 font-bold tabular-nums text-brand-800">
+                <ListChecks size={12} aria-hidden />
+                {sizeBadgeText}
+              </span>
+            )}
+          </div>
         </div>
 
         <Button
@@ -348,18 +378,26 @@ function TodayCard({
 
 function TopicPicker({
   skills,
+  size,
+  onSizeChange,
   preselectedSkill,
   isStarting,
   onOpenSession,
   onStart,
 }: {
   skills: SelfStudySkillState[];
+  size: SessionSize;
+  onSizeChange: (next: SessionSize) => void;
   preselectedSkill: string | null;
   isStarting: boolean;
   onOpenSession: (sessionId: number) => void;
-  onStart: (input: StartSelfStudyInput) => void;
+  onStart: (input: StartSelfStudyInput, step?: ComboStep) => void;
 }) {
   const { t } = useTranslation();
+  const canStartCombo =
+    skills.some((s) => s.skill === "Grammar" && s.available) &&
+    skills.some((s) => s.skill === "Vocabulary" && s.available);
+
   return (
     <section aria-labelledby="self-study-topics" className="space-y-3">
       <h2
@@ -368,11 +406,58 @@ function TopicPicker({
       >
         {t("selfStudy:chooseTitle")}
       </h2>
+
+      <div className="flex flex-col gap-3 rounded-2xl border border-[var(--blue-100)] bg-white/95 px-4 py-3 shadow-[0_1px_2px_rgb(8,46,79,0.03)] sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-sky-50 text-brand-700">
+            <SlidersHorizontal size={16} aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-[var(--blue-950)]">
+              {t("selfStudy:size.label")}
+            </p>
+            <p className="text-xs text-ink-muted">{t("selfStudy:size.hint")}</p>
+          </div>
+        </div>
+
+        <div
+          role="radiogroup"
+          aria-label={t("selfStudy:size.label")}
+          className="grid shrink-0 grid-cols-2 gap-1 rounded-xl border border-slate-200/80 bg-slate-50/90 p-1 sm:inline-flex"
+        >
+          {SESSION_SIZES.map((option) => (
+            <button
+              key={option}
+              type="button"
+              role="radio"
+              aria-checked={size === option}
+              aria-label={t("selfStudy:size.optionLabel", { count: option })}
+              data-session-size={option}
+              onClick={() => onSizeChange(option)}
+              className={cn(
+                "min-h-9 cursor-pointer whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold tabular-nums transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                size === option
+                  ? "bg-brand-600 text-white shadow-sm"
+                  : "text-ink-muted hover:bg-white hover:text-brand-700",
+              )}
+            >
+              {t("selfStudy:size.option", { count: option })}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
         {skills.map((state) => {
           const Icon = SELF_STUDY_SKILL_ICONS[state.skill];
           const open = state.openSessionId;
           const preselected = preselectedSkill === state.skill;
+          const cardMeta =
+            !state.available || open
+              ? null
+              : state.skill === "Reading"
+                ? t("selfStudy:size.readingMeta")
+                : t("selfStudy:size.optionLabel", { count: size });
           return (
             <button
               key={state.skill}
@@ -423,15 +508,51 @@ function TopicPicker({
                 </span>
               </span>
               {state.available && (
-                <span className="mt-auto flex items-center gap-1 pt-1 text-sm font-bold text-brand-700">
-                  {open ? t("selfStudy:continue") : t("selfStudy:start")}
-                  <ArrowRight size={15} aria-hidden />
+                <span className="mt-auto flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                  <span className="flex items-center gap-1 text-sm font-bold text-brand-700">
+                    {open ? t("selfStudy:continue") : t("selfStudy:start")}
+                    <ArrowRight size={15} aria-hidden />
+                  </span>
+                  {cardMeta && (
+                    <span className="rounded-md bg-slate-100/90 px-2 py-0.5 text-[11px] font-bold tabular-nums text-ink-muted">
+                      {cardMeta}
+                    </span>
+                  )}
                 </span>
               )}
             </button>
           );
         })}
       </div>
+
+      {canStartCombo && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200/80 bg-gradient-to-r from-sky-50/70 via-white to-indigo-50/40 px-4 py-3.5 shadow-[0_1px_2px_rgb(8,46,79,0.03)]">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-white text-brand-700 shadow-2xs ring-1 ring-sky-200/70">
+              <Layers size={17} aria-hidden />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-[var(--blue-950)]">
+                {t("selfStudy:combo.title")}
+              </p>
+              <p className="text-xs text-ink-muted">
+                {t("selfStudy:combo.description", { count: size })}
+              </p>
+            </div>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            icon={ArrowRight}
+            disabled={isStarting}
+            onClick={() =>
+              onStart({ skill: "Grammar" }, { then: "Vocabulary" })
+            }
+          >
+            {t("selfStudy:combo.action")}
+          </Button>
+        </div>
+      )}
     </section>
   );
 }

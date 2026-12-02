@@ -135,11 +135,23 @@ export interface CatalogApprovalRequest {
 /** What happened to one requested entry: the approved entry as stored, or the error code that left it as it was. */
 export type CatalogApprovalOutcome =
   | { entryId: string; entry: CatalogEntryDto; errorCode?: undefined }
-  | { entryId: string; entry?: undefined; errorCode: string };
+  | {
+      entryId: string;
+      entry?: undefined;
+      errorCode: string;
+      /** What blocks it, when the code is CATALOG_REVIEW_BLOCKED. */
+      blockers?: CatalogApprovalBlocker[];
+    };
+/** A finding that blocks an approval: a finding code and its evidence, such as the copy it duplicates. */
+export interface CatalogApprovalBlocker {
+  code: string;
+  evidence?: string | null;
+}
 interface ApprovalOutcomeDto {
   entryId: string;
   entry: CatalogEntryDto | null;
   errorCode: string | null;
+  blockers?: CatalogApprovalBlocker[] | null;
 }
 async function approveOneByOne(
   bank: CatalogBankType,
@@ -171,7 +183,8 @@ async function approveBatch(
   bank: CatalogBankType,
   items: CatalogApprovalRequest[],
 ): Promise<CatalogApprovalOutcome[]> {
-  if (items.length < 2) return approveOneByOne(bank, items);
+  // Even one entry goes through the batch endpoint: only it says what blocks an approval.
+  if (items.length === 0) return [];
   const outcomes: CatalogApprovalOutcome[] = [];
   for (let i = 0; i < items.length; i += MAX_APPROVE_BATCH) {
     const group = items.slice(i, i + MAX_APPROVE_BATCH);
@@ -200,6 +213,7 @@ async function approveBatch(
           outcomes.push({
             entryId: entry.id,
             errorCode: outcome?.errorCode || "DEFAULT",
+            blockers: outcome?.blockers ?? undefined,
           });
         }
       }
@@ -319,6 +333,16 @@ export const catalogApi = {
         detailLabel,
       })
     ).data,
+  /** Closes the open self-study reports of one question version; returns how many were open. */
+  resolveStudentReports: async (
+    bank: CatalogBankType,
+    questionVersionId: number,
+  ) =>
+    (
+      await client.post<{ resolved: number }>(
+        `${base}/${bank}/questions/${questionVersionId}/student-reports/resolve`,
+      )
+    ).data.resolved,
   deleteEntry: async (bank: CatalogBankType, entry: CatalogEntryDto) => {
     await client.delete(
       `${base}/${bank}/entries/${encodeURIComponent(entry.id)}`,

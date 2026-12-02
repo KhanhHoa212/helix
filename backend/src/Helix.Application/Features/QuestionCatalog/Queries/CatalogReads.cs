@@ -52,6 +52,13 @@ public sealed class GetCatalogDirectoryValidator : AbstractValidator<GetCatalogD
     }
 }
 
+/// <summary>Values of the directory's origin filter that are not stored origins.</summary>
+public static class CatalogDirectoryOrigins
+{
+    public const string SelfStudyAi = "SelfStudyAi";
+    public const string Reported = "Reported";
+}
+
 internal sealed record DirectoryRow(string EntryKind, long VersionId, long SortCode, DateTimeOffset UpdatedAt);
 
 public sealed class GetCatalogDirectoryHandler(IApplicationDbContext db, ICurrentUserService user)
@@ -68,7 +75,14 @@ public sealed class GetCatalogDirectoryHandler(IApplicationDbContext db, ICurren
             questions = questions.Where(q => q.SkillAreaId == skillId);
         }
         if (!string.IsNullOrWhiteSpace(r.Cefr) && r.Cefr != "All") questions = questions.Where(q => q.TargetCefr == r.Cefr);
-        if (!string.IsNullOrWhiteSpace(r.OriginKind) && r.OriginKind != "All") questions = questions.Where(q => q.OriginKind == r.OriginKind);
+        // Two filters that are not an origin but sit beside it: questions the AI wrote for self-study (a coordinator's own AI drafts
+        // are "AI" too), and questions students reported from self-study that nobody has closed.
+        if (r.OriginKind == CatalogDirectoryOrigins.SelfStudyAi)
+            questions = questions.Where(q => db.ContentJobs.Any(j => j.Id == q.ContentJobId && j.Kind == SelfStudy.Ai.SelfStudyAiNames.JobKind));
+        else if (r.OriginKind == CatalogDirectoryOrigins.Reported)
+            questions = questions.Where(q => db.SelfStudyQuestionReports.Any(x => x.QuestionVersionId == q.Id &&
+                                                                                  x.Status == SelfStudy.SelfStudyReportStatuses.Open));
+        else if (!string.IsNullOrWhiteSpace(r.OriginKind) && r.OriginKind != "All") questions = questions.Where(q => q.OriginKind == r.OriginKind);
         var term = r.Search?.Trim().ToLowerInvariant() ?? "";
         var termKey = CatalogDetailLabel.ToKey(r.Search);
         var questionCode = term.StartsWith("q-",StringComparison.Ordinal) && long.TryParse(term.AsSpan(2),out var qCode) ? (long?)qCode : null;

@@ -53,6 +53,17 @@ internal static class NativeCatalogAcceptance
         return 0;
     }
 
+    /// <summary>Only the self-study AI scenario (scripted AI, no network), which makes its own database.</summary>
+    public static async Task<int> RunSelfStudyAiAsync()
+    {
+        await using var admin = new NpgsqlConnection(Server);
+        await admin.OpenAsync();
+        var dataDirectory = Convert.ToString(await Scalar(admin, "SHOW data_directory"))!.Replace('\\', '/');
+        Require(dataDirectory.EndsWith("/helix-catalog-v2-native/data", StringComparison.OrdinalIgnoreCase), "Refusing a server outside the dedicated temporary cluster.");
+        await NativeSelfStudyAiAcceptance.RunAsync(admin);
+        return 0;
+    }
+
     public static async Task<int> RunAsync()
     {
         await using var admin = new NpgsqlConnection(Server);
@@ -181,6 +192,7 @@ internal static class NativeCatalogAcceptance
             // so they run before any scenario that reaches the ledger or self-study through the application.
             await NativeLearningLedgerAcceptance.RunAsync(admin);
             await NativeSelfStudyAcceptance.RunAsync(admin);
+            await NativeSelfStudyAiAcceptance.RunAsync(admin);
             await NativeStudyAcceptance.RunAsync(cn, practice.Id, coordinator.Id, student.Id, skill.Id, objective, topic);
             await NativeCatalogAuthoringAcceptance.RunAsync(db, coordinator.Id);
             await NativeCatalogDocumentAcceptance.RunAsync(db, coordinator.Id);

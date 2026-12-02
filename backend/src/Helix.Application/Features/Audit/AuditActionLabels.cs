@@ -75,6 +75,7 @@ internal static class AuditActionLabels
         ["SubmissionAiFeedback.ReEvaluationRequested"] = "Yêu cầu AI đánh giá lại bài nộp",
         ["Material.Deleted"] = "Xóa tài liệu",
         ["Catalog.DetailLabelChanged"] = "Đổi nhãn câu hỏi",
+        ["Catalog.StudentReportsResolved"] = "Đóng báo lỗi của học sinh",
         ["LearningEvidence.PlacementBackfilled"] = "Bổ sung kết quả kiểm tra đầu vào",
         ["LearningState.Rebuilt"] = "Tính lại trạng thái học tập",
         ["Session.Created"] = "Tạo buổi học",

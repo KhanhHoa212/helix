@@ -4,6 +4,11 @@ import type {
   QuestionLinterIssueDto,
 } from "./types/catalog";
 
+// Vietnamese tone and vowel marks after NFD, plus d with stroke: written as code points, as the copy rule asks.
+const VIETNAMESE_MARK = /[\u0300-\u0323\u031b\u0110\u0111]/;
+const hasVietnamese = (text: string) =>
+  VIETNAMESE_MARK.test(text.normalize("NFD"));
+
 /**
  * Pure pre-flight linter matching backend QuestionContentPolicy and QuestionSetSql triggers.
  * Blockers prevent sealing (Draft -> InReview / Approved).
@@ -117,6 +122,19 @@ export function validateCatalogQuestionDraft(
   }
 
   // Quality warnings (non-blocking, surfaced in review & Fast-Approve dialog)
+  // Self-study shows the explanation to Vietnamese students right after they answer.
+  if (
+    draft.bankType === "Practice" &&
+    draft.explanation?.rationale?.trim() &&
+    !hasVietnamese(draft.explanation.rationale)
+  ) {
+    issues.push({
+      code: "EXPLANATION_NOT_VIETNAMESE",
+      severity: "warning",
+      field: "explanation",
+      i18nKey: "assessments:catalog.linter.explanationNotVietnamese",
+    });
+  }
   if (validOptions.length >= 2) {
     const lengths = validOptions.map((opt) => opt.content.trim().length);
     const minLen = Math.min(...lengths);

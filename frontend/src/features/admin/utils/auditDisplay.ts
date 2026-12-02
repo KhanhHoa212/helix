@@ -31,6 +31,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "SubmissionAiFeedback.ReEvaluationRequested": "Request AI re-evaluation",
   "Material.Deleted": "Delete material",
   "Catalog.DetailLabelChanged": "Change question label",
+  "Catalog.StudentReportsResolved": "Close student reports",
   "LearningEvidence.PlacementBackfilled": "Backfill placement test results",
   "LearningState.Rebuilt": "Recalculate learning state",
   "StudentImport.EnrolledToClass": "Enroll students into class",
@@ -107,9 +108,12 @@ export const AUDIT_ACTION_KEYS: Record<string, string> = {
   "Grade.Graded": "audit.actions.gradeGraded",
   "Grade.Returned": "audit.actions.gradeReturned",
   "SubmissionAiFeedback.Approved": "audit.actions.submissionAiFeedbackApproved",
-  "SubmissionAiFeedback.ReEvaluationRequested": "audit.actions.submissionAiFeedbackReEvaluationRequested",
+  "SubmissionAiFeedback.ReEvaluationRequested":
+    "audit.actions.submissionAiFeedbackReEvaluationRequested",
   "Material.Deleted": "audit.actions.materialDeleted",
   "Catalog.DetailLabelChanged": "audit.actions.catalogDetailLabelChanged",
+  "Catalog.StudentReportsResolved":
+    "audit.actions.catalogStudentReportsResolved",
   "LearningEvidence.PlacementBackfilled":
     "audit.actions.learningEvidenceBackfilled",
   "LearningState.Rebuilt": "audit.actions.learningStateRebuilt",

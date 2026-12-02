@@ -83,10 +83,13 @@ import {
   ALL_CEFR_BANDS,
   type CatalogBankType,
   type CatalogEntryDto,
+  type CatalogOriginFilter,
   type CatalogOriginKind,
+  type CatalogQuestionVersionDto,
   type CatalogReviewStatus,
   type CatalogSkillCode,
   type CefrBand,
+  type FastApproveResultDto,
 } from "../types/catalog";
 import {
   CatalogTaxonomySidebar,
@@ -139,7 +142,7 @@ export function QuestionBankWorkspacePage() {
   const preview = catalogPreviewEnabled(searchParams);
   const [isApprovingDirect, setIsApprovingDirect] = useState(false);
   const [reviewFailures, setReviewFailures] = useState<
-    Array<{ entryId: string; code: string }>
+    NonNullable<FastApproveResultDto["failures"]>
   >([]);
   const location = useLocation();
   const navigationType = useNavigationType();
@@ -351,7 +354,7 @@ export function QuestionBankWorkspacePage() {
     updateDirectoryParams({ cefr: value });
   const setStatusFilter = (value: CatalogReviewStatus | "All") =>
     updateDirectoryParams({ status: value });
-  const setOriginFilter = (value: CatalogOriginKind | "All") =>
+  const setOriginFilter = (value: CatalogOriginFilter | "All") =>
     updateDirectoryParams({ origin: value });
 
   // Deletion modal + optimistic background hide state
@@ -702,6 +705,36 @@ export function QuestionBankWorkspacePage() {
             ? "assessments:catalog.actions.detailLabelUpdated"
             : "assessments:catalog.actions.detailLabelCleared",
         }}
+      />,
+    );
+  };
+  const handleResolveStudentReports = async (questionVersionId: number) => {
+    await catalog.resolveStudentReports(bankType, questionVersionId);
+    const cleared = (q: CatalogQuestionVersionDto) =>
+      q.id === questionVersionId ? { ...q, studentReports: [] } : q;
+    setPreviewState((current) =>
+      !current
+        ? null
+        : current.entry.entryKind === "question"
+          ? {
+              ...current,
+              entry: { ...current.entry, item: cleared(current.entry.item) },
+            }
+          : {
+              ...current,
+              entry: {
+                ...current.entry,
+                set: {
+                  ...current.entry.set,
+                  questions: current.entry.set.questions.map(cleared),
+                },
+              },
+            },
+    );
+    await refreshCatalogQueries();
+    toast.success(
+      <UiNotice
+        message={{ key: "assessments:catalog.studentReports.resolved" }}
       />,
     );
   };
@@ -1581,6 +1614,26 @@ export function QuestionBankWorkspacePage() {
                         {t(`assessments:live.errors.${failure.code}`, {
                           defaultValue: t("assessments:live.errors.DEFAULT"),
                         })}
+                        {failure.blockers && failure.blockers.length > 0 && (
+                          <ul className="mt-1 list-[circle] pl-5">
+                            {failure.blockers.map((blocker) => (
+                              <li
+                                key={`${blocker.code}-${blocker.evidence ?? ""}`}
+                              >
+                                {t(
+                                  `assessments:live.findings.${blocker.code}`,
+                                  {
+                                    defaultValue: blocker.code,
+                                  },
+                                )}
+                                {blocker.evidence &&
+                                  ` ${t("assessments:live.blockerEvidence", {
+                                    evidence: blocker.evidence,
+                                  })}`}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -1788,6 +1841,17 @@ export function QuestionBankWorkspacePage() {
                             value: "Import" as CatalogOriginKind,
                             label: t("assessments:catalog.originKind.Import"),
                           },
+                          // Self-study: questions the AI wrote for students, and questions students reported.
+                          ...(bankType === "Practice"
+                            ? (["SelfStudyAi", "Reported"] as const).map(
+                                (value) => ({
+                                  value: value as CatalogOriginFilter,
+                                  label: t(
+                                    `assessments:catalog.originKind.${value}`,
+                                  ),
+                                }),
+                              )
+                            : []),
                           ...(preview
                             ? [
                                 {
@@ -2260,6 +2324,7 @@ export function QuestionBankWorkspacePage() {
             onClose={() => setPreviewState(null)}
             onEdit={(questionId) => editEntry(previewState.entry, questionId)}
             onUpdateDetailLabel={handleUpdateQuestionDetailLabel}
+            onResolveStudentReports={handleResolveStudentReports}
           />
         )}
         {editorState.open && (

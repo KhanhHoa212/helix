@@ -7885,13 +7885,13 @@
       },
       "security": {
         "title": "Tín hiệu bảo mật",
-        "description": "Sự kiện đăng nhập trong nhật ký hệ thống",
+        "description": "Lấy từ nhật ký hệ thống. Nhập sai mật khẩu chỉ được ghi khi tài khoản bị khóa (sai 5 lần liên tiếp).",
         "range": "Khoảng thời gian",
         "today": "Hôm nay",
         "week": "7 ngày",
         "openAudit": "Xem trong nhật ký",
         "rows": {
-          "loginFailed": "Đăng nhập sai",
+          "loginFailed": "Đăng nhập bị từ chối",
           "accountLocked": "Tài khoản bị khoá",
           "tokenReuse": "Phiên bị dùng lại",
           "passwordReset": "Đặt lại mật khẩu"
@@ -7953,7 +7953,7 @@
       "attention": {
         "title": "Cần chú ý",
         "description": "Chỉ những mục cần bạn xem",
-        "security": "{{failed}} lần đăng nhập sai, {{reuse}} phiên bị dùng lại hôm nay",
+        "security": "{{failed}} lần đăng nhập bị từ chối, {{reuse}} phiên bị dùng lại hôm nay",
         "emptyTitle": "Không có gì cần chú ý",
         "emptyBody": "Máy chủ, hàng đợi và bảo mật đều trong ngưỡng."
       },
@@ -7977,10 +7977,10 @@
         "lockedAccounts": "Tài khoản đang khóa",
         "pendingAccounts": "Tài khoản chờ duyệt",
         "securityTitle": "Cảnh báo bảo mật",
-        "securityDesc": "Đăng nhập sai, tài khoản bị khóa và phiên bị dùng lại trong 7 ngày",
+        "securityDesc": "Đăng nhập bị từ chối, tài khoản bị khóa và phiên bị dùng lại trong 7 ngày",
         "securityTotal": "Cảnh báo",
         "securityEmpty": "Không có cảnh báo bảo mật",
-        "securityEmptyBody": "Chưa ghi nhận đăng nhập sai hay dùng lại token trong 7 ngày qua.",
+        "securityEmptyBody": "7 ngày qua không có đăng nhập bị từ chối, tài khoản bị khóa hay phiên bị dùng lại.",
         "todayCount": "Hôm nay",
         "weekCount": "7 ngày qua"
       },
@@ -8019,7 +8019,7 @@
         "openQueues": "Xem các hàng đợi"
       },
       "peopleCard": {
-        "onlineUnit": "đang trực tuyến",
+        "onlineUnit": "đang đăng nhập",
         "lockedChip": "Bị khóa: {{count}}",
         "pendingChip": "Chờ duyệt: {{count}}",
         "importsChip": "Danh sách chờ duyệt: {{count}}"
@@ -8194,8 +8194,8 @@
         "locked_one": "{{count}} tài khoản đang bị khoá tạm",
         "locked_other": "{{count}} tài khoản đang bị khoá tạm",
         "lockedDetail": "Do đăng nhập sai nhiều lần",
-        "loginFailed_one": "{{count}} lần đăng nhập sai hôm nay",
-        "loginFailed_other": "{{count}} lần đăng nhập sai hôm nay",
+        "loginFailed_one": "{{count}} lần đăng nhập bị từ chối hôm nay",
+        "loginFailed_other": "{{count}} lần đăng nhập bị từ chối hôm nay",
         "loginFailedDetail": "Nhiều hơn bình thường",
         "emptyTitle": "Không có việc nào cần xử lý",
         "emptyBody": "Hệ thống ổn định, không có tài khoản hay danh sách nào đang chờ."
@@ -8224,9 +8224,9 @@
         "greetingAfternoon": "Chào buổi chiều, ",
         "greetingEvening": "Chào buổi tối, ",
         "fallbackName": "Quản trị viên",
-        "summaryAttention_one": "Hiện có {{count}} đầu việc cần kiểm tra và {{online}} người đang trực tuyến.",
-        "summaryAttention_other": "Hiện có {{count}} đầu việc cần kiểm tra và {{online}} người đang trực tuyến.",
-        "summaryClear": "Mọi dịch vụ đang vận hành ổn định · {{online}} người dùng đang trực tuyến.",
+        "summaryAttention_one": "Có {{count}} việc cần kiểm tra và {{online}} người đang đăng nhập.",
+        "summaryAttention_other": "Có {{count}} việc cần kiểm tra và {{online}} người đang đăng nhập.",
+        "summaryClear": "Mọi thứ đang chạy ổn định, {{online}} người đang đăng nhập.",
         "summaryLoading": "Đang tải số liệu tài khoản và hệ thống…",
         "opsTitle": "Việc cần xem hôm nay",
         "stepImports": "Duyệt hồ sơ",
@@ -8235,18 +8235,18 @@
         "stepImportsClear": "Thông suốt",
         "stepAccounts": "Tài khoản",
         "stepAccountsPending": "{{count}} chờ",
-        "stepAccountsActive": "{{count}} hoạt động",
+        "stepAccountsActive": "{{count}} đã kích hoạt",
         "stepHealth": "Hạ tầng",
         "stepAudit": "Kiểm toán",
         "stepAuditHint": "Nhật ký"
       },
       "pulse": {
-        "title": "Trực tuyến lúc này",
-        "unit": "phiên",
+        "title": "Đang đăng nhập",
+        "unit": "người",
         "dbLabel": "Cơ sở dữ liệu",
-        "dbLatency": "Độ trễ {{ms}} ms",
+        "dbLatency": "Cơ sở dữ liệu: {{ms}} ms",
         "dbDown": "Mất kết nối",
-        "activeAccounts": "{{active}}/{{total}} tài khoản hoạt động",
+        "activeAccounts": "{{active}}/{{total}} tài khoản đã kích hoạt",
         "checkedAt": "Cập nhật lúc {{time}}",
         "openMonitoring": "Mở giám sát",
         "viewAlerts": "Xem cảnh báo"
@@ -8267,7 +8267,7 @@
           "HopeSchoolRepresentative": "HS",
           "Admin": "AD"
         },
-        "roleTip": "{{role}}: {{count}} tài khoản ({{online}} online)"
+        "roleTip": "{{role}}: {{count}} tài khoản ({{online}} đang đăng nhập)"
       }
     },
     "taskMonitoring": {

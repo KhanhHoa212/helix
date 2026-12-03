@@ -7885,13 +7885,13 @@
       },
       "security": {
         "title": "Security signals",
-        "description": "Sign-in events from the audit log",
+        "description": "From the audit log. A wrong password is only logged once it locks the account (5 in a row).",
         "range": "Time range",
         "today": "Today",
         "week": "7 days",
         "openAudit": "View in audit log",
         "rows": {
-          "loginFailed": "Failed sign-ins",
+          "loginFailed": "Refused sign-ins",
           "accountLocked": "Accounts locked",
           "tokenReuse": "Reused sessions",
           "passwordReset": "Password resets"
@@ -7953,7 +7953,7 @@
       "attention": {
         "title": "Needs attention",
         "description": "Only what needs a look",
-        "security": "{{failed}} failed sign-ins, {{reuse}} reused sessions today",
+        "security": "{{failed}} refused sign-ins, {{reuse}} reused sessions today",
         "emptyTitle": "Nothing needs attention",
         "emptyBody": "The server, every queue and every security signal are within their limits."
       },
@@ -7977,10 +7977,10 @@
         "lockedAccounts": "Locked accounts",
         "pendingAccounts": "Pending accounts",
         "securityTitle": "Security alerts",
-        "securityDesc": "Failed sign-ins, locked accounts and reused sessions in 7 days",
+        "securityDesc": "Refused sign-ins, locked accounts and reused sessions in 7 days",
         "securityTotal": "Alerts",
         "securityEmpty": "No security events",
-        "securityEmptyBody": "No failed sign-ins or token reuse logged over the last 7 days.",
+        "securityEmptyBody": "No refused sign-ins, locked accounts or reused sessions in the last 7 days.",
         "todayCount": "Today",
         "weekCount": "Last 7 days"
       },
@@ -8019,7 +8019,7 @@
         "openQueues": "See all queues"
       },
       "peopleCard": {
-        "onlineUnit": "online now",
+        "onlineUnit": "signed in",
         "lockedChip": "Locked: {{count}}",
         "pendingChip": "Waiting approval: {{count}}",
         "importsChip": "Lists to review: {{count}}"
@@ -8194,8 +8194,8 @@
         "locked_one": "{{count}} account temporarily locked",
         "locked_other": "{{count}} accounts temporarily locked",
         "lockedDetail": "After repeated failed sign-ins",
-        "loginFailed_one": "{{count}} failed sign-in today",
-        "loginFailed_other": "{{count}} failed sign-ins today",
+        "loginFailed_one": "{{count}} refused sign-in today",
+        "loginFailed_other": "{{count}} refused sign-ins today",
         "loginFailedDetail": "More than usual",
         "emptyTitle": "Nothing needs your action",
         "emptyBody": "The system is healthy and no account or list is waiting."
@@ -8224,9 +8224,9 @@
         "greetingAfternoon": "Good afternoon, ",
         "greetingEvening": "Good evening, ",
         "fallbackName": "Administrator",
-        "summaryAttention_one": "{{count}} item needs attention and {{online}} user is signed in.",
-        "summaryAttention_other": "{{count}} items need attention and {{online}} users are signed in.",
-        "summaryClear": "All services are running smoothly · {{online}} users currently online.",
+        "summaryAttention_one": "{{count}} item to check and {{online}} people signed in.",
+        "summaryAttention_other": "{{count}} items to check and {{online}} people signed in.",
+        "summaryClear": "Everything is running normally; {{online}} people signed in.",
         "summaryLoading": "Loading account and system numbers…",
         "opsTitle": "What to check today",
         "stepImports": "Imports",
@@ -8235,18 +8235,18 @@
         "stepImportsClear": "Clear",
         "stepAccounts": "Accounts",
         "stepAccountsPending": "{{count}} pending",
-        "stepAccountsActive": "{{count}} active",
+        "stepAccountsActive": "{{count}} activated",
         "stepHealth": "Infra",
         "stepAudit": "Audit",
         "stepAuditHint": "History"
       },
       "pulse": {
-        "title": "Online right now",
-        "unit": "active",
+        "title": "Signed in",
+        "unit": "people",
         "dbLabel": "Database",
-        "dbLatency": "{{ms}} ms latency",
+        "dbLatency": "Database: {{ms}} ms",
         "dbDown": "Unavailable",
-        "activeAccounts": "{{active}}/{{total}} active accounts",
+        "activeAccounts": "{{active}}/{{total}} accounts activated",
         "checkedAt": "Checked at {{time}}",
         "openMonitoring": "Open monitoring",
         "viewAlerts": "Inspect alerts"
@@ -8267,7 +8267,7 @@
           "HopeSchoolRepresentative": "HS",
           "Admin": "AD"
         },
-        "roleTip": "{{role}}: {{count}} accounts ({{online}} online)"
+        "roleTip": "{{role}}: {{count}} accounts ({{online}} signed in)"
       }
     },
     "taskMonitoring": {

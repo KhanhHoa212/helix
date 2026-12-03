@@ -98,6 +98,9 @@ public partial class ApplicationDbContext
             (SELECT count(*) FROM security WHERE action = 'Auth.PasswordReset')::int,
 
             (SELECT count(*) FROM users WHERE lockout_end > $1)::int,
+            -- Wrong passwords in a row (the login counter; reset by a good sign-in) on accounts not locked now.
+            (SELECT count(*) FROM users WHERE failed_login_attempts > 0 AND (lockout_end IS NULL OR lockout_end <= $1) AND updated_at >= $2)::int,
+            (SELECT coalesce(sum(failed_login_attempts), 0) FROM users WHERE failed_login_attempts > 0 AND (lockout_end IS NULL OR lockout_end <= $1) AND updated_at >= $2)::int,
             (SELECT count(*) FROM users WHERE status = 'pending')::int,
             (SELECT count(*) FROM import_batches WHERE status = 'pending')::int,
             (SELECT min(created_at) FROM import_batches WHERE status = 'pending'),
@@ -209,6 +212,8 @@ public partial class ApplicationDbContext
         var today = new MonitoringSecurityCounts(Int(), Int(), Int(), Int());
         var week = new MonitoringSecurityCounts(Int(), Int(), Int(), Int());
         var locked = Int();
+        var failingAccounts = Int();
+        var failingAttempts = Int();
         var pendingAccounts = Int();
         var pendingImports = Int();
         var oldestImport = Time();
@@ -222,7 +227,7 @@ public partial class ApplicationDbContext
         return new SystemMonitoringSnapshot(
             email, emailLastKind, emailLastAt, ai, export, catalog, scheduled, files, sessionBacklog,
             calendarConnections, calendarReconnect, calendarErrored, calendarOverdue,
-            today, week, locked, pendingAccounts, pendingImports, oldestImport,
+            today, week, locked, failingAccounts, failingAttempts, pendingAccounts, pendingImports, oldestImport,
             activeByRole, signIns, failures, databaseSize, connections, connectionLimit);
     }
 

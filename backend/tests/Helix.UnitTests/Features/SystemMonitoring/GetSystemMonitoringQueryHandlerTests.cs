@@ -82,6 +82,19 @@ public class GetSystemMonitoringQueryHandlerTests
     }
 
     [Fact]
+    public async Task Handle_PassesWrongPasswordCountsToPeople()
+    {
+        _db.Setup(d => d.ReadSystemMonitoringAsync(It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(),
+                It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Snapshot(failingAccounts: 2, failingAttempts: 5));
+
+        var result = await Handler().Handle(new GetSystemMonitoringQuery(), default);
+
+        Assert.Equal(2, result.People.FailingSignInAccounts);
+        Assert.Equal(5, result.People.FailingSignInAttempts);
+    }
+
+    [Fact]
     public async Task Handle_OverallFollowsTheWorstBlock()
     {
         _db.Setup(d => d.ReadSystemMonitoringAsync(It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(),

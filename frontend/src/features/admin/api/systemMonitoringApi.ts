@@ -159,6 +159,9 @@ export interface SystemMonitoring {
     activeUsers: number;
     activeByRole: Partial<Record<string, number>>;
     lockedAccounts: number;
+    /** Accounts not locked now with wrong passwords in a row counted in the last 24 hours, and those attempts. */
+    failingSignInAccounts: number;
+    failingSignInAttempts: number;
     pendingAccounts: number;
     pendingImportBatches: number;
     oldestPendingImportAt: string | null;

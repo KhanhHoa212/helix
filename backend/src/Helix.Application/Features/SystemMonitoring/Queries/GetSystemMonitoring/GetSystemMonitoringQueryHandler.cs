@@ -59,7 +59,8 @@ public sealed class GetSystemMonitoringQueryHandler(
             SystemMonitoringPolicy.Security(snapshot.SecurityToday), snapshot.SecurityToday, snapshot.SecurityWeek);
         var activeByRole = snapshot.ActiveUsersByRole.ToDictionary(pair => RoleName(pair.Key), pair => pair.Value);
         var people = new MonitoringPeopleDto(
-            activeByRole.Values.Sum(), activeByRole, snapshot.LockedAccounts, snapshot.PendingAccounts,
+            activeByRole.Values.Sum(), activeByRole, snapshot.LockedAccounts,
+            snapshot.FailingSignInAccounts, snapshot.FailingSignInAttempts, snapshot.PendingAccounts,
             snapshot.PendingImportBatches, snapshot.OldestPendingImportAt);
         var overall = SystemMonitoringPolicy.Overall(
             queues.Select(q => q.Status)
@@ -105,7 +106,7 @@ public sealed class GetSystemMonitoringQueryHandler(
             now, MonitoringStatus.Critical, workers.JobsEnabled, workers.CalendarConfigured, workers.PronunciationEnabled,
             new MonitoringDatabaseDto(MonitoringStatus.Critical, elapsedMs), server, workerBlocks, ai, [],
             new MonitoringSecurityDto(MonitoringStatus.Unknown, none, none),
-            new MonitoringPeopleDto(0, new Dictionary<string, int>(), 0, 0, 0, null), [], []);
+            new MonitoringPeopleDto(0, new Dictionary<string, int>(), 0, 0, 0, 0, 0, null), [], []);
     }
 
     /// <summary>Seven days, oldest first, with days nobody signed in written as zero so the chart never skips a day.</summary>

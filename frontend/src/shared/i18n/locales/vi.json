@@ -7895,6 +7895,12 @@
           "accountLocked": "Tài khoản bị khoá",
           "tokenReuse": "Phiên bị dùng lại",
           "passwordReset": "Đặt lại mật khẩu"
+        },
+        "wrongPassword": {
+          "label": "Đang bị nhập sai mật khẩu",
+          "detail_one": "{{count}} lần sai liên tiếp trong 24 giờ, chưa bị khóa",
+          "detail_other": "{{count}} lần sai liên tiếp trong 24 giờ, chưa bị khóa",
+          "none": "Không tài khoản nào nhập sai mật khẩu trong 24 giờ"
         }
       },
       "failures": {
@@ -8007,7 +8013,8 @@
         "verdictCritical_one": "{{count}} phần của hệ thống đang gặp sự cố",
         "verdictCritical_other": "{{count}} phần của hệ thống đang gặp sự cố",
         "calendarLinked_one": "{{count}} kết nối",
-        "calendarLinked_other": "{{count}} kết nối"
+        "calendarLinked_other": "{{count}} kết nối",
+        "workersOffHere": "Tắt ở máy này"
       },
       "gauge": {
         "title": "Việc chạy nền 24 giờ",
@@ -8095,7 +8102,7 @@
           "connections": "Đã dùng {{percent}}% số kết nối cho phép"
         }
       },
-      "queuesOffNote": "“Đang tắt” nghĩa là máy chủ trả lời trang này không chạy worker nền: máy chạy local để BackgroundJobs:Enabled=false nên không gửi mail hay xử lý hàng đợi thật. Trên máy chủ Azure các worker chạy nên các dòng này sẽ có trạng thái thật.",
+      "queuesOffNote": "Số liệu vẫn lấy từ DB thật. “Tắt ở máy này” chỉ có nghĩa là API đang chạy trên máy này không tự làm các việc nền (gửi mail, tạo nhận xét AI, giao bài theo lịch, chốt điểm danh, dọn phiên) vì BackgroundJobs:Enabled=false, để không làm trùng với máy chủ Azure dùng chung DB. Các việc đó vẫn do máy chủ Azure làm.",
       "workers": {
         "title": "Worker chạy nền",
         "description": "Mỗi worker còn sống không, vòng gần nhất xong lúc nào, có đang lỗi liên tục không.",
@@ -8275,8 +8282,8 @@
       "listTitle": "Tình trạng từng tác vụ",
       "listDescription": "Bấm vào một dòng để mở trang xử lý việc đó.",
       "attentionDescription": "Việc nặng nhất ở trên cùng, kèm chỗ để xử lý.",
-      "workersOff": "Máy chủ này không chạy worker nền nên chức năng này đang tắt",
-      "workersOffNote": "“Đang tắt” nghĩa là máy chủ trả lời trang này không chạy worker nền (máy chạy local để BackgroundJobs:Enabled=false). Trên máy chủ Azure các worker chạy nên các dòng này sẽ có trạng thái thật.",
+      "workersOff": "Máy này không tự chạy việc nền; máy chủ Azure vẫn xử lý",
+      "workersOffNote": "Số liệu vẫn lấy từ DB thật. “Đang tắt” chỉ có nghĩa là API đang chạy trên máy này không tự làm việc nền (BackgroundJobs:Enabled=false) để không làm trùng với máy chủ Azure dùng chung DB; các việc đó vẫn do máy chủ Azure làm.",
       "tileNotes": {
         "none": "Không có việc tồn"
       },

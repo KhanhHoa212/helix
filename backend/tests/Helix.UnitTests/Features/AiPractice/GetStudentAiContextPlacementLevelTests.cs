@@ -27,6 +27,9 @@ public class GetStudentAiContextPlacementLevelTests
         context.SetupGet(c => c.StudentAiMemories).Returns(MockDbSetFactory.Create(new List<StudentAiMemory>()).Object);
         context.SetupGet(c => c.AiPracticeSessions).Returns(MockDbSetFactory.Create(new List<AiPracticeSession>()).Object);
         context.SetupGet(c => c.Grades).Returns(MockDbSetFactory.Create(new List<Grade>()).Object);
+        // The profile and the skill areas are read with the account in one statement.
+        context.SetupGet(c => c.LearningProfiles).Returns(MockDbSetFactory.Create(new List<LearningProfile>()).Object);
+        context.SetupGet(c => c.SkillAreas).Returns(MockDbSetFactory.Create(new List<SkillArea>()).Object);
         context.SetupGet(c => c.AssessmentAttempts).Returns(MockDbSetFactory.Create(attempts).Object);
         context.SetupGet(c => c.ResultEstimates).Returns(MockDbSetFactory.Create(estimates).Object);
         context.Setup(c => c.HasCatalogAuthoringSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);

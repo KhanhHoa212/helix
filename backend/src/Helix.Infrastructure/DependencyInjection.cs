@@ -181,6 +181,13 @@ public static class DependencyInjection
         AiTextProviderRegistration.AddListening(services);
         // Self-study AI questions: off unless SelfStudyAi:Enabled is true.
         SelfStudyAiRegistration.Add(services, configuration);
+        // Adaptive placement retake cooldown: defaults to 5 days; set AdaptivePlacement:RetakeCooldownDays=0 in local dev if needed.
+        var retakeCooldownDays = Math.Max(0,
+            configuration.GetValue<int?>("AdaptivePlacement:RetakeCooldownDays")
+            ?? Application.Features.AdaptivePlacement.AdaptivePlacementPolicy.RetakeCooldownDays);
+        services.AddSingleton(
+            new Application.Features.AdaptivePlacement.AdaptivePlacementPolicy.RuntimeCooldown(
+                TimeSpan.FromDays(retakeCooldownDays)));
 
         // Per-session caches (e.g. the student's AI context during a speaking call).
         services.AddMemoryCache();

@@ -1,4 +1,5 @@
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Domain.Enums;
@@ -15,14 +16,7 @@ public static class SelfStudyAccess
     public static async Task<long> StudentIdAsync(IApplicationDbContext db, ICurrentUserService currentUser,
         CancellationToken cancellationToken)
     {
-        if (!currentUser.IsAuthenticated || !long.TryParse(currentUser.UserId, out var studentId))
-            throw new UnauthorizedAccessException();
-
-        var student = await db.Users.AsNoTracking()
-            .Where(user => user.Id == studentId).Select(user => new { user.Role, user.Status })
-            .FirstOrDefaultAsync(cancellationToken) ?? throw new NotFoundException("Student account not found.");
-        if (student.Role != UserRole.Student || student.Status != UserStatus.Active) throw new ForbiddenAccessException();
-
+        var studentId = await CurrentActorResolver.ActiveStudentIdAsync(db, currentUser, cancellationToken);
         if (!await db.HasSelfStudySchemaAsync(cancellationToken))
             throw new ServiceUnavailableException("Self-study is not available yet.", SelfStudyCodes.Unavailable);
         return studentId;

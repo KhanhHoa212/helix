@@ -7962,15 +7962,15 @@
       "showOff": "Show",
       "hideOff": "Hide",
       "donuts": {
-        "inspectHint": "Click the chart for details",
+        "inspectHint": "Click for details",
         "close": "Clear selection",
         "queuesTitle": "Queue status",
-        "queuesDesc": "How many background queues are fine, need a look or are off",
+        "queuesDesc": "Queues that are fine, need a look or are off",
         "queuesTotal": "Queues",
         "queuesWaiting": "{{count}} waiting",
         "openQueuesTab": "Open queues table",
         "rolesTitle": "Active users",
-        "rolesDesc": "Active accounts in each role",
+        "rolesDesc": "Accounts in each role",
         "rolesTotal": "Accounts",
         "roleOther": "Other roles",
         "openUsers": "Open user directory",
@@ -8010,7 +8010,7 @@
         "calendarLinked_other": "{{count}} linked"
       },
       "gauge": {
-        "title": "Background work in 24 hours",
+        "title": "Background work, 24h",
         "successRate": "Success rate",
         "completedUnit": "jobs done",
         "waitingLabel": "Waiting",
@@ -8215,7 +8215,7 @@
         "totalLabel": "Total accounts",
         "accountsUnit": "{{count}} accounts",
         "openRoleList": "Open {{role}} list",
-        "inspectHint": "Click the chart for details",
+        "inspectHint": "Click for details",
         "closeDetail": "Close details"
       },
       "hero": {

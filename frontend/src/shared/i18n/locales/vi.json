@@ -7962,15 +7962,15 @@
       "showOff": "Hiện",
       "hideOff": "Ẩn",
       "donuts": {
-        "inspectHint": "Bấm biểu đồ để xem chi tiết",
+        "inspectHint": "Bấm để xem chi tiết",
         "close": "Bỏ chọn",
         "queuesTitle": "Tình trạng các hàng đợi",
-        "queuesDesc": "Bao nhiêu hàng đợi việc chạy nền đang ổn, cần chú ý hoặc đang tắt",
+        "queuesDesc": "Hàng đợi đang ổn, cần chú ý hoặc đang tắt",
         "queuesTotal": "Hàng đợi",
         "queuesWaiting": "{{count}} chờ",
         "openQueuesTab": "Mở danh sách hàng đợi",
-        "rolesTitle": "Người dùng đang hoạt động",
-        "rolesDesc": "Số tài khoản đang hoạt động của từng vai trò",
+        "rolesTitle": "Người dùng hoạt động",
+        "rolesDesc": "Số tài khoản theo từng vai trò",
         "rolesTotal": "Tài khoản",
         "roleOther": "Vai trò khác",
         "openUsers": "Mở danh sách tài khoản",
@@ -8010,7 +8010,7 @@
         "calendarLinked_other": "{{count}} kết nối"
       },
       "gauge": {
-        "title": "Việc chạy nền trong 24 giờ",
+        "title": "Việc chạy nền 24 giờ",
         "successRate": "Tỷ lệ thành công",
         "completedUnit": "việc đã xong",
         "waitingLabel": "Đang chờ xử lý",
@@ -8215,7 +8215,7 @@
         "totalLabel": "Tổng tài khoản",
         "accountsUnit": "{{count}} tài khoản",
         "openRoleList": "Mở danh sách {{role}}",
-        "inspectHint": "Bấm biểu đồ để xem chi tiết",
+        "inspectHint": "Bấm để xem chi tiết",
         "closeDetail": "Đóng chi tiết"
       },
       "hero": {

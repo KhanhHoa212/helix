@@ -34,9 +34,12 @@ public class CreateMaterialCommandHandler : IRequestHandler<CreateMaterialComman
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         if (!request.ClassId.HasValue)
             return await MaterialLibraryUpload.CreateAsync(_context, _storage, actor, request, _publisher, cancellationToken);
-        var classInfo = await _context.Classes.AsNoTracking()
-            .Where(item => item.Id == request.ClassId)
-            .Select(item => new { item.MentorId })
+        // The class check and the material's skill in one read: no row means no class, no skill id means no skill.
+        var classInfo = await (
+                from item in _context.Classes.AsNoTracking()
+                where item.Id == request.ClassId
+                from skill in _context.SkillAreas.AsNoTracking().Where(s => s.Id == request.SkillAreaId).DefaultIfEmpty()
+                select new { item.MentorId, SkillId = skill == null ? (int?)null : skill.Id, SkillName = skill == null ? null : skill.Name })
             .SingleOrDefaultAsync(cancellationToken);
 
         if (classInfo is null)
@@ -49,7 +52,13 @@ public class CreateMaterialCommandHandler : IRequestHandler<CreateMaterialComman
             throw new ForbiddenAccessException("Only the assigned mentor may add class materials.");
         }
 
+        if (classInfo.SkillId is not { } skillId)
+        {
+            throw new NotFoundException(nameof(SkillArea), request.SkillAreaId);
+        }
+
         // Class uploads reuse the private library and persist only a class link.
-        return await MaterialLibraryUpload.CreateAsync(_context, _storage, actor, request, _publisher, cancellationToken);
+        return await MaterialLibraryUpload.CreateAsync(_context, _storage, actor, request, _publisher, cancellationToken,
+            new SkillArea { Id = skillId, Name = classInfo.SkillName ?? "" });
     }
 }

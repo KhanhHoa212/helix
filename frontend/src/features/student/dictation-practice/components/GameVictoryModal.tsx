@@ -26,8 +26,8 @@ import { getWordVisualIcon } from "../utils/wordVisuals";
 
 const RANK_STYLES: Record<string, string> = {
   S: "from-amber-400 to-orange-500 text-white shadow-amber-300/60",
-  A: "from-violet-500 to-indigo-600 text-white shadow-violet-300/60",
-  B: "from-sky-500 to-brand-600 text-white shadow-sky-300/60",
+  A: "from-sky-500 to-brand-700 text-white shadow-sky-300/60",
+  B: "from-brand-500 to-cyan-600 text-white shadow-sky-300/60",
   C: "from-slate-500 to-slate-700 text-white shadow-slate-300/60",
 };
 
@@ -95,13 +95,11 @@ export function GameVictoryModal({
     ? getNextShooterSubMode(activeSubMode)
     : null;
   const nextSubModeLabel =
-    nextSubMode === "sound"
-      ? t("dictation.shooter.modeSoundLobbyTitle")
-      : nextSubMode === "meaning"
-        ? t("dictation.shooter.modeMeaningLobbyTitle")
-        : nextSubMode === "meteor"
-          ? t("dictation.shooter.modeMeteorLobbyTitle")
-          : t("dictation.shooter.modeWordLobbyTitle");
+    nextSubMode === "meaning"
+      ? t("dictation.shooter.modeMeaningLobbyTitle")
+      : nextSubMode === "meteor"
+        ? t("dictation.shooter.modeMeteorLobbyTitle")
+        : t("dictation.shooter.modeSoundLobbyTitle");
   const rankGradient = RANK_STYLES[result.rankGrade] ?? RANK_STYLES.C;
   const coinsEarned = result.coinsEarned ?? 0;
   const levelProgressPct = Math.min(
@@ -166,8 +164,8 @@ export function GameVictoryModal({
 
             <div className="text-center sm:text-right">
               <div className="inline-flex items-center gap-1.5 text-2xl font-black text-brand-700">
-                <Sparkles size={20} className="text-amber-500" />+{result.scoreXp}{" "}
-                XP
+                <Sparkles size={20} className="text-amber-500" />+
+                {result.scoreXp} XP
               </div>
               <p className="text-xs font-bold text-slate-600 m-0 flex items-center sm:justify-end gap-1 mt-1">
                 <Flame size={13} className="text-orange-500" />
@@ -358,7 +356,6 @@ export function GameVictoryModal({
           <Button
             icon={oppositeMode === "MeaningRecall" ? PenLine : Headphones}
             onClick={handleSwitchClick}
-            className="bg-gradient-to-r from-brand-600 to-indigo-600"
           >
             {nextSubMode
               ? t("dictation.shooter.switchModeLabel", {

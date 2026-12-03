@@ -242,7 +242,10 @@ export function CoralSkills({ skills }: { skills: SkillSummary[] }) {
   const { t } = useTranslation("studentHome");
   const skillName = useSkillName();
   return (
-    <section className={cn(glass, "p-5")} aria-labelledby="skills-title">
+    <section
+      className={cn(glass, "flex flex-col p-5")}
+      aria-labelledby="skills-title"
+    >
       <style>{`
         @media (prefers-reduced-motion:no-preference){
           .coral-grow{transform-origin:bottom;animation:coral-grow 1.1s cubic-bezier(.2,.9,.3,1.2) both}
@@ -255,7 +258,7 @@ export function CoralSkills({ skills }: { skills: SkillSummary[] }) {
       {skills.length === 0 ? (
         <p className="m-0 mt-2 text-sm text-ink-muted">{t("skillsEmpty")}</p>
       ) : (
-        <ul className="m-0 mt-4 grid list-none grid-cols-[repeat(auto-fit,minmax(4.25rem,1fr))] items-end gap-2 sm:gap-4 p-0">
+        <ul className="m-0 mt-4 grid flex-1 list-none grid-cols-[repeat(auto-fit,minmax(4.25rem,1fr))] gap-2 p-0 sm:gap-4">
           {skills.map((skill) => {
             const Icon = SKILL_ICONS[skill.key] ?? Target;
             const height =
@@ -278,7 +281,7 @@ export function CoralSkills({ skills }: { skills: SkillSummary[] }) {
                 >
                   {status}
                 </span>
-                <span className="relative flex h-28 w-full max-w-12 items-end overflow-hidden rounded-t-[999px] bg-[var(--blue-50)] ring-1 ring-inset ring-[var(--blue-100)]">
+                <span className="relative flex min-h-28 w-full max-w-12 flex-1 items-end overflow-hidden rounded-t-[999px] bg-[var(--blue-50)] ring-1 ring-inset ring-[var(--blue-100)]">
                   <span
                     className={cn(
                       "coral-grow block w-full rounded-t-[999px]",
@@ -318,7 +321,7 @@ export function AiPracticeCard({
       ? context.weakestSkill
       : null;
   return (
-    <section className="relative overflow-hidden rounded-[22px] bg-[linear-gradient(135deg,var(--orange-600),var(--orange-700))] p-5 text-white shadow-[0_8px_24px_rgb(243,112,63,0.28)]">
+    <section className="relative flex flex-col justify-center overflow-hidden rounded-[22px] bg-[linear-gradient(135deg,var(--orange-600),var(--orange-700))] p-5 text-white shadow-[0_8px_24px_rgb(243,112,63,0.28)]">
       <span
         aria-hidden="true"
         className="absolute -right-6 -top-6 h-24 w-24 rounded-full border-[12px] border-white/20"
@@ -335,7 +338,7 @@ export function AiPracticeCard({
       <button
         type="button"
         onClick={onStart}
-        className="mt-3 inline-flex min-h-9 items-center rounded-xl bg-white px-3.5 text-[13px] font-semibold text-[var(--orange-700)] transition-colors hover:bg-[var(--orange-100)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        className="mt-3 inline-flex min-h-9 items-center self-start rounded-xl bg-white px-3.5 text-[13px] font-semibold text-[var(--orange-700)] transition-colors hover:bg-[var(--orange-100)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
       >
         {t("aiCardStart")}
       </button>

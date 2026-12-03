@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
-  Check,
   Flame,
   Lightbulb,
   Sparkles,
@@ -18,8 +17,6 @@ import { aiPracticeApi } from "@/features/student/ai-practice/api/aiPracticeApi"
 import { levelProgressText } from "../types";
 import type { SelfStudyOutcome, SelfStudySkillState } from "../types";
 import { PRACTICE_CARD, SELF_STUDY_SKILL_ICONS } from "./PracticeStage";
-
-const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
 export interface CompanionHomeSummary {
   skills: SelfStudySkillState[];
@@ -49,7 +46,7 @@ interface CompanionRailProps {
     reviewOnly?: boolean;
     level?: string;
   };
-  /** Shown on the home screen alongside Phin: weekly study rhythm, totals, and practice levels. */
+  /** Shown on the home screen alongside Phin: totals and practice levels. The week's rhythm lives on the Learning Hub. */
   homeSummary?: CompanionHomeSummary;
   /** Shown on the result screen alongside Phin: set metrics and practice level progress. */
   resultSummary?: CompanionResultSummary;
@@ -70,17 +67,12 @@ export function CompanionRail({
   className,
 }: CompanionRailProps) {
   const { t } = useTranslation();
-  // Only for the streak and weekly rhythm: the panel works without it, so a failed load shows neither badge nor fake days.
+  // Only for the streak: the panel works without it, so a failed load shows no badge.
   const context = useQuery({
     queryKey: ["ai-practice", "context"],
     queryFn: () => aiPracticeApi.getContextSummary(),
   });
   const streak = context.data?.streakDays ?? 0;
-  const weeklyDays = Array.isArray(context.data?.weeklyActiveDays)
-    ? context.data.weeklyActiveDays
-    : null;
-  const activeDays = weeklyDays ? new Set(weeklyDays) : null;
-  const today = (new Date().getDay() + 6) % 7;
 
   if (variant === "compact") {
     const accuracy =
@@ -251,63 +243,7 @@ export function CompanionRail({
 
       {!progress && homeSummary && (
         <div className={cn(PRACTICE_CARD, "space-y-4 p-5")}>
-          {activeDays && (
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
-                  <Flame size={13} className="text-brand-600" aria-hidden />
-                  <span>{t("studentHome:hub.thisWeek")}</span>
-                </h2>
-                <span className="text-xs font-bold tabular-nums text-ink-muted">
-                  {t("studentHome:hub.daysOfSeven", {
-                    active: activeDays.size,
-                  })}
-                </span>
-              </div>
-
-              <ol className="grid grid-cols-7 gap-1.5">
-                {WEEKDAYS.map((day, idx) => {
-                  const done = activeDays.has(idx);
-                  const isToday = idx === today;
-                  return (
-                    <li key={day} className="flex flex-col items-center">
-                      <span
-                        className={cn(
-                          "grid h-7 w-full place-items-center rounded-lg text-[10px] font-bold transition-colors",
-                          done
-                            ? "bg-brand-600 text-white shadow-2xs"
-                            : isToday
-                              ? "bg-accent-100 font-extrabold text-accent-800 ring-2 ring-accent-600"
-                              : "bg-slate-100 text-ink-subtle",
-                        )}
-                      >
-                        {done ? (
-                          <Check size={12} strokeWidth={3} aria-hidden />
-                        ) : (
-                          t(`studentHome:hub.weekdays.${day}.short`)
-                        )}
-                        <span className="sr-only">
-                          {t(`studentHome:hub.weekdays.${day}.long`)}
-                          {done
-                            ? `: ${t("studentHome:hub.dayPractised")}`
-                            : isToday
-                              ? `: ${t("studentHome:hub.dayToday")}`
-                              : ""}
-                        </span>
-                      </span>
-                    </li>
-                  );
-                })}
-              </ol>
-            </div>
-          )}
-
-          <div
-            className={cn(
-              "space-y-2.5",
-              activeDays && "border-t border-slate-100 pt-3.5",
-            )}
-          >
+          <div className="space-y-2.5">
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
               {t("selfStudy:companion.snapshotTitle")}
             </h2>

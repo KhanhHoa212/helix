@@ -9458,6 +9458,13 @@
       "title": "Tự học",
       "description": "Luyện ngữ pháp, từ vựng, đọc hiểu và ôn lại lỗi sai."
     },
+    "hub": {
+      "description": "Chọn một kỹ năng, câu hỏi đầu tiên sẽ mở ngay.",
+      "suggested": "Gợi ý",
+      "continue": "Làm tiếp bài đang dở",
+      "more": "Lịch sử và lựa chọn khác",
+      "mistakes": "Ôn {{count}} lỗi sai"
+    },
     "backToHub": "Về Trung tâm học tập",
     "backToSelfStudy": "Về trang tự học",
     "backToSpeaking": "Về phần luyện nói",

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import {
   keepPreviousData,
   useQuery,
@@ -9,17 +8,13 @@ import {
   ArrowRight,
   ChevronDown,
   ChevronUp,
-  Clock3,
   Flame,
   History,
   Layers,
-  Lightbulb,
-  ListChecks,
   SlidersHorizontal,
 } from "lucide-react";
 import { Badge, Button } from "@/components/ui";
 import {
-  EmptyState,
   ErrorState,
   LoadingState,
   UnavailableState,
@@ -39,9 +34,6 @@ import {
 } from "../sessionSize";
 import type {
   SelfStudyHistoryItem,
-  SelfStudyOverview,
-  SelfStudyRecommendation,
-  SelfStudySkill,
   SelfStudySkillState,
   StartSelfStudyInput,
 } from "../types";
@@ -90,9 +82,6 @@ function buildHomeSummary(
     historyLoading: false,
   };
 }
-
-/** Placement is taken from the Learning Hub, which starts or resumes the test. */
-const PLACEMENT_ROUTE = "/student/learning";
 
 interface SelfStudyHomeProps {
   preselectedSkill: string | null;
@@ -177,12 +166,6 @@ export function SelfStudyHome({
             <>
               {overview.data.sessionsReady ? (
                 <>
-                  <TodayCard
-                    overview={overview.data}
-                    size={size}
-                    isStarting={isStarting}
-                    onStart={onStart}
-                  />
                   <TopicPicker
                     skills={overview.data.skills}
                     size={size}
@@ -253,163 +236,6 @@ export function SelfStudyHome({
         />
       </div>
     </div>
-  );
-}
-
-function TodayCard({
-  overview,
-  size,
-  isStarting,
-  onStart,
-}: {
-  overview: SelfStudyOverview;
-  size: SessionSize;
-  isStarting: boolean;
-  onStart: (input: StartSelfStudyInput, step?: ComboStep) => void;
-}) {
-  const { t } = useTranslation();
-  const navigate = useNavigate();
-  const practice = overview.items.find(
-    (item): item is SelfStudyRecommendation & { skill: SelfStudySkill } =>
-      item.target === "self-study" && Boolean(item.skill),
-  );
-  const placement = overview.items.find((item) => item.target === "placement");
-  const ceilingPlacement =
-    overview.items[0]?.reason === "PracticeCeilingReached"
-      ? overview.items[0]
-      : undefined;
-  const reasonText = (item: SelfStudyRecommendation) => {
-    const skillName = item.skill
-      ? t(`selfStudy:skills.${item.skill}`)
-      : item.reason === "PracticeCeilingReached" && item.detailTag
-        ? t(`selfStudy:skills.${item.detailTag as SelfStudySkill}`, {
-            defaultValue: item.detailTag,
-          })
-        : "";
-    return t(`selfStudy:reasons.${item.reason}`, {
-      skill: skillName,
-    });
-  };
-  const placementTitle = (item: SelfStudyRecommendation) =>
-    item.reason === "PlacementInProgress"
-      ? t("selfStudy:placement.inProgressTitle")
-      : item.reason === "PracticeCeilingReached"
-        ? t("selfStudy:placement.ceilingTitle")
-        : t("selfStudy:placement.title");
-
-  if (!practice && !placement) {
-    return (
-      <div className={PRACTICE_CARD}>
-        <EmptyState
-          title={t("selfStudy:nothingTitle")}
-          description={t("selfStudy:nothingBody")}
-        />
-      </div>
-    );
-  }
-
-  const main = ceilingPlacement ?? practice ?? placement!;
-  const mainIsPractice = main.target === "self-study" && Boolean(main.skill);
-  const sizeBadgeText =
-    mainIsPractice && main.skill
-      ? main.skill === "Reading"
-        ? t("selfStudy:size.readingMeta")
-        : t("selfStudy:size.optionLabel", { count: size })
-      : null;
-
-  return (
-    <section
-      aria-labelledby="self-study-today"
-      className={cn(
-        PRACTICE_CARD,
-        "space-y-4 bg-gradient-to-br from-white via-sky-50/30 to-amber-50/20 p-5 sm:p-6",
-      )}
-    >
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0 flex-1 space-y-2">
-          <p className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-sky-900">
-            <Lightbulb size={12} aria-hidden />
-            {t("selfStudy:today")}
-          </p>
-          <h2
-            id="self-study-today"
-            className="text-lg font-extrabold tracking-tight text-[var(--blue-950)] sm:text-xl"
-          >
-            {!mainIsPractice
-              ? placementTitle(main)
-              : main.detailTag
-                ? t("selfStudy:suggestTitleDetail", {
-                    skill: t(`selfStudy:skills.${main.skill!}`),
-                    label: main.detailTag,
-                  })
-                : t("selfStudy:suggestTitle", {
-                    skill: t(`selfStudy:skills.${main.skill!}`),
-                  })}
-          </h2>
-          <p className="max-w-2xl text-sm leading-relaxed text-ink-muted">
-            {reasonText(main)}
-          </p>
-          <div className="flex flex-wrap items-center gap-2.5 text-xs font-semibold text-ink-muted">
-            <span className="inline-flex items-center gap-1.5">
-              <Clock3 size={13} aria-hidden />
-              {t("selfStudy:minutes", { count: main.minutes })}
-            </span>
-            {sizeBadgeText && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-sky-200/80 bg-white/85 px-2.5 py-0.5 font-bold tabular-nums text-brand-800">
-                <ListChecks size={12} aria-hidden />
-                {sizeBadgeText}
-              </span>
-            )}
-          </div>
-        </div>
-
-        <Button
-          icon={ArrowRight}
-          isLoading={mainIsPractice && isStarting}
-          onClick={() => {
-            if (!mainIsPractice) {
-              navigate(
-                main.reason === "PracticeCeilingReached"
-                  ? "/student/proficiency"
-                  : PLACEMENT_ROUTE,
-              );
-            } else {
-              onStart({
-                skill: main.skill!,
-                detailLabel: main.detailTag,
-                reason: main.reason,
-              });
-            }
-          }}
-          className="shrink-0 self-start sm:self-center"
-        >
-          {!mainIsPractice
-            ? t("selfStudy:placement.action")
-            : t("selfStudy:start")}
-        </Button>
-      </div>
-
-      {mainIsPractice && placement && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--blue-100)] pt-3 text-sm">
-          <span className="min-w-0 text-ink-muted">
-            {reasonText(placement)}
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              navigate(
-                placement.reason === "PracticeCeilingReached"
-                  ? "/student/proficiency"
-                  : PLACEMENT_ROUTE,
-              )
-            }
-          >
-            {t("selfStudy:placement.link")}
-          </Button>
-        </div>
-      )}
-    </section>
   );
 }
 

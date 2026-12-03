@@ -483,16 +483,14 @@ try {
     `http://127.0.0.1:${vite.httpServer.address().port}/__self-study-test`,
   );
 
-  // 1. The home: one main suggestion, the placement as a second line, the three skills, mistakes and history.
-  const today = await tr("selfStudy:suggestTitleDetail", {
-    skill: "Grammar",
-    label: "Articles",
-  });
-  await page.getByRole("heading", { name: today, exact: true }).waitFor();
-  await (
-    await text("selfStudy:reasons.WeakestSkill", { skill: "Grammar" })
-  ).waitFor();
-  await (await button("selfStudy:placement.link")).waitFor();
+  // 1. The home is history and choice: the three skills, mistakes and past sets. What to do today is said on the Learning
+  // Hub, so no suggestion, placement line or week strip is repeated here.
+  await page.locator('button[data-skill="Grammar"]').waitFor();
+  assert.equal(
+    await page.locator("#self-study-today").count(),
+    0,
+    "the home repeats the suggestion of the Learning Hub",
+  );
   const tile = (name) => page.locator(`button[data-skill="${name}"]`);
   assert.equal(await tile("Reading").isDisabled(), true);
   assert.match(
@@ -522,14 +520,15 @@ try {
   assert.equal(await rows.count(), 4);
   await phinSays("selfStudy:companion.home");
   await (await text("selfStudy:companion.streak", { count: 3 })).waitFor();
-  await page
-    .getByRole("complementary", {
-      name: await tr("studentHome:practice.companionTitle"),
-    })
-    .getByText(await tr("studentHome:hub.daysOfSeven", { active: 3 }), {
-      exact: true,
-    })
-    .waitFor();
+  assert.equal(
+    await page
+      .getByText(await tr("studentHome:hub.daysOfSeven", { active: 3 }), {
+        exact: true,
+      })
+      .count(),
+    0,
+    "the home repeats the week strip of the Learning Hub",
+  );
   await shot("home-en");
   await (await button("selfStudy:historyShowAll", { count: 12 })).click();
   await page.waitForFunction(
@@ -557,7 +556,7 @@ try {
   );
   assert.equal(posts.length, 0, "looking at the home changed something");
   note(
-    "the home shows one suggestion, the skills, the mistakes and the history one page at a time",
+    "the home shows the skills, the mistakes and the history one page at a time, without the Hub's suggestion or week",
   );
 
   // 2. A skill named in the address is highlighted, and nothing starts by itself.
@@ -569,7 +568,7 @@ try {
   assert.equal(posts.length, 0, "a link started a session");
   note("a skill in the address is highlighted without starting a session");
 
-  // 3. The student chooses ten questions; the main suggestion starts the session it describes. No answer, and no hint, is
+  // 3. The student chooses ten questions; the Grammar card starts the session. No answer, and no hint, is
   // on the screen yet.
   await page.locator('[data-session-size="10"]').click();
   assert.equal(
@@ -581,13 +580,11 @@ try {
     new RegExp(await tr("selfStudy:size.optionLabel", { count: 10 })),
   );
   await (await button("selfStudy:combo.action")).waitFor();
-  await (await button("selfStudy:start")).click();
+  await tile("Grammar").click();
   await page.getByRole("heading", { name: "Grammar question 1" }).waitFor();
   assert.equal(await search(), "?session=501");
   assert.deepEqual(sent(/^sessions$/).at(-1).body, {
     skill: "Grammar",
-    detailLabel: "Articles",
-    reason: "WeakestSkill",
     questionCount: 10,
   });
   assert.equal(
@@ -618,7 +615,7 @@ try {
     leaveOpenBeforeStart,
     "starting a session asked the server to end open sessions again",
   );
-  note("starting sends the suggestion and shows the question with no hint");
+  note("a skill card starts the session and shows the question with no hint");
 
   // 4. A checked answer says whether it was right, why, and which point it practised. It cannot be changed.
   await radio("A").click();
@@ -826,7 +823,7 @@ try {
 
   // 10. A past reading session opens on its result, and each question can be looked at beside the passage.
   await (await button("selfStudy:backToSelfStudy")).first().click();
-  await page.getByRole("heading", { name: today, exact: true }).waitFor();
+  await page.locator('button[data-skill="Grammar"]').waitFor();
   await rows.first().getByRole("button").click();
   await (
     await heading("selfStudy:player.resultScore", { correct: 1, answered: 1 })
@@ -880,7 +877,7 @@ try {
   );
   await shot("reading-en-mobile");
   await go("/student/self-study");
-  await page.getByRole("heading", { name: today, exact: true }).waitFor();
+  await page.locator('button[data-skill="Grammar"]').waitFor();
   await rows.first().waitFor();
   await noSideScroll("home on a phone");
   await shot("home-en-mobile");
@@ -892,7 +889,7 @@ try {
   const waitNote = page.locator('[data-result-retake-wait="yes"]');
   const openResult = async () => {
     await page.reload();
-    await page.getByRole("heading", { name: today, exact: true }).waitFor();
+    await page.locator('button[data-skill="Grammar"]').waitFor();
     await go("/student/self-study?session=89");
     await (
       await heading("selfStudy:player.resultScore", { correct: 1, answered: 1 })

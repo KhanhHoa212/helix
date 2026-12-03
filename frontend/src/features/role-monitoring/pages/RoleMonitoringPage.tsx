@@ -15,23 +15,22 @@ import {
   Skeleton,
   StatusLabel,
   bySeverity,
-  formatAge,
   formatClock,
-  formatWhen,
   needsAttention,
-  tr,
 } from "@/features/admin/components/monitoring/monitoringUi";
 import type {
   RoleMonitoring,
-  RoleMonitoringItem,
   RoleMonitoringRole,
 } from "@/features/role-monitoring/api/roleMonitoringApi";
 import { useRoleMonitoring } from "@/features/role-monitoring/hooks/useRoleMonitoring";
+import { RoleBentoMonitoring } from "@/features/role-monitoring/components/RoleBentoMonitoring";
+import { ROLE_CONFIG } from "@/features/role-monitoring/roleMonitoringConfig";
 import {
-  REASON_COUNT,
-  ROLE_CONFIG,
-  type RoleItemConfig,
-} from "@/features/role-monitoring/roleMonitoringConfig";
+  NO_TIME_REASONS,
+  itemSentence,
+  sentenceValues,
+  text,
+} from "@/features/role-monitoring/roleMonitoringText";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils";
 
@@ -49,73 +48,12 @@ const AUTH_ROLE: Partial<Record<UserRole, RoleMonitoringRole>> = {
   Student: "student",
   HopeSchoolRepresentative: "hopeSchool",
 };
-
-const CALENDAR_REASONS = new Set([
-  "notConfigured",
-  "notConnected",
-  "reconnect",
-  "syncError",
-  "syncLate",
-]);
-
-/** A time line next to these would contradict the sentence (an old sync under "not connected", a job time while it is off). */
-const NO_TIME_REASONS = new Set(["workersOff", "notConfigured", "notConnected"]);
-
 const panelCls = "rounded-[22px] border-[var(--blue-100)]";
-const text = (key: string, options?: Record<string, unknown>) =>
-  tr(`admin:taskMonitoring.${key}`, options);
-
-function secondsBetween(earlier: string, later: string) {
-  return Math.max(
-    0,
-    Math.round(
-      (new Date(later).getTime() - new Date(earlier).getTime()) / 1000,
-    ),
-  );
-}
-
-/** The values every sentence of an item may use: its counts, and its time both as an age and as a clock time. */
-function sentenceValues(
-  item: RoleMonitoringItem,
-  checkedAt: string,
-  language: string,
-) {
-  return {
-    waiting: item.waiting,
-    attention: item.attention,
-    failed: item.failed,
-    done: item.done,
-    stuck: item.stuck,
-    age: item.at ? formatAge(secondsBetween(item.at, checkedAt)) : "—",
-    when: item.at ? formatWhen(item.at, language) : "—",
-  };
-}
-
-/** One sentence that says why the item has its status, or what "fine" means for it. */
-export function itemSentence(
-  item: RoleMonitoringItem,
-  config: RoleItemConfig,
-  checkedAt: string,
-  language: string,
-) {
-  const values = sentenceValues(item, checkedAt, language);
-  if (item.reason === "workersOff") return text("workersOff");
-  if (item.reason && CALENDAR_REASONS.has(item.reason))
-    return text(`items.googleCalendar.reasons.${item.reason}`, values);
-  if (item.reason) {
-    const field = REASON_COUNT[item.reason];
-    return text(`items.${config.copy}.reasons.${item.reason}`, {
-      ...values,
-      count: field ? item[field] : 0,
-    });
-  }
-  return text(`items.${config.copy}.healthy`, values);
-}
 
 /**
- * "Task monitoring" for coordinators, mentors, students and Hope School: the functions each role uses, built from the
- * same blocks as the admin system page (hero with refresh, four metrics, a list with status words, an attention panel)
- * so the two read alike. Every number is the signed-in account's own data.
+ * "Task monitoring" for coordinators, mentors, students and Hope School: the functions each role uses. Students read
+ * them as a hero, four metrics, a list with status words and an attention panel; the other roles get the telemetry
+ * bento (see RoleBentoMonitoring). Every number is the signed-in account's own data.
  */
 export default function RoleMonitoringPage() {
   const { t } = useTranslation("admin");
@@ -127,6 +65,20 @@ export default function RoleMonitoringPage() {
   const data = query.data;
   const role =
     data?.role ?? (authRole ? AUTH_ROLE[authRole] : undefined) ?? "mentor";
+
+  // Coordinators, mentors and Hope School get the telemetry bento; the student page keeps its own layout.
+  if (role !== "student")
+    return (
+      <RoleBentoMonitoring
+        role={role}
+        data={data}
+        isError={query.isError}
+        isFetching={query.isFetching}
+        onRetry={() => void query.refetch()}
+        refresh={refresh}
+        onChangeRefresh={setRefresh}
+      />
+    );
 
   return (
     <div

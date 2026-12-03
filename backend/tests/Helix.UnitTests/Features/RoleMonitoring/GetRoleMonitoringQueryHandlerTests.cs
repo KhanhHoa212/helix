@@ -31,9 +31,17 @@ public class GetRoleMonitoringQueryHandlerTests
         return new GetRoleMonitoringQueryHandler(_db.Object, _user.Object, new FakeWorkers(jobs: jobs), _clock);
     }
 
-    private void Returns(params RoleMonitoringCounts[] rows) =>
+    private void Returns(params RoleMonitoringCounts[] rows)
+    {
         _db.Setup(d => d.ReadRoleMonitoringAsync(It.IsAny<RoleMonitoringScope>(), It.IsAny<long>(),
                 It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(rows);
+        TrendReturns();
+    }
+
+    private void TrendReturns(params RoleMonitoringTrendCounts[] rows) =>
+        _db.Setup(d => d.ReadRoleMonitoringTrendAsync(It.IsAny<RoleMonitoringScope>(), It.IsAny<long>(),
+                It.IsAny<DateTimeOffset>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(rows);
 
     [Theory]
@@ -127,6 +135,71 @@ public class GetRoleMonitoringQueryHandlerTests
             Assert.DoesNotContain("failure_reason", sql);
             Assert.DoesNotContain("text_response", sql);
             Assert.DoesNotContain("overall_feedback", sql);
+        }
+    }
+
+    [Fact]
+    public async Task Handle_TheTrendHasEveryDayOfTheWindow_OldestFirst_AndMissingDaysReadZero()
+    {
+        Returns();
+        var today = DateOnly.FromDateTime(_clock.UtcNow.AddHours(7));
+        TrendReturns(
+            new RoleMonitoringTrendCounts("grading", today, 5, 3),
+            new RoleMonitoringTrendCounts("attendance", today.AddDays(-2), 2, 1));
+
+        var result = await Handler(UserRole.Mentor).Handle(new GetRoleMonitoringQuery(), CancellationToken.None);
+
+        _db.Verify(d => d.ReadRoleMonitoringTrendAsync(RoleMonitoringScope.Mentor, 42, It.IsAny<DateTimeOffset>(),
+            RoleMonitoringPolicy.TrendDays, It.IsAny<CancellationToken>()));
+        Assert.Equal(["grading", "attendance"], result.Trend.Select(f => f.Key));
+        var grading = result.Trend[0].Days;
+        Assert.Equal(RoleMonitoringPolicy.TrendDays, grading.Count);
+        Assert.Equal(today.AddDays(1 - RoleMonitoringPolicy.TrendDays), grading[0].Day);
+        Assert.Equal(new RoleMonitoringDayDto(today, 5, 3), grading[^1]);
+        Assert.Equal(new RoleMonitoringDayDto(today.AddDays(-2), 2, 1), result.Trend[1].Days[^3]);
+        Assert.Equal(0, result.Trend[1].Days[^1].First);
+    }
+
+    [Fact]
+    public async Task Handle_AStudent_HasNoTrend_AndTheTrendIsNotRead()
+    {
+        Returns();
+
+        var result = await Handler(UserRole.Student).Handle(new GetRoleMonitoringQuery(), CancellationToken.None);
+
+        Assert.Empty(result.Trend);
+        _db.Verify(d => d.ReadRoleMonitoringTrendAsync(It.IsAny<RoleMonitoringScope>(), It.IsAny<long>(),
+            It.IsAny<DateTimeOffset>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(RoleMonitoringScope.Coordinator)]
+    [InlineData(RoleMonitoringScope.Mentor)]
+    [InlineData(RoleMonitoringScope.HopeSchool)]
+    public void TrendSql_HasOneBlockForEveryFlowOfTheRole(RoleMonitoringScope scope)
+    {
+        var sql = ApplicationDbContext.RoleMonitoringTrendSql(scope)!;
+
+        foreach (var flow in RoleMonitoringPolicy.Flows(scope))
+            Assert.Contains($"SELECT '{flow}',", sql);
+        Assert.Equal(RoleMonitoringPolicy.Flows(scope).Count - 1, sql.Split("UNION ALL").Length - 1);
+        Assert.Null(ApplicationDbContext.RoleMonitoringTrendSql(RoleMonitoringScope.Student));
+    }
+
+    [Fact]
+    public void TrendSql_AMentorsTrendStaysInsideTheirOwnClasses_AndSelectsNoFreeText()
+    {
+        var mentor = ApplicationDbContext.RoleMonitoringTrendSql(RoleMonitoringScope.Mentor)!;
+
+        Assert.Contains("c.mentor_id = $3", mentor);
+        Assert.Contains("s.mentor_id = $3", mentor);
+        Assert.DoesNotContain("TRUE", mentor);
+        foreach (var scope in new[] { RoleMonitoringScope.Coordinator, RoleMonitoringScope.Mentor, RoleMonitoringScope.HopeSchool })
+        {
+            var sql = ApplicationDbContext.RoleMonitoringTrendSql(scope)!;
+            Assert.DoesNotContain("text_response", sql);
+            Assert.DoesNotContain("feedback", sql);
+            Assert.DoesNotContain("note", sql);
         }
     }
 

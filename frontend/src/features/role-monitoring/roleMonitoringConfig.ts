@@ -308,6 +308,25 @@ export const ROLE_CONFIG: Record<RoleMonitoringRole, RoleConfig> = {
   },
 };
 
+/**
+ * How much of a function's recent work is finished: `done` counts over `done` plus `open` counts. Only where both
+ * sides count the same kind of work; other functions show no share.
+ */
+export const ITEM_PROGRESS: Partial<
+  Record<
+    RoleMonitoringKey,
+    { done: RoleMonitoringField[]; open: RoleMonitoringField[] }
+  >
+> = {
+  attendance: { done: ["done"], open: ["attention", "failed"] },
+  grading: { done: ["done"], open: ["waiting"] },
+  scheduledAssignments: { done: ["done"], open: ["attention", "failed"] },
+  attendanceExports: { done: ["done"], open: ["failed"] },
+  importReviews: { done: ["done"], open: ["waiting"] },
+  studentLists: { done: ["done", "failed"], open: ["waiting"] },
+  questionBank: { done: ["done"], open: ["failed"] },
+};
+
 /** Which count a reason talks about, so its sentence can pluralise on it. */
 export const REASON_COUNT: Record<string, RoleMonitoringField | "stuck"> = {
   notTaken: "attention",

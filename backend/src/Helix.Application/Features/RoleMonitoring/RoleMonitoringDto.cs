@@ -27,7 +27,25 @@ public sealed record RoleMonitoringDto(
     DateTimeOffset CheckedAt,
     MonitoringStatus Overall,
     bool WorkersEnabled,
-    IReadOnlyList<RoleMonitoringItemDto> Items);
+    IReadOnlyList<RoleMonitoringItemDto> Items,
+    IReadOnlyList<RoleMonitoringFlowDto> Trend);
+
+/// <summary>
+/// Two daily counts of one function over the last <see cref="RoleMonitoringPolicy.TrendDays"/> Vietnam days, oldest
+/// first, every day present (zero when nothing happened). What <c>First</c> and <c>Second</c> count depends on the key:
+/// <list type="bullet">
+/// <item><c>grading</c>: submissions received · submissions graded for the first time.</item>
+/// <item><c>attendance</c> (coordinator, mentor): sessions that ended · of those, attendance taken by the mentor.</item>
+/// <item><c>attendance</c> (Hope School): student marks present or late · student marks absent.</item>
+/// <item><c>submissions</c> (Hope School): submissions received · deadlines that passed without a submission.</item>
+/// </list>
+/// </summary>
+public sealed record RoleMonitoringFlowDto(string Key, IReadOnlyList<RoleMonitoringDayDto> Days);
+
+public sealed record RoleMonitoringDayDto(DateOnly Day, int First, int Second);
+
+/// <summary>One non-empty day of a flow as the database returns it; days without rows read as zero.</summary>
+public sealed record RoleMonitoringTrendCounts(string Flow, DateOnly Day, int First, int Second);
 
 /// <summary>
 /// One function. The numbers mean what <see cref="RoleMonitoringCounts"/> says for its key; <see cref="Reason"/> names

@@ -8181,6 +8181,105 @@
         "lastSuccess": "last success {{when}}",
         "lastFailure": "last failure {{kind}} at {{when}}",
         "threshold": "An incident after 5 failed calls in a row or when the API key is refused. Needs attention when rate limited, or at 3 failures in an hour. The numbers live in memory, so they start from zero after a restart."
+      },
+      "bento": {
+        "health": "Health",
+        "updatedEvery": "{{time}} · Refreshes every {{every}}",
+        "updatedManual": "{{time}} · No auto refresh",
+        "pill": "{{pct}}% healthy · {{verdict}}",
+        "pillLoading": "Checking",
+        "loadFailed": "Could not load the monitoring numbers",
+        "gaugeCaption": "{{healthy}} of {{total}} items healthy",
+        "gaugeNone": "Nothing running to measure",
+        "gaugeLabel": "Health {{value}}%, {{caption}}",
+        "kpiFilter": "Click to filter the table by this status",
+        "summary": "In short:",
+        "chartHint": "Hover, tap or use the arrow keys to read each day.",
+        "tableTitle": "Monitored items ({{count}})",
+        "tabsLabel": "Filter by status",
+        "tabs": {
+          "all": "All",
+          "attention": "Needs attention",
+          "healthy": "Healthy"
+        },
+        "filter": "Filter: {{label}}",
+        "clear": "Clear filter",
+        "clearFilter": "Clear filter {{label}}",
+        "open": "Open",
+        "openItem": "Open {{name}}",
+        "noRows": "Nothing matches this filter.",
+        "donutHint": "Hover to preview, click to filter the table.",
+        "admin": {
+          "gaugeCaption": "{{healthy}} of {{total}} parts healthy",
+          "mini": {
+            "database": "Database response",
+            "errors": "API errors, {{minutes}} min",
+            "waiting": "Jobs waiting",
+            "open": "Click to open the detail tab"
+          },
+          "specs": {
+            "version": "Version",
+            "environment": "Environment",
+            "uptime": "Running for",
+            "users": "Active people"
+          },
+          "trend": {
+            "title": "Sign-ins, {{days}} days",
+            "first": "Succeeded",
+            "second": "Failed",
+            "compare": "Failure rate",
+            "aria": "{{days}}-day sign-in chart: succeeded and failed",
+            "summary": "In the last {{days}} days there were {{ok}} successful sign-ins and {{failed}} failed ones. {{accounts}} accounts have wrong passwords in a row now and {{locked}} are locked."
+          },
+          "names": {
+            "server": "API server",
+            "database": "Database",
+            "ai": "Gemini AI",
+            "workers": "Background jobs",
+            "queues": "Queues",
+            "security": "Sign-in and security"
+          },
+          "figures": {
+            "server": "Requests, {{minutes}} min",
+            "database": "Response time",
+            "ai": "Calls, {{minutes}} min",
+            "workers": "Running normally",
+            "queues": "Jobs waiting",
+            "security": "Accounts failing in a row"
+          },
+          "meters": {
+            "server": "{{value}}% of requests without a server error in the last {{minutes}} minutes",
+            "database": "{{value}}% of the plan's storage free",
+            "ai": "{{value}}% of Gemini calls succeeded",
+            "workers": "{{value}}% of background jobs running normally",
+            "queues": "{{value}}% of jobs finished in 24 hours without failing",
+            "security": "{{value}}% of today's sign-ins succeeded",
+            "none": "Not enough data yet"
+          },
+          "sentences": {
+            "databaseOk": "Responds in {{ms}} ms, storage and connections within limits",
+            "workersOk": "Every background job runs normally",
+            "workersOff": "Background jobs are off on this server",
+            "workersSomeOff": "{{running}} background jobs running, {{off}} off on this server",
+            "queuesOk": "Every queue runs normally",
+            "queuesFlagged_one": "{{count}} queue needs attention: {{names}}",
+            "queuesFlagged_other": "{{count}} queues need attention: {{names}}",
+            "security": "Today {{failed}} wrong passwords, {{locked}} account locks"
+          },
+          "columns": {
+            "item": "Part",
+            "stability": "Stability",
+            "status": "Status",
+            "figure": "Figure",
+            "action": "Open the detail tab"
+          },
+          "donutTitle": "Parts watched",
+          "donutCenter": "parts watched",
+          "donutEmpty": "Nothing watched yet",
+          "priorityTitle": "Handle first",
+          "priorityEmpty": "Nothing needs handling.",
+          "openTab": "Open the {{name}} tab"
+        }
       }
     },
     "home": {
@@ -8590,6 +8689,81 @@
             "manyMissed_other": "{{count}} students missed 3 or more assignments in the last 14 days"
           }
         }
+      },
+      "bento": {
+        "specs": {
+          "items": "Items watched",
+          "itemsValue_one": "{{count}} item",
+          "itemsValue_other": "{{count}} items",
+          "workers": "Background jobs",
+          "workersOn": "Running",
+          "workersOff": "Off on this server",
+          "calendar": "Google Calendar",
+          "calendarState": {
+            "connected": "Connected",
+            "notConnected": "Not connected",
+            "notConfigured": "Not set up",
+            "reconnect": "Reconnect needed",
+            "syncError": "Sync failed",
+            "syncLate": "Sync late",
+            "unknown": "Unknown"
+          },
+          "students": "Students enrolled",
+          "studentsValue_one": "{{count}} student",
+          "studentsValue_other": "{{count}} students",
+          "todaySessions": "Sessions left today",
+          "todaySessionsValue_one": "{{count}} session",
+          "todaySessionsValue_other": "{{count}} sessions",
+          "recentSubmissions": "Submissions in 7 days",
+          "recentSubmissionsValue_one": "{{count}} submission",
+          "recentSubmissionsValue_other": "{{count}} submissions"
+        },
+        "columns": {
+          "item": "Item",
+          "progress": "Done",
+          "status": "Status",
+          "count": "Count",
+          "action": "Open the page that handles it"
+        },
+        "progressTitle": "{{done}} of {{total}} done",
+        "progressNone": "Nothing to measure yet",
+        "donutTitle": "To-dos by item",
+        "donutCenter": "to-dos",
+        "donutEmpty": "Nothing waiting",
+        "trendTitle": "Last {{days}} days",
+        "flowsLabel": "Choose what the chart shows",
+        "chartAria": "{{days}}-day chart: {{a}} and {{b}}",
+        "noActivity": "No activity in the last {{days}} days.",
+        "flows": {
+          "grading": {
+            "label": "Grading",
+            "first": "New submissions",
+            "second": "First grades",
+            "compare": "Difference",
+            "summary": "In the last {{days}} days there were {{first}} new submissions and {{second}} first grades. {{waiting}} submissions are waiting for a grade now."
+          },
+          "attendance": {
+            "label": "Attendance",
+            "first": "Sessions taught",
+            "second": "Attendance taken",
+            "compare": "Not taken",
+            "summary": "In the last {{days}} days {{first}} sessions ended and mentors took attendance in {{second}}."
+          },
+          "hopeAttendance": {
+            "label": "Attendance",
+            "first": "Present",
+            "second": "Absent",
+            "compare": "Present rate",
+            "summary": "In the last {{days}} days there were {{first}} present marks and {{second}} absences, a {{rate}}% present rate."
+          },
+          "submissions": {
+            "label": "Submissions",
+            "first": "Submitted",
+            "second": "Missed deadlines",
+            "summary": "In the last {{days}} days students submitted {{first}} times and {{second}} deadlines passed without a submission."
+          }
+        },
+        "priorityTitle": "Handle first"
       }
     }
   },

@@ -52,7 +52,7 @@ export function Panel({
   return (
     <section
       className={cn(
-        "flex min-w-0 flex-col rounded-[22px] border border-[var(--blue-100)] bg-white/95 backdrop-blur-md shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)] transition-[border-color,box-shadow] duration-200 hover:border-brand-200 hover:shadow-[0_14px_30px_-14px_rgba(13,121,199,0.22)] motion-reduce:transition-none",
+        "flex min-w-0 flex-col rounded-2xl border border-line bg-white transition-[border-color,box-shadow] duration-200 hover:border-[var(--line-dark)] hover:shadow-[0_8px_24px_-14px_rgba(13,121,199,0.18)] motion-reduce:transition-none",
         flush ? "py-4 sm:py-5" : "p-4 sm:p-5",
         className,
       )}

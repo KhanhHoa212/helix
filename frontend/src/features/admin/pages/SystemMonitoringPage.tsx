@@ -1,40 +1,35 @@
-import { useState, type CSSProperties } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import {
-  Activity,
-  BrainCircuit,
-  ChevronRight,
-  Clock3,
-  Database,
-  HeartPulse,
-  ServerCog,
-  ShieldAlert,
-  Users,
-  Wallet,
-} from "lucide-react";
-import { Tabs } from "@/components/ui";
-import { ErrorState } from "@/components/common/AsyncStates";
+import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import type {
   MonitoringQueueKey,
   MonitoringStatus,
   SystemMonitoring,
 } from "@/features/admin/api/systemMonitoringApi";
 import { useSystemMonitoring } from "@/features/admin/hooks/useSystemMonitoring";
-import { AssistantReportTab } from "@/features/admin/components/monitoring/AssistantReportTab";
-import { MetricBlock } from "@/features/admin/components/monitoring/MetricBlock";
+import {
+  AssistantReportTab,
+  LoadFailed,
+} from "@/features/admin/components/monitoring/AssistantReportTab";
+import { AdminOverviewBento } from "@/features/admin/components/monitoring/bento/AdminOverviewBento";
+import {
+  BentoHeader,
+  BentoSkeleton,
+  BentoStyles,
+  BentoSwitch,
+  RefreshButton,
+  StatusPill,
+  bentoCard,
+} from "@/features/admin/components/monitoring/bento/TelemetryBento";
 import {
   Panel,
   RecentFailures,
+  Segmented,
   SecuritySignals,
   SignInChart,
 } from "@/features/admin/components/monitoring/MonitoringBlocks";
 import {
-  MonitoringHeroDeck,
-  MonitoringStatusAndPeopleStack,
   QueueThroughputChart,
-  QueueWorkloadCard,
   SecurityCompareStrip,
-  ThroughputGaugeTile,
   type MonitoringTabKey,
 } from "@/features/admin/components/monitoring/MonitoringCockpitTiles";
 import {
@@ -42,20 +37,8 @@ import {
   type DonutSegment,
 } from "@/features/admin/components/monitoring/MonitoringDonutCard";
 import { QueueList } from "@/features/admin/components/monitoring/QueueList";
+import { ServerHealthTab } from "@/features/admin/components/monitoring/ServerHealth";
 import {
-  ServerHealthTab,
-  databaseReason,
-  serverReason,
-} from "@/features/admin/components/monitoring/ServerHealth";
-import {
-  aiReason,
-  workerName,
-  workerReason,
-} from "@/features/admin/components/monitoring/WorkerAndAiHealth";
-import {
-  QUEUE_ICONS,
-  STATUS_META,
-  Skeleton,
   bySeverity,
   formatAge,
   needsAttention,
@@ -73,13 +56,6 @@ type RefreshValue = (typeof REFRESH_OPTIONS)[number]["value"];
 
 const TABS: readonly MonitoringTabKey[] = ["overview", "queues", "security", "server", "assistant"];
 
-const ROLE_COLORS = [
-  "var(--chart-1)",
-  "#f3703f",
-  "var(--chart-3)",
-  "#8a5a00",
-];
-
 const QUEUE_STATUS_COLORS: Record<MonitoringStatus, string> = {
   Healthy: "#16a34a",
   Warning: "#d97706",
@@ -88,18 +64,15 @@ const QUEUE_STATUS_COLORS: Record<MonitoringStatus, string> = {
   Unknown: "#cbd5e1",
 };
 
-const bentoCls = "rounded-[22px] border-[var(--blue-100)]";
+const bentoCls = "rounded-2xl";
 
 /**
- * Admin System Monitoring Cockpit:
- * - Mission Control Hero with live status pulse, refresh selector, & 5 core infrastructure nodes.
- * - Animated radial 24h throughput gauge + severity/people bento stack.
- * - 3 non-duplicating interactive workspaces (`overview` / `queues` / `security`) with
- *   hover/click Donuts, grouped BarCharts, queue workload meters, and today-vs-week security cards.
+ * Admin system monitoring: a bento header (overall status, sections, refresh) over five sections. The overview is the
+ * telemetry bento (health, sign-ins of 7 days, one row per part of the system, parts by status); queues, security,
+ * server and the AI assistant keep their own detail views.
  */
 export default function SystemMonitoringPage() {
   const { t } = useTranslation("admin");
-  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const requested = params.get("tab");
   const tab: MonitoringTabKey = TABS.find((key) => key === requested) ?? "overview";
@@ -119,6 +92,34 @@ export default function SystemMonitoringPage() {
     openTab("queues");
   };
 
+  const overallLabel = (current: SystemMonitoring) => {
+    const parts = [
+      current.server.status,
+      current.database.status,
+      current.ai.status,
+      current.security.status,
+      ...current.workers.map((w) => w.status),
+      ...current.queues.map((q) => q.status),
+    ];
+    const counted = parts.filter((p) => p !== "Off" && p !== "Unknown");
+    const critical = parts.filter((p) => p === "Critical").length;
+    const warnings = parts.filter((p) => p === "Warning").length;
+    const verdict =
+      critical && warnings
+        ? t("monitoring.strip.criticalAndWarning", { count: critical, warnings })
+        : critical
+          ? t("monitoring.strip.critical", { count: critical })
+          : warnings
+            ? t("monitoring.strip.warning", { count: warnings })
+            : t("monitoring.strip.healthy");
+    return counted.length
+      ? t("monitoring.bento.pill", {
+          pct: Math.round((counted.filter((p) => p === "Healthy").length / counted.length) * 100),
+          verdict,
+        })
+      : verdict;
+  };
+
   const attentionQueuesCount =
     data?.queues.filter((q) => needsAttention(q.status)).length ?? 0;
   const serverIssues = data
@@ -135,149 +136,114 @@ export default function SystemMonitoringPage() {
       data.security.today.tokenReuse
     : 0;
 
-  let riseOrder = 0;
-  const riseStyle = (): CSSProperties =>
-    ({ "--i": riseOrder++ }) as CSSProperties;
-
   return (
     <>
-      <style>{`
-        @media (prefers-reduced-motion:no-preference){
-          .mon-rise{animation:mon-rise .55s cubic-bezier(.2,.8,.3,1) both;animation-delay:calc(var(--i) * 60ms)}
-        }
-        @keyframes mon-rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
-      `}</style>
+      <BentoStyles />
 
-      <div className="mx-auto grid w-full max-w-[1760px] min-w-0 gap-4 pb-8">
-        {query.isError && !data ? (
-          <div className="rounded-[22px] border border-[var(--blue-100)] bg-white/95 p-6 backdrop-blur-md">
-            <ErrorState
-              error={query.error}
-              onRetry={() => void query.refetch()}
+      <div data-admin-monitoring className="mx-auto grid w-full max-w-[1760px] min-w-0 gap-4 pb-8">
+        <BentoHeader
+          pill={
+            <StatusPill
+              status={data?.overall ?? "Unknown"}
+              pulse={needsAttention(data?.overall ?? "Unknown")}
+              label={data ? overallLabel(data) : t("monitoring.bento.pillLoading")}
             />
-          </div>
+          }
+          title={t("monitoring.title")}
+          subtitle={t("monitoring.description")}
+        >
+          <BentoSwitch
+            label={t("monitoring.tabs.label")}
+            value={tab}
+            onChange={(key) => openTab(key as MonitoringTabKey)}
+            options={[
+          { value: "overview", label: t("monitoring.tabs.overview") },
+          {
+            value: "queues",
+            label: (
+              <span className="inline-flex items-center gap-1.5">
+                <span>{t("monitoring.tabs.queues")}</span>
+                {data && (
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 py-0.5 text-xs font-medium tabular-nums",
+                      attentionQueuesCount > 0
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-slate-100 text-ink-muted",
+                    )}
+                  >
+                    {data.queues.length}
+                  </span>
+                )}
+              </span>
+            ),
+          },
+          {
+            value: "security",
+            label: (
+              <span className="inline-flex items-center gap-1.5">
+                <span>{t("monitoring.tabs.security")}</span>
+                {securityTodayCount > 0 && (
+                  <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-xs font-medium tabular-nums text-red-700">
+                    {securityTodayCount}
+                  </span>
+                )}
+              </span>
+            ),
+          },
+          {
+            value: "server",
+            label: (
+              <span className="inline-flex items-center gap-1.5">
+                <span>{t("monitoring.tabs.server")}</span>
+                {serverIssues > 0 && (
+                  <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-medium tabular-nums text-amber-800">
+                    {serverIssues}
+                  </span>
+                )}
+              </span>
+            ),
+          },
+          { value: "assistant", label: t("monitoring.tabs.assistant") },
+        ]}
+          />
+          <Segmented
+            value={refresh}
+            onChange={(value) => setRefresh(value as RefreshValue)}
+            label={t("monitoring.refresh.label")}
+            options={REFRESH_OPTIONS.map((option) => ({
+              value: option.value,
+              label: t(`monitoring.refresh.short${option.value === "off" ? "Off" : option.value}`),
+            }))}
+          />
+          <RefreshButton
+            label={t("monitoring.refresh.now")}
+            busy={query.isFetching}
+            onClick={() => void query.refetch()}
+          />
+        </BentoHeader>
+
+        {query.isError && !data ? (
+          <LoadFailed
+            title={t("monitoring.bento.loadFailed")}
+            retrying={query.isFetching}
+            onRetry={() => void query.refetch()}
+            className={cn(bentoCard, "p-5")}
+          />
         ) : (
           <>
-            {/* 1. Mission Control Hero Bento Row */}
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-6 xl:grid-cols-12">
-              <div
-                className="mon-rise min-w-0 md:col-span-6 xl:col-span-6"
-                style={riseStyle()}
-              >
-                <MonitoringHeroDeck
-                  data={data}
-                  isFetching={query.isFetching}
-                  isStale={query.isError && Boolean(data)}
-                  refresh={refresh}
-                  refreshOptions={REFRESH_OPTIONS.map((option) => ({
-                    value: option.value,
-                    label: t(
-                      `monitoring.refresh.short${option.value === "off" ? "Off" : option.value}`,
-                    ),
-                  }))}
-                  onChangeRefresh={(val) => setRefresh(val as RefreshValue)}
-                  onRefreshNow={() => void query.refetch()}
-                  onOpenTab={openTab}
-                />
-              </div>
-
-              <div
-                className="mon-rise min-w-0 md:col-span-3 xl:col-span-3"
-                style={riseStyle()}
-              >
-                <ThroughputGaugeTile
-                  data={data}
-                  onOpenQueues={() => openTab("queues")}
-                />
-              </div>
-
-              <div
-                className="mon-rise min-w-0 md:col-span-3 xl:col-span-3"
-                style={riseStyle()}
-              >
-                <MonitoringStatusAndPeopleStack
-                  data={data}
-                  onJumpIssue={openTab}
-                />
-              </div>
-            </div>
-
-            {/* 2. Interactive Telemetry Strip */}
-            <div className="mon-rise min-w-0" style={riseStyle()}>
-              <TopKpiRow
-                data={data}
-                onOpenTab={openTab}
-                onOpenUsers={() => navigate("/admin/users")}
-              />
-            </div>
-
-            {/* 3. Navigation Tabs */}
-            <div className="mon-rise -mb-1 min-w-0" style={riseStyle()}>
-              <Tabs
-                label={t("monitoring.tabs.label")}
-                active={tab}
-                onChange={(key) => openTab(key as MonitoringTabKey)}
-                items={[
-                  { key: "overview", label: t("monitoring.tabs.overview") },
-                  {
-                    key: "queues",
-                    label: (
-                      <span className="inline-flex items-center gap-1.5">
-                        <span>{t("monitoring.tabs.queues")}</span>
-                        {data && (
-                          <span
-                            className={cn(
-                              "rounded-full px-1.5 py-0.5 text-xs font-medium tabular-nums",
-                              attentionQueuesCount > 0
-                                ? "bg-amber-100 text-amber-800"
-                                : "bg-slate-100 text-ink-muted",
-                            )}
-                          >
-                            {data.queues.length}
-                          </span>
-                        )}
-                      </span>
-                    ),
-                  },
-                  {
-                    key: "security",
-                    label: (
-                      <span className="inline-flex items-center gap-1.5">
-                        <span>{t("monitoring.tabs.security")}</span>
-                        {securityTodayCount > 0 && (
-                          <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-xs font-medium tabular-nums text-red-700">
-                            {securityTodayCount}
-                          </span>
-                        )}
-                      </span>
-                    ),
-                  },
-                  {
-                    key: "server",
-                    label: (
-                      <span className="inline-flex items-center gap-1.5">
-                        <span>{t("monitoring.tabs.server")}</span>
-                        {serverIssues > 0 && (
-                          <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-medium tabular-nums text-amber-800">
-                            {serverIssues}
-                          </span>
-                        )}
-                      </span>
-                    ),
-                  },
-                  { key: "assistant", label: t("monitoring.tabs.assistant") },
-                ]}
-              />
-            </div>
-
             {/* Tab 1: Overview Bento Command */}
-            {tab === "overview" && (
-              <OverviewTab
-                data={data}
-                onOpen={openTab}
-                onInspectQueue={inspectQueue}
-              />
-            )}
+            {tab === "overview" &&
+              (data ? (
+                <AdminOverviewBento
+                  data={data}
+                  isStale={query.isError}
+                  refreshLabel={refresh === "off" ? null : t(`monitoring.refresh.short${refresh}`)}
+                  onOpen={openTab}
+                />
+              ) : (
+                <BentoSkeleton />
+              ))}
 
             {/* Tab 2: Background Queues & Throughput */}
             {tab === "queues" && (
@@ -363,100 +329,6 @@ export default function SystemMonitoringPage() {
   );
 }
 
-/** 4 interactive KPI cells aligned beneath the Mission Control Hero. */
-function TopKpiRow({
-  data,
-  onOpenTab,
-  onOpenUsers,
-}: {
-  data: SystemMonitoring | undefined;
-  onOpenTab: (tab: MonitoringTabKey) => void;
-  onOpenUsers: () => void;
-}) {
-  const { t } = useTranslation("admin");
-  const waiting = data?.queues
-    .filter((q) => q.key !== "googleCalendar" && q.key !== "sessionCleanup")
-    .reduce((sum, q) => sum + q.waiting, 0);
-  const failed = data?.queues.reduce((sum, q) => sum + q.failed24h, 0);
-  const attention =
-    data?.queues.filter((q) => needsAttention(q.status)).length ?? 0;
-
-  return (
-    <MetricBlock
-      items={[
-        {
-          label: t("monitoring.metrics.database"),
-          value: data ? (data.database.latencyMs ?? "—") : null,
-          unit: data?.database.latencyMs !== null ? "ms" : undefined,
-          icon: Database,
-          iconTone:
-            data?.database.status === "Critical"
-              ? "danger"
-              : data?.database.status === "Warning"
-                ? "warning"
-                : "success",
-          note: data
-            ? t(
-                data.database.status === "Critical"
-                  ? "monitoring.metrics.databaseDown"
-                  : data.database.status === "Warning"
-                    ? "monitoring.metrics.databaseSlow"
-                    : "monitoring.metrics.databaseOk",
-              )
-            : undefined,
-          noteTone:
-            data?.database.status === "Critical"
-              ? "danger"
-              : data?.database.status === "Warning"
-                ? "warning"
-                : undefined,
-        },
-        {
-          label: t("monitoring.metrics.waiting"),
-          value: waiting ?? null,
-          icon: Clock3,
-          iconTone: attention > 0 ? "warning" : "brand",
-          onClick: () => onOpenTab("queues"),
-          note: data
-            ? attention > 0
-              ? t("monitoring.metrics.queuesAttention", { count: attention })
-              : t("monitoring.metrics.queuesOk", { count: data.queues.length })
-            : undefined,
-          noteTone: attention > 0 ? "warning" : undefined,
-        },
-        {
-          label: t("monitoring.metrics.failed"),
-          value: failed ?? null,
-          icon: Activity,
-          iconTone: failed && failed > 0 ? "danger" : "brand",
-          onClick: () => onOpenTab("queues"),
-          note: data
-            ? failed
-              ? t("monitoring.metrics.seeQueues")
-              : t("monitoring.metrics.noFailures")
-            : undefined,
-          noteTone: failed && failed > 0 ? "danger" : undefined,
-        },
-        {
-          label: t("monitoring.metrics.people"),
-          value: data ? data.people.activeUsers : null,
-          icon: Users,
-          iconTone:
-            data && data.people.lockedAccounts > 0 ? "warning" : "brand",
-          onClick: onOpenUsers,
-          note: data
-            ? data.people.lockedAccounts > 0
-              ? `${t("monitoring.donuts.lockedAccounts")}: ${data.people.lockedAccounts}`
-              : `${t("monitoring.donuts.pendingAccounts")}: ${data.people.pendingAccounts}`
-            : undefined,
-          noteTone:
-            data && data.people.lockedAccounts > 0 ? "warning" : undefined,
-        },
-      ]}
-    />
-  );
-}
-
 /** Queue status distribution Donut with per-status queue drill-down. */
 function QueueHealthDonut({
   data,
@@ -522,83 +394,6 @@ function QueueHealthDonut({
       segments={segments}
       inspectHint={t("monitoring.donuts.inspectHint")}
       closeLabel={t("monitoring.donuts.close")}
-      className={className}
-    />
-  );
-}
-
-/** Active users by role Donut with direct directory drill-down. */
-function RoleBreakdownDonut({
-  data,
-  className,
-}: {
-  data: SystemMonitoring | undefined;
-  className?: string;
-}) {
-  const { t } = useTranslation("admin");
-
-  // Ties keep the school's usual role order, so which role gets its own slice is never arbitrary.
-  const roleOrder = ["Student", "Mentor", "Coordinator", "HopeSchoolRepresentative", "Admin"];
-  const rank = (role: string) => {
-    const index = roleOrder.indexOf(role);
-    return index < 0 ? roleOrder.length : index;
-  };
-  const entries = data
-    ? Object.entries(data.people.activeByRole)
-        .filter(([, count]) => typeof count === "number" && count > 0)
-        .sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0) || rank(a[0]) - rank(b[0]))
-    : [];
-
-  const top3 = entries.slice(0, 3);
-  const rest = entries.slice(3);
-
-  const segments: DonutSegment[] = top3.map(([role, count], idx) => ({
-    key: role,
-    label: t(`monitoring.roles.${role}`, { defaultValue: role }),
-    value: count ?? 0,
-    color: ROLE_COLORS[idx % ROLE_COLORS.length],
-    actionLabel: t("monitoring.donuts.openUsers"),
-    // Locked and pending counts are system-wide, so they are not shown under one role.
-    actionTo: `/admin/users?role=${encodeURIComponent(role)}`,
-  }));
-
-  if (rest.length === 1) {
-    const [role, count] = rest[0];
-    segments.push({
-      key: role,
-      label: t(`monitoring.roles.${role}`, { defaultValue: role }),
-      value: count ?? 0,
-      color: ROLE_COLORS[3],
-      actionLabel: t("monitoring.donuts.openUsers"),
-      actionTo: `/admin/users?role=${encodeURIComponent(role)}`,
-    });
-  } else if (rest.length > 1) {
-    segments.push({
-      key: "other",
-      label: t("monitoring.donuts.roleOther"),
-      value: rest.reduce((s, [, c]) => s + (c ?? 0), 0),
-      color: ROLE_COLORS[3],
-      actionLabel: t("monitoring.donuts.openUsers"),
-      actionTo: "/admin/users",
-      detailItems: rest.map(([role, count]) => ({
-        id: role,
-        label: t(`monitoring.roles.${role}`, { defaultValue: role }),
-        value: count ?? 0,
-        to: `/admin/users?role=${encodeURIComponent(role)}`,
-      })),
-    });
-  }
-
-  return (
-    <MonitoringDonutCard
-      loading={!data}
-      title={t("monitoring.donuts.rolesTitle")}
-      description={t("monitoring.donuts.rolesDesc")}
-      totalLabel={t("monitoring.donuts.rolesTotal")}
-      segments={segments}
-      inspectHint={t("monitoring.donuts.inspectHint")}
-      closeLabel={t("monitoring.donuts.close")}
-      emptyTitle={t("monitoring.metrics.nobody")}
       className={className}
     />
   );
@@ -688,215 +483,3 @@ function SecurityMixDonut({
   );
 }
 
-/** Overview tab: Multi-chart command grid + Workload Balance + Attention + Failures. */
-function OverviewTab({
-  data,
-  onOpen,
-  onInspectQueue,
-}: {
-  data: SystemMonitoring | undefined;
-  onOpen: (tab: MonitoringTabKey) => void;
-  onInspectQueue: (queueKey: MonitoringQueueKey) => void;
-}) {
-  return (
-    <div className="grid min-w-0 gap-4">
-      <div className="grid min-w-0 gap-4 lg:grid-cols-12">
-        <QueueHealthDonut
-          data={data}
-          onOpenQueues={() => onOpen("queues")}
-          className={cn(bentoCls, "lg:col-span-4")}
-        />
-        <RoleBreakdownDonut
-          data={data}
-          className={cn(bentoCls, "lg:col-span-4")}
-        />
-        <QueueWorkloadCard
-          data={data}
-          onSelectQueue={onInspectQueue}
-          className="lg:col-span-4"
-        />
-      </div>
-
-      <div className="grid min-w-0 gap-4 lg:grid-cols-12">
-        <SignInChart
-          data={data}
-          className={cn(bentoCls, "min-w-0 lg:col-span-8")}
-        />
-        <SecurityMixDonut
-          data={data}
-          className={cn(bentoCls, "lg:col-span-4")}
-        />
-      </div>
-
-      <div className="grid min-w-0 gap-4 lg:grid-cols-12">
-        <div className="min-w-0 lg:col-span-6">
-          <AttentionPanel data={data} onOpen={onOpen} />
-        </div>
-        <div className="min-w-0 lg:col-span-6">
-          <RecentFailures data={data} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function AttentionPanel({
-  data,
-  onOpen,
-}: {
-  data: SystemMonitoring | undefined;
-  onOpen: (tab: MonitoringTabKey) => void;
-}) {
-  const { t } = useTranslation("admin");
-  const items: {
-    key: string;
-    icon: typeof Wallet;
-    tone: "warning" | "danger";
-    title: string;
-    detail: string;
-    tab: MonitoringTabKey;
-  }[] = [];
-
-  if (data) {
-    if (needsAttention(data.server.status)) {
-      items.push({
-        key: "server",
-        icon: ServerCog,
-        tone: data.server.status === "Critical" ? "danger" : "warning",
-        title: t("monitoring.server.title"),
-        detail: serverReason(data),
-        tab: "server",
-      });
-    }
-    if (needsAttention(data.database.status)) {
-      items.push({
-        key: "database",
-        icon: Database,
-        tone: data.database.status === "Critical" ? "danger" : "warning",
-        title: t("monitoring.server.databaseTitle"),
-        detail: databaseReason(data.database) ?? t(`monitoring.status.${data.database.status}`),
-        tab: "server",
-      });
-    }
-    for (const worker of [...data.workers]
-      .sort(bySeverity)
-      .filter((w) => needsAttention(w.status))) {
-      items.push({
-        key: `worker-${worker.key}`,
-        icon: HeartPulse,
-        tone: worker.status === "Critical" ? "danger" : "warning",
-        title: workerName(worker.key),
-        detail: workerReason(worker) ?? t(`monitoring.status.${worker.status}`),
-        tab: "server",
-      });
-    }
-    if (needsAttention(data.ai.status)) {
-      items.push({
-        key: "ai",
-        icon: BrainCircuit,
-        tone: data.ai.status === "Critical" ? "danger" : "warning",
-        title: t("monitoring.ai.title"),
-        detail: aiReason(data.ai),
-        tab: "server",
-      });
-    }
-    for (const queue of [...data.queues]
-      .sort(bySeverity)
-      .filter((q) => needsAttention(q.status))) {
-      items.push({
-        key: queue.key,
-        icon: QUEUE_ICONS[queue.key],
-        tone: queue.status === "Critical" ? "danger" : "warning",
-        title: t(`monitoring.queues.${queue.key}.name`),
-        detail: queue.reason
-          ? t(`monitoring.reasons.${queue.reason}`, {
-              count: queue.attention,
-              age: formatAge(queue.oldestWaitingSeconds),
-            })
-          : t(`monitoring.status.${queue.status}`),
-        tab: "queues",
-      });
-    }
-    if (needsAttention(data.security.status)) {
-      items.push({
-        key: "security",
-        icon: ShieldAlert,
-        tone: data.security.status === "Critical" ? "danger" : "warning",
-        title: t("monitoring.security.title"),
-        detail: t("monitoring.attention.security", {
-          failed: data.security.today.loginFailed,
-          reuse: data.security.today.tokenReuse,
-        }),
-        tab: "security",
-      });
-    }
-  }
-
-  return (
-    <Panel
-      flush
-      className={cn(bentoCls, "h-full")}
-      title={t("monitoring.attention.title")}
-      description={t("monitoring.attention.description")}
-    >
-      {!data ? (
-        <div aria-busy="true" className="space-y-4 px-4 sm:px-5">
-          {[0, 1].map((i) => (
-            <Skeleton key={i} className="h-3 w-2/3" />
-          ))}
-        </div>
-      ) : items.length === 0 ? (
-        <div className="flex h-full flex-col items-center justify-center px-4 py-8 text-center sm:px-5">
-          <span className="grid size-12 place-items-center rounded-2xl bg-[radial-gradient(circle_at_35%_30%,#fff,#e5f5ec_50%,#a7f3d0)] text-emerald-700 shadow-xs">
-            <STATUS_META.Healthy.icon size={22} aria-hidden="true" />
-          </span>
-          <p className="mt-3 text-sm font-semibold text-ink">
-            {t("monitoring.attention.emptyTitle")}
-          </p>
-          <p className="mt-0.5 text-sm text-ink-muted">
-            {t("monitoring.attention.emptyBody")}
-          </p>
-        </div>
-      ) : (
-        <ul className="px-2 sm:px-3">
-          {items.map((item) => {
-            const Icon = item.icon;
-            return (
-              <li key={item.key}>
-                <button
-                  type="button"
-                  onClick={() => onOpen(item.tab)}
-                  className="group flex w-full items-center gap-3 rounded-2xl px-2.5 py-2.5 text-left transition-colors hover:bg-[var(--blue-50)]/70"
-                >
-                  <span
-                    className={cn(
-                      "grid size-9 shrink-0 place-items-center rounded-xl transition-transform duration-150 group-hover:scale-105 motion-reduce:transition-none",
-                      item.tone === "danger"
-                        ? "bg-red-50 text-red-700"
-                        : "bg-[var(--orange-100)] text-[var(--orange-700)]",
-                    )}
-                  >
-                    <Icon size={17} aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-ink">
-                      {item.title}
-                    </span>
-                    <span className="block truncate text-xs text-ink-subtle">
-                      {item.detail}
-                    </span>
-                  </span>
-                  <ChevronRight
-                    size={16}
-                    aria-hidden="true"
-                    className="shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-brand-700 motion-reduce:transition-none"
-                  />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </Panel>
-  );
-}

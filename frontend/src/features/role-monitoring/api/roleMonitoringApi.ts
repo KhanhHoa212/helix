@@ -39,6 +39,21 @@ export interface RoleMonitoringItem {
   at: string | null;
 }
 
+export type RoleMonitoringFlowKey = "grading" | "attendance" | "submissions";
+
+/** One Vietnam day of a trend; what `first` and `second` count depends on the flow (see the backend's RoleMonitoringFlowDto). */
+export interface RoleMonitoringDay {
+  day: string;
+  first: number;
+  second: number;
+}
+
+export interface RoleMonitoringFlow {
+  key: RoleMonitoringFlowKey;
+  /** Every day of the window, oldest first. */
+  days: RoleMonitoringDay[];
+}
+
 export interface RoleMonitoring {
   role: RoleMonitoringRole;
   checkedAt: string;
@@ -46,6 +61,8 @@ export interface RoleMonitoring {
   /** False on a server without background workers (local development): their functions read Off. */
   workersEnabled: boolean;
   items: RoleMonitoringItem[];
+  /** Daily trends of the role; empty for students. */
+  trend: RoleMonitoringFlow[];
 }
 
 export const roleMonitoringApi = {

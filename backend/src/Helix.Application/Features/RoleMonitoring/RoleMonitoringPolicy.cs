@@ -13,6 +13,17 @@ public static class RoleMonitoringPolicy
     public static readonly TimeSpan ReviewLate = TimeSpan.FromDays(2);
     public static readonly TimeSpan ImportReviewCritical = TimeSpan.FromDays(7);
 
+    /// <summary>How many Vietnam days the trend covers, today included.</summary>
+    public const int TrendDays = 14;
+
+    /// <summary>The daily trends each role sees, in the order the page offers them. Students have none.</summary>
+    public static IReadOnlyList<string> Flows(RoleMonitoringScope scope) => scope switch
+    {
+        RoleMonitoringScope.Coordinator or RoleMonitoringScope.Mentor => ["grading", "attendance"],
+        RoleMonitoringScope.HopeSchool => ["attendance", "submissions"],
+        _ => [],
+    };
+
     /// <summary>The functions each role sees, in the order the page lists them.</summary>
     public static IReadOnlyList<string> Keys(RoleMonitoringScope scope) => scope switch
     {

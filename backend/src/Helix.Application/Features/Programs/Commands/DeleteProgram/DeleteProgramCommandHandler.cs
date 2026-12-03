@@ -19,6 +19,12 @@ public class DeleteProgramCommandHandler : IRequestHandler<DeleteProgramCommand,
         DeleteProgramCommand request,
         CancellationToken cancellationToken)
     {
+        await _context.ExecuteProgramConfigurationAsync(request.Id, token => DeleteLockedAsync(request, token), cancellationToken);
+        return true;
+    }
+
+    private async Task DeleteLockedAsync(DeleteProgramCommand request, CancellationToken cancellationToken)
+    {
         var program = await _context.Programs
             .FirstOrDefaultAsync(p => p.Id == request.Id, cancellationToken);
 
@@ -35,7 +41,5 @@ public class DeleteProgramCommandHandler : IRequestHandler<DeleteProgramCommand,
 
         _context.Programs.Remove(program);
         await _context.SaveChangesAsync(cancellationToken);
-
-        return true;
     }
 }

@@ -28,6 +28,13 @@ internal static class AiTextProviderRegistration
             client.Timeout = TimeSpan.FromSeconds(180));
         services.AddHttpClient<ICatalogAiReviewer, GeminiCatalogReviewer>((sp, client) =>
             client.Timeout = TimeSpan.FromSeconds(sp.GetRequiredService<IOptions<GeminiOptions>>().Value.TimeoutSeconds));
+        // The class creation assistant reads one chat message into draft fields; its attempts share one budget of its own.
+        services.AddHttpClient<IClassAssistantInterpreter, GeminiClassAssistantInterpreter>((sp, client) =>
+            client.Timeout = GeminiClassAssistantInterpreter.Budget(sp.GetRequiredService<IOptions<AssistantOptions>>().Value));
+        services.AddHttpClient<IClassAssistantReplyWriter, GeminiClassAssistantReplyWriter>(client =>
+            client.Timeout = GeminiClassAssistantReplyWriter.Timeout);
+        services.AddHttpClient<IClassAssistantAgent, GeminiClassAssistantAgent>((sp, client) =>
+            client.Timeout = GeminiClassAssistantAgent.Budget(sp.GetRequiredService<IOptions<AssistantOptions>>().Value));
         // The Gemini AI Practice client also implements assignment feedback (FeedbackModel / FeedbackApiKey).
         services.AddTransient<IAiFeedbackService>(sp =>
             (GeminiPersonalizationService)sp.GetRequiredService<IAiPersonalizationService>());

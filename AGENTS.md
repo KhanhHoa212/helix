@@ -50,7 +50,9 @@ The backend `UserRole` enum and frontend `UserRole` union use the same five valu
 | Student | `Student` | Learning profile, sessions, assignments, submissions, grades |
 | Hope School Representative | `HopeSchoolRepresentative` | Student import submission with shared batch history/cancel; dashboard (today's lessons, 20% absence alerts); read-only class workspace for every class holding Hope students (lessons, attendance, assignments, materials, class Excel export); student tracking (detail with attendance log and gradebook, Excel export) |
 
-AI is a planned supporting module, not a user role. Risk scoring, class health, and
+AI is a supporting module, not a user role. Every AI feature runs on Google Gemini (see §3).
+The only AI feature that creates academic records is the academic assistant (Coordinator
+and Admin; it creates programs, courses and classes). Risk scoring, class health, and
 class matching do not currently exist in source code; placement/assessment workflows
 exist as a separate module.
 
@@ -99,6 +101,8 @@ are not architecture sources.
 | Authentication | BCrypt, JWT access token, rotating refresh token in HttpOnly cookie, Google ID token validation |
 | File storage | Cloudflare R2 through the S3-compatible AWS SDK; DB stores object keys/metadata |
 | Email | MailKit SMTP, optional/best-effort infrastructure |
+| AI | Google Gemini only, over `HttpClient` (Function Calling `tools` with `thoughtSignature` preservation for the academic assistant; JSON `responseSchema` for the remaining AI modules), registered in `AiTextProviderRegistration` and `DependencyInjection`: academic assistant (programs, courses, classes), exercise import extraction, question catalog (generation, completion, quality review), placement feedback and proficiency summaries, assignment feedback suggestions for Mentors (background worker), AI practice (question sets, recorded speaking), listening questions. Settings: `Gemini:*` (models, fallbacks, timeouts) and `Assistant:*`; `Gemini:ApiKey` is server-only. DeepSeek and the `Ai:Provider` / `Ai:PracticeProvider` switches were removed: older plans under `docs/development/` that mention them are historical, and leftover `DeepSeek__*` / `Ai__*` keys in a local `.env` are ignored |
+| Pronunciation | Separate Python/FastAPI service in `services/pronunciation-service/` (own Dockerfile and CI workflow), called by the API through `PronunciationService:*` settings |
 | Backend tests | xUnit + Moq + MockQueryable.Moq |
 | Frontend | React 19, TypeScript 6, Vite 8 |
 | Routing/state | React Router 7, TanStack Query 5, React Context/local state |
@@ -238,6 +242,11 @@ programs → courses → classes → sessions → attendance_records
 
 users → notifications
 users → audit_logs (optional actor)
+users → assistant_conversations → assistant_messages
+                  ├→ assistant_turn_metrics (one content-free row per answered chat turn)
+                  ├→ created_program_id → programs (ON DELETE SET NULL)
+                  ├→ created_course_id → courses (ON DELETE SET NULL)
+                  └→ created_class_id → classes (ON DELETE SET NULL)
 ```
 
 Current implementation status:
@@ -250,7 +259,16 @@ Current implementation status:
   transfer/removal, notifications (REST +
   SignalR), Hope School dashboard reads and read-only class workspace (no sharing
   switch: classes holding Hope students are visible automatically) with placement-change
-  notifications, and placement/assessment workflows.
+  notifications, placement/assessment workflows, and the academic assistant (conversational
+  Gemini Function Calling agent with read/validate/draft tools for open programs, courses,
+  classes, timetable, and real mentor conflict checking; the only DB write paths are the
+  confirm commands creating an Active program, an Active course, or an atomic
+  program/course/class bundle with weekly sessions and mentor in one transaction after human
+  review (the coordinator's review is the approval, so assistant-created programs start Active,
+  while the manual Create Program form still starts Draft); the model may end a conversation
+  only by answering "no" to the yes/no question that follows a standalone program or course;
+  at most one program, one course and one class per conversation; history kept 12
+  months, delete button, thumbs up/down, Admin statistics).
 - Not implemented: CSV import, AI matching/grading, risk snapshots, class health,
   general (non–Hope School) reporting.
 - Frontend routes exist for all five roles, but screens without backend support display
@@ -317,6 +335,18 @@ Known implementation gaps that require explicit attention:
 - Third decided exception: when a student import row is rejected by review or skipped by
   cancellation, the Pending account that import created for it is hard-deleted, but only if it
   was never activated and nothing else references it (`UnusedImportAccountCleanup`).
+- Fourth decided exception (academic assistant, formerly the class creation assistant; designed 2026-11-25): the content of a
+  chat with the assistant (`assistant_messages` rows, the conversation `title` and
+  `current_draft`) is hard-deleted when its owner presses delete, or by
+  `AssistantConversationRetentionWorker` once the last message is older than
+  `Assistant:RetentionDays` (default 365). Both go through the single
+  `ClassAssistantContentPurge`, in one `SaveChangesAsync` together with the audit row
+  (`ClassAssistant.ConversationDeleted`, which never holds content). The summary row of
+  `assistant_conversations` and its counters stay, and so do its `assistant_turn_metrics` rows
+  (model, prompt version, outcome, error code, tokens, latency; never content), so the Admin
+  statistics and the Admin report (`/admin/ai-assistant`) do not change.
+  Backups may keep deleted content until they expire. Only the owner can read a
+  conversation (others get 404); Admin sees totals only.
 
 Do not silently resolve these gaps while working on an unrelated task.
 

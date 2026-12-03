@@ -13,6 +13,12 @@ public class DeleteProgramCommandHandlerTests
 {
     private readonly Mock<IApplicationDbContext> _context = new();
 
+    public DeleteProgramCommandHandlerTests()
+    {
+        _context.Setup(c => c.ExecuteProgramConfigurationAsync(It.IsAny<long>(), It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns<long, Func<CancellationToken, Task>, CancellationToken>((_, operation, token) => operation(token));
+    }
+
     [Fact]
     public async Task Handle_WhenProgramHasNoCourses_RemovesProgram()
     {

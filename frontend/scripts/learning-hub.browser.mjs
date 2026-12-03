@@ -166,6 +166,8 @@ const histories = {
 let contextMode = "empty"; // hold | error | empty | mistake | measured
 let availabilityMode = "ok"; // ok | error | resume | cooldown
 let historyMode = "empty"; // empty | mixed | skipped | belowRange
+let selfStudyReady = false; // the server can keep self-study sessions: the hub shows a card per skill
+const selfStudyStarts = []; // bodies of the sets the hub started
 let levelHoldMode = false; // the newest result is lower than the confirmed level and waits for a second one
 const held = [];
 const release = () => {
@@ -179,6 +181,35 @@ function note(text) {
   checks.push(text);
   console.log("PASS " + text);
 }
+const selfStudySession = {
+  id: 501,
+  skill: "Vocabulary",
+  practiceLevel: "A1",
+  status: "InProgress",
+  reason: "WeakestSkill",
+  questionCount: 1,
+  answeredCount: 0,
+  correctCount: 0,
+  createdAt: "2026-12-04T00:00:00Z",
+  items: [
+    {
+      id: 9001,
+      position: 1,
+      prompt: "Pick the word that means happy.",
+      instructions: "Choose one answer.",
+      type: "SingleChoice",
+      level: "A1",
+      source: "Approved",
+      isReview: false,
+      scored: true,
+      options: [
+        { key: "A", content: "glad" },
+        { key: "B", content: "angry" },
+      ],
+      reported: false,
+    },
+  ],
+};
 const reply = (route, data, status = 200) =>
   route.fulfill({
     status,
@@ -328,6 +359,45 @@ try {
           newlyMasteredTags: ["past_simple"],
         });
       }
+      if (
+        selfStudyReady &&
+        url.pathname === "/api/student/self-study/recommendations"
+      )
+        return reply(route, {
+          items: [
+            {
+              kind: "Practice",
+              reason: "WeakestSkill",
+              skill: "Vocabulary",
+              minutes: 5,
+              target: "self-study",
+            },
+          ],
+          selfStudyAvailable: true,
+          sessionsReady: true,
+          skills: [
+            { skill: "Grammar", available: true, practiceLevel: "A1" },
+            {
+              skill: "Vocabulary",
+              available: true,
+              practiceLevel: "A1",
+              measuredLevel: "A2",
+            },
+            { skill: "Reading", available: false, practiceLevel: "A1" },
+          ],
+          openMistakeCount: 2,
+          generatedAt: "2026-12-04T00:00:00Z",
+        });
+      if (
+        selfStudyReady &&
+        url.pathname === "/api/student/self-study/sessions" &&
+        route.request().method() === "POST"
+      ) {
+        selfStudyStarts.push(route.request().postDataJSON());
+        return reply(route, selfStudySession);
+      }
+      if (url.pathname.startsWith("/api/student/self-study/sessions/"))
+        return reply(route, selfStudySession);
       // The self-study home, as a server without the session tables answers it.
       if (url.pathname === "/api/student/self-study/recommendations")
         return reply(route, {
@@ -828,6 +898,78 @@ try {
   await atAddress("/student/self-study");
   note(
     "the hub has one self-study card, and the old drill address leads to the same page",
+  );
+
+  // The hub starts written practice in one tap: a card per skill, the one the server suggests stands out, and the first
+  // question opens without stopping on the self-study home.
+  selfStudyReady = true;
+  historyMode = "empty";
+  await load("mistake");
+  await waitState("ready");
+  const hubSelfStudy = page.locator('[data-hub-self-study="ready"]');
+  await hubSelfStudy.waitFor();
+  assert.equal(
+    await page.locator('[data-hub-skill="Vocabulary"][data-suggested]').count(),
+    1,
+    "the suggested skill does not stand out",
+  );
+  assert.equal(
+    await page.locator('[data-hub-skill="Grammar"][data-suggested]').count(),
+    0,
+  );
+  assert.equal(
+    await page.locator('[data-hub-skill="Reading"]').isDisabled(),
+    true,
+  );
+  assert.equal(
+    await page
+      .getByRole("button", {
+        name: new RegExp(await tr("selfStudy:card.title")),
+      })
+      .count(),
+    0,
+    "the hub kept the plain self-study card next to the skill cards",
+  );
+  await page.locator('[data-hub-session-size="15"]').click();
+  await page.locator('[data-hub-skill="Grammar"]').click();
+  await atAddress("/student/self-study?session=501");
+  assert.deepEqual(selfStudyStarts.at(-1), {
+    skill: "Grammar",
+    questionCount: 15,
+  });
+  await page.getByText("Pick the word that means happy.").waitFor();
+  // The main button follows the same one-tap rule and carries why this skill was suggested.
+  await page.evaluate(() =>
+    window.hubTest.router.navigate("/student/learning"),
+  );
+  await waitState("ready");
+  await page
+    .getByRole("button", {
+      name: await tr("studentHome:hub.start"),
+      exact: true,
+    })
+    .click();
+  await atAddress("/student/self-study?session=501");
+  assert.deepEqual(selfStudyStarts.at(-1), {
+    skill: "Vocabulary",
+    reason: "WeakestSkill",
+    questionCount: 15,
+  });
+  await page.evaluate(() =>
+    window.hubTest.router.navigate("/student/learning"),
+  );
+  await waitState("ready");
+  await page.locator("[data-hub-mistakes]").click();
+  await atAddress("/student/self-study?review=1");
+  await page.evaluate(() =>
+    window.hubTest.router.navigate("/student/learning"),
+  );
+  await waitState("ready");
+  await page.locator("[data-hub-self-study-more]").click();
+  await atAddress("/student/self-study");
+  selfStudyReady = false;
+  note(
+    "the hub starts written practice in one tap, from a skill card or the main button, and keeps links to mistakes and history",
   );
 
   // A review set is asked for once, and the set on screen is never swapped under the student.

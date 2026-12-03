@@ -20,6 +20,8 @@ import { Button } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import { selfStudyApi } from "../../self-study/api/selfStudyApi";
 import type { SelfStudySkill } from "../../self-study/types";
+import { HubSelfStudySection } from "../../self-study/components/HubSelfStudySection";
+import { useStartSelfStudy } from "../../self-study/hooks/useStartSelfStudy";
 import { StudentProficiencyCard } from "../../placement/components/StudentProficiencyCard";
 import { isLevelConfirmed } from "../../proficiency/proficiencyModel";
 import { DolphinMascot } from "@/components/common/DolphinMascot";
@@ -177,6 +179,8 @@ export function AiPracticeHubView({
     retry: false,
   });
 
+  const selfStudy = useStartSelfStudy();
+
   // The hub has three mutually-exclusive context states: loading (nothing claimed yet), error (announced politely,
   // practice cards stay usable), and ready (the real student context).
   const contextState: "ready" | "loading" | "error" = hasContext
@@ -209,6 +213,13 @@ export function AiPracticeHubView({
   const suggested = textMistake ? formatMistakeTag(textMistake) : topMistake;
   const speak = () => onSelectCategory("roleplay");
   const topPlan = recommendationsQuery.data?.items[0] ?? null;
+  const selfStudyOverview = recommendationsQuery.data?.sessionsReady
+    ? recommendationsQuery.data
+    : null;
+  const selfStudyReady = selfStudyOverview !== null;
+  const suggestedSkill =
+    topPlan?.target === "self-study" && topPlan.skill ? topPlan.skill : null;
+  const cardSpan = selfStudyReady ? "sm:col-span-4" : "sm:col-span-6";
 
   const fallbackNextStep = suggested
     ? {
@@ -247,7 +258,15 @@ export function AiPracticeHubView({
     if (topPlan.skill) {
       const skillLabel = t(`selfStudy:skills.${topPlan.skill}`);
       return {
-        open: () => navigate(`/student/self-study?skill=${topPlan.skill}`),
+        // One tap: the set starts and its first question opens. Before the server can keep sessions, the page explains why not.
+        open: () =>
+          selfStudyReady
+            ? selfStudy.start({
+                skill: topPlan.skill!,
+                detailLabel: topPlan.detailTag,
+                reason: topPlan.reason,
+              })
+            : navigate(`/student/self-study?skill=${topPlan.skill}`),
         title: topPlan.detailTag
           ? t("selfStudy:suggestTitleDetail", {
               skill: skillLabel,
@@ -414,6 +433,7 @@ export function AiPracticeHubView({
                       <Button
                         variant="primary"
                         icon={ArrowRight}
+                        isLoading={selfStudy.isStarting}
                         onClick={nextStep.open}
                         className="rounded-xl px-6 py-2.5 font-bold cursor-pointer shadow-sm hover:shadow-md transition-all text-sm"
                       >
@@ -517,7 +537,15 @@ export function AiPracticeHubView({
                 </h2>
               </div>
 
-              {/* Bento Grid: two rows of two */}
+              {/* Written practice: a card per skill that opens the first question in one tap */}
+              {selfStudyOverview && (
+                <HubSelfStudySection
+                  overview={selfStudyOverview}
+                  suggestedSkill={suggestedSkill}
+                />
+              )}
+
+              {/* Bento Grid: two rows of two, or one row of three once written practice has its own section */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
                 {/* 1. AI Speaking (Row 1 - Left) */}
                 <ActionCard
@@ -526,7 +554,7 @@ export function AiPracticeHubView({
                   tag={t("studentHome:hub.tagAiTutor")}
                   title={t("studentHome:hub.speakingTitle")}
                   description={t("studentHome:hub.cardSpeakingDesc")}
-                  className="col-span-12 sm:col-span-6"
+                  className={cn("col-span-12", cardSpan)}
                   visual={
                     <div className="flex items-center gap-1 rounded-full bg-sky-100/70 border border-sky-200/60 px-2.5 py-1 text-[10px] font-extrabold text-sky-900 shadow-2xs">
                       <div className="flex items-center gap-0.5" aria-hidden>
@@ -544,20 +572,22 @@ export function AiPracticeHubView({
                 />
 
                 {/* 2. Self-study: questions from the school's bank, and the review of mistakes (Row 1 - Right) */}
-                <ActionCard
-                  icon={BookOpen}
-                  accent="emerald"
-                  tag={t("selfStudy:card.tag")}
-                  title={t("selfStudy:card.title")}
-                  description={t("selfStudy:card.description")}
-                  className="col-span-12 sm:col-span-6"
-                  visual={
-                    <div className="flex items-center gap-1 rounded-full bg-emerald-100/80 border border-emerald-200/70 px-2.5 py-1 text-[10px] font-extrabold text-emerald-900 shadow-2xs">
-                      <span>{t("selfStudy:card.tag")}</span>
-                    </div>
-                  }
-                  onClick={() => navigate("/student/self-study")}
-                />
+                {!selfStudyReady && (
+                  <ActionCard
+                    icon={BookOpen}
+                    accent="emerald"
+                    tag={t("selfStudy:card.tag")}
+                    title={t("selfStudy:card.title")}
+                    description={t("selfStudy:card.description")}
+                    className="col-span-12 sm:col-span-6"
+                    visual={
+                      <div className="flex items-center gap-1 rounded-full bg-emerald-100/80 border border-emerald-200/70 px-2.5 py-1 text-[10px] font-extrabold text-emerald-900 shadow-2xs">
+                        <span>{t("selfStudy:card.tag")}</span>
+                      </div>
+                    }
+                    onClick={() => navigate("/student/self-study")}
+                  />
+                )}
 
                 {/* 3. Listening Video Hub (Row 2 - Left) */}
                 <ActionCard
@@ -566,7 +596,7 @@ export function AiPracticeHubView({
                   tag={t("studentHome:hub.tagYoutube")}
                   title={t("studentHome:hub.cardListeningTitle")}
                   description={t("studentHome:hub.cardListeningDesc")}
-                  className="col-span-12 sm:col-span-6"
+                  className={cn("col-span-12", cardSpan)}
                   visual={
                     <div className="flex items-center gap-1 rounded-full bg-purple-100/80 border border-purple-200/70 px-2 py-0.5 text-[10px] font-extrabold text-purple-900 shadow-2xs">
                       <span
@@ -586,7 +616,7 @@ export function AiPracticeHubView({
                   tag={t("studentHome:hub.tagGames")}
                   title={t("studentHome:hub.gamesTitle")}
                   description={t("studentHome:hub.gamesDesc")}
-                  className="col-span-12 sm:col-span-6"
+                  className={cn("col-span-12", cardSpan)}
                   visual={
                     <div className="flex items-center gap-1 rounded-full bg-rose-100/80 border border-rose-200/70 px-2.5 py-0.5 text-[10px] font-extrabold text-rose-900 shadow-2xs">
                       <Trophy size={11} className="text-rose-600" aria-hidden />

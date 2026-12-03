@@ -8,7 +8,7 @@ Liên kết tài liệu liên quan:
 - [self-study-test-plan.md](self-study-test-plan.md)
 - [proficiency-profile-plan.md](proficiency-profile-plan.md)
 
-Trạng thái: **Pha 1 (`UF1`–`UF4`) đã triển khai (2026-12-04) và đã sửa các điểm còn hở sau bản review cùng ngày (xem "Sửa sau review Pha 1" bên dưới); chưa commit. Pha 2 (`UF5`–`UF6`) và Pha 3 (`UF7`–`UF9`) chưa triển khai**.
+Trạng thái: **Pha 1 (`UF1`–`UF4`) đã triển khai và commit (2026-12-04, đã sửa sau review cùng ngày). Pha 2 (`UF5`–`UF6`) đã triển khai ngày 2026-12-04, chưa commit. Pha 3 (`UF7`–`UF9`) chưa triển khai**.
 - **Pha 1 & Pha 2:** không cần migration.
 - **Pha 3 (Kế hoạch hôm nay):** cần 1 migration nhỏ cho bảng `daily_study_plans` và cột `daily_goal_minutes` trên `learning_profiles`.
 
@@ -77,9 +77,16 @@ Kết quả kiểm tra (2026-12-04): `dotnet test` (Rehearsal) 4670/4670 đạt;
 
 Chưa phủ: nút chính của Hồ sơ năng lực chỉ được kiểm bằng API giả lập, chưa có bài kiểm tra với backend thật qua trình duyệt; số câu lệnh DB của trang Hồ sơ năng lực (đọc đầu vào planner thêm 4–5 câu lệnh, `SkillAreas` đọc hai lần) chưa có ngưỡng đo trong bộ native.
 
-### Pha 2 — Tối ưu Trung tâm học tập: 1 chạm vào câu hỏi đầu tiên *(Chưa triển khai)*
-- **UF5 (Frontend):** Tạo `HubSelfStudySection.tsx` độc lập gắn vào `AiPracticeHubView` (3 thẻ `Ngữ pháp · Từ vựng · Đọc hiểu` + bộ chọn số câu gọn + link lịch sử), bấm 1 chạm vào thẳng `/student/self-study?session=ID`.
-- **UF6 (Frontend):** Thu gọn `SelfStudyHome.tsx` thành trang Lịch sử & Tự chọn, bỏ khối lịch tuần lặp với Hub.
+### Pha 2 — Tối ưu Trung tâm học tập: 1 chạm vào câu hỏi đầu tiên ✅ *(Triển khai 2026-12-04, chỉ frontend, chưa commit)*
+- **UF5 (Frontend):** `HubSelfStudySection.tsx` (mới) gắn vào `AiPracticeHubView`: một thẻ cho mỗi kỹ năng (Ngữ pháp · Từ vựng · Đọc hiểu) kèm mức đang luyện, bộ chọn số câu `5/10/15/20` (dùng chung `useSessionSize`, nhớ trên máy), thẻ kỹ năng mà gợi ý đầu tiên của server nêu được đánh dấu "Gợi ý", và hai đường dẫn nhỏ (ôn lỗi sai khi có, lịch sử và lựa chọn khác).
+  - Bấm thẻ gọi `POST /api/student/self-study/sessions` rồi mở thẳng `/student/self-study?session=ID` (hook mới `useStartSelfStudy`, có toast khi bộ câu có "notice"). Kỹ năng đang có bài mở dở thì thẻ đi tiếp bài đó (`openSessionId`) thay vì bắt đầu lại, vì bắt đầu lại sẽ kết thúc bài cũ.
+  - Nút chính của Hub (bước đầu tiên của planner) cũng bắt đầu thẳng bài luyện, kèm `detailLabel` và `reason`; bước xếp lớp vẫn đi tới Hồ sơ năng lực.
+  - Khi server chưa giữ được phiên tự học (`sessionsReady = false`) hoặc chưa tải xong, Hub giữ thẻ "Tự học" cũ dẫn tới `/student/self-study`; khi khối mới hiện, thẻ cũ bị bỏ và ba thẻ còn lại (Luyện nói, Nghe, Trò chơi) chia một hàng ba. Không đụng luồng Luyện nói; `AiPracticeHubView.tsx` chỉ sửa phần thẻ tự học, nút chính và độ rộng thẻ.
+- **UF6 (Frontend):** `SelfStudyHome.tsx` thành trang Lịch sử & Tự chọn: bỏ thẻ "Gợi ý hôm nay" (đã có ở Hub), giữ chọn số câu, ba thẻ kỹ năng, combo, ôn lỗi sai và lịch sử. `CompanionRail` bỏ dải lịch tuần ở chế độ trang chủ (Hub đã có), giữ chuỗi ngày, số bài đã xong, độ chính xác và mức đang luyện. Địa chỉ `/student/self-study` và mọi tham số (`session`, `then`, `prev`, `review`, `fromSessionId`, `skill`) giữ nguyên.
+
+Kiểm tra (2026-12-04): `typecheck`, `lint`, `test:i18n` (46/46), `test:quality`, `test:proficiency`, `test:routes` EXIT=0; `test:self-study` 14 PASS và `test:learning-hub` 20 PASS. Kịch bản `self-study.browser.mjs` đã đổi theo UF6 (home không còn gợi ý và tuần, bắt đầu bằng thẻ kỹ năng) và `learning-hub.browser.mjs` có bước mới cho UF5 (đánh dấu "Gợi ý", thẻ Đọc hiểu bị khóa, bấm thẻ gửi `{skill, questionCount}`, nút chính gửi thêm `reason`, hai link nhỏ, không còn thẻ "Tự học" cũ).
+
+Chưa phủ: chỉ kiểm với API giả lập, chưa chạy với backend thật; nhánh "đi tiếp bài đang mở dở" của thẻ và nhánh Hub khi `sessionsReady = false` ở giao diện hẹp chưa có kịch bản riêng (nhánh sau đã có ở bước thẻ "Tự học" cũ); `ProficiencyProfilePage` vẫn tự bắt đầu bài bằng mutation riêng, chưa dùng `useStartSelfStudy`; chưa đo `Time-to-first-question` thật.
 
 ### Pha 3 — Kế hoạch hôm nay & Trạm chuyển tiếp liền mạch *(Chưa triển khai, 1 migration nhỏ)*
 - **UF7 (Backend):** Thêm `daily_goal_minutes` (`5 | 10 | 15`, mặc định `10`) vào `learning_profiles` và bảng nhẹ `daily_study_plans` (`student_id`, `plan_date`, `goal_minutes`, `steps_json`) ổn định trong ngày giờ VN, an toàn với trần `12 AI jobs/ngày`, tính hoàn thành bước khi `Completed` đủ câu / đủ `MinScoredAnswers`.

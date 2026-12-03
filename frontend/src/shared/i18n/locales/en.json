@@ -9458,6 +9458,13 @@
       "title": "Self-study",
       "description": "Practise grammar, vocabulary and reading, and review your mistakes."
     },
+    "hub": {
+      "description": "Pick a skill and the first question opens right away.",
+      "suggested": "Suggested",
+      "continue": "Continue set",
+      "more": "History and more",
+      "mistakes": "Review {{count}} mistakes"
+    },
     "backToHub": "Back to Learning Hub",
     "backToSelfStudy": "Back to self-study",
     "backToSpeaking": "Back to speaking",

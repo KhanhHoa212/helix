@@ -40,7 +40,34 @@ public sealed class GetRoleMonitoringQueryHandler(
                 workers.CalendarConfigured))
             .ToList();
 
+        var trend = await ReadTrendAsync(scope, actor.Id, now, cancellationToken);
+
         return new RoleMonitoringDto(
-            role, now, RoleMonitoringPolicy.Overall(items.Select(i => i.Status)), workers.JobsEnabled, items);
+            role, now, RoleMonitoringPolicy.Overall(items.Select(i => i.Status)), workers.JobsEnabled, items, trend);
+    }
+
+    /// <summary>Every flow of the role with every day of the window, so the chart never has holes.</summary>
+    private async Task<IReadOnlyList<RoleMonitoringFlowDto>> ReadTrendAsync(
+        RoleMonitoringScope scope, long userId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var flows = RoleMonitoringPolicy.Flows(scope);
+        if (flows.Count == 0) return [];
+
+        var rows = await db.ReadRoleMonitoringTrendAsync(
+            scope, userId, now, RoleMonitoringPolicy.TrendDays, cancellationToken);
+        var byDay = rows.ToDictionary(r => (r.Flow, r.Day));
+        var today = DateOnly.FromDateTime(now.UtcDateTime.AddHours(7));
+        var days = Enumerable.Range(0, RoleMonitoringPolicy.TrendDays)
+            .Select(offset => today.AddDays(offset - RoleMonitoringPolicy.TrendDays + 1))
+            .ToList();
+
+        return flows
+            .Select(flow => new RoleMonitoringFlowDto(
+                flow,
+                days.Select(day => byDay.TryGetValue((flow, day), out var row)
+                        ? new RoleMonitoringDayDto(day, row.First, row.Second)
+                        : new RoleMonitoringDayDto(day, 0, 0))
+                    .ToList()))
+            .ToList();
     }
 }

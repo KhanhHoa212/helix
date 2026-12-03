@@ -315,6 +315,15 @@ public interface IApplicationDbContext
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Reads the two daily counts of every trend the role sees over the last <paramref name="days"/> Vietnam days in one
+    /// read-only statement, inside the same data limits as <see cref="ReadRoleMonitoringAsync"/>. Only days with
+    /// activity come back.
+    /// </summary>
+    Task<IReadOnlyList<Features.RoleMonitoring.RoleMonitoringTrendCounts>> ReadRoleMonitoringTrendAsync(
+        Features.RoleMonitoring.RoleMonitoringScope scope, long userId, DateTimeOffset now, int days,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Changes the thumbs vote of one assistant answer from <paramref name="previous"/> to <paramref name="rating"/> and moves
     /// the thumbs counters of its conversation by the difference (never below 0), in one transaction. The conversation row's
     /// <c>updated_at</c> is NOT touched: it is the version the chat turns and confirm buttons check, and a vote must not

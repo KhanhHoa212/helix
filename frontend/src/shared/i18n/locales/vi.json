@@ -8181,6 +8181,105 @@
         "lastSuccess": "thành công gần nhất {{when}}",
         "lastFailure": "lỗi gần nhất {{kind}} lúc {{when}}",
         "threshold": "Có sự cố khi 5 lần gọi liên tiếp thất bại hoặc API key bị từ chối. Cần chú ý khi bị giới hạn quota, hoặc từ 3 lần lỗi trong một giờ. Số liệu nằm trong bộ nhớ nên về 0 khi khởi động lại."
+      },
+      "bento": {
+        "health": "Chỉ số sức khỏe",
+        "updatedEvery": "{{time}} · Tự làm mới {{every}}",
+        "updatedManual": "{{time}} · Không tự làm mới",
+        "pill": "{{pct}}% ổn định · {{verdict}}",
+        "pillLoading": "Đang kiểm tra",
+        "loadFailed": "Không tải được số liệu giám sát",
+        "gaugeCaption": "{{healthy}} trên {{total}} mục ổn định",
+        "gaugeNone": "Chưa có mục nào đang chạy",
+        "gaugeLabel": "Sức khỏe {{value}}%, {{caption}}",
+        "kpiFilter": "Bấm để lọc bảng theo tình trạng này",
+        "summary": "Tóm tắt nhanh:",
+        "chartHint": "Rê chuột, chạm hoặc dùng phím mũi tên để xem từng ngày.",
+        "tableTitle": "Đầu mục giám sát ({{count}})",
+        "tabsLabel": "Lọc theo tình trạng",
+        "tabs": {
+          "all": "Tất cả",
+          "attention": "Cần chú ý",
+          "healthy": "Ổn định"
+        },
+        "filter": "Lọc: {{label}}",
+        "clear": "Bỏ lọc",
+        "clearFilter": "Bỏ lọc {{label}}",
+        "open": "Mở",
+        "openItem": "Mở {{name}}",
+        "noRows": "Không có mục nào khớp bộ lọc.",
+        "donutHint": "Rê chuột để xem nhanh, bấm để lọc bảng.",
+        "admin": {
+          "gaugeCaption": "{{healthy}} trên {{total}} phần ổn định",
+          "mini": {
+            "database": "Phản hồi DB",
+            "errors": "Lỗi API {{minutes}} phút",
+            "waiting": "Việc đang chờ",
+            "open": "Bấm để mở tab chi tiết"
+          },
+          "specs": {
+            "version": "Phiên bản",
+            "environment": "Môi trường",
+            "uptime": "Đã chạy",
+            "users": "Người đang hoạt động"
+          },
+          "trend": {
+            "title": "Đăng nhập {{days}} ngày",
+            "first": "Thành công",
+            "second": "Thất bại",
+            "compare": "Tỉ lệ thất bại",
+            "aria": "Biểu đồ đăng nhập {{days}} ngày: thành công và thất bại",
+            "summary": "{{days}} ngày qua có {{ok}} lượt đăng nhập thành công và {{failed}} lượt thất bại. Hiện có {{accounts}} tài khoản đang sai mật khẩu liên tiếp và {{locked}} tài khoản bị khóa."
+          },
+          "names": {
+            "server": "Máy chủ API",
+            "database": "Cơ sở dữ liệu",
+            "ai": "Gemini AI",
+            "workers": "Việc nền",
+            "queues": "Hàng đợi",
+            "security": "Đăng nhập và bảo mật"
+          },
+          "figures": {
+            "server": "Yêu cầu {{minutes}} phút",
+            "database": "Thời gian phản hồi",
+            "ai": "Lượt gọi {{minutes}} phút",
+            "workers": "Đang chạy bình thường",
+            "queues": "Việc đang chờ",
+            "security": "Tài khoản sai liên tiếp"
+          },
+          "meters": {
+            "server": "{{value}}% yêu cầu không lỗi trong {{minutes}} phút qua",
+            "database": "Còn trống {{value}}% dung lượng gói",
+            "ai": "{{value}}% lượt gọi Gemini thành công",
+            "workers": "{{value}}% việc nền đang chạy bình thường",
+            "queues": "{{value}}% việc xong trong 24 giờ không bị lỗi",
+            "security": "{{value}}% lượt đăng nhập hôm nay thành công",
+            "none": "Chưa đủ số liệu để tính"
+          },
+          "sentences": {
+            "databaseOk": "Phản hồi {{ms}} ms, dung lượng và kết nối trong giới hạn",
+            "workersOk": "Mọi việc nền chạy bình thường",
+            "workersOff": "Việc nền đang tắt trên máy chủ này",
+            "workersSomeOff": "{{running}} việc nền đang chạy, {{off}} việc đang tắt trên máy chủ này",
+            "queuesOk": "Mọi hàng đợi chạy bình thường",
+            "queuesFlagged_one": "{{count}} hàng đợi cần chú ý: {{names}}",
+            "queuesFlagged_other": "{{count}} hàng đợi cần chú ý: {{names}}",
+            "security": "Hôm nay {{failed}} lần sai mật khẩu, {{locked}} lần khóa tài khoản"
+          },
+          "columns": {
+            "item": "Thành phần",
+            "stability": "Mức ổn định",
+            "status": "Trạng thái",
+            "figure": "Số liệu",
+            "action": "Mở tab chi tiết"
+          },
+          "donutTitle": "Các phần đang theo dõi",
+          "donutCenter": "phần đang theo dõi",
+          "donutEmpty": "Chưa có phần nào",
+          "priorityTitle": "Nên xử lý trước",
+          "priorityEmpty": "Không có phần nào cần xử lý.",
+          "openTab": "Mở tab {{name}}"
+        }
       }
     },
     "home": {
@@ -8590,6 +8689,81 @@
             "manyMissed_other": "{{count}} học sinh bỏ từ 3 bài trở lên trong 14 ngày qua"
           }
         }
+      },
+      "bento": {
+        "specs": {
+          "items": "Đầu mục theo dõi",
+          "itemsValue_one": "{{count}} mục",
+          "itemsValue_other": "{{count}} mục",
+          "workers": "Việc nền",
+          "workersOn": "Đang chạy",
+          "workersOff": "Tắt trên máy này",
+          "calendar": "Google Calendar",
+          "calendarState": {
+            "connected": "Đã kết nối",
+            "notConnected": "Chưa kết nối",
+            "notConfigured": "Chưa cấu hình",
+            "reconnect": "Cần kết nối lại",
+            "syncError": "Đồng bộ lỗi",
+            "syncLate": "Đồng bộ trễ",
+            "unknown": "Chưa rõ"
+          },
+          "students": "Học sinh đang học",
+          "studentsValue_one": "{{count}} học sinh",
+          "studentsValue_other": "{{count}} học sinh",
+          "todaySessions": "Buổi còn dạy hôm nay",
+          "todaySessionsValue_one": "{{count}} buổi",
+          "todaySessionsValue_other": "{{count}} buổi",
+          "recentSubmissions": "Bài nộp 7 ngày qua",
+          "recentSubmissionsValue_one": "{{count}} bài",
+          "recentSubmissionsValue_other": "{{count}} bài"
+        },
+        "columns": {
+          "item": "Đầu mục",
+          "progress": "Tỉ lệ xong",
+          "status": "Trạng thái",
+          "count": "Số việc",
+          "action": "Mở trang xử lý"
+        },
+        "progressTitle": "Đã xong {{done}} trên {{total}} việc",
+        "progressNone": "Chưa có việc để tính tỉ lệ",
+        "donutTitle": "Việc cần làm theo đầu mục",
+        "donutCenter": "việc cần làm",
+        "donutEmpty": "Không có việc tồn",
+        "trendTitle": "Xu hướng {{days}} ngày",
+        "flowsLabel": "Chọn số liệu cho biểu đồ",
+        "chartAria": "Biểu đồ {{days}} ngày: {{a}} và {{b}}",
+        "noActivity": "{{days}} ngày qua chưa có hoạt động nào.",
+        "flows": {
+          "grading": {
+            "label": "Chấm bài",
+            "first": "Bài nộp mới",
+            "second": "Bài chấm lần đầu",
+            "compare": "Chênh lệch",
+            "summary": "{{days}} ngày qua có {{first}} bài nộp mới và {{second}} bài được chấm lần đầu. Hiện còn {{waiting}} bài chờ chấm."
+          },
+          "attendance": {
+            "label": "Điểm danh",
+            "first": "Buổi đã dạy",
+            "second": "Buổi đã điểm danh",
+            "compare": "Chưa điểm danh",
+            "summary": "{{days}} ngày qua có {{first}} buổi đã dạy xong, mentor điểm danh {{second}} buổi."
+          },
+          "hopeAttendance": {
+            "label": "Chuyên cần",
+            "first": "Lượt có mặt",
+            "second": "Lượt vắng",
+            "compare": "Tỉ lệ có mặt",
+            "summary": "{{days}} ngày qua có {{first}} lượt có mặt và {{second}} lượt vắng, tỉ lệ có mặt {{rate}}%."
+          },
+          "submissions": {
+            "label": "Nộp bài",
+            "first": "Bài đã nộp",
+            "second": "Quá hạn chưa nộp",
+            "summary": "{{days}} ngày qua học sinh nộp {{first}} bài, {{second}} lượt bài quá hạn mà chưa nộp."
+          }
+        },
+        "priorityTitle": "Nên xử lý trước"
       }
     }
   },

@@ -342,6 +342,9 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<ListeningQuizAttempt> ListeningQuizAttempts => Set<ListeningQuizAttempt>();
     public DbSet<StudentListeningVideo> StudentListeningVideos => Set<StudentListeningVideo>();
     public DbSet<AiPracticeTurn> AiPracticeTurns => Set<AiPracticeTurn>();
+    public DbSet<AssistantConversation> AssistantConversations => Set<AssistantConversation>();
+    public DbSet<AssistantMessage> AssistantMessages => Set<AssistantMessage>();
+    public DbSet<AssistantTurnMetric> AssistantTurnMetrics => Set<AssistantTurnMetric>();
     public DbSet<PracticeDeck> PracticeDecks => Set<PracticeDeck>();
     public DbSet<PracticeItem> PracticeItems => Set<PracticeItem>();
     public DbSet<DictationGameAttempt> DictationGameAttempts => Set<DictationGameAttempt>();
@@ -823,6 +826,36 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
             """, cancellationToken);
     }
 
+    public async Task<bool> ChangeAssistantFeedbackAsync(long conversationId, long messageId, short? previous, short? rating,
+        DateTimeOffset? ratedAt, CancellationToken cancellationToken = default)
+    {
+        var changed = false;
+        await ExecuteInTransactionAsync(async token =>
+        {
+            // The WHERE on the old vote makes the change a compare-and-swap, so two tabs voting at once cannot both count.
+            var rows = await Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE assistant_messages
+                SET feedback = CAST({rating} AS smallint), feedback_at = CAST({ratedAt} AS timestamp with time zone)
+                WHERE message_id = {messageId}
+                  AND conversation_id = {conversationId}
+                  AND feedback IS NOT DISTINCT FROM CAST({previous} AS smallint)
+                """, token);
+            if (rows == 0) return;
+
+            var up = (rating == 1 ? 1 : 0) - (previous == 1 ? 1 : 0);
+            var down = (rating == -1 ? 1 : 0) - (previous == -1 ? 1 : 0);
+            // Deliberately leaves updated_at alone (it is the conversation's concurrency token).
+            await Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE assistant_conversations
+                SET thumbs_up_count = GREATEST(0, thumbs_up_count + {up}),
+                    thumbs_down_count = GREATEST(0, thumbs_down_count + {down})
+                WHERE conversation_id = {conversationId}
+                """, token);
+            changed = true;
+        }, cancellationToken);
+        return changed;
+    }
+
     // Outbox claiming is one atomic UPDATE per step, so two processor instances can never
     // hold the same job. FOR UPDATE SKIP LOCKED lets competing claimants take other rows
     // instead of queueing behind the same batch; the lease releases jobs abandoned by a
@@ -1076,6 +1109,45 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
         await operation(token);
     }, cancellationToken);
 
+    public async Task ExecuteClassCreationAsync(long programId, long? mentorId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await ExecuteLockedAsync(async token =>
+            {
+                await Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock_shared(hashtextextended('timetable-configuration', 0))", token);
+                await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM programs WHERE program_id = {programId} FOR NO KEY UPDATE", token);
+                if (mentorId.HasValue)
+                    await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM users WHERE user_id = {mentorId.Value} FOR SHARE", token);
+                await operation(token);
+            }, cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException error)
+        {
+            throw new ConflictException("The class or sessions changed concurrently. Refresh and review the plan again.", error);
+        }
+    }
+
+    public async Task ExecuteClassBundleCreationAsync(long? mentorId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await ExecuteLockedAsync(async token =>
+            {
+                await Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock_shared(hashtextextended('timetable-configuration', 0))", token);
+                if (mentorId.HasValue)
+                    await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM users WHERE user_id = {mentorId.Value} FOR SHARE", token);
+                await operation(token);
+            }, cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException error)
+        {
+            throw new ConflictException("The class or sessions changed concurrently. Refresh and review the plan again.", error);
+        }
+    }
+
     public async Task ExecuteClassScheduleAsync(long classId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default)
     {
@@ -1227,6 +1299,18 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
             throw new ConflictException("A competing submission or grade changed this record. Refresh and try again.", exception);
         }
         catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: "uq_assistant_messages_client_message_id"
+            })
+        {
+            throw new ConflictException(
+                "This message was already sent. Reload the conversation.",
+                exception,
+                "ASSISTANT_DUPLICATE_MESSAGE");
+        }
+        catch (DbUpdateException exception) when (
             exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } conflict &&
             conflict.ConstraintName is "uq_exercise_question_feedbacks_assignment_question" or "uq_eqfv_feedback_version")
         {
@@ -1253,7 +1337,8 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
         {
             throw new ConflictException(
                 "The class or assigned mentor already has an overlapping session.",
-                exception);
+                exception,
+                "SESSION_SCHEDULE_OVERLAP");
         }
     }
 }

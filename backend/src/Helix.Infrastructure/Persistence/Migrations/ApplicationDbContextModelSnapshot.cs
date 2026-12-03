@@ -970,6 +970,336 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.ToTable("assignment_file_deletions", (string)null);
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.AssistantConversation", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("conversation_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("AiErrorCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("ai_error_count");
+
+                    b.Property<int>("AssistantMessageCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("assistant_message_count");
+
+                    b.Property<DateTimeOffset?>("ClassCreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("class_created_at");
+
+                    b.Property<DateTimeOffset?>("ContentPurgedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("content_purged_at");
+
+                    b.Property<DateTimeOffset?>("CourseCreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("course_created_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<long?>("CreatedClassId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_class_id");
+
+                    b.Property<long?>("CreatedCourseId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_course_id");
+
+                    b.Property<long?>("CreatedProgramId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_program_id");
+
+                    b.Property<string>("CurrentDraftJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("current_draft");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<long>("InputTokensTotal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("input_tokens_total");
+
+                    b.Property<DateTimeOffset>("LastMessageAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_message_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<long>("LatencyMsTotal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("latency_ms_total");
+
+                    b.Property<long>("OutputTokensTotal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("output_tokens_total");
+
+                    b.Property<DateTimeOffset?>("ProgramCreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("program_created_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasDefaultValue("drafting")
+                        .HasColumnName("status");
+
+                    b.Property<int>("ThumbsDownCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("thumbs_down_count");
+
+                    b.Property<int>("ThumbsUpCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("thumbs_up_count");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("user_id");
+
+                    b.Property<int>("UserMessageCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("user_message_count");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedClassId")
+                        .HasDatabaseName("idx_assistant_conversations_created_class");
+
+                    b.HasIndex("CreatedCourseId")
+                        .HasDatabaseName("idx_assistant_conversations_created_course");
+
+                    b.HasIndex("CreatedProgramId")
+                        .HasDatabaseName("idx_assistant_conversations_created_program");
+
+                    b.HasIndex("LastMessageAt")
+                        .HasDatabaseName("idx_assistant_conversations_last_message")
+                        .HasFilter("content_purged_at IS NULL");
+
+                    b.HasIndex("UserId", "LastMessageAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("idx_assistant_conversations_user_last")
+                        .HasFilter("deleted_at IS NULL AND content_purged_at IS NULL");
+
+                    b.ToTable("assistant_conversations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_assistant_conversations_status", "status IN ('drafting', 'completed')");
+                        });
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.AssistantMessage", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("message_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid?>("ClientMessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_message_id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<long>("ConversationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("error_code");
+
+                    b.Property<short?>("Feedback")
+                        .HasColumnType("smallint")
+                        .HasColumnName("feedback");
+
+                    b.Property<DateTimeOffset?>("FeedbackAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("feedback_at");
+
+                    b.Property<int?>("InputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("input_tokens");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("kind");
+
+                    b.Property<int?>("LatencyMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("latency_ms");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("model");
+
+                    b.Property<int?>("OutputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("output_tokens");
+
+                    b.Property<string>("PayloadJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("payload");
+
+                    b.Property<string>("PromptVersion")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("prompt_version");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("role");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientMessageId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_assistant_messages_client_message_id")
+                        .HasFilter("client_message_id IS NOT NULL");
+
+                    b.HasIndex("ConversationId", "Id")
+                        .HasDatabaseName("idx_assistant_messages_conversation");
+
+                    b.ToTable("assistant_messages", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_assistant_messages_feedback", "feedback IS NULL OR feedback IN (-1, 1)");
+
+                            t.HasCheckConstraint("ck_assistant_messages_kind", "kind IN ('text', 'draft_edit', 'error', 'class_created', 'program_created', 'course_created')");
+
+                            t.HasCheckConstraint("ck_assistant_messages_role", "role IN ('user', 'assistant', 'system')");
+                        });
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.AssistantTurnMetric", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("metric_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("ConversationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("error_code");
+
+                    b.Property<int?>("InputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("input_tokens");
+
+                    b.Property<int>("LatencyMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("latency_ms");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("model");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<int?>("OutputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("output_tokens");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("path");
+
+                    b.Property<string>("PromptVersion")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("prompt_version");
+
+                    b.Property<bool>("Succeeded")
+                        .HasColumnType("boolean")
+                        .HasColumnName("succeeded");
+
+                    b.Property<short?>("ToolHops")
+                        .HasColumnType("smallint")
+                        .HasColumnName("tool_hops");
+
+                    b.Property<bool>("UsedFallbackModel")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("used_fallback_model");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConversationId")
+                        .HasDatabaseName("idx_assistant_turn_metrics_conversation");
+
+                    b.HasIndex("OccurredAt")
+                        .HasDatabaseName("idx_assistant_turn_metrics_occurred_at");
+
+                    b.ToTable("assistant_turn_metrics", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_assistant_turn_metrics_path", "path IN ('agent', 'interpreter', 'interpreter_fallback')");
+                        });
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.AttemptAnswer", b =>
                 {
                     b.Property<long>("Id")
@@ -7790,6 +8120,60 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.Navigation("Assignment");
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.AssistantConversation", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.Class", "CreatedClass")
+                        .WithMany()
+                        .HasForeignKey("CreatedClassId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Helix.Domain.Entities.Course", "CreatedCourse")
+                        .WithMany()
+                        .HasForeignKey("CreatedCourseId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Helix.Domain.Entities.Program", "CreatedProgram")
+                        .WithMany()
+                        .HasForeignKey("CreatedProgramId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Helix.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CreatedClass");
+
+                    b.Navigation("CreatedCourse");
+
+                    b.Navigation("CreatedProgram");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.AssistantMessage", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.AssistantConversation", "Conversation")
+                        .WithMany("Messages")
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Conversation");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.AssistantTurnMetric", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.AssistantConversation", "Conversation")
+                        .WithMany()
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Conversation");
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.AttemptAnswer", b =>
                 {
                     b.HasOne("Helix.Domain.Entities.AssessmentAttempt", "Attempt")
@@ -9279,6 +9663,11 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.Navigation("QuestionFeedbacks");
 
                     b.Navigation("Submissions");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.AssistantConversation", b =>
+                {
+                    b.Navigation("Messages");
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.Class", b =>

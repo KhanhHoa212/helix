@@ -107,7 +107,7 @@ public class DeploymentConfigurationTests
                 && service is not PronunciationScoringWorker).ToArray();
         Type[] enabledWorkers = [typeof(AssignmentFileDeletionWorker),
             typeof(AttendanceFinalizationWorker), typeof(ScheduledAssignmentWorker), typeof(AttendanceExportWorker), typeof(SubmissionAiFeedbackWorker), typeof(OutboxEmailProcessor),
-            typeof(RefreshTokenCleanupWorker)];
+            typeof(RefreshTokenCleanupWorker), typeof(AssistantConversationRetentionWorker)];
         var expectedTypes = expected ? enabledWorkers : [];
         Assert.Equal(expectedTypes.OrderBy(type => type.FullName), workers.Select(worker => worker.GetType()).OrderBy(type => type.FullName));
     }

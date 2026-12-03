@@ -104,6 +104,9 @@ public interface IApplicationDbContext
     DbSet<ListeningQuizAttempt> ListeningQuizAttempts { get; }
     DbSet<StudentListeningVideo> StudentListeningVideos { get; }
     DbSet<AiPracticeTurn> AiPracticeTurns { get; }
+    DbSet<AssistantConversation> AssistantConversations { get; }
+    DbSet<AssistantMessage> AssistantMessages { get; }
+    DbSet<AssistantTurnMetric> AssistantTurnMetrics { get; }
     DbSet<PracticeDeck> PracticeDecks { get; }
     DbSet<PracticeItem> PracticeItems { get; }
     DbSet<DictationGameAttempt> DictationGameAttempts { get; }
@@ -163,6 +166,18 @@ public interface IApplicationDbContext
     Task ExecuteClassScheduleAsync(long classId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
     Task ExecuteProgramConfigurationAsync(long programId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Creates a class and its sessions in one locked transaction: the same locks as
+    /// <see cref="ExecuteProgramConfigurationAsync"/>, plus a share lock on the mentor when one is chosen.
+    /// </summary>
+    Task ExecuteClassCreationAsync(long programId, long? mentorId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Creates a bundled new program, course, class and sessions in one locked transaction, acquiring the
+    /// timetable configuration lock and a share lock on the mentor when one is chosen.
+    /// </summary>
+    Task ExecuteClassBundleCreationAsync(long? mentorId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
     Task ExecuteAttendanceAsync(long actorId, long sessionId, long studentId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
@@ -283,6 +298,16 @@ public interface IApplicationDbContext
     /// (no per-row loading/tracking). Returns the number of rows flipped.
     /// </summary>
     Task<int> MarkAllNotificationsAsReadAsync(long userId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Changes the thumbs vote of one assistant answer from <paramref name="previous"/> to <paramref name="rating"/> and moves
+    /// the thumbs counters of its conversation by the difference (never below 0), in one transaction. The conversation row's
+    /// <c>updated_at</c> is NOT touched: it is the version the chat turns and confirm buttons check, and a vote must not
+    /// invalidate them. Returns false, changing nothing, when the vote is no longer <paramref name="previous"/> (another
+    /// request voted first).
+    /// </summary>
+    Task<bool> ChangeAssistantFeedbackAsync(long conversationId, long messageId, short? previous, short? rating,
+        DateTimeOffset? ratedAt, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Atomically claims up to <paramref name="batchSize"/> due email jobs for one processor

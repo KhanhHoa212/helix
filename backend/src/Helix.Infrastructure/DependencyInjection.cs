@@ -123,6 +123,7 @@ public static class DependencyInjection
         services.AddSingleton<IAppUrlService, AppUrlService>();
         services.AddTransient<Microsoft.AspNetCore.Authentication.IClaimsTransformation, RoleClaimsTransformation>();
         services.Configure<GeminiOptions>(configuration.GetSection(GeminiOptions.SectionName));
+        services.Configure<AssistantOptions>(configuration.GetSection(AssistantOptions.SectionName));
         services.AddScoped<ICatalogDocumentReader, CatalogDocumentReader>();
         // Text AI (catalog, placement, assignment feedback) runs on Gemini; see AiTextProviderRegistration.
         AiTextProviderRegistration.Add(services);
@@ -215,6 +216,7 @@ public static class DependencyInjection
             services.AddHostedService<AssignmentFileDeletionWorker>();
             services.AddHostedService<AttendanceFinalizationWorker>();
             services.AddHostedService<RefreshTokenCleanupWorker>();
+            services.AddHostedService<AssistantConversationRetentionWorker>();
             services.AddHostedService<ScheduledAssignmentWorker>();
             services.AddHostedService<AttendanceExportWorker>();
             services.AddHostedService<SubmissionAiFeedbackWorker>();

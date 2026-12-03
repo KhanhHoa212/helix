@@ -68,4 +68,10 @@ public static class RateLimitingPolicies
     /// a per-minute limit against scripts plus a daily cap on what one student can spend.
     /// </summary>
     public const string AiSpeaking = "AiSpeakingRateLimit";
+
+    /// <summary>
+    /// Class creation assistant chat turns (each one calls Gemini). Partitioned by user ID, never by IP: a
+    /// per-minute limit against scripts plus a daily cap on what one coordinator can spend.
+    /// </summary>
+    public const string AiAssistant = "AiAssistantRateLimit";
 }

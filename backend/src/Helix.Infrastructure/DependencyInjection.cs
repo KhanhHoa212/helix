@@ -117,6 +117,13 @@ public static class DependencyInjection
         services.AddSingleton<IBackgroundWorkState, BackgroundWorkState>();
         services.AddSingleton<ServerRuntimeState>();
         services.AddSingleton<IServerRuntimeState>(provider => provider.GetRequiredService<ServerRuntimeState>());
+        services.AddSingleton<WorkerHeartbeat>();
+        services.AddSingleton<IWorkerHealth>(provider => provider.GetRequiredService<WorkerHeartbeat>());
+        services.AddSingleton<AiProviderTraffic>();
+        services.AddSingleton<IAiProviderTraffic>(provider => provider.GetRequiredService<AiProviderTraffic>());
+        // Every HttpClient gets the handler; it counts only calls to Gemini and passes the rest straight through.
+        services.AddTransient<AiProviderTrafficHandler>();
+        services.ConfigureHttpClientDefaults(builder => builder.AddHttpMessageHandler<AiProviderTrafficHandler>());
 
         // Services
         services.AddScoped<IIdentityService, IdentityService>();

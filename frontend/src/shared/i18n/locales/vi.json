@@ -8093,6 +8093,77 @@
           "size": "Đã dùng {{percent}}% dung lượng của gói",
           "connections": "Đã dùng {{percent}}% số kết nối cho phép"
         }
+      },
+      "queuesOffNote": "“Đang tắt” nghĩa là máy chủ trả lời trang này không chạy worker nền: máy chạy local để BackgroundJobs:Enabled=false nên không gửi mail hay xử lý hàng đợi thật. Trên máy chủ Azure các worker chạy nên các dòng này sẽ có trạng thái thật.",
+      "workers": {
+        "title": "Worker chạy nền",
+        "description": "Mỗi worker còn sống không, vòng gần nhất xong lúc nào, có đang lỗi liên tục không.",
+        "names": {
+          "email": "Gửi email",
+          "aiFeedback": "Nhận xét AI cho bài nộp",
+          "scheduledAssignments": "Giao bài theo lịch",
+          "attendanceExport": "Xuất file điểm danh",
+          "attendanceFinalization": "Chốt điểm danh",
+          "fileCleanup": "Dọn file bài tập",
+          "sessionCleanup": "Dọn phiên đăng nhập",
+          "googleCalendar": "Đồng bộ Google Calendar",
+          "pronunciation": "Chấm phát âm"
+        },
+        "reasons": {
+          "stopped": "Đã dừng hẳn, cần khởi động lại máy chủ",
+          "stoppedWith": "Đã dừng vì lỗi {{type}}, cần khởi động lại máy chủ",
+          "silent": "Không chạy xong vòng nào trong {{age}}",
+          "failing_one": "Lỗi {{count}} vòng liên tiếp",
+          "failing_other": "Lỗi {{count}} vòng liên tiếp"
+        },
+        "lastLoop": "Vòng gần nhất xong {{age}} trước",
+        "noLoopYet": "Chưa chạy xong vòng nào từ lúc khởi động",
+        "every": "Mỗi {{age}}",
+        "onDemand": "Chạy khi có việc",
+        "lastFailure": "Lỗi gần nhất: {{type}} lúc {{when}}",
+        "noneRunning": "Máy chủ này không chạy worker nào.",
+        "offList_one": "{{count}} worker không chạy trên máy chủ này: {{names}}",
+        "offList_other": "{{count}} worker không chạy trên máy chủ này: {{names}}",
+        "threshold": "Có sự cố khi worker đã dừng, hoặc im lặng quá 3 vòng (ít nhất 15 phút). Cần chú ý khi lỗi từ 3 vòng liên tiếp. Chấm phát âm chỉ chạy khi có bài nên không xét im lặng."
+      },
+      "ai": {
+        "title": "Gemini",
+        "description": "Các lần gọi Gemini của máy chủ này trong {{minutes}} phút qua, tính cả lần thử lại.",
+        "reasons": {
+          "down_one": "{{count}} lần gọi liên tiếp đều thất bại, nhận xét AI đang không chạy",
+          "down_other": "{{count}} lần gọi liên tiếp đều thất bại, nhận xét AI đang không chạy",
+          "auth": "Gemini từ chối API key (401/403)",
+          "quota_one": "Bị giới hạn quota {{count}} lần trong {{minutes}} phút qua",
+          "quota_other": "Bị giới hạn quota {{count}} lần trong {{minutes}} phút qua",
+          "failing_one": "{{count}} lần gọi lỗi trong {{minutes}} phút qua",
+          "failing_other": "{{count}} lần gọi lỗi trong {{minutes}} phút qua",
+          "noCalls": "Chưa có lần gọi nào từ lúc máy chủ khởi động",
+          "notConfigured": "Chưa cấu hình API key nên các tính năng AI đang tắt",
+          "healthy": "Các lần gọi trong {{minutes}} phút qua đều ổn"
+        },
+        "actions": {
+          "down": "Xem Log Stream trên Azure và trang trạng thái của Google AI. Bài nộp vẫn được giữ lại và sẽ được nhận xét khi Gemini chạy lại.",
+          "auth": "Kiểm tra Gemini:ApiKey trong cấu hình Azure: key có thể đã bị thu hồi, hết hạn hoặc sai dự án.",
+          "quota": "Kiểm tra hạn mức trên Google AI Studio; nếu bị chặn thường xuyên thì cần nâng gói hoặc giảm số lần gọi.",
+          "failing": "Thường là lỗi tạm thời. Nếu kéo dài, xem Log Stream để biết loại lỗi."
+        },
+        "calls": "Lần gọi",
+        "failures": "Lỗi",
+        "average": "Thời gian trung bình",
+        "kinds": {
+          "quota": "Hết quota (429)",
+          "auth": "Sai API key (401/403)",
+          "unavailable": "Gemini lỗi (5xx)",
+          "timeout": "Không có phản hồi",
+          "rejected": "Yêu cầu bị từ chối (4xx)"
+        },
+        "models": "Model đã gọi",
+        "modelCalls_one": "{{count}} lần · {{failed}} lỗi",
+        "modelCalls_other": "{{count}} lần · {{failed}} lỗi",
+        "sinceStart": "Từ lúc khởi động: {{calls}} lần gọi, {{failures}} lỗi",
+        "lastSuccess": "thành công gần nhất {{when}}",
+        "lastFailure": "lỗi gần nhất {{kind}} lúc {{when}}",
+        "threshold": "Có sự cố khi 5 lần gọi liên tiếp thất bại hoặc API key bị từ chối. Cần chú ý khi bị giới hạn quota, hoặc từ 3 lần lỗi trong một giờ. Số liệu nằm trong bộ nhớ nên về 0 khi khởi động lại."
       }
     },
     "home": {

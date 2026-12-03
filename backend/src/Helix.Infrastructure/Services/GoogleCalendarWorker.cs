@@ -6,7 +6,11 @@ using Microsoft.Extensions.Logging;
 
 namespace Helix.Infrastructure.Services;
 
-public sealed class GoogleCalendarWorker(IServiceScopeFactory scopes, GoogleCalendarOptions options, ILogger<GoogleCalendarWorker> logger) : BackgroundService
+public sealed class GoogleCalendarWorker(
+    IServiceScopeFactory scopes,
+    GoogleCalendarOptions options,
+    ILogger<GoogleCalendarWorker> logger,
+    WorkerHeartbeat? heartbeat = null) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -16,10 +20,16 @@ public sealed class GoogleCalendarWorker(IServiceScopeFactory scopes, GoogleCale
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
-                if (await scope.ServiceProvider.GetRequiredService<IGoogleCalendarService>().RunNextAsync(stoppingToken)) continue;
+                var more = await scope.ServiceProvider.GetRequiredService<IGoogleCalendarService>().RunNextAsync(stoppingToken);
+                heartbeat?.Completed(WorkerHeartbeat.GoogleCalendar);
+                if (more) continue;
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-            catch (Exception e) { logger.LogWarning("Calendar worker deferred ({ErrorType}).", e.GetType().Name); }
+            catch (Exception e)
+            {
+                heartbeat?.Failed(WorkerHeartbeat.GoogleCalendar, e);
+                logger.LogWarning("Calendar worker deferred ({ErrorType}).", e.GetType().Name);
+            }
             try { await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken); }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
         }

@@ -9,6 +9,7 @@ import {
   needsAttention,
   tr,
 } from "./monitoringUi";
+import { workerName } from "./WorkerAndAiHealth";
 
 /** The parts that need a look, worst first, in words the admin knows. */
 export function attentionNames(data: SystemMonitoring) {
@@ -18,6 +19,11 @@ export function attentionNames(data: SystemMonitoring) {
     names.push({ status: data.database.status, name: t("monitoring.database") });
   if (needsAttention(data.server.status))
     names.push({ status: data.server.status, name: t("monitoring.server.title") });
+  for (const worker of data.workers)
+    if (needsAttention(worker.status))
+      names.push({ status: worker.status, name: workerName(worker.key) });
+  if (needsAttention(data.ai.status))
+    names.push({ status: data.ai.status, name: t("monitoring.ai.title") });
   for (const queue of data.queues)
     if (needsAttention(queue.status))
       names.push({ status: queue.status, name: t(`monitoring.queues.${queue.key}.name`) });

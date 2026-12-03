@@ -20,6 +20,8 @@ public sealed record SystemMonitoringDto(
     bool PronunciationEnabled,
     MonitoringDatabaseDto Database,
     MonitoringServerDto Server,
+    IReadOnlyList<MonitoringWorkerDto> Workers,
+    MonitoringAiDto Ai,
     IReadOnlyList<MonitoringQueueDto> Queues,
     MonitoringSecurityDto Security,
     MonitoringPeopleDto People,
@@ -52,6 +54,29 @@ public sealed record MonitoringServerDto(
     string Environment,
     DateTimeOffset StartedAt,
     RequestWindowCounts Requests);
+
+/// <summary>
+/// One background worker of this process. <see cref="Reason"/>: <c>stopped</c> (its task ended),
+/// <c>silent</c> (no round finished for <see cref="SilentAfterSeconds"/>), <c>failing</c> (rounds keep failing)
+/// or <c>workersOff</c> (not run on this server).
+/// </summary>
+public sealed record MonitoringWorkerDto(
+    string Key,
+    MonitoringStatus Status,
+    string? Reason,
+    DateTimeOffset? LastLoopAt,
+    int? IntervalSeconds,
+    int? SilentAfterSeconds,
+    DateTimeOffset? LastFailureAt,
+    string? LastFailureType,
+    int ConsecutiveFailures,
+    string? StoppedWith);
+
+/// <summary>
+/// Gemini as seen from this process. <see cref="Reason"/>: <c>down</c>, <c>auth</c>, <c>quota</c>, <c>failing</c>,
+/// <c>noCalls</c> (nothing called it since start) or <c>notConfigured</c>.
+/// </summary>
+public sealed record MonitoringAiDto(MonitoringStatus Status, string? Reason, AiTrafficSnapshot Traffic);
 
 /// <summary>
 /// One background queue. <see cref="Reason"/> is a code the UI turns into a sentence

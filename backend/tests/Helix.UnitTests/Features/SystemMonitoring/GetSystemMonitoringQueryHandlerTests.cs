@@ -17,9 +17,10 @@ public class GetSystemMonitoringQueryHandlerTests
 {
     private readonly Mock<IApplicationDbContext> _db = new();
 
-    private GetSystemMonitoringQueryHandler Handler(FakeWorkers? workers = null, FakeRuntime? runtime = null) =>
-        new(_db.Object, workers ?? new FakeWorkers(), runtime ?? new FakeRuntime(), new FrozenClock(),
-            NullLogger<GetSystemMonitoringQueryHandler>.Instance);
+    private GetSystemMonitoringQueryHandler Handler(
+        FakeWorkers? workers = null, FakeRuntime? runtime = null, FakeWorkerHealth? health = null, FakeAiTraffic? ai = null) =>
+        new(_db.Object, workers ?? new FakeWorkers(), runtime ?? new FakeRuntime(), health ?? new FakeWorkerHealth(),
+            ai ?? new FakeAiTraffic(), new FrozenClock(), NullLogger<GetSystemMonitoringQueryHandler>.Instance);
 
     private void Returns(SystemMonitoringSnapshot snapshot) =>
         _db.Setup(d => d.ReadSystemMonitoringAsync(It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(),
@@ -132,6 +133,7 @@ public class GetSystemMonitoringQueryHandlerTests
                 typeof(SystemMonitoringDto), typeof(MonitoringQueueDto), typeof(MonitoringPeopleDto),
                 typeof(MonitoringFailureDto), typeof(MonitoringSecurityDto), typeof(MonitoringDatabaseDto),
                 typeof(MonitoringServerDto), typeof(RequestWindowCounts), typeof(RouteErrorCount),
+                typeof(MonitoringWorkerDto), typeof(MonitoringAiDto), typeof(AiTrafficSnapshot), typeof(AiModelCount),
             }
             .SelectMany(type => type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
             .Select(property => property.Name.ToLowerInvariant())
@@ -223,6 +225,72 @@ public class GetSystemMonitoringQueryHandlerTests
         Assert.Equal("1.0.0", result.Server.Version);
         Assert.Equal(6, result.Server.Requests.ServerErrors);
         Assert.Null(result.Database.SizeBytes);
+    }
+
+    [Fact]
+    public async Task Handle_AStoppedWorkerIsAnIncidentEvenWithEmptyQueues()
+    {
+        Returns(Snapshot());
+        var stopped = FakeWorkerHealth.Alive("email") with { Running = false, StoppedWith = "NpgsqlException" };
+
+        var result = await Handler(health: new FakeWorkerHealth(stopped, FakeWorkerHealth.Alive("aiFeedback")))
+            .Handle(new GetSystemMonitoringQuery(), default);
+
+        var email = Assert.Single(result.Workers, w => w.Key == "email");
+        Assert.Equal((MonitoringStatus.Critical, "stopped", "NpgsqlException"), (email.Status, email.Reason, email.StoppedWith));
+        Assert.Equal(MonitoringStatus.Healthy, Assert.Single(result.Workers, w => w.Key == "aiFeedback").Status);
+        Assert.Equal(MonitoringStatus.Critical, result.Overall);
+    }
+
+    [Fact]
+    public async Task Handle_LeavesTheCalendarWorkerOutWhereCalendarIsNotConfigured()
+    {
+        Returns(Snapshot());
+        var health = new FakeWorkerHealth(FakeWorkerHealth.Alive("email"), FakeWorkerHealth.Alive("googleCalendar"));
+
+        var result = await Handler(new FakeWorkers(calendar: false), health: health).Handle(new GetSystemMonitoringQuery(), default);
+
+        Assert.DoesNotContain(result.Workers, w => w.Key == "googleCalendar");
+        Assert.Contains(result.Workers, w => w.Key == "email");
+    }
+
+    [Fact]
+    public async Task Handle_ReportsGeminiAndARefusedKeyRaisesTheOverallStatus()
+    {
+        Returns(Snapshot());
+        var traffic = Ai(calls: 4, failures: 4, lastKind: "auth", consecutive: 4, lastFailure: Now.AddMinutes(-1));
+
+        var result = await Handler(ai: new FakeAiTraffic(snapshot: traffic)).Handle(new GetSystemMonitoringQuery(), default);
+
+        Assert.Equal((MonitoringStatus.Critical, "auth"), (result.Ai.Status, result.Ai.Reason));
+        Assert.Equal(4, result.Ai.Traffic.Failures);
+        Assert.Equal(MonitoringStatus.Critical, result.Overall);
+    }
+
+    [Fact]
+    public async Task Handle_GeminiThatWasNeverCalled_DoesNotChangeTheOverallStatus()
+    {
+        Returns(Snapshot());
+
+        var result = await Handler().Handle(new GetSystemMonitoringQuery(), default);
+
+        Assert.Equal((MonitoringStatus.Unknown, "noCalls"), (result.Ai.Status, result.Ai.Reason));
+        Assert.Equal(MonitoringStatus.Healthy, result.Overall);
+    }
+
+    [Fact]
+    public async Task Handle_WhenTheDatabaseFails_StillReportsWorkersAndGemini()
+    {
+        _db.Setup(d => d.ReadSystemMonitoringAsync(It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(),
+                It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("connection refused"));
+
+        var result = await Handler(health: new FakeWorkerHealth(FakeWorkerHealth.Alive("email")),
+                ai: new FakeAiTraffic(snapshot: Ai(calls: 2, lastSuccess: Now)))
+            .Handle(new GetSystemMonitoringQuery(), default);
+
+        Assert.Single(result.Workers);
+        Assert.Equal(2, result.Ai.Traffic.Calls);
     }
 
     [Fact]

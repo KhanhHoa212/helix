@@ -3,6 +3,7 @@
 > Trạng thái: **đã làm** trên nhánh `feature/DE180444/admin-system-monitoring`.
 > Đã có: trang `/admin/monitoring` (tab Tổng quan, Hàng đợi, Bảo mật, Máy chủ) và trang tổng quan `/admin` nối với giám sát.
 > Tab Máy chủ: phiên bản và commit đang chạy, thời điểm khởi động, request API 15 phút qua (lỗi 5xx, chậm hơn 3 giây, bị chặn 429, endpoint lỗi nhiều nhất; đếm trong RAM bởi `RequestHealthMiddleware`), dung lượng DB so với giới hạn gói (`SystemMonitoring:DatabaseSizeLimitMb`, mặc định 500) và số kết nối so với `max_connections`. Hàng đợi chấm phát âm (trong RAM) hiện thành một dòng trong tab Hàng đợi.
+> Tab Máy chủ còn có khung **Worker chạy nền** (`WorkerHeartbeat`: worker đã dừng, im lặng quá 3 vòng và ít nhất 15 phút, lỗi từ 3 vòng liên tiếp; đọc `BackgroundService.ExecuteTask` nên không phải sửa logic worker) và khung **Gemini** (`AiProviderTrafficHandler` gắn vào mọi `HttpClient`, chỉ đếm request tới `generativelanguage.googleapis.com` trong 60 phút: 429 quota, 401/403 key, 5xx, không phản hồi; chỉ giữ tên model, không giữ URL hay nội dung). Cả hai nằm trong RAM, không thêm bảng.
 > Phần theo dõi lượt dùng và chi phí AI từng làm thử đã được gỡ hẳn (code, migration và hai bảng trên DB chung).
 
 ## 1. Mục tiêu

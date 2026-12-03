@@ -8550,6 +8550,8 @@
       "streakStart": "Log in tomorrow to start your streak",
       "streakDayShort": "Day {{day}}",
       "chestBadge": "Skin A",
+      "streakToday": "Today",
+      "streakDone": "Done",
       "streakNote": "Come back every day: day 7 gives an A-rank skin you do not own yet. The week then starts again, so coins stay valuable."
     },
     "ledgerTitle": "Coin history",
@@ -8572,7 +8574,8 @@
       "change": "Changed dolphin",
       "vocab-test": "Vocabulary test",
       "vocab-study": "Vocabulary study",
-      "checkin-chest": "Weekly streak chest"
+      "checkin-chest": "Weekly streak chest",
+      "ArcadeGame": "Typing arcade"
     },
     "errors": {
       "notEnoughCoins": "Not enough coins yet.",
@@ -8940,6 +8943,11 @@
       "empty": "No dolphins have been ranked yet."
     },
     "vocabDetail": "Stage {{list}} · Lesson {{lesson}}",
+    "arcadeDetail": "{{mode}}: {{accuracy}}% accuracy",
+    "arcadeModes": {
+      "ListenAndType": "Listen & Type",
+      "MeaningRecall": "Meaning Recall"
+    },
     "chestSkin": "A-rank skin: {{item}}",
     "chestCoins": "All chest skins owned: bonus coins",
     "loginRewardStreak": "Streak day {{day}}: +{{coins}} coins",

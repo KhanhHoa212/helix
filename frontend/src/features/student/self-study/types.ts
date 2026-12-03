@@ -67,12 +67,79 @@ export interface SelfStudySession {
   newQuestionCount?: number | null;
   /** Only for an ended session. */
   outcome?: SelfStudyOutcome | null;
+  /** Every question is review, so nothing counts: nothing new was left at the level. The session is short. */
+  reviewOnly?: boolean;
 }
 
 export type SelfStudyNotice =
   | "NewQuestionsPreparing"
   | "NewQuestionsLimit"
   | "FewNewQuestions";
+
+/**
+ * Where a skill's practice level stands. It is judged on the latest `window` answers that count at the level, whatever the
+ * session sizes: `neededCorrect` of them right, from at least `minSessions` sessions, move it up.
+ */
+export interface SelfStudyLevelProgress {
+  level: string;
+  /** Null when self-study goes no higher for this skill for now. */
+  nextLevel: string | null;
+  answered: number;
+  correct: number;
+  window: number;
+  neededCorrect: number;
+  sessions: number;
+  minSessions: number;
+  /** 1 when these answers just moved practice up, -1 down, 0 otherwise. */
+  moved: number;
+  /** The skill's measured placement level when known, or null when unmeasured. */
+  measuredLevel?: string | null;
+  /** True when practice is capped by the +2 placement reach below C2. */
+  cappedByPlacement?: boolean;
+  /** True when capped by placement AND the student has mastered the ceiling level. */
+  readyForPlacementRetake?: boolean;
+}
+
+type LevelProgressKey =
+  | "selfStudy:result.levelMovedUp"
+  | "selfStudy:result.levelMovedDown"
+  | "selfStudy:result.levelTop"
+  | "selfStudy:result.levelAtCeiling"
+  | "selfStudy:result.levelReadyForRetake"
+  | "selfStudy:result.levelCollecting"
+  | "selfStudy:result.levelNeedCorrect"
+  | "selfStudy:result.levelNeedSession";
+
+/** The sentence that says where the level stands and what is left to do. */
+export function levelProgressText(
+  progress: SelfStudyLevelProgress,
+  t: (key: LevelProgressKey, options?: Record<string, unknown>) => string,
+): string {
+  const values = {
+    level: progress.level,
+    next: progress.nextLevel ?? "",
+    measured: progress.measuredLevel ?? progress.level,
+    answered: progress.answered,
+    correct: progress.correct,
+    window: progress.window,
+    needed: progress.neededCorrect,
+    remaining: Math.max(0, progress.window - progress.answered),
+  };
+  if (progress.moved > 0) return t("selfStudy:result.levelMovedUp", values);
+  if (progress.moved < 0) return t("selfStudy:result.levelMovedDown", values);
+  if (!progress.nextLevel) {
+    if (progress.readyForPlacementRetake)
+      return t("selfStudy:result.levelReadyForRetake", values);
+    if (progress.cappedByPlacement)
+      return t("selfStudy:result.levelAtCeiling", values);
+    return t("selfStudy:result.levelTop", values);
+  }
+  if (progress.answered < progress.window)
+    return t("selfStudy:result.levelCollecting", values);
+  if (progress.correct < progress.neededCorrect)
+    return t("selfStudy:result.levelNeedCorrect", values);
+  return t("selfStudy:result.levelNeedSession", values);
+}
 
 /** What an ended session amounted to. */
 export interface SelfStudyOutcome {
@@ -83,13 +150,7 @@ export interface SelfStudyOutcome {
   scoredCount: number;
   scoredCorrect: number;
   /** Missing when the server did not work it out (for example right after the last answer, until the session is read again). */
-  level?: {
-    level: string;
-    /** Null when self-study goes no higher for this skill for now. */
-    nextLevel: string | null;
-    sessionsToNext: number;
-    upRatio: number;
-  } | null;
+  level?: SelfStudyLevelProgress | null;
   labels: { label: string; correct: number; answered: number }[];
 }
 
@@ -114,6 +175,7 @@ export interface SelfStudyHistoryItem {
 export type SelfStudyRecommendationReason =
   | "PlacementInProgress"
   | "PlacementNeeded"
+  | "PracticeCeilingReached"
   | "WeakestSkill"
   | "LowestLevel"
   | "SkillIdle"
@@ -138,6 +200,8 @@ export interface SelfStudySkillState {
   available: boolean;
   practiceLevel: string;
   openSessionId?: number | null;
+  measuredLevel?: string | null;
+  levelProgress?: SelfStudyLevelProgress | null;
 }
 
 export interface SelfStudyOverview {
@@ -148,6 +212,8 @@ export interface SelfStudyOverview {
   skills: SelfStudySkillState[];
   openMistakeCount: number;
   generatedAt: string;
+  retakeAvailableAt?: string | null;
+  aiEnabled?: boolean;
 }
 
 export interface StartSelfStudyInput {

@@ -1,5 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { Check, Flame, Lightbulb, Sparkles, TrendingUp } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  Flame,
+  Lightbulb,
+  Sparkles,
+  TrendingUp,
+} from "lucide-react";
 import { Badge } from "@/components/ui";
 import {
   DolphinMascot,
@@ -8,6 +15,7 @@ import {
 import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
 import { aiPracticeApi } from "@/features/student/ai-practice/api/aiPracticeApi";
+import { levelProgressText } from "../types";
 import type { SelfStudyOutcome, SelfStudySkillState } from "../types";
 import { PRACTICE_CARD, SELF_STUDY_SKILL_ICONS } from "./PracticeStage";
 
@@ -37,11 +45,16 @@ interface CompanionRailProps {
     answered: number;
     total: number;
     scored?: number;
+    /** Nothing in this set counts: every question is review, because nothing new was left at `level`. */
+    reviewOnly?: boolean;
+    level?: string;
   };
   /** Shown on the home screen alongside Phin: weekly study rhythm, totals, and practice levels. */
   homeSummary?: CompanionHomeSummary;
   /** Shown on the result screen alongside Phin: set metrics and practice level progress. */
   resultSummary?: CompanionResultSummary;
+  /** `rail` stacks Phin in a sidebar column; `compact` renders a sleek horizontal strip for wide split workspaces. */
+  variant?: "rail" | "compact";
   className?: string;
 }
 
@@ -53,6 +66,7 @@ export function CompanionRail({
   progress,
   homeSummary,
   resultSummary,
+  variant = "rail",
   className,
 }: CompanionRailProps) {
   const { t } = useTranslation();
@@ -67,6 +81,87 @@ export function CompanionRail({
     : null;
   const activeDays = weeklyDays ? new Set(weeklyDays) : null;
   const today = (new Date().getDay() + 6) % 7;
+
+  if (variant === "compact") {
+    const accuracy =
+      progress && progress.answered > 0
+        ? Math.round((progress.correct / progress.answered) * 100)
+        : 0;
+    return (
+      <aside
+        aria-label={t("studentHome:practice.companionTitle")}
+        className={cn(
+          PRACTICE_CARD,
+          "flex min-w-0 flex-col gap-3 px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4",
+          className,
+        )}
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="shrink-0">
+            <DolphinMascot size={42} mood={mood} swim pop />
+          </div>
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sky-900">
+                <Sparkles size={10} className="text-amber-500" aria-hidden />
+                {t("studentHome:practice.companionTitle")}
+              </span>
+              {streak > 0 && (
+                <span
+                  title={t("selfStudy:companion.streakLabel", {
+                    count: streak,
+                  })}
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700"
+                >
+                  <Flame size={11} className="text-amber-600" aria-hidden />
+                  {t("selfStudy:companion.streak", { count: streak })}
+                </span>
+              )}
+            </div>
+            <p className="text-xs font-semibold leading-snug text-slate-700 sm:text-sm">
+              {message}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 lg:shrink-0 lg:flex-nowrap lg:border-l lg:border-slate-100 lg:pl-4">
+          {progress && (
+            <dl className="flex shrink-0 items-center gap-2">
+              <div className="flex items-baseline gap-1.5 rounded-xl border border-slate-100 bg-slate-50 px-3 py-1.5">
+                <dt className="text-[11px] text-slate-500">
+                  {progress.scored === undefined
+                    ? t("studentHome:practice.sessionScore")
+                    : t("selfStudy:companion.scored")}
+                </dt>
+                <dd className="text-sm font-extrabold tabular-nums text-slate-900">
+                  {progress.scored === undefined
+                    ? `${progress.correct} / ${progress.total}`
+                    : progress.scored}
+                </dd>
+              </div>
+              <div className="flex items-baseline gap-1.5 rounded-xl border border-slate-100 bg-slate-50 px-3 py-1.5">
+                <dt className="text-[11px] text-slate-500">
+                  {t("studentHome:practice.sessionAccuracy")}
+                </dt>
+                <dd className="text-sm font-extrabold tabular-nums text-emerald-600">
+                  {accuracy}%
+                </dd>
+              </div>
+            </dl>
+          )}
+
+          <div className="flex min-w-0 items-start gap-2 rounded-xl border border-sky-100 bg-sky-50/50 px-3 py-1.5 lg:max-w-[360px]">
+            <Lightbulb
+              size={14}
+              className="mt-0.5 shrink-0 text-amber-500"
+              aria-hidden
+            />
+            <p className="text-xs leading-snug text-slate-600">{tip}</p>
+          </div>
+        </div>
+      </aside>
+    );
+  }
 
   return (
     <aside
@@ -139,11 +234,18 @@ export function CompanionRail({
               </dd>
             </div>
           </dl>
-          {progress.scored !== undefined && (
-            <p className="text-[11px] leading-snug text-slate-500">
-              {t("selfStudy:companion.scoredHint", { min: 3 })}
-            </p>
-          )}
+          {progress.scored !== undefined &&
+            (progress.reviewOnly ? (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] leading-snug text-amber-800">
+                {t("selfStudy:companion.reviewOnlyHint", {
+                  level: progress.level ?? "",
+                })}
+              </p>
+            ) : (
+              <p className="text-[11px] leading-snug text-slate-500">
+                {t("selfStudy:companion.scoredHint", { min: 3 })}
+              </p>
+            ))}
         </div>
       )}
 
@@ -262,18 +364,12 @@ export function CompanionRail({
                       <span className="truncate">
                         {t(`selfStudy:skills.${state.skill}`)}
                       </span>
-                      {state.openSessionId && (
-                        <span
-                          title={t("selfStudy:open")}
-                          className="size-2 shrink-0 rounded-full bg-amber-500"
-                        >
-                          <span className="sr-only">{t("selfStudy:open")}</span>
-                        </span>
-                      )}
                     </span>
                     <Badge tone={state.available ? "info" : "neutral"}>
                       {state.available
-                        ? t("selfStudy:level", { level: state.practiceLevel })
+                        ? t("selfStudy:practisingLevel", {
+                            level: state.practiceLevel,
+                          })
                         : t("selfStudy:companion.notEnough")}
                     </Badge>
                   </li>
@@ -324,7 +420,7 @@ export function CompanionRail({
           </div>
 
           {resultSummary.levelProgress && (
-            <div className="space-y-2 border-t border-slate-100 pt-3.5">
+            <div className="space-y-2.5 border-t border-slate-100 pt-3.5">
               <h2
                 id="self-study-level"
                 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500"
@@ -332,19 +428,11 @@ export function CompanionRail({
                 <TrendingUp size={13} className="text-brand-600" aria-hidden />
                 <span>{t("selfStudy:result.levelTitle")}</span>
               </h2>
+              {resultSummary.levelProgress.nextLevel && (
+                <LevelProgressTrack progress={resultSummary.levelProgress} />
+              )}
               <p className="text-xs font-semibold leading-relaxed text-slate-700">
-                {resultSummary.levelProgress.nextLevel
-                  ? t("selfStudy:result.levelNext", {
-                      count: resultSummary.levelProgress.sessionsToNext,
-                      percent: Math.round(
-                        resultSummary.levelProgress.upRatio * 100,
-                      ),
-                      level: resultSummary.levelProgress.level,
-                      next: resultSummary.levelProgress.nextLevel,
-                    })
-                  : t("selfStudy:result.levelTop", {
-                      level: resultSummary.levelProgress.level,
-                    })}
+                {levelProgressText(resultSummary.levelProgress, t)}
               </p>
             </div>
           )}
@@ -359,5 +447,38 @@ export function CompanionRail({
         <p className="text-xs leading-relaxed text-slate-600">{tip}</p>
       </div>
     </aside>
+  );
+}
+
+function LevelProgressTrack({
+  progress,
+}: {
+  progress: NonNullable<SelfStudyOutcome["level"]>;
+}) {
+  const ratio =
+    progress.answered < progress.window
+      ? progress.answered / Math.max(1, progress.window)
+      : progress.correct / Math.max(1, progress.neededCorrect);
+  const percent = Math.max(0, Math.min(100, Math.round(ratio * 100)));
+  return (
+    <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3">
+      <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
+        <span className="rounded-md bg-white px-2 py-0.5 text-slate-700 ring-1 ring-slate-200/80">
+          {progress.level}
+        </span>
+        <div className="flex flex-1 items-center gap-1.5 px-1" aria-hidden>
+          <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-200">
+            <div
+              className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+              style={{ width: `${percent}%` }}
+            />
+          </div>
+          <ArrowRight size={13} className="shrink-0 text-slate-400" />
+        </div>
+        <span className="rounded-md bg-brand-50 px-2 py-0.5 text-brand-800 ring-1 ring-brand-200/80">
+          {progress.nextLevel}
+        </span>
+      </div>
+    </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
@@ -15,6 +16,7 @@ import {
 import { Badge, Button } from "@/components/ui";
 import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
+import { formatDateTime } from "@/shared/utils/date";
 import { selfStudyApi } from "../api/selfStudyApi";
 import type { ComboStep } from "../pages/SelfStudyPage";
 import { isOffLevel } from "../types";
@@ -59,7 +61,9 @@ function getHeroTheme(completed: boolean, share: number) {
     return {
       card: "border-[var(--blue-100)] bg-white",
       iconBox: "bg-slate-100 text-slate-600",
-      accuracyPill: "border-slate-200 bg-slate-50 text-slate-700",
+      ringStroke: "stroke-slate-400",
+      ringTrack: "stroke-slate-200/80",
+      ringText: "text-slate-700",
       Icon: BookOpen,
     };
   }
@@ -67,7 +71,9 @@ function getHeroTheme(completed: boolean, share: number) {
     return {
       card: "border-emerald-200/90 bg-gradient-to-b from-emerald-50/55 via-white to-white",
       iconBox: "bg-emerald-600 text-white shadow-md shadow-emerald-600/20",
-      accuracyPill: "border-emerald-200 bg-emerald-50 text-emerald-800",
+      ringStroke: "stroke-emerald-600",
+      ringTrack: "stroke-emerald-100",
+      ringText: "text-emerald-700",
       Icon: Trophy,
     };
   }
@@ -75,16 +81,73 @@ function getHeroTheme(completed: boolean, share: number) {
     return {
       card: "border-sky-200/90 bg-gradient-to-b from-sky-50/55 via-white to-white",
       iconBox: "bg-brand-600 text-white shadow-md shadow-brand-600/20",
-      accuracyPill: "border-sky-200 bg-sky-50 text-sky-900",
+      ringStroke: "stroke-brand-600",
+      ringTrack: "stroke-sky-100",
+      ringText: "text-brand-800",
       Icon: Sparkles,
     };
   }
   return {
     card: "border-amber-200/90 bg-gradient-to-b from-amber-50/55 via-white to-white",
     iconBox: "bg-amber-500 text-white shadow-md shadow-amber-500/20",
-    accuracyPill: "border-amber-200 bg-amber-50 text-amber-800",
+    ringStroke: "stroke-amber-500",
+    ringTrack: "stroke-amber-100",
+    ringText: "text-amber-700",
     Icon: BookOpen,
   };
+}
+
+function ScoreRing({
+  percent,
+  strokeClass,
+  trackClass,
+  textClass,
+}: {
+  percent: number;
+  strokeClass: string;
+  trackClass: string;
+  textClass: string;
+}) {
+  const radius = 26;
+  const circumference = 2 * Math.PI * radius;
+  const clamped = Math.max(0, Math.min(100, percent));
+  const offset = circumference * (1 - clamped / 100);
+  return (
+    <div
+      aria-hidden
+      className="relative grid size-16 shrink-0 place-items-center"
+    >
+      <svg viewBox="0 0 64 64" className="size-16 -rotate-90">
+        <circle
+          cx="32"
+          cy="32"
+          r={radius}
+          fill="none"
+          strokeWidth="6"
+          className={trackClass}
+        />
+        <circle
+          cx="32"
+          cy="32"
+          r={radius}
+          fill="none"
+          strokeWidth="6"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          className={cn("transition-all duration-500", strokeClass)}
+        />
+      </svg>
+      <span
+        className={cn(
+          "absolute text-sm font-extrabold tabular-nums",
+          textClass,
+        )}
+      >
+        {clamped}%
+      </span>
+    </div>
+  );
 }
 
 function getTopicChipTone(correct: number, answered: number) {
@@ -110,8 +173,26 @@ export function SessionResult({
   onStart: (input: StartSelfStudyInput, step?: ComboStep) => void;
 }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const [filter, setFilter] = useState<QuestionFilter>("all");
   const [expanded, setExpanded] = useState(false);
+  const [openExplanations, setOpenExplanations] = useState<
+    Record<number, boolean>
+  >({});
+
+  // Share the cached planner recommendations so the result screen suggests the same next skill as the Hub and Profile.
+  const overviewQuery = useQuery({
+    queryKey: ["self-study", "overview"],
+    queryFn: () => selfStudyApi.getOverview(),
+    staleTime: 30000,
+    retry: false,
+  });
+
+  const toggleExplanation = (itemId: number) =>
+    setOpenExplanations((current) => ({
+      ...current,
+      [itemId]: !current[itemId],
+    }));
 
   const completed = session.status === "Completed";
   const skill = t(`selfStudy:skills.${session.skill}`);
@@ -153,39 +234,39 @@ export function SessionResult({
     label: string;
     count: number;
   }[] = [
-      {
-        key: "all",
-        label: t("selfStudy:result.filterAll", { count: ordered.length }),
-        count: ordered.length,
-      },
-      ...(mistakes > 0
-        ? [
+    {
+      key: "all",
+      label: t("selfStudy:result.filterAll", { count: ordered.length }),
+      count: ordered.length,
+    },
+    ...(mistakes > 0
+      ? [
           {
             key: "incorrect" as const,
             label: t("selfStudy:result.filterIncorrect", { count: mistakes }),
             count: mistakes,
           },
         ]
-        : []),
-      ...(correctCount > 0
-        ? [
+      : []),
+    ...(correctCount > 0
+      ? [
           {
             key: "correct" as const,
             label: t("selfStudy:result.filterCorrect", { count: correctCount }),
             count: correctCount,
           },
         ]
-        : []),
-      ...(skipped > 0
-        ? [
+      : []),
+    ...(skipped > 0
+      ? [
           {
             key: "skipped" as const,
             label: t("selfStudy:result.filterSkipped", { count: skipped }),
             count: skipped,
           },
         ]
-        : []),
-    ];
+      : []),
+  ];
   const showFilterTabs = filterTabs.length >= 3;
   const canCollapse = filtered.length > COLLAPSED_QUESTION_COUNT;
   const visibleQuestions =
@@ -195,13 +276,13 @@ export function SessionResult({
 
   const sortedLabels = outcome
     ? [...outcome.labels].sort((a, b) => {
-      const wrongA = a.answered - a.correct;
-      const wrongB = b.answered - b.correct;
-      if (wrongB !== wrongA) return wrongB - wrongA;
-      const ratioA = a.answered > 0 ? a.correct / a.answered : 1;
-      const ratioB = b.answered > 0 ? b.correct / b.answered : 1;
-      return ratioA - ratioB;
-    })
+        const wrongA = a.answered - a.correct;
+        const wrongB = b.answered - b.correct;
+        if (wrongB !== wrongA) return wrongB - wrongA;
+        const ratioA = a.answered > 0 ? a.correct / a.answered : 1;
+        const ratioB = b.answered > 0 ? b.correct / b.answered : 1;
+        return ratioA - ratioB;
+      })
     : [];
 
   // The first half of a combo, shown with the second.
@@ -212,10 +293,31 @@ export function SessionResult({
   });
 
   const inCombo = Boolean(combo.then || combo.prev);
-  const others = OTHER_SKILLS[session.skill].filter(
-    (other) => other !== combo.then,
+  const plannedNextPractice = overviewQuery.data?.items.find(
+    (item): item is typeof item & { skill: SelfStudySkill } =>
+      item.target === "self-study" &&
+      Boolean(item.skill) &&
+      item.skill !== session.skill,
   );
-  const prioritizeRetry = completed && !combo.then && mistakes > 0 && share < 0.7;
+  const others: SelfStudySkill[] = Array.from(
+    new Set([
+      ...(plannedNextPractice ? [plannedNextPractice.skill] : []),
+      ...OTHER_SKILLS[session.skill],
+    ]),
+  ).filter((other) => other !== combo.then);
+  const practisedPastLevel =
+    completed &&
+    !combo.then &&
+    (Boolean(outcome?.level?.readyForPlacementRetake) ||
+      overviewQuery.data?.items[0]?.reason === "PracticeCeilingReached");
+  const retakeAvailableAt = overviewQuery.data?.retakeAvailableAt ?? null;
+  const shouldOfferRetake = practisedPastLevel && !retakeAvailableAt;
+  // Ready for a higher level, but the wait after the last placement test has not passed: say when, instead of saying nothing.
+  const retakeWaitsUntil = practisedPastLevel ? retakeAvailableAt : null;
+  const prioritizeRetry =
+    completed && !combo.then && mistakes > 0 && share < 0.7;
+  const levelMoved =
+    completed && Boolean(outcome?.level && outcome.level.moved !== 0);
 
   return (
     <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
@@ -230,7 +332,15 @@ export function SessionResult({
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200/80 bg-white/90 px-2.5 py-0.5 text-xs font-bold text-brand-900">
                 <SkillIcon size={13} className="text-brand-600" aria-hidden />
-                {skill} · {t("selfStudy:level", { level: session.practiceLevel })}
+                {skill} ·{" "}
+                {levelMoved && outcome?.level
+                  ? t("selfStudy:result.levelMoveBadge", {
+                      from: session.practiceLevel,
+                      to: outcome.level.level,
+                    })
+                  : t("selfStudy:practisingLevel", {
+                      level: session.practiceLevel,
+                    })}
               </span>
               {inCombo && (
                 <Badge tone="info">
@@ -239,34 +349,33 @@ export function SessionResult({
                   })}
                 </Badge>
               )}
-              {completed && (
-                <span
-                  className={cn(
-                    "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-extrabold tabular-nums",
-                    hero.accuracyPill,
-                  )}
-                >
-                  {accuracyPercent}%
-                </span>
-              )}
             </div>
 
-            <div className="flex items-start gap-4">
-              <span
-                className={cn(
-                  "grid size-12 shrink-0 place-items-center rounded-2xl",
-                  hero.iconBox,
-                )}
-              >
-                <HeroIcon size={24} aria-hidden />
-              </span>
+            <div className="flex items-center gap-4">
+              {completed ? (
+                <ScoreRing
+                  percent={accuracyPercent}
+                  strokeClass={hero.ringStroke}
+                  trackClass={hero.ringTrack}
+                  textClass={hero.ringText}
+                />
+              ) : (
+                <span
+                  className={cn(
+                    "grid size-12 shrink-0 place-items-center rounded-2xl",
+                    hero.iconBox,
+                  )}
+                >
+                  <HeroIcon size={24} aria-hidden />
+                </span>
+              )}
               <div className="min-w-0 flex-1 space-y-1">
                 <h1 className="text-xl font-extrabold tracking-tight text-[var(--blue-950)] sm:text-2xl">
                   {completed
                     ? t("selfStudy:player.resultScore", {
-                      correct: session.correctCount,
-                      answered: session.answeredCount,
-                    })
+                        correct: session.correctCount,
+                        answered: session.answeredCount,
+                      })
                     : t("selfStudy:player.closedTitle")}
                 </h1>
                 <p
@@ -282,9 +391,9 @@ export function SessionResult({
                           ? t("selfStudy:result.counted")
                           : t("selfStudy:result.countedLevelOnly")
                         : t("selfStudy:result.notCounted", {
-                          min: 3,
-                          scored: outcome?.scoredCount ?? 0,
-                        })}
+                            min: 3,
+                            scored: outcome?.scoredCount ?? 0,
+                          })}
                 </p>
                 {completed && skipped > 0 && (
                   <p className="text-xs font-medium text-ink-muted">
@@ -323,6 +432,16 @@ export function SessionResult({
             >
               {t("selfStudy:result.nextTitle")}
             </h2>
+            {retakeWaitsUntil && (
+              <p
+                data-result-retake-wait="yes"
+                className="text-sm leading-relaxed text-ink-muted"
+              >
+                {t("selfStudy:result.retakeWaiting", {
+                  date: formatDateTime(retakeWaitsUntil),
+                })}
+              </p>
+            )}
             <div className="flex flex-wrap gap-2.5">
               {combo.then ? (
                 <Button
@@ -355,12 +474,30 @@ export function SessionResult({
                 </>
               ) : (
                 <>
-                  <Button
-                    isLoading={isStarting}
-                    onClick={() => onStart({ skill: session.skill })}
-                  >
-                    {t("selfStudy:player.another", { skill })}
-                  </Button>
+                  {shouldOfferRetake ? (
+                    <>
+                      <Button
+                        icon={ArrowRight}
+                        onClick={() => navigate("/student/proficiency")}
+                      >
+                        {t("selfStudy:result.retakeForHigher")}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        isLoading={isStarting}
+                        onClick={() => onStart({ skill: session.skill })}
+                      >
+                        {t("selfStudy:player.another", { skill })}
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      isLoading={isStarting}
+                      onClick={() => onStart({ skill: session.skill })}
+                    >
+                      {t("selfStudy:player.another", { skill })}
+                    </Button>
+                  )}
                   {completed && mistakes > 0 && (
                     <Button
                       variant="outline"
@@ -522,83 +659,149 @@ export function SessionResult({
                   isOffLevel(item) ||
                   item.source === "AiDraft";
 
+                const canInlineExpand = Boolean(
+                  !session.passage && item.answer,
+                );
+                const isExplanationOpen = Boolean(openExplanations[item.id]);
+
                 return (
-                  <li
-                    key={item.id}
-                    className="flex items-start gap-3 py-3 first:pt-1 last:pb-1"
-                  >
-                    <span
-                      title={statusLabel}
-                      className={cn(
-                        "mt-0.5 grid size-7 shrink-0 place-items-center rounded-full text-xs font-extrabold tabular-nums ring-1",
-                        status === "incorrect"
-                          ? "bg-rose-50 text-rose-700 ring-rose-200"
-                          : status === "correct"
-                            ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
-                            : "bg-slate-100 text-slate-600 ring-slate-200",
-                      )}
-                    >
-                      {item.position}
-                      <span className="sr-only">{statusLabel}</span>
-                    </span>
+                  <li key={item.id} className="py-3 first:pt-1 last:pb-1">
+                    <div className="flex items-start gap-3">
+                      <span
+                        title={statusLabel}
+                        className={cn(
+                          "mt-0.5 grid size-7 shrink-0 place-items-center rounded-full text-xs font-extrabold tabular-nums ring-1",
+                          status === "incorrect"
+                            ? "bg-rose-600 text-white ring-rose-600"
+                            : status === "correct"
+                              ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                              : "bg-slate-100 text-slate-600 ring-slate-200",
+                        )}
+                      >
+                        {item.position}
+                        <span className="sr-only">{statusLabel}</span>
+                      </span>
 
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <p className="text-sm font-medium leading-relaxed text-slate-800 [overflow-wrap:anywhere]">
-                        {item.prompt}
-                      </p>
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <p className="text-sm font-medium leading-relaxed text-slate-800 [overflow-wrap:anywhere]">
+                          {item.prompt}
+                        </p>
 
-                      {item.answer && !item.answer.isCorrect && (
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                          <span className="inline-flex items-center gap-1 font-medium text-rose-700 [overflow-wrap:anywhere]">
-                            <XCircle size={13} className="shrink-0" aria-hidden />
-                            {t("selfStudy:result.yourAnswer", {
-                              answer: optionText(item, item.answer.selectedKeys),
-                            })}
-                          </span>
-                          <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 [overflow-wrap:anywhere]">
-                            <CheckCircle2
-                              size={13}
-                              className="shrink-0"
-                              aria-hidden
-                            />
-                            {t("selfStudy:result.rightAnswer", {
-                              answer: optionText(item, item.answer.correctKeys),
-                            })}
-                          </span>
-                        </div>
-                      )}
-
-                      {hasMeta && (
-                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                          {item.isReview && (
-                            <span className="rounded-md border border-slate-200/80 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-ink-muted">
-                              {t("selfStudy:player.reviewBadge")}
-                            </span>
-                          )}
-                          {isOffLevel(item) && (
-                            <span className="rounded-md border border-slate-200/80 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-ink-muted">
-                              {t("selfStudy:player.easierBadge", {
-                                level: item.level,
+                        {item.answer && !item.answer.isCorrect && (
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                            <span className="inline-flex items-center gap-1 font-medium text-rose-700 [overflow-wrap:anywhere]">
+                              <XCircle
+                                size={13}
+                                className="shrink-0"
+                                aria-hidden
+                              />
+                              {t("selfStudy:result.yourAnswer", {
+                                answer: optionText(
+                                  item,
+                                  item.answer.selectedKeys,
+                                ),
                               })}
                             </span>
-                          )}
-                          {item.source === "AiDraft" && (
-                            <span className="rounded-md border border-amber-200/70 bg-amber-50/70 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                              {t("selfStudy:result.aiBadge")}
+                            <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 [overflow-wrap:anywhere]">
+                              <CheckCircle2
+                                size={13}
+                                className="shrink-0"
+                                aria-hidden
+                              />
+                              {t("selfStudy:result.rightAnswer", {
+                                answer: optionText(
+                                  item,
+                                  item.answer.correctKeys,
+                                ),
+                              })}
                             </span>
+                          </div>
+                        )}
+
+                        {hasMeta && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                            {item.isReview && (
+                              <span className="rounded-md border border-slate-200/80 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-ink-muted">
+                                {t("selfStudy:player.reviewBadge")}
+                              </span>
+                            )}
+                            {isOffLevel(item) && (
+                              <span className="rounded-md border border-slate-200/80 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-ink-muted">
+                                {t("selfStudy:player.easierBadge", {
+                                  level: item.level,
+                                })}
+                              </span>
+                            )}
+                            {item.source === "AiDraft" && (
+                              <span className="rounded-md border border-amber-200/70 bg-amber-50/70 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                                {t("selfStudy:result.aiBadge")}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {canInlineExpand ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-expanded={isExplanationOpen}
+                          onClick={() => toggleExplanation(item.id)}
+                          className="shrink-0"
+                        >
+                          {isExplanationOpen
+                            ? t("selfStudy:result.hideExplanation")
+                            : t("selfStudy:result.showExplanation")}
+                          {isExplanationOpen ? (
+                            <ChevronUp size={14} aria-hidden />
+                          ) : (
+                            <ChevronDown size={14} aria-hidden />
                           )}
-                        </div>
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => onReview(position)}
+                          className="shrink-0"
+                        >
+                          {t("selfStudy:player.reviewQuestion")}
+                        </Button>
                       )}
                     </div>
 
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => onReview(position)}
-                      className="shrink-0"
-                    >
-                      {t("selfStudy:player.reviewQuestion")}
-                    </Button>
+                    {canInlineExpand && isExplanationOpen && item.answer && (
+                      <div
+                        className={cn(
+                          "mt-2.5 ml-10 space-y-1.5 rounded-xl border p-3 text-xs leading-relaxed",
+                          item.answer.isCorrect
+                            ? "border-emerald-200/80 bg-emerald-50/60 text-slate-700"
+                            : "border-rose-200/80 bg-rose-50/60 text-slate-700",
+                        )}
+                      >
+                        <p>
+                          {item.answer.explanation.rationale ||
+                            t("selfStudy:player.noExplanation")}
+                        </p>
+                        {item.answer.explanation.commonMistakeNote && (
+                          <p>
+                            <span className="font-bold text-slate-800">
+                              {t("selfStudy:player.commonMistake")}{" "}
+                            </span>
+                            {item.answer.explanation.commonMistakeNote}
+                          </p>
+                        )}
+                        {item.label && (
+                          <div className="pt-0.5">
+                            <span className="inline-flex items-center rounded-full border border-slate-200/80 bg-white/85 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                              {t("selfStudy:player.knowledgePoint", {
+                                label: item.label,
+                              })}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </li>
                 );
               })}
@@ -626,20 +829,22 @@ export function SessionResult({
         className="space-y-4 lg:sticky lg:top-4 lg:col-span-4"
         mood={share >= 0.8 ? "excited" : share >= 0.5 ? "happy" : "worried"}
         message={t(
-          share >= 0.8
-            ? "selfStudy:result.phinGreat"
-            : share >= 0.5
-              ? "selfStudy:result.phinGood"
-              : "selfStudy:result.phinKeep",
+          session.answeredCount > 0 && share >= 1
+            ? "selfStudy:result.phinPerfect"
+            : share >= 0.8
+              ? "selfStudy:result.phinGreat"
+              : share >= 0.5
+                ? "selfStudy:result.phinGood"
+                : "selfStudy:result.phinKeep",
         )}
         resultSummary={
           completed
             ? {
-              accuracyPercent,
-              scoredCount: retrying ? null : (outcome?.scoredCount ?? 0),
-              mistakesCount: mistakes,
-              levelProgress: !retrying ? outcome?.level : null,
-            }
+                accuracyPercent,
+                scoredCount: retrying ? null : (outcome?.scoredCount ?? 0),
+                mistakesCount: mistakes,
+                levelProgress: !retrying ? outcome?.level : null,
+              }
             : undefined
         }
         tip={t(`selfStudy:tips.${session.skill}`)}

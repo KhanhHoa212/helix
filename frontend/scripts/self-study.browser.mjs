@@ -185,7 +185,39 @@ const readingSession = {
     },
   ],
 };
-const sessions = new Map([[88, readingSession]]);
+// A finished Grammar session that met the level-up bar at the practice ceiling: the student is ready for a higher level.
+const ceilingSession = {
+  ...readingSession,
+  id: 89,
+  skill: "Grammar",
+  practiceLevel: "B1",
+  passage: null,
+  outcome: {
+    counted: true,
+    profileCounted: true,
+    scoredCount: 1,
+    scoredCorrect: 1,
+    level: {
+      level: "B1",
+      nextLevel: null,
+      answered: 20,
+      correct: 18,
+      window: 20,
+      neededCorrect: 16,
+      sessions: 2,
+      minSessions: 2,
+      moved: 0,
+      measuredLevel: "A1",
+      cappedByPlacement: true,
+      readyForPlacementRetake: true,
+    },
+    labels: [],
+  },
+};
+const sessions = new Map([
+  [88, readingSession],
+  [89, ceilingSession],
+]);
 const history = Array.from({ length: 12 }, (_, index) => ({
   id: index === 0 ? 88 : 200 + index,
   skill: index === 0 ? "Reading" : "Grammar",
@@ -197,6 +229,7 @@ const history = Array.from({ length: 12 }, (_, index) => ({
 }));
 
 const posts = []; // every request that changes something: { path, body }
+let leaveOpenCalls = 0; // the home ends sessions left open each time it is shown
 const historyPages = [];
 let answeredElsewhere = false;
 let nextSessionId = 501;
@@ -220,6 +253,10 @@ function selfStudy(route, url) {
   const method = route.request().method();
   const rest = url.pathname.replace("/api/student/self-study/", "");
   const body = method === "POST" ? route.request().postDataJSON() : null;
+  if (method === "POST" && rest === "sessions/leave-open") {
+    leaveOpenCalls++;
+    return reply(route, { closed: 0 });
+  }
   if (method === "POST") posts.push({ path: rest, body });
   if (rest === "recommendations") return reply(route, overview);
   if (rest === "sessions" && method === "GET") {
@@ -308,8 +345,13 @@ function selfStudy(route, url) {
         level: {
           level: "A2",
           nextLevel: "B1",
-          sessionsToNext: 2,
-          upRatio: 0.8,
+          answered: 12,
+          correct: 10,
+          window: 20,
+          neededCorrect: 16,
+          sessions: 3,
+          minSessions: 2,
+          moved: 0,
         },
         labels: [{ label: "Articles", correct: 1, answered: 1 }],
       },
@@ -457,13 +499,20 @@ try {
     await tile("Reading").innerText(),
     new RegExp(await tr("selfStudy:notEnough")),
   );
-  assert.match(
+  // The server still names an open Vocabulary session, but walking away ended it: the card offers a fresh start only.
+  assert.doesNotMatch(
     await tile("Vocabulary").innerText(),
     new RegExp(await tr("selfStudy:open")),
   );
   assert.match(
     await tile("Vocabulary").innerText(),
-    new RegExp(await tr("selfStudy:level", { level: "A1" })),
+    new RegExp(await tr("selfStudy:start")),
+  );
+  assert.ok(leaveOpenCalls >= 1, "the home did not end the sessions left open");
+  const leaveOpenBeforeStart = leaveOpenCalls;
+  assert.match(
+    await tile("Vocabulary").innerText(),
+    new RegExp(await tr("selfStudy:practisingLevel", { level: "A1" })),
   );
   await (await heading("selfStudy:mistakesTitle", { count: 2 })).waitFor();
   const rows = page.locator(
@@ -563,6 +612,12 @@ try {
   await noSideScroll("a question on a small laptop");
   await shot("question-en-1024");
   await page.setViewportSize({ width: 1440, height: 1000 });
+  // Starting refetches the overview while the home is still shown; that must not end the session just started.
+  assert.equal(
+    leaveOpenCalls,
+    leaveOpenBeforeStart,
+    "starting a session asked the server to end open sessions again",
+  );
   note("starting sends the suggestion and shows the question with no hint");
 
   // 4. A checked answer says whether it was right, why, and which point it practised. It cannot be changed.
@@ -641,9 +696,10 @@ try {
     await text("selfStudy:result.notCounted", { min: 3, scored: 1 })
   ).waitFor();
   await (
-    await text("selfStudy:result.levelNext", {
-      count: 2,
-      percent: 80,
+    await text("selfStudy:result.levelCollecting", {
+      answered: 12,
+      window: 20,
+      remaining: 8,
       level: "A2",
       next: "B1",
     })
@@ -793,15 +849,24 @@ try {
   await shot("reading-en");
   await page.setViewportSize({ width: 1920, height: 1000 });
   await noSideScroll("reading on a wide screen");
+  const widePassageBox = await passage.boundingBox();
+  const questionBox = await question.boundingBox();
   const panelBox = await page
     .getByRole("complementary", {
       name: await tr("studentHome:practice.companionTitle"),
     })
     .boundingBox();
-  const questionBox = await question.boundingBox();
   assert.ok(
-    questionBox.x + questionBox.width <= panelBox.x,
-    "Phin is not beside the question on a very wide screen",
+    widePassageBox.x + widePassageBox.width <= questionBox.x,
+    "the passage is not beside the question on a very wide screen",
+  );
+  assert.ok(
+    widePassageBox.width >= 680,
+    `expected wide reading passage (>= 680px), got ${Math.round(widePassageBox.width)}px`,
+  );
+  assert.ok(
+    panelBox.y >= widePassageBox.y + widePassageBox.height - 2,
+    "compact Phin bar should sit below the reading split workspace",
   );
   await shot("reading-en-1920");
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -821,6 +886,46 @@ try {
   await shot("home-en-mobile");
   await page.setViewportSize({ width: 1440, height: 1000 });
   note("a past reading session shows the passage beside its questions");
+
+  // 10b. Ready for a higher level while the wait after the last placement test runs: the result says when the test opens
+  // again and offers no retake; once the wait is over it offers the retake and says nothing about waiting.
+  const waitNote = page.locator('[data-result-retake-wait="yes"]');
+  const openResult = async () => {
+    await page.reload();
+    await page.getByRole("heading", { name: today, exact: true }).waitFor();
+    await go("/student/self-study?session=89");
+    await (
+      await heading("selfStudy:player.resultScore", { correct: 1, answered: 1 })
+    ).waitFor();
+    await (await button("selfStudy:player.another", { skill: "Grammar" }))
+      .first()
+      .waitFor();
+  };
+  overview.retakeAvailableAt = "2026-11-30T09:30:00Z";
+  await openResult();
+  await waitNote.waitFor();
+  assert.match(
+    await waitNote.innerText(),
+    /30\/11\/2026/,
+    "the wait note does not give the date the retake opens",
+  );
+  assert.equal(
+    await (await button("selfStudy:result.retakeForHigher")).count(),
+    0,
+    "a retake was offered while the wait runs",
+  );
+  await shot("result-retake-waiting-en");
+  delete overview.retakeAvailableAt;
+  await openResult();
+  await (await button("selfStudy:result.retakeForHigher")).waitFor();
+  assert.equal(
+    await waitNote.count(),
+    0,
+    "the wait note stayed after the wait was over",
+  );
+  note(
+    "a result ready for a higher level says when the retake opens, then offers it",
+  );
 
   // 11. A session that does not exist says so instead of showing an empty player.
   await go("/student/self-study?session=999");

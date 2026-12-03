@@ -66,6 +66,9 @@ interface ReadingPassagePaneProps {
   text: string;
   evidenceQuote?: string | null;
   questionNumber: number;
+  /** Fills the matched-height split workspace pane on desktop instead of floating sticky. */
+  splitWorkspace?: boolean;
+  className?: string;
 }
 
 /** Dedicated reading passage surface: fixed header with font-size toggle, paragraph spacing, and automatic evidence highlight. */
@@ -74,6 +77,8 @@ export function ReadingPassagePane({
   text,
   evidenceQuote,
   questionNumber,
+  splitWorkspace = false,
+  className,
 }: ReadingPassagePaneProps) {
   const { t } = useTranslation();
   const [scale, setScale] = useState<TextScale>(1);
@@ -124,7 +129,11 @@ export function ReadingPassagePane({
       aria-label={t("selfStudy:player.passage")}
       className={cn(
         PRACTICE_CARD,
-        "flex max-h-[46vh] flex-col overflow-hidden lg:sticky lg:top-4 lg:max-h-[calc(100dvh-204px)]",
+        "flex max-h-[46vh] flex-col overflow-hidden",
+        splitWorkspace
+          ? "lg:h-full lg:max-h-none"
+          : "lg:sticky lg:top-4 lg:max-h-[calc(100dvh-204px)]",
+        className,
       )}
     >
       <header className="shrink-0 space-y-2 border-b border-slate-100 bg-slate-50/55 px-5 py-3.5 sm:px-6">

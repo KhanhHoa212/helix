@@ -151,6 +151,48 @@ public class PondRewardTests
         Assert.Single(f.Entries, e => e.SourceType == "checkin-chest");
     }
 
+    [Fact]
+    public async Task Claim_UnpaidArcadeAttemptsBeforeAdoption_CreditsDailyCapOnce()
+    {
+        var f = new Fixture();
+        var utcPlay = new DateTimeOffset(2026, 11, 15, 5, 0, 0, TimeSpan.Zero);
+        f.ArcadeAttempts.Add(new()
+        {
+            Id = 301,
+            StudentId = 7,
+            DeckId = 10,
+            GameMode = "ListenAndType",
+            PlayStyle = "Challenge",
+            BlankStrategy = "QuickFill",
+            TotalItems = 5,
+            CorrectItems = 4,
+            AccuracyPercent = 80,
+            CompletedAt = utcPlay,
+        });
+        f.ArcadeAttempts.Add(new()
+        {
+            Id = 302,
+            StudentId = 7,
+            DeckId = 10,
+            GameMode = "MeaningRecall",
+            PlayStyle = "Challenge",
+            BlankStrategy = "QuickFill",
+            TotalItems = 5,
+            CorrectItems = 5,
+            AccuracyPercent = 100,
+            CompletedAt = utcPlay.AddMinutes(5),
+        });
+
+        Assert.Equal(40, await ArcadeRewards.PendingAsync(f.Db.Object, 7, default));
+
+        f.Adopt();
+        var firstClaim = await f.Claim();
+
+        Assert.Contains(f.Entries, e => e.SourceType == "ArcadeGame" && e.SourceKey == "arcade:attempt:302" && e.Amount == 40);
+        Assert.Equal(15 + 40, firstClaim.TotalAdded);
+        Assert.Equal(0, (await f.Claim()).TotalAdded);
+    }
+
     private sealed class Fixture
     {
         public DateTime Now = new(2026, 11, 15, 7, 0, 0, DateTimeKind.Utc);
@@ -162,6 +204,7 @@ public class PondRewardTests
         public readonly List<DolphinCoinEntry> Entries = [];
         public readonly List<AiPracticeSession> Practice = [];
         public readonly List<DolphinInventoryItem> Inventory = [];
+        public readonly List<DictationGameAttempt> ArcadeAttempts = [];
         public Fixture()
         {
             User.SetupGet(u => u.UserId).Returns("7");
@@ -173,6 +216,7 @@ public class PondRewardTests
             Db.SetupGet(d => d.AiPracticeSessions).Returns(MockDbSetFactory.Create(Practice).Object);
             Db.SetupGet(d => d.VocabTestAttempts).Returns(MockDbSetFactory.Create<VocabTestAttempt>([]).Object);
             Db.SetupGet(d => d.VocabStudySessions).Returns(MockDbSetFactory.Create<VocabStudySession>([]).Object);
+            Db.SetupGet(d => d.DictationGameAttempts).Returns(MockDbSetFactory.Create(ArcadeAttempts).Object);
             Db.Setup(d => d.ExecuteDolphinPondAsync(7, It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
                 .Returns((long _, Func<CancellationToken, Task> op, CancellationToken ct) => op(ct));
             Db.Setup(d => d.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);

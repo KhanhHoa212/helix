@@ -61,12 +61,13 @@ export default function GradeFeedbackPage() {
     ? `/student/assignments/${assignment.id}${assignment.hasInteractiveExercise ? "/exercise" : ""}`
     : "/student/courses";
   return (
-    <section className="mx-auto min-w-0 max-w-6xl overflow-hidden rounded-2xl border border-line bg-surface">
-      <header className="border-b border-line p-4 sm:p-5">
+    <section className="mx-auto min-w-0 max-w-6xl overflow-hidden rounded-[22px] border border-[var(--blue-100)] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]">
+      <header className="border-b border-[var(--blue-100)] p-4 sm:p-5">
         <Button
           size="sm"
-          variant="ghost"
+          variant="outline"
           icon={ArrowLeft}
+          className="bg-white"
           onClick={() => navigate(back)}
         >
           {t("backToClassGrades")}
@@ -74,7 +75,7 @@ export default function GradeFeedbackPage() {
         <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs text-ink-muted">{assignment?.className}</p>
-            <h1 className="mt-1 break-words text-xl font-semibold text-ink">
+            <h1 className="mt-1 break-words text-xl font-bold text-[var(--blue-950)]">
               {assignment?.title || t("workspaceGrades")}
             </h1>
           </div>

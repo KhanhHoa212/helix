@@ -65,23 +65,37 @@ export default function StudentGamesPage() {
     <div data-student-games className="mx-auto max-w-6xl space-y-5 pb-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-bold text-slate-900">
+          <h1 className="flex items-center gap-2 text-xl font-bold text-[var(--blue-950)]">
             <Gamepad2 className="size-5 text-brand-600" aria-hidden />
             {t("games.title")}
           </h1>
-          <p className="mt-1 text-sm text-slate-600">{t("games.intro")}</p>
+          <p className="mt-1 text-sm text-ink-muted">{t("games.intro")}</p>
         </div>
-        <Link
-          to="/student/pond"
-          className={buttonClassName({
-            variant: "outline",
-            size: "sm",
-            className: "bg-white",
-          })}
-        >
-          <ArrowLeft className="size-4" aria-hidden />
-          {t("games.back")}
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {overview.data?.coinBalance !== null &&
+            overview.data?.coinBalance !== undefined && (
+              <Link
+                to="/student/pond"
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-3 py-1.5 text-xs font-bold tabular-nums text-amber-900 transition-colors hover:bg-amber-100"
+              >
+                <Coins className="size-3.5 text-amber-600" aria-hidden />
+                {t("games.coins", {
+                  coins: overview.data.coinBalance.toLocaleString(),
+                })}
+              </Link>
+            )}
+          <Link
+            to="/student/pond"
+            className={buttonClassName({
+              variant: "outline",
+              size: "sm",
+              className: "bg-white",
+            })}
+          >
+            <ArrowLeft className="size-4" aria-hidden />
+            {t("games.back")}
+          </Link>
+        </div>
       </header>
       {overview.isPending ? (
         <DolphinLoader label={t("loading")} />
@@ -90,7 +104,7 @@ export default function StudentGamesPage() {
       ) : (
         <section
           aria-labelledby="word-quest-title"
-          className="overflow-hidden rounded-2xl border border-slate-200 bg-white"
+          className="overflow-hidden rounded-[22px] border border-[var(--blue-100)] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]"
         >
           <div className="grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
             <div className="relative h-40 overflow-hidden bg-sky-100 md:h-full md:min-h-64">
@@ -99,7 +113,7 @@ export default function StudentGamesPage() {
                 alt=""
                 className="size-full object-cover"
               />
-              <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700">
+              <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-xs">
                 <BookOpen className="size-4 text-brand-600" aria-hidden />
                 {t("games.studyStep")}
               </span>
@@ -109,27 +123,16 @@ export default function StudentGamesPage() {
                 <div>
                   <h2
                     id="word-quest-title"
-                    className="text-2xl font-bold text-slate-900"
+                    className="text-2xl font-bold text-[var(--blue-950)]"
                   >
                     {t("games.wordTitle")}
                   </h2>
-                  <p className="mt-1 max-w-[48ch] text-sm leading-6 text-slate-600">
+                  <p className="mt-1 max-w-[48ch] text-sm leading-6 text-ink-muted">
                     {t("games.wordBody")}
                   </p>
                 </div>
-                {overview.data.coinBalance !== null && (
-                  <Link
-                    to="/student/pond"
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-sm font-semibold tabular-nums text-amber-900"
-                  >
-                    <Coins className="size-4 text-amber-600" aria-hidden />
-                    {t("games.coins", {
-                      coins: overview.data.coinBalance.toLocaleString(),
-                    })}
-                  </Link>
-                )}
               </div>
-              <p className="text-xs font-medium text-slate-500">
+              <p className="text-xs font-medium text-ink-muted">
                 {t("games.progress", {
                   count: overview.data.wordsRemembered,
                   total: overview.data.totalWords,
@@ -153,7 +156,7 @@ export default function StudentGamesPage() {
                   {t("games.review")}
                 </Link>
               </div>
-              <p className="border-t border-slate-100 pt-3 text-xs leading-5 text-slate-500">
+              <p className="border-t border-[var(--blue-100)] pt-3 text-xs leading-5 text-ink-muted">
                 {t("games.rewardHint")}
               </p>
             </div>
@@ -166,12 +169,12 @@ export default function StudentGamesPage() {
           <div>
             <h2
               id="typing-games-title"
-              className="flex items-center gap-2 text-lg font-bold text-slate-900"
+              className="flex items-center gap-2 text-lg font-bold text-[var(--blue-950)]"
             >
               <Keyboard className="size-5 text-brand-600" aria-hidden />
               {t("games.typing.title")}
             </h2>
-            <p className="mt-1 max-w-[60ch] text-sm leading-6 text-slate-600">
+            <p className="mt-1 max-w-[60ch] text-sm leading-6 text-ink-muted">
               {t("games.typing.intro")}
             </p>
           </div>
@@ -180,21 +183,21 @@ export default function StudentGamesPage() {
               aria-label={t("games.typing.statsLabel")}
               className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-700"
             >
-              <li className="rounded-lg bg-brand-50 px-2.5 py-1.5 text-brand-800">
+              <li className="rounded-xl border border-brand-200 bg-brand-50 px-2.5 py-1.5 text-brand-800">
                 {t("games.typing.level", { level: stats.level })}
               </li>
-              <li className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 ring-1 ring-slate-200">
+              <li className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--blue-100)] bg-white px-2.5 py-1.5">
                 <Star
                   className="size-3.5 fill-amber-400 text-amber-500"
                   aria-hidden
                 />
                 {t("games.typing.stars", { count: stats.totalStars })}
               </li>
-              <li className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 ring-1 ring-slate-200">
+              <li className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--blue-100)] bg-white px-2.5 py-1.5">
                 <Flame className="size-3.5 text-orange-500" aria-hidden />
                 {t("games.typing.combo", { count: stats.bestCombo })}
               </li>
-              <li className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 ring-1 ring-slate-200">
+              <li className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--blue-100)] bg-white px-2.5 py-1.5">
                 <Trophy className="size-3.5 text-emerald-600" aria-hidden />
                 {t("games.typing.cleared", { count: stats.stagesCleared })}
               </li>
@@ -208,7 +211,7 @@ export default function StudentGamesPage() {
             return (
               <li
                 key={game.mode}
-                className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white"
+                className="flex min-w-0 flex-col overflow-hidden rounded-[22px] border border-[var(--blue-100)] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300"
               >
                 {/* The cover repeats the play link for pointer users; keyboard users reach the button. */}
                 <Link
@@ -221,15 +224,15 @@ export default function StudentGamesPage() {
                 </Link>
                 <div className="flex flex-1 flex-col gap-3 p-4">
                   <div>
-                    <h3 className="text-base font-bold text-slate-900">
+                    <h3 className="text-base font-bold text-[var(--blue-950)]">
                       {title}
                     </h3>
-                    <p className="mt-1 text-sm leading-6 text-slate-600">
+                    <p className="mt-1 text-sm leading-6 text-ink-muted">
                       {t(game.body)}
                     </p>
                   </div>
                   <div className="mt-auto flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2 py-1 text-xs font-semibold tabular-nums text-amber-900">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-amber-900">
                       <Coins className="size-3.5 text-amber-600" aria-hidden />
                       {t("games.typing.reward", {
                         max: game.maxCoins,

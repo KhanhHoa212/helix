@@ -34,11 +34,30 @@ function useCalendarStatus(live: boolean) {
   });
 }
 
-/** Timetable shortcut. The connection itself is managed on the profile page. */
+/** Timetable shortcut. A linked account opens the calendar itself; otherwise the profile page manages the connection. */
 export default function GoogleCalendarConnection() {
   const { t } = useTranslation("googleCalendar");
   const value = useCalendarStatus(false).data;
   const needsReconnect = value?.connected && value.phase === "Reconnect";
+  if (value?.connected && !needsReconnect && value.calendarUrl)
+    return (
+      <a
+        href={value.calendarUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={t("openCalendar")}
+        className={buttonClassName({ variant: "secondary" })}
+      >
+        <CalendarDays size={17} aria-hidden="true" />
+        Google Calendar
+        <Check
+          size={14}
+          className="text-emerald-700"
+          aria-label={t("connected")}
+        />
+        <ExternalLink size={13} className="text-ink-muted" aria-hidden />
+      </a>
+    );
   return (
     <Link
       to={googleCalendarProfilePath}

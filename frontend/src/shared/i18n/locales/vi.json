@@ -8559,6 +8559,8 @@
       "streakStart": "Đăng nhập ngày mai để bắt đầu chuỗi",
       "streakDayShort": "Ngày {{day}}",
       "chestBadge": "Skin A",
+      "streakToday": "Hôm nay",
+      "streakDone": "Đã nhận",
       "streakNote": "Ghé mỗi ngày nhé: ngày thứ 7 tặng một skin bậc A bạn chưa có. Sau đó tuần chuỗi lặp lại, nên xu luôn giữ giá trị."
     },
     "ledgerTitle": "Lịch sử xu",
@@ -8581,7 +8583,8 @@
       "change": "Đổi cá heo",
       "vocab-test": "Bài test từ vựng",
       "vocab-study": "Học thẻ từ vựng",
-      "checkin-chest": "Rương chuỗi tuần"
+      "checkin-chest": "Rương chuỗi tuần",
+      "ArcadeGame": "Trò chơi gõ từ"
     },
     "errors": {
       "notEnoughCoins": "Chưa đủ xu.",
@@ -8949,6 +8952,11 @@
       "empty": "Chưa có cá heo nào được xếp hạng."
     },
     "vocabDetail": "Chặng {{list}} · Bài {{lesson}}",
+    "arcadeDetail": "{{mode}}: {{accuracy}}% chính xác",
+    "arcadeModes": {
+      "ListenAndType": "Nghe & Gõ",
+      "MeaningRecall": "Đoán nghĩa"
+    },
     "chestSkin": "Skin bậc A: {{item}}",
     "chestCoins": "Đã có đủ skin trong rương: thưởng xu",
     "loginRewardStreak": "Chuỗi ngày {{day}}: +{{coins}} xu",

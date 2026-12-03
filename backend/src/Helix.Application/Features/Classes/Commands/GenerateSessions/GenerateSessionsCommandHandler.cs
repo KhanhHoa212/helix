@@ -27,22 +27,10 @@ public class GenerateSessionsCommandHandler(IApplicationDbContext context, IDate
             ClassSessionPlan.RequireVersion(item, request.ExpectedClassUpdatedAt);
             if (item.Sessions.Any(s => s.Status != SessionStatus.Cancelled))
                 throw new ConflictException("A timetable already exists. Use Rebuild before teaching starts, or manage individual sessions.");
-            await Sessions.Timetable.TimetableSlotPolicy.RequireAsync(context, item.ScheduleSlots, token);
-            var sessions = ClassSessionPlan.Build(item, request.MeetingLink, request.Notes);
-            RequireMatchingLegacyInput(request, item);
-            ClassSessionPlan.RequireFuture(sessions, clock.UtcNow);
-            var candidate = MentorScheduleConflictChecker.ReservationCandidate(item, item.Course.Status, item.Course.Program.Status);
-            candidate.Sessions = sessions;
-            await MentorScheduleConflictChecker.EnsureAsync(context, candidate, item.MentorId!.Value, token);
-            var existing = await context.Sessions.AsNoTracking().Where(s => s.Status != SessionStatus.Cancelled
-                    && s.SessionDate >= item.StartDate && s.SessionDate <= item.EndDate
-                    && (s.ClassId == item.Id || s.MentorId == item.MentorId)).ToListAsync(token);
-            if (sessions.Any(s => existing.Any(e => e.SessionDate == s.SessionDate
-                    && s.StartTime < e.EndTime && s.EndTime > e.StartTime)))
-                throw new ConflictException("The saved schedule overlaps existing sessions. Use Rebuild before teaching starts, or manage individual sessions.");
-
-            ClassSessionPlan.AdvanceVersion(item, clock.UtcNow);
-            context.Sessions.AddRange(sessions);
+            // The legacy-input check keeps its old place: after the timetable policy and the plan, before the "started" check.
+            var sessions = await ClassSessionGenerationCore.GenerateAsync(context, clock, item, item.Course,
+                item.Mentor!, request.MeetingLink, request.Notes, token,
+                afterPlanBuilt: () => RequireMatchingLegacyInput(request, item));
             auditScope?.Enrich(item.Id.ToString(), $"Generated {sessions.Count} sessions.");
             await context.SaveChangesAsync(token);
             result = sessions.Select(s => new SessionSummaryDto(s.Id, s.ClassId, s.SessionDate, s.StartTime,

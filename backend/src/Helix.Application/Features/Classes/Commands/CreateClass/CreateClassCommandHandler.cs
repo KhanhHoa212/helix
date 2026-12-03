@@ -52,107 +52,18 @@ public class CreateClassCommandHandler : IRequestHandler<CreateClassCommand, Cla
 
     private async Task<ClassDto> CreateLockedAsync(CreateClassCommand request, CancellationToken cancellationToken)
     {
-        var course = await _context.Courses
-            .AsNoTracking()
-            .Include(c => c.Program)
-            .FirstOrDefaultAsync(c => c.Id == request.CourseId, cancellationToken);
-
-        if (course == null)
-        {
-            throw new NotFoundException(nameof(Course), request.CourseId);
-        }
-
-        if (course.Status == CourseStatus.Archived)
-        {
-            throw new ConflictException("Không thể tạo lớp học cho khóa học đã lưu trữ (Archived).");
-        }
-
-        AcademicDeliveryPolicy.RequireOpenCourse(course.Status, course.Program.Status);
-        AcademicPeriodPolicy.RequireClassPeriod(new Class { Course = course }, request.StartDate, request.EndDate);
-
-        string? mentorName = null;
-        if (request.MentorId.HasValue)
-        {
-            var mentor = await _context.Users
-                .AsNoTracking()
-                .FirstOrDefaultAsync(u => u.Id == request.MentorId.Value, cancellationToken);
-
-            if (mentor == null)
-            {
-                throw new NotFoundException(nameof(User), request.MentorId.Value);
-            }
-
-            if (mentor.Role != UserRole.Mentor)
-            {
-                throw new ConflictException("Người dùng được chỉ định không có vai trò Giảng viên/Mentor.");
-            }
-
-            if (mentor.Status != UserStatus.Active)
-            {
-                throw new ConflictException("Mentor được chỉ định hiện không hoạt động (Inactive).");
-            }
-
-            mentorName = mentor.FullName;
-        }
-
-        List<ClassScheduleSlot>? domainSlots = null;
-        if (request.ScheduleSlots != null && request.ScheduleSlots.Count > 0)
-        {
-            domainSlots = request.ScheduleSlots
-                .Select(s => new ClassScheduleSlot(s.DayOfWeek, s.StartTime, s.EndTime))
-                .ToList();
-
-            try
-            {
-                ScheduleFormatter.ValidateSlots(domainSlots);
-            }
-            catch (ArgumentException ex)
-            {
-                throw new ConflictException(ex.Message);
-            }
-        }
-
-        await Sessions.Timetable.TimetableSlotPolicy.RequireAsync(_context, domainSlots, cancellationToken);
-        var pattern = !string.IsNullOrWhiteSpace(request.SchedulePattern)
-            ? request.SchedulePattern.Trim()
-            : ScheduleFormatter.FormatSchedulePattern(domainSlots);
-
-        var newClass = new Class
-        {
-            CourseId = request.CourseId,
-            Name = request.Name.Trim(),
-            Capacity = request.Capacity,
-            Status = ClassStatus.Upcoming,
-            StartDate = request.StartDate,
-            EndDate = request.EndDate,
-            SchedulePattern = pattern,
-            ScheduleSlots = domainSlots,
-            MentorId = request.MentorId
-        };
-
-        if (request.MentorId.HasValue)
-        {
-            // Candidate navigation is used only for policy evaluation; do not attach the no-tracking parent graph.
-            var candidate = new Class
-            {
-                Course = course,
-                Status = ClassStatus.Upcoming,
-                StartDate = request.StartDate,
-                EndDate = request.EndDate,
-                ScheduleSlots = domainSlots
-            };
-            await MentorScheduleConflictChecker.EnsureAsync(_context, candidate, request.MentorId.Value, cancellationToken);
-        }
-        _context.Classes.Add(newClass);
-        await _context.SaveChangesAsync(cancellationToken);
+        var slots = request.ScheduleSlots?
+            .Select(s => new ClassScheduleSlot(s.DayOfWeek, s.StartTime, s.EndTime))
+            .ToList();
+        var created = await ClassCreationCore.CreateAsync(_context, _publisher, new NewClassInput(
+            request.CourseId, request.Name, request.Capacity, request.StartDate, request.EndDate,
+            request.SchedulePattern, request.MentorId, slots), cancellationToken);
+        var newClass = created.Entity;
+        var course = created.Course;
 
         if (request.MentorId.HasValue && _publisher is not null)
         {
-            var notificationTitle = $"Phân công phụ trách lớp {newClass.Name}";
-            var notificationContent = $"Bạn đã được phân công làm Giảng viên phụ trách lớp {newClass.Name} thuộc khóa học {course.Name}.";
-            var notificationLink = $"/mentor/classes/{newClass.Id}";
-
-            _publisher.Enqueue(request.MentorId.Value, NotificationType.MentorAssigned, notificationTitle, notificationContent, notificationLink);
+            // The core only queued the notification: save it, then dispatch.
             await _context.SaveChangesAsync(cancellationToken);
             await _publisher.DispatchQueuedRealtimeAsync(cancellationToken);
         }
@@ -180,7 +91,7 @@ public class CreateClassCommandHandler : IRequestHandler<CreateClassCommand, Cla
             newClass.Capacity,
             newClass.Status,
             newClass.MentorId,
-            mentorName,
+            created.Mentor?.FullName,
             newClass.StartDate,
             newClass.EndDate,
             newClass.SchedulePattern,
@@ -188,7 +99,7 @@ public class CreateClassCommandHandler : IRequestHandler<CreateClassCommand, Cla
             0,
             newClass.CreatedAt,
             newClass.UpdatedAt,
-            domainSlots?.Select(s => new ClassScheduleSlotDto(s.DayOfWeek, s.StartTime, s.EndTime)).ToList()
+            newClass.ScheduleSlots?.Select(s => new ClassScheduleSlotDto(s.DayOfWeek, s.StartTime, s.EndTime)).ToList()
         );
     }
 }

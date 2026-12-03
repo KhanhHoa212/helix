@@ -669,6 +669,7 @@
     "importStudents": "Nhập danh sách học viên",
     "systemAudit": "Hệ thống và nhật ký",
     "auditTrail": "Nhật ký hoạt động",
+    "aiAssistantReport": "Báo cáo trợ lý AI",
     "importReviews": "Duyệt danh sách nhập",
     "systemSchedule": "Lịch toàn hệ thống",
     "systemSettings": "Thiết lập hệ thống",
@@ -727,6 +728,7 @@
     "usersDescription": "Quản lý tài khoản, vai trò và trạng thái",
     "bulkImportDescription": "Tạo tài khoản học viên từ danh sách Excel",
     "auditDescription": "Theo dõi sự kiện bảo mật và hoạt động tài khoản",
+    "aiAssistantReportDescription": "Mức sử dụng, chất lượng và lỗi của trợ lý học vụ",
     "importReviewsDescription": "Duyệt các yêu cầu nhập dữ liệu trong hệ thống",
     "scheduleDescription": "Xem thời khóa biểu và phân công phòng học",
     "settingsDescription": "Quản lý thiết lập và tham số hệ thống",
@@ -915,7 +917,12 @@
     "questionPublishedDeactivate": "Không thể ngừng sử dụng câu hỏi thuộc bài kiểm tra đã công bố.",
     "assessmentChanged": "Bài kiểm tra đã thay đổi. Hãy tải lại trước khi thử lại.",
     "assessmentDraftOnly": "Chỉ có thể chỉnh sửa bài kiểm tra nháp.",
-    "questionReload": "Hãy tải lại bài kiểm tra trước khi chỉnh sửa câu hỏi."
+    "questionReload": "Hãy tải lại bài kiểm tra trước khi chỉnh sửa câu hỏi.",
+    "assistantNotConfigured": "Trợ lý AI chưa được bật trên máy chủ này.",
+    "assistantConversationFull": "Cuộc trò chuyện này đã đủ 20 tin nhắn. Bấm + Mới để bắt đầu cuộc khác.",
+    "assistantConversationCompleted": "Cuộc trò chuyện này đã kết thúc. Bấm + Mới để bắt đầu cuộc khác.",
+    "assistantConversationChanged": "Cuộc trò chuyện vừa thay đổi ở nơi khác. Đã tải bản mới nhất; kiểm tra lại rồi thử lại.",
+    "assistantDuplicateMessage": "Tin nhắn này đã được gửi. Mở lại cuộc trò chuyện để xem."
   },
   "academic": {
     "terms": {
@@ -7591,6 +7598,7 @@
         "classMentorRemoved": "Hủy phân công giảng viên",
         "classSessionsGenerated": "Tạo buổi học theo lịch",
         "classTimetableRebuilt": "Tạo lại thời khóa biểu lớp",
+        "classAssistantConversationDeleted": "Xóa cuộc trò chuyện với trợ lý AI",
         "sessionCreated": "Tạo buổi học",
         "sessionRescheduled": "Đổi lịch buổi học",
         "sessionCancelled": "Hủy buổi học",
@@ -7630,7 +7638,8 @@
         "assessmentAttempt": "Lượt làm bài kiểm tra",
         "assessment": "Bài kiểm tra",
         "bulkImportRequest": "Yêu cầu nhập học viên",
-        "student": "Học viên"
+        "student": "Học viên",
+        "assistantConversation": "Cuộc trò chuyện với trợ lý AI"
       },
       "localhost": "Localhost (máy chủ)",
       "refreshTitle": "Làm mới danh sách sự kiện",
@@ -9360,5 +9369,312 @@
     "backToNote": "Quay lại",
     "replay": "Xem lại hướng dẫn",
     "hasNote": "Phin có lời nhắn"
+  },
+  "classAssistant": {
+    "launcher": "Mở trợ lý học vụ",
+    "title": "Trợ lý học vụ",
+    "loading": "Đang tải cuộc trò chuyện",
+    "header": {
+      "history": "Lịch sử",
+      "new": "Mới",
+      "close": "Đóng trợ lý",
+      "dismissError": "Ẩn thông báo lỗi",
+      "resize": "Kéo để điều chỉnh độ rộng trợ lý",
+      "expand": "Mở rộng khung trợ lý",
+      "collapse": "Thu gọn khung trợ lý"
+    },
+    "empty": {
+      "title": "Tạo chương trình, khóa học hoặc lớp bằng chat",
+      "description": "Mô tả chương trình, khóa học hoặc lớp bạn muốn tạo. Mình sẽ hỏi lại phần còn thiếu, rồi bạn xem bản nháp và bấm nút tạo.",
+      "chipsLabel": "Gợi ý nhanh",
+      "chips": {
+        "createClass": {
+          "label": "Tạo lớp cho khóa có sẵn",
+          "prompt": "Tạo lớp cho khóa AI cơ bản, học thứ 2-4-6 từ 19h đến 21h, bắt đầu từ thứ 2 tuần sau, học 8 tuần"
+        },
+        "createAll": {
+          "label": "Tạo chương trình, khóa và lớp một lượt",
+          "prompt": "Tạo chương trình mới tên Tiếng Anh Giao tiếp, khóa Cơ bản và một lớp học thứ 3, thứ 5 từ 18h30 đến 20h30, bắt đầu từ thứ 2 tuần sau, học 10 tuần"
+        },
+        "freeMentors": {
+          "label": "Mentor nào còn rảnh?",
+          "prompt": "Những mentor nào còn rảnh tối thứ 3 và thứ 5?"
+        },
+        "openCourses": {
+          "label": "Xem các khóa đang mở",
+          "prompt": "Liệt kê các khóa học đang mở"
+        }
+      }
+    },
+    "composer": {
+      "label": "Yêu cầu của bạn",
+      "placeholder": "Nhập yêu cầu…",
+      "send": "Gửi",
+      "stop": "Dừng",
+      "completedHint": "Cuộc trò chuyện đã kết thúc; bấm + Mới để tạo tiếp."
+    },
+    "messages": {
+      "log": "Tin nhắn với trợ lý",
+      "choices": "Lựa chọn nhanh",
+      "choicesGroup": {
+        "course": "Khóa học gợi ý",
+        "program": "Chương trình",
+        "slot": "Ca học gợi ý",
+        "applyDates": "Đề xuất điều chỉnh ngày học",
+        "mentor": "Chọn mentor",
+        "level": "Chọn trình độ",
+        "useExisting": "Dùng mục có sẵn",
+        "actions": "Hoặc tùy chọn khác"
+      },
+      "openClass": "Mở lớp",
+      "classRemoved": "Lớp đã bị xóa",
+      "openProgram": "Mở chương trình",
+      "openCourse": "Mở khóa học",
+      "programRemoved": "Chương trình đã bị xóa",
+      "courseRemoved": "Khóa học đã bị xóa",
+      "interrupted": "Tin nhắn chưa nhận được phản hồi do gián đoạn.",
+      "retry": "Thử lại",
+      "thinking": "Đang trả lời…",
+      "progress": {
+        "thinking": "Đang đọc yêu cầu…",
+        "catalog": "Đang tra chương trình và khóa học…",
+        "mentors": "Đang kiểm tra lịch mentor…",
+        "draft": "Đang cập nhật bản nháp…",
+        "flow": "Đang chuyển bước…",
+        "saving": "Đang lưu…",
+        "working": "Đang xử lý…"
+      }
+    },
+    "feedback": {
+      "helpful": "Câu trả lời hữu ích",
+      "notHelpful": "Câu trả lời chưa hữu ích"
+    },
+    "draft": {
+      "programTitle": "Bản nháp chương trình",
+      "courseTitle": "Bản nháp khóa học",
+      "programName": "Tên chương trình",
+      "programPeriod": "Thời gian",
+      "courseName": "Tên khóa",
+      "level": "Trình độ",
+      "description": "Mô tả",
+      "name": "Tên lớp",
+      "namePlaceholder": "Để trống để dùng tên tự động",
+      "automatic": "(tự động)",
+      "dates": "Thời gian",
+      "startDate": "Từ ngày",
+      "endDate": "Đến ngày",
+      "schedule": "Lịch tuần",
+      "noTime": "chưa có giờ",
+      "mentor": "Mentor",
+      "mentorLater": "Để sau · chưa sinh buổi học",
+      "mentorChosen": "Đã chọn",
+      "mentorPicker": "Chọn mentor cho lớp",
+      "mentorLaterOption": "Để sau",
+      "mentorNone": "Không có mentor rảnh cho lịch này",
+      "mentorLoading": "Đang tìm mentor rảnh…",
+      "mentorSearchPlaceholder": "Tìm mentor…",
+      "mentorSearchLabel": "Tìm mentor theo tên",
+      "mentorSearching": "Đang tìm mentor…",
+      "mentorSearchNone": "Không tìm thấy mentor",
+      "mentorSearchError": "Không tải được danh sách mentor. Hãy thử lại.",
+      "pendingMentor": "{{text}} (ghi nhận · đối chiếu ở bước Mentor)",
+      "notSet": "Chưa có",
+      "capacity": "Sĩ số",
+      "edit": "Sửa {{field}}",
+      "save": "Lưu",
+      "cancel": "Hủy",
+      "hopeSchoolLink": "Liên kết Hope School",
+      "courseGoal": "Mục tiêu khóa học",
+      "willGenerate": "→ Sẽ sinh {{count}} buổi học",
+      "noSessionsYet": "→ Chưa sinh buổi học vì chưa có mentor",
+      "incomplete": "Bản nháp còn thiếu thông tin",
+      "blocked": "Kiểm tra vấn đề ở trên trước khi xác nhận.",
+      "notices": "Vấn đề của bản nháp",
+      "duplicateBadge": "Trùng tên",
+      "noticeActions": {
+        "renameClass": "Đổi tên lớp",
+        "renameCourse": "Đổi tên khóa",
+        "renameProgram": "Đổi tên chương trình",
+        "useExistingProgram": "Dùng bản có sẵn",
+        "useExistingCourse": "Dùng khóa có sẵn",
+        "editDates": "Chỉnh ngày học",
+        "applySuggestedDates": "Áp dụng ngày gợi ý",
+        "editSchedule": "Chỉnh lịch tuần",
+        "changeMentor": "Chọn mentor khác",
+        "editCapacity": "Chỉnh sĩ số"
+      },
+      "ready": "Đã đủ thông tin",
+      "badgeReady": "Sẵn sàng",
+      "badgeNeedsFix": "Cần kiểm tra",
+      "badgeDrafting": "Đang điền",
+      "createProgram": "Tạo chương trình",
+      "createCourse": "Tạo khóa học"
+    },
+    "review": {
+      "bundleTitle": "Bảng tổng hợp xác nhận",
+      "classTitle": "Bảng xác nhận thông tin",
+      "sectionProgram": "Chương trình",
+      "sectionCourse": "Khóa học",
+      "sectionClass": "Lớp học",
+      "tagNewDraft": "Tạo mới · Active",
+      "tagNewActive": "Tạo mới · Active",
+      "tagNewUpcoming": "Tạo mới · Upcoming",
+      "tagExisting": "Có sẵn",
+      "sessionsPreview": "Buổi học dự kiến",
+      "viewSessions": "Xem lịch các buổi",
+      "viewMoreSessions": "Xem thêm",
+      "moreSessions": "+{{count}} buổi nữa",
+      "sessionLine": "{{weekday}}, {{date}} · {{start}}–{{end}}",
+      "sessionDateFormat": "DD/MM",
+      "weekday": {
+        "Monday": "Thứ 2",
+        "Tuesday": "Thứ 3",
+        "Wednesday": "Thứ 4",
+        "Thursday": "Thứ 5",
+        "Friday": "Thứ 6",
+        "Saturday": "Thứ 7",
+        "Sunday": "Chủ nhật"
+      },
+      "confirmBundle": "Xác nhận & Tạo",
+      "confirmClass": "Xác nhận & Tạo lớp"
+    },
+    "levels": {
+      "Beginner": "Nhập môn",
+      "Elementary": "Sơ cấp",
+      "Intermediate": "Trung cấp"
+    },
+    "days": {
+      "short": {
+        "Monday": "T2",
+        "Tuesday": "T3",
+        "Wednesday": "T4",
+        "Thursday": "T5",
+        "Friday": "T6",
+        "Saturday": "T7",
+        "Sunday": "CN"
+      }
+    },
+    "schedule": {
+      "days": "Các thứ trong tuần",
+      "loadingSlots": "Đang tải các ca học…",
+      "slot": "Ca học",
+      "chooseSlot": "Chọn ca học",
+      "mixedTimes": "Các thứ đang có giờ khác nhau; lưu sẽ dùng một giờ cho tất cả.",
+      "start": "Giờ bắt đầu",
+      "end": "Giờ kết thúc"
+    },
+    "history": {
+      "title": "Lịch sử trò chuyện",
+      "loading": "Đang tải lịch sử",
+      "emptyTitle": "Chưa có cuộc trò chuyện nào",
+      "emptyDescription": "Các cuộc trò chuyện với trợ lý sẽ hiện ở đây trong 12 tháng.",
+      "untitled": "(không có tiêu đề)",
+      "completed": "Đã kết thúc",
+      "drafting": "Đang soạn",
+      "delete": "Xóa cuộc trò chuyện {{title}}",
+      "deleteShort": "Xóa",
+      "deleteTitle": "Xóa cuộc trò chuyện",
+      "deleteConfirm": "Xóa vĩnh viễn nội dung cuộc trò chuyện này? Chương trình, khóa học và lớp đã tạo không bị ảnh hưởng.",
+      "deleteAction": "Xóa vĩnh viễn"
+    },
+    "stats": {
+      "title": "Trợ lý AI học vụ · {{days}} ngày gần nhất",
+      "conversations": "Cuộc trò chuyện",
+      "classesCreated": "Lớp tạo qua trợ lý",
+      "programsCreated": "Chương trình tạo qua trợ lý",
+      "coursesCreated": "Khóa học tạo qua trợ lý",
+      "completionRate": "Tỷ lệ tạo thành công",
+      "averageResponse": "Thời gian phản hồi trung bình",
+      "seconds": "{{value}} giây",
+      "aiErrors": "Lượt AI lỗi",
+      "tokens": "Token vào / ra",
+      "positiveRate": "Tỷ lệ hài lòng (👍)",
+      "noValue": "—",
+      "viewReport": "Xem báo cáo chi tiết"
+    },
+    "report": {
+      "eyebrow": "Trợ lý AI",
+      "title": "Báo cáo trợ lý học vụ",
+      "description": "Mức sử dụng, chất lượng phản hồi và lỗi của trợ lý AI. Chỉ có số liệu tổng hợp, không có nội dung trò chuyện.",
+      "periodLabel": "Khoảng thời gian",
+      "periodOption": "{{days}} ngày",
+      "periodSummary": "{{days}} ngày gần nhất, từ {{date}}",
+      "deltaUp": "Tăng {{value}} so với kỳ trước",
+      "deltaDown": "Giảm {{value}} so với kỳ trước",
+      "deltaSame": "Không đổi so với kỳ trước",
+      "deltaNone": "Chưa có số liệu kỳ trước",
+      "metricsSince": "Số liệu theo lượt chat có từ {{date}}.",
+      "metricsNone": "Chưa ghi nhận số liệu theo lượt chat.",
+      "trend": {
+        "title": "Xu hướng theo ngày",
+        "description": "Theo ngày giờ Việt Nam. Bản ghi tạo gồm chương trình, khóa học và lớp.",
+        "chartLabel": "Biểu đồ số cuộc trò chuyện, bản ghi được tạo và lượt AI lỗi theo ngày",
+        "conversations": "Cuộc trò chuyện mới",
+        "records": "Bản ghi được tạo",
+        "failedTurns": "Lượt AI lỗi",
+        "turns": "Tổng lượt trả lời",
+        "date": "Ngày",
+        "showTable": "Xem dạng bảng",
+        "noActivity": "Chưa có hoạt động trong khoảng thời gian này."
+      },
+      "models": {
+        "title": "Theo model và phiên bản prompt",
+        "description": "Thời gian phản hồi chỉ tính các lượt thành công. P95: 95% lượt nhanh hơn mức này.",
+        "path": "Luồng xử lý",
+        "model": "Model",
+        "promptVersion": "Phiên bản prompt",
+        "turns": "Lượt",
+        "successRate": "Thành công",
+        "averageLatency": "Phản hồi TB",
+        "p95Latency": "Phản hồi P95",
+        "tokens": "Token vào / ra",
+        "averageSteps": "Bước TB",
+        "fallbacks": "Model dự phòng",
+        "empty": "Chưa có lượt trả lời nào",
+        "emptyDescription": "Số liệu theo model sẽ hiện khi trợ lý trả lời.",
+        "paths": {
+          "Agent": "Trợ lý (agent)",
+          "Interpreter": "Trình diễn giải",
+          "InterpreterFallback": "Diễn giải dự phòng"
+        },
+        "unknown": "Không rõ"
+      },
+      "errors": {
+        "title": "Lỗi theo loại",
+        "code": "Mã lỗi",
+        "label": "Nguyên nhân",
+        "count": "Số lượt",
+        "empty": "Không có lượt lỗi",
+        "emptyDescription": "Không có lượt AI lỗi trong khoảng thời gian này.",
+        "labels": {
+          "ASSISTANT_AI_TIMEOUT": "AI phản hồi chậm hoặc quá tải",
+          "ASSISTANT_AI_FAILED": "AI lỗi",
+          "ASSISTANT_AI_INVALID_RESULT": "AI trả về kết quả không hợp lệ",
+          "ASSISTANT_NOT_CONFIGURED": "Chưa cấu hình AI"
+        }
+      },
+      "users": {
+        "title": "Theo người dùng",
+        "description": "Chỉ có số lượng, không có nội dung trò chuyện.",
+        "user": "Người dùng",
+        "role": "Vai trò",
+        "conversations": "Cuộc trò chuyện",
+        "programs": "Chương trình",
+        "courses": "Khóa học",
+        "classes": "Lớp",
+        "turns": "Lượt",
+        "errors": "Lỗi",
+        "thumbsUp": "Hài lòng",
+        "thumbsDown": "Không hài lòng",
+        "lastUsed": "Dùng gần nhất",
+        "empty": "Chưa có ai dùng trợ lý",
+        "emptyDescription": "Chưa có cuộc trò chuyện nào trong khoảng thời gian này.",
+        "unknownUser": "(tài khoản không còn)"
+      },
+      "roles": {
+        "Admin": "Quản trị viên",
+        "Coordinator": "Điều phối viên"
+      }
+    }
   }
 }

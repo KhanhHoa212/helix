@@ -10,6 +10,7 @@ import {
 import AdminLayout from "@/layouts/AdminLayout";
 import AppShell from "@/layouts/AppShell";
 import { AuthProvider, useAuth } from "@/features/auth/AuthContext";
+import { ClassAssistantStateProvider } from "@/features/class-assistant/state/ClassAssistantStateProvider";
 import ProtectedRoute from "@/features/auth/ProtectedRoute";
 import {
   LoadingState,
@@ -72,6 +73,9 @@ const SystemConfigurationPage = lazy(
   () => import("@/features/admin/pages/SystemConfigurationPage"),
 );
 const AuditLogPage = lazy(() => import("@/features/admin/pages/AuditLogPage"));
+const AdminAssistantReportPage = lazy(
+  () => import("@/features/admin/pages/AdminAssistantReportPage"),
+);
 const CoordinatorDashboardPage = lazy(
   () => import("@/features/coordinator/pages/CoordinatorDashboardPage"),
 );
@@ -579,6 +583,14 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.admin} view="admin-audit">
             <AuditLogPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/ai-assistant"
+        element={
+          <Guarded allow={roles.admin} view="admin-ai-assistant">
+            <AdminAssistantReportPage />
           </Guarded>
         }
       />
@@ -1300,11 +1312,13 @@ export default function App({
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider initialSession={initialSession} restore={restore}>
-        <PondLoginReward />
-        <ScrollToHash />
-        <Suspense fallback={<LoadingState label={t("states.loadingPage")} />}>
-          <AppRoutes />
-        </Suspense>
+        <ClassAssistantStateProvider>
+          <PondLoginReward />
+          <ScrollToHash />
+          <Suspense fallback={<LoadingState label={t("states.loadingPage")} />}>
+            <AppRoutes />
+          </Suspense>
+        </ClassAssistantStateProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

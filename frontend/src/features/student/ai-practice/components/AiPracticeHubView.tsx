@@ -7,6 +7,7 @@ import {
   Gamepad2,
   Headphones,
   Lightbulb,
+  MessageSquareQuote,
   Mic,
   RotateCcw,
   Sparkles,
@@ -14,8 +15,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
+import { selfStudyApi } from "../../self-study/api/selfStudyApi";
+import type { SelfStudySkill } from "../../self-study/types";
 import { StudentProficiencyCard } from "../../placement/components/StudentProficiencyCard";
 import { isLevelConfirmed } from "../../proficiency/proficiencyModel";
 import { DolphinMascot } from "@/components/common/DolphinMascot";
@@ -164,6 +168,15 @@ export function AiPracticeHubView({
   const { t } = useTranslation();
   const navigate = useNavigate();
 
+  // Read the unified server-side RecommendationPlanner so Hub, Self-Study and Proficiency Profile agree.
+  const recommendationsQuery = useQuery({
+    queryKey: ["self-study", "overview"],
+    queryFn: () => selfStudyApi.getOverview(),
+    enabled: hasContext,
+    staleTime: 30000,
+    retry: false,
+  });
+
   // The hub has three mutually-exclusive context states: loading (nothing claimed yet), error (announced politely,
   // practice cards stay usable), and ready (the real student context).
   const contextState: "ready" | "loading" | "error" = hasContext
@@ -185,9 +198,8 @@ export function AiPracticeHubView({
   const activeDays = new Set(context.weeklyActiveDays ?? []);
   const today = (new Date().getDay() + 6) % 7; // 0 = Mon … 6 = Sun
 
-  // One suggestion, chosen from what the student actually has: a recorded mistake to review, else a first
-  // conversation. Nothing here is a made-up default. The review is multiple-choice text, so it is only suggested
-  // for a mistake it can practise; a student whose mistakes are all weak sounds is sent back to speaking.
+  // One suggestion: prefer the server RecommendationPlanner when available so every page gives the same advice;
+  // fall back cleanly to recorded speaking mistakes or a first conversation when the bank overview is unavailable.
   const topMistake = context.activeWeaknesses[0]
     ? formatMistakeTag(context.activeWeaknesses[0])
     : null;
@@ -196,7 +208,9 @@ export function AiPracticeHubView({
   );
   const suggested = textMistake ? formatMistakeTag(textMistake) : topMistake;
   const speak = () => onSelectCategory("roleplay");
-  const nextStep = suggested
+  const topPlan = recommendationsQuery.data?.items[0] ?? null;
+
+  const fallbackNextStep = suggested
     ? {
         open: textMistake
           ? () => navigate("/student/self-study?review=1")
@@ -209,6 +223,42 @@ export function AiPracticeHubView({
         title: t("studentHome:hub.nextStepFirstTitle"),
         body: t("studentHome:hub.nextStepFirstBody"),
       };
+
+  const nextStep = (() => {
+    if (!topPlan) return fallbackNextStep;
+    if (topPlan.target === "placement") {
+      const skillName =
+        topPlan.reason === "PracticeCeilingReached" && topPlan.detailTag
+          ? t(`selfStudy:skills.${topPlan.detailTag as SelfStudySkill}`, {
+              defaultValue: topPlan.detailTag,
+            })
+          : "";
+      return {
+        open: () => navigate("/student/proficiency"),
+        title:
+          topPlan.reason === "PlacementInProgress"
+            ? t("selfStudy:placement.inProgressTitle")
+            : topPlan.reason === "PracticeCeilingReached"
+              ? t("selfStudy:placement.ceilingTitle")
+              : t("selfStudy:placement.title"),
+        body: t(`selfStudy:reasons.${topPlan.reason}`, { skill: skillName }),
+      };
+    }
+    if (topPlan.skill) {
+      const skillLabel = t(`selfStudy:skills.${topPlan.skill}`);
+      return {
+        open: () => navigate(`/student/self-study?skill=${topPlan.skill}`),
+        title: topPlan.detailTag
+          ? t("selfStudy:suggestTitleDetail", {
+              skill: skillLabel,
+              label: topPlan.detailTag,
+            })
+          : t("selfStudy:suggestTitle", { skill: skillLabel }),
+        body: t(`selfStudy:reasons.${topPlan.reason}`, { skill: skillLabel }),
+      };
+    }
+    return fallbackNextStep;
+  })();
 
   return (
     <div className="h-full overflow-y-auto px-[clamp(22px,3.2vw,52px)] pb-[78px] pt-[32px] max-[1080px]:pt-6 max-md:px-4 max-md:pb-[90px]">
@@ -556,22 +606,23 @@ export function AiPracticeHubView({
               contextState={contextState}
             />
 
-            {/* Coach & Mentor Note: Only what the student really has */}
-            {ready && (topMistake || context.lastMentorFeedback) && (
+            {/* AI Coach Note: Speaking mistakes only (kept separate from teacher-authored class feedback) */}
+            {ready && topMistake && (
               <Panel icon={Lightbulb} title={t("studentHome:hub.coachNote")}>
-                <div className="space-y-3 text-sm">
-                  {topMistake && (
-                    <p className="text-ink leading-relaxed">{topMistake}</p>
-                  )}
-                  {context.lastMentorFeedback && (
-                    <p className="rounded-xl bg-brand-50 border border-brand-100/80 p-3 text-brand-900 leading-relaxed">
-                      <span className="font-extrabold mr-1">
-                        {t("studentHome:hub.mentorPrefix")}
-                      </span>
-                      {context.lastMentorFeedback}
-                    </p>
-                  )}
-                </div>
+                <p className="text-sm text-ink leading-relaxed">{topMistake}</p>
+              </Panel>
+            )}
+
+            {/* Teacher-authored assignment feedback shown under its own clear label */}
+            {ready && context.lastMentorFeedback && (
+              <Panel
+                icon={MessageSquareQuote}
+                title={t("studentHome:hub.mentorFeedbackTitle")}
+                aside={t("studentHome:hub.mentorFeedbackSub")}
+              >
+                <p className="rounded-xl bg-brand-50 border border-brand-100/80 p-3 text-sm text-brand-900 leading-relaxed">
+                  {context.lastMentorFeedback}
+                </p>
               </Panel>
             )}
           </aside>

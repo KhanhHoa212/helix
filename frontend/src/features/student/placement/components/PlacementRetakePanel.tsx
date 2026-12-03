@@ -42,12 +42,24 @@ export function PlacementRetakePanel({
   availability,
   holding = false,
   layout = "stacked",
+  buttonVariant = "primary",
+  readyTitle,
+  readyBody,
+  buttonLabel,
 }: {
   availability: AdaptiveAvailability;
   /** The newest result was lower than the current level and waits for a second one. */
   holding?: boolean;
   /** Stacked uses a full-width button (compact sidebars); inline aligns prompt and button on wide cards. */
   layout?: "stacked" | "inline";
+  /** Visual emphasis of the ready-state retake button. */
+  buttonVariant?: "primary" | "outline";
+  /** Optional headline when retaking is highlighted (e.g. practice ceiling reached). */
+  readyTitle?: string;
+  /** Optional custom helper copy in the ready state. */
+  readyBody?: string;
+  /** Optional custom button label in the ready state. */
+  buttonLabel?: string;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -160,13 +172,19 @@ export function PlacementRetakePanel({
       )}
       data-retake-state="ready"
     >
-      <p className="text-xs leading-5 text-ink-muted">
-        {holding
-          ? t("assessments:adaptive.retakeHoldingHint")
-          : t("assessments:adaptive.retakeReadyHint")}
-      </p>
+      <div className="min-w-0 space-y-0.5">
+        {readyTitle && (
+          <p className="text-xs font-bold text-brand-900">{readyTitle}</p>
+        )}
+        <p className="text-xs leading-5 text-ink-muted">
+          {readyBody ??
+            (holding
+              ? t("assessments:adaptive.retakeHoldingHint")
+              : t("assessments:adaptive.retakeReadyHint"))}
+        </p>
+      </div>
       <Button
-        variant="primary"
+        variant={buttonVariant}
         icon={RotateCcw}
         className={cn(
           "justify-center text-xs font-semibold",
@@ -176,7 +194,7 @@ export function PlacementRetakePanel({
         )}
         onClick={() => setConfirm(true)}
       >
-        {t("assessments:adaptive.retakeTest")}
+        {buttonLabel ?? t("assessments:adaptive.retakeTest")}
       </Button>
       <Modal
         open={confirm}

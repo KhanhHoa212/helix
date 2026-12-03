@@ -127,6 +127,57 @@ const historyRow = (attemptId) => ({
 let scenario = "none";
 let availabilityMode = "ok"; // ok | error | cooldown | resume
 let contextMode = "ok"; // ok | error | hold
+let recommendationsMode = "none"; // none (not offered) | practice | ceiling | placement
+// What the Learning Hub recommends, as the page's main button follows it.
+const recommendationItems = {
+  practice: [
+    {
+      kind: "Practice",
+      reason: "WeakestSkill",
+      skill: "Grammar",
+      detailTag: "Articles",
+      minutes: 10,
+      target: "self-study",
+    },
+  ],
+  // Practice has reached its ceiling: the placement retake comes first, and the skill that got there is its detail.
+  ceiling: [
+    {
+      kind: "Placement",
+      reason: "PracticeCeilingReached",
+      skill: null,
+      detailTag: "Grammar",
+      minutes: 20,
+      target: "placement",
+    },
+    {
+      kind: "Practice",
+      reason: "WeakestSkill",
+      skill: "Vocabulary",
+      detailTag: null,
+      minutes: 10,
+      target: "self-study",
+    },
+  ],
+  placement: [
+    {
+      kind: "Placement",
+      reason: "PlacementStale",
+      skill: null,
+      detailTag: null,
+      minutes: 20,
+      target: "placement",
+    },
+    {
+      kind: "Practice",
+      reason: "LowestLevel",
+      skill: "Reading",
+      detailTag: null,
+      minutes: 10,
+      target: "self-study",
+    },
+  ],
+};
 let historyRows = 0;
 let historyFails = false;
 // The student's saved goals (learning profile) and the bodies the goals card sends.
@@ -373,6 +424,24 @@ try {
           totalPages: Math.ceil(historyRows / 10),
         });
       }
+      if (
+        url.pathname === "/api/student/self-study/recommendations" &&
+        recommendationsMode !== "none"
+      )
+        return reply(route, {
+          items: recommendationItems[recommendationsMode],
+          selfStudyAvailable: true,
+          sessionsReady: true,
+          skills: ["Grammar", "Vocabulary", "Reading"].map((name) => ({
+            skill: name,
+            available: true,
+            practiceLevel: "A2",
+            openSessionId: null,
+          })),
+          openMistakeCount: 0,
+          generatedAt: "2026-11-27T01:00:00Z",
+          aiEnabled: false,
+        });
       if (url.pathname === "/api/student/proficiency-summary") {
         if (route.request().method() === "POST") {
           summaryPosts.push(url.searchParams.get("language"));
@@ -410,6 +479,7 @@ try {
     contextMode = over.context ?? "ok";
     historyRows = over.history ?? 0;
     historyFails = over.historyFails ?? false;
+    recommendationsMode = over.recommendations ?? "none";
     historyPages.length = 0;
     await page.goto(url);
   };
@@ -648,6 +718,119 @@ try {
   await page.locator('[data-retake-state="resume"]').waitFor();
   note(
     "the wait is counted down, and a test in progress is offered for resuming",
+  );
+
+  // 6b. The main button follows the Learning Hub's first step, in five situations: practise, retake after reaching the
+  // practice ceiling, resume an open test, practise while the retake waits, and retake because the placement is the step.
+  const filled = async (locator) =>
+    !((await locator.getAttribute("class")) ?? "").includes("bg-white");
+  const practiseSkill = async (name) =>
+    page.getByRole("button", {
+      name: await tr("assessments:adaptive.profile.practiceSkillCta", {
+        skill: await tr(`selfStudy:skills.${name}`),
+      }),
+    });
+  const practiceStrip = async () =>
+    page.getByText(await tr("assessments:adaptive.profile.practiceNowTitle"), {
+      exact: true,
+    });
+  const retakeButton = async (label = "assessments:adaptive.retakeTest") =>
+    page
+      .locator('[data-retake-state="ready"]')
+      .getByRole("button", { name: await tr(label), exact: true });
+
+  await load("measured", { history: 3, recommendations: "practice" });
+  await ready();
+  const practiseGrammar = await practiseSkill("Grammar");
+  await practiseGrammar.waitFor();
+  assert.equal(
+    await filled(practiseGrammar),
+    true,
+    "practice is the main button when it is the Hub's first step",
+  );
+  assert.equal(
+    await filled(await retakeButton()),
+    false,
+    "the retake is a secondary button while practice is the first step",
+  );
+
+  await load("measured", { history: 3, recommendations: "ceiling" });
+  await ready();
+  const ceilingButton = await retakeButton(
+    "assessments:adaptive.profile.ceilingRetakeCta",
+  );
+  await ceilingButton.waitFor();
+  assert.equal(
+    await filled(ceilingButton),
+    true,
+    "the retake is the main button once practice has reached its ceiling",
+  );
+  await page
+    .getByText(await tr("assessments:adaptive.profile.ceilingRetakeTitle"), {
+      exact: true,
+    })
+    .waitFor();
+  assert.equal(
+    await (await practiceStrip()).count(),
+    0,
+    "a practice strip was shown next to the ceiling retake",
+  );
+
+  await load("measured", {
+    history: 3,
+    availability: "resume",
+    recommendations: "practice",
+  });
+  await ready();
+  const resumeButton = page
+    .locator('[data-retake-state="resume"]')
+    .getByRole("button", {
+      name: await tr("assessments:adaptive.resumeTestButton"),
+      exact: true,
+    });
+  await resumeButton.waitFor();
+  assert.equal(
+    await filled(resumeButton),
+    true,
+    "resuming an open test is the main button",
+  );
+  assert.equal(
+    await (await practiceStrip()).count(),
+    0,
+    "a practice strip was shown next to an open test",
+  );
+
+  await load("measured", {
+    history: 3,
+    availability: "cooldown",
+    recommendations: "practice",
+  });
+  await ready();
+  const practiseWhileWaiting = await practiseSkill("Grammar");
+  await practiseWhileWaiting.waitFor();
+  assert.equal(
+    await filled(practiseWhileWaiting),
+    true,
+    "practice is the main button while the retake waits",
+  );
+  await page.locator('[data-retake-state="waiting"]').waitFor();
+
+  await load("measured", { history: 3, recommendations: "placement" });
+  await ready();
+  const placementButton = await retakeButton();
+  await placementButton.waitFor();
+  assert.equal(
+    await filled(placementButton),
+    true,
+    "the retake is the main button when the placement is the first step",
+  );
+  assert.equal(
+    await (await practiceStrip()).count(),
+    0,
+    "a practice strip was shown when the placement is the first step",
+  );
+  note(
+    "the main button follows the Hub's first step: practise, ceiling retake, resume, practise while waiting, placement first",
   );
 
   // 7. Failures are said, not hidden, and retry recovers.

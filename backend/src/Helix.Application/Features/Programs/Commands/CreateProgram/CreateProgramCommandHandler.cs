@@ -1,11 +1,9 @@
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Programs.Common;
 using Helix.Application.Features.Programs.DTOs;
-using Helix.Domain.Entities;
-using Helix.Domain.Enums;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace Helix.Application.Features.Programs.Commands.CreateProgram;
@@ -31,34 +29,14 @@ public class CreateProgramCommandHandler : IRequestHandler<CreateProgramCommand,
 
     public async Task<ProgramDto> Handle(CreateProgramCommand request, CancellationToken cancellationToken)
     {
-        long? coordinatorId = null;
-        string? coordinatorName = null;
+        long? actorUserId = long.TryParse(_currentUserService.UserId, out var parsedUserId) ? parsedUserId : null;
 
-        if (long.TryParse(_currentUserService.UserId, out var parsedUserId))
-        {
-            var user = await _context.Users
-                .AsNoTracking()
-                .FirstOrDefaultAsync(u => u.Id == parsedUserId, cancellationToken);
-
-            if (user is { Role: UserRole.Coordinator, Status: UserStatus.Active })
-            {
-                coordinatorId = user.Id;
-                coordinatorName = user.FullName;
-            }
-        }
-
-        var program = new Domain.Entities.Program
-        {
-            Name = request.Name.Trim(),
-            Description = request.Description?.Trim(),
-            StartDate = request.StartDate,
-            EndDate = request.EndDate,
-            HopeSchoolLink = request.HopeSchoolLink?.Trim(),
-            CoordinatorId = coordinatorId,
-            Status = ProgramStatus.Draft
-        };
-
-        _context.Programs.Add(program);
+        // The validator guarantees both dates are present on the real path; unit tests may bypass it.
+        var created = await ProgramCreationCore.CreateAsync(_context, actorUserId,
+            new NewProgramInput(request.Name, request.Description, request.StartDate, request.EndDate, request.HopeSchoolLink),
+            cancellationToken);
+        var program = created.Entity;
+        var coordinatorName = created.CoordinatorName;
         await _context.SaveChangesAsync(cancellationToken);
 
         if (_auditScope?.Current is not null)

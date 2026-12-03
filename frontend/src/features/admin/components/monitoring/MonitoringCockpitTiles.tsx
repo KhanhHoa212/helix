@@ -81,7 +81,7 @@ function useCountUp(target: number, durationMs = 450): number {
   return reduced ? target : shown;
 }
 
-export type MonitoringTabKey = "overview" | "queues" | "security" | "server";
+export type MonitoringTabKey = "overview" | "queues" | "security" | "server" | "assistant";
 
 /**
  * Infrastructure Mission Control Hero: live status radar, auto-refresh controls,

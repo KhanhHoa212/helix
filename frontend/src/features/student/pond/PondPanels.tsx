@@ -26,6 +26,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 import { Modal } from "@/components/ui";
+import { StreakFlame } from "@/features/student/components/StreakFlame";
 import { PondFeedingGuide } from "./PondFeedingGuide";
 import { ItemPreview, PondDolphin, RarityHalo } from "./PondArt";
 import {
@@ -1119,60 +1120,147 @@ function StreakWeek({ streak }: { streak: number }) {
   return (
     <section
       aria-label={t("earn.streakTitle")}
-      className="mt-4 rounded-2xl bg-gradient-to-r from-orange-50 via-amber-50 to-yellow-50 p-4 ring-1 ring-amber-100"
+      className="mt-4 rounded-[22px] border border-[var(--blue-100)] bg-gradient-to-b from-[#f4f9ff] to-white p-4 shadow-[0_1px_2px_rgb(8,46,79,0.04),0_8px_24px_rgb(8,46,79,0.04)] sm:p-5"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="flex items-center gap-2 font-black text-slate-900">
-          <Flame className="h-5 w-5 text-orange-500" aria-hidden />
-          {t("earn.streakTitle")}
-        </h3>
-        <p className="text-xs font-semibold text-amber-800">
-          {streak > 0
-            ? t("earn.streakNow", { count: streak, day: today })
-            : t("earn.streakStart")}
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="grid h-12 w-12 shrink-0 place-items-center overflow-visible rounded-2xl border border-[var(--blue-100)] bg-white shadow-2xs">
+            <StreakFlame size={32} active={streak > 0} />
+          </span>
+          <div>
+            <h3 className="font-bold text-[var(--blue-950)]">
+              {t("earn.streakTitle")}
+            </h3>
+            <p className="text-xs font-medium text-slate-600">
+              {streak > 0
+                ? t("earn.streakNow", { count: streak, day: today })
+                : t("earn.streakStart")}
+            </p>
+          </div>
+        </div>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--blue-100)] bg-white px-3 py-1 text-xs font-extrabold tabular-nums text-[var(--blue-900)] shadow-2xs">
+          <StreakFlame size={18} active={streak > 0} />
+          {today}/{week.length}
+        </span>
       </div>
-      <ol className="mt-3 grid grid-cols-7 gap-1.5 sm:gap-2">
-        {week.map((coins, i) => {
+
+      <div aria-hidden className="mt-3.5 grid grid-cols-7 gap-1.5">
+        {week.map((_, i) => {
           const day = i + 1;
-          const done = day < today;
-          const isToday = day === today;
-          const chest = day === week.length;
+          const reached = today > 0 && day <= today;
+          const active = day === today;
           return (
-            <li
+            <span
               key={day}
               className={cn(
-                "flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-center ring-1 transition",
-                chest
-                  ? "bg-gradient-to-b from-violet-100 to-white ring-violet-200"
-                  : "bg-white ring-amber-100",
-                done && "opacity-60",
-                isToday && "scale-105 shadow-md ring-2 ring-orange-400",
+                "h-1.5 rounded-full transition-colors",
+                active
+                  ? "bg-[var(--blue-600)]"
+                  : reached
+                    ? "bg-emerald-500"
+                    : "bg-[var(--blue-100)]",
               )}
-            >
-              <span className="text-[10px] font-bold uppercase text-slate-400">
-                {t("earn.streakDayShort", { day })}
-              </span>
-              {chest ? (
-                <Gift className="h-6 w-6 text-violet-600" aria-hidden />
-              ) : done ? (
-                <Check className="h-6 w-6 text-emerald-500" aria-hidden />
-              ) : (
-                <Coins className="h-6 w-6 text-amber-500" aria-hidden />
-              )}
-              <span className="text-xs font-black text-slate-800">
-                +{coins}
-              </span>
-              {chest && (
-                <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[9px] font-black text-white">
-                  {t("earn.chestBadge")}
-                </span>
-              )}
-            </li>
+            />
           );
         })}
-      </ol>
-      <p className="mt-3 text-xs text-slate-600">{t("earn.streakNote")}</p>
+      </div>
+
+      <div className="mt-3.5">
+        <ol className="grid grid-cols-4 gap-2 sm:grid-cols-7 sm:gap-2.5">
+          {week.map((coins, i) => {
+            const day = i + 1;
+            const done = day < today;
+            const isToday = day === today;
+            const chest = day === week.length;
+            return (
+              <li
+                key={day}
+                className={cn(
+                  "relative flex flex-col items-center justify-start gap-2 rounded-2xl border px-2 py-3 text-center transition",
+                  chest && "col-span-2 sm:col-span-1",
+                  isToday
+                    ? "border-2 border-[var(--blue-500)] bg-gradient-to-b from-[#eaf5ff] to-white text-[var(--blue-950)] shadow-[0_8px_20px_rgba(13,121,199,0.14)]"
+                    : chest
+                      ? "border-amber-300/90 bg-gradient-to-b from-amber-50 to-white text-amber-950"
+                      : done
+                        ? "border-emerald-200/90 bg-emerald-50/45 text-emerald-900"
+                        : "border-[var(--blue-100)] bg-white text-[var(--blue-950)]",
+                )}
+              >
+                <span
+                  className={cn(
+                    "text-[10px] font-bold uppercase tracking-wider",
+                    isToday
+                      ? "text-[var(--blue-700)]"
+                      : done
+                        ? "text-emerald-700"
+                        : chest
+                          ? "text-amber-800"
+                          : "text-slate-400",
+                  )}
+                >
+                  {t("earn.streakDayShort", { day })}
+                </span>
+
+                <span
+                  className={cn(
+                    "grid h-10 w-10 place-items-center rounded-full",
+                    isToday
+                      ? "bg-[var(--blue-900)] shadow-sm ring-2 ring-[var(--blue-200)]"
+                      : done
+                        ? "bg-emerald-100 text-emerald-600"
+                        : chest
+                          ? "bg-gradient-to-br from-amber-400 to-amber-500 text-white shadow-2xs"
+                          : "bg-amber-50/90 text-amber-500 ring-1 ring-amber-200/70",
+                  )}
+                >
+                  {isToday && !chest ? (
+                    <StreakFlame size={24} active />
+                  ) : chest ? (
+                    <Gift className="h-5 w-5" aria-hidden />
+                  ) : done ? (
+                    <Check className="h-5 w-5" aria-hidden />
+                  ) : (
+                    <Coins className="h-5 w-5" aria-hidden />
+                  )}
+                </span>
+
+                <span
+                  className={cn(
+                    "text-sm font-extrabold tabular-nums",
+                    isToday
+                      ? "text-[var(--blue-950)]"
+                      : done
+                        ? "text-emerald-800"
+                        : chest
+                          ? "text-amber-900"
+                          : "text-slate-700",
+                  )}
+                >
+                  +{coins}
+                </span>
+
+                <span className="flex h-5 items-center justify-center">
+                  {isToday ? (
+                    <span className="rounded-full bg-[var(--blue-600)] px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white shadow-2xs">
+                      {chest ? t("earn.chestBadge") : t("earn.streakToday")}
+                    </span>
+                  ) : chest ? (
+                    <span className="rounded-full bg-amber-500 px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white shadow-2xs">
+                      {t("earn.chestBadge")}
+                    </span>
+                  ) : done ? (
+                    <span className="rounded-full bg-emerald-100/90 px-2 py-0.5 text-[9px] font-bold text-emerald-700">
+                      {t("earn.streakDone")}
+                    </span>
+                  ) : null}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+        <p className="mt-3 text-xs text-slate-600">{t("earn.streakNote")}</p>
+      </div>
     </section>
   );
 }
@@ -1215,7 +1303,7 @@ export function EarnPanel({ streak = 0 }: { streak?: number }) {
       title: t("earn.vocab"),
       coins: t("earn.vocabCoins"),
       body: t("earn.vocabBody"),
-      to: "/student/games",
+      to: "/student/vocab",
       cta: t("earn.vocabCta"),
     },
     {
@@ -1245,7 +1333,7 @@ export function EarnPanel({ streak = 0 }: { streak?: number }) {
     <div>
       <p className="max-w-[68ch] text-sm text-slate-600">{t("earn.intro")}</p>
       <StreakWeek streak={streak} />
-      <ul className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <ul className="mt-4 grid gap-3 md:grid-cols-2">
         {rules.map(({ icon: Icon, title, coins, body, to, cta }) => {
           const content = (
             <>
@@ -1334,6 +1422,7 @@ const SOURCE_ICON: Record<string, typeof Coins> = {
   "checkin-chest": Gift,
   "vocab-test": BookOpenCheck,
   "vocab-study": BookOpen,
+  ArcadeGame: Gamepad2,
 };
 
 export function CoinLedger({
@@ -1380,6 +1469,17 @@ export function CoinLedger({
                         lesson: (e.detail ?? "").split(".")[1],
                       })
                     : e.detail;
+        if (e.sourceType === "ArcadeGame" && e.detail) {
+          const match = e.detail.match(
+            /^([A-Za-z0-9]+):\s*(\d+)%\s*accuracy$/i,
+          );
+          if (match) {
+            detail = t("arcadeDetail", {
+              mode: t(`arcadeModes.${match[1]}`, { defaultValue: match[1] }),
+              accuracy: match[2],
+            });
+          }
+        }
         if (e.sourceType === "upgrade") {
           detail = t("upgrade.ledgerResult");
           try {

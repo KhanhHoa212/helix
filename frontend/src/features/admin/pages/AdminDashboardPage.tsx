@@ -47,6 +47,7 @@ import {
   formatAuditEntity,
 } from "@/features/admin/utils/auditDisplay";
 import { resolveAuditTarget } from "@/features/admin/utils/auditTarget";
+import ClassAssistantStatsCard from "@/features/admin/components/ClassAssistantStatsCard";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils";
 
@@ -221,6 +222,11 @@ export default function AdminDashboardPage() {
               className={cn(bentoPanelCls, "h-full")}
             />
           </div>
+        </div>
+
+        {/* 3. Academic AI assistant, last 30 days; each tile opens its monitoring tab */}
+        <div className="admin-rise min-w-0" style={riseStyle()}>
+          <ClassAssistantStatsCard />
         </div>
 
         {/* 4. Action Center & Audit Feed Row: Waiting Todos (5) + Recent Activity (7) */}

@@ -35,6 +35,8 @@ import { useNotificationHub } from "@/features/notifications/hooks/useNotificati
 import { NotificationPopover } from "@/features/notifications/components/NotificationPopover";
 import { NotificationErrorBoundary } from "@/features/notifications/components/NotificationErrorBoundary";
 import { useAuth } from "@/features/auth/AuthContext";
+import ClassAssistantDock from "@/features/class-assistant/components/ClassAssistantDock";
+import { invalidateAcademicOperations } from "@/features/coordinator/queryKeys";
 import {
   readNumericLayoutPreference,
   writeNumericLayoutPreference,
@@ -859,6 +861,16 @@ export default function AdminLayout({
           </main>
         </div>
       </div>
+      {accountRole === "Admin" ? (
+        <ClassAssistantDock
+          links={{
+            program: (id) => `/admin/academic/programs/${id}`,
+            course: (id) => `/admin/academic/courses/${id}`,
+            class: (id) => `/admin/academic/classes/${id}`,
+          }}
+          onCreated={() => void invalidateAcademicOperations(queryClient)}
+        />
+      ) : null}
     </div>
   );
 }

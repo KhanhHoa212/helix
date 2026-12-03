@@ -43,6 +43,7 @@ export const namespaces = [
   "pond",
   "vocab",
   "admin",
+  "classAssistant",
 ] as const;
 
 /** Bundled resources keep a language switch synchronous: no form suspension. */

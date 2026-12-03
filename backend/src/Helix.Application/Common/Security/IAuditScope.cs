@@ -1,3 +1,4 @@
+using Helix.Application.Contracts.Persistence;
 using Helix.Domain.Entities;
 
 namespace Helix.Application.Common.Security;
@@ -45,5 +46,33 @@ public static class AuditScopeExtensions
         {
             scope.Current.Details = details.Length <= MaxDetailsLength ? details : details[..MaxDetailsLength];
         }
+    }
+
+    /// <summary>
+    /// Adds one more audit row for a record a command created besides the one it declares (for example the program and
+    /// course a class bundle creates). The row copies the actor and network metadata of the pending row and is added to
+    /// the same context, so it commits or rolls back with the handler's own <c>SaveChangesAsync</c>.
+    /// No-op when no auditable command is in flight.
+    /// </summary>
+    public static AuditLog? AddRelated(this IAuditScope scope, IApplicationDbContext context,
+        string action, string entityType, string entityId, string? details)
+    {
+        if (scope.Current is not { } pending)
+        {
+            return null;
+        }
+
+        var log = new AuditLog
+        {
+            ActorUserId = pending.ActorUserId,
+            Action = action,
+            EntityType = entityType,
+            EntityId = entityId.Length <= MaxEntityIdLength ? entityId : entityId[..MaxEntityIdLength],
+            Details = details is null || details.Length <= MaxDetailsLength ? details : details[..MaxDetailsLength],
+            IpAddress = pending.IpAddress,
+            UserAgent = pending.UserAgent,
+        };
+        context.AuditLogs.Add(log);
+        return log;
     }
 }

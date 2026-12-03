@@ -20,6 +20,7 @@ import type {
   SystemMonitoring,
 } from "@/features/admin/api/systemMonitoringApi";
 import { useSystemMonitoring } from "@/features/admin/hooks/useSystemMonitoring";
+import { AssistantReportTab } from "@/features/admin/components/monitoring/AssistantReportTab";
 import { MetricBlock } from "@/features/admin/components/monitoring/MetricBlock";
 import {
   Panel,
@@ -70,7 +71,7 @@ const REFRESH_OPTIONS = [
 ] as const;
 type RefreshValue = (typeof REFRESH_OPTIONS)[number]["value"];
 
-const TABS: readonly MonitoringTabKey[] = ["overview", "queues", "security", "server"];
+const TABS: readonly MonitoringTabKey[] = ["overview", "queues", "security", "server", "assistant"];
 
 const ROLE_COLORS = [
   "var(--chart-1)",
@@ -264,6 +265,7 @@ export default function SystemMonitoringPage() {
                       </span>
                     ),
                   },
+                  { key: "assistant", label: t("monitoring.tabs.assistant") },
                 ]}
               />
             </div>
@@ -351,6 +353,9 @@ export default function SystemMonitoringPage() {
                 <SecuritySignals data={data} />
               </div>
             )}
+
+            {/* Tab 5: Academic AI assistant usage, quality and errors */}
+            {tab === "assistant" && <AssistantReportTab />}
           </>
         )}
       </div>

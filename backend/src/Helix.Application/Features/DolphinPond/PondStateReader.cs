@@ -105,7 +105,7 @@ public static class PondStateReader
                 Ahead = g.Count(row => row.Dolphin.Id != id &&
                     (row.Score > score || (row.Score == score &&
                         (row.Dolphin.CoinsEarnedTotal > coins || (row.Dolphin.CoinsEarnedTotal == coins && row.Dolphin.Id < id)))))
-            }).FirstAsync(cancellationToken);
+            }).SingleAsync(cancellationToken); // one group; First without OrderBy or filter makes EF warn
             return (1 + tally.Ahead, tally.Total);
         }
 
@@ -117,7 +117,7 @@ public static class PondStateReader
         {
             Total = g.Count(),
             Above = g.Count(row => row.Dolphin.Id != id && row.Score > upper)
-        }).FirstAsync(cancellationToken);
+        }).SingleAsync(cancellationToken);
         var above = aboveTally.Above;
         var near = await rows.Where(row => row.Dolphin.Id != id && row.Score >= score - band && row.Score <= score + band)
             .Select(row => new { row.Dolphin.Id, row.Dolphin.WeightGrams, row.Dolphin.StoredNutritionGrams,

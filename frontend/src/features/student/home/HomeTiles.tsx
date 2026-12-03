@@ -2,13 +2,13 @@ import type { ReactNode } from "react";
 import {
   BookOpen,
   Clock3,
-  Flame,
   CalendarDays,
   GraduationCap,
   Target,
   UserRound,
   Video,
 } from "lucide-react";
+import { StreakFlame } from "@/features/student/components/StreakFlame";
 import type { Session } from "@/features/sessions/types";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
@@ -337,30 +337,23 @@ export function StreakTile({ days }: { days: number }) {
   return (
     <section
       className={cn(
-        "relative flex items-center gap-4 overflow-hidden rounded-[22px] p-4",
+        "flex items-center gap-4 rounded-[22px] p-4",
         hot
-          ? "bg-[linear-gradient(135deg,#fb923c_0%,#f97316_45%,#ea580c_100%)] text-white shadow-[0_12px_28px_rgb(234,88,12,0.22)]"
-          : "border border-[#fed7aa] bg-[linear-gradient(135deg,#fffbf5_0%,#fff3e6_100%)] text-[var(--orange-700)]",
+          ? "bg-[linear-gradient(135deg,var(--orange-500),var(--orange-700))] text-white shadow-[0_8px_22px_rgba(217,83,36,0.2)]"
+          : "border border-[var(--orange-500)]/45 bg-[linear-gradient(135deg,#fff5ef_0%,var(--orange-100)_100%)] text-[var(--orange-800)] shadow-[0_6px_18px_rgba(217,83,36,0.08)]",
       )}
     >
       <span
-        aria-hidden="true"
         className={cn(
-          "pointer-events-none absolute -right-5 -top-6 h-24 w-24 rounded-full blur-md",
-          hot ? "bg-amber-200/25" : "bg-orange-200/40",
-        )}
-      />
-      <span
-        className={cn(
-          "streak-flame relative grid h-12 w-12 shrink-0 place-items-center rounded-2xl",
+          "grid h-12 w-12 shrink-0 place-items-center overflow-visible rounded-2xl shadow-sm",
           hot
-            ? "bg-white/20 ring-1 ring-white/30"
-            : "bg-white shadow-2xs ring-1 ring-orange-200/80",
+            ? "bg-white/95 ring-1 ring-white/60"
+            : "bg-white ring-1 ring-[var(--orange-500)]/25",
         )}
       >
-        <Flame size={24} aria-hidden="true" />
+        <StreakFlame size={34} active={hot} />
       </span>
-      <div className="relative min-w-0 flex-1">
+      <div className="min-w-0 flex-1">
         <p className="m-0 flex items-baseline gap-1.5">
           <span className="text-[30px] font-extrabold leading-none tabular-nums">
             {shown}
@@ -370,7 +363,7 @@ export function StreakTile({ days }: { days: number }) {
         <p
           className={cn(
             "m-0 mt-1 text-xs leading-snug",
-            hot ? "text-white/90" : "text-[var(--orange-700)]/85",
+            hot ? "text-white/95" : "text-[var(--orange-800)]/90",
           )}
         >
           {hot ? t("streakKeep") : t("streakStart")}
@@ -382,24 +375,18 @@ export function StreakTile({ days }: { days: number }) {
               <span
                 key={i}
                 className={cn(
-                  "h-1.5 flex-1 rounded-full transition-all",
+                  "h-1.5 flex-1 rounded-full transition-colors",
                   hot
                     ? filled
-                      ? "bg-white shadow-[0_0_6px_rgba(255,255,255,0.65)]"
-                      : "bg-white/25"
-                    : "bg-orange-200/75",
+                      ? "bg-white"
+                      : "bg-white/30"
+                    : "bg-[var(--orange-600)]/20",
                 )}
               />
             );
           })}
         </div>
       </div>
-      <style>{`
-        @media (prefers-reduced-motion:no-preference){
-          .streak-flame svg{animation:streak-flicker 1.6s ease-in-out infinite;transform-origin:50% 90%}
-        }
-        @keyframes streak-flicker{0%,100%{transform:scale(1) rotate(-3deg)}50%{transform:scale(1.12) rotate(4deg)}}
-      `}</style>
     </section>
   );
 }

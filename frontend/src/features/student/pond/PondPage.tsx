@@ -332,8 +332,8 @@ function PondHome({
   };
   const gate = state.nextUpgrade ?? nextUpgrade(dolphin.stage);
   const needsUpgrade = Boolean(gate && dolphin.weightGrams >= gate.weightGrams);
-  const openUpgrade = () => {
-    setTab("upgrade");
+  const openPanelTab = (target: Tab) => {
+    setTab(target);
     panels.current?.scrollIntoView({
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
         ? "auto"
@@ -341,6 +341,8 @@ function PondHome({
       block: "start",
     });
   };
+  const openUpgrade = () => openPanelTab("upgrade");
+  const openEarn = () => openPanelTab("earn");
 
   const cheer = () => {
     if (cheerTimer.current) window.clearTimeout(cheerTimer.current);
@@ -606,6 +608,7 @@ function PondHome({
             rank={state.rank}
             total={state.totalDolphins}
             onRank={onRank}
+            onStreak={openEarn}
           />
           <PondFoodLocker
             dolphin={dolphin}
@@ -686,7 +689,7 @@ function PondHome({
 
       <section
         ref={panels}
-        className="min-w-0 scroll-mt-24 rounded-2xl bg-white p-4 ring-1 ring-slate-100"
+        className="min-w-0 scroll-mt-24 rounded-[22px] border border-[var(--blue-100)] bg-white p-4 shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]"
       >
         <div
           role="tablist"

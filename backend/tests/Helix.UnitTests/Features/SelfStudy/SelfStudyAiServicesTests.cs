@@ -220,4 +220,18 @@ public class SelfStudyAiServicesTests
         Assert.True(otherSkill);
         Assert.True(afterSession);
     }
+
+    [Fact]
+    public void Queue_WarmsUpAStudentAndSkillAtMostOnceInTheInterval()
+    {
+        var queue = new SelfStudyAiQueue(Microsoft.Extensions.Logging.Abstractions.NullLogger<SelfStudyAiQueue>.Instance);
+        var now = new DateTimeOffset(2026, 12, 2, 8, 0, 0, TimeSpan.Zero);
+
+        var first = queue.TryWarmUp(27, "Grammar", now);
+        var again = queue.TryWarmUp(27, "Grammar", now.AddMinutes(9));
+        var otherSkill = queue.TryWarmUp(27, "Vocabulary", now.AddMinutes(1));
+        var later = queue.TryWarmUp(27, "Grammar", now + SelfStudyAiQueue.WarmUpInterval);
+
+        Assert.Equal((true, false, true, true), (first, again, otherSkill, later));
+    }
 }

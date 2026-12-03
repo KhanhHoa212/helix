@@ -20,6 +20,13 @@ public sealed record CompleteSelfStudySessionCommand(long SessionId) : IRequest<
 /// <summary>Leaves a session without counting it. A finished session cannot be left.</summary>
 public sealed record AbandonSelfStudySessionCommand(long SessionId) : IRequest<SelfStudySessionDto>;
 
+/// <summary>
+/// Ends every session the student left open, as <see cref="SelfStudyLifecycle.LeaveAsync"/> does: sent when the student comes
+/// back to the self-study home, so walking away from a session ends it. Returns how many were ended. It also asks, in the
+/// background, for new AI questions where the student is running out, so they are ready before the next session.
+/// </summary>
+public sealed record LeaveOpenSelfStudySessionsCommand : IRequest<int>;
+
 public sealed class CompleteSelfStudySessionCommandValidator : AbstractValidator<CompleteSelfStudySessionCommand>
 {
     public CompleteSelfStudySessionCommandValidator() => RuleFor(x => x.SessionId).GreaterThan(0);
@@ -32,7 +39,8 @@ public sealed class AbandonSelfStudySessionCommandValidator : AbstractValidator<
 
 public sealed class EndSelfStudySessionCommandHandler :
     IRequestHandler<CompleteSelfStudySessionCommand, SelfStudySessionDto>,
-    IRequestHandler<AbandonSelfStudySessionCommand, SelfStudySessionDto>
+    IRequestHandler<AbandonSelfStudySessionCommand, SelfStudySessionDto>,
+    IRequestHandler<LeaveOpenSelfStudySessionsCommand, int>
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
@@ -56,12 +64,7 @@ public sealed class EndSelfStudySessionCommandHandler :
         EndAsync(request.SessionId, async (session, now, token) =>
         {
             if (session.Status != SelfStudyStatuses.InProgress) return false;
-            if (session.Items.All(i => i.AnsweredAt is null))
-            {
-                SelfStudyLifecycle.Abandon(session, now);
-                return true;
-            }
-            await SelfStudyLifecycle.CompleteAsync(_context, session, now, token);
+            await SelfStudyLifecycle.LeaveAsync(_context, session, now, token);
             return true;
         }, cancellationToken);
 
@@ -74,6 +77,39 @@ public sealed class EndSelfStudySessionCommandHandler :
             SelfStudyLifecycle.Abandon(session, now);
             return Task.FromResult(true);
         }, cancellationToken);
+
+    public async Task<int> Handle(LeaveOpenSelfStudySessionsCommand request, CancellationToken cancellationToken)
+    {
+        if (!await _context.HasSelfStudySchemaAsync(cancellationToken)) return 0;
+        var studentId = await SelfStudyAccess.StudentIdAsync(_context, _currentUser, cancellationToken);
+        var now = SelfStudyAccess.Now(_clock);
+
+        List<SelfStudySession> left = [];
+        var counted = false;
+        await _context.ExecuteSelfStudyAsync(studentId, async token =>
+        {
+            counted = false; // a retried transaction starts again
+            // A session made a moment ago and not touched yet is left alone: the student has just started it, and this
+            // request may have been sent from the home a moment before the Start that made it.
+            left = (await _context.SelfStudySessions.Include(s => s.Items)
+                    .Where(s => s.StudentId == studentId && s.Status == SelfStudyStatuses.InProgress)
+                    .ToListAsync(token))
+                .Where(s => !SelfStudyLifecycle.IsFreshAndUntouched(s, now))
+                .ToList();
+            foreach (var session in left)
+                counted |= await SelfStudyLifecycle.LeaveAsync(_context, session, now, token);
+            if (left.Count > 0) await _context.SaveChangesAsync(token);
+        }, cancellationToken);
+
+        if (counted) await LearningStateWriter.RefreshAsync(_context, studentId, now, cancellationToken, _logger);
+        foreach (var session in left)
+            SelfStudyAiTrigger.RequestCheck(_ai, _aiQueue, studentId, session.Skill, session.QuestionCount);
+        // The student is back on the self-study home: new questions should be ready before the next session starts.
+        if (_ai is { Enabled: true } && _aiQueue is not null)
+            foreach (var skill in SelfStudyAiPolicy.Skills.Where(skill => left.All(session => session.Skill != skill)))
+                _aiQueue.RequestWarmUp(studentId, skill);
+        return left.Count;
+    }
 
     /// <param name="change">Changes the session and says whether there is something to save.</param>
     private async Task<SelfStudySessionDto> EndAsync(long sessionId,

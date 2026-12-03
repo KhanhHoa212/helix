@@ -104,8 +104,21 @@ public sealed record SelfStudyPolicy
     /// <summary>AI places in a session of this size: 5 → 2, 10 → 3, 15 → 5, 20 → 6.</summary>
     public int AiSlots(int count) => (int)Math.Round(count * AiShare, MidpointRounding.AwayFromZero);
 
+    /// <summary>
+    /// A question answered wrong is reviewed only once this long has passed since it was given, so it does not come straight back
+    /// in the next session.
+    /// </summary>
+    public TimeSpan ReviewAfter { get; init; } = TimeSpan.FromHours(24);
+
     /// <summary>Review places in a session of this size: 5 → 0, 10 and 15 → 1, 20 → 2.</summary>
     public int ReviewSlots(int count) => (int)Math.Floor(count * ReviewShare);
+
+    /// <summary>
+    /// A Grammar or Vocabulary session with nothing new in it (every question review, so nothing counts) is cut to this many
+    /// questions, whatever size the student chose: a short review while new questions are being written, not a long set that
+    /// counts for nothing.
+    /// </summary>
+    public int ReviewOnlyQuestions { get; init; } = 5;
 
     /// <summary>Where a skill with no measured level starts.</summary>
     public string StartLevel { get; init; } = "A1";
@@ -113,9 +126,23 @@ public sealed record SelfStudyPolicy
     /// <summary>A session counts toward the profile (and toward the level) with at least this many scored answers.</summary>
     public int MinScoredAnswers { get; init; } = 3;
 
-    /// <summary>Two sessions in a row at this level or better move the next one a level up; at or below the lower share, a level down.</summary>
-    public decimal LevelUpRatio { get; init; } = 0.8m;
-    public decimal LevelDownRatio { get; init; } = 0.4m;
+    /// <summary>The practice level is judged on this many latest answers that count at the current level, however many sessions.</summary>
+    public int LevelWindow { get; init; } = 20;
+
+    /// <summary>A full window with at least this many right answers (80%) moves practice a level up...</summary>
+    public int LevelUpCorrect { get; init; } = 16;
+
+    /// <summary>...when those answers come from at least this many sessions, so one lucky session is not enough.</summary>
+    public int LevelUpMinSessions { get; init; } = 2;
+
+    /// <summary>A full window with at most this many right answers (40%) moves it a level down.</summary>
+    public int LevelDownCorrect { get; init; } = 8;
+
+    /// <summary>
+    /// How far practice may move from the measured level, up or down: from PreA1 it can climb to A2. A new placement result moves
+    /// the range with it.
+    /// </summary>
+    public int LevelReach { get; init; } = 2;
 
     /// <summary>Sessions older than this do not decide the practice level any more.</summary>
     public int LevelHistoryDays { get; init; } = 180;

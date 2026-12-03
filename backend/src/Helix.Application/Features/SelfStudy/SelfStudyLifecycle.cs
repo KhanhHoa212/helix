@@ -19,6 +19,29 @@ public static class SelfStudyLifecycle
             await LearningEvidenceRecorder.AddAsync(db, evidence, now, cancellationToken);
     }
 
+    /// <summary>
+    /// Ends a session the student walked away from: with at least one answer it counts as ended early (its answered questions
+    /// are met and scored), with none it is dropped and its questions are new again. Returns true when it was counted.
+    /// </summary>
+    public static async Task<bool> LeaveAsync(IApplicationDbContext db, SelfStudySession session, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (session.Items.All(i => i.AnsweredAt is null))
+        {
+            Abandon(session, now);
+            return false;
+        }
+        await CompleteAsync(db, session, now, cancellationToken);
+        return true;
+    }
+
+    /// <summary>
+    /// An open session made a moment ago and not touched yet: a second tap on Start, which should get the same session back
+    /// rather than end it.
+    /// </summary>
+    public static bool IsFreshAndUntouched(SelfStudySession session, DateTimeOffset now) =>
+        session.Items.All(i => i.AnsweredAt is null) && now - session.CreatedAt < TimeSpan.FromSeconds(30);
+
     /// <summary>Leaves a session. Nothing of it counts toward the profile.</summary>
     public static void Abandon(SelfStudySession session, DateTimeOffset now) => End(session, SelfStudyStatuses.Abandoned, now);
 

@@ -231,6 +231,25 @@ public static partial class SelfStudyAiGate
     public static bool Similar(IReadOnlySet<string> a, IReadOnlySet<string> b) =>
         (double)a.Intersect(b).Count() / Math.Max(1, a.Union(b).Count()) >= 0.85;
 
+    /// <summary>
+    /// Step 2b: a question a student would take for one already in the skill's bank, or for an earlier candidate of the job, by the
+    /// rule sessions use (<see cref="SelfStudyNearDuplicates"/>): "My father is a doctor. ___ works in a hospital." against
+    /// "... works at the hospital." The catalog's 85% word rule lets that one through.
+    /// </summary>
+    public static void RejectNearCopies(IEnumerable<AiCandidate> candidates, IReadOnlyList<KnownQuestion> known)
+    {
+        var accepted = new List<KnownQuestion>();
+        foreach (var candidate in candidates.Where(c => c.Passed))
+        {
+            var own = KnownQuestion.Of(candidate);
+            bool Near(KnownQuestion other) =>
+                SelfStudyNearDuplicates.Near(own.Prompt, own.Options, own.Answer, other.Prompt, other.Options, other.Answer);
+            if (known.Any(Near)) candidate.Reject("duplicate: reads like a question in a bank");
+            else if (accepted.Any(Near)) candidate.Reject("duplicate: reads like another question of this job");
+            else accepted.Add(own);
+        }
+    }
+
     private static bool LabelIsValid(string label)
     {
         try { return CatalogDetailLabel.NormalizeManualOrThrow(label) is not null; }
@@ -261,4 +280,11 @@ public static partial class SelfStudyAiGate
     // The words may be in any case; the letter only as a capital, so that "answer a question" is not caught.
     [GeneratedRegex(@"(?i:đáp án|phương án|lựa chọn|option|answer)\s+(?i:đúng\s+)?(?i:là\s+)?\(?[A-D]\)?(?![\p{L}\p{N}'])")]
     private static partial Regex OptionLetter();
+}
+
+/// <summary>A question as the near-copy rule compares it: its prompt, option texts and right answer.</summary>
+public sealed record KnownQuestion(string Prompt, IReadOnlyList<string> Options, string Answer)
+{
+    public static KnownQuestion Of(AiCandidate candidate) => new(candidate.Prompt, candidate.Options.Select(o => o.Content).ToList(),
+        SelfStudyNearDuplicates.Answer(candidate.Options.Where(o => o.Key == candidate.CorrectKey).Select(o => o.Content)));
 }

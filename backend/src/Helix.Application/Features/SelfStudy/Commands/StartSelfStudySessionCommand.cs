@@ -2,6 +2,7 @@ using FluentValidation;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AdaptivePlacement;
 using Helix.Application.Features.LearningCompanion;
 using Helix.Application.Features.LearningCompanion.Recommendations;
 using Helix.Application.Features.QuestionCatalog;
@@ -53,9 +54,10 @@ public sealed class StartSelfStudySessionCommandHandler : IRequestHandler<StartS
 
     public StartSelfStudySessionCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser, IDateTimeService clock,
         SelfStudyAiPolicy? ai = null, ISelfStudyAiQueue? aiQueue = null, ILogger<StartSelfStudySessionCommandHandler>? logger = null,
-        SelfStudyBankCache? bankCache = null)
+        SelfStudyBankCache? bankCache = null, AdaptivePlacementPolicy.RuntimeCooldown? retakeCooldown = null)
     {
         _bankCache = bankCache;
+        _retakeCooldown = retakeCooldown;
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
@@ -66,6 +68,7 @@ public sealed class StartSelfStudySessionCommandHandler : IRequestHandler<StartS
     }
 
     private readonly SelfStudyBankCache? _bankCache;
+    private readonly AdaptivePlacementPolicy.RuntimeCooldown? _retakeCooldown;
 
     private sealed record Choice(string Skill, string Reason, string? DetailLabel);
 
@@ -96,17 +99,32 @@ public sealed class StartSelfStudySessionCommandHandler : IRequestHandler<StartS
 
         SelfStudySession? session = null;
         Shortfall? shortfall = null;
+        var leftCounted = false;
         await _context.ExecuteSelfStudyAsync(studentId, async token =>
         {
             shortfall = null; // a retried transaction starts again
-            session = await OpenSessionAsync(studentId, choice.Skill, token);
-            if (session is not null) return;
+            leftCounted = false;
+            var open = await OpenSessionAsync(studentId, choice.Skill, token);
+            if (open is not null && SelfStudyLifecycle.IsFreshAndUntouched(open, now))
+            {
+                // A second tap on Start: the same session.
+                session = open;
+                return;
+            }
+            if (open is not null)
+            {
+                // The student walked away from it: it ends first, so its unanswered questions are new again for this one.
+                leftCounted = await SelfStudyLifecycle.LeaveAsync(_context, open, now, token);
+                await _context.SaveChangesAsync(token);
+            }
 
             (session, shortfall) = await BuildAsync(studentId, choice, count, now, token);
             _context.SelfStudySessions.Add(session);
             await _context.SaveChangesAsync(token);
         }, cancellationToken);
 
+        // A session ended here added evidence: the skill state is rebuilt from the ledger, as when it ends on its own.
+        if (leftCounted) await LearningStateWriter.RefreshAsync(_context, studentId, now, cancellationToken, _logger);
         var notice = shortfall is null ? null : await NoticeAsync(studentId, choice.Skill, shortfall, now, cancellationToken);
         var reported = await SelfStudyViews.ReportedAsync(_context, studentId, session!.Items.Select(i => i.QuestionVersionId),
             cancellationToken);
@@ -214,12 +232,19 @@ public sealed class StartSelfStudySessionCommandHandler : IRequestHandler<StartS
         return SelfStudyViews.Session(session, reported);
     }
 
-    /// <summary>The first skill the recommendations would practise; failing that, any skill the bank can serve.</summary>
+    /// <summary>
+    /// The first skill the recommendations would practise; failing that, any skill the bank can serve. It reads what the Learning Hub
+    /// reads (<see cref="RecommendationInputReader.ReadSnapshotAsync"/>), so "Start" opens the skill the screen is recommending: the
+    /// retake wait and the skills that reached the practice ceiling count here too. That is one more read than before (the student's
+    /// sessions), only when no skill was chosen.
+    /// </summary>
     private async Task<Choice> SuggestedAsync(long studentId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var policy = RecommendationPolicy.Default;
-        var input = await RecommendationInputReader.ReadAsync(_context, studentId, now, policy, cancellationToken);
-        var suggestion = RecommendationPlanner.Plan(input, policy).FirstOrDefault(r =>
+        var snapshot = await RecommendationInputReader.ReadSnapshotAsync(
+            _context, studentId, now, policy, cancellationToken, _bankCache, _retakeCooldown?.RetakeCooldown);
+        var input = snapshot.Input;
+        var suggestion = snapshot.Items.FirstOrDefault(r =>
             r.Kind != RecommendationKind.Placement && r.Skill is not null && SelfStudyPolicy.Skills.Contains(r.Skill));
         if (suggestion is not null) return new Choice(suggestion.Skill!, suggestion.Reason.ToString(), suggestion.DetailTag);
 
@@ -241,10 +266,14 @@ public sealed class StartSelfStudySessionCommandHandler : IRequestHandler<StartS
             ? new HashSet<string>(StringComparer.Ordinal) { focusKey }
             : SelfStudyHistory.WeakKeys(await SelfStudyHistory.DetailsAsync(_context, studentId, now, policy, cancellationToken),
                 choice.Skill, RecommendationPolicy.Default);
-        var (seen, lastWrong) = await SelfStudyHistory.SeenAsync(_context, studentId, cancellationToken);
+        var (seen, everWrong) = await SelfStudyHistory.SeenAsync(_context, studentId, cancellationToken);
+        // A question answered wrong comes back for review only after a while, never in the very next session.
+        var lastWrong = everWrong.Where(family => seen.TryGetValue(family, out var given) && now - given >= policy.ReviewAfter)
+            .ToHashSet();
         var seed = unchecked(studentId * 1_000_003L + now.UtcTicks);
 
         IReadOnlyList<PickedQuestion> picked;
+        Dictionary<long, QuestionSnapshot>? snapshots = null;
         PassageSnapshot? passage = null;
         if (choice.Skill == CompanionSkills.Reading)
         {
@@ -265,14 +294,25 @@ public sealed class StartSelfStudySessionCommandHandler : IRequestHandler<StartS
             var drafts = _ai.Enabled ? await SelfStudyAiData.ServableDraftsAsync(_context, areaIds, cancellationToken) : [];
             async Task<List<BankQuestion>> ReadBank() =>
                 [.. await SelfStudyBankReads.QuestionsAsync(_context, _bankCache, areaIds, cancellationToken), .. drafts];
+            // Chooses, then reads the text of the chosen questions and of a few backups (one read either way) and swaps a question
+            // that reads nearly the same as an earlier one for a backup.
+            async Task<(IReadOnlyList<PickedQuestion>, Dictionary<long, QuestionSnapshot>)> Choose(List<BankQuestion> from)
+            {
+                var chosen = SelfStudySelector.Questions(from, seen, level, weakKeys, seed, count, lastWrong, policy);
+                var backups = SelfStudySelector.Questions(from, seen, level, weakKeys, seed, Math.Min(2 * count, count + 20), lastWrong,
+                    policy);
+                var texts = await SelfStudyBank.SnapshotsAsync(_context,
+                    chosen.Concat(backups).Select(p => p.Question.VersionId).Distinct().ToList(), cancellationToken);
+                return (SelfStudyNearDuplicates.Spread(chosen, backups, texts), texts);
+            }
             var bank = await ReadBank();
-            picked = SelfStudySelector.Questions(bank, seen, level, weakKeys, seed, count, lastWrong, policy);
+            (picked, snapshots) = await Choose(bank);
             if (_bankCache is not null && !await AllStillUsableAsync(picked.Select(p => p.Question), cancellationToken))
             {
                 // The cached bank was out of date: read it again and choose again, once.
                 _bankCache.Invalidate();
                 bank = await ReadBank();
-                picked = SelfStudySelector.Questions(bank, seen, level, weakKeys, seed, count, lastWrong, policy);
+                (picked, snapshots) = await Choose(bank);
             }
             if (picked.Count == 0) throw NoContent();
 
@@ -289,7 +329,7 @@ public sealed class StartSelfStudySessionCommandHandler : IRequestHandler<StartS
             shortfall = new Shortfall(count, picked.Count(p => !p.IsReview && p.Question.Cefr == level), ai, plannedReview);
         }
 
-        var snapshots = await SelfStudyBank.SnapshotsAsync(_context, picked.Select(p => p.Question.VersionId).ToList(),
+        snapshots ??= await SelfStudyBank.SnapshotsAsync(_context, picked.Select(p => p.Question.VersionId).ToList(),
             cancellationToken);
 
         var session = new SelfStudySession

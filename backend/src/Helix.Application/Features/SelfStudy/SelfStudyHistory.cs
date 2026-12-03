@@ -54,7 +54,6 @@ public static class SelfStudyHistory
         DateTimeOffset now, SelfStudyPolicy policy, CancellationToken cancellationToken)
     {
         var since = now.AddDays(-policy.LevelHistoryDays);
-        var minimum = policy.MinScoredAnswers;
         var rows = await db.SelfStudySessions.AsNoTracking()
             .Where(s => s.StudentId == studentId && (s.Status == SelfStudyStatuses.InProgress ||
                         s.Status == SelfStudyStatuses.Completed && s.EndedAt >= since))
@@ -66,15 +65,21 @@ public static class SelfStudyHistory
                 // from the question's version, which is sealed), met for the first time.
                 Scored = s.Items.Count(i => i.AnsweredAt != null && !i.IsReview &&
                                             db.QuestionContentVersions.Any(v => v.Id == i.QuestionVersionId && v.TargetCefr == s.PracticeLevel)),
+                Answers = s.Items
+                    .Where(i => i.AnsweredAt != null && !i.IsReview &&
+                                db.QuestionContentVersions.Any(v => v.Id == i.QuestionVersionId && v.TargetCefr == s.PracticeLevel))
+                    .OrderByDescending(i => i.AnsweredAt).ThenByDescending(i => i.Id)
+                    .Select(i => i.IsCorrect == true).ToList(),
                 ScoredCorrect = s.Items.Count(i => i.IsCorrect == true && !i.IsReview &&
                                                    db.QuestionContentVersions.Any(v => v.Id == i.QuestionVersionId && v.TargetCefr == s.PracticeLevel)),
             })
-            .Where(row => row.Status == SelfStudyStatuses.InProgress || row.Scored >= minimum)
+            // Every answer that counts feeds the level window, so a session with fewer than the profile's minimum still counts here.
+            .Where(row => row.Status == SelfStudyStatuses.InProgress || row.Scored > 0)
             .ToListAsync(cancellationToken);
 
         return new SelfStudyOverview(
             rows.Where(r => r.Status == SelfStudyStatuses.Completed)
-                .ToLookup(r => r.Skill, r => new PracticedSession(r.PracticeLevel, r.Scored, r.ScoredCorrect, r.EndedAt!.Value)),
+                .ToLookup(r => r.Skill, r => new PracticedSession(r.PracticeLevel, r.Scored, r.ScoredCorrect, r.EndedAt!.Value, r.Answers)),
             rows.Where(r => r.Status == SelfStudyStatuses.InProgress)
                 .GroupBy(r => r.Skill).ToDictionary(g => g.Key, g => g.First().Id));
     }
@@ -111,13 +116,19 @@ public static class SelfStudyHistory
         return SelfStudyLevels.Practice(measured, measuredAt, sessions, policy);
     }
 
+    /// <summary>Turns a pure <see cref="LevelStanding"/> into the API progress view.</summary>
+    public static SelfStudyLevelProgressDto ToProgressDto(LevelStanding standing, SelfStudyPolicy policy) =>
+        new(standing.Level, standing.NextLevel, standing.Answered, standing.Correct, policy.LevelWindow,
+            policy.LevelUpCorrect, standing.Sessions, policy.LevelUpMinSessions, standing.Moved,
+            standing.MeasuredLevel, standing.CappedByPlacement, standing.ReadyForPlacementRetake);
+
     /// <summary>Where the next session of a skill stands against the level above. Two reads.</summary>
     public static async Task<SelfStudyLevelProgressDto> LevelProgressAsync(IApplicationDbContext db, long studentId, string skill,
         DateTimeOffset now, SelfStudyPolicy policy, CancellationToken cancellationToken)
     {
         var (measured, measuredAt, sessions) = await LevelInputAsync(db, studentId, skill, now, policy, cancellationToken);
-        var (level, next, needed) = SelfStudyLevels.Progress(measured, measuredAt, sessions, policy);
-        return new SelfStudyLevelProgressDto(level, next, needed, policy.LevelUpRatio);
+        var standing = SelfStudyLevels.Standing(measured, measuredAt, sessions, policy);
+        return ToProgressDto(standing, policy);
     }
 
     private static async Task<(string? Measured, DateTimeOffset? MeasuredAt, IReadOnlyList<PracticedSession> Sessions)> LevelInputAsync(

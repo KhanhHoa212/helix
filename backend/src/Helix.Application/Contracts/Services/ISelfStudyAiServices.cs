@@ -59,6 +59,13 @@ public interface ISelfStudyAiQueue
     /// so. Costs the request nothing.
     /// </summary>
     void RequestCheck(long studentId, string skill, int questionCount);
+
+    /// <summary>
+    /// The student opened self-study: checks, off the request, whether this skill is running out, so new questions are written
+    /// before the next session starts rather than after. At most once in a while per student and skill; the check uses the size
+    /// of the student's latest session of the skill.
+    /// </summary>
+    void RequestWarmUp(long studentId, string skill);
 }
 
 /// <summary>

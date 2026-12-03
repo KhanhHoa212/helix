@@ -27,6 +27,12 @@ public sealed class SelfStudyAiQueue(ILogger<SelfStudyAiQueue> logger) : ISelfSt
     /// <summary>Follow-up jobs since the student's last session start or end, by student and skill.</summary>
     private readonly ConcurrentDictionary<(long StudentId, string Skill), int> _followUps = new();
 
+    /// <summary>When the student's opening of self-study last asked for a check, by student and skill.</summary>
+    private readonly ConcurrentDictionary<(long StudentId, string Skill), DateTimeOffset> _warmUps = new();
+
+    /// <summary>Opening self-study again within this time asks for nothing: the first check already looked.</summary>
+    public static readonly TimeSpan WarmUpInterval = TimeSpan.FromMinutes(10);
+
     internal ChannelReader<SelfStudyAiWork> Reader => _channel.Reader;
 
     public void Enqueue(long jobId)
@@ -43,6 +49,21 @@ public sealed class SelfStudyAiQueue(ILogger<SelfStudyAiQueue> logger) : ISelfSt
         _channel.Writer.TryWrite(new(null, studentId, skill, questionCount));
     }
 
+    // Size 0: the check reads the size of the student's latest session of the skill. Does not start a new run of follow-ups.
+    public void RequestWarmUp(long studentId, string skill) => TryWarmUp(studentId, skill, DateTimeOffset.UtcNow);
+
+    /// <summary>Asks for the check unless one was asked for less than <see cref="WarmUpInterval"/> before <paramref name="now"/>.</summary>
+    internal bool TryWarmUp(long studentId, string skill, DateTimeOffset now)
+    {
+        var key = (studentId, skill);
+        var last = _warmUps.GetOrAdd(key, DateTimeOffset.MinValue);
+        if (now - last < WarmUpInterval || !_warmUps.TryUpdate(key, now, last)) return false;
+        if (_warmUps.Count > 10_000)
+            foreach (var old in _warmUps.Where(entry => now - entry.Value >= WarmUpInterval).Select(entry => entry.Key).ToList())
+                _warmUps.TryRemove(old, out _);
+        return _channel.Writer.TryWrite(new(null, studentId, skill, 0));
+    }
+
     /// <summary>Counts one more follow-up for the student and skill; false once the run is as long as allowed.</summary>
     internal bool TryFollowUp(long studentId, string skill, int maxFollowUps) =>
         _followUps.AddOrUpdate((studentId, skill), 1, (_, count) => count + 1) <= maxFollowUps;
@@ -57,6 +78,7 @@ public sealed class DisabledSelfStudyAiQueue : ISelfStudyAiQueue
 {
     public void Enqueue(long jobId) { }
     public void RequestCheck(long studentId, string skill, int questionCount) { }
+    public void RequestWarmUp(long studentId, string skill) { }
 }
 
 /// <summary>

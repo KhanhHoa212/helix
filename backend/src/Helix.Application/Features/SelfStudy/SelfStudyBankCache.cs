@@ -25,6 +25,14 @@ public sealed class SelfStudyBankCache(TimeProvider? clock = null)
     public Task<List<BankPassage>> PassagesAsync(IApplicationDbContext db, List<int> areaIds, CancellationToken cancellationToken) =>
         GetAsync("passages:" + Key(areaIds), () => SelfStudyBank.PassagesAsync(db, areaIds, cancellationToken));
 
+    /// <summary>How many usable sets each skill area has (<see cref="LearningCompanion.Recommendations.SelfStudyCatalog"/>).</summary>
+    public async Task<Dictionary<int, int>> SetCountsBySkillAreaAsync(IApplicationDbContext db, CancellationToken cancellationToken)
+    {
+        var rows = await GetAsync("set-counts", async () =>
+            (await LearningCompanion.Recommendations.SelfStudyCatalog.SetCountsBySkillAreaAsync(db, cancellationToken)).ToList());
+        return rows.ToDictionary(row => row.Key, row => row.Value);
+    }
+
     /// <summary>Forgets everything: the next read goes to the database.</summary>
     public void Invalidate() => _entries.Clear();
 

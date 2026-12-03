@@ -123,6 +123,44 @@ public class ProficiencyEvidenceTests
         Assert.Equal(before.Fingerprint, after.Fingerprint);
     }
 
+    // ---- the recommended focus and the fingerprint
+
+    private static string FingerprintWith(RecommendedFocusEvidence? focus) =>
+        ProficiencyEvidenceRules.Build(Input([new("Grammar", "A2", null, true)]) with { RecommendedFocus = focus }).Fingerprint;
+
+    [Fact]
+    public void Fingerprint_WhenOnlyTheReasonOrTheKnowledgePointOfTheFocusChanges_StaysTheSame()
+    {
+        var baseline = FingerprintWith(new("Practice", "LowestLevel", "Grammar", null));
+
+        // The planner may reword why, or name another weak point, of the same step: the summary is not written again for that.
+        Assert.Equal(baseline, FingerprintWith(new("Practice", "WeakestSkill", "Grammar", null)));
+        Assert.Equal(baseline, FingerprintWith(new("Practice", "LowestLevel", "Grammar", "Articles")));
+        Assert.Equal(baseline, FingerprintWith(new("Practice", "SkillIdle", "Grammar", "Inversion")));
+    }
+
+    [Fact]
+    public void Fingerprint_WhenTheSkillOrTheKindOfTheFocusChanges_Changes()
+    {
+        var baseline = FingerprintWith(new("Practice", "LowestLevel", "Grammar", null));
+
+        Assert.NotEqual(baseline, FingerprintWith(new("Practice", "LowestLevel", "Reading", null)));
+        Assert.NotEqual(baseline, FingerprintWith(new("Placement", "LowestLevel", "Grammar", null)));
+        Assert.NotEqual(baseline, FingerprintWith(null));
+    }
+
+    [Fact]
+    public void Prompt_StillGetsTheWholeFocus_EvenThoughTheFingerprintDoesNot()
+    {
+        var evidence = ProficiencyEvidenceRules.Build(
+            Input([new("Grammar", "A2", null, true)]) with { RecommendedFocus = new("Practice", "WeakestSkill", "Grammar", "Articles") });
+
+        var prompt = ProficiencySummaryPrompt.Build(evidence, "en");
+
+        Assert.Contains("\"reason\":\"WeakestSkill\"", prompt);
+        Assert.Contains("\"detailTopic\":\"Articles\"", prompt);
+    }
+
     // ---- reading the database
 
     [Fact]
@@ -153,6 +191,9 @@ public class ProficiencyEvidenceTests
         evaluations.Add(new ResponseEvaluation { Id = 99, ResponseId = 4, IsCurrent = false, State = "Published", EarnedPoints = 0m });
 
         var db = new Mock<IApplicationDbContext>();
+        // The student's own small rows are read in one statement that starts from the account.
+        db.Setup(c => c.Users).Returns(new List<User> { new() { Id = 10, Role = UserRole.Student, Status = UserStatus.Active } }
+            .BuildMockDbSet().Object);
         db.Setup(c => c.AssessmentAttempts).Returns(attempts.BuildMockDbSet().Object);
         db.Setup(c => c.ResultEstimates).Returns(estimates.BuildMockDbSet().Object);
         db.Setup(c => c.DeliveryBlocks).Returns(blocks.BuildMockDbSet().Object);
@@ -177,6 +218,10 @@ public class ProficiencyEvidenceTests
         db.Setup(c => c.DictationGameAttempts).Returns(new List<DictationGameAttempt>().BuildMockDbSet().Object);
         db.Setup(c => c.LearningProfiles).Returns(new List<LearningProfile>
             { new() { StudentId = 10, LearningGoals = "Pass the exam", TargetSkills = "[3]" } }.BuildMockDbSet().Object);
+        // The main recommendation is planned the way the Learning Hub plans it, which also looks at an open test and the bank.
+        db.Setup(c => c.AttemptDeliverySnapshots).Returns(new List<AttemptDeliverySnapshot>().BuildMockDbSet().Object);
+        db.Setup(c => c.QuestionSetVersions).Returns(new List<QuestionSetVersion>().BuildMockDbSet().Object);
+        db.Setup(c => c.CatalogBanks).Returns(new List<CatalogBank>().BuildMockDbSet().Object);
 
         // Act
         var evidence = await ProficiencyEvidenceReader.ReadAsync(db.Object, 10, Now, CancellationToken.None);

@@ -265,6 +265,20 @@ internal static class NativeSelfStudyAcceptance
             await MustFail(cn, $"DELETE FROM self_study_sessions WHERE id={first.Id}", "FK_self_study_items_self_study_sessions_session_id");
             await MustFail(cn, $"DELETE FROM users WHERE user_id={studentId}", "");
 
+            // 6. Coming back to the home ends what was left open: nothing stays "in progress". A session started a moment ago and not
+            // touched yet is left alone (the home's request may arrive just after the Start), so first it is just started...
+            var leftOpen = Convert.ToInt64(await Scalar(cn, $"SELECT count(*) FROM self_study_sessions WHERE student_id={studentId} AND status='InProgress'"));
+            var keptFresh = await Ask(studentId, (db, user) =>
+                new EndSelfStudySessionCommandHandler(db, user, new Clock()).Handle(new LeaveOpenSelfStudySessionsCommand(), default));
+            Require(leftOpen > 0 && keptFresh == 0, $"A session just started must survive the home's request ({keptFresh} of {leftOpen} ended).");
+            // ...and once it is a minute old it is ended.
+            await Scalar(cn, $"UPDATE self_study_sessions SET created_at=now()-interval '1 minute' WHERE student_id={studentId} AND status='InProgress'");
+            var closedNow = await Ask(studentId, (db, user) =>
+                new EndSelfStudySessionCommandHandler(db, user, new Clock()).Handle(new LeaveOpenSelfStudySessionsCommand(), default));
+            Require(closedNow == leftOpen, $"Leaving must end every open session ({closedNow} of {leftOpen}).");
+            Require(Convert.ToInt64(await Scalar(cn, $"SELECT count(*) FROM self_study_sessions WHERE student_id={studentId} AND status='InProgress'")) == 0,
+                "A session was still in progress after leaving.");
+
             Console.WriteLine($"MEASURE: self-study statements: start {startStatements}, answer {answerStatements}, last answer {lastStatements} (with the skill state), what to do today {recommendationStatements}");
             Console.WriteLine("PASS: self-study on PostgreSQL 17: unavailable before the migration; real queries for start, answer, history, recommendations and streak; one open session under concurrent taps; one provisional ledger row per finished session; report once; table rules; answer keys closed to the browser role.");
         }

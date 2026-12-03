@@ -87,6 +87,58 @@ export interface MonitoringServer {
   requests: MonitoringRequests;
 }
 
+export type MonitoringWorkerKey =
+  | "email"
+  | "aiFeedback"
+  | "scheduledAssignments"
+  | "attendanceExport"
+  | "attendanceFinalization"
+  | "fileCleanup"
+  | "sessionCleanup"
+  | "googleCalendar"
+  | "pronunciation";
+
+/** One background worker of the server that answered. */
+export interface MonitoringWorker {
+  key: MonitoringWorkerKey;
+  status: MonitoringStatus;
+  reason: "stopped" | "silent" | "failing" | "workersOff" | null;
+  lastLoopAt: string | null;
+  /** Seconds between rounds; null for a worker that only wakes for work. */
+  intervalSeconds: number | null;
+  silentAfterSeconds: number | null;
+  lastFailureAt: string | null;
+  lastFailureType: string | null;
+  consecutiveFailures: number;
+  stoppedWith: string | null;
+}
+
+export type AiFailureKind = "quota" | "auth" | "rejected" | "unavailable" | "timeout";
+
+/** Gemini calls of the server that answered (HTTP attempts, so retries count). */
+export interface MonitoringAi {
+  status: MonitoringStatus;
+  reason: "down" | "auth" | "quota" | "failing" | "noCalls" | "notConfigured" | null;
+  traffic: {
+    windowMinutes: number;
+    calls: number;
+    failures: number;
+    quotaLimited: number;
+    authFailures: number;
+    rejected: number;
+    unavailable: number;
+    timeouts: number;
+    averageMs: number | null;
+    callsSinceStart: number;
+    failuresSinceStart: number;
+    lastSuccessAt: string | null;
+    lastFailureAt: string | null;
+    lastFailureKind: AiFailureKind | null;
+    consecutiveFailures: number;
+    models: { model: string; calls: number; failures: number }[];
+  };
+}
+
 export interface SystemMonitoring {
   checkedAt: string;
   overall: MonitoringStatus;
@@ -95,6 +147,8 @@ export interface SystemMonitoring {
   pronunciationEnabled: boolean;
   database: MonitoringDatabase;
   server: MonitoringServer;
+  workers: MonitoringWorker[];
+  ai: MonitoringAi;
   queues: MonitoringQueue[];
   security: {
     status: MonitoringStatus;

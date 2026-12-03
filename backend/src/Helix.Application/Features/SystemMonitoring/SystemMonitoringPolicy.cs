@@ -42,6 +42,16 @@ public static class SystemMonitoringPolicy
     public const double SlowShareWarning = 0.30;
     public const int RateLimitedWarning = 30;
 
+    // Workers: a round can take minutes when a batch is large, so silence only counts after three missed rounds
+    // and never before 15 minutes. Three failed rounds in a row means the worker runs but cannot do its job.
+    public const int WorkerSilentRounds = 3;
+    public static readonly TimeSpan WorkerSilentMinimum = TimeSpan.FromMinutes(15);
+    public const int WorkerFailingRounds = 3;
+
+    // Gemini over the last hour: five failures in a row is an outage; a refused key stays critical until a call succeeds.
+    public const int AiDownConsecutive = 5;
+    public const int AiFailuresWarning = 3;
+
     // Pronunciation scoring keeps up to 200 recordings in memory (PronunciationScoringQueue); past that, new ones are dropped.
     public const int PronunciationBusyWarning = 50;
     public const int PronunciationNearlyFull = 150;
@@ -81,6 +91,48 @@ public static class SystemMonitoringPolicy
         if (r.ServerErrors >= ServerErrorsWarning) return (MonitoringStatus.Warning, "errors");
         if (enough && r.Slow >= r.Total * SlowShareWarning) return (MonitoringStatus.Warning, "slow");
         if (r.RateLimited >= RateLimitedWarning) return (MonitoringStatus.Warning, "rateLimited");
+        return Healthy();
+    }
+
+    /// <summary>How long a worker may stay quiet before the page calls it silent; <c>null</c> for one that only wakes for work.</summary>
+    public static TimeSpan? SilentAfter(TimeSpan? interval) =>
+        interval is { } every
+            ? every * WorkerSilentRounds > WorkerSilentMinimum ? every * WorkerSilentRounds : WorkerSilentMinimum
+            : null;
+
+    /// <summary>
+    /// A worker whose task ended does nothing until the server restarts, and one that stopped finishing rounds
+    /// is stuck inside one: both are incidents even when its queue looks empty.
+    /// </summary>
+    public static MonitoringWorkerDto Worker(WorkerHealthState w, DateTimeOffset now, DateTimeOffset startedAt)
+    {
+        var silentAfter = SilentAfter(w.LoopInterval);
+        var quietFor = now - (w.LastLoopAt ?? startedAt);
+        var (status, reason) = !w.Registered ? Off()
+            : !w.Running ? (MonitoringStatus.Critical, "stopped")
+            : silentAfter is { } limit && quietFor > limit ? (MonitoringStatus.Critical, "silent")
+            : w.ConsecutiveFailures >= WorkerFailingRounds ? (MonitoringStatus.Warning, "failing")
+            : Healthy();
+        return new MonitoringWorkerDto(
+            w.Key, status, reason, w.LastLoopAt,
+            w.LoopInterval is { } interval ? (int)interval.TotalSeconds : null,
+            silentAfter is { } silent ? (int)silent.TotalSeconds : null,
+            w.LastFailureAt, w.LastFailureType, w.ConsecutiveFailures, w.StoppedWith);
+    }
+
+    /// <summary>
+    /// Judged on the calls of the last hour. Nothing called since the server started is not a fault: the page says so
+    /// instead of guessing.
+    /// </summary>
+    public static (MonitoringStatus Status, string? Reason) Ai(bool configured, AiTrafficSnapshot t)
+    {
+        if (!configured) return (MonitoringStatus.Off, "notConfigured");
+        if (t.CallsSinceStart == 0) return (MonitoringStatus.Unknown, "noCalls");
+        if (t.ConsecutiveFailures >= AiDownConsecutive) return (MonitoringStatus.Critical, "down");
+        if (t.LastFailureKind == "auth" && t.LastFailureAt > (t.LastSuccessAt ?? DateTimeOffset.MinValue))
+            return (MonitoringStatus.Critical, "auth");
+        if (t.QuotaLimited > 0) return (MonitoringStatus.Warning, "quota");
+        if (t.Failures >= AiFailuresWarning) return (MonitoringStatus.Warning, "failing");
         return Healthy();
     }
 

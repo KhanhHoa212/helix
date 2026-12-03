@@ -53,6 +53,12 @@ internal static class SystemMonitoringTestData
             DatabaseConnections: connections,
             DatabaseConnectionLimit: connectionLimit);
 
+    public static AiTrafficSnapshot Ai(
+        int calls = 0, int failures = 0, int quota = 0, long sinceStart = -1, string? lastKind = null,
+        int consecutive = 0, DateTimeOffset? lastSuccess = null, DateTimeOffset? lastFailure = null) =>
+        new(60, calls, failures, quota, 0, 0, 0, 0, calls > failures ? 900 : null,
+            sinceStart >= 0 ? sinceStart : calls, failures, lastSuccess, lastFailure, lastKind, consecutive, []);
+
     public static RequestWindowCounts Requests(int total = 0, int errors = 0, int slow = 0, int limited = 0) =>
         new(15, total, errors, slow, limited, errors, errors > 0 ? Now : null, []);
 }
@@ -78,3 +84,22 @@ internal sealed class FakeRuntime(
 
     public long? DatabaseSizeLimitBytes { get; } = sizeLimitBytes;
 }
+
+internal sealed class FakeWorkerHealth(params WorkerHealthState[] states) : IWorkerHealth
+{
+    public IReadOnlyList<WorkerHealthState> Read() => states;
+
+    public static WorkerHealthState Alive(string key, TimeSpan? interval = null, DateTimeOffset? lastLoop = null) =>
+        new(key, Registered: true, Running: true, StoppedWith: null,
+            LastLoopAt: lastLoop ?? SystemMonitoringTestData.Now.AddSeconds(-5),
+            LoopInterval: interval ?? TimeSpan.FromSeconds(10), LastFailureAt: null, LastFailureType: null,
+            ConsecutiveFailures: 0);
+}
+
+internal sealed class FakeAiTraffic(bool configured = true, AiTrafficSnapshot? snapshot = null) : IAiProviderTraffic
+{
+    public bool Configured { get; } = configured;
+
+    public AiTrafficSnapshot Read(DateTimeOffset now) => snapshot ?? SystemMonitoringTestData.Ai();
+}
+

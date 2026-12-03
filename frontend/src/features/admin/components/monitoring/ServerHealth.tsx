@@ -16,6 +16,7 @@ import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils";
 import { MetricBlock } from "./MetricBlock";
 import { Panel } from "./MonitoringBlocks";
+import { GeminiPanel, WorkersPanel } from "./WorkerAndAiHealth";
 import {
   STATUS_META,
   Skeleton,
@@ -82,8 +83,8 @@ export function databaseReason(database: MonitoringDatabase) {
 }
 
 /**
- * The "Server" tab: the API process itself (build, uptime, recent requests and the endpoints that failed)
- * and the database's own limits (speed, size against the plan, connections against what it accepts).
+ * The "Server" tab: the API process itself (build, uptime, recent requests and the endpoints that failed),
+ * its background workers and its Gemini calls, and the database's own limits (speed, size against the plan, connections against what it accepts).
  */
 export function ServerHealthTab({ data }: { data: SystemMonitoring | undefined }) {
   const { t, i18n } = useTranslation("admin");
@@ -145,6 +146,11 @@ export function ServerHealthTab({ data }: { data: SystemMonitoring | undefined }
       <div className="grid min-w-0 gap-4 lg:grid-cols-12">
         <ServerInfoPanel data={data} className="lg:col-span-5" />
         <ErrorRoutesPanel data={data} className="lg:col-span-7" />
+      </div>
+
+      <div className="grid min-w-0 gap-4 lg:grid-cols-12">
+        <WorkersPanel data={data} className="lg:col-span-7" />
+        <GeminiPanel data={data} className="lg:col-span-5" />
       </div>
 
       <DatabasePanel data={data} />

@@ -35,6 +35,8 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<OutboxEmailProcessor> _logger;
     private readonly TimeSpan _heartbeatInterval;
+    // Liveness for the admin monitoring page; unrelated to the claim heartbeat above.
+    private readonly WorkerHeartbeat? _workerHeartbeat;
     private readonly string _claimantId = $"{Environment.MachineName}:{Environment.ProcessId}";
     private readonly Channel<bool> _signal = Channel.CreateBounded<bool>(new BoundedChannelOptions(1)
     {
@@ -43,19 +45,24 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
         SingleWriter = false
     });
 
-    public OutboxEmailProcessor(IServiceScopeFactory scopeFactory, ILogger<OutboxEmailProcessor> logger)
-        : this(scopeFactory, logger, TimeSpan.FromSeconds(30))
+    public OutboxEmailProcessor(
+        IServiceScopeFactory scopeFactory,
+        ILogger<OutboxEmailProcessor> logger,
+        WorkerHeartbeat? heartbeat = null)
+        : this(scopeFactory, logger, TimeSpan.FromSeconds(30), heartbeat)
     {
     }
 
     internal OutboxEmailProcessor(
         IServiceScopeFactory scopeFactory,
         ILogger<OutboxEmailProcessor> logger,
-        TimeSpan heartbeatInterval)
+        TimeSpan heartbeatInterval,
+        WorkerHeartbeat? workerHeartbeat = null)
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
         _heartbeatInterval = heartbeatInterval;
+        _workerHeartbeat = workerHeartbeat;
     }
 
     public void Trigger()
@@ -282,6 +289,7 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
 
                 if (DateTimeOffset.UtcNow - _lastHealthCheck >= HealthCheckInterval)
                     await ReportDeliveryHealthAsync(DateTimeOffset.UtcNow, stoppingToken);
+                _workerHeartbeat?.Completed(WorkerHeartbeat.Email);
 
                 // Wait for either a trigger signal or a 10-second polling timeout
                 using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -302,6 +310,7 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
             }
             catch (Exception ex)
             {
+                _workerHeartbeat?.Failed(WorkerHeartbeat.Email, ex);
                 _logger.LogError(ex, "Error processing outbox email jobs.");
                 try
                 {

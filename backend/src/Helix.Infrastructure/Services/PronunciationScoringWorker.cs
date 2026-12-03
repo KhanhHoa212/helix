@@ -18,7 +18,8 @@ public sealed class PronunciationScoringWorker(
     PronunciationScoringQueue queue,
     IServiceScopeFactory scopes,
     IOptions<PronunciationServiceOptions> options,
-    ILogger<PronunciationScoringWorker> logger) : BackgroundService
+    ILogger<PronunciationScoringWorker> logger,
+    WorkerHeartbeat? heartbeat = null) : BackgroundService
 {
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -35,6 +36,7 @@ public sealed class PronunciationScoringWorker(
                 try
                 {
                     await ProcessAsync(job, stoppingToken);
+                    heartbeat?.Completed(WorkerHeartbeat.Pronunciation);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
@@ -42,6 +44,7 @@ public sealed class PronunciationScoringWorker(
                 }
                 catch (Exception exception)
                 {
+                    heartbeat?.Failed(WorkerHeartbeat.Pronunciation, exception);
                     logger.LogError(exception, "Pronunciation scoring failed for turn {TurnId}.", job.TurnId);
                 }
                 finally

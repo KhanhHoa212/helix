@@ -2,9 +2,11 @@ import { useState, type CSSProperties } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Activity,
+  BrainCircuit,
   ChevronRight,
   Clock3,
   Database,
+  HeartPulse,
   ServerCog,
   ShieldAlert,
   Users,
@@ -44,6 +46,11 @@ import {
   databaseReason,
   serverReason,
 } from "@/features/admin/components/monitoring/ServerHealth";
+import {
+  aiReason,
+  workerName,
+  workerReason,
+} from "@/features/admin/components/monitoring/WorkerAndAiHealth";
 import {
   QUEUE_ICONS,
   STATUS_META,
@@ -114,7 +121,12 @@ export default function SystemMonitoringPage() {
   const attentionQueuesCount =
     data?.queues.filter((q) => needsAttention(q.status)).length ?? 0;
   const serverIssues = data
-    ? [data.server.status, data.database.status].filter(needsAttention).length
+    ? [
+        data.server.status,
+        data.database.status,
+        data.ai.status,
+        ...data.workers.map((w) => w.status),
+      ].filter(needsAttention).length
     : 0;
   const securityTodayCount = data
     ? data.security.today.loginFailed +
@@ -294,6 +306,11 @@ export default function SystemMonitoringPage() {
                       selectedKey={inspectedQueueKey}
                       onSelectedKeyChange={setInspectedQueueKey}
                     />
+                    {data && !data.workersEnabled && (
+                      <p className="mx-4 mt-3 rounded-xl bg-slate-50 px-3 py-2 text-xs text-ink-muted sm:mx-5">
+                        {t("monitoring.queuesOffNote")}
+                      </p>
+                    )}
                     {data && (
                       <p className="mt-3 px-4 text-xs text-ink-subtle sm:px-5">
                         {t(
@@ -750,6 +767,28 @@ function AttentionPanel({
         tone: data.database.status === "Critical" ? "danger" : "warning",
         title: t("monitoring.server.databaseTitle"),
         detail: databaseReason(data.database) ?? t(`monitoring.status.${data.database.status}`),
+        tab: "server",
+      });
+    }
+    for (const worker of [...data.workers]
+      .sort(bySeverity)
+      .filter((w) => needsAttention(w.status))) {
+      items.push({
+        key: `worker-${worker.key}`,
+        icon: HeartPulse,
+        tone: worker.status === "Critical" ? "danger" : "warning",
+        title: workerName(worker.key),
+        detail: workerReason(worker) ?? t(`monitoring.status.${worker.status}`),
+        tab: "server",
+      });
+    }
+    if (needsAttention(data.ai.status)) {
+      items.push({
+        key: "ai",
+        icon: BrainCircuit,
+        tone: data.ai.status === "Critical" ? "danger" : "warning",
+        title: t("monitoring.ai.title"),
+        detail: aiReason(data.ai),
         tab: "server",
       });
     }

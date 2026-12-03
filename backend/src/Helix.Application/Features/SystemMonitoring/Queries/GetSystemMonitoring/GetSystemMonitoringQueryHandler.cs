@@ -10,6 +10,8 @@ public sealed class GetSystemMonitoringQueryHandler(
     IApplicationDbContext db,
     IBackgroundWorkState workers,
     IServerRuntimeState runtime,
+    IWorkerHealth workerHealth,
+    IAiProviderTraffic aiTraffic,
     IDateTimeService clock,
     ILogger<GetSystemMonitoringQueryHandler> logger) : IRequestHandler<GetSystemMonitoringQuery, SystemMonitoringDto>
 {
@@ -37,7 +39,7 @@ public sealed class GetSystemMonitoringQueryHandler(
         {
             // The page that reports outages must still answer during one: say the database is down instead of failing with 500.
             logger.LogError("System monitoring could not read the database ({ErrorType}).", exception.GetType().Name);
-            return Unavailable(now, (int)watch.ElapsedMilliseconds, Server(now));
+            return Unavailable(now, (int)watch.ElapsedMilliseconds, Server(now), Workers(now), Ai(now));
         }
         watch.Stop();
 
@@ -49,6 +51,8 @@ public sealed class GetSystemMonitoringQueryHandler(
             snapshot.DatabaseSizeBytes, runtime.DatabaseSizeLimitBytes,
             snapshot.DatabaseConnections, snapshot.DatabaseConnectionLimit > 0 ? snapshot.DatabaseConnectionLimit : null);
         var server = Server(now);
+        var workerBlocks = Workers(now);
+        var ai = Ai(now);
         var queues = SystemMonitoringPolicy.Queues(
             snapshot, now, workers.JobsEnabled, workers.CalendarConfigured, runtime.ReadPronunciation());
         var security = new MonitoringSecurityDto(
@@ -58,11 +62,13 @@ public sealed class GetSystemMonitoringQueryHandler(
             activeByRole.Values.Sum(), activeByRole, snapshot.LockedAccounts, snapshot.PendingAccounts,
             snapshot.PendingImportBatches, snapshot.OldestPendingImportAt);
         var overall = SystemMonitoringPolicy.Overall(
-            queues.Select(q => q.Status).Append(database.Status).Append(server.Status).Append(security.Status));
+            queues.Select(q => q.Status)
+                .Concat(workerBlocks.Select(w => w.Status))
+                .Append(database.Status).Append(server.Status).Append(ai.Status).Append(security.Status));
 
         return new SystemMonitoringDto(
             now, overall, workers.JobsEnabled, workers.CalendarConfigured, workers.PronunciationEnabled,
-            database, server, queues, security, people,
+            database, server, workerBlocks, ai, queues, security, people,
             FillWeek(snapshot.SignInsByDay, DateOnly.FromDateTime(localToday)),
             snapshot.RecentFailures.Select(f => new MonitoringFailureDto(f.Source, f.OccurredAt, f.Kind)).ToList());
     }
@@ -76,12 +82,28 @@ public sealed class GetSystemMonitoringQueryHandler(
         return new MonitoringServerDto(status, reason, info.Version, info.Commit, info.Environment, info.StartedAt, requests);
     }
 
-    private SystemMonitoringDto Unavailable(DateTimeOffset now, int elapsedMs, MonitoringServerDto server)
+    /// <summary>The calendar worker only exists where Google Calendar is configured, like its queue row.</summary>
+    private IReadOnlyList<MonitoringWorkerDto> Workers(DateTimeOffset now) =>
+        workerHealth.Read()
+            .Where(w => workers.CalendarConfigured || w.Key != "googleCalendar")
+            .Select(w => SystemMonitoringPolicy.Worker(w, now, runtime.Info.StartedAt))
+            .ToList();
+
+    private MonitoringAiDto Ai(DateTimeOffset now)
+    {
+        var traffic = aiTraffic.Read(now);
+        var (status, reason) = SystemMonitoringPolicy.Ai(aiTraffic.Configured, traffic);
+        return new MonitoringAiDto(status, reason, traffic);
+    }
+
+    private SystemMonitoringDto Unavailable(
+        DateTimeOffset now, int elapsedMs, MonitoringServerDto server,
+        IReadOnlyList<MonitoringWorkerDto> workerBlocks, MonitoringAiDto ai)
     {
         var none = new MonitoringSecurityCounts(0, 0, 0, 0);
         return new SystemMonitoringDto(
             now, MonitoringStatus.Critical, workers.JobsEnabled, workers.CalendarConfigured, workers.PronunciationEnabled,
-            new MonitoringDatabaseDto(MonitoringStatus.Critical, elapsedMs), server, [],
+            new MonitoringDatabaseDto(MonitoringStatus.Critical, elapsedMs), server, workerBlocks, ai, [],
             new MonitoringSecurityDto(MonitoringStatus.Unknown, none, none),
             new MonitoringPeopleDto(0, new Dictionary<string, int>(), 0, 0, 0, null), [], []);
     }

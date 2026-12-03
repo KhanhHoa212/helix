@@ -234,4 +234,117 @@ public class SystemMonitoringPolicyTests
         Assert.Contains(SystemMonitoringPolicy.Queues(Snapshot(), Now, true, true, new PronunciationQueueState(0, false)),
             q => q.Key == "pronunciation");
     }
+
+    private static readonly DateTimeOffset StartedAt = Now.AddHours(-2);
+
+    [Theory]
+    [InlineData(3, 15 * 60)]
+    [InlineData(30, 15 * 60)]
+    [InlineData(3600, 3 * 3600)]
+    public void SilentAfter_IsThreeRoundsButNeverUnderFifteenMinutes(int intervalSeconds, int expectedSeconds) =>
+        Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), SystemMonitoringPolicy.SilentAfter(TimeSpan.FromSeconds(intervalSeconds)));
+
+    [Fact]
+    public void SilentAfter_DoesNotApplyToAWorkerThatOnlyWakesForWork() =>
+        Assert.Null(SystemMonitoringPolicy.SilentAfter(null));
+
+    [Fact]
+    public void Worker_NotRunOnThisServer_IsOff()
+    {
+        var worker = SystemMonitoringPolicy.Worker(
+            FakeWorkerHealth.Alive("email") with { Registered = false, Running = false }, Now, StartedAt);
+
+        Assert.Equal((MonitoringStatus.Off, "workersOff"), (worker.Status, worker.Reason));
+    }
+
+    [Fact]
+    public void Worker_WhoseTaskEnded_IsCritical()
+    {
+        var worker = SystemMonitoringPolicy.Worker(
+            FakeWorkerHealth.Alive("email") with { Running = false, StoppedWith = "InvalidOperationException" }, Now, StartedAt);
+
+        Assert.Equal((MonitoringStatus.Critical, "stopped"), (worker.Status, worker.Reason));
+        Assert.Equal("InvalidOperationException", worker.StoppedWith);
+    }
+
+    [Theory]
+    [InlineData(14, MonitoringStatus.Healthy, null)]
+    [InlineData(16, MonitoringStatus.Critical, "silent")]
+    public void Worker_SilentPastItsLimit_IsCritical(int minutesQuiet, MonitoringStatus expected, string? reason)
+    {
+        var worker = SystemMonitoringPolicy.Worker(
+            FakeWorkerHealth.Alive("email", TimeSpan.FromSeconds(10), Now.AddMinutes(-minutesQuiet)), Now, StartedAt);
+
+        Assert.Equal((expected, reason), (worker.Status, worker.Reason));
+        Assert.Equal(15 * 60, worker.SilentAfterSeconds);
+        Assert.Equal(10, worker.IntervalSeconds);
+    }
+
+    [Fact]
+    public void Worker_ThatNeverFinishedARound_CountsItsSilenceFromServerStart()
+    {
+        var quiet = FakeWorkerHealth.Alive("email") with { LastLoopAt = null };
+
+        Assert.Equal(MonitoringStatus.Healthy, SystemMonitoringPolicy.Worker(quiet, Now, Now.AddMinutes(-2)).Status);
+        Assert.Equal(MonitoringStatus.Critical, SystemMonitoringPolicy.Worker(quiet, Now, Now.AddMinutes(-20)).Status);
+    }
+
+    [Fact]
+    public void Worker_WaitingForWorkHasNoSilenceLimit()
+    {
+        var idle = FakeWorkerHealth.Alive("pronunciation") with { LoopInterval = null, LastLoopAt = Now.AddDays(-3) };
+
+        var worker = SystemMonitoringPolicy.Worker(idle, Now, StartedAt.AddDays(-5));
+
+        Assert.Equal(MonitoringStatus.Healthy, worker.Status);
+        Assert.Null(worker.SilentAfterSeconds);
+    }
+
+    [Theory]
+    [InlineData(2, MonitoringStatus.Healthy, null)]
+    [InlineData(3, MonitoringStatus.Warning, "failing")]
+    public void Worker_RoundsFailingInARow_NeedsAttention(int failures, MonitoringStatus expected, string? reason)
+    {
+        var worker = SystemMonitoringPolicy.Worker(
+            FakeWorkerHealth.Alive("email") with { ConsecutiveFailures = failures, LastFailureType = "TimeoutException" },
+            Now, StartedAt);
+
+        Assert.Equal((expected, reason), (worker.Status, worker.Reason));
+    }
+
+    [Fact]
+    public void Ai_WithoutAKey_IsOff_AndWithoutCalls_IsUnknown()
+    {
+        Assert.Equal((MonitoringStatus.Off, "notConfigured"), SystemMonitoringPolicy.Ai(false, Ai(calls: 9)));
+        Assert.Equal((MonitoringStatus.Unknown, "noCalls"), SystemMonitoringPolicy.Ai(true, Ai()));
+    }
+
+    [Fact]
+    public void Ai_FiveFailuresInARow_IsAnOutage()
+    {
+        Assert.Equal((MonitoringStatus.Critical, "down"),
+            SystemMonitoringPolicy.Ai(true, Ai(calls: 5, failures: 5, consecutive: 5, lastKind: "unavailable", lastFailure: Now)));
+        Assert.Equal((MonitoringStatus.Warning, "failing"),
+            SystemMonitoringPolicy.Ai(true, Ai(calls: 4, failures: 4, consecutive: 4, lastKind: "unavailable", lastFailure: Now)));
+    }
+
+    [Fact]
+    public void Ai_ARefusedKey_StaysCriticalUntilACallSucceeds()
+    {
+        Assert.Equal((MonitoringStatus.Critical, "auth"), SystemMonitoringPolicy.Ai(true,
+            Ai(calls: 3, failures: 1, consecutive: 1, lastKind: "auth", lastSuccess: Now.AddMinutes(-5), lastFailure: Now)));
+        Assert.Equal((MonitoringStatus.Healthy, (string?)null), SystemMonitoringPolicy.Ai(true,
+            Ai(calls: 3, failures: 1, lastKind: "auth", lastSuccess: Now, lastFailure: Now.AddMinutes(-5))));
+    }
+
+    [Fact]
+    public void Ai_QuotaRefusalsWarn_AndSoDoSeveralFailures()
+    {
+        Assert.Equal((MonitoringStatus.Warning, "quota"), SystemMonitoringPolicy.Ai(true,
+            Ai(calls: 10, failures: 1, quota: 1, lastKind: "quota", lastSuccess: Now, lastFailure: Now.AddMinutes(-1))));
+        Assert.Equal((MonitoringStatus.Warning, "failing"), SystemMonitoringPolicy.Ai(true,
+            Ai(calls: 20, failures: 3, lastKind: "timeout", lastSuccess: Now, lastFailure: Now.AddMinutes(-1))));
+        Assert.Equal((MonitoringStatus.Healthy, (string?)null), SystemMonitoringPolicy.Ai(true,
+            Ai(calls: 20, failures: 2, lastKind: "timeout", lastSuccess: Now, lastFailure: Now.AddMinutes(-1))));
+    }
 }

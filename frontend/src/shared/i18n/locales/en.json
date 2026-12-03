@@ -8093,6 +8093,77 @@
           "size": "{{percent}}% of the plan's size is used",
           "connections": "{{percent}}% of the allowed connections are in use"
         }
+      },
+      "queuesOffNote": "“Off” means the server answering this page does not run background workers: a local machine sets BackgroundJobs:Enabled=false, so it neither sends mail nor processes queues. On the Azure server the workers run, so these rows show their real state.",
+      "workers": {
+        "title": "Background workers",
+        "description": "Whether each worker is alive, when it last finished a round, and whether it keeps failing.",
+        "names": {
+          "email": "Email delivery",
+          "aiFeedback": "AI feedback on submissions",
+          "scheduledAssignments": "Scheduled assignments",
+          "attendanceExport": "Attendance file export",
+          "attendanceFinalization": "Attendance finalization",
+          "fileCleanup": "Assignment file cleanup",
+          "sessionCleanup": "Sign-in session cleanup",
+          "googleCalendar": "Google Calendar sync",
+          "pronunciation": "Pronunciation scoring"
+        },
+        "reasons": {
+          "stopped": "Stopped for good; restart the server",
+          "stoppedWith": "Stopped by {{type}}; restart the server",
+          "silent": "No round finished in {{age}}",
+          "failing_one": "Failed {{count}} round in a row",
+          "failing_other": "Failed {{count}} rounds in a row"
+        },
+        "lastLoop": "Last round finished {{age}} ago",
+        "noLoopYet": "No round finished since start",
+        "every": "Every {{age}}",
+        "onDemand": "Runs when there is work",
+        "lastFailure": "Last failure: {{type}} at {{when}}",
+        "noneRunning": "This server runs no workers.",
+        "offList_one": "{{count}} worker does not run on this server: {{names}}",
+        "offList_other": "{{count}} workers do not run on this server: {{names}}",
+        "threshold": "An incident when a worker stopped, or stayed silent for 3 rounds (at least 15 minutes). Needs attention after 3 failed rounds in a row. Pronunciation scoring only runs when there is work, so silence does not count."
+      },
+      "ai": {
+        "title": "Gemini",
+        "description": "This server's calls to Gemini in the last {{minutes}} minutes, retries included.",
+        "reasons": {
+          "down_one": "{{count}} call in a row failed; AI feedback is not working",
+          "down_other": "{{count}} calls in a row failed; AI feedback is not working",
+          "auth": "Gemini refuses the API key (401/403)",
+          "quota_one": "Rate limited {{count}} time in the last {{minutes}} minutes",
+          "quota_other": "Rate limited {{count}} times in the last {{minutes}} minutes",
+          "failing_one": "{{count}} failed call in the last {{minutes}} minutes",
+          "failing_other": "{{count}} failed calls in the last {{minutes}} minutes",
+          "noCalls": "No call since the server started",
+          "notConfigured": "No API key is set, so the AI features are off",
+          "healthy": "Every call in the last {{minutes}} minutes went fine"
+        },
+        "actions": {
+          "down": "Check Log Stream on Azure and the Google AI status page. Submissions are kept and get their feedback once Gemini answers again.",
+          "auth": "Check Gemini:ApiKey in the Azure configuration: the key may be revoked, expired or from another project.",
+          "quota": "Check the limits in Google AI Studio; if calls are limited often, upgrade the plan or make fewer calls.",
+          "failing": "Usually temporary. If it lasts, open Log Stream to see the kind of error."
+        },
+        "calls": "Calls",
+        "failures": "Failures",
+        "average": "Average time",
+        "kinds": {
+          "quota": "Out of quota (429)",
+          "auth": "Bad API key (401/403)",
+          "unavailable": "Gemini error (5xx)",
+          "timeout": "No answer",
+          "rejected": "Request refused (4xx)"
+        },
+        "models": "Models called",
+        "modelCalls_one": "{{count}} call · {{failed}} failed",
+        "modelCalls_other": "{{count}} calls · {{failed}} failed",
+        "sinceStart": "Since start: {{calls}} calls, {{failures}} failures",
+        "lastSuccess": "last success {{when}}",
+        "lastFailure": "last failure {{kind}} at {{when}}",
+        "threshold": "An incident after 5 failed calls in a row or when the API key is refused. Needs attention when rate limited, or at 3 failures in an hour. The numbers live in memory, so they start from zero after a restart."
       }
     },
     "home": {

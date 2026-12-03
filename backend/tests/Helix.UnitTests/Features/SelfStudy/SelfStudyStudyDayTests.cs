@@ -25,6 +25,9 @@ public class SelfStudyStudyDayTests
         context.SetupGet(c => c.StudentAiMemories).Returns(MockDbSetFactory.Create(new List<StudentAiMemory>()).Object);
         context.SetupGet(c => c.AiPracticeSessions).Returns(MockDbSetFactory.Create(new List<AiPracticeSession>()).Object);
         context.SetupGet(c => c.Grades).Returns(MockDbSetFactory.Create(new List<Grade>()).Object);
+        // The profile and the skill areas are read with the account in one statement.
+        context.SetupGet(c => c.LearningProfiles).Returns(MockDbSetFactory.Create(new List<LearningProfile>()).Object);
+        context.SetupGet(c => c.SkillAreas).Returns(MockDbSetFactory.Create(new List<SkillArea>()).Object);
         context.Setup(c => c.HasSelfStudySchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
         context.SetupGet(c => c.SelfStudySessions).Returns(MockDbSetFactory.Create(new List<SelfStudySession>
         {

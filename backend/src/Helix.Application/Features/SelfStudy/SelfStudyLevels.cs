@@ -1,58 +1,94 @@
 namespace Helix.Application.Features.SelfStudy;
 
-/// <summary>A finished session as the level rule sees it: only the answers that count (approved questions seen for the first time).</summary>
-public sealed record PracticedSession(string Level, int Scored, int ScoredCorrect, DateTimeOffset EndedAt);
+/// <summary>A finished session as the level rule sees it: only the answers that count (new questions at its level).</summary>
+/// <param name="Answers">Right or wrong for each answer that counts, newest first. Left out, the counts stand in for them.</param>
+public sealed record PracticedSession(string Level, int Scored, int ScoredCorrect, DateTimeOffset EndedAt,
+    IReadOnlyList<bool>? Answers = null)
+{
+    /// <summary>The answers that count, newest first.</summary>
+    public IReadOnlyList<bool> CountedAnswers => Answers ??
+        [.. Enumerable.Repeat(true, Math.Max(0, ScoredCorrect)), .. Enumerable.Repeat(false, Math.Max(0, Scored - ScoredCorrect))];
+}
+
+/// <summary>Where a skill's practice stands.</summary>
+/// <param name="Level">The level of the next session.</param>
+/// <param name="NextLevel">The level above it, or null when self-study goes no higher for now.</param>
+/// <param name="Answered">Answers in the window at <paramref name="Level"/>: the latest run at that level, at most the window size.</param>
+/// <param name="Correct">Of them, the right ones.</param>
+/// <param name="Sessions">The sessions those answers come from.</param>
+/// <param name="Moved">+1 when the latest answers just moved practice up, -1 down, 0 otherwise.</param>
+/// <param name="MeasuredLevel">The skill's measured placement level when known, or null when unmeasured.</param>
+/// <param name="CappedByPlacement">True when practice sits at the +LevelReach ceiling below C2 and only a new placement can lift it higher.</param>
+/// <param name="ReadyForPlacementRetake">True when capped by placement AND the student already met the level-up bar at the ceiling level.</param>
+public sealed record LevelStanding(
+    string Level,
+    string? NextLevel,
+    int Answered,
+    int Correct,
+    int Sessions,
+    int Moved,
+    string? MeasuredLevel = null,
+    bool CappedByPlacement = false,
+    bool ReadyForPlacementRetake = false);
 
 /// <summary>Which level to practise at. Pure, so it can be tested and never writes the level in the student's profile.</summary>
 public static class SelfStudyLevels
 {
+    /// <summary>The level of the next session of a skill, by <see cref="Standing"/>.</summary>
+    public static string Practice(string? measured, DateTimeOffset? measuredAt, IEnumerable<PracticedSession> newestFirst,
+        SelfStudyPolicy? policy = null) => Standing(measured, measuredAt, newestFirst, policy).Level;
+
     /// <summary>
-    /// The level of the next session of a skill. It starts at the measured level (or <see cref="SelfStudyPolicy.StartLevel"/>),
-    /// moves one level after two sessions in a row that were clearly easy or clearly hard, and never strays more than one level
-    /// from where it started. Sessions from before the latest measurement are ignored: a new placement starts practice there again.
+    /// Practice starts at the measured level (or <see cref="SelfStudyPolicy.StartLevel"/>) and never strays more than
+    /// <see cref="SelfStudyPolicy.LevelReach"/> levels from it. It is judged on answers, not sessions, so a short session weighs as little as it says: the latest
+    /// <see cref="SelfStudyPolicy.LevelWindow"/> answers that count at the current level, taken from the newest sessions at that
+    /// level without crossing an older one at another level (a level change starts the count again). With a full window, at least
+    /// <see cref="SelfStudyPolicy.LevelUpCorrect"/> right answers from at least <see cref="SelfStudyPolicy.LevelUpMinSessions"/>
+    /// sessions move it up, and at most <see cref="SelfStudyPolicy.LevelDownCorrect"/> move it down. Sessions from before the
+    /// latest measurement are ignored: a new placement starts practice there again.
     /// </summary>
     /// <param name="newestFirst">The finished sessions of this skill, newest first.</param>
-    public static string Practice(string? measured, DateTimeOffset? measuredAt, IEnumerable<PracticedSession> newestFirst,
+    public static LevelStanding Standing(string? measured, DateTimeOffset? measuredAt, IEnumerable<PracticedSession> newestFirst,
         SelfStudyPolicy? policy = null)
     {
         var rules = policy ?? SelfStudyPolicy.Default;
-        var start = IndexOf(measured) is var index && index >= 0 ? index : IndexOf(rules.StartLevel);
-        var recent = newestFirst
-            .Where(s => s.Scored >= rules.MinScoredAnswers && (measuredAt is null || s.EndedAt >= measuredAt) && IndexOf(s.Level) >= 0)
-            .Take(2).ToList();
-        if (recent.Count == 0) return SelfStudyPolicy.Levels[start];
+        var measuredIndex = IndexOf(measured);
+        var start = measuredIndex >= 0 ? measuredIndex : IndexOf(rules.StartLevel);
+        var measuredLevel = measuredIndex >= 0 ? SelfStudyPolicy.Levels[measuredIndex] : null;
+        var counted = newestFirst
+            .Where(s => (measuredAt is null || s.EndedAt >= measuredAt) && IndexOf(s.Level) >= 0 && s.CountedAnswers.Count > 0)
+            .ToList();
+        var current = counted.Count == 0 ? start : IndexOf(counted[0].Level);
 
-        var current = IndexOf(recent[0].Level);
-        var step = 0;
-        if (recent.Count == 2 && recent[1].Level == recent[0].Level)
+        var window = new List<bool>();
+        var sessions = 0;
+        foreach (var session in counted)
         {
-            if (recent.All(s => Share(s) >= rules.LevelUpRatio)) step = 1;
-            else if (recent.All(s => Share(s) <= rules.LevelDownRatio)) step = -1;
+            if (IndexOf(session.Level) != current || window.Count >= rules.LevelWindow) break;
+            window.AddRange(session.CountedAnswers.Take(rules.LevelWindow - window.Count));
+            sessions++;
         }
+        var correct = window.Count(right => right);
 
-        var next = Math.Clamp(current + step, start - 1, start + 1);
-        return SelfStudyPolicy.Levels[Math.Clamp(next, 0, SelfStudyPolicy.Levels.Count - 1)];
-    }
-
-    /// <summary>
-    /// How far the next session's level is from the one above, by the same rule as <see cref="Practice"/>: the sessions at that level
-    /// still needed at or above the level-up share (one when the last counted session already was one, two otherwise). Null for the
-    /// next level when self-study goes no higher: the top of the scale, or one level above where practice started.
-    /// </summary>
-    public static (string Level, string? NextLevel, int SessionsToNext) Progress(string? measured, DateTimeOffset? measuredAt,
-        IEnumerable<PracticedSession> newestFirst, SelfStudyPolicy? policy = null)
-    {
-        var rules = policy ?? SelfStudyPolicy.Default;
-        var sessions = newestFirst.ToList();
-        var level = Practice(measured, measuredAt, sessions, rules);
-        var start = IndexOf(measured) is var index && index >= 0 ? index : IndexOf(rules.StartLevel);
-        var current = IndexOf(level);
-        if (current >= Math.Min(start + 1, SelfStudyPolicy.Levels.Count - 1)) return (level, null, 0);
-
-        var last = sessions.FirstOrDefault(s => s.Scored >= rules.MinScoredAnswers && (measuredAt is null || s.EndedAt >= measuredAt) &&
-                                                IndexOf(s.Level) >= 0);
-        var needed = last is not null && last.Level == level && Share(last) >= rules.LevelUpRatio ? 1 : 2;
-        return (level, SelfStudyPolicy.Levels[current + 1], needed);
+        var step = 0;
+        var metUpBar = window.Count >= rules.LevelWindow && correct >= rules.LevelUpCorrect && sessions >= rules.LevelUpMinSessions;
+        if (window.Count >= rules.LevelWindow)
+        {
+            if (metUpBar) step = 1;
+            else if (correct <= rules.LevelDownCorrect) step = -1;
+        }
+        var reach = Math.Max(0, rules.LevelReach);
+        var next = Math.Clamp(Math.Clamp(current + step, start - reach, start + reach), 0, SelfStudyPolicy.Levels.Count - 1);
+        var moved = Math.Sign(next - current);
+        var ceiling = Math.Min(start + reach, SelfStudyPolicy.Levels.Count - 1);
+        var cappedByPlacement = next >= ceiling && ceiling < SelfStudyPolicy.Levels.Count - 1;
+        var readyForPlacementRetake = cappedByPlacement && moved == 0 && metUpBar;
+        // The window belongs to the level it was answered at; a new level starts with an empty one.
+        return moved == 0
+            ? new(SelfStudyPolicy.Levels[next], next >= ceiling ? null : SelfStudyPolicy.Levels[next + 1], window.Count, correct,
+                sessions, 0, measuredLevel, cappedByPlacement, readyForPlacementRetake)
+            : new(SelfStudyPolicy.Levels[next], next >= ceiling ? null : SelfStudyPolicy.Levels[next + 1], 0, 0, 0, moved,
+                measuredLevel, cappedByPlacement, false);
     }
 
     /// <summary>The level of a passage: the most common level of its questions, the higher one on a tie. Null without any level.</summary>
@@ -79,5 +115,4 @@ public static class SelfStudyLevels
 
     private static string? At(int index) => index >= 0 && index < SelfStudyPolicy.Levels.Count ? SelfStudyPolicy.Levels[index] : null;
 
-    private static decimal Share(PracticedSession session) => (decimal)session.ScoredCorrect / session.Scored;
 }

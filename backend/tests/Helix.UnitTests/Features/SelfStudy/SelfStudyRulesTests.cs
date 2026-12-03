@@ -9,7 +9,7 @@ public class SelfStudyRulesTests
 {
     private static readonly DateTimeOffset Day = new(2026, 11, 1, 3, 0, 0, TimeSpan.Zero);
 
-    // ---- the practice level
+    // ---- the practice level: the latest 20 answers that count at the level, from at least two sessions
 
     private static PracticedSession Done(string level, int correct, int scored = 5, int daysAgo = 1) =>
         new(level, scored, correct, Day.AddDays(-daysAgo));
@@ -23,45 +23,104 @@ public class SelfStudyRulesTests
         Assert.Equal(expected, SelfStudyLevels.Practice(measured, null, []));
 
     [Fact]
-    public void Practice_TwoEasySessionsInARow_MoveOneLevelUp() =>
-        Assert.Equal("B1", SelfStudyLevels.Practice("A2", null, [Done("A2", 4), Done("A2", 5, daysAgo: 2)]));
+    public void Practice_TwentyAnswersAtEightyPercentFromTwoSessions_MoveOneLevelUp() =>
+        Assert.Equal("B1", SelfStudyLevels.Practice("A2", null, [Done("A2", 8, 10), Done("A2", 8, 10, daysAgo: 2)]));
 
     [Fact]
-    public void Practice_TwoHardSessionsInARow_MoveOneLevelDown() =>
-        Assert.Equal("A1", SelfStudyLevels.Practice("A2", null, [Done("A2", 2), Done("A2", 0, daysAgo: 2)]));
+    public void Practice_FourShortSessions_WeighLikeTwoLongOnes() =>
+        Assert.Equal("B1", SelfStudyLevels.Practice("A2", null,
+            [Done("A2", 4), Done("A2", 4, daysAgo: 2), Done("A2", 4, daysAgo: 3), Done("A2", 4, daysAgo: 4)]));
+
+    [Fact]
+    public void Practice_TwoShortGoodSessions_AreNotEnoughEvidence() =>
+        // Ten answers, however good, are half a window.
+        Assert.Equal("A2", SelfStudyLevels.Practice("A2", null, [Done("A2", 4), Done("A2", 5, daysAgo: 2)]));
+
+    [Fact]
+    public void Practice_OnePerfectLongSession_IsNotEnough_ItNeedsASecondSession()
+    {
+        var standing = SelfStudyLevels.Standing("A2", null, [Done("A2", 20, 20)]);
+
+        Assert.Equal(("A2", 20, 20, 1), (standing.Level, standing.Answered, standing.Correct, standing.Sessions));
+    }
+
+    [Fact]
+    public void Practice_AGoodLongSessionThenAWeakShortOne_StillMovesUp() =>
+        // The latest 20: the short session's 5 (3 right) and 15 of the long one (all right) — 18 of 20.
+        Assert.Equal("B1", SelfStudyLevels.Practice("A2", null, [Done("A2", 3), Done("A2", 20, 20, daysAgo: 2)]));
+
+    [Fact]
+    public void Practice_FortyPercentOrLess_MovesOneLevelDown() =>
+        Assert.Equal("A1", SelfStudyLevels.Practice("A2", null, [Done("A2", 4, 10), Done("A2", 4, 10, daysAgo: 2)]));
 
     [Theory]
-    [InlineData(4, 3)] // one easy, one middling
-    [InlineData(5, 1)] // one easy, one hard
-    [InlineData(3, 3)] // both middling
-    public void Practice_OtherwiseStaysAtTheLevelOfTheLastSession(int newer, int older) =>
-        Assert.Equal("A2", SelfStudyLevels.Practice("A2", null, [Done("A2", newer), Done("A2", older, daysAgo: 2)]));
+    [InlineData(7, 7)] // 14 of 20
+    [InlineData(10, 5)] // 15 of 20
+    [InlineData(5, 4)] // 9 of 20
+    public void Practice_OtherwiseStaysAtTheLevel(int newer, int older) =>
+        Assert.Equal("A2", SelfStudyLevels.Practice("A2", null, [Done("A2", newer, 10), Done("A2", older, 10, daysAgo: 2)]));
 
     [Fact]
-    public void Practice_OneSessionAlone_ChangesNothing() =>
-        Assert.Equal("A2", SelfStudyLevels.Practice("A2", null, [Done("A2", 5)]));
+    public void Practice_ALevelChange_StartsTheCountAgain() =>
+        // Just moved down to A1: the weak A2 answers before it say nothing about A1, and do not move practice again.
+        Assert.Equal("A1", SelfStudyLevels.Practice("A2", null,
+            [Done("A1", 5), Done("A2", 2, 10, daysAgo: 2), Done("A2", 2, 10, daysAgo: 3)]));
 
     [Fact]
-    public void Practice_TwoSessionsAtDifferentLevels_DoNotMoveAgain() =>
-        // Just moved up to B1 and did well once: one more good session at B1 is needed before anything else.
-        Assert.Equal("B1", SelfStudyLevels.Practice("A2", null, [Done("B1", 5), Done("A2", 5, daysAgo: 2)]));
-
-    [Fact]
-    public void Practice_NeverMovesMoreThanOneLevelFromTheMeasuredOne()
+    public void Practice_NeverMovesMoreThanTwoLevelsFromTheMeasuredOne()
     {
-        Assert.Equal("B1", SelfStudyLevels.Practice("A2", null, [Done("B1", 5), Done("B1", 5, daysAgo: 2)]));
-        Assert.Equal("A1", SelfStudyLevels.Practice("A2", null, [Done("A1", 0), Done("A1", 0, daysAgo: 2)]));
+        // Measured B1: practice may go from A1 up to C1, and no further.
+        Assert.Equal("C1", SelfStudyLevels.Practice("B1", null, [Done("C1", 10, 10), Done("C1", 10, 10, daysAgo: 2)]));
+        Assert.Equal("A1", SelfStudyLevels.Practice("B1", null, [Done("A1", 0, 10), Done("A1", 0, 10, daysAgo: 2)]));
+    }
+
+    [Fact]
+    public void Practice_MeasuredPreA1_CanClimbToA2()
+    {
+        // As student 27's vocabulary on 3 December: 17 of the latest 20 at A1, from three sessions.
+        var a1 = new[] { Done("A1", 8, 10), Done("A1", 8, 9, daysAgo: 2), Done("A1", 9, 9, daysAgo: 3) };
+        Assert.Equal("A2", SelfStudyLevels.Practice("PreA1", null, a1));
+        // At A2 it is as high as self-study goes from PreA1.
+        Assert.Null(SelfStudyLevels.Standing("PreA1", null, [Done("A2", 8, 10), .. a1]).NextLevel);
     }
 
     [Fact]
     public void Practice_ANewMeasurement_StartsAgainFromIt() =>
         // The sessions are from before the placement, so they say nothing about the new level.
-        Assert.Equal("B2", SelfStudyLevels.Practice("B2", Day, [Done("A2", 5), Done("A2", 5, daysAgo: 2)]));
+        Assert.Equal("B2", SelfStudyLevels.Practice("B2", Day, [Done("A2", 10, 10), Done("A2", 10, 10, daysAgo: 2)]));
 
     [Fact]
-    public void Practice_SessionsWithTooFewCountedAnswers_AreSkipped() =>
-        Assert.Equal("B1", SelfStudyLevels.Practice("A2", null,
-            [Done("A2", 0, scored: 2), Done("A2", 3, scored: 3, daysAgo: 2), Done("A2", 4, daysAgo: 3)]));
+    public void Standing_NamesTheWindowSoFar_AndAMoveStartsTheNextLevelEmpty()
+    {
+        Assert.Equal(new LevelStanding("A2", "B1", 8, 6, 1, 0, MeasuredLevel: "A2"), SelfStudyLevels.Standing("A2", null, [Done("A2", 6, 8)]));
+        // Four good short sessions moved A1 practice to A2; from A1 self-study goes up to B1.
+        Assert.Equal(new LevelStanding("A2", "B1", 0, 0, 0, 1), SelfStudyLevels.Standing(null, null,
+            [Done("A1", 4), Done("A1", 4, daysAgo: 2), Done("A1", 4, daysAgo: 3), Done("A1", 4, daysAgo: 4)]));
+        Assert.Equal(new LevelStanding("C2", null, 0, 0, 0, 0, MeasuredLevel: "C2"), SelfStudyLevels.Standing("C2", null, []));
+    }
+
+    [Fact]
+    public void Standing_AtPlacementCeilingBelowC2_DistinguishesArrivedFromReadyForRetake()
+    {
+        // Measured PreA1 -> ceiling is A2 (+2 levels). Just arrived at A2: capped, but not yet ready to retake.
+        var arrived = SelfStudyLevels.Standing("PreA1", null, [Done("A1", 10, 10), Done("A1", 10, 10, daysAgo: 2)]);
+        Assert.Equal("A2", arrived.Level);
+        Assert.Null(arrived.NextLevel);
+        Assert.True(arrived.CappedByPlacement);
+        Assert.False(arrived.ReadyForPlacementRetake);
+
+        // Once 20 scored answers at A2 pass the level-up bar (>=16 right from >=2 sessions), ready for placement retake.
+        var mastered = SelfStudyLevels.Standing("PreA1", null, [Done("A2", 9, 10), Done("A2", 8, 10, daysAgo: 2)]);
+        Assert.Equal("A2", mastered.Level);
+        Assert.Null(mastered.NextLevel);
+        Assert.True(mastered.CappedByPlacement);
+        Assert.True(mastered.ReadyForPlacementRetake);
+
+        // Measured C2: at the top of the CEFR scale, not artificially capped by placement.
+        var topCefr = SelfStudyLevels.Standing("C2", null, [Done("C2", 10, 10), Done("C2", 10, 10, daysAgo: 2)]);
+        Assert.False(topCefr.CappedByPlacement);
+        Assert.False(topCefr.ReadyForPlacementRetake);
+    }
 
     [Theory]
     [InlineData(new[] { "A2", "A2", "B1" }, "A2")]
@@ -119,6 +178,40 @@ public class SelfStudyRulesTests
         Assert.Equal(9, ten.Count(p => !p.IsReview));
         Assert.DoesNotContain(five, p => p.IsReview);
     }
+
+    [Fact]
+    public void Questions_WithNothingNewAnywhere_GiveAShortReview_TheLastWrongFirst()
+    {
+        // As student 27 on 2 December: every PreA1 and A1 grammar question done, and a set of 20 asked for.
+        var bank = Enumerable.Range(1, 9).Select(i => Q(i, "PreA1")).Concat(Enumerable.Range(21, 20).Select(i => Q(i, "A1"))).ToArray();
+        var seen = bank.ToDictionary(q => q.FamilyId, q => Day.AddDays(-q.VersionId));
+        var wrong = new HashSet<long> { 4 };
+
+        var picked = SelfStudySelector.Questions(bank, seen, "PreA1", NoWeakness, seed: 7, count: 20, lastWrong: wrong);
+
+        Assert.Equal(SelfStudyPolicy.Default.ReviewOnlyQuestions, picked.Count);
+        Assert.All(picked, p => Assert.True(p.IsReview));
+        Assert.Contains(picked, p => p.Question.VersionId == 4);
+        // The rest is review at the level first, seen longest ago first.
+        Assert.All(picked, p => Assert.Equal("PreA1", p.Question.Cefr));
+    }
+
+    [Fact]
+    public void Questions_WithOneNewQuestionLeft_KeepTheSizeAskedFor()
+    {
+        var bank = Enumerable.Range(1, 20).Select(i => Q(i, "A2")).ToArray();
+        var seen = Enumerable.Range(1, 19).ToDictionary(i => (long)i, i => Day.AddDays(-i));
+
+        var picked = SelfStudySelector.Questions(bank, seen, "A2", NoWeakness, seed: 7, count: 10);
+
+        Assert.Equal(10, picked.Count);
+        Assert.Single(picked, p => !p.IsReview);
+    }
+
+    [Fact]
+    public void Questions_WithNothingNew_AndASmallSession_KeepIt() =>
+        Assert.Equal(3, SelfStudySelector.Questions(Enumerable.Range(1, 9).Select(i => Q(i, "A2")).ToArray(),
+            Enumerable.Range(1, 9).ToDictionary(i => (long)i, i => Day.AddDays(-i)), "A2", NoWeakness, seed: 7, count: 3).Count);
 
     [Fact]
     public void Questions_WithTheLevelAndTheOneBelowUsedUp_TakeAFewHarderOnes_BeforeOldReview()

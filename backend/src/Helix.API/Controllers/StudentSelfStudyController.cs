@@ -30,7 +30,10 @@ public sealed class StudentSelfStudyController : ControllerBase
 
     // Practice sessions use only approved questions and grade on the server, so none of these calls an AI model.
 
-    /// <summary>Starts a session, or returns the open one of that skill. Without a skill, today's suggestion is used.</summary>
+    /// <summary>
+    /// Starts a new session; an open one of that skill is ended first, unless it was made a moment ago and is untouched (a
+    /// double tap). Without a skill, today's suggestion is used.
+    /// </summary>
     [HttpPost("sessions")]
     public async Task<ActionResult<SelfStudySessionDto>> Start([FromBody] StartSelfStudySessionCommand command,
         CancellationToken cancellationToken) =>
@@ -55,6 +58,14 @@ public sealed class StudentSelfStudyController : ControllerBase
     [HttpPost("sessions/{sessionId:long}/complete")]
     public async Task<ActionResult<SelfStudySessionDto>> Complete(long sessionId, CancellationToken cancellationToken) =>
         Ok(await _sender.Send(new CompleteSelfStudySessionCommand(sessionId), cancellationToken));
+
+    /// <summary>
+    /// Sent when the self-study home opens. Ends every session the student left open (counted when it has answers, dropped when it
+    /// has none), and asks in the background for new AI questions where the student is running out.
+    /// </summary>
+    [HttpPost("sessions/leave-open")]
+    public async Task<ActionResult<object>> LeaveOpen(CancellationToken cancellationToken) =>
+        Ok(new { closed = await _sender.Send(new LeaveOpenSelfStudySessionsCommand(), cancellationToken) });
 
     [HttpPost("sessions/{sessionId:long}/abandon")]
     public async Task<ActionResult<SelfStudySessionDto>> Abandon(long sessionId, CancellationToken cancellationToken) =>

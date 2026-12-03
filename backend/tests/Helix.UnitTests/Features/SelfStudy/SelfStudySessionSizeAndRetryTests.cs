@@ -137,19 +137,11 @@ public class SelfStudySessionSizeAndRetryTests
     private static PracticedSession Done(string level, int correct, int daysAgo = 1) => new(level, 5, correct, Day.AddDays(-daysAgo));
 
     [Fact]
-    public void Progress_NeedsTwoGoodSessions_OrOneAfterAGoodOne()
+    public void Standing_CountsAnswersTowardTheWindow_WhateverTheSessionSize()
     {
-        Assert.Equal(("A1", "A2", 2), SelfStudyLevels.Progress(null, null, []));
-        Assert.Equal(("A1", "A2", 1), SelfStudyLevels.Progress(null, null, [Done("A1", 4)]));
-        Assert.Equal(("A1", "A2", 2), SelfStudyLevels.Progress(null, null, [Done("A1", 3)]));
-    }
-
-    [Fact]
-    public void Progress_AfterMovingUp_StartsCountingAgain_AndStopsOneLevelAboveTheStart()
-    {
-        // Two good A1 sessions moved practice to A2, which is as high as self-study goes from A1.
-        Assert.Equal(("A2", (string?)null, 0), SelfStudyLevels.Progress(null, null, [Done("A1", 5), Done("A1", 4, daysAgo: 2)]));
-        Assert.Equal(("C2", (string?)null, 0), SelfStudyLevels.Progress("C2", null, []));
-        Assert.Equal(("B1", "B2", 2), SelfStudyLevels.Progress("B1", null, []));
+        Assert.Equal(new LevelStanding("A1", "A2", 0, 0, 0, 0), SelfStudyLevels.Standing(null, null, []));
+        Assert.Equal(new LevelStanding("A1", "A2", 5, 4, 1, 0), SelfStudyLevels.Standing(null, null, [Done("A1", 4)]));
+        Assert.Equal(new LevelStanding("A1", "A2", 15, 12, 3, 0),
+            SelfStudyLevels.Standing(null, null, [Done("A1", 4), Done("A1", 4, daysAgo: 2), Done("A1", 4, daysAgo: 3)]));
     }
 }

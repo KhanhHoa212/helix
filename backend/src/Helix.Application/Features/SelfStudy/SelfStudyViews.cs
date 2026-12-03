@@ -55,7 +55,8 @@ public sealed record SelfStudySessionDto(
     IReadOnlyList<SelfStudyItemDto> Items,
     string? Notice = null,
     int? NewQuestionCount = null,
-    SelfStudyOutcomeDto? Outcome = null);
+    SelfStudyOutcomeDto? Outcome = null,
+    bool ReviewOnly = false);
 
 /// <summary>What a finished session amounted to. Sent with an ended session, never with an open one.</summary>
 /// <param name="Counted">Enough new questions at the session's level (approved or gated AI) for the session to count toward the
@@ -73,9 +74,26 @@ public sealed record SelfStudyOutcomeDto(
 
 /// <param name="Level">The level the next session of the skill will have.</param>
 /// <param name="NextLevel">The level above it, or null when self-study goes no higher for now.</param>
-/// <param name="SessionsToNext">Sessions of at least the level-up share still needed at <paramref name="Level"/>.</param>
-/// <param name="UpRatio">The share of right answers that counts, so the screen can name it.</param>
-public sealed record SelfStudyLevelProgressDto(string Level, string? NextLevel, int SessionsToNext, decimal UpRatio);
+/// <param name="Answered">Answers counted so far at <paramref name="Level"/>, out of <paramref name="Window"/>.</param>
+/// <param name="Correct">Of them, the right ones; <paramref name="NeededCorrect"/> of a full window move practice up.</param>
+/// <param name="Sessions">The sessions those answers come from; moving up needs <paramref name="MinSessions"/>.</param>
+/// <param name="Moved">+1 when the latest answers just moved practice up, -1 down, 0 otherwise.</param>
+/// <param name="MeasuredLevel">The skill's measured placement level when known, or null when unmeasured.</param>
+/// <param name="CappedByPlacement">True when practice is capped by the +LevelReach ceiling below C2.</param>
+/// <param name="ReadyForPlacementRetake">True when capped by placement and the student has mastered the ceiling level.</param>
+public sealed record SelfStudyLevelProgressDto(
+    string Level,
+    string? NextLevel,
+    int Answered,
+    int Correct,
+    int Window,
+    int NeededCorrect,
+    int Sessions,
+    int MinSessions,
+    int Moved,
+    string? MeasuredLevel = null,
+    bool CappedByPlacement = false,
+    bool ReadyForPlacementRetake = false);
 
 public sealed record SelfStudyLabelResultDto(string Label, int Correct, int Answered);
 
@@ -130,8 +148,15 @@ public static class SelfStudyViews
             session.QuestionCount, items.Count(i => i.AnsweredAt is not null), session.CorrectCount, session.CreatedAt, session.EndedAt,
             passage is null ? null : new SelfStudyPassageDto(passage.Title, passage.Text),
             items.Select(i => Item(i, reportedVersionIds.Contains(i.QuestionVersionId), session.PracticeLevel)).ToList(),
-            Outcome: Outcome(session, level));
+            Outcome: Outcome(session, level), ReviewOnly: IsReviewOnly(session));
     }
+
+    /// <summary>
+    /// Every question is review, so nothing in the session counts: the bank had nothing new left for the student. Practising the
+    /// mistakes of a session is review by design and is not meant here.
+    /// </summary>
+    public static bool IsReviewOnly(SelfStudySession session) =>
+        session.ReasonCode != SelfStudyReasons.RetryMistakes && session.Items.Count > 0 && session.Items.All(i => i.IsReview);
 
     /// <summary>The outcome of an ended session, from its own items; <paramref name="level"/> comes from the student's history.</summary>
     public static SelfStudyOutcomeDto? Outcome(SelfStudySession session, SelfStudyLevelProgressDto? level, SelfStudyPolicy? policy = null)

@@ -37,6 +37,12 @@ internal sealed class SelfStudyFixture
     public List<SelfStudyItem> Items { get; } = [];
     public List<SelfStudyQuestionReport> Reports { get; } = [];
     public List<StudentLearningEvidence> Ledger { get; } = [];
+
+    // What the recommendations read besides self-study: placement tests and the student's profile.
+    public List<AssessmentAttempt> Attempts { get; } = [];
+    public List<ResultEstimate> Estimates { get; } = [];
+    public List<AttemptDeliverySnapshot> Snapshots { get; } = [];
+    public List<LearningProfile> Profiles { get; } = [];
     public Mock<IApplicationDbContext> Context { get; } = new();
     public int Saves { get; private set; }
     public long SignedIn { get; set; } = StudentId;
@@ -60,6 +66,10 @@ internal sealed class SelfStudyFixture
         Context.Setup(c => c.SelfStudyItems).Returns(MockDbSetFactory.Create(Items).Object);
         Context.Setup(c => c.SelfStudyQuestionReports).Returns(MockDbSetFactory.Create(Reports).Object);
         Context.Setup(c => c.LearningEvidenceLedger).Returns(MockDbSetFactory.Create(Ledger).Object);
+        Context.Setup(c => c.AssessmentAttempts).Returns(MockDbSetFactory.Create(Attempts).Object);
+        Context.Setup(c => c.ResultEstimates).Returns(MockDbSetFactory.Create(Estimates).Object);
+        Context.Setup(c => c.AttemptDeliverySnapshots).Returns(MockDbSetFactory.Create(Snapshots).Object);
+        Context.Setup(c => c.LearningProfiles).Returns(MockDbSetFactory.Create(Profiles).Object);
 
         Context.Setup(c => c.HasSelfStudySchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(schema);
         Context.Setup(c => c.HasLearningLedgerSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
@@ -85,6 +95,77 @@ internal sealed class SelfStudyFixture
 
     public StartSelfStudySessionCommandHandler Start => new(Context.Object, CurrentUser(), Clock());
 
+    /// <summary>A start handler with the placement retake wait the API was configured with.</summary>
+    public StartSelfStudySessionCommandHandler StartWithRetakeWait(TimeSpan wait) =>
+        new(Context.Object, CurrentUser(), Clock(), retakeCooldown: new Helix.Application.Features.AdaptivePlacement.AdaptivePlacementPolicy.RuntimeCooldown(wait));
+
+    /// <summary>The Learning Hub's query, with the placement retake wait the API was configured with.</summary>
+    public Helix.Application.Features.LearningCompanion.Recommendations.GetStudentRecommendationsQueryHandler Hub(TimeSpan wait) =>
+        new(Context.Object, CurrentUser(), Clock(), retakeCooldown: new Helix.Application.Features.AdaptivePlacement.AdaptivePlacementPolicy.RuntimeCooldown(wait));
+
+    /// <summary>Three approved questions for each of Grammar, Vocabulary and Reading (enough sets for each to be offered), except the skills in <paramref name="without"/>.</summary>
+    public void FillBank(params int[] without)
+    {
+        foreach (var area in new[] { 1, 2, 3 }.Except(without))
+            for (var n = 0; n < 3; n++) AddQuestion(area * 100 + n, area);
+    }
+
+    /// <summary>A saved placement test result, and what the skill state holds as measured: one level per skill, in Grammar, Vocabulary, Reading order.</summary>
+    public void PlacedAt(DateTimeOffset savedAt, string grammar, string vocabulary, string reading)
+    {
+        Attempts.Add(new AssessmentAttempt { Id = 1, StudentId = StudentId, Status = AttemptStatus.Graded });
+        Estimates.Add(new ResultEstimate
+        {
+            Id = 1, AttemptId = 1, IsCurrent = true, CreatedAt = savedAt,
+            MethodVersion = Helix.Application.Features.AdaptivePlacement.AdaptivePlacementPolicy.AlgorithmV3,
+        });
+        var rows = new[]
+        {
+            new LearningEvidence("Placement", "1", "Grammar", null, 0.9m, EvidenceFinality.Final, 1.0m, grammar, savedAt),
+            new LearningEvidence("Placement", "1", "Vocabulary", null, 0.9m, EvidenceFinality.Final, 1.0m, vocabulary, savedAt),
+            new LearningEvidence("Placement", "1", "Reading", null, 0.9m, EvidenceFinality.Final, 1.0m, reading, savedAt),
+        };
+        var state = SkillMasteryProjector.Project(rows, Now);
+        Memories.Clear();
+        Memories.Add(new StudentAiMemory
+        {
+            StudentId = StudentId,
+            SkillMasteryJson = System.Text.Json.JsonSerializer.Serialize(
+                LearningStateWriter.Document.From(state, rows.Length, Now, new Dictionary<string, long>()),
+                LearningStateWriter.Json),
+        });
+    }
+
+    /// <summary>A placement test that is open and can be continued.</summary>
+    public void OpenPlacement()
+    {
+        Attempts.Add(new AssessmentAttempt { Id = 2, StudentId = StudentId, Status = AttemptStatus.InProgress });
+        Snapshots.Add(new AttemptDeliverySnapshot
+        {
+            AttemptId = 2, AlgorithmVersion = Helix.Application.Features.AdaptivePlacement.AdaptivePlacementPolicy.AlgorithmV3,
+        });
+    }
+
+    /// <summary>
+    /// Two finished sessions of a skill at <paramref name="level"/>, ten new answers each and nine of them right: enough to meet the
+    /// level-up bar (16 right of the last 20, from two sessions) at that level.
+    /// </summary>
+    public void PassedBarAt(string skill, string level)
+    {
+        var bank = 9000L;
+        foreach (var daysAgo in new[] { 1, 2 })
+        {
+            var answers = Enumerable.Range(0, 10).Select(i => (bool?)(i != 0)).ToArray();
+            var session = AddSession(skill, SelfStudyStatuses.Completed, level, daysAgo: daysAgo, answers: answers);
+            foreach (var item in session.Items)
+            {
+                // The rule counts an answer when the question's own level is the session's level.
+                item.QuestionVersionId = ++bank;
+                Versions.Add(new QuestionContentVersion { Id = item.QuestionVersionId, TargetCefr = level });
+            }
+        }
+    }
+
     /// <summary>A start handler that reads the bank through this cache, as the API does.</summary>
     public StartSelfStudySessionCommandHandler StartWith(SelfStudyBankCache cache) =>
         new(Context.Object, CurrentUser(), Clock(), bankCache: cache);
@@ -98,6 +179,11 @@ internal sealed class SelfStudyFixture
     }
     public AnswerSelfStudyItemCommandHandler Answer => new(Context.Object, CurrentUser(), Clock());
     public EndSelfStudySessionCommandHandler End => new(Context.Object, CurrentUser(), Clock());
+
+    /// <summary>An end handler with self-study AI on, handing its work to this queue.</summary>
+    public EndSelfStudySessionCommandHandler EndWith(ISelfStudyAiQueue queue) =>
+        new(Context.Object, CurrentUser(), Clock(), ai: new Helix.Application.Features.SelfStudy.Ai.SelfStudyAiPolicy { Enabled = true },
+            aiQueue: queue);
     public ReportSelfStudyQuestionCommandHandler Report => new(Context.Object, CurrentUser(), Clock());
     public SelfStudyQueryHandler Queries => new(Context.Object, CurrentUser());
 

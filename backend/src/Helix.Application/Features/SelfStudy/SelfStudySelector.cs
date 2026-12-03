@@ -22,7 +22,8 @@ public sealed record PickedPassage(BankPassage Passage, bool IsReview);
 /// student last answered wrong may join, never more than <see cref="SelfStudyPolicy.ReviewShare"/>. Only when the level has
 /// nothing new left do other questions fill the session: new ones a level below, then a few new ones a level above
 /// (<see cref="SelfStudyPolicy.HarderShare"/>), then older review, then more from the level above, so a student never reads
-/// "no exercises" while the bank holds something close.</para>
+/// "no exercises" while the bank holds something close. A session left with nothing new at all is cut to
+/// <see cref="SelfStudyPolicy.ReviewOnlyQuestions"/> questions.</para>
 /// <para>AI drafts are never reviewed again: a review is about what a coordinator approved.</para>
 /// </summary>
 public static class SelfStudySelector
@@ -91,6 +92,8 @@ public static class SelfStudySelector
         Take(harder, false, picked.Count + rules.HarderSlots(count));
         Take(seenApproved, true, count);
         Take(harder, false, count);
+        if (picked.Count > rules.ReviewOnlyQuestions && picked.All(p => p.IsReview))
+            picked = picked.Take(rules.ReviewOnlyQuestions).ToList();
 
         // New questions before review; among them weak points (or the knowledge point asked for) first, then the level before easier
         // ones, with AI and approved questions mixed so the AI ones do not all come first. The same seed gives the same order.

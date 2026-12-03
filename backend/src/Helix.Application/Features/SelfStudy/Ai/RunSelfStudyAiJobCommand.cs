@@ -175,12 +175,20 @@ public sealed class RunSelfStudyAiJobCommandHandler(
         var existing = (await db.QuestionContentVersions.AsNoTracking()
             .Where(v => fingerprints.Contains(v.DuplicateFingerprint))
             .Select(v => v.DuplicateFingerprint).Distinct().ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
-        var prompts = await db.QuestionContentVersions.AsNoTracking()
+        var questions = await db.QuestionContentVersions.AsNoTracking()
             .Where(v => v.DeletedAt == null && areaIds.Contains(v.SkillAreaId))
-            .Select(v => v.Prompt).ToListAsync(cancellationToken);
-        var words = prompts.Select(p => (IReadOnlySet<string>)SelfStudyAiGate.Words(p))
+            .Select(v => new
+            {
+                v.Prompt,
+                Options = v.Options.OrderBy(o => o.DisplayOrder).Select(o => new { o.Content, o.IsCorrect }).ToList(),
+            })
+            .ToListAsync(cancellationToken);
+        var words = questions.Select(q => (IReadOnlySet<string>)SelfStudyAiGate.Words(q.Prompt))
             .Where(w => w.Count >= SelfStudyAiGate.MinComparableWords).ToList();
         SelfStudyAiGate.RejectDuplicates(candidates, existing, words);
+        SelfStudyAiGate.RejectNearCopies(candidates, questions.Select(q => new KnownQuestion(q.Prompt,
+            q.Options.Select(o => o.Content).ToList(),
+            SelfStudyNearDuplicates.Answer(q.Options.Where(o => o.IsCorrect).Select(o => o.Content)))).ToList());
     }
 
     /// <summary>

@@ -2,21 +2,47 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.LearningCompanion.Recommendations;
 using MediatR;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace Helix.Application.Features.SelfStudy.Ai;
 
-/// <summary>Sent only by the background worker, after a session of this student and skill started or ended.</summary>
-/// <param name="QuestionCount">The size of the session that caused the check: running low is two such sessions.</param>
+/// <summary>Sent only by the background worker, after a session of this student and skill started or ended, or when the student
+/// opened self-study.</summary>
+/// <param name="QuestionCount">The size of the session that caused the check: running low is two such sessions. 0 (opening
+/// self-study): the size of the student's latest session of the skill.</param>
 public sealed record CheckSelfStudyAiCommand(long StudentId, string Skill, int QuestionCount = 5) : IRequest<SelfStudyAiDecision>;
 
 public sealed class CheckSelfStudyAiCommandHandler(IApplicationDbContext db, IDateTimeService clock, SelfStudyAiPolicy policy,
     ISelfStudyAiQueue queue, ILogger<CheckSelfStudyAiCommandHandler>? logger = null, SelfStudyBankCache? bankCache = null)
     : IRequestHandler<CheckSelfStudyAiCommand, SelfStudyAiDecision>
 {
-    public Task<SelfStudyAiDecision> Handle(CheckSelfStudyAiCommand request, CancellationToken cancellationToken) =>
-        SelfStudyAiTrigger.CheckAsync(db, SelfStudyAiTrigger.ForSessionsOf(policy, request.QuestionCount), queue, request.StudentId,
-            request.Skill, new DateTimeOffset(clock.UtcNow, TimeSpan.Zero), logger, cancellationToken, request.QuestionCount, bankCache);
+    public async Task<SelfStudyAiDecision> Handle(CheckSelfStudyAiCommand request, CancellationToken cancellationToken)
+    {
+        if (!policy.Enabled) return SelfStudyAiDecision.Disabled;
+        var size = request.QuestionCount > 0
+            ? request.QuestionCount
+            : await LatestSizeAsync(request.StudentId, request.Skill, cancellationToken) ?? SelfStudyPolicy.Default.QuestionsPerSession;
+        return await SelfStudyAiTrigger.CheckAsync(db, SelfStudyAiTrigger.ForSessionsOf(policy, size), queue, request.StudentId,
+            request.Skill, new DateTimeOffset(clock.UtcNow, TimeSpan.Zero), logger, cancellationToken, size, bankCache);
+    }
+
+    /// <summary>The size the student chose last for this skill; practising mistakes is sized by the mistakes and does not say.</summary>
+    private async Task<int?> LatestSizeAsync(long studentId, string skill, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await db.SelfStudySessions.AsNoTracking()
+                .Where(s => s.StudentId == studentId && s.Skill == skill && s.ReasonCode != SelfStudyReasons.RetryMistakes)
+                .OrderByDescending(s => s.Id).Select(s => (int?)s.QuestionCount)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger?.LogWarning(exception, "Self-study AI could not read the latest {Skill} session size.", skill);
+            return null;
+        }
+    }
 }
 
 /// <summary>

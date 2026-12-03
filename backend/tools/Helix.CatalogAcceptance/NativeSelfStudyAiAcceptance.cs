@@ -49,6 +49,8 @@ internal static class NativeSelfStudyAiAcceptance
         public List<(long Student, string Skill)> Checks { get; } = [];
         public void Enqueue(long jobId) { lock (Jobs) Jobs.Add(jobId); }
         public void RequestCheck(long studentId, string skill, int questionCount) { lock (Checks) Checks.Add((studentId, skill)); }
+        public List<(long Student, string Skill)> WarmUps { get; } = [];
+        public void RequestWarmUp(long studentId, string skill) { lock (WarmUps) WarmUps.Add((studentId, skill)); }
     }
 
     private sealed class Writer(IReadOnlyList<SelfStudyWrittenQuestion> questions) : ISelfStudyQuestionWriter

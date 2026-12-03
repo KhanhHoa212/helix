@@ -7895,6 +7895,12 @@
           "accountLocked": "Accounts locked",
           "tokenReuse": "Reused sessions",
           "passwordReset": "Password resets"
+        },
+        "wrongPassword": {
+          "label": "Wrong passwords right now",
+          "detail_one": "{{count}} wrong attempt in a row in 24 hours, not locked",
+          "detail_other": "{{count}} wrong attempts in a row in 24 hours, not locked",
+          "none": "No account had a wrong password in 24 hours"
         }
       },
       "failures": {
@@ -8007,7 +8013,8 @@
         "verdictCritical_one": "{{count}} part of the system has a problem",
         "verdictCritical_other": "{{count}} parts of the system have a problem",
         "calendarLinked_one": "{{count}} linked",
-        "calendarLinked_other": "{{count}} linked"
+        "calendarLinked_other": "{{count}} linked",
+        "workersOffHere": "Off here"
       },
       "gauge": {
         "title": "Background work, 24h",
@@ -8095,7 +8102,7 @@
           "connections": "{{percent}}% of the allowed connections are in use"
         }
       },
-      "queuesOffNote": "“Off” means the server answering this page does not run background workers: a local machine sets BackgroundJobs:Enabled=false, so it neither sends mail nor processes queues. On the Azure server the workers run, so these rows show their real state.",
+      "queuesOffNote": "The numbers still come from the real database. “Off here” only means the API running on this machine does not do the background work itself (mail, AI feedback, scheduled assignments, attendance finalization, session cleanup) because BackgroundJobs:Enabled=false, so it does not repeat what the Azure server does on the same database. The Azure server still does it.",
       "workers": {
         "title": "Background workers",
         "description": "Whether each worker is alive, when it last finished a round, and whether it keeps failing.",
@@ -8275,8 +8282,8 @@
       "listTitle": "Status of each function",
       "listDescription": "Click a row to open the page where you handle it.",
       "attentionDescription": "The most serious first, with where to handle it.",
-      "workersOff": "This server runs no background workers, so this function is off",
-      "workersOffNote": "“Off” means the server answering this page runs no background workers (a local machine sets BackgroundJobs:Enabled=false). On the Azure server they run, so these rows show their real state.",
+      "workersOff": "This machine does not run background work; the Azure server still does",
+      "workersOffNote": "The numbers still come from the real database. “Off” only means the API running on this machine does not do background work itself (BackgroundJobs:Enabled=false), so it does not repeat the Azure server on the same database; the Azure server still does it.",
       "tileNotes": {
         "none": "Nothing waiting"
       },

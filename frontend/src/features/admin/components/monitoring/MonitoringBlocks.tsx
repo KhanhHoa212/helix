@@ -5,6 +5,7 @@ import {
   KeyRound,
   LockKeyhole,
   RotateCcwKey,
+  ShieldAlert,
   ShieldX,
   X,
 } from "lucide-react";
@@ -179,7 +180,8 @@ export function SecuritySignals({
         />
       }
     >
-      <ul className="px-2 sm:px-3">
+      <ul className="grid gap-x-2 px-2 sm:grid-cols-2 sm:px-3 xl:grid-cols-3">
+        <WrongPasswordRow data={data} />
         {SECURITY_ROWS.map((row) => {
           const value = counts?.[row.key];
           const tone =
@@ -231,6 +233,63 @@ export function SecuritySignals({
         })}
       </ul>
     </Panel>
+  );
+}
+
+/** Accounts that start to look like a password guess: this many with wrong passwords in a row reads amber. */
+const WRONG_PASSWORD_WARN_AT = 3;
+
+/**
+ * Wrong passwords in a row from the users table (the audit log only records one once it locks the account). Always
+ * the last 24 hours and only accounts not locked now, so it does not follow the today / 7 days switch.
+ */
+function WrongPasswordRow({ data }: { data: SystemMonitoring | undefined }) {
+  const { t } = useTranslation("admin");
+  const accounts = data?.people.failingSignInAccounts;
+  const tone =
+    accounts !== undefined && accounts >= WRONG_PASSWORD_WARN_AT
+      ? STATUS_META.Warning
+      : null;
+
+  return (
+    <li>
+      <div className="flex items-center gap-3 rounded-xl px-2.5 py-2.5">
+        <span
+          className={cn(
+            "grid size-8 shrink-0 place-items-center rounded-lg",
+            tone ? cn(tone.soft, tone.text) : "bg-slate-100 text-ink-muted",
+          )}
+        >
+          <ShieldAlert size={16} aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm text-ink">
+            {t("monitoring.security.wrongPassword.label")}
+          </span>
+          <span className="block text-xs text-ink-subtle">
+            {data
+              ? accounts
+                ? t("monitoring.security.wrongPassword.detail", {
+                    count: data.people.failingSignInAttempts,
+                  })
+                : t("monitoring.security.wrongPassword.none")
+              : " "}
+          </span>
+        </span>
+        {accounts === undefined ? (
+          <Skeleton className="h-4 w-8" />
+        ) : (
+          <span
+            className={cn(
+              "text-lg font-semibold tabular-nums",
+              tone ? tone.text : "text-ink",
+            )}
+          >
+            {accounts}
+          </span>
+        )}
+      </div>
+    </li>
   );
 }
 

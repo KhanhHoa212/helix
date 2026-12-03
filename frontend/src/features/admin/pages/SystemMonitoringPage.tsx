@@ -336,16 +336,19 @@ export default function SystemMonitoringPage() {
             {tab === "security" && (
               <div className="grid min-w-0 gap-4">
                 <SecurityCompareStrip data={data} />
+                {/* Chart and donut share a row of similar height; the signal list gets its own full-width row so
+                    neither column stretches a card into empty space. */}
                 <div className="grid min-w-0 gap-4 lg:grid-cols-12">
-                  <div className="min-w-0 space-y-4 lg:col-span-4">
-                    <SecurityMixDonut data={data} className={bentoCls} />
-                    <SecuritySignals data={data} />
-                  </div>
                   <SignInChart
                     data={data}
                     className={cn(bentoCls, "min-w-0 lg:col-span-8")}
                   />
+                  <SecurityMixDonut
+                    data={data}
+                    className={cn(bentoCls, "lg:col-span-4")}
+                  />
                 </div>
+                <SecuritySignals data={data} />
               </div>
             )}
           </>

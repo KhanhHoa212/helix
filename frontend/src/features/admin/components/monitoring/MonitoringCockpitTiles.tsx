@@ -170,8 +170,10 @@ export function MonitoringHeroDeck({
       value: data
         ? data.workersEnabled
           ? `${healthyQueues}/${activeQueues.length}`
-          : t("monitoring.hero.off")
+          : t("monitoring.hero.workersOffHere")
         : "—",
+      // Off is a setting of the server answering (BackgroundJobs:Enabled), not a failure: say why on hover.
+      hint: data && !data.workersEnabled ? t("monitoring.queuesOffNote") : undefined,
       tone: !data?.workersEnabled
         ? "neutral"
         : healthyQueues < activeQueues.length
@@ -323,6 +325,7 @@ export function MonitoringHeroDeck({
                 key={node.key}
                 type="button"
                 onClick={node.onClick}
+                title={"hint" in node ? node.hint : undefined}
                 className="group/node flex min-w-0 flex-col rounded-xl border border-[var(--blue-100)] bg-white px-2.5 py-2 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-xs motion-reduce:transition-none"
               >
                 <span className="flex items-center justify-between gap-1">
@@ -336,7 +339,7 @@ export function MonitoringHeroDeck({
                 <span className="mt-1.5 truncate text-[11px] font-medium text-ink-muted">
                   {node.label}
                 </span>
-                <span className="truncate text-xs font-bold tabular-nums text-ink">
+                <span className="text-pretty text-xs font-bold leading-snug tabular-nums text-ink">
                   {node.value}
                 </span>
               </button>

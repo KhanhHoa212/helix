@@ -27,7 +27,9 @@ internal static class SystemMonitoringTestData
         IReadOnlyList<MonitoringDayCount>? signIns = null,
         long databaseSizeBytes = 50L * 1024 * 1024,
         int connections = 12,
-        int connectionLimit = 57) =>
+        int connectionLimit = 57,
+        int failingAccounts = 0,
+        int failingAttempts = 0) =>
         new(
             email ?? Idle, null, null,
             ai ?? Idle,
@@ -43,6 +45,8 @@ internal static class SystemMonitoringTestData
             SecurityToday: today ?? new MonitoringSecurityCounts(0, 0, 0, 0),
             SecurityWeek: new MonitoringSecurityCounts(6, 0, 2, 0),
             LockedAccounts: 0,
+            FailingSignInAccounts: failingAccounts,
+            FailingSignInAttempts: failingAttempts,
             PendingAccounts: 6,
             PendingImportBatches: 0,
             OldestPendingImportAt: null,

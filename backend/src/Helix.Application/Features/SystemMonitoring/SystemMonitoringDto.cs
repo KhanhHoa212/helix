@@ -103,6 +103,9 @@ public sealed record MonitoringPeopleDto(
     int ActiveUsers,
     IReadOnlyDictionary<string, int> ActiveByRole,
     int LockedAccounts,
+    // Accounts not locked now whose wrong passwords in a row were last counted in the past 24 h, and the sum of those attempts.
+    int FailingSignInAccounts,
+    int FailingSignInAttempts,
     int PendingAccounts,
     int PendingImportBatches,
     DateTimeOffset? OldestPendingImportAt);

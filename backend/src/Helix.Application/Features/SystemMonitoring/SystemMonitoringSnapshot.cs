@@ -51,4 +51,7 @@ public sealed record SystemMonitoringSnapshot(
     DateTimeOffset? OldestPendingImportAt,
     IReadOnlyDictionary<string, int> ActiveUsersByRole,
     IReadOnlyList<MonitoringDayCount> SignInsByDay,
-    IReadOnlyList<MonitoringFailure> RecentFailures);
+    IReadOnlyList<MonitoringFailure> RecentFailures,
+    long DatabaseSizeBytes,
+    int DatabaseConnections,
+    int DatabaseConnectionLimit);

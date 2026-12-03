@@ -115,6 +115,8 @@ public static class DependencyInjection
         services.AddScoped<IGoogleCalendarService, GoogleCalendarService>();
         if (calendarOptions.Available) services.AddHostedService<GoogleCalendarWorker>();
         services.AddSingleton<IBackgroundWorkState, BackgroundWorkState>();
+        services.AddSingleton<ServerRuntimeState>();
+        services.AddSingleton<IServerRuntimeState>(provider => provider.GetRequiredService<ServerRuntimeState>());
 
         // Services
         services.AddScoped<IIdentityService, IdentityService>();

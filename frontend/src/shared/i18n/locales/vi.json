@@ -7709,7 +7709,7 @@
       "database": "Cơ sở dữ liệu",
       "queuesTitle": "Hàng đợi chạy nền",
       "queuesDescription": "Việc hệ thống tự làm phía sau. Bấm một dòng để xem ngưỡng và cách xử lý.",
-      "pronunciationOn": "Chấm phát âm đang bật (hàng đợi nằm trong bộ nhớ nên không có số liệu)",
+      "pronunciationOn": "Chấm phát âm đang bật. Hàng đợi nằm trong bộ nhớ máy chủ nên về 0 khi khởi động lại.",
       "pronunciationOff": "Chấm phát âm đang tắt",
       "workersOn": "Worker chạy nền đang bật trên máy chủ này",
       "workersOffShort": "Worker chạy nền đang tắt trên máy chủ này",
@@ -7800,7 +7800,10 @@
         "needsReconnect_other": "{{count}} tài khoản cần kết nối lại",
         "backlog_one": "{{count}} phiên hết hạn chưa được dọn",
         "backlog_other": "{{count}} phiên hết hạn chưa được dọn",
-        "workersOff": "Không chạy trên máy chủ này"
+        "workersOff": "Không chạy trên máy chủ này",
+        "paused": "Dịch vụ chấm phát âm đang tạm dừng vì lỗi liên tiếp",
+        "busy_one": "{{count}} bản ghi đang chờ chấm",
+        "busy_other": "{{count}} bản ghi đang chờ chấm"
       },
       "queues": {
         "email": {
@@ -7860,6 +7863,13 @@
           "description": "Xoá các phiên đăng nhập đã hết hạn để bảng phiên không phình to. Worker chạy mỗi giờ.",
           "threshold": "Cần chú ý khi còn hơn 1.000 phiên hết hạn quá một ngày chưa được dọn. Có sự cố khi hơn 10.000.",
           "action": "Worker có thể đã dừng: khởi động lại ứng dụng trên Azure."
+        },
+        "pronunciation": {
+          "name": "Chấm phát âm",
+          "short": "Chấm điểm phát âm cho lượt nói với AI",
+          "description": "Gửi bản ghi giọng nói của học viên sang dịch vụ chấm phát âm. Hàng đợi nằm trong bộ nhớ máy chủ, chứa tối đa 200 bản ghi.",
+          "threshold": "Cần chú ý khi dịch vụ tạm dừng hoặc có từ 50 bản ghi chờ. Có sự cố khi có từ 150 bản ghi chờ, vì hàng đợi sắp đầy và bản ghi mới sẽ bị bỏ qua.",
+          "action": "Kiểm tra dịch vụ chấm phát âm có đang chạy không. Khi dịch vụ tạm dừng, AI Speaking vẫn hoạt động nhưng báo cáo không có điểm phát âm."
         }
       },
       "detail": {
@@ -7936,14 +7946,15 @@
         "label": "Mục giám sát",
         "overview": "Tổng quan",
         "queues": "Hàng đợi",
-        "security": "Bảo mật"
+        "security": "Bảo mật",
+        "server": "Máy chủ"
       },
       "attention": {
         "title": "Cần chú ý",
         "description": "Chỉ những mục cần bạn xem",
         "security": "{{failed}} lần đăng nhập sai, {{reuse}} phiên bị dùng lại hôm nay",
         "emptyTitle": "Không có gì cần chú ý",
-        "emptyBody": "Mọi hàng đợi, bảo mật và chi phí đều trong ngưỡng."
+        "emptyBody": "Máy chủ, hàng đợi và bảo mật đều trong ngưỡng."
       },
       "queuesOff_one": "{{count}} hàng đợi đang tắt trên máy chủ này",
       "queuesOff_other": "{{count}} hàng đợi đang tắt trên máy chủ này",
@@ -8029,6 +8040,59 @@
         "todayLabel": "Hôm nay",
         "weekLabel": "7 ngày: {{count}}",
         "openFilter": "Lọc nhật ký"
+      },
+      "server": {
+        "requestsLabel": "Request API · {{minutes}} phút qua",
+        "errorsLabel": "Lỗi máy chủ (5xx)",
+        "slowLabel": "Chậm hơn 3 giây",
+        "rateLimitedLabel": "Bị chặn vì gửi quá nhiều (429)",
+        "noRequests": "Chưa có request nào",
+        "errorsNone": "Không có lỗi",
+        "errorsWarn": "Cần chú ý từ 3 lỗi",
+        "slowShare": "{{percent}}% số request",
+        "rateLimitedNote": "Cần chú ý từ 30 lần",
+        "title": "Máy chủ API",
+        "description": "Số liệu đếm trong bộ nhớ của máy chủ đang trả lời, tính từ lúc khởi động.",
+        "version": "Phiên bản",
+        "commit": "Commit",
+        "commitUnknown": "Bản build không ghi commit",
+        "environment": "Môi trường",
+        "startedAt": "Khởi động lúc",
+        "uptime": "Đã chạy {{age}}",
+        "errorsSinceStart": "Lỗi 5xx từ lúc khởi động",
+        "lastError": "Gần nhất: {{when}}",
+        "reasons": {
+          "errors_one": "{{count}} lỗi máy chủ trong {{minutes}} phút qua",
+          "errors_other": "{{count}} lỗi máy chủ trong {{minutes}} phút qua",
+          "slow_one": "{{count}} request chậm hơn 3 giây trong {{minutes}} phút qua",
+          "slow_other": "{{count}} request chậm hơn 3 giây trong {{minutes}} phút qua",
+          "rateLimited_one": "{{count}} request bị chặn vì gửi quá nhiều",
+          "rateLimited_other": "{{count}} request bị chặn vì gửi quá nhiều",
+          "healthy": "Không có lỗi máy chủ trong {{minutes}} phút qua"
+        },
+        "routesTitle": "Endpoint lỗi nhiều nhất",
+        "routesDescription": "Trong {{minutes}} phút qua. Mở Log Stream trên Azure để xem chi tiết lỗi.",
+        "routesEmpty": "Không có endpoint nào lỗi trong {{minutes}} phút qua",
+        "routeCount_one": "{{count}} lỗi",
+        "routeCount_other": "{{count}} lỗi",
+        "threshold": "Cần chú ý khi có từ 3 lỗi 5xx, từ 30% request chậm hoặc từ 30 request bị chặn trong 15 phút. Có sự cố khi có từ 20 lỗi, hoặc lỗi chiếm từ 10% số request.",
+        "databaseTitle": "Cơ sở dữ liệu",
+        "databaseDescription": "Đọc trực tiếp từ PostgreSQL mỗi lần làm mới.",
+        "latency": "Thời gian phản hồi",
+        "latencyNote": "Cần chú ý khi trên 800 ms",
+        "size": "Dung lượng",
+        "sizeOf": "{{used}} / {{limit}}",
+        "sizeNoLimit": "Chưa đặt giới hạn dung lượng của gói",
+        "connections": "Kết nối đang mở",
+        "connectionsOf": "{{used}} / {{limit}}",
+        "percentUsed": "Đã dùng {{percent}}%",
+        "databaseUnavailable": "Không đọc được cơ sở dữ liệu",
+        "databaseThreshold": "Dung lượng và kết nối: cần chú ý từ 70%, có sự cố từ 90% giới hạn. Kết nối tính mọi client của máy chủ, kể cả pooler.",
+        "dbReasons": {
+          "slow": "Phản hồi chậm hơn 800 ms",
+          "size": "Đã dùng {{percent}}% dung lượng của gói",
+          "connections": "Đã dùng {{percent}}% số kết nối cho phép"
+        }
       }
     },
     "home": {

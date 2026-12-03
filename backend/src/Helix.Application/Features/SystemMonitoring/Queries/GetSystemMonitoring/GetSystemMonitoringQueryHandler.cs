@@ -9,6 +9,7 @@ namespace Helix.Application.Features.SystemMonitoring.Queries.GetSystemMonitorin
 public sealed class GetSystemMonitoringQueryHandler(
     IApplicationDbContext db,
     IBackgroundWorkState workers,
+    IServerRuntimeState runtime,
     IDateTimeService clock,
     ILogger<GetSystemMonitoringQueryHandler> logger) : IRequestHandler<GetSystemMonitoringQuery, SystemMonitoringDto>
 {
@@ -36,12 +37,20 @@ public sealed class GetSystemMonitoringQueryHandler(
         {
             // The page that reports outages must still answer during one: say the database is down instead of failing with 500.
             logger.LogError("System monitoring could not read the database ({ErrorType}).", exception.GetType().Name);
-            return Unavailable(now, (int)watch.ElapsedMilliseconds);
+            return Unavailable(now, (int)watch.ElapsedMilliseconds, Server(now));
         }
         watch.Stop();
 
-        var database = new MonitoringDatabaseDto(SystemMonitoringPolicy.Database(watch.Elapsed), (int)watch.ElapsedMilliseconds);
-        var queues = SystemMonitoringPolicy.Queues(snapshot, now, workers.JobsEnabled, workers.CalendarConfigured);
+        var (databaseStatus, databaseReason) = SystemMonitoringPolicy.Database(
+            watch.Elapsed, snapshot.DatabaseSizeBytes, runtime.DatabaseSizeLimitBytes,
+            snapshot.DatabaseConnections, snapshot.DatabaseConnectionLimit);
+        var database = new MonitoringDatabaseDto(
+            databaseStatus, (int)watch.ElapsedMilliseconds, databaseReason,
+            snapshot.DatabaseSizeBytes, runtime.DatabaseSizeLimitBytes,
+            snapshot.DatabaseConnections, snapshot.DatabaseConnectionLimit > 0 ? snapshot.DatabaseConnectionLimit : null);
+        var server = Server(now);
+        var queues = SystemMonitoringPolicy.Queues(
+            snapshot, now, workers.JobsEnabled, workers.CalendarConfigured, runtime.ReadPronunciation());
         var security = new MonitoringSecurityDto(
             SystemMonitoringPolicy.Security(snapshot.SecurityToday), snapshot.SecurityToday, snapshot.SecurityWeek);
         var activeByRole = snapshot.ActiveUsersByRole.ToDictionary(pair => RoleName(pair.Key), pair => pair.Value);
@@ -49,21 +58,30 @@ public sealed class GetSystemMonitoringQueryHandler(
             activeByRole.Values.Sum(), activeByRole, snapshot.LockedAccounts, snapshot.PendingAccounts,
             snapshot.PendingImportBatches, snapshot.OldestPendingImportAt);
         var overall = SystemMonitoringPolicy.Overall(
-            queues.Select(q => q.Status).Append(database.Status).Append(security.Status));
+            queues.Select(q => q.Status).Append(database.Status).Append(server.Status).Append(security.Status));
 
         return new SystemMonitoringDto(
             now, overall, workers.JobsEnabled, workers.CalendarConfigured, workers.PronunciationEnabled,
-            database, queues, security, people,
+            database, server, queues, security, people,
             FillWeek(snapshot.SignInsByDay, DateOnly.FromDateTime(localToday)),
             snapshot.RecentFailures.Select(f => new MonitoringFailureDto(f.Source, f.OccurredAt, f.Kind)).ToList());
     }
 
-    private SystemMonitoringDto Unavailable(DateTimeOffset now, int elapsedMs)
+    /// <summary>Read from memory, so it still answers while the database is down.</summary>
+    private MonitoringServerDto Server(DateTimeOffset now)
+    {
+        var requests = runtime.ReadRequests(now);
+        var (status, reason) = SystemMonitoringPolicy.Server(requests);
+        var info = runtime.Info;
+        return new MonitoringServerDto(status, reason, info.Version, info.Commit, info.Environment, info.StartedAt, requests);
+    }
+
+    private SystemMonitoringDto Unavailable(DateTimeOffset now, int elapsedMs, MonitoringServerDto server)
     {
         var none = new MonitoringSecurityCounts(0, 0, 0, 0);
         return new SystemMonitoringDto(
             now, MonitoringStatus.Critical, workers.JobsEnabled, workers.CalendarConfigured, workers.PronunciationEnabled,
-            new MonitoringDatabaseDto(MonitoringStatus.Critical, elapsedMs), [],
+            new MonitoringDatabaseDto(MonitoringStatus.Critical, elapsedMs), server, [],
             new MonitoringSecurityDto(MonitoringStatus.Unknown, none, none),
             new MonitoringPeopleDto(0, new Dictionary<string, int>(), 0, 0, 0, null), [], []);
     }

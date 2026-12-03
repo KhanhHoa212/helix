@@ -17,7 +17,8 @@ export type MonitoringQueueKey =
   | "catalogImport"
   | "googleCalendar"
   | "fileCleanup"
-  | "sessionCleanup";
+  | "sessionCleanup"
+  | "pronunciation";
 
 export type MonitoringReason =
   | "stuck"
@@ -27,7 +28,9 @@ export type MonitoringReason =
   | "overdue"
   | "needsReconnect"
   | "backlog"
-  | "workersOff";
+  | "workersOff"
+  | "paused"
+  | "busy";
 
 export interface MonitoringQueue {
   key: MonitoringQueueKey;
@@ -49,13 +52,49 @@ export interface MonitoringSecurityCounts {
   passwordReset: number;
 }
 
+/** Database block. `reason`: what pushed it out of Healthy. Size and connections are null when the database could not be read. */
+export interface MonitoringDatabase {
+  status: MonitoringStatus;
+  latencyMs: number | null;
+  reason: "slow" | "size" | "connections" | null;
+  sizeBytes: number | null;
+  /** Null when no plan limit is configured on the server. */
+  sizeLimitBytes: number | null;
+  connections: number | null;
+  connectionLimit: number | null;
+}
+
+/** API requests of the last minutes, counted in memory by this server since it started. */
+export interface MonitoringRequests {
+  windowMinutes: number;
+  total: number;
+  serverErrors: number;
+  slow: number;
+  rateLimited: number;
+  serverErrorsSinceStart: number;
+  lastServerErrorAt: string | null;
+  /** Method and route template, e.g. "POST api/assignments/{id}/submit". */
+  topErrorRoutes: { route: string; count: number }[];
+}
+
+export interface MonitoringServer {
+  status: MonitoringStatus;
+  reason: "errors" | "slow" | "rateLimited" | null;
+  version: string;
+  commit: string | null;
+  environment: string;
+  startedAt: string;
+  requests: MonitoringRequests;
+}
+
 export interface SystemMonitoring {
   checkedAt: string;
   overall: MonitoringStatus;
   workersEnabled: boolean;
   calendarConfigured: boolean;
   pronunciationEnabled: boolean;
-  database: { status: MonitoringStatus; latencyMs: number | null };
+  database: MonitoringDatabase;
+  server: MonitoringServer;
   queues: MonitoringQueue[];
   security: {
     status: MonitoringStatus;

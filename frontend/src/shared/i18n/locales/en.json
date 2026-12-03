@@ -7709,7 +7709,7 @@
       "database": "Database",
       "queuesTitle": "Background queues",
       "queuesDescription": "Work the system does behind the scenes. Open a row for its thresholds and what to do.",
-      "pronunciationOn": "Pronunciation scoring is on (its queue lives in memory, so it has no numbers)",
+      "pronunciationOn": "Pronunciation scoring is on. Its queue lives in server memory, so it starts from zero after a restart.",
       "pronunciationOff": "Pronunciation scoring is off",
       "workersOn": "Background workers are running on this server",
       "workersOffShort": "Background workers are off on this server",
@@ -7800,7 +7800,10 @@
         "needsReconnect_other": "{{count}} accounts must reconnect",
         "backlog_one": "{{count}} expired session not cleaned up",
         "backlog_other": "{{count}} expired sessions not cleaned up",
-        "workersOff": "Not running on this server"
+        "workersOff": "Not running on this server",
+        "paused": "The pronunciation service is paused after repeated failures",
+        "busy_one": "{{count}} recording waiting to be scored",
+        "busy_other": "{{count}} recordings waiting to be scored"
       },
       "queues": {
         "email": {
@@ -7860,6 +7863,13 @@
           "description": "Deletes expired sign-in sessions so the session table stays small. Runs every hour.",
           "threshold": "Needs attention when more than 1,000 sessions expired over a day ago are still there. An incident above 10,000.",
           "action": "The worker may have stopped: restart the app on Azure."
+        },
+        "pronunciation": {
+          "name": "Pronunciation scoring",
+          "short": "Scores pronunciation in AI speaking turns",
+          "description": "Sends students' voice recordings to the pronunciation scoring service. The queue lives in server memory and holds up to 200 recordings.",
+          "threshold": "Needs attention when the service is paused or 50 recordings are waiting. An incident at 150 waiting, because the queue is nearly full and new recordings will be skipped.",
+          "action": "Check that the pronunciation scoring service is running. While it is paused, AI Speaking still works but its reports come without pronunciation scores."
         }
       },
       "detail": {
@@ -7936,14 +7946,15 @@
         "label": "Monitoring sections",
         "overview": "Overview",
         "queues": "Queues",
-        "security": "Security"
+        "security": "Security",
+        "server": "Server"
       },
       "attention": {
         "title": "Needs attention",
         "description": "Only what needs a look",
         "security": "{{failed}} failed sign-ins, {{reuse}} reused sessions today",
         "emptyTitle": "Nothing needs attention",
-        "emptyBody": "Every queue, security signal and cost is within its limits."
+        "emptyBody": "The server, every queue and every security signal are within their limits."
       },
       "queuesOff_one": "{{count}} queue is off on this server",
       "queuesOff_other": "{{count}} queues are off on this server",
@@ -8029,6 +8040,59 @@
         "todayLabel": "Today",
         "weekLabel": "7 days: {{count}}",
         "openFilter": "Filter log"
+      },
+      "server": {
+        "requestsLabel": "API requests · last {{minutes}} minutes",
+        "errorsLabel": "Server errors (5xx)",
+        "slowLabel": "Slower than 3 seconds",
+        "rateLimitedLabel": "Refused for too many requests (429)",
+        "noRequests": "No requests yet",
+        "errorsNone": "No errors",
+        "errorsWarn": "Needs attention from 3 errors",
+        "slowShare": "{{percent}}% of requests",
+        "rateLimitedNote": "Needs attention from 30",
+        "title": "API server",
+        "description": "Counted in the memory of the server that answered, since it started.",
+        "version": "Version",
+        "commit": "Commit",
+        "commitUnknown": "The build did not record a commit",
+        "environment": "Environment",
+        "startedAt": "Started",
+        "uptime": "Running for {{age}}",
+        "errorsSinceStart": "5xx errors since start",
+        "lastError": "Latest: {{when}}",
+        "reasons": {
+          "errors_one": "{{count}} server error in the last {{minutes}} minutes",
+          "errors_other": "{{count}} server errors in the last {{minutes}} minutes",
+          "slow_one": "{{count}} request slower than 3 seconds in the last {{minutes}} minutes",
+          "slow_other": "{{count}} requests slower than 3 seconds in the last {{minutes}} minutes",
+          "rateLimited_one": "{{count}} request refused for sending too many",
+          "rateLimited_other": "{{count}} requests refused for sending too many",
+          "healthy": "No server errors in the last {{minutes}} minutes"
+        },
+        "routesTitle": "Endpoints with the most errors",
+        "routesDescription": "In the last {{minutes}} minutes. Open Log Stream on Azure for the error details.",
+        "routesEmpty": "No endpoint failed in the last {{minutes}} minutes",
+        "routeCount_one": "{{count}} error",
+        "routeCount_other": "{{count}} errors",
+        "threshold": "Needs attention at 3 5xx errors, 30% slow requests or 30 refused requests in 15 minutes. An incident at 20 errors, or when errors reach 10% of requests.",
+        "databaseTitle": "Database",
+        "databaseDescription": "Read straight from PostgreSQL on every refresh.",
+        "latency": "Response time",
+        "latencyNote": "Needs attention above 800 ms",
+        "size": "Size",
+        "sizeOf": "{{used}} / {{limit}}",
+        "sizeNoLimit": "No plan size limit is set",
+        "connections": "Open connections",
+        "connectionsOf": "{{used}} / {{limit}}",
+        "percentUsed": "{{percent}}% used",
+        "databaseUnavailable": "The database could not be read",
+        "databaseThreshold": "Size and connections: needs attention from 70%, an incident from 90% of the limit. Connections count every client of the server, the pooler included.",
+        "dbReasons": {
+          "slow": "Answers slower than 800 ms",
+          "size": "{{percent}}% of the plan's size is used",
+          "connections": "{{percent}}% of the allowed connections are in use"
+        }
       }
     },
     "home": {

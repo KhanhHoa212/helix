@@ -1,3 +1,5 @@
+using Helix.Application.Contracts.Services;
+
 namespace Helix.Application.Features.SystemMonitoring;
 
 /// <summary>
@@ -26,13 +28,80 @@ public static class SystemMonitoringPolicy
     public const int SessionBacklogCritical = 10000;
     public const int LoginFailedWarning = 10;
 
+    // Database plan limits: warn with room left to act (clean up or upgrade), alarm when writes are about to stop.
+    public const double CapacityWarning = 0.70;
+    public const double CapacityCritical = 0.90;
+
+    // API requests over the last 15 minutes (counted in memory by the request middleware).
+    public const int ServerErrorsWarning = 3;
+    public const int ServerErrorsCritical = 20;
+    /// <summary>Below this many requests a share means little: two slow calls out of three is not a slow server.</summary>
+    public const int RequestSampleMinimum = 20;
+    public const int ErrorRateMinimumErrors = 5;
+    public const double ErrorRateCritical = 0.10;
+    public const double SlowShareWarning = 0.30;
+    public const int RateLimitedWarning = 30;
+
+    // Pronunciation scoring keeps up to 200 recordings in memory (PronunciationScoringQueue); past that, new ones are dropped.
+    public const int PronunciationBusyWarning = 50;
+    public const int PronunciationNearlyFull = 150;
+
     public static MonitoringStatus Database(TimeSpan latency) =>
         latency > DatabaseCritical ? MonitoringStatus.Critical
         : latency > DatabaseSlow ? MonitoringStatus.Warning
         : MonitoringStatus.Healthy;
 
+    /// <summary>Latency, size against the plan's limit and connections against what the server accepts: the worst one wins.</summary>
+    public static (MonitoringStatus Status, string? Reason) Database(
+        TimeSpan latency, long sizeBytes, long? sizeLimitBytes, int connections, int connectionLimit) =>
+        Worst(
+            (Database(latency), "slow"),
+            (Capacity(sizeBytes, sizeLimitBytes), "size"),
+            (Capacity(connections, connectionLimit > 0 ? connectionLimit : null), "connections"));
+
+    public static MonitoringStatus Capacity(long used, long? limit)
+    {
+        if (limit is not { } max || max <= 0) return MonitoringStatus.Healthy;
+        var share = (double)used / max;
+        return share >= CapacityCritical ? MonitoringStatus.Critical
+            : share >= CapacityWarning ? MonitoringStatus.Warning
+            : MonitoringStatus.Healthy;
+    }
+
+    /// <summary>
+    /// Judged on the last 15 minutes. A few 5xx answers already deserve a look; many, or a tenth of all traffic,
+    /// is an incident. Slow answers and refused requests only warn: they hurt, but the system still works.
+    /// </summary>
+    public static (MonitoringStatus Status, string? Reason) Server(RequestWindowCounts r)
+    {
+        var enough = r.Total >= RequestSampleMinimum;
+        if (r.ServerErrors >= ServerErrorsCritical
+            || (enough && r.ServerErrors >= ErrorRateMinimumErrors && r.ServerErrors >= r.Total * ErrorRateCritical))
+            return (MonitoringStatus.Critical, "errors");
+        if (r.ServerErrors >= ServerErrorsWarning) return (MonitoringStatus.Warning, "errors");
+        if (enough && r.Slow >= r.Total * SlowShareWarning) return (MonitoringStatus.Warning, "slow");
+        if (r.RateLimited >= RateLimitedWarning) return (MonitoringStatus.Warning, "rateLimited");
+        return Healthy();
+    }
+
+    /// <summary>
+    /// A paused service only warns: AI Speaking keeps working, its reports just come without acoustic scores.
+    /// A nearly full queue is critical because the next recordings are dropped.
+    /// </summary>
+    public static MonitoringQueueDto Pronunciation(PronunciationQueueState p)
+    {
+        var (status, reason) =
+            p.Waiting >= PronunciationNearlyFull ? (MonitoringStatus.Critical, "busy")
+            : p.ServicePaused ? (MonitoringStatus.Warning, "paused")
+            : p.Waiting >= PronunciationBusyWarning ? (MonitoringStatus.Warning, "busy")
+            : Healthy();
+        var attention = status == MonitoringStatus.Healthy ? 0 : Math.Max(p.Waiting, p.ServicePaused ? 1 : 0);
+        return new MonitoringQueueDto("pronunciation", status, reason, p.Waiting, 0, 0, attention, null, null, null);
+    }
+
     public static IReadOnlyList<MonitoringQueueDto> Queues(
-        SystemMonitoringSnapshot s, DateTimeOffset now, bool jobsEnabled, bool calendarConfigured)
+        SystemMonitoringSnapshot s, DateTimeOffset now, bool jobsEnabled, bool calendarConfigured,
+        PronunciationQueueState? pronunciation = null)
     {
         var queues = new List<MonitoringQueueDto>
         {
@@ -43,6 +112,7 @@ public static class SystemMonitoringPolicy
             CatalogImport(s.CatalogImport, now),
         };
         if (calendarConfigured) queues.Add(Calendar(s));
+        if (pronunciation is not null) queues.Add(Pronunciation(pronunciation));
         queues.Add(FileCleanup(s.FileCleanup, now, jobsEnabled));
         queues.Add(SessionCleanup(s.SessionCleanupBacklog, jobsEnabled));
         return queues;
@@ -151,6 +221,16 @@ public static class SystemMonitoringPolicy
         if (known.Contains(MonitoringStatus.Critical)) return MonitoringStatus.Critical;
         if (known.Contains(MonitoringStatus.Warning)) return MonitoringStatus.Warning;
         return known.Count > 0 ? MonitoringStatus.Healthy : MonitoringStatus.Unknown;
+    }
+
+    /// <summary>Most severe first; on a tie the earlier candidate keeps its reason.</summary>
+    private static (MonitoringStatus, string?) Worst(params (MonitoringStatus Status, string Reason)[] candidates)
+    {
+        var worst = candidates
+            .Where(c => c.Status is MonitoringStatus.Critical or MonitoringStatus.Warning)
+            .OrderByDescending(c => c.Status == MonitoringStatus.Critical)
+            .FirstOrDefault();
+        return worst.Reason is null ? Healthy() : (worst.Status, worst.Reason);
     }
 
     private static TimeSpan? Age(DateTimeOffset? since, DateTimeOffset now) =>

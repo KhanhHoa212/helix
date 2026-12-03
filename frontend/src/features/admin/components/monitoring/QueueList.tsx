@@ -269,6 +269,8 @@ function QueueDetail({ queue, language }: { queue: MonitoringQueue; language: st
   const { t, statusLabel, subline, waiting } = useQueueText();
   const meta = STATUS_META[queue.status];
   const Icon = meta.icon;
+  /** Pronunciation scoring lives in memory and keeps no history: say "—" rather than a zero that looks measured. */
+  const noHistory = queue.key === "pronunciation";
   const rows: { label: string; value: string; tone?: string }[] = [
     {
       label:
@@ -283,12 +285,12 @@ function QueueDetail({ queue, language }: { queue: MonitoringQueue; language: st
     },
     {
       label: t("monitoring.detail.failed"),
-      value: String(queue.failed24h),
+      value: noHistory ? "—" : String(queue.failed24h),
       tone: queue.failed24h > 0 ? "text-red-700" : undefined,
     },
     {
       label: t("monitoring.detail.completed"),
-      value: String(queue.completed24h),
+      value: noHistory ? "—" : String(queue.completed24h),
     },
   ];
   if (queue.lastFailureKind && queue.lastFailureAt)

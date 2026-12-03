@@ -16,6 +16,8 @@ export function attentionNames(data: SystemMonitoring) {
   const names: { status: SystemMonitoring["overall"]; name: string }[] = [];
   if (needsAttention(data.database.status))
     names.push({ status: data.database.status, name: t("monitoring.database") });
+  if (needsAttention(data.server.status))
+    names.push({ status: data.server.status, name: t("monitoring.server.title") });
   for (const queue of data.queues)
     if (needsAttention(queue.status))
       names.push({ status: queue.status, name: t(`monitoring.queues.${queue.key}.name`) });

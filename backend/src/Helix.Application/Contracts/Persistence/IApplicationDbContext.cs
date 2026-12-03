@@ -292,6 +292,14 @@ public interface IApplicationDbContext
         DateTimeOffset now, DateTimeOffset todayStart, DateTimeOffset weekStart, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Reads the counts of every function a non-admin role watches on its task monitoring page in one read-only
+    /// statement, limited to that account's own data (see <see cref="Features.RoleMonitoring.RoleMonitoringScope"/>).
+    /// </summary>
+    Task<IReadOnlyList<Features.RoleMonitoring.RoleMonitoringCounts>> ReadRoleMonitoringAsync(
+        Features.RoleMonitoring.RoleMonitoringScope scope, long userId, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Atomically claims up to <paramref name="batchSize"/> due email jobs for one processor
     /// instance. Expired leases are released first, then due rows are marked 'processing'
     /// with FOR UPDATE SKIP LOCKED, so two instances can never hold the same job. The retry

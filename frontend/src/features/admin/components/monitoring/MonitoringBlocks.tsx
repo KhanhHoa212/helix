@@ -365,7 +365,6 @@ export function SignInChart({
               ok: activeEntry.succeeded,
               fail: activeEntry.failed,
               rate: dayRate(activeEntry.succeeded, activeEntry.failed),
-              defaultValue: `${activeEntry.dateFull}: ${activeEntry.succeeded} thành công · ${activeEntry.failed} thất bại (${dayRate(activeEntry.succeeded, activeEntry.failed)}%)`,
             })
           : days
             ? t("monitoring.chart.summary", { total, failed })
@@ -525,7 +524,6 @@ export function SignInChart({
                     <span className="tabular-nums text-ink-muted">
                       {t("monitoring.chart.successRate", {
                         rate: dayRate(selectedEntry.succeeded, selectedEntry.failed),
-                        defaultValue: `Tỷ lệ đạt: ${dayRate(selectedEntry.succeeded, selectedEntry.failed)}%`,
                       })}
                     </span>
                   </div>

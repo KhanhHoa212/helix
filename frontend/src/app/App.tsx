@@ -78,6 +78,9 @@ const SystemMonitoringPage = lazy(
 const CoordinatorDashboardPage = lazy(
   () => import("@/features/coordinator/pages/CoordinatorDashboardPage"),
 );
+const RoleMonitoringPage = lazy(
+  () => import("@/features/role-monitoring/pages/RoleMonitoringPage"),
+);
 const CoordinatorMonitoringPage = lazy(
   () => import("@/features/coordinator/pages/CoordinatorMonitoringPage"),
 );
@@ -610,6 +613,14 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/coordinator/task-monitoring"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-task-monitoring">
+            <RoleMonitoringPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/coordinator/programs"
         element={
           <Guarded allow={roles.coordinator} view="coordinator-programs">
@@ -807,6 +818,14 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/mentor/task-monitoring"
+        element={
+          <Guarded allow={roles.mentor} view="mentor-task-monitoring">
+            <RoleMonitoringPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/mentor/classes"
         element={
           <Guarded allow={roles.mentor} view="mentor-classes">
@@ -939,6 +958,14 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.student} view="student-overview">
             <StudentDashboardPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/task-monitoring"
+        element={
+          <Guarded allow={roles.student} view="student-task-monitoring">
+            <RoleMonitoringPage />
           </Guarded>
         }
       />
@@ -1165,6 +1192,14 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.hopeSchool} view="hope-school">
             <HopeSchoolDashboardPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/hope-school-rep/task-monitoring"
+        element={
+          <Guarded allow={roles.hopeSchool} view="hope-school-task-monitoring">
+            <RoleMonitoringPage />
           </Guarded>
         }
       />

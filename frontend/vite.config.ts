@@ -18,6 +18,10 @@ export default defineConfig(({ mode }) => {
   return {
     envDir: deploymentBuild ? false : ".",
     plugins: [react()],
+    optimizeDeps: {
+      // @microsoft/signalr already ships native ESM and breaks named exports when prebundled in Vite 8 dev.
+      exclude: ["@microsoft/signalr"],
+    },
     resolve: {
       alias: {
         "@": fileURLToPath(new URL("./src", import.meta.url)),

@@ -8551,6 +8551,7 @@
       "streakDayShort": "Day {{day}}",
       "chestBadge": "Skin A",
       "streakToday": "Today",
+      "streakDone": "Done",
       "streakNote": "Come back every day: day 7 gives an A-rank skin you do not own yet. The week then starts again, so coins stay valuable."
     },
     "ledgerTitle": "Coin history",

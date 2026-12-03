@@ -773,7 +773,9 @@
     "vocabGame": "Từ vựng TOEIC",
     "learningHub": "Trung tâm học tập",
     "hopeReports": "Báo cáo",
-    "hopeClasses": "Lớp học"
+    "hopeClasses": "Lớp học",
+    "systemMonitoring": "Giám sát hệ thống",
+    "monitoringDescription": "Tình trạng máy chủ, hàng đợi và bảo mật"
   },
   "auth": {
     "signIn": "Đăng nhập",
@@ -7699,6 +7701,438 @@
       "unavailableDesc": "Hệ thống hiện chưa cung cấp endpoint chỉnh sửa cấu hình.",
       "scheduleUnavailableTitle": "Thời khóa biểu hệ thống chưa khả dụng",
       "scheduleUnavailableDesc": "Hệ thống chưa cung cấp endpoint truy vấn buổi học cho quản trị viên."
+    },
+    "monitoring": {
+      "title": "Giám sát hệ thống",
+      "description": "Tình trạng cơ sở dữ liệu, các hàng đợi chạy nền và tín hiệu đăng nhập bất thường, cập nhật liên tục.",
+      "loading": "Đang đọc trạng thái hệ thống",
+      "database": "Cơ sở dữ liệu",
+      "queuesTitle": "Hàng đợi chạy nền",
+      "queuesDescription": "Việc hệ thống tự làm phía sau. Bấm một dòng để xem ngưỡng và cách xử lý.",
+      "pronunciationOn": "Chấm phát âm đang bật (hàng đợi nằm trong bộ nhớ nên không có số liệu)",
+      "pronunciationOff": "Chấm phát âm đang tắt",
+      "workersOn": "Worker chạy nền đang bật trên máy chủ này",
+      "workersOffShort": "Worker chạy nền đang tắt trên máy chủ này",
+      "status": {
+        "Healthy": "Ổn định",
+        "Warning": "Cần chú ý",
+        "Critical": "Có sự cố",
+        "Off": "Đang tắt",
+        "Unknown": "Chưa rõ"
+      },
+      "age": {
+        "seconds_one": "{{count}} giây",
+        "seconds_other": "{{count}} giây",
+        "minutes_one": "{{count}} phút",
+        "minutes_other": "{{count}} phút",
+        "hours_one": "{{count}} giờ",
+        "hours_other": "{{count}} giờ",
+        "days_one": "{{count}} ngày",
+        "days_other": "{{count}} ngày"
+      },
+      "when": {
+        "yesterday": "Hôm qua {{time}}"
+      },
+      "strip": {
+        "label": "Tình trạng chung",
+        "healthy": "Mọi hệ thống đang hoạt động bình thường",
+        "warning_one": "{{count}} mục cần chú ý",
+        "warning_other": "{{count}} mục cần chú ý",
+        "critical_one": "{{count}} sự cố cần xử lý ngay",
+        "critical_other": "{{count}} sự cố cần xử lý ngay",
+        "criticalAndWarning_one": "{{count}} sự cố cần xử lý ngay · {{warnings}} mục cần chú ý",
+        "criticalAndWarning_other": "{{count}} sự cố cần xử lý ngay · {{warnings}} mục cần chú ý",
+        "unknown": "Chưa đọc được trạng thái hệ thống",
+        "detail": "Cơ sở dữ liệu phản hồi {{ms}} ms · {{people}} người đang đăng nhập",
+        "databaseDown": "Không đọc được cơ sở dữ liệu",
+        "workersOff": "Worker chạy nền đang tắt trên máy chủ này (môi trường phát triển), nên các hàng đợi chỉ hiện số để tham khảo.",
+        "updated": "Cập nhật {{time}}",
+        "stale": "Mất kết nối · số từ {{time}}",
+        "open": "Mở giám sát"
+      },
+      "refresh": {
+        "label": "Tự làm mới",
+        "off": "Tắt",
+        "30": "30 giây",
+        "60": "1 phút",
+        "300": "5 phút",
+        "now": "Làm mới",
+        "shortOff": "Tắt",
+        "short30": "30s",
+        "short60": "60s",
+        "short300": "5p"
+      },
+      "metrics": {
+        "database": "Phản hồi cơ sở dữ liệu",
+        "databaseOk": "Trong ngưỡng 800 ms",
+        "databaseSlow": "▲ Vượt ngưỡng 800 ms",
+        "databaseDown": "Không đọc được cơ sở dữ liệu",
+        "waiting": "Việc đang chờ",
+        "queuesAttention_one": "{{count}} hàng đợi cần chú ý",
+        "queuesAttention_other": "{{count}} hàng đợi cần chú ý",
+        "queuesOk_one": "Trên {{count}} hàng đợi, đều ổn",
+        "queuesOk_other": "Trên {{count}} hàng đợi, đều ổn",
+        "failed": "Lỗi trong 24 giờ",
+        "latestFailure": "Gần nhất: {{kind}}",
+        "noFailures": "Không có lỗi nào",
+        "people": "Người đang đăng nhập",
+        "nobody": "Chưa ai đăng nhập",
+        "seeQueues": "Xem tab Hàng đợi"
+      },
+      "columns": {
+        "queue": "Hàng đợi",
+        "waiting": "Đang chờ",
+        "failed": "Lỗi 24 giờ",
+        "oldest": "Chờ lâu nhất",
+        "status": "Trạng thái",
+        "completed": "Hoàn tất 24h"
+      },
+      "reasons": {
+        "stuck": "Có việc đã chờ {{age}}, worker có thể đã dừng",
+        "slow": "Việc cũ nhất đã chờ {{age}}",
+        "stalled_one": "{{count}} việc bị treo khi đang xử lý",
+        "stalled_other": "{{count}} việc bị treo khi đang xử lý",
+        "failed_one": "{{count}} lỗi trong 24 giờ qua",
+        "failed_other": "{{count}} lỗi trong 24 giờ qua",
+        "overdue_one": "{{count}} việc đã quá giờ chạy",
+        "overdue_other": "{{count}} việc đã quá giờ chạy",
+        "needsReconnect_one": "{{count}} tài khoản cần kết nối lại",
+        "needsReconnect_other": "{{count}} tài khoản cần kết nối lại",
+        "backlog_one": "{{count}} phiên hết hạn chưa được dọn",
+        "backlog_other": "{{count}} phiên hết hạn chưa được dọn",
+        "workersOff": "Không chạy trên máy chủ này"
+      },
+      "queues": {
+        "email": {
+          "name": "Email hệ thống",
+          "short": "Kích hoạt tài khoản, đặt lại mật khẩu, thông báo",
+          "description": "Gửi email kích hoạt tài khoản, đặt lại mật khẩu và thông báo qua SMTP. Email chưa gửi được sẽ được thử lại tự động.",
+          "threshold": "Cần chú ý khi có email gửi thất bại trong 24 giờ. Có sự cố khi một email chờ quá 15 phút mà chưa gửi được.",
+          "action": "Kiểm tra cấu hình SMTP (máy chủ, tài khoản, mật khẩu ứng dụng) trên Azure. Người dùng chưa nhận được email kích hoạt có thể được gửi lại từ trang Người dùng."
+        },
+        "aiFeedback": {
+          "name": "AI nhận xét bài nộp",
+          "short": "Tự chấm và nhận xét bài viết của học viên",
+          "description": "Gọi AI để chấm và viết nhận xét cho bài nộp tự luận. Giảng viên duyệt nhận xét trước khi học viên thấy.",
+          "threshold": "Cần chú ý khi bài chờ quá 10 phút, có việc bị treo hoặc có lỗi trong 24 giờ. Có sự cố khi bài chờ quá 30 phút hoặc từ 5 lỗi trong 24 giờ.",
+          "action": "Kiểm tra khoá API và hạn mức của nhà cung cấp AI. Sau khi khắc phục, giảng viên có thể yêu cầu AI đánh giá lại bài nộp."
+        },
+        "scheduledAssignments": {
+          "name": "Giao bài hẹn giờ",
+          "short": "Tự công bố bài tập đúng giờ đã hẹn",
+          "description": "Công bố bài tập mà giảng viên đã hẹn giờ. Worker quét mỗi 15 giây.",
+          "threshold": "Cần chú ý khi có bài quá giờ hẹn 5 phút mà chưa được công bố. Có sự cố khi trễ quá 30 phút.",
+          "action": "Worker có thể đã dừng: khởi động lại ứng dụng trên Azure. Giảng viên vẫn có thể công bố bài tập thủ công trong lớp."
+        },
+        "attendanceExport": {
+          "name": "Xuất điểm danh",
+          "short": "Tạo file điểm danh theo yêu cầu",
+          "description": "Tạo file điểm danh theo yêu cầu của giảng viên và điều phối viên.",
+          "threshold": "Cần chú ý khi yêu cầu chờ quá 5 phút hoặc có lỗi trong 24 giờ. Có sự cố khi một file xử lý quá 10 phút.",
+          "action": "Thử xuất lại. Nếu vẫn lỗi, kiểm tra kết nối tới kho lưu trữ R2."
+        },
+        "catalogImport": {
+          "name": "Nhập ngân hàng câu hỏi",
+          "short": "Đọc tài liệu và đề xuất câu hỏi bằng AI",
+          "description": "Đọc tài liệu điều phối viên tải lên và đề xuất câu hỏi bằng AI cho ngân hàng câu hỏi.",
+          "threshold": "Cần chú ý khi một lượt nhập chờ quá 15 phút hoặc có lỗi trong 24 giờ. Có sự cố khi từ 3 lượt lỗi trong 24 giờ.",
+          "action": "Lượt nhập chờ quá lâu thường đã bị bỏ dở: báo điều phối viên chạy lại. Lỗi AI lặp lại thì kiểm tra khoá API và hạn mức."
+        },
+        "googleCalendar": {
+          "name": "Đồng bộ Google Calendar",
+          "short": "Đưa lịch học vào Google Calendar của người dùng",
+          "connected_one": "{{count}} tài khoản đã kết nối",
+          "connected_other": "{{count}} tài khoản đã kết nối",
+          "description": "Đồng bộ buổi học vào Google Calendar của những người đã liên kết tài khoản.",
+          "threshold": "Cần chú ý khi có tài khoản cần kết nối lại hoặc lần đồng bộ gần nhất bị lỗi. Có sự cố khi một tài khoản quá hạn đồng bộ 15 phút.",
+          "action": "Người dùng cần kết nối lại trong Hồ sơ, mục Google Calendar. Nếu nhiều tài khoản cùng quá hạn, kiểm tra cấu hình Google OAuth."
+        },
+        "fileCleanup": {
+          "name": "Dọn tệp đính kèm",
+          "short": "Xoá tệp của bài tập đã bị gỡ",
+          "description": "Xoá tệp của bài tập đã bị xoá khỏi kho lưu trữ R2 và đối soát tệp mồ côi.",
+          "threshold": "Cần chú ý khi có tệp quá hạn xoá 10 phút hoặc có lỗi đối soát trong 24 giờ. Có sự cố khi từ 20 tệp quá hạn.",
+          "action": "Kiểm tra quyền và kết nối tới kho lưu trữ R2."
+        },
+        "sessionCleanup": {
+          "name": "Dọn phiên đăng nhập",
+          "short": "Xoá phiên đã hết hạn mỗi giờ",
+          "description": "Xoá các phiên đăng nhập đã hết hạn để bảng phiên không phình to. Worker chạy mỗi giờ.",
+          "threshold": "Cần chú ý khi còn hơn 1.000 phiên hết hạn quá một ngày chưa được dọn. Có sự cố khi hơn 10.000.",
+          "action": "Worker có thể đã dừng: khởi động lại ứng dụng trên Azure."
+        }
+      },
+      "detail": {
+        "connections": "Tài khoản đã kết nối",
+        "completed": "Hoàn tất trong 24 giờ",
+        "failed": "Lỗi trong 24 giờ",
+        "oldest": "Việc chờ lâu nhất",
+        "lastFailure": "Lỗi gần nhất",
+        "threshold": "Ngưỡng cảnh báo",
+        "action": "Nên làm gì",
+        "offAction": "Worker không chạy trên máy chủ này (thường là máy phát triển). Số liệu vẫn đọc từ cơ sở dữ liệu chung để tham khảo; máy chủ chính trên Azure mới xử lý hàng đợi."
+      },
+      "security": {
+        "title": "Tín hiệu bảo mật",
+        "description": "Sự kiện đăng nhập trong nhật ký hệ thống",
+        "range": "Khoảng thời gian",
+        "today": "Hôm nay",
+        "week": "7 ngày",
+        "openAudit": "Xem trong nhật ký",
+        "rows": {
+          "loginFailed": "Đăng nhập sai",
+          "accountLocked": "Tài khoản bị khoá",
+          "tokenReuse": "Phiên bị dùng lại",
+          "passwordReset": "Đặt lại mật khẩu"
+        }
+      },
+      "failures": {
+        "title": "Lỗi gần đây",
+        "description": "Việc chạy nền thất bại trong 7 ngày qua",
+        "emptyTitle": "Không có lỗi nào",
+        "emptyBody": "7 ngày qua mọi việc chạy nền đều thành công."
+      },
+      "chart": {
+        "title": "Lượt đăng nhập 7 ngày",
+        "description": "Thành công và thất bại theo ngày",
+        "summary": "{{total}} lượt thành công, {{failed}} lượt sai",
+        "succeeded": "Thành công",
+        "failed": "Thất bại",
+        "today": "Hôm nay",
+        "aria": "Lượt đăng nhập 7 ngày qua: {{total}} thành công, {{failed}} thất bại",
+        "hoverDay": "{{day}}: {{ok}} thành công · {{fail}} thất bại ({{rate}}%)",
+        "successRate": "Tỷ lệ đạt: {{rate}}%",
+        "closeDetail": "Đóng chi tiết"
+      },
+      "failureKinds": {
+        "Expired": "Link hết hạn trước khi gửi",
+        "Timeout": "Hết thời gian chờ",
+        "SmtpAuth": "SMTP từ chối đăng nhập",
+        "SmtpConnection": "Không kết nối được SMTP",
+        "SmtpRejected": "SMTP từ chối gửi",
+        "GenerationFailed": "AI không tạo được nhận xét",
+        "Reconnect": "Cần kết nối lại",
+        "ConsentRequired": "Cần cấp lại quyền",
+        "GoogleUnavailable": "Google không phản hồi",
+        "CATALOG_AI_INVALID_OUTPUT": "AI trả kết quả sai định dạng",
+        "CATALOG_AI_INCOMPLETE_OUTPUT": "AI trả kết quả thiếu",
+        "CATALOG_AI_UNAVAILABLE": "AI tạm không phản hồi",
+        "CATALOG_AI_RATE_LIMITED": "AI đang giới hạn tần suất",
+        "CATALOG_AI_QUOTA_EXHAUSTED": "Hết hạn mức AI",
+        "CATALOG_AI_GENERATION_TIMEOUT": "AI xử lý quá lâu",
+        "CATALOG_AI_REQUEST_FAILED": "Gọi AI thất bại",
+        "CATALOG_AI_NOT_CONFIGURED": "Chưa cấu hình AI",
+        "CATALOG_AI_MODEL_UNAVAILABLE": "Mô hình AI không dùng được",
+        "Unknown": "Lỗi không rõ"
+      },
+      "roles": {
+        "Student": "Học viên",
+        "Mentor": "Giảng viên",
+        "Coordinator": "Điều phối",
+        "HopeSchoolRepresentative": "Hope School",
+        "Admin": "Quản trị"
+      },
+      "tabs": {
+        "label": "Mục giám sát",
+        "overview": "Tổng quan",
+        "queues": "Hàng đợi",
+        "security": "Bảo mật"
+      },
+      "attention": {
+        "title": "Cần chú ý",
+        "description": "Chỉ những mục cần bạn xem",
+        "security": "{{failed}} lần đăng nhập sai, {{reuse}} phiên bị dùng lại hôm nay",
+        "emptyTitle": "Không có gì cần chú ý",
+        "emptyBody": "Mọi hàng đợi, bảo mật và chi phí đều trong ngưỡng."
+      },
+      "queuesOff_one": "{{count}} hàng đợi đang tắt trên máy chủ này",
+      "queuesOff_other": "{{count}} hàng đợi đang tắt trên máy chủ này",
+      "showOff": "Hiện",
+      "hideOff": "Ẩn",
+      "donuts": {
+        "inspectHint": "Chạm lát xem chi tiết",
+        "close": "Bỏ chọn",
+        "queuesTitle": "Phân bổ sức khỏe hàng đợi",
+        "queuesDesc": "Tỷ trọng 8 tiến trình chạy nền",
+        "queuesTotal": "Hàng đợi",
+        "queuesWaiting": "{{count}} chờ",
+        "openQueuesTab": "Mở danh sách hàng đợi",
+        "rolesTitle": "Cơ cấu người dùng hoạt động",
+        "rolesDesc": "Phân bổ tài khoản theo vai trò",
+        "rolesTotal": "Hoạt động",
+        "roleOther": "Vai trò khác",
+        "openUsers": "Mở danh sách tài khoản",
+        "lockedAccounts": "Tài khoản đang khóa",
+        "pendingAccounts": "Tài khoản chờ duyệt",
+        "securityTitle": "Tỷ lệ tín hiệu bảo mật",
+        "securityDesc": "Đăng nhập lỗi, khóa TK và token 7 ngày",
+        "securityTotal": "Tín hiệu",
+        "securityEmpty": "Không có cảnh báo bảo mật",
+        "securityEmptyBody": "Chưa ghi nhận đăng nhập sai hay dùng lại token trong 7 ngày qua.",
+        "todayCount": "Hôm nay",
+        "weekCount": "7 ngày qua"
+      },
+      "hero": {
+        "eyebrow": "GIÁM SÁT HẠ TẦNG · HELIX TELEMETRY",
+        "verdictHealthy": "Toàn hệ thống đang vận hành ổn định",
+        "verdictUnknown": "Chưa xác định trạng thái hạ tầng",
+        "subtitle": "Theo dõi độ trễ CSDL, thông lượng hàng đợi 24 giờ, kết nối dịch vụ và tín hiệu bảo mật theo thời gian thực.",
+        "topologyLabel": "Trạng thái dịch vụ lõi",
+        "nodeDb": "CSDL",
+        "nodeWorkers": "Workers",
+        "nodeCalendar": "Calendar",
+        "nodeSpeech": "Phát âm AI",
+        "nodeSecurity": "Bảo mật",
+        "on": "Đang bật",
+        "off": "Đang tắt",
+        "configured": "Đã cấu hình",
+        "notConfigured": "Chưa cấu hình",
+        "securityClean": "Bình thường",
+        "securityEvents_one": "{{count}} sự kiện",
+        "securityEvents_other": "{{count}} sự kiện",
+        "verdictWarning_one": "Phát hiện {{count}} phân hệ cần chú ý",
+        "verdictWarning_other": "Phát hiện {{count}} phân hệ cần chú ý",
+        "verdictCritical_one": "Cảnh báo nghiêm trọng tại {{count}} phân hệ",
+        "verdictCritical_other": "Cảnh báo nghiêm trọng tại {{count}} phân hệ",
+        "calendarLinked_one": "{{count}} kết nối",
+        "calendarLinked_other": "{{count}} kết nối"
+      },
+      "gauge": {
+        "title": "Thông lượng 24 giờ",
+        "successRate": "Tỷ lệ thành công",
+        "completedUnit": "tác vụ xong",
+        "waitingLabel": "Đang xếp hàng",
+        "failedLabel": "Lỗi 24 giờ",
+        "oldestLabel": "Chờ lâu nhất",
+        "openQueues": "Mở bảng hàng đợi"
+      },
+      "peopleCard": {
+        "onlineUnit": "đang online",
+        "lockedChip": "Khoá: {{count}}",
+        "pendingChip": "Chờ: {{count}}",
+        "importsChip": "Đợt nhập: {{count}}"
+      },
+      "workload": {
+        "title": "Nhịp tải từng hàng đợi",
+        "description": "Tỷ lệ hoàn tất, chờ và lỗi trong 24 giờ qua",
+        "completedShort": "{{count}} xong",
+        "waitingShort": "{{count}} chờ",
+        "failedShort": "{{count}} lỗi",
+        "throughputTitle": "So sánh thông lượng hàng đợi (24h)",
+        "throughputDesc": "Bấm vào một hàng đợi để soi số liệu và ngưỡng xử lý",
+        "throughputAria": "Biểu đồ thông lượng 24 giờ theo từng hàng đợi",
+        "throughputHover": "{{name}}: {{done}} xong · {{wait}} chờ · {{fail}} lỗi (ổn định {{rate}})",
+        "throughputRate": "Độ ổn định: {{rate}}",
+        "inspectQueue": "Mở chi tiết hàng đợi"
+      },
+      "securityCompare": {
+        "todayLabel": "Hôm nay",
+        "weekLabel": "7 ngày: {{count}}",
+        "openFilter": "Lọc nhật ký"
+      }
+    },
+    "home": {
+      "title": "Tổng quan",
+      "metrics": {
+        "acrossRoles": "Trên 5 vai trò",
+        "activeShare": "{{percent}}% tổng số · {{inactive}} ngừng hoạt động",
+        "pending": "Chờ kích hoạt",
+        "pendingNote": "Chưa đặt mật khẩu lần đầu",
+        "pendingNone": "Không có tài khoản nào chờ",
+        "online": "Đang đăng nhập",
+        "onlineNote": "Có phiên còn hiệu lực"
+      },
+      "todo": {
+        "title": "Việc cần xử lý",
+        "description": "Những thứ đang chờ quản trị viên",
+        "tokenReuse_one": "{{count}} phiên bị dùng lại hôm nay",
+        "tokenReuse_other": "{{count}} phiên bị dùng lại hôm nay",
+        "tokenReuseDetail": "Có thể có phiên đăng nhập bị đánh cắp",
+        "imports_one": "{{count}} danh sách học viên chờ duyệt",
+        "imports_other": "{{count}} danh sách học viên chờ duyệt",
+        "importsDetail": "Danh sách cũ nhất đã chờ {{age}}",
+        "importsDetailNoAge": "Hope School đã gửi lên",
+        "pending_one": "{{count}} tài khoản chưa kích hoạt",
+        "pending_other": "{{count}} tài khoản chưa kích hoạt",
+        "pendingDetail": "Gửi lại email kích hoạt nếu cần",
+        "locked_one": "{{count}} tài khoản đang bị khoá tạm",
+        "locked_other": "{{count}} tài khoản đang bị khoá tạm",
+        "lockedDetail": "Do đăng nhập sai nhiều lần",
+        "loginFailed_one": "{{count}} lần đăng nhập sai hôm nay",
+        "loginFailed_other": "{{count}} lần đăng nhập sai hôm nay",
+        "loginFailedDetail": "Nhiều hơn bình thường",
+        "emptyTitle": "Không có việc nào cần xử lý",
+        "emptyBody": "Hệ thống ổn định, không có tài khoản hay danh sách nào đang chờ."
+      },
+      "activity": {
+        "title": "Hoạt động gần đây",
+        "description": "Thay đổi mới nhất trong nhật ký hệ thống",
+        "viewAll": "Xem tất cả",
+        "error": "Không tải được nhật ký. Thử tải lại trang.",
+        "empty": "Chưa có hoạt động nào."
+      },
+      "roles": {
+        "description": "Số tài khoản và số người đang đăng nhập",
+        "online_one": "{{count}} người đang đăng nhập",
+        "online_other": "{{count}} người đang đăng nhập",
+        "offline": "Không ai đang đăng nhập",
+        "totalLabel": "Tổng tài khoản",
+        "accountsUnit": "{{count}} tài khoản",
+        "openRoleList": "Mở danh sách {{role}}",
+        "inspectHint": "Bấm mảng để soi chi tiết",
+        "closeDetail": "Đóng chi tiết"
+      },
+      "hero": {
+        "eyebrow": "{{date}} · Quản trị HELIX",
+        "greetingMorning": "Chào buổi sáng, ",
+        "greetingAfternoon": "Chào buổi chiều, ",
+        "greetingEvening": "Chào buổi tối, ",
+        "fallbackName": "Quản trị viên",
+        "summaryAttention_one": "Hiện có {{count}} đầu việc cần kiểm tra và {{online}} người đang trực tuyến.",
+        "summaryAttention_other": "Hiện có {{count}} đầu việc cần kiểm tra và {{online}} người đang trực tuyến.",
+        "summaryClear": "Mọi dịch vụ đang vận hành ổn định · {{online}} người dùng đang trực tuyến.",
+        "summaryLoading": "Đang đồng bộ trạng thái tài khoản và hiệu năng hệ thống…",
+        "opsTitle": "Nhịp vận hành hôm nay",
+        "stepImports": "Duyệt hồ sơ",
+        "stepImportsWait_one": "{{count}} chờ",
+        "stepImportsWait_other": "{{count}} chờ",
+        "stepImportsClear": "Thông suốt",
+        "stepAccounts": "Tài khoản",
+        "stepAccountsPending": "{{count}} chờ",
+        "stepAccountsActive": "{{count}} hoạt động",
+        "stepHealth": "Hạ tầng",
+        "stepAudit": "Kiểm toán",
+        "stepAuditHint": "Nhật ký"
+      },
+      "pulse": {
+        "title": "Trực tuyến lúc này",
+        "unit": "phiên",
+        "dbLabel": "Cơ sở dữ liệu",
+        "dbLatency": "Độ trễ {{ms}} ms",
+        "dbDown": "Mất kết nối",
+        "activeAccounts": "{{active}}/{{total}} tài khoản hoạt động",
+        "checkedAt": "Cập nhật lúc {{time}}",
+        "openMonitoring": "Mở giám sát",
+        "viewAlerts": "Xem cảnh báo"
+      },
+      "attention": {
+        "label": "Việc chờ xử lý",
+        "clearTitle": "Không tồn đọng",
+        "clearSub": "Mọi hàng đợi đều sạch & an toàn",
+        "pendingSub": "Bấm để đi tới danh sách cần xử lý"
+      },
+      "activation": {
+        "title": "Tỷ lệ kích hoạt",
+        "ladderLabel": "Truy cập nhanh theo vai trò",
+        "roleShort": {
+          "Student": "HV",
+          "Mentor": "GV",
+          "Coordinator": "ĐP",
+          "HopeSchoolRepresentative": "HS",
+          "Admin": "AD"
+        },
+        "roleTip": "{{role}}: {{count}} tài khoản ({{online}} online)"
+      }
     }
   },
   "attendanceSheet": {

@@ -114,6 +114,7 @@ public static class DependencyInjection
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) });
         services.AddScoped<IGoogleCalendarService, GoogleCalendarService>();
         if (calendarOptions.Available) services.AddHostedService<GoogleCalendarWorker>();
+        services.AddSingleton<IBackgroundWorkState, BackgroundWorkState>();
 
         // Services
         services.AddScoped<IIdentityService, IdentityService>();

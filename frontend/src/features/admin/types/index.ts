@@ -76,6 +76,8 @@ export interface AuditLogParams extends PaginationParams {
   from?: string;
   to?: string;
   searchTerm?: string;
+  /** Leave out successful and failed sign-ins (the overview feed shows changes only). */
+  excludeSignIns?: boolean;
 }
 
 export const USER_ROLES: UserRole[] = [

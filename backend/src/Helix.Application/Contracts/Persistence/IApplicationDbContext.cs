@@ -285,6 +285,13 @@ public interface IApplicationDbContext
     Task<int> MarkAllNotificationsAsReadAsync(long userId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Reads every number of the admin monitoring page in one read-only statement: queue counts, sign-in security
+    /// events, accounts waiting for action and recent job failures (classified codes only, never raw error text).
+    /// </summary>
+    Task<Features.SystemMonitoring.SystemMonitoringSnapshot> ReadSystemMonitoringAsync(
+        DateTimeOffset now, DateTimeOffset todayStart, DateTimeOffset weekStart, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Atomically claims up to <paramref name="batchSize"/> due email jobs for one processor
     /// instance. Expired leases are released first, then due rows are marked 'processing'
     /// with FOR UPDATE SKIP LOCKED, so two instances can never hold the same job. The retry

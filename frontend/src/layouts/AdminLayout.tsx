@@ -3,6 +3,7 @@ import { useTranslation } from "@/shared/i18n";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
+  Activity,
   Bell,
   BookOpen,
   CalendarDays,
@@ -108,6 +109,12 @@ function buildAdminNavigation(t: TFunction<"navigation">): {
         key: "systemAudit",
         label: t("systemAudit"),
         items: [
+          {
+            to: "/admin/monitoring",
+            label: t("systemMonitoring"),
+            icon: Activity,
+            description: t("monitoringDescription"),
+          },
           {
             to: "/admin/audit",
             label: t("auditTrail"),

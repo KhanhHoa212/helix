@@ -15,6 +15,8 @@ public partial class ApplicationDbContext
     /// Raw error text never leaves the database: e-mail errors are classified into short codes here, because
     /// SMTP messages can contain the recipient's address. The e-mail body (activation links) and every token
     /// column are never selected.
+    /// The last three columns are the database's own size and connection use, which decide when the plan runs out:
+    /// connections count every client of the server (pooler and other apps included) against what it accepts.
     /// $1 now · $2 now − 24 h · $3 start of today (Vietnam) · $4 start of the day six days ago (Vietnam).
     /// </summary>
     private const string SystemMonitoringSql = """
@@ -132,7 +134,11 @@ public partial class ApplicationDbContext
                 ) failures
                 WHERE at >= $1 - interval '7 days'
                 ORDER BY at DESC
-                LIMIT 8) recent)
+                LIMIT 8) recent),
+
+            pg_database_size(current_database()),
+            (SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend')::int,
+            (current_setting('max_connections')::int - current_setting('superuser_reserved_connections')::int)
         """;
 
     public async Task<SystemMonitoringSnapshot> ReadSystemMonitoringAsync(
@@ -209,12 +215,15 @@ public partial class ApplicationDbContext
         var activeByRole = ParseActiveUsers(Text());
         var signIns = ParseSignIns(Text());
         var failures = ParseFailures(Text());
+        var databaseSize = reader.GetInt64(column++);
+        var connections = Int();
+        var connectionLimit = Int();
 
         return new SystemMonitoringSnapshot(
             email, emailLastKind, emailLastAt, ai, export, catalog, scheduled, files, sessionBacklog,
             calendarConnections, calendarReconnect, calendarErrored, calendarOverdue,
             today, week, locked, pendingAccounts, pendingImports, oldestImport,
-            activeByRole, signIns, failures);
+            activeByRole, signIns, failures, databaseSize, connections, connectionLimit);
     }
 
     private static IReadOnlyDictionary<string, int> ParseActiveUsers(string? json)

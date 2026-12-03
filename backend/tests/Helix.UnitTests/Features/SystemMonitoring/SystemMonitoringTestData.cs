@@ -24,7 +24,10 @@ internal static class SystemMonitoringTestData
         int calendarOverdue = 0,
         MonitoringSecurityCounts? today = null,
         IReadOnlyDictionary<string, int>? activeByRole = null,
-        IReadOnlyList<MonitoringDayCount>? signIns = null) =>
+        IReadOnlyList<MonitoringDayCount>? signIns = null,
+        long databaseSizeBytes = 50L * 1024 * 1024,
+        int connections = 12,
+        int connectionLimit = 57) =>
         new(
             email ?? Idle, null, null,
             ai ?? Idle,
@@ -45,7 +48,13 @@ internal static class SystemMonitoringTestData
             OldestPendingImportAt: null,
             ActiveUsersByRole: activeByRole ?? new Dictionary<string, int>(),
             SignInsByDay: signIns ?? [],
-            RecentFailures: []);
+            RecentFailures: [],
+            DatabaseSizeBytes: databaseSizeBytes,
+            DatabaseConnections: connections,
+            DatabaseConnectionLimit: connectionLimit);
+
+    public static RequestWindowCounts Requests(int total = 0, int errors = 0, int slow = 0, int limited = 0) =>
+        new(15, total, errors, slow, limited, errors, errors > 0 ? Now : null, []);
 }
 
 internal sealed class FakeWorkers(bool jobs = true, bool calendar = true, bool pronunciation = true) : IBackgroundWorkState
@@ -53,4 +62,19 @@ internal sealed class FakeWorkers(bool jobs = true, bool calendar = true, bool p
     public bool JobsEnabled { get; } = jobs;
     public bool CalendarConfigured { get; } = calendar;
     public bool PronunciationEnabled { get; } = pronunciation;
+}
+
+internal sealed class FakeRuntime(
+    RequestWindowCounts? requests = null,
+    PronunciationQueueState? pronunciation = null,
+    long? sizeLimitBytes = 500L * 1024 * 1024) : IServerRuntimeState
+{
+    public ServerRuntimeInfo Info { get; } =
+        new("1.0.0", "9484b18c3797597d5e23bfd1f94bf07e7c96e144", "Production", SystemMonitoringTestData.Now.AddHours(-3));
+
+    public RequestWindowCounts ReadRequests(DateTimeOffset now) => requests ?? SystemMonitoringTestData.Requests();
+
+    public PronunciationQueueState? ReadPronunciation() => pronunciation;
+
+    public long? DatabaseSizeLimitBytes { get; } = sizeLimitBytes;
 }

@@ -1,6 +1,7 @@
 using System.Reflection;
 using Helix.API.Controllers;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
 using Helix.Application.Features.SystemMonitoring;
 using Helix.Application.Features.SystemMonitoring.Queries.GetSystemMonitoring;
 using Helix.Shared.Constants;
@@ -16,8 +17,14 @@ public class GetSystemMonitoringQueryHandlerTests
 {
     private readonly Mock<IApplicationDbContext> _db = new();
 
-    private GetSystemMonitoringQueryHandler Handler(FakeWorkers? workers = null) =>
-        new(_db.Object, workers ?? new FakeWorkers(), new FrozenClock(), NullLogger<GetSystemMonitoringQueryHandler>.Instance);
+    private GetSystemMonitoringQueryHandler Handler(FakeWorkers? workers = null, FakeRuntime? runtime = null) =>
+        new(_db.Object, workers ?? new FakeWorkers(), runtime ?? new FakeRuntime(), new FrozenClock(),
+            NullLogger<GetSystemMonitoringQueryHandler>.Instance);
+
+    private void Returns(SystemMonitoringSnapshot snapshot) =>
+        _db.Setup(d => d.ReadSystemMonitoringAsync(It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(),
+                It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(snapshot);
 
     [Fact]
     public async Task Handle_ReadsTodayAndTheWeekOnTheVietnamCalendar()
@@ -123,7 +130,8 @@ public class GetSystemMonitoringQueryHandlerTests
         var names = new[]
             {
                 typeof(SystemMonitoringDto), typeof(MonitoringQueueDto), typeof(MonitoringPeopleDto),
-                typeof(MonitoringFailureDto), typeof(MonitoringSecurityDto),
+                typeof(MonitoringFailureDto), typeof(MonitoringSecurityDto), typeof(MonitoringDatabaseDto),
+                typeof(MonitoringServerDto), typeof(RequestWindowCounts), typeof(RouteErrorCount),
             }
             .SelectMany(type => type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
             .Select(property => property.Name.ToLowerInvariant())
@@ -131,6 +139,90 @@ public class GetSystemMonitoringQueryHandlerTests
 
         Assert.DoesNotContain(names, name =>
             name.Contains("email") || name.Contains("body") || name.Contains("token") || name.Contains("lasterror"));
+    }
+
+    [Fact]
+    public async Task Handle_ReportsTheRunningBuildAndItsRecentRequests()
+    {
+        Returns(Snapshot());
+
+        var result = await Handler(runtime: new FakeRuntime(Requests(total: 120, errors: 1, slow: 4, limited: 2)))
+            .Handle(new GetSystemMonitoringQuery(), default);
+
+        Assert.Equal("1.0.0", result.Server.Version);
+        Assert.Equal("9484b18c3797597d5e23bfd1f94bf07e7c96e144", result.Server.Commit);
+        Assert.Equal("Production", result.Server.Environment);
+        Assert.Equal(Now.AddHours(-3), result.Server.StartedAt);
+        Assert.Equal((120, 1, 4, 2), (result.Server.Requests.Total, result.Server.Requests.ServerErrors,
+            result.Server.Requests.Slow, result.Server.Requests.RateLimited));
+        Assert.Equal(MonitoringStatus.Healthy, result.Server.Status);
+    }
+
+    [Fact]
+    public async Task Handle_ServerErrorsRaiseTheOverallStatus()
+    {
+        Returns(Snapshot());
+
+        var result = await Handler(runtime: new FakeRuntime(Requests(total: 40, errors: 25)))
+            .Handle(new GetSystemMonitoringQuery(), default);
+
+        Assert.Equal((MonitoringStatus.Critical, "errors"), (result.Server.Status, result.Server.Reason));
+        Assert.Equal(MonitoringStatus.Critical, result.Overall);
+    }
+
+    [Fact]
+    public async Task Handle_ReportsDatabaseSizeAndConnectionsAgainstTheirLimits()
+    {
+        Returns(Snapshot(databaseSizeBytes: 460L * 1024 * 1024, connections: 20, connectionLimit: 57));
+
+        var result = await Handler().Handle(new GetSystemMonitoringQuery(), default);
+
+        Assert.Equal(460L * 1024 * 1024, result.Database.SizeBytes);
+        Assert.Equal(500L * 1024 * 1024, result.Database.SizeLimitBytes);
+        Assert.Equal((20, 57), (result.Database.Connections, result.Database.ConnectionLimit));
+        Assert.Equal((MonitoringStatus.Critical, "size"), (result.Database.Status, result.Database.Reason));
+        Assert.Equal(MonitoringStatus.Critical, result.Overall);
+    }
+
+    [Fact]
+    public async Task Handle_WithoutASizeLimit_JudgesTheDatabaseOnSpeedAndConnectionsOnly()
+    {
+        Returns(Snapshot(databaseSizeBytes: 20L * 1024 * 1024 * 1024));
+
+        var result = await Handler(runtime: new FakeRuntime(sizeLimitBytes: null)).Handle(new GetSystemMonitoringQuery(), default);
+
+        Assert.Null(result.Database.SizeLimitBytes);
+        Assert.Equal(MonitoringStatus.Healthy, result.Database.Status);
+        Assert.Null(result.Database.Reason);
+    }
+
+    [Fact]
+    public async Task Handle_AddsThePronunciationQueueOnlyWhenScoringRuns()
+    {
+        Returns(Snapshot());
+
+        var on = await Handler(runtime: new FakeRuntime(pronunciation: new PronunciationQueueState(4, ServicePaused: true)))
+            .Handle(new GetSystemMonitoringQuery(), default);
+        var off = await Handler().Handle(new GetSystemMonitoringQuery(), default);
+
+        var queue = Assert.Single(on.Queues, q => q.Key == "pronunciation");
+        Assert.Equal((4, MonitoringStatus.Warning, "paused"), (queue.Waiting, queue.Status, queue.Reason));
+        Assert.DoesNotContain(off.Queues, q => q.Key == "pronunciation");
+    }
+
+    [Fact]
+    public async Task Handle_WhenTheDatabaseFails_StillReportsTheServer()
+    {
+        _db.Setup(d => d.ReadSystemMonitoringAsync(It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(),
+                It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("connection refused"));
+
+        var result = await Handler(runtime: new FakeRuntime(Requests(total: 30, errors: 6)))
+            .Handle(new GetSystemMonitoringQuery(), default);
+
+        Assert.Equal("1.0.0", result.Server.Version);
+        Assert.Equal(6, result.Server.Requests.ServerErrors);
+        Assert.Null(result.Database.SizeBytes);
     }
 
     [Fact]

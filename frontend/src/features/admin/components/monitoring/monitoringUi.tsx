@@ -1,4 +1,5 @@
 import {
+  AudioLines,
   CalendarClock,
   CalendarDays,
   CircleAlert,
@@ -75,6 +76,7 @@ export const QUEUE_ICONS: Record<MonitoringQueueKey, LucideIcon> = {
   googleCalendar: CalendarDays,
   fileCleanup: FileX2,
   sessionCleanup: KeyRound,
+  pronunciation: AudioLines,
 };
 
 const SEVERITY: Record<MonitoringStatus, number> = {

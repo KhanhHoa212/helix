@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Clock3,
   Database,
+  ServerCog,
   ShieldAlert,
   Users,
   Wallet,
@@ -39,6 +40,11 @@ import {
 } from "@/features/admin/components/monitoring/MonitoringDonutCard";
 import { QueueList } from "@/features/admin/components/monitoring/QueueList";
 import {
+  ServerHealthTab,
+  databaseReason,
+  serverReason,
+} from "@/features/admin/components/monitoring/ServerHealth";
+import {
   QUEUE_ICONS,
   STATUS_META,
   Skeleton,
@@ -57,7 +63,7 @@ const REFRESH_OPTIONS = [
 ] as const;
 type RefreshValue = (typeof REFRESH_OPTIONS)[number]["value"];
 
-const TABS: readonly MonitoringTabKey[] = ["overview", "queues", "security"];
+const TABS: readonly MonitoringTabKey[] = ["overview", "queues", "security", "server"];
 
 const ROLE_COLORS = [
   "var(--chart-1)",
@@ -107,6 +113,9 @@ export default function SystemMonitoringPage() {
 
   const attentionQueuesCount =
     data?.queues.filter((q) => needsAttention(q.status)).length ?? 0;
+  const serverIssues = data
+    ? [data.server.status, data.database.status].filter(needsAttention).length
+    : 0;
   const securityTodayCount = data
     ? data.security.today.loginFailed +
       data.security.today.accountLocked +
@@ -230,6 +239,19 @@ export default function SystemMonitoringPage() {
                       </span>
                     ),
                   },
+                  {
+                    key: "server",
+                    label: (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>{t("monitoring.tabs.server")}</span>
+                        {serverIssues > 0 && (
+                          <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-medium tabular-nums text-amber-800">
+                            {serverIssues}
+                          </span>
+                        )}
+                      </span>
+                    ),
+                  },
                 ]}
               />
             </div>
@@ -289,6 +311,9 @@ export default function SystemMonitoringPage() {
                 </div>
               </div>
             )}
+
+            {/* Tab 4: API server and database limits */}
+            {tab === "server" && <ServerHealthTab data={data} />}
 
             {/* Tab 3: Security & Sign-Ins */}
             {tab === "security" && (
@@ -708,6 +733,26 @@ function AttentionPanel({
   }[] = [];
 
   if (data) {
+    if (needsAttention(data.server.status)) {
+      items.push({
+        key: "server",
+        icon: ServerCog,
+        tone: data.server.status === "Critical" ? "danger" : "warning",
+        title: t("monitoring.server.title"),
+        detail: serverReason(data),
+        tab: "server",
+      });
+    }
+    if (needsAttention(data.database.status)) {
+      items.push({
+        key: "database",
+        icon: Database,
+        tone: data.database.status === "Critical" ? "danger" : "warning",
+        title: t("monitoring.server.databaseTitle"),
+        detail: databaseReason(data.database) ?? t(`monitoring.status.${data.database.status}`),
+        tab: "server",
+      });
+    }
     for (const queue of [...data.queues]
       .sort(bySeverity)
       .filter((q) => needsAttention(q.status))) {

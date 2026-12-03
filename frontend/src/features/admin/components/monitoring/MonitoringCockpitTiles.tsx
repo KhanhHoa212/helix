@@ -81,7 +81,7 @@ function useCountUp(target: number, durationMs = 450): number {
   return reduced ? target : shown;
 }
 
-export type MonitoringTabKey = "overview" | "queues" | "security";
+export type MonitoringTabKey = "overview" | "queues" | "security" | "server";
 
 /**
  * Infrastructure Mission Control Hero: live status radar, auto-refresh controls,
@@ -499,7 +499,9 @@ export function MonitoringStatusAndPeopleStack({
       ? "queues"
       : data && needsAttention(data.security.status)
         ? "security"
-        : "overview";
+        : data && (needsAttention(data.server.status) || needsAttention(data.database.status))
+          ? "server"
+          : "overview";
 
   return (
     <div className="grid h-full min-w-0 gap-4">

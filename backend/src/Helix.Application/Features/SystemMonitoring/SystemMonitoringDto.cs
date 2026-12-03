@@ -1,3 +1,5 @@
+using Helix.Application.Contracts.Services;
+
 namespace Helix.Application.Features.SystemMonitoring;
 
 /// <summary>Severity shared by every block. <see cref="Off"/>: the worker does not run on this server, which is not a fault.</summary>
@@ -17,13 +19,39 @@ public sealed record SystemMonitoringDto(
     bool CalendarConfigured,
     bool PronunciationEnabled,
     MonitoringDatabaseDto Database,
+    MonitoringServerDto Server,
     IReadOnlyList<MonitoringQueueDto> Queues,
     MonitoringSecurityDto Security,
     MonitoringPeopleDto People,
     IReadOnlyList<MonitoringSignInDayDto> SignIns,
     IReadOnlyList<MonitoringFailureDto> RecentFailures);
 
-public sealed record MonitoringDatabaseDto(MonitoringStatus Status, int? LatencyMs);
+/// <summary>
+/// The database block. <see cref="Reason"/>: <c>slow</c>, <c>size</c> (close to the plan's size limit) or
+/// <c>connections</c> (close to the connections the server accepts). Size and connections are <c>null</c> when
+/// the database could not be read.
+/// </summary>
+public sealed record MonitoringDatabaseDto(
+    MonitoringStatus Status,
+    int? LatencyMs,
+    string? Reason = null,
+    long? SizeBytes = null,
+    long? SizeLimitBytes = null,
+    int? Connections = null,
+    int? ConnectionLimit = null);
+
+/// <summary>
+/// This API process: which build runs, since when, and how its requests of the last minutes went.
+/// <see cref="Reason"/>: <c>errors</c> (5xx answers), <c>slow</c> or <c>rateLimited</c>.
+/// </summary>
+public sealed record MonitoringServerDto(
+    MonitoringStatus Status,
+    string? Reason,
+    string Version,
+    string? Commit,
+    string Environment,
+    DateTimeOffset StartedAt,
+    RequestWindowCounts Requests);
 
 /// <summary>
 /// One background queue. <see cref="Reason"/> is a code the UI turns into a sentence

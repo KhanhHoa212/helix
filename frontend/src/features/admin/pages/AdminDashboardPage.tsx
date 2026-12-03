@@ -14,6 +14,7 @@ import RoleDashboardHero from "@/components/common/RoleDashboardHero";
 import { Button, MetricStrip, Section } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import { useUserSummary } from "@/features/admin/hooks/useUsers";
+import ClassAssistantStatsCard from "@/features/admin/components/ClassAssistantStatsCard";
 
 function formatCount(value: number | undefined): string {
   return typeof value === "number" ? `${value}` : "…";
@@ -169,6 +170,8 @@ export default function AdminDashboardPage() {
           </Button>
         </div>
       ) : null}
+
+      <ClassAssistantStatsCard />
 
       <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(300px,0.6fr)] gap-5 max-lg:grid-cols-1">
         <Section

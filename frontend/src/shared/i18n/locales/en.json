@@ -669,6 +669,7 @@
     "importStudents": "Import students",
     "systemAudit": "System & Audit",
     "auditTrail": "Audit trail",
+    "aiAssistantReport": "AI assistant report",
     "importReviews": "Import reviews",
     "systemSchedule": "System schedule",
     "systemSettings": "System settings",
@@ -727,6 +728,7 @@
     "usersDescription": "Manage accounts, roles, and status",
     "bulkImportDescription": "Bulk import student accounts from Excel",
     "auditDescription": "Security and account event logs",
+    "aiAssistantReportDescription": "Usage, quality and errors of the academic assistant",
     "importReviewsDescription": "System-wide data import review requests",
     "scheduleDescription": "Global timetable and room assignments",
     "settingsDescription": "Global configurations and parameters",
@@ -915,7 +917,12 @@
     "questionPublishedDeactivate": "Questions used by a published test cannot be deactivated.",
     "assessmentChanged": "This test changed. Reload it before trying again.",
     "assessmentDraftOnly": "Only draft tests can be edited.",
-    "questionReload": "Reload this test before editing its questions."
+    "questionReload": "Reload this test before editing its questions.",
+    "assistantNotConfigured": "The AI assistant is not enabled on this server.",
+    "assistantConversationFull": "This conversation reached 20 messages. Press + New to start another.",
+    "assistantConversationCompleted": "This conversation has ended. Press + New to start another.",
+    "assistantConversationChanged": "The conversation changed elsewhere. The latest version is loaded; check it and try again.",
+    "assistantDuplicateMessage": "This message was already sent. Reopen the conversation to see it."
   },
   "academic": {
     "terms": {
@@ -7591,6 +7598,7 @@
         "classMentorRemoved": "Remove mentor",
         "classSessionsGenerated": "Generate scheduled sessions",
         "classTimetableRebuilt": "Rebuild class timetable",
+        "classAssistantConversationDeleted": "Delete AI assistant conversation",
         "sessionCreated": "Create session",
         "sessionRescheduled": "Reschedule session",
         "sessionCancelled": "Cancel session",
@@ -7630,7 +7638,8 @@
         "assessmentAttempt": "Assessment attempt",
         "assessment": "Assessment",
         "bulkImportRequest": "Student import request",
-        "student": "Student"
+        "student": "Student",
+        "assistantConversation": "AI assistant conversation"
       },
       "localhost": "Localhost (server)",
       "refreshTitle": "Refresh log entries",
@@ -9360,5 +9369,312 @@
     "backToNote": "Back",
     "replay": "Show tour again",
     "hasNote": "Phin has a note"
+  },
+  "classAssistant": {
+    "launcher": "Open the academic assistant",
+    "title": "Academic assistant",
+    "loading": "Loading the conversation",
+    "header": {
+      "history": "History",
+      "new": "New",
+      "close": "Close the assistant",
+      "dismissError": "Dismiss the error",
+      "resize": "Drag to resize the assistant panel",
+      "expand": "Expand assistant panel",
+      "collapse": "Collapse assistant panel"
+    },
+    "empty": {
+      "title": "Create a program, course or class by chat",
+      "description": "Describe the program, course or class you want. I will ask for what is missing, then you review the draft and press the create button.",
+      "chipsLabel": "Quick start",
+      "chips": {
+        "createClass": {
+          "label": "Create a class for an existing course",
+          "prompt": "Create a class for the basic AI course, Mon Wed Fri 19:00 to 21:00, starting next Monday, for 8 weeks"
+        },
+        "createAll": {
+          "label": "Create a program, course and class in one go",
+          "prompt": "Create a new program called General English, a Basic course and one class on Tuesday and Thursday 18:30 to 20:30, starting next Monday, for 10 weeks"
+        },
+        "freeMentors": {
+          "label": "Which mentors are free?",
+          "prompt": "Which mentors are free on Tuesday and Thursday evenings?"
+        },
+        "openCourses": {
+          "label": "See the open courses",
+          "prompt": "List the open courses"
+        }
+      }
+    },
+    "composer": {
+      "label": "Your request",
+      "placeholder": "Type your request…",
+      "send": "Send",
+      "stop": "Stop",
+      "completedHint": "This conversation has ended; press + New to start another."
+    },
+    "messages": {
+      "log": "Messages with the assistant",
+      "choices": "Quick choices",
+      "choicesGroup": {
+        "course": "Suggested courses",
+        "program": "Programs",
+        "slot": "Time slots",
+        "applyDates": "Suggested class period",
+        "mentor": "Choose mentor",
+        "level": "Choose level",
+        "useExisting": "Use existing",
+        "actions": "Or another option"
+      },
+      "openClass": "Open class",
+      "classRemoved": "The class was deleted",
+      "openProgram": "Open program",
+      "openCourse": "Open course",
+      "programRemoved": "The program was deleted",
+      "courseRemoved": "The course was deleted",
+      "interrupted": "This message was interrupted before getting a reply.",
+      "retry": "Try again",
+      "thinking": "Replying…",
+      "progress": {
+        "thinking": "Reading your request…",
+        "catalog": "Looking up programs and courses…",
+        "mentors": "Checking mentor schedules…",
+        "draft": "Updating the draft…",
+        "flow": "Moving to the next step…",
+        "saving": "Saving…",
+        "working": "Working on it…"
+      }
+    },
+    "feedback": {
+      "helpful": "Helpful answer",
+      "notHelpful": "Answer was not helpful"
+    },
+    "draft": {
+      "programTitle": "Program draft",
+      "courseTitle": "Course draft",
+      "programName": "Program name",
+      "programPeriod": "Period",
+      "courseName": "Course name",
+      "level": "Level",
+      "description": "Description",
+      "name": "Class name",
+      "namePlaceholder": "Leave empty for the automatic name",
+      "automatic": "(automatic)",
+      "dates": "Period",
+      "startDate": "From",
+      "endDate": "To",
+      "schedule": "Weekly schedule",
+      "noTime": "no time yet",
+      "mentor": "Mentor",
+      "mentorLater": "Later · no sessions yet",
+      "mentorChosen": "Selected",
+      "mentorPicker": "Choose a mentor for the class",
+      "mentorLaterOption": "Later",
+      "mentorNone": "No mentor is free for this schedule",
+      "mentorLoading": "Looking for free mentors…",
+      "mentorSearchPlaceholder": "Search mentors…",
+      "mentorSearchLabel": "Search mentors by name",
+      "mentorSearching": "Searching mentors…",
+      "mentorSearchNone": "No mentor found",
+      "mentorSearchError": "Could not load the mentor list. Try again.",
+      "pendingMentor": "{{text}} (noted · will match at Mentor step)",
+      "notSet": "Not set",
+      "capacity": "Capacity",
+      "edit": "Edit {{field}}",
+      "save": "Save",
+      "cancel": "Cancel",
+      "hopeSchoolLink": "Hope School link",
+      "courseGoal": "Course goal",
+      "willGenerate": "→ Will generate {{count}} sessions",
+      "noSessionsYet": "→ No sessions yet because no mentor is assigned",
+      "incomplete": "Some details are still missing",
+      "blocked": "Resolve the problem above before confirming.",
+      "notices": "Draft problems",
+      "duplicateBadge": "Duplicate name",
+      "noticeActions": {
+        "renameClass": "Rename class",
+        "renameCourse": "Rename course",
+        "renameProgram": "Rename program",
+        "useExistingProgram": "Use existing",
+        "useExistingCourse": "Use existing",
+        "editDates": "Edit dates",
+        "applySuggestedDates": "Apply suggested dates",
+        "editSchedule": "Edit schedule",
+        "changeMentor": "Change mentor",
+        "editCapacity": "Edit capacity"
+      },
+      "ready": "Everything is filled in",
+      "badgeReady": "Ready",
+      "badgeNeedsFix": "Needs review",
+      "badgeDrafting": "In progress",
+      "createProgram": "Create program",
+      "createCourse": "Create course"
+    },
+    "review": {
+      "bundleTitle": "Summary & Confirmation",
+      "classTitle": "Confirmation Summary",
+      "sectionProgram": "Program",
+      "sectionCourse": "Course",
+      "sectionClass": "Class",
+      "tagNewDraft": "New · Active",
+      "tagNewActive": "New · Active",
+      "tagNewUpcoming": "New · Upcoming",
+      "tagExisting": "Existing",
+      "sessionsPreview": "Planned sessions",
+      "viewSessions": "View session schedule",
+      "viewMoreSessions": "Show more",
+      "moreSessions": "+{{count}} more sessions",
+      "sessionLine": "{{weekday}} {{date}} · {{start}}–{{end}}",
+      "sessionDateFormat": "DD MMM",
+      "weekday": {
+        "Monday": "Mon",
+        "Tuesday": "Tue",
+        "Wednesday": "Wed",
+        "Thursday": "Thu",
+        "Friday": "Fri",
+        "Saturday": "Sat",
+        "Sunday": "Sun"
+      },
+      "confirmBundle": "Confirm & Create",
+      "confirmClass": "Confirm & Create class"
+    },
+    "levels": {
+      "Beginner": "Beginner",
+      "Elementary": "Elementary",
+      "Intermediate": "Intermediate"
+    },
+    "days": {
+      "short": {
+        "Monday": "Mon",
+        "Tuesday": "Tue",
+        "Wednesday": "Wed",
+        "Thursday": "Thu",
+        "Friday": "Fri",
+        "Saturday": "Sat",
+        "Sunday": "Sun"
+      }
+    },
+    "schedule": {
+      "days": "Days of the week",
+      "loadingSlots": "Loading time slots…",
+      "slot": "Time slot",
+      "chooseSlot": "Choose a time slot",
+      "mixedTimes": "These days have different times; saving uses one time for all.",
+      "start": "Start time",
+      "end": "End time"
+    },
+    "history": {
+      "title": "Conversation history",
+      "loading": "Loading history",
+      "emptyTitle": "No conversations yet",
+      "emptyDescription": "Your conversations with the assistant appear here for 12 months.",
+      "untitled": "(untitled)",
+      "completed": "Finished",
+      "drafting": "Drafting",
+      "delete": "Delete conversation {{title}}",
+      "deleteShort": "Delete",
+      "deleteTitle": "Delete conversation",
+      "deleteConfirm": "Permanently delete this conversation? Programs, courses and classes it created are not affected.",
+      "deleteAction": "Delete permanently"
+    },
+    "stats": {
+      "title": "Academic AI assistant · last {{days}} days",
+      "conversations": "Conversations",
+      "classesCreated": "Classes created by the assistant",
+      "programsCreated": "Programs created by the assistant",
+      "coursesCreated": "Courses created by the assistant",
+      "completionRate": "Creation success rate",
+      "averageResponse": "Average response time",
+      "seconds": "{{value}} s",
+      "aiErrors": "AI errors",
+      "tokens": "Tokens in / out",
+      "positiveRate": "Positive ratings (👍)",
+      "noValue": "—",
+      "viewReport": "View detailed report"
+    },
+    "report": {
+      "eyebrow": "AI assistant",
+      "title": "Academic assistant report",
+      "description": "Usage, answer quality and errors of the AI assistant. Aggregate numbers only, never any chat content.",
+      "periodLabel": "Period",
+      "periodOption": "{{days}} days",
+      "periodSummary": "Last {{days}} days, since {{date}}",
+      "deltaUp": "Up {{value}} from the previous period",
+      "deltaDown": "Down {{value}} from the previous period",
+      "deltaSame": "Unchanged from the previous period",
+      "deltaNone": "No data for the previous period",
+      "metricsSince": "Turn-level data is available from {{date}}.",
+      "metricsNone": "No turn-level data has been recorded yet.",
+      "trend": {
+        "title": "Daily trend",
+        "description": "By Vietnam local day. Records created are programs, courses and classes.",
+        "chartLabel": "Chart of conversations, records created and AI errors per day",
+        "conversations": "New conversations",
+        "records": "Records created",
+        "failedTurns": "AI errors",
+        "turns": "Answered turns",
+        "date": "Date",
+        "showTable": "Show as table",
+        "noActivity": "No activity in this period."
+      },
+      "models": {
+        "title": "By model and prompt version",
+        "description": "Response time counts successful turns only. P95: 95% of turns are faster than this.",
+        "path": "Path",
+        "model": "Model",
+        "promptVersion": "Prompt version",
+        "turns": "Turns",
+        "successRate": "Success",
+        "averageLatency": "Avg response",
+        "p95Latency": "P95 response",
+        "tokens": "Tokens in / out",
+        "averageSteps": "Avg steps",
+        "fallbacks": "Fallback model",
+        "empty": "No answered turns yet",
+        "emptyDescription": "Model figures appear once the assistant has answered.",
+        "paths": {
+          "Agent": "Assistant (agent)",
+          "Interpreter": "Interpreter",
+          "InterpreterFallback": "Interpreter fallback"
+        },
+        "unknown": "Unknown"
+      },
+      "errors": {
+        "title": "Errors by type",
+        "code": "Error code",
+        "label": "Cause",
+        "count": "Turns",
+        "empty": "No failed turns",
+        "emptyDescription": "There were no AI errors in this period.",
+        "labels": {
+          "ASSISTANT_AI_TIMEOUT": "AI was slow or overloaded",
+          "ASSISTANT_AI_FAILED": "AI error",
+          "ASSISTANT_AI_INVALID_RESULT": "AI returned an invalid result",
+          "ASSISTANT_NOT_CONFIGURED": "AI is not configured"
+        }
+      },
+      "users": {
+        "title": "By user",
+        "description": "Counts only, never any chat content.",
+        "user": "User",
+        "role": "Role",
+        "conversations": "Conversations",
+        "programs": "Programs",
+        "courses": "Courses",
+        "classes": "Classes",
+        "turns": "Turns",
+        "errors": "Errors",
+        "thumbsUp": "Positive",
+        "thumbsDown": "Negative",
+        "lastUsed": "Last used",
+        "empty": "Nobody has used the assistant",
+        "emptyDescription": "There were no conversations in this period.",
+        "unknownUser": "(account no longer exists)"
+      },
+      "roles": {
+        "Admin": "Administrator",
+        "Coordinator": "Coordinator"
+      }
+    }
   }
 }

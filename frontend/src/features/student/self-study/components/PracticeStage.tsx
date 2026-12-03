@@ -33,6 +33,7 @@ export function QuestionFooterBar({
   nextLabel,
   onNext,
   hideShortcutHint = false,
+  docked = false,
 }: {
   canPrevious: boolean;
   onPrevious: () => void;
@@ -43,10 +44,17 @@ export function QuestionFooterBar({
   nextLabel: string;
   onNext: () => void;
   hideShortcutHint?: boolean;
+  /** Docks cleanly inside a fixed-height split pane on desktop while staying sticky on mobile. */
+  docked?: boolean;
 }) {
   const { t } = useTranslation();
   return (
-    <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-b-[24px] border-t border-slate-100 bg-white/95 px-4 py-3 shadow-[0_-4px_14px_rgb(8,46,79,0.04)] backdrop-blur-sm max-md:bottom-[74px] sm:px-5">
+    <div
+      className={cn(
+        "sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-b-[24px] border-t border-slate-100 bg-white/95 px-4 py-3 shadow-[0_-4px_14px_rgb(8,46,79,0.04)] backdrop-blur-sm max-md:bottom-[74px] sm:px-5",
+        docked && "lg:static lg:bottom-auto lg:shrink-0",
+      )}
+    >
       <Button
         variant="ghost"
         size="sm"
@@ -208,7 +216,82 @@ export function StageHeader({
 
 export type SegmentState = "right" | "wrong" | "chosen" | "empty";
 
-/** One bar per question: where the student is, what was right, and a way to jump to any of them. */
+const BLANK_PATTERN = /_{2,}/;
+
+/**
+ * Renders a question prompt and fills the first `___` blank inline with the student's choice or verdict
+ * so learners read a complete English sentence in context. Prompts without blanks render unchanged.
+ */
+export function PromptWithBlank({
+  prompt,
+  selectedText,
+  correctText,
+  isAnswered,
+  isCorrect,
+}: {
+  prompt: string;
+  selectedText?: string | null;
+  correctText?: string | null;
+  isAnswered: boolean;
+  isCorrect?: boolean;
+}) {
+  const match = BLANK_PATTERN.exec(prompt);
+  if (!match || match.index === undefined) {
+    return <>{prompt}</>;
+  }
+
+  const before = prompt.slice(0, match.index);
+  const after = prompt.slice(match.index + match[0].length);
+
+  let blankNode;
+  if (isAnswered && isCorrect) {
+    blankNode = (
+      <span className="rounded-sm border-b-2 border-emerald-500 bg-emerald-50/75 px-1.5 pb-0.5 font-bold text-emerald-700">
+        {correctText || selectedText || match[0]}
+      </span>
+    );
+  } else if (isAnswered && !isCorrect) {
+    blankNode = (
+      <span className="inline-flex flex-wrap items-baseline gap-1.5">
+        {selectedText && (
+          <span className="px-0.5 font-semibold text-rose-600/90 line-through decoration-rose-400">
+            {selectedText}
+          </span>
+        )}
+        {correctText && (
+          <span className="rounded-sm border-b-2 border-emerald-500 bg-emerald-50/75 px-1.5 pb-0.5 font-bold text-emerald-700">
+            {correctText}
+          </span>
+        )}
+      </span>
+    );
+  } else if (selectedText) {
+    blankNode = (
+      <span className="rounded-sm border-b-2 border-brand-500 bg-brand-50/75 px-1.5 pb-0.5 font-bold text-brand-700">
+        {selectedText}
+      </span>
+    );
+  } else {
+    blankNode = (
+      <span
+        aria-hidden
+        className="inline-block min-w-[3.75rem] border-b-2 border-dashed border-slate-300 align-baseline text-transparent select-none"
+      >
+        ___
+      </span>
+    );
+  }
+
+  return (
+    <>
+      {before}
+      {blankNode}
+      {after}
+    </>
+  );
+}
+
+/** Uniform numbered question stepper: crisp equal-size pills with clear status color + dot cues. */
 export function ProgressSegments({
   segments,
   index,
@@ -220,39 +303,51 @@ export function ProgressSegments({
 }) {
   const { t } = useTranslation();
   return (
-    <div
-      className="grid h-2 gap-2"
-      // The number of questions is only known at run time.
-      style={{
-        gridTemplateColumns: `repeat(${segments.length}, minmax(0, 1fr))`,
-      }}
-    >
+    <div className="flex flex-wrap items-center gap-1.5">
       {segments.map((segment, position) => {
         const current = position === index;
+        const number = position + 1;
         return (
           <button
             key={segment.id}
             type="button"
             aria-label={t("selfStudy:player.progress", {
-              current: position + 1,
+              current: number,
               total: segments.length,
             })}
             aria-current={current ? "step" : undefined}
             onClick={() => onSelect(position)}
             className={cn(
-              "h-full cursor-pointer rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "relative inline-flex size-7 cursor-pointer items-center justify-center rounded-full border text-xs font-bold tabular-nums transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               segment.state === "right"
-                ? "bg-emerald-500"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/80"
                 : segment.state === "wrong"
-                  ? "bg-rose-400"
+                  ? "border-rose-300 bg-rose-100/90 text-rose-700 hover:bg-rose-200/80"
                   : current
-                    ? "bg-brand-600"
+                    ? "border-brand-600 bg-brand-600 text-white shadow-2xs"
                     : segment.state === "chosen"
-                      ? "bg-brand-200"
-                      : "bg-slate-100 hover:bg-slate-200",
-              current && "ring-2 ring-brand-400 ring-offset-2",
+                      ? "border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100"
+                      : "border-slate-200/80 bg-white text-slate-400 hover:border-slate-300 hover:text-slate-600",
+              current &&
+                segment.state === "right" &&
+                "border-emerald-500 ring-2 ring-emerald-500/20",
+              current &&
+                segment.state === "wrong" &&
+                "border-rose-500 ring-2 ring-rose-500/20",
+              current &&
+                segment.state !== "right" &&
+                segment.state !== "wrong" &&
+                "ring-2 ring-brand-500/25",
             )}
-          />
+          >
+            <span>{number}</span>
+            {segment.state === "wrong" && (
+              <span
+                aria-hidden
+                className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-rose-500 ring-2 ring-white"
+              />
+            )}
+          </button>
         );
       })}
     </div>

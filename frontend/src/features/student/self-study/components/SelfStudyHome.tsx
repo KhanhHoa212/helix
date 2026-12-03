@@ -1,6 +1,10 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   ArrowRight,
   ChevronDown,
@@ -107,9 +111,28 @@ export function SelfStudyHome({
 }: SelfStudyHomeProps) {
   const { t } = useTranslation();
   const [size, setSize] = useSessionSize();
+  const queryClient = useQueryClient();
+  // Coming back here means leaving any session left open: it is ended (counted when it has answers). Sent once when the
+  // home opens, never with a refetch of the overview: starting a session refetches it while this screen is still shown,
+  // and that must not end the session just started. In the rare case one was closed, the overview is read again so the
+  // cards and the history show it as done. A failure never hides the home.
+  const leftOpen = useRef(false);
+  useEffect(() => {
+    if (leftOpen.current) return;
+    leftOpen.current = true;
+    void selfStudyApi
+      .leaveOpen()
+      .then((closed) => {
+        if (closed > 0)
+          void queryClient.invalidateQueries({
+            queryKey: ["self-study"],
+          });
+      })
+      .catch(() => undefined);
+  }, [queryClient]);
   const overview = useQuery({
     queryKey: ["self-study", "overview"],
-    queryFn: selfStudyApi.getOverview,
+    queryFn: () => selfStudyApi.getOverview(),
     // What is suggested changes with every answer, call and placement made elsewhere in the app.
     staleTime: 0,
     refetchOnMount: "always",
@@ -158,7 +181,6 @@ export function SelfStudyHome({
                     overview={overview.data}
                     size={size}
                     isStarting={isStarting}
-                    onOpenSession={onOpenSession}
                     onStart={onStart}
                   />
                   <TopicPicker
@@ -167,7 +189,6 @@ export function SelfStudyHome({
                     onSizeChange={setSize}
                     preselectedSkill={preselectedSkill}
                     isStarting={isStarting}
-                    onOpenSession={onOpenSession}
                     onStart={onStart}
                   />
                 </>
@@ -239,13 +260,11 @@ function TodayCard({
   overview,
   size,
   isStarting,
-  onOpenSession,
   onStart,
 }: {
   overview: SelfStudyOverview;
   size: SessionSize;
   isStarting: boolean;
-  onOpenSession: (sessionId: number) => void;
   onStart: (input: StartSelfStudyInput, step?: ComboStep) => void;
 }) {
   const { t } = useTranslation();
@@ -255,19 +274,28 @@ function TodayCard({
       item.target === "self-study" && Boolean(item.skill),
   );
   const placement = overview.items.find((item) => item.target === "placement");
-  const openSessionId = practice
-    ? overview.skills.find((state) => state.skill === practice.skill)
-        ?.openSessionId
-    : null;
-
-  const reasonText = (item: SelfStudyRecommendation) =>
-    t(`selfStudy:reasons.${item.reason}`, {
-      skill: item.skill ? t(`selfStudy:skills.${item.skill}`) : "",
+  const ceilingPlacement =
+    overview.items[0]?.reason === "PracticeCeilingReached"
+      ? overview.items[0]
+      : undefined;
+  const reasonText = (item: SelfStudyRecommendation) => {
+    const skillName = item.skill
+      ? t(`selfStudy:skills.${item.skill}`)
+      : item.reason === "PracticeCeilingReached" && item.detailTag
+        ? t(`selfStudy:skills.${item.detailTag as SelfStudySkill}`, {
+            defaultValue: item.detailTag,
+          })
+        : "";
+    return t(`selfStudy:reasons.${item.reason}`, {
+      skill: skillName,
     });
+  };
   const placementTitle = (item: SelfStudyRecommendation) =>
     item.reason === "PlacementInProgress"
       ? t("selfStudy:placement.inProgressTitle")
-      : t("selfStudy:placement.title");
+      : item.reason === "PracticeCeilingReached"
+        ? t("selfStudy:placement.ceilingTitle")
+        : t("selfStudy:placement.title");
 
   if (!practice && !placement) {
     return (
@@ -280,10 +308,11 @@ function TodayCard({
     );
   }
 
-  const main = practice ?? placement!;
+  const main = ceilingPlacement ?? practice ?? placement!;
+  const mainIsPractice = main.target === "self-study" && Boolean(main.skill);
   const sizeBadgeText =
-    practice && !openSessionId
-      ? practice.skill === "Reading"
+    mainIsPractice && main.skill
+      ? main.skill === "Reading"
         ? t("selfStudy:size.readingMeta")
         : t("selfStudy:size.optionLabel", { count: size })
       : null;
@@ -306,15 +335,15 @@ function TodayCard({
             id="self-study-today"
             className="text-lg font-extrabold tracking-tight text-[var(--blue-950)] sm:text-xl"
           >
-            {!practice
+            {!mainIsPractice
               ? placementTitle(main)
-              : practice.detailTag
+              : main.detailTag
                 ? t("selfStudy:suggestTitleDetail", {
-                    skill: t(`selfStudy:skills.${practice.skill}`),
-                    label: practice.detailTag,
+                    skill: t(`selfStudy:skills.${main.skill!}`),
+                    label: main.detailTag,
                   })
                 : t("selfStudy:suggestTitle", {
-                    skill: t(`selfStudy:skills.${practice.skill}`),
+                    skill: t(`selfStudy:skills.${main.skill!}`),
                   })}
           </h2>
           <p className="max-w-2xl text-sm leading-relaxed text-ink-muted">
@@ -336,29 +365,31 @@ function TodayCard({
 
         <Button
           icon={ArrowRight}
-          isLoading={Boolean(practice) && isStarting}
+          isLoading={mainIsPractice && isStarting}
           onClick={() => {
-            if (!practice) navigate(PLACEMENT_ROUTE);
-            else if (openSessionId) onOpenSession(openSessionId);
-            else {
+            if (!mainIsPractice) {
+              navigate(
+                main.reason === "PracticeCeilingReached"
+                  ? "/student/proficiency"
+                  : PLACEMENT_ROUTE,
+              );
+            } else {
               onStart({
-                skill: practice.skill,
-                detailLabel: practice.detailTag,
-                reason: practice.reason,
+                skill: main.skill!,
+                detailLabel: main.detailTag,
+                reason: main.reason,
               });
             }
           }}
           className="shrink-0 self-start sm:self-center"
         >
-          {!practice
+          {!mainIsPractice
             ? t("selfStudy:placement.action")
-            : openSessionId
-              ? t("selfStudy:continue")
-              : t("selfStudy:start")}
+            : t("selfStudy:start")}
         </Button>
       </div>
 
-      {practice && placement && (
+      {mainIsPractice && placement && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--blue-100)] pt-3 text-sm">
           <span className="min-w-0 text-ink-muted">
             {reasonText(placement)}
@@ -366,7 +397,13 @@ function TodayCard({
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => navigate(PLACEMENT_ROUTE)}
+            onClick={() =>
+              navigate(
+                placement.reason === "PracticeCeilingReached"
+                  ? "/student/proficiency"
+                  : PLACEMENT_ROUTE,
+              )
+            }
           >
             {t("selfStudy:placement.link")}
           </Button>
@@ -382,7 +419,6 @@ function TopicPicker({
   onSizeChange,
   preselectedSkill,
   isStarting,
-  onOpenSession,
   onStart,
 }: {
   skills: SelfStudySkillState[];
@@ -390,7 +426,6 @@ function TopicPicker({
   onSizeChange: (next: SessionSize) => void;
   preselectedSkill: string | null;
   isStarting: boolean;
-  onOpenSession: (sessionId: number) => void;
   onStart: (input: StartSelfStudyInput, step?: ComboStep) => void;
 }) {
   const { t } = useTranslation();
@@ -450,14 +485,12 @@ function TopicPicker({
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
         {skills.map((state) => {
           const Icon = SELF_STUDY_SKILL_ICONS[state.skill];
-          const open = state.openSessionId;
           const preselected = preselectedSkill === state.skill;
-          const cardMeta =
-            !state.available || open
-              ? null
-              : state.skill === "Reading"
-                ? t("selfStudy:size.readingMeta")
-                : t("selfStudy:size.optionLabel", { count: size });
+          const cardMeta = !state.available
+            ? null
+            : state.skill === "Reading"
+              ? t("selfStudy:size.readingMeta")
+              : t("selfStudy:size.optionLabel", { count: size });
           return (
             <button
               key={state.skill}
@@ -465,36 +498,31 @@ function TopicPicker({
               data-skill={state.skill}
               data-preselected={preselected || undefined}
               disabled={!state.available || isStarting}
-              onClick={() =>
-                open ? onOpenSession(open) : onStart({ skill: state.skill })
-              }
+              onClick={() => onStart({ skill: state.skill })}
               className={cn(
                 PRACTICE_CARD,
                 "flex cursor-pointer flex-col gap-3 p-5 text-left transition-all hover:-translate-y-0.5 hover:border-brand-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:border-[var(--blue-100)]",
-                open &&
-                  !preselected &&
-                  "border-amber-200/90 bg-gradient-to-br from-white to-amber-50/20 hover:border-amber-400",
                 preselected && "border-brand-500 ring-2 ring-brand-500/30",
               )}
             >
               <span className="flex items-start justify-between gap-2">
-                <span
-                  className={cn(
-                    "grid size-11 shrink-0 place-items-center rounded-2xl",
-                    open
-                      ? "bg-amber-50 text-amber-700"
-                      : "bg-brand-50 text-brand-700",
-                  )}
-                >
+                <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-700">
                   <Icon size={22} aria-hidden />
                 </span>
                 <span className="flex flex-wrap items-center justify-end gap-1.5">
                   {state.available && (
                     <Badge tone="info">
-                      {t("selfStudy:level", { level: state.practiceLevel })}
+                      {state.measuredLevel &&
+                      state.measuredLevel !== state.practiceLevel
+                        ? t("selfStudy:assessedAndPractising", {
+                            measured: state.measuredLevel,
+                            practice: state.practiceLevel,
+                          })
+                        : t("selfStudy:practisingLevel", {
+                            level: state.practiceLevel,
+                          })}
                     </Badge>
                   )}
-                  {open && <Badge tone="warning">{t("selfStudy:open")}</Badge>}
                 </span>
               </span>
               <span className="flex-1 space-y-1">
@@ -510,7 +538,7 @@ function TopicPicker({
               {state.available && (
                 <span className="mt-auto flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
                   <span className="flex items-center gap-1 text-sm font-bold text-brand-700">
-                    {open ? t("selfStudy:continue") : t("selfStudy:start")}
+                    {t("selfStudy:start")}
                     <ArrowRight size={15} aria-hidden />
                   </span>
                   {cardMeta && (

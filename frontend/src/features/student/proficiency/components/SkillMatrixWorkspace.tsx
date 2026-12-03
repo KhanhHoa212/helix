@@ -13,6 +13,7 @@ import {
   Sparkles,
   SpellCheck,
   Target,
+  TrendingUp,
   Volume2,
   type LucideIcon,
 } from "lucide-react";
@@ -20,6 +21,11 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "@/shared/i18n";
 import { formatDate } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
+import {
+  levelProgressText,
+  type SelfStudySkill,
+  type SelfStudySkillState,
+} from "@/features/student/self-study/types";
 import {
   confidenceStep,
   SKILL_PRACTICE_ROUTE,
@@ -106,15 +112,24 @@ export function SkillMatrixWorkspace({
   reviewSkills,
   reviewBasis,
   writing,
+  selfStudySkills,
+  startingSkill,
+  onStartPractice,
 }: {
   measuredRows: SkillRow[];
   otherRows: SkillRow[];
   reviewSkills: ProficiencySkillAssessment[];
   reviewBasis: ProficiencySkillBasis[];
   writing: boolean;
+  selfStudySkills?: SelfStudySkillState[];
+  startingSkill?: SelfStudySkill | null;
+  onStartPractice?: (skill: SelfStudySkill) => void;
 }) {
   const { t } = useTranslation();
   const allRows = [...measuredRows, ...otherRows];
+  const selfStudyBySkill = new Map(
+    (selfStudySkills ?? []).map((entry) => [entry.skill as string, entry]),
+  );
 
   // Default to the first priority measured skill, else first measured skill, else first skill overall.
   const defaultSkill =
@@ -265,8 +280,20 @@ export function SkillMatrixWorkspace({
         </div>
 
         {!isOther ? (
-          <div className="pl-10.5">
+          <div className="space-y-1 pl-10.5">
             <SkillLevelTrack level={row.level} label={rowTrackLabel} compact />
+            {selfStudyBySkill.get(row.skill)?.available && (
+              <p className="text-[11px] font-medium text-slate-500">
+                {row.level
+                  ? t("assessments:adaptive.profile.assessedAndPractising", {
+                      measured: row.level,
+                      practice: selfStudyBySkill.get(row.skill)!.practiceLevel,
+                    })
+                  : t("assessments:adaptive.profile.practisingTag", {
+                      level: selfStudyBySkill.get(row.skill)!.practiceLevel,
+                    })}
+              </p>
+            )}
           </div>
         ) : (
           <div className="sr-only">
@@ -443,20 +470,55 @@ export function SkillMatrixWorkspace({
             </div>
 
             {/* Only show header CTA for measured skills; unmeasured skills have a single centered CTA below */}
-            {activeRow.level && activePracticeTo && activePracticeLabelKey && (
-              <Link
-                to={activePracticeTo}
-                className="group inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:border-brand-300 hover:text-brand-700 active:scale-[0.985] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/35"
-              >
-                <span>{t(activePracticeLabelKey)}</span>
-                <ArrowRight
-                  size={13}
-                  strokeWidth={1.75}
-                  className="transition-transform duration-150 group-hover:translate-x-0.5"
-                  aria-hidden
-                />
-              </Link>
-            )}
+            {activeRow.level &&
+              activePracticeTo &&
+              activePracticeLabelKey &&
+              (() => {
+                const selfStudyState = selfStudyBySkill.get(activeRow.skill);
+                if (
+                  selfStudyState?.available &&
+                  onStartPractice &&
+                  (activeRow.skill === "Grammar" ||
+                    activeRow.skill === "Vocabulary" ||
+                    activeRow.skill === "Reading")
+                ) {
+                  const targetSkill = activeRow.skill;
+                  const busy = startingSkill === targetSkill;
+                  return (
+                    <button
+                      type="button"
+                      disabled={Boolean(startingSkill)}
+                      onClick={() => onStartPractice(targetSkill)}
+                      className="group inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-700 active:scale-[0.985] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/35 disabled:opacity-60"
+                    >
+                      <span>{t(activePracticeLabelKey)}</span>
+                      <ArrowRight
+                        size={13}
+                        strokeWidth={1.75}
+                        className={cn(
+                          "transition-transform duration-150 group-hover:translate-x-0.5",
+                          busy && "animate-pulse",
+                        )}
+                        aria-hidden
+                      />
+                    </button>
+                  );
+                }
+                return (
+                  <Link
+                    to={activePracticeTo}
+                    className="group inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:border-brand-300 hover:text-brand-700 active:scale-[0.985] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/35"
+                  >
+                    <span>{t(activePracticeLabelKey)}</span>
+                    <ArrowRight
+                      size={13}
+                      strokeWidth={1.75}
+                      className="transition-transform duration-150 group-hover:translate-x-0.5"
+                      aria-hidden
+                    />
+                  </Link>
+                );
+              })()}
           </div>
 
           {/* Detail Body */}
@@ -467,6 +529,39 @@ export function SkillMatrixWorkspace({
                 label={activeTrackLabel}
                 announce={false}
               />
+
+              {(() => {
+                const selfStudyState = selfStudyBySkill.get(activeRow.skill);
+                if (!selfStudyState?.available || !selfStudyState.levelProgress)
+                  return null;
+                return (
+                  <div className="flex items-start gap-2.5 rounded-xl border border-sky-200/70 bg-sky-50/55 px-3.5 py-2.5 text-xs text-slate-700">
+                    <TrendingUp
+                      size={14}
+                      strokeWidth={1.75}
+                      className="mt-0.5 shrink-0 text-brand-600"
+                      aria-hidden
+                    />
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="font-bold text-brand-900">
+                        {t(
+                          "assessments:adaptive.profile.practiceProgressTitle",
+                        )}{" "}
+                        ·{" "}
+                        {t("assessments:adaptive.profile.practisingTag", {
+                          level: selfStudyState.practiceLevel,
+                        })}
+                      </p>
+                      <p className="leading-5 text-slate-600">
+                        {levelProgressText(
+                          selfStudyState.levelProgress,
+                          (key, options) => t(key, options),
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {activeRow.state === "holding" && activeRow.heldLevel && (
                 <p className="flex items-start sm:items-center gap-2.5 rounded-xl border-l-[3px] border-l-amber-400 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-950">

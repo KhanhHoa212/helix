@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ArrowRight,
@@ -15,11 +15,21 @@ import {
   DATABASE_BUSY_RETRY_DELAY,
   shouldRetryDatabaseBusy,
 } from "@/shared/api/apiError";
+import { toast } from "@/shared/utils/toast";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { adaptivePlacementApi } from "@/features/assessments/api/adaptivePlacementApi";
 import { aiPracticeApi } from "@/features/student/ai-practice/api/aiPracticeApi";
+import { selfStudyApi } from "@/features/student/self-study/api/selfStudyApi";
+import { sessionKey } from "@/features/student/self-study/components/SelfStudyPlayer";
+import { readSessionSize } from "@/features/student/self-study/sessionSize";
+import type {
+  SelfStudyRecommendation,
+  SelfStudySkill,
+} from "@/features/student/self-study/types";
 import { AttemptStatusChip } from "@/features/student/placement/components/AttemptStatusChip";
 import { PlacementRetakePanel } from "@/features/student/placement/components/PlacementRetakePanel";
 import { placementRoutes } from "@/features/student/placement/paths";
+import { useWaitParts } from "@/features/student/placement/useWaitParts";
 import { useTranslation } from "@/shared/i18n";
 import { formatDate, formatDateTime } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
@@ -43,14 +53,57 @@ export default function ProficiencyProfilePage() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [historyExpanded, setHistoryExpanded] = useState(false);
+  const [startingSkill, setStartingSkill] = useState<SelfStudySkill | null>(
+    null,
+  );
   const student = user?.role === "Student";
 
   // The AI review: its overview card, and each skill's assessment inside the Master–Detail workspace.
   const review = useProficiencySummary(student);
   const reviewSkills = review.view?.content?.skills ?? [];
   const reviewBasis = review.view?.skillBasis ?? [];
+
+  const selfStudyQuery = useQuery({
+    queryKey: ["self-study", "overview"],
+    queryFn: () => selfStudyApi.getOverview(),
+    enabled: student,
+    staleTime: 30000,
+    retry: false,
+  });
+
+  const startPractice = useMutation({
+    mutationFn: ({
+      skill,
+      detailLabel,
+      reason,
+    }: {
+      skill: SelfStudySkill;
+      detailLabel?: string | null;
+      reason?: string | null;
+    }) => {
+      setStartingSkill(skill);
+      return selfStudyApi.start({
+        skill,
+        detailLabel: detailLabel ?? null,
+        reason: reason ?? null,
+        questionCount: readSessionSize(),
+      });
+    },
+    onSuccess: (session) => {
+      queryClient.setQueryData(sessionKey(session.id), session);
+      void queryClient.invalidateQueries({
+        queryKey: ["self-study", "overview"],
+      });
+      navigate(`/student/self-study?session=${session.id}`);
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error));
+    },
+    onSettled: () => setStartingSkill(null),
+  });
 
   const contextQuery = useQuery({
     queryKey: ["ai-practice", "context"],
@@ -122,6 +175,34 @@ export default function ProficiencyProfilePage() {
     setPage(nextPage);
     setHistoryExpanded(false);
   };
+
+  const overview = selfStudyQuery.data;
+  const topRecommendation = overview?.items[0] ?? null;
+  const recommendedPractice =
+    overview?.items.find(
+      (item): item is SelfStudyRecommendation & { skill: SelfStudySkill } =>
+        item.target === "self-study" && Boolean(item.skill),
+    ) ?? null;
+  const ceilingRetake =
+    topRecommendation?.reason === "PracticeCeilingReached"
+      ? topRecommendation
+      : null;
+  const ceilingSkillLabel = ceilingRetake?.detailTag
+    ? t(`selfStudy:skills.${ceilingRetake.detailTag as SelfStudySkill}`, {
+        defaultValue: ceilingRetake.detailTag,
+      })
+    : "";
+  const waitParts = useWaitParts(availability?.retakeAvailableAt);
+  const isWaitingRetake = Boolean(
+    availability?.retakeAvailableAt && waitParts !== null,
+  );
+  const retakeIsPrimary = Boolean(
+    availability?.resumeAttemptId ||
+      ceilingRetake ||
+      (topRecommendation?.target === "placement" && !isWaitingRetake),
+  );
+  const prioritySkill =
+    recommendedPractice?.skill ?? ceilingRetake?.detailTag ?? null;
 
   return (
     <main
@@ -329,12 +410,72 @@ export default function ProficiencyProfilePage() {
                 )}
               </div>
 
-              {/* Clean Inline Retake Action Strip */}
+              {/* Situational Hero Action Strip: Practice is primary normally; Retake becomes primary when ceiling is mastered or a test is open */}
               {hasTest && availability && (
-                <div className="border-t border-sky-100/80 pt-5">
+                <div className="space-y-4 border-t border-sky-100/80 pt-5">
+                  {!retakeIsPrimary &&
+                    overview?.sessionsReady &&
+                    recommendedPractice && (
+                      <div className="flex flex-col gap-3 rounded-xl border border-brand-200/70 bg-white/90 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-brand-700">
+                            {t("assessments:adaptive.profile.practiceNowTitle")}
+                          </p>
+                          <p className="text-xs leading-5 text-slate-600">
+                            {t(`selfStudy:reasons.${recommendedPractice.reason}`, {
+                              skill: t(
+                                `selfStudy:skills.${recommendedPractice.skill}`,
+                              ),
+                            })}
+                          </p>
+                        </div>
+                        <Button
+                          variant="primary"
+                          icon={ArrowRight}
+                          isLoading={
+                            startPractice.isPending &&
+                            startingSkill === recommendedPractice.skill
+                          }
+                          disabled={startPractice.isPending}
+                          className="w-full justify-center text-xs font-semibold sm:w-auto sm:shrink-0 sm:px-5"
+                          onClick={() =>
+                            startPractice.mutate({
+                              skill: recommendedPractice.skill,
+                              detailLabel: recommendedPractice.detailTag,
+                              reason: recommendedPractice.reason,
+                            })
+                          }
+                        >
+                          {t("assessments:adaptive.profile.practiceSkillCta", {
+                            skill: t(
+                              `selfStudy:skills.${recommendedPractice.skill}`,
+                            ),
+                          })}
+                        </Button>
+                      </div>
+                    )}
+
                   <PlacementRetakePanel
                     availability={availability}
                     layout="inline"
+                    buttonVariant={retakeIsPrimary ? "primary" : "outline"}
+                    readyTitle={
+                      ceilingRetake
+                        ? t("assessments:adaptive.profile.ceilingRetakeTitle")
+                        : undefined
+                    }
+                    readyBody={
+                      ceilingRetake
+                        ? t("assessments:adaptive.profile.ceilingRetakeBody", {
+                            skill: ceilingSkillLabel,
+                          })
+                        : undefined
+                    }
+                    buttonLabel={
+                      ceilingRetake
+                        ? t("assessments:adaptive.profile.ceilingRetakeCta")
+                        : undefined
+                    }
                   />
                 </div>
               )}
@@ -342,7 +483,11 @@ export default function ProficiencyProfilePage() {
 
             {/* Goals Card right beside the Hero (Tier 1 Right Column) */}
             {student && user && (
-              <LearningGoalsCard userId={user.id} className="lg:col-span-4" />
+              <LearningGoalsCard
+                userId={user.id}
+                prioritySkill={prioritySkill}
+                className="lg:col-span-4"
+              />
             )}
           </div>
 
@@ -356,6 +501,13 @@ export default function ProficiencyProfilePage() {
             reviewSkills={reviewSkills}
             reviewBasis={reviewBasis}
             writing={review.writing && review.view?.status !== "Unavailable"}
+            selfStudySkills={overview?.skills}
+            startingSkill={startingSkill}
+            onStartPractice={
+              overview?.sessionsReady
+                ? (skill) => startPractice.mutate({ skill })
+                : undefined
+            }
           />
         </>
       )}

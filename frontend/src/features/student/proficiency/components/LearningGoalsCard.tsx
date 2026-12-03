@@ -140,9 +140,12 @@ const serializeGoals = (form: GoalsForm): string | null => {
  */
 export function LearningGoalsCard({
   userId,
+  prioritySkill,
   className,
 }: {
   userId: number;
+  /** The skill currently prioritised by the recommendation planner, highlighted without hiding other chosen skills. */
+  prioritySkill?: string | null;
   className?: string;
 }) {
   const { t } = useTranslation();
@@ -295,14 +298,29 @@ export function LearningGoalsCard({
             </dt>
             <dd className="flex flex-wrap gap-1.5">
               {chosenAreas.length ? (
-                chosenAreas.map((area) => (
-                  <span
-                    key={area.id}
-                    className="rounded-lg bg-slate-100/85 px-2.5 py-1 text-xs font-medium text-slate-700"
-                  >
-                    {skillName(area.name)}
-                  </span>
-                ))
+                chosenAreas.map((area) => {
+                  const isPriority =
+                    Boolean(prioritySkill) &&
+                    area.name.toLowerCase() === prioritySkill!.toLowerCase();
+                  return (
+                    <span
+                      key={area.id}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium",
+                        isPriority
+                          ? "border border-brand-200 bg-brand-50 font-semibold text-brand-900"
+                          : "bg-slate-100/85 text-slate-700",
+                      )}
+                    >
+                      <span>{skillName(area.name)}</span>
+                      {isPriority && (
+                        <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-brand-700">
+                          {t("assessments:adaptive.profile.priorityToday")}
+                        </span>
+                      )}
+                    </span>
+                  );
+                })
               ) : (
                 <span className="text-xs text-slate-400">
                   {t("assessments:adaptive.profile.goals.noSkills")}

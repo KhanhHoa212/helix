@@ -72,6 +72,9 @@ const SystemConfigurationPage = lazy(
   () => import("@/features/admin/pages/SystemConfigurationPage"),
 );
 const AuditLogPage = lazy(() => import("@/features/admin/pages/AuditLogPage"));
+const SystemMonitoringPage = lazy(
+  () => import("@/features/admin/pages/SystemMonitoringPage"),
+);
 const CoordinatorDashboardPage = lazy(
   () => import("@/features/coordinator/pages/CoordinatorDashboardPage"),
 );
@@ -571,6 +574,14 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.admin} view="admin-timetable">
             <WeeklyTimetablePage role="Admin" />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/monitoring"
+        element={
+          <Guarded allow={roles.admin} view="admin-monitoring">
+            <SystemMonitoringPage />
           </Guarded>
         }
       />

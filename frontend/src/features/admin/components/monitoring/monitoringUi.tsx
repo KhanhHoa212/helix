@@ -126,7 +126,7 @@ export function StatusLabel({
   );
 }
 
-/** "18 phút", "2 giờ", "6 ngày": the age of the oldest waiting job. */
+/** "18 minutes", "2 hours", "6 days": the age of the oldest waiting job. */
 export function formatAge(seconds: number | null) {
   if (seconds === null) return "—";
   if (seconds < 60) return tr("admin:monitoring.age.seconds", { count: seconds });
@@ -153,7 +153,7 @@ export function secondsSince(iso: string) {
   return Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
 }
 
-/** Today: time only; yesterday: "Hôm qua 14:20"; older: day and month. */
+/** Today: time only; yesterday: "Yesterday 14:20"; older: day and month. */
 export function formatWhen(iso: string, language: string) {
   const locale = language.startsWith("vi") ? "vi-VN" : "en-GB";
   const zone = "Asia/Ho_Chi_Minh";

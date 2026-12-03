@@ -775,7 +775,8 @@
     "hopeReports": "Reports",
     "hopeClasses": "Classes",
     "systemMonitoring": "System monitoring",
-    "monitoringDescription": "Server health, queues and security"
+    "monitoringDescription": "Server health, queues and security",
+    "taskMonitoring": "Task monitoring"
   },
   "auth": {
     "signIn": "Sign in",
@@ -7961,36 +7962,36 @@
       "showOff": "Show",
       "hideOff": "Hide",
       "donuts": {
-        "inspectHint": "Click slice for details",
+        "inspectHint": "Click the chart for details",
         "close": "Clear selection",
-        "queuesTitle": "Queue health split",
-        "queuesDesc": "Status across 8 background workers",
+        "queuesTitle": "Queue status",
+        "queuesDesc": "How many background queues are fine, need a look or are off",
         "queuesTotal": "Queues",
         "queuesWaiting": "{{count}} waiting",
         "openQueuesTab": "Open queues table",
-        "rolesTitle": "Active users by role",
-        "rolesDesc": "Active account distribution",
-        "rolesTotal": "Active",
+        "rolesTitle": "Active users",
+        "rolesDesc": "Active accounts in each role",
+        "rolesTotal": "Accounts",
         "roleOther": "Other roles",
         "openUsers": "Open user directory",
         "lockedAccounts": "Locked accounts",
         "pendingAccounts": "Pending accounts",
-        "securityTitle": "Security signal mix",
-        "securityDesc": "7-day auth and session events",
-        "securityTotal": "Signals",
+        "securityTitle": "Security alerts",
+        "securityDesc": "Failed sign-ins, locked accounts and reused sessions in 7 days",
+        "securityTotal": "Alerts",
         "securityEmpty": "No security events",
         "securityEmptyBody": "No failed sign-ins or token reuse logged over the last 7 days.",
         "todayCount": "Today",
         "weekCount": "Last 7 days"
       },
       "hero": {
-        "eyebrow": "INFRASTRUCTURE TELEMETRY · HELIX",
-        "verdictHealthy": "All core systems are healthy",
-        "verdictUnknown": "System status unavailable",
-        "subtitle": "Live tracking across database latency, 24h queue throughput, integrated services, and session security.",
-        "topologyLabel": "Core service nodes",
+        "eyebrow": "System monitoring",
+        "verdictHealthy": "Everything is running normally",
+        "verdictUnknown": "Could not read the system status",
+        "subtitle": "See at a glance how fast the database answers, background work in the last 24 hours, connected services and security alerts. The numbers refresh on their own.",
+        "topologyLabel": "Main parts of the system",
         "nodeDb": "Database",
-        "nodeWorkers": "Workers",
+        "nodeWorkers": "Background work",
         "nodeCalendar": "Calendar",
         "nodeSpeech": "Speech AI",
         "nodeSecurity": "Security",
@@ -7999,41 +8000,41 @@
         "configured": "Configured",
         "notConfigured": "Not set",
         "securityClean": "Clean",
-        "securityEvents_one": "{{count}} event",
-        "securityEvents_other": "{{count}} events",
-        "verdictWarning_one": "{{count}} subsystem needs attention",
-        "verdictWarning_other": "{{count}} subsystems need attention",
-        "verdictCritical_one": "Critical issue in {{count}} subsystem",
-        "verdictCritical_other": "Critical issues in {{count}} subsystems",
+        "securityEvents_one": "{{count}} alert",
+        "securityEvents_other": "{{count}} alerts",
+        "verdictWarning_one": "{{count}} part of the system needs a look",
+        "verdictWarning_other": "{{count}} parts of the system need a look",
+        "verdictCritical_one": "{{count}} part of the system has a problem",
+        "verdictCritical_other": "{{count}} parts of the system have a problem",
         "calendarLinked_one": "{{count}} linked",
         "calendarLinked_other": "{{count}} linked"
       },
       "gauge": {
-        "title": "24h Throughput",
+        "title": "Background work in 24 hours",
         "successRate": "Success rate",
         "completedUnit": "jobs done",
-        "waitingLabel": "Waiting in queue",
+        "waitingLabel": "Waiting",
         "failedLabel": "Failed 24h",
         "oldestLabel": "Oldest wait",
-        "openQueues": "Inspect all queues"
+        "openQueues": "See all queues"
       },
       "peopleCard": {
         "onlineUnit": "online now",
         "lockedChip": "Locked: {{count}}",
-        "pendingChip": "Pending: {{count}}",
-        "importsChip": "Imports: {{count}}"
+        "pendingChip": "Waiting approval: {{count}}",
+        "importsChip": "Lists to review: {{count}}"
       },
       "workload": {
-        "title": "Queue Load Balance",
-        "description": "24h completed vs waiting and failed ratio",
+        "title": "Work per queue",
+        "description": "Jobs done, waiting and failed in the last 24 hours",
         "completedShort": "{{count}} done",
         "waitingShort": "{{count}} wait",
         "failedShort": "{{count}} fail",
-        "throughputTitle": "Queue Throughput Comparison (24h)",
-        "throughputDesc": "Click any bar to inspect live workload and thresholds",
-        "throughputAria": "24-hour throughput comparison across background queues",
-        "throughputHover": "{{name}}: {{done}} done · {{wait}} waiting · {{fail}} failed ({{rate}} stable)",
-        "throughputRate": "Stability: {{rate}}",
+        "throughputTitle": "Queues compared over 24 hours",
+        "throughputDesc": "Click a queue to see its numbers and alert limits",
+        "throughputAria": "Chart of jobs per queue over 24 hours",
+        "throughputHover": "{{name}}: {{done}} done · {{wait}} waiting · {{fail}} failed ({{rate}} succeeded)",
+        "throughputRate": "Success rate: {{rate}}",
         "inspectQueue": "Inspect queue"
       },
       "securityCompare": {
@@ -8214,7 +8215,7 @@
         "totalLabel": "Total accounts",
         "accountsUnit": "{{count}} accounts",
         "openRoleList": "Open {{role}} list",
-        "inspectHint": "Click slice to inspect",
+        "inspectHint": "Click the chart for details",
         "closeDetail": "Close details"
       },
       "hero": {
@@ -8226,8 +8227,8 @@
         "summaryAttention_one": "{{count}} item needs attention and {{online}} user is signed in.",
         "summaryAttention_other": "{{count}} items need attention and {{online}} users are signed in.",
         "summaryClear": "All services are running smoothly · {{online}} users currently online.",
-        "summaryLoading": "Syncing account metrics and system health…",
-        "opsTitle": "Today’s admin pulse",
+        "summaryLoading": "Loading account and system numbers…",
+        "opsTitle": "What to check today",
         "stepImports": "Imports",
         "stepImportsWait_one": "{{count}} waiting",
         "stepImportsWait_other": "{{count}} waiting",
@@ -8267,6 +8268,312 @@
           "Admin": "AD"
         },
         "roleTip": "{{role}}: {{count}} accounts ({{online}} online)"
+      }
+    },
+    "taskMonitoring": {
+      "nodesLabel": "Functions",
+      "listTitle": "Status of each function",
+      "listDescription": "Click a row to open the page where you handle it.",
+      "attentionDescription": "The most serious first, with where to handle it.",
+      "workersOff": "This server runs no background workers, so this function is off",
+      "workersOffNote": "“Off” means the server answering this page runs no background workers (a local machine sets BackgroundJobs:Enabled=false). On the Azure server they run, so these rows show their real state.",
+      "tileNotes": {
+        "none": "Nothing waiting"
+      },
+      "tiles": {
+        "notTaken": "Sessions without attendance",
+        "toGrade": "Work to grade",
+        "toReview": "AI feedback to review",
+        "scheduled": "Scheduled assignments",
+        "listsToReview": "Lists to review",
+        "aiResultsToReview": "AI results to review",
+        "gradingLate": "Grading over 3 days",
+        "dueSoon": "Due in 3 days",
+        "overdue": "Overdue work",
+        "waitingGrade": "Waiting for a grade",
+        "absences": "Absences",
+        "listsWaiting": "Lists waiting",
+        "overLimit": "Over the absence limit",
+        "atLimit": "At the absence limit",
+        "missedWork": "Missed in 14 days"
+      },
+      "eyebrow": {
+        "coordinator": "Task monitoring · Coordinator",
+        "mentor": "Task monitoring · Mentor",
+        "student": "Task monitoring · Student",
+        "hopeSchool": "Task monitoring · Hope School"
+      },
+      "subtitle": {
+        "coordinator": "Lists to review, AI question bank jobs, attendance, grading and scheduled assignments across every class.",
+        "mentor": "The work of the classes you teach: attendance, grading, AI feedback, scheduled assignments, exports and Google Calendar.",
+        "student": "Your deadlines, work waiting for a grade, AI feedback and absences in each class.",
+        "hopeSchool": "The student lists you sent, students near the absence limit and students missing work."
+      },
+      "attentionEmpty": {
+        "coordinator": "No list, job or class needs you right now.",
+        "mentor": "Nothing is waiting in your classes.",
+        "student": "Nothing is overdue and you are within every absence limit.",
+        "hopeSchool": "No list or student needs attention."
+      },
+      "thresholds": {
+        "coordinator": "Needs attention when a list waits over 2 days (an incident after 7), an AI result waits for review in the last 7 days, an ended session has no attendance, work waits over 3 days for a grade, or 3 AI feedbacks fail in 24 hours. A late or failed scheduled assignment is an incident.",
+        "mentor": "Needs attention when an ended session has no attendance, work waits over 3 days for a grade, or AI feedback fails or waits over 2 days for review. A late or failed scheduled assignment, or an export running over 10 minutes, is an incident.",
+        "student": "Needs attention when work is overdue or was missed in the last 14 days, or when you reach a class's absence limit. Going over the limit is an incident.",
+        "hopeSchool": "Needs attention when a list is rejected or waits over 2 days, a student reaches the absence limit, or misses 3 assignments in 14 days. Going over the absence limit is an incident."
+      },
+      "verdict": {
+        "unknown": "Loading your functions",
+        "healthy": "Everything is running fine",
+        "warning_one": "{{count}} function needs attention",
+        "warning_other": "{{count}} functions need attention",
+        "critical_one": "{{count}} function has an incident",
+        "critical_other": "{{count}} functions have an incident"
+      },
+      "items": {
+        "attendance": {
+          "name": "Attendance",
+          "healthy": "Every session that ended in the last 7 days has attendance",
+          "at": "Earliest missed session: {{when}}",
+          "action": "Open to catch up on attendance",
+          "facts": {
+            "waiting": "Left today",
+            "attention": "Not taken",
+            "done": "Taken"
+          },
+          "reasons": {
+            "notTaken_one": "{{count}} session ended without attendance; the system marked everyone absent",
+            "notTaken_other": "{{count}} sessions ended without attendance; the system marked everyone absent",
+            "notFinalized_one": "{{count}} session ended over an hour ago and is still open",
+            "notFinalized_other": "{{count}} sessions ended over an hour ago and are still open"
+          }
+        },
+        "grading": {
+          "name": "Grading",
+          "healthy": "No work has waited over 3 days for a grade",
+          "at": "The oldest waiting work was sent {{age}} ago",
+          "action": "Open grading",
+          "facts": {
+            "waiting": "To grade",
+            "attention": "Over 3 days",
+            "done": "Graded, 7 days"
+          },
+          "reasons": {
+            "gradingLate_one": "{{count}} submission has waited over 3 days",
+            "gradingLate_other": "{{count}} submissions have waited over 3 days"
+          }
+        },
+        "aiFeedback": {
+          "name": "AI feedback",
+          "healthy": "AI feedback is running normally",
+          "at": "The oldest feedback waiting for review was made {{age}} ago",
+          "action": "Open to review or grade by hand",
+          "facts": {
+            "waiting": "Generating",
+            "attention": "To review",
+            "failed": "Failed, 24 h",
+            "done": "Made, 24 h"
+          },
+          "reasons": {
+            "stuck_one": "{{count}} submission has been generating for over 15 minutes",
+            "stuck_other": "{{count}} submissions have been generating for over 15 minutes",
+            "failed_one": "{{count}} submission got no AI feedback in the last 24 hours; grade it by hand",
+            "failed_other": "{{count}} submissions got no AI feedback in the last 24 hours; grade them by hand",
+            "reviewLate_one": "{{count}} feedback waits for review; the oldest is over 2 days old",
+            "reviewLate_other": "{{count}} feedbacks wait for review; the oldest is over 2 days old"
+          }
+        },
+        "scheduledAssignments": {
+          "name": "Scheduled assignments",
+          "healthy": "Scheduled assignments go out on time",
+          "at": "Next one goes out: {{when}}",
+          "action": "Open assignments",
+          "facts": {
+            "waiting": "Scheduled",
+            "attention": "Late",
+            "failed": "Failed",
+            "done": "Sent, 24 h"
+          },
+          "reasons": {
+            "scheduleFailed_one": "{{count}} scheduled assignment failed to go out; publish it again",
+            "scheduleFailed_other": "{{count}} scheduled assignments failed to go out; publish them again",
+            "overdue_one": "{{count}} assignment is over 5 minutes past its time and still unpublished",
+            "overdue_other": "{{count}} assignments are over 5 minutes past their time and still unpublished"
+          }
+        },
+        "attendanceExports": {
+          "name": "Attendance exports",
+          "healthy": "Every file you asked for was exported",
+          "at": "The oldest request was sent {{age}} ago",
+          "action": "Open the class to export again",
+          "facts": {
+            "waiting": "In progress",
+            "failed": "Failed, 24 h",
+            "done": "Ready, 24 h"
+          },
+          "reasons": {
+            "stuck_one": "{{count}} file has been exporting for over 10 minutes",
+            "stuck_other": "{{count}} files have been exporting for over 10 minutes",
+            "failed_one": "{{count}} export failed in the last 24 hours",
+            "failed_other": "{{count}} exports failed in the last 24 hours"
+          }
+        },
+        "googleCalendar": {
+          "name": "Google Calendar",
+          "healthy": "Your calendar is syncing normally",
+          "at": "Last sync: {{when}}",
+          "action": "Open your profile to reconnect",
+          "reasons": {
+            "notConfigured": "Google Calendar is not set up on this server",
+            "notConnected": "You have not connected Google Calendar",
+            "reconnect": "Google revoked access; connect again",
+            "syncError": "The last sync failed; it will retry",
+            "syncLate": "Your calendar is over 10 minutes behind"
+          }
+        },
+        "importReviews": {
+          "name": "Student list reviews",
+          "healthy": "No list has waited over 2 days",
+          "at": "The oldest list was sent {{age}} ago",
+          "action": "Open list reviews",
+          "facts": {
+            "waiting": "To review",
+            "attention": "Over 2 days",
+            "done": "Reviewed, 7 days"
+          },
+          "reasons": {
+            "waitingLong_one": "{{count}} Hope School list has waited over 2 days",
+            "waitingLong_other": "{{count}} Hope School lists have waited over 2 days"
+          }
+        },
+        "questionBank": {
+          "name": "AI question bank",
+          "healthy": "Question jobs are running normally",
+          "at": "The oldest job was made {{age}} ago",
+          "action": "Open the question bank",
+          "facts": {
+            "waiting": "Running",
+            "attention": "To review",
+            "failed": "Failed, 24 h",
+            "done": "Done, 24 h"
+          },
+          "reasons": {
+            "stuck_one": "{{count}} job ran out of time without finishing",
+            "stuck_other": "{{count}} jobs ran out of time without finishing",
+            "failed_one": "{{count}} job failed in the last 24 hours",
+            "failed_other": "{{count}} jobs failed in the last 24 hours",
+            "review_one": "{{count}} AI result is waiting for your review",
+            "review_other": "{{count}} AI results are waiting for your review"
+          }
+        },
+        "assignments": {
+          "name": "Assignments",
+          "healthy": "Nothing is overdue",
+          "at": "Next deadline: {{when}}",
+          "action": "Open assignments",
+          "facts": {
+            "waiting": "Due in 3 days",
+            "attention": "Overdue, still open",
+            "failed": "Missed, 14 days",
+            "done": "Sent, 7 days"
+          },
+          "reasons": {
+            "overdue_one": "{{count}} assignment is overdue but still accepts late work",
+            "overdue_other": "{{count}} assignments are overdue but still accept late work",
+            "missed_one": "{{count}} assignment was missed in the last 14 days",
+            "missed_other": "{{count}} assignments were missed in the last 14 days"
+          }
+        },
+        "studentGrading": {
+          "name": "Grades",
+          "healthy": "Your work gets a grade once your teacher marks it",
+          "at": "Your oldest waiting work was sent {{age}} ago",
+          "action": "Open grades",
+          "facts": {
+            "waiting": "Waiting",
+            "done": "Graded, 7 days"
+          }
+        },
+        "studentAiFeedback": {
+          "name": "AI feedback",
+          "healthy": "AI feedback shows once your teacher approves it",
+          "at": "Latest feedback: {{when}}",
+          "action": "Open grades",
+          "facts": {
+            "waiting": "Waiting",
+            "failed": "Failed, 7 days",
+            "done": "Received, 7 days"
+          },
+          "reasons": {
+            "failed_one": "AI could not review {{count}} submission; your teacher will mark it",
+            "failed_other": "AI could not review {{count}} submissions; your teacher will mark them"
+          }
+        },
+        "absences": {
+          "name": "Absences",
+          "healthy": "No class is at its absence limit",
+          "at": "Last absence: {{when}}",
+          "action": "Open attendance",
+          "facts": {
+            "waiting": "Absences",
+            "attention": "At the limit",
+            "failed": "Over the limit",
+            "done": "Attended"
+          },
+          "reasons": {
+            "overLimit_one": "You are over the absence limit in {{count}} class",
+            "overLimit_other": "You are over the absence limit in {{count}} classes",
+            "atLimit_one": "You are at the absence limit in {{count}} class; one more goes over",
+            "atLimit_other": "You are at the absence limit in {{count}} classes; one more goes over"
+          }
+        },
+        "studentLists": {
+          "name": "Lists sent",
+          "healthy": "Every list you sent has been handled",
+          "at": "The oldest waiting list was sent {{age}} ago",
+          "action": "Open list history",
+          "facts": {
+            "waiting": "Waiting",
+            "failed": "Rejected, 7 days",
+            "done": "Approved, 7 days"
+          },
+          "reasons": {
+            "rejected_one": "{{count}} list was rejected in the last 7 days; fix it and send it again",
+            "rejected_other": "{{count}} lists were rejected in the last 7 days; fix them and send them again",
+            "waitingLong_one": "{{count}} list has waited over 2 days for the coordinator",
+            "waitingLong_other": "{{count}} lists have waited over 2 days for the coordinator"
+          }
+        },
+        "attendanceRisk": {
+          "name": "Students near the absence limit",
+          "healthy": "No student is at the absence limit",
+          "at": "Latest absence: {{when}}",
+          "action": "Open students",
+          "facts": {
+            "waiting": "Enrolled",
+            "attention": "At the limit",
+            "failed": "Over the limit"
+          },
+          "reasons": {
+            "overLimit_one": "{{count}} student-class pair is over the absence limit",
+            "overLimit_other": "{{count}} student-class pairs are over the absence limit",
+            "atLimit_one": "{{count}} student-class pair is at the limit; one more absence goes over",
+            "atLimit_other": "{{count}} student-class pairs are at the limit; one more absence goes over"
+          }
+        },
+        "missedWork": {
+          "name": "Missed work",
+          "healthy": "No student missed 3 or more assignments in 14 days",
+          "action": "Open students",
+          "facts": {
+            "waiting": "Missed, 14 days",
+            "attention": "Students missing 3+",
+            "done": "Sent, 7 days"
+          },
+          "reasons": {
+            "manyMissed_one": "{{count}} student missed 3 or more assignments in the last 14 days",
+            "manyMissed_other": "{{count}} students missed 3 or more assignments in the last 14 days"
+          }
+        }
       }
     }
   },

@@ -3,6 +3,7 @@ import { useTranslation } from "@/shared/i18n";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
+  Activity,
   GraduationCap,
   Bell,
   LayoutDashboard,
@@ -208,6 +209,11 @@ function buildNavigation(
         icon: ChartNoAxesCombined,
       },
       {
+        to: "/coordinator/task-monitoring",
+        label: t("taskMonitoring"),
+        icon: Activity,
+      },
+      {
         to: "/coordinator/assessments",
         label: t("placementTest"),
         icon: ClipboardList,
@@ -288,6 +294,11 @@ function buildNavigation(
           },
         ],
       },
+      {
+        to: "/mentor/task-monitoring",
+        label: t("taskMonitoring"),
+        icon: Activity,
+      },
     ],
     student: [
       { to: "/student", label: t("overview"), icon: LayoutDashboard },
@@ -329,6 +340,11 @@ function buildNavigation(
           },
         ],
       },
+      {
+        to: "/student/task-monitoring",
+        label: t("taskMonitoring"),
+        icon: Activity,
+      },
     ],
     "hope-school": [
       { to: "/hope-school-rep", label: t("overview"), icon: LayoutDashboard },
@@ -358,6 +374,11 @@ function buildNavigation(
             accent: "blue",
           },
         ],
+      },
+      {
+        to: "/hope-school-rep/task-monitoring",
+        label: t("taskMonitoring"),
+        icon: Activity,
       },
     ],
   };

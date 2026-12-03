@@ -10,6 +10,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
+import { buttonClassName } from "@/components/ui";
 import { ErrorState } from "@/components/common/AsyncStates";
 import { DolphinLoader } from "@/components/common/DolphinMascot";
 import { useTranslation } from "@/shared/i18n";
@@ -57,22 +58,42 @@ function VocabHub() {
   const data = overview.data;
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-8 pb-28 lg:pb-24">
+    <div className="mx-auto w-full max-w-6xl space-y-6 pb-28 lg:pb-24">
       <style>{VOCAB_CSS}</style>
-      <Link
-        to="/student/games"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:underline"
-      >
-        <ArrowLeft className="size-4" aria-hidden />
-        {pondText("games.title")}
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link
+          to="/student/games"
+          className={buttonClassName({
+            variant: "outline",
+            size: "sm",
+            className: "bg-white",
+          })}
+        >
+          <ArrowLeft className="size-4" aria-hidden />
+          {pondText("games.title")}
+        </Link>
+        {data.coinBalance !== null && (
+          <Link
+            to="/student/pond"
+            className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-3 py-1.5 text-xs font-bold tabular-nums text-amber-900 transition-colors hover:bg-amber-100"
+          >
+            <Coins className="size-3.5 text-amber-600" aria-hidden />
+            {pondText("games.coins", {
+              coins: data.coinBalance.toLocaleString(),
+            })}
+          </Link>
+        )}
+      </div>
       <Hero data={data} />
       <section className="vocab-rise space-y-3" aria-labelledby="vocab-rules">
         <div>
-          <h2 id="vocab-rules" className="text-xl font-black text-brand-950">
+          <h2
+            id="vocab-rules"
+            className="text-xl font-bold text-[var(--blue-950)]"
+          >
             {t("rules.title")}
           </h2>
-          <p className="text-sm text-slate-500">{t("rules.intro")}</p>
+          <p className="text-sm text-ink-muted">{t("rules.intro")}</p>
         </div>
         <VocabRulesGrid rules={data.rules} />
       </section>
@@ -87,15 +108,15 @@ function VocabHub() {
             <div>
               <h2
                 id={`tier-${tier}`}
-                className="text-xl font-black text-brand-950"
+                className="text-xl font-bold text-[var(--blue-950)]"
               >
                 {t(`tiers.${tier}.title`)}
               </h2>
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-ink-muted">
                 {t(`tiers.${tier}.description`)}
               </p>
             </div>
-            <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-slate-500 shadow-sm">
+            <span className="rounded-full border border-[var(--blue-100)] bg-white px-3 py-1 text-xs font-bold text-ink-muted shadow-2xs">
               {t("stageRange", { from: lists[0], to: lists[lists.length - 1] })}
             </span>
           </div>
@@ -127,7 +148,7 @@ function Hero({ data }: { data: VocabOverview }) {
         : t("phin.hubBack", { count: data.wordsRemembered });
 
   return (
-    <header className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-brand-700 to-brand-600 p-6 text-white shadow-[0_18px_40px_rgba(8,46,79,.22)] sm:p-8">
+    <header className="relative overflow-hidden rounded-[22px] bg-gradient-to-br from-brand-700 to-brand-600 p-6 text-white shadow-[0_14px_34px_rgb(8,46,79,0.16)] sm:p-8">
       <OceanBubbles />
       <div className="relative grid gap-6 lg:grid-cols-[1.3fr_1fr] lg:items-center">
         <div className="space-y-4">
@@ -176,7 +197,7 @@ function Hero({ data }: { data: VocabOverview }) {
           />
           <Link
             to="/student/vocab/notebook"
-            className="col-span-2 flex items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 text-sm font-black text-sky-700 shadow-lg transition hover:-translate-y-0.5 hover:shadow-xl"
+            className="col-span-2 flex items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 text-sm font-black text-brand-700 shadow-md transition hover:-translate-y-0.5 hover:shadow-lg"
           >
             <NotebookPen className="h-4 w-4" />{" "}
             {t("openNotebook", { count: data.wordsSeen })}
@@ -231,7 +252,7 @@ function StageCard({
     (summary.wordsRemembered / Math.max(1, summary.wordCount)) * 100,
   );
   return (
-    <article className="group flex flex-col overflow-hidden rounded-3xl bg-white shadow-[0_8px_24px_rgba(15,23,42,.08)] ring-1 ring-slate-100 transition hover:-translate-y-1 hover:shadow-[0_16px_36px_rgba(15,23,42,.14)]">
+    <article className="group flex flex-col overflow-hidden rounded-[22px] border border-[var(--blue-100)] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)] transition hover:-translate-y-0.5 hover:border-brand-300">
       <div
         className="relative flex h-32 items-end justify-between overflow-hidden bg-cover p-4 text-white transition-[background-size] duration-500"
         style={stageBackground(stage)}
@@ -301,8 +322,8 @@ function LessonButton({
       className={cn(
         "flex flex-col items-center gap-1 rounded-2xl border-2 px-1 py-2 text-xs font-bold transition hover:-translate-y-0.5",
         lesson.doneToday
-          ? "border-indigo-100 bg-indigo-50 text-indigo-700"
-          : "border-slate-100 bg-slate-50 text-slate-700 hover:bg-white",
+          ? "border-brand-200 bg-brand-50 text-brand-800"
+          : "border-[var(--blue-100)] bg-slate-50 text-slate-700 hover:bg-white",
       )}
       aria-label={t("lessonAria", {
         lesson: lesson.lesson,

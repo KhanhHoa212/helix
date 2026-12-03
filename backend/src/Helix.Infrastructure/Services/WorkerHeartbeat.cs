@@ -21,6 +21,7 @@ public sealed class WorkerHeartbeat(IServiceProvider services, IDateTimeService 
     public const string SessionCleanup = "sessionCleanup";
     public const string GoogleCalendar = "googleCalendar";
     public const string Pronunciation = "pronunciation";
+    public const string AssistantRetention = "assistantRetention";
 
     /// <summary>Every worker with the wait between its rounds, read from its loop. Pronunciation only wakes for recordings.</summary>
     public static readonly IReadOnlyList<(string Key, Type Type, TimeSpan? Interval)> Workers =
@@ -33,6 +34,7 @@ public sealed class WorkerHeartbeat(IServiceProvider services, IDateTimeService 
         (FileCleanup, typeof(AssignmentFileDeletionWorker), TimeSpan.FromSeconds(5)),
         (SessionCleanup, typeof(RefreshTokenCleanupWorker), TimeSpan.FromHours(1)),
         (GoogleCalendar, typeof(GoogleCalendarWorker), TimeSpan.FromSeconds(2)),
+        (AssistantRetention, typeof(AssistantConversationRetentionWorker), TimeSpan.FromHours(1)),
         (Pronunciation, typeof(PronunciationScoringWorker), null),
     ];
 

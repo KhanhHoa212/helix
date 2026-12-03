@@ -1,6 +1,7 @@
 import {
   BrainCircuit,
   ClipboardCheck,
+  Eraser,
   HeartPulse,
   type LucideIcon,
 } from "lucide-react";
@@ -32,6 +33,7 @@ const text = (key: string, options?: Record<string, unknown>) =>
 const WORKER_ICONS: Record<MonitoringWorkerKey, LucideIcon> = {
   ...QUEUE_ICONS,
   attendanceFinalization: ClipboardCheck,
+  assistantRetention: Eraser,
 };
 
 /** Seconds between two ISO times, so "3 seconds ago" is measured against the server's own clock. */

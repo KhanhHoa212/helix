@@ -202,6 +202,7 @@ export type AuditAction =
   | "Class.MentorRemoved"
   | "Class.SessionsGenerated"
   | "Class.TimetableRebuilt"
+  | "ClassAssistant.ConversationDeleted"
   | "Session.Created"
   | "Session.Rescheduled"
   | "Session.Cancelled"
@@ -283,6 +284,7 @@ export const AUDIT_ACTION_GROUPS: AuditActionGroup[] = [
       "Class.MentorRemoved",
       "Class.SessionsGenerated",
       "Class.TimetableRebuilt",
+      "ClassAssistant.ConversationDeleted",
       "Enrollment.Transferred",
       "Enrollment.Dropped",
     ],

@@ -10,6 +10,7 @@ import {
 import AdminLayout from "@/layouts/AdminLayout";
 import AppShell from "@/layouts/AppShell";
 import { AuthProvider, useAuth } from "@/features/auth/AuthContext";
+import { ClassAssistantStateProvider } from "@/features/class-assistant/state/ClassAssistantStateProvider";
 import ProtectedRoute from "@/features/auth/ProtectedRoute";
 import {
   LoadingState,
@@ -324,6 +325,14 @@ const Guarded = ({
   </ProtectedRoute>
 );
 
+/** The assistant report is a tab of the monitoring page now; old links keep their period and page. */
+const AdminAssistantReportRedirect = () => {
+  const [params] = useSearchParams();
+  const next = new URLSearchParams(params);
+  next.set("tab", "assistant");
+  return <Navigate to={`/admin/monitoring?${next.toString()}`} replace />;
+};
+
 /** `<Navigate>` does not interpolate `:id`, so legacy batch links resolve the param here. */
 const HopeImportBatchRedirect = () => {
   const { id } = useParams();
@@ -595,6 +604,10 @@ function AppRoutes() {
             <AuditLogPage />
           </Guarded>
         }
+      />
+      <Route
+        path="/admin/ai-assistant"
+        element={<AdminAssistantReportRedirect />}
       />
       <Route
         path="/coordinator"
@@ -1346,11 +1359,13 @@ export default function App({
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider initialSession={initialSession} restore={restore}>
-        <PondLoginReward />
-        <ScrollToHash />
-        <Suspense fallback={<LoadingState label={t("states.loadingPage")} />}>
-          <AppRoutes />
-        </Suspense>
+        <ClassAssistantStateProvider>
+          <PondLoginReward />
+          <ScrollToHash />
+          <Suspense fallback={<LoadingState label={t("states.loadingPage")} />}>
+            <AppRoutes />
+          </Suspense>
+        </ClassAssistantStateProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

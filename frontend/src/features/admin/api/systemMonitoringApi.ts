@@ -96,7 +96,8 @@ export type MonitoringWorkerKey =
   | "fileCleanup"
   | "sessionCleanup"
   | "googleCalendar"
-  | "pronunciation";
+  | "pronunciation"
+  | "assistantRetention";
 
 /** One background worker of the server that answered. */
 export interface MonitoringWorker {

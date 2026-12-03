@@ -56,6 +56,10 @@ public static class RateLimitingExtensions
         var speakingPerMinute = configuration.GetValue("RateLimiting:AiSpeaking:PermitLimit", 20);
         var speakingPerDay = configuration.GetValue("RateLimiting:AiSpeaking:DailyLimit", 300);
 
+        // One chat turn is one Gemini call: 10 a minute is a fast typist, 200 a day is about ten full conversations.
+        var assistantPerMinute = configuration.GetValue("RateLimiting:AiAssistant:PermitLimit", 10);
+        var assistantPerDay = configuration.GetValue("RateLimiting:AiAssistant:DailyLimit", 200);
+
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -90,6 +94,9 @@ public static class RateLimitingExtensions
 
             options.AddPolicy(RateLimitingPolicies.AiSpeaking, httpContext =>
                 CreateAiSpeakingPartition(httpContext, speakingPerMinute, speakingPerDay));
+
+            options.AddPolicy(RateLimitingPolicies.AiAssistant, httpContext =>
+                CreateAiAssistantPartition(httpContext, assistantPerMinute, assistantPerDay));
         });
 
         return services;
@@ -187,13 +194,25 @@ public static class RateLimitingExtensions
     public static RateLimitPartition<string> CreateAiSpeakingPartition(
         HttpContext httpContext,
         int perMinute,
+        int perDay) => CreateUserBudgetPartition(httpContext, "ai_speaking", perMinute, perDay);
+
+    /// <summary>The class creation assistant: the same per-minute plus per-day shape, in its own partitions.</summary>
+    public static RateLimitPartition<string> CreateAiAssistantPartition(
+        HttpContext httpContext,
+        int perMinute,
+        int perDay) => CreateUserBudgetPartition(httpContext, "ai_assistant", perMinute, perDay);
+
+    private static RateLimitPartition<string> CreateUserBudgetPartition(
+        HttpContext httpContext,
+        string prefix,
+        int perMinute,
         int perDay)
     {
         var userId = httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
             ?? httpContext.User.FindFirst("sub")?.Value;
         var partitionKey = !string.IsNullOrWhiteSpace(userId)
-            ? "ai_speaking_user:" + userId
-            : "ai_speaking_ip:" + ResolveClientIp(httpContext);
+            ? prefix + "_user:" + userId
+            : prefix + "_ip:" + ResolveClientIp(httpContext);
 
         return RateLimitPartition.Get(partitionKey, _ => RateLimiter.CreateChained(
             new SlidingWindowRateLimiter(new SlidingWindowRateLimiterOptions
@@ -256,7 +275,9 @@ public static class RateLimitingExtensions
             success = false,
             message = policy == RateLimitingPolicies.AiSpeaking
                 ? "Bạn đã gửi quá nhiều lượt luyện nói. Nghỉ một chút rồi thử lại nhé."
-                : "Too many requests. Please try again later.",
+                : policy == RateLimitingPolicies.AiAssistant
+                    ? "Bạn đã gửi quá nhiều yêu cầu cho trợ lý. Nghỉ một chút rồi thử lại nhé."
+                    : "Too many requests. Please try again later.",
             errors = (IDictionary<string, string[]>?)null
         };
 

@@ -870,13 +870,13 @@ export function WordShooterArena({
     setSfxMuted(next);
   };
 
-  // Visual theme per mode (matching Parroto screenshots!)
+  // Deep-ocean HELIX stage backdrops keeping high contrast for arcade targets.
   const stageBackdropClass =
     subMode === "sound"
-      ? "from-[#2d1e07] via-[#1f1508] to-[#120c05] border-amber-500/40"
+      ? "from-[#0c2d48] via-[#133b5c] to-[#082032] border-amber-400/45"
       : subMode === "meaning"
-        ? "from-[#062436] via-[#0b3342] to-[#081c29] border-emerald-400/40"
-        : "from-[#12163b] via-[#1a1847] to-[#0b0e26] border-indigo-400/40";
+        ? "from-[#082e4f] via-[#0b466b] to-[#062238] border-sky-400/45"
+        : "from-[#07213a] via-[#0b3860] to-[#051629] border-brand-400/50";
 
   const lockedTarget = frame.active.find((w) => w.uid === frame.lockedUid);
   const damageFlashing =
@@ -885,12 +885,12 @@ export function WordShooterArena({
   return (
     <div
       onPointerDown={() => gameSfx.warmup()}
-      className={`relative overflow-hidden rounded-3xl border-2 bg-gradient-to-b shadow-2xl select-none transition-transform ${stageBackdropClass} ${
+      className={`relative overflow-hidden rounded-[22px] border-2 bg-gradient-to-b shadow-[0_14px_34px_rgb(8,46,79,0.22)] select-none transition-transform ${stageBackdropClass} ${
         damageFlashing ? "ring-4 ring-rose-500/80" : ""
       }`}
       style={{ minHeight: "560px" }}
     >
-      {/* Decorative Starfield & Theme Planet */}
+      {/* Decorative Starfield */}
       <div
         className="pointer-events-none absolute inset-0 opacity-60"
         style={{
@@ -899,17 +899,6 @@ export function WordShooterArena({
         }}
         aria-hidden="true"
       />
-
-      {subMode === "word" && (
-        <div
-          className="pointer-events-none absolute top-14 right-14 hidden sm:block"
-          aria-hidden="true"
-        >
-          <div className="relative h-20 w-20 rounded-full bg-gradient-to-br from-amber-300 via-orange-500 to-rose-700 shadow-[0_0_40px_rgba(249,115,22,0.45)]">
-            <div className="absolute -inset-x-6 top-7 h-5 -rotate-12 rounded-full border-4 border-amber-200/45" />
-          </div>
-        </div>
-      )}
 
       {/* Top HUD Ribbon (Score, Milestone Flag, Hearts) */}
       <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 pt-4">
@@ -1012,7 +1001,7 @@ export function WordShooterArena({
             onClick={onReshuffle}
             title={t("dictation.shooter.reshuffleBtn")}
             aria-label={t("dictation.shooter.reshuffleBtn")}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/80 border border-white/20 text-indigo-300 hover:bg-indigo-500/30 transition-colors cursor-pointer backdrop-blur-sm"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/80 border border-white/20 text-sky-300 hover:bg-sky-500/30 transition-colors cursor-pointer backdrop-blur-sm"
           >
             <Shuffle size={15} />
           </button>
@@ -1323,7 +1312,7 @@ export function WordShooterArena({
           className="pointer-events-none absolute bottom-16 right-4 sm:right-8 z-30 flex items-end gap-3 animate-bounce"
           style={{ animationDuration: "1.2s" }}
         >
-          <div className="relative rounded-2xl border-2 border-sky-300 bg-gradient-to-r from-sky-950/95 via-indigo-950/95 to-slate-900/95 px-4 py-2.5 text-white shadow-[0_0_25px_rgba(56,189,248,0.5)] backdrop-blur-md">
+          <div className="relative rounded-2xl border-2 border-sky-300 bg-gradient-to-r from-sky-950/95 via-brand-950/95 to-slate-900/95 px-4 py-2.5 text-white shadow-[0_0_25px_rgba(56,189,248,0.5)] backdrop-blur-md">
             <div className="flex items-center gap-1.5 pb-0.5">
               <span className="text-[10px] font-black uppercase tracking-wider text-sky-400">
                 {t("dictation.arena.phinCheerLabel")}
@@ -1338,7 +1327,7 @@ export function WordShooterArena({
             <div className="absolute -bottom-2 right-6 h-3 w-3 rotate-45 border-b-2 border-r-2 border-sky-300 bg-slate-900" />
           </div>
 
-          <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-sky-300/80 bg-gradient-to-b from-sky-400 to-indigo-600 p-0.5 shadow-[0_0_20px_rgba(56,189,248,0.7)] ring-2 ring-white/40">
+          <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-sky-300/80 bg-gradient-to-b from-sky-400 to-brand-700 p-0.5 shadow-[0_0_20px_rgba(56,189,248,0.7)] ring-2 ring-white/40">
             <img
               src="/assets/games/spelling-bee.png"
               alt="Phin the Dolphin"

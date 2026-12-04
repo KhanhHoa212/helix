@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   Bell,
+  Bot,
   BookOpen,
   CalendarDays,
   ChevronDown,
@@ -34,6 +35,8 @@ import { useNotificationHub } from "@/features/notifications/hooks/useNotificati
 import { NotificationPopover } from "@/features/notifications/components/NotificationPopover";
 import { NotificationErrorBoundary } from "@/features/notifications/components/NotificationErrorBoundary";
 import { useAuth } from "@/features/auth/AuthContext";
+import ClassAssistantDock from "@/features/class-assistant/components/ClassAssistantDock";
+import { invalidateAcademicOperations } from "@/features/coordinator/queryKeys";
 import {
   readNumericLayoutPreference,
   writeNumericLayoutPreference,
@@ -113,6 +116,12 @@ function buildAdminNavigation(t: TFunction<"navigation">): {
             label: t("auditTrail"),
             icon: ScrollText,
             description: t("auditDescription"),
+          },
+          {
+            to: "/admin/ai-assistant",
+            label: t("aiAssistantReport"),
+            icon: Bot,
+            description: t("aiAssistantReportDescription"),
           },
           {
             to: "/admin/import-reviews",
@@ -852,6 +861,16 @@ export default function AdminLayout({
           </main>
         </div>
       </div>
+      {accountRole === "Admin" ? (
+        <ClassAssistantDock
+          links={{
+            program: (id) => `/admin/academic/programs/${id}`,
+            course: (id) => `/admin/academic/courses/${id}`,
+            class: (id) => `/admin/academic/classes/${id}`,
+          }}
+          onCreated={() => void invalidateAcademicOperations(queryClient)}
+        />
+      ) : null}
     </div>
   );
 }

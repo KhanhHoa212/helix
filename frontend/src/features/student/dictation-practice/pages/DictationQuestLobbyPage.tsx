@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "@/shared/i18n";
-import { Button } from "@/components/ui";
+import { Button, buttonClassName } from "@/components/ui";
+import { VOCAB_KEY, vocabApi } from "@/features/student/vocab/vocabApi";
 import {
   EmptyState,
   ErrorState,
@@ -99,6 +100,14 @@ export default function DictationQuestLobbyPage({
       dictationPracticeApi.getStages({ pageSize: 50 }, { signal }),
   });
 
+  const vocabOverview = useQuery({
+    queryKey: VOCAB_KEY,
+    queryFn: vocabApi.overview,
+  });
+
+  const { t: pondText } = useTranslation("pond");
+  const coinBalance = vocabOverview.data?.coinBalance ?? null;
+
   const stats = stagesQuery.data?.playerStats;
   const availableDecks: PracticeStageSummary[] = useMemo(
     () => stagesQuery.data?.stages?.items ?? [],
@@ -155,7 +164,11 @@ export default function DictationQuestLobbyPage({
               onClick={() =>
                 onBackToHub ? onBackToHub() : navigate("/student/games")
               }
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-2xs cursor-pointer"
+              className={buttonClassName({
+                variant: "outline",
+                size: "sm",
+                className: "bg-white",
+              })}
             >
               <ArrowLeft size={15} />
               {t("dictation.lobby.backToAiHub")}
@@ -168,7 +181,7 @@ export default function DictationQuestLobbyPage({
                 {t("dictation.lobby.eyebrow")}
               </span>
             )}
-            <h1 className="text-xl font-bold text-slate-900 m-0">
+            <h1 className="text-xl font-bold text-[var(--blue-950)] m-0">
               {modeLocked
                 ? t(activeModeTitleKey)
                 : t("dictation.shooter.arcadeTitle")}
@@ -176,20 +189,33 @@ export default function DictationQuestLobbyPage({
           </div>
         </div>
 
-        <Button
-          variant="outline"
-          size="sm"
-          icon={Plus}
-          onClick={() => setCustomModalOpen(true)}
-          className="border-slate-200 bg-white text-slate-700 hover:bg-slate-50 shadow-2xs"
-        >
-          {t("dictation.shooter.openCustomModalBtn")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {coinBalance !== null && (
+            <Link
+              to="/student/pond"
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-3 py-1.5 text-xs font-bold tabular-nums text-amber-900 transition-colors hover:bg-amber-100"
+            >
+              <Coins size={14} className="text-amber-600" />
+              {pondText("games.coins", {
+                coins: coinBalance.toLocaleString(),
+              })}
+            </Link>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            icon={Plus}
+            onClick={() => setCustomModalOpen(true)}
+            className="bg-white"
+          >
+            {t("dictation.shooter.openCustomModalBtn")}
+          </Button>
+        </div>
       </div>
 
       {/* Player Stats Strip (only shown when standalone) */}
       {!modeLocked && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 text-slate-900 shadow-2xs">
+        <section className="rounded-[22px] border border-[var(--blue-100)] bg-white p-4 sm:p-5 text-[var(--blue-950)] shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
               <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-600 text-xl font-bold text-white shadow-xs">
@@ -199,14 +225,14 @@ export default function DictationQuestLobbyPage({
                 <p className="text-xs font-bold text-brand-700 m-0">
                   {t("dictation.lobby.playerRankTitle")}
                 </p>
-                <h2 className="text-base sm:text-lg font-bold text-slate-900 m-0">
+                <h2 className="text-base sm:text-lg font-bold text-[var(--blue-950)] m-0">
                   {t("dictation.shooter.arcadeHeroDesc")}
                 </h2>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 text-xs font-semibold text-slate-700">
-              <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 shadow-2xs">
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--blue-100)] bg-white px-3 py-1.5">
                 <Star size={14} className="fill-amber-400 text-amber-500" />
                 <span>
                   {t("dictation.shooter.starsCount", {
@@ -214,7 +240,7 @@ export default function DictationQuestLobbyPage({
                   })}
                 </span>
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 shadow-2xs">
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--blue-100)] bg-white px-3 py-1.5">
                 <Flame size={14} className="text-orange-500" />
                 <span>
                   {t("dictation.shooter.maxCombo", {
@@ -222,7 +248,7 @@ export default function DictationQuestLobbyPage({
                   })}
                 </span>
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 shadow-2xs">
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--blue-100)] bg-white px-3 py-1.5">
                 <Trophy size={14} className="text-emerald-600" />
                 <span>
                   {t("dictation.shooter.completedDecks", {
@@ -254,20 +280,20 @@ export default function DictationQuestLobbyPage({
                 key={mode}
                 type="button"
                 onClick={() => setSubMode(mode)}
-                className={`group flex flex-col overflow-hidden rounded-2xl border-2 bg-white text-left transition-all cursor-pointer ${
+                className={`group flex flex-col overflow-hidden rounded-[22px] border-2 bg-white text-left shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)] transition-all cursor-pointer ${
                   active
-                    ? "border-brand-600 shadow-md ring-2 ring-brand-500/20"
-                    : "border-slate-200 hover:border-brand-300"
+                    ? "border-brand-600 ring-2 ring-brand-500/20"
+                    : "border-[var(--blue-100)] hover:border-brand-300"
                 }`}
               >
                 <div className="relative h-32 w-full overflow-hidden bg-slate-900">
                   <GameModeCardCover mode={mode} className="h-32" />
                 </div>
                 <div className="p-4">
-                  <h3 className="text-sm font-bold text-slate-900 m-0">
+                  <h3 className="text-sm font-bold text-[var(--blue-950)] m-0">
                     {t(titleKey)}
                   </h3>
-                  <p className="mt-1 text-xs text-slate-600 line-clamp-2 m-0">
+                  <p className="mt-1 text-xs text-ink-muted line-clamp-2 m-0">
                     {t(descKey)}
                   </p>
                 </div>
@@ -278,13 +304,13 @@ export default function DictationQuestLobbyPage({
       )}
 
       {/* Single-Step Setup Bar: Choose Difficulty + Filter Level */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4 shadow-2xs">
+      <section className="rounded-[22px] border border-[var(--blue-100)] bg-white p-4 sm:p-5 space-y-4 shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-slate-900 m-0">
+            <h2 className="text-base font-bold text-[var(--blue-950)] m-0">
               {t("pond:games.typing.stepDeckTitle")}
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5 m-0">
+            <p className="text-xs text-ink-muted mt-0.5 m-0">
               {t("dictation.shooter.step2Desc")}
             </p>
           </div>
@@ -387,10 +413,10 @@ export default function DictationQuestLobbyPage({
                 key={deck.id}
                 type="button"
                 onClick={() => launchDeck(deck.id)}
-                className={`group flex flex-col justify-between text-left rounded-2xl border p-4 transition-all duration-150 cursor-pointer ${
+                className={`group flex flex-col justify-between text-left rounded-[22px] border p-4 shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)] transition-all duration-150 cursor-pointer ${
                   isCustom
-                    ? "border-indigo-300 bg-indigo-50/30 hover:border-indigo-500 hover:shadow-md hover:-translate-y-0.5"
-                    : "border-slate-200 bg-white hover:border-brand-500 hover:shadow-md hover:-translate-y-0.5"
+                    ? "border-brand-300 bg-brand-50/40 hover:border-brand-500 hover:-translate-y-0.5"
+                    : "border-[var(--blue-100)] bg-white hover:border-brand-400 hover:-translate-y-0.5"
                 }`}
               >
                 <div>
@@ -398,7 +424,7 @@ export default function DictationQuestLobbyPage({
                     <span className="text-2xl">{icon}</span>
                     <div className="flex items-center gap-1.5">
                       {isCustom && (
-                        <span className="rounded-lg bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                        <span className="rounded-lg bg-brand-600 px-2 py-0.5 text-[10px] font-bold text-white">
                           {t("dictation.shooter.customDeckTag")}
                         </span>
                       )}

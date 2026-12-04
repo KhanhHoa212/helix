@@ -121,6 +121,126 @@ async function mockApi(page, role, authenticated = true) {
           attentionCounts: { all: 0, mentor: 0, schedule: 0, period: 0 },
         },
       });
+    // The Admin dashboard shows the class assistant totals; without this an unmocked call would be a 404 console error.
+    if (url.pathname === "/api/class-assistant/stats")
+      return route.fulfill({
+        json: {
+          days: 30,
+          conversations: 12,
+          programsCreated: 3,
+          coursesCreated: 5,
+          classesCreated: 7,
+          completionRate: 0.58,
+          averageResponseSeconds: 2.4,
+          aiErrors: 1,
+          inputTokens: 18200,
+          outputTokens: 2100,
+          thumbsUp: 9,
+          thumbsDown: 1,
+          positiveRate: 0.9,
+        },
+      });
+    if (url.pathname === "/api/class-assistant/report")
+      return route.fulfill({
+        json: {
+          days: 30,
+          periodStart: "2026-11-04T17:00:00Z",
+          summary: {
+            days: 30,
+            conversations: 12,
+            programsCreated: 3,
+            coursesCreated: 5,
+            classesCreated: 7,
+            completionRate: 0.58,
+            averageResponseSeconds: 2.4,
+            aiErrors: 1,
+            inputTokens: 18200,
+            outputTokens: 2100,
+            thumbsUp: 9,
+            thumbsDown: 1,
+            positiveRate: 0.9,
+          },
+          previous: {
+            days: 30,
+            conversations: 8,
+            programsCreated: 1,
+            coursesCreated: 2,
+            classesCreated: 4,
+            completionRate: 0.5,
+            averageResponseSeconds: 3.1,
+            aiErrors: 2,
+            inputTokens: 12000,
+            outputTokens: 1500,
+            thumbsUp: 4,
+            thumbsDown: 2,
+            positiveRate: 0.66,
+          },
+          daily: [
+            {
+              date: "2026-12-01",
+              conversationsStarted: 2,
+              programsCreated: 1,
+              coursesCreated: 0,
+              classesCreated: 1,
+              turns: 6,
+              failedTurns: 1,
+            },
+            {
+              date: "2026-12-02",
+              conversationsStarted: 0,
+              programsCreated: 0,
+              coursesCreated: 0,
+              classesCreated: 0,
+              turns: 0,
+              failedTurns: 0,
+            },
+          ],
+          byModel: [
+            {
+              path: "Agent",
+              model: "gemini-2.5-flash",
+              promptVersion: "class-assistant-agent-v2",
+              turns: 6,
+              succeeded: 5,
+              successRate: 0.83,
+              averageLatencySeconds: 2.4,
+              p95LatencySeconds: 4.8,
+              inputTokens: 18200,
+              outputTokens: 2100,
+              averageToolHops: 2.5,
+              fallbackModelTurns: 0,
+            },
+          ],
+          errors: [{ errorCode: "ASSISTANT_AI_TIMEOUT", count: 1 }],
+          feedback: { thumbsUp: 9, thumbsDown: 1, positiveRate: 0.9 },
+          metricsSince: "2026-12-01T03:00:00Z",
+        },
+      });
+    if (url.pathname === "/api/class-assistant/report/users")
+      return route.fulfill({
+        json: {
+          items: [
+            {
+              userId: 2,
+              fullName: "Coordinator One",
+              role: "Coordinator",
+              conversations: 5,
+              programsCreated: 1,
+              coursesCreated: 1,
+              classesCreated: 2,
+              turns: 14,
+              failedTurns: 1,
+              thumbsUp: 3,
+              thumbsDown: 0,
+              lastUsedAt: "2026-12-02T03:00:00Z",
+            },
+          ],
+          pageNumber: 1,
+          pageSize: 10,
+          totalCount: 1,
+          totalPages: 1,
+        },
+      });
     if (url.pathname === "/api/learningprofiles/me")
       return route.fulfill({
         json: {
@@ -218,6 +338,7 @@ try {
     "/admin/users",
     "/admin/import-reviews",
     "/admin/audit",
+    "/admin/ai-assistant",
     "/coordinator",
     "/coordinator/import-reviews",
     "/coordinator/programs",

@@ -39,6 +39,8 @@ import { useNotificationHub } from "@/features/notifications/hooks/useNotificati
 import { NotificationPopover } from "@/features/notifications/components/NotificationPopover";
 import { NotificationErrorBoundary } from "@/features/notifications/components/NotificationErrorBoundary";
 import { useAuth } from "@/features/auth/AuthContext";
+import ClassAssistantDock from "@/features/class-assistant/components/ClassAssistantDock";
+import { invalidateAcademicOperations } from "@/features/coordinator/queryKeys";
 import { useAcademicCalendarRefresh } from "@/features/coordinator/hooks/useAcademicCalendarRefresh";
 import type { UserRole } from "@/features/auth/types";
 import { cn } from "@/shared/utils/cn";
@@ -1275,6 +1277,17 @@ export default function AppShell({
           {children}
         </main>
       </div>
+
+      {role === "coordinator" ? (
+        <ClassAssistantDock
+          links={{
+            program: (id) => `/coordinator/programs/${id}`,
+            course: (id) => `/coordinator/courses/${id}`,
+            class: (id) => `/coordinator/classes/${id}`,
+          }}
+          onCreated={() => void invalidateAcademicOperations(queryClient)}
+        />
+      ) : null}
 
       {role === "student" ? (
         <nav

@@ -17,6 +17,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
+import { MicWave } from "./MicWave";
 import { useTranslation } from "@/shared/i18n";
 import { getScenarioPersona } from "../data/scenarios";
 import { isFreeChat } from "../data/freeChat";
@@ -533,6 +534,8 @@ export function AiVoiceCallView({
               status={status}
               mode={mode}
               isRecordingTap={isRecordingTap}
+              isUserTalking={isUserTalking}
+              micLevel={micLevel}
               onClick={onPrimary}
             />
 
@@ -1076,11 +1079,16 @@ function PrimaryButton({
   status,
   mode,
   isRecordingTap,
+  isUserTalking,
+  micLevel,
   onClick,
 }: {
   status: CallStatus;
   mode: SpeakingMode;
   isRecordingTap: boolean;
+  /** The mic is recording the learner (talking, or the short wait before a hands-free turn is sent). */
+  isUserTalking: boolean;
+  micLevel: number;
   onClick: () => void;
 }) {
   // Tap mode: a second tap while the mic is still opening would have nothing to stop.
@@ -1096,8 +1104,17 @@ function PrimaryButton({
       icon = <Play size={24} className="translate-x-0.5 fill-brand-600 text-brand-600" />;
       label = "Resume speaking";
     }
+    // Recording: sound-wave bars jump with the voice where the mic icon was.
+    if (isUserTalking) icon = <MicWave level={micLevel} bars={5} className="text-emerald-600" />;
   } else if (isRecordingTap) {
-    icon = <Square size={20} className="fill-current text-white" />;
+    // Stop square in the middle (that is what a tap does), the wave on both sides.
+    icon = (
+      <span className="flex items-center gap-1.5 text-white">
+        <MicWave level={micLevel} bars={[0.45, 0.75, 1]} className="h-6 gap-[2px]" />
+        <Square size={16} className="shrink-0 fill-current" />
+        <MicWave level={micLevel} bars={[1, 0.75, 0.45]} className="h-6 gap-[2px]" />
+      </span>
+    );
     label = "Finish speaking";
   } else if (isBusy) {
     icon = <DolphinSpinner size={24} />;
@@ -1128,11 +1145,11 @@ function PrimaryButton({
 }
 
 /**
- * Developer readout of the hands-free detector (`?vadDebug=1`): shows whether a slow send is the
- * wait itself or the room still counting as voice (level at or above threshold).
+ * Developer readout of the hands-free detector (`?vadDebug=1`): the chance that the sound is a voice,
+ * how loud it is next to the learner's usual level, and how much voice the turn holds so far.
  */
 function VadDebugPanel({ info }: { info: VadDebugInfo }) {
-  const heard = info.level >= info.threshold;
+  const voiceLike = info.probability >= 0.5;
   const seconds = (ms: number) => (ms / 1000).toFixed(1);
   return (
     <div
@@ -1143,16 +1160,22 @@ function VadDebugPanel({ info }: { info: VadDebugInfo }) {
         phase <span className="font-bold">{info.phase}</span>
       </div>
       <div>
-        level{" "}
-        <span className={heard ? "font-bold text-amber-300" : "text-emerald-300"}>
-          {info.level.toFixed(1)}
+        voice{" "}
+        <span className={voiceLike ? "font-bold text-amber-300" : "text-emerald-300"}>
+          {info.probability.toFixed(2)}
         </span>{" "}
-        / thr {info.threshold.toFixed(1)} · floor {info.floor.toFixed(1)}
+        · level {info.levelDb} dB · usual{" "}
+        {info.referenceDb === null ? "unknown" : `${info.referenceDb} dB`}
       </div>
       <div>
         quiet {seconds(info.quietMs)} / wait {seconds(info.silenceMs)} s
       </div>
-      <div>since voice {seconds(info.sinceVoiceMs)} s</div>
+      <div>
+        voiced {seconds(info.voicedMs)} s ·{" "}
+        <span className={info.verified ? "text-emerald-300" : "text-amber-300"}>
+          {info.verified ? "will send" : "too little"}
+        </span>
+      </div>
     </div>
   );
 }

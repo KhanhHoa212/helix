@@ -297,12 +297,6 @@ export function RoleBentoMonitoring({
             </section>
           </div>
 
-          {!data.workersEnabled &&
-            data.items.some((item) => item.reason === "workersOff") && (
-              <p className="m-0 rounded-xl border border-line bg-white px-4 py-2.5 text-xs text-ink-muted">
-                {t("taskMonitoring.workersOffNote")}
-              </p>
-            )}
           <p className="m-0 px-1 text-xs text-ink-subtle">
             {t(`taskMonitoring.thresholds.${role}`)}
           </p>

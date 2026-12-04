@@ -840,10 +840,8 @@ export default function AppShell({
   return (
     <div
       className={cn(
-        "app-canvas",
-        containedContent
-          ? "flex h-dvh flex-col overflow-hidden"
-          : "min-h-screen",
+        "app-canvas flex flex-col",
+        containedContent ? "h-dvh overflow-hidden" : "min-h-screen",
       )}
     >
       <header className="sticky top-0 z-[60] shrink-0 border-b border-slate-200/60 glass">
@@ -1272,14 +1270,14 @@ export default function AppShell({
 
       <div
         className={
-          containedContent ? "min-h-0 flex-1 flex flex-col" : "min-h-screen"
+          containedContent ? "min-h-0 flex-1 flex flex-col" : "flex-1"
         }
       >
         <main
           className={
             containedContent
               ? "h-full min-h-0 w-full flex-1 flex flex-col"
-              : "w-full px-[clamp(22px,3.2vw,52px)] pb-[78px] pt-[38px] max-[1080px]:pt-7 max-md:px-4 max-md:pb-[90px]"
+              : "w-full px-[clamp(22px,3.2vw,52px)] pb-[78px] pt-[38px] max-[1080px]:pt-7 max-md:px-4 max-md:pb-8"
           }
         >
           {children}
@@ -1288,7 +1286,7 @@ export default function AppShell({
 
       {role === "student" ? (
         <nav
-          className="fixed inset-x-0 bottom-0 z-40 hidden min-h-[65px] grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] max-md:grid"
+          className="sticky bottom-0 z-40 hidden min-h-[65px] w-full shrink-0 grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] max-md:grid"
           aria-label={t("studentNavigation")}
         >
           {nav.slice(0, 4).map(({ to, label, icon: Icon }) => (

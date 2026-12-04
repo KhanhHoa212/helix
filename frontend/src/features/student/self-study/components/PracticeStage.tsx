@@ -51,7 +51,7 @@ export function QuestionFooterBar({
   return (
     <div
       className={cn(
-        "sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-b-[24px] border-t border-slate-100 bg-white/95 px-4 py-3 shadow-[0_-4px_14px_rgb(8,46,79,0.04)] backdrop-blur-sm max-md:bottom-[74px] sm:px-5",
+        "sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-b-[24px] border-t border-slate-100 bg-white/95 px-4 py-3 shadow-[0_-4px_14px_rgb(8,46,79,0.04)] backdrop-blur-sm sm:px-5",
         docked && "lg:static lg:bottom-auto lg:shrink-0",
       )}
     >

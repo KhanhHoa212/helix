@@ -262,7 +262,7 @@ export function VocabTestRunner({
       {feedback && (
         <div
           className={cn(
-            "vocab-rise sticky bottom-3 z-10 flex flex-col gap-3 rounded-3xl p-4 shadow-xl sm:flex-row sm:items-center sm:justify-between",
+            "vocab-rise sticky bottom-3 z-10 flex flex-col gap-3 rounded-3xl p-4 shadow-xl max-md:bottom-[calc(65px+env(safe-area-inset-bottom)+8px)] sm:flex-row sm:items-center sm:justify-between",
             feedback.correct
               ? "bg-emerald-100 text-emerald-900"
               : "bg-rose-100 text-rose-900",

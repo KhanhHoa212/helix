@@ -116,7 +116,7 @@ export default function SelfStudyPage() {
               ? "starting"
               : "home"
       }
-      className="h-full overflow-y-auto bg-canvas px-[clamp(16px,2.5vw,48px)] pb-10 pt-3.5 max-md:pb-[90px]"
+      className="h-full overflow-y-auto bg-canvas px-[clamp(16px,2.5vw,48px)] pb-10 pt-3.5 max-md:pb-6"
     >
       <div className="mx-auto w-full max-w-[1480px] space-y-2.5">
         {!sessionId && (

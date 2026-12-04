@@ -687,7 +687,7 @@ export function AiRoleplayWorkspace({
   }
 
   const topicOverlay = isChangingTopic && (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/40 backdrop-blur-sm p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-[75] flex items-center justify-center bg-brand-950/40 backdrop-blur-sm p-4 overflow-y-auto">
       <div className="w-full max-w-5xl my-auto max-h-[90vh] overflow-hidden rounded-2xl bg-canvas border border-line shadow-2xl flex flex-col">
         <AiTopicLobby
           context={context}

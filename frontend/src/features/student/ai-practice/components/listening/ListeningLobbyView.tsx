@@ -379,7 +379,7 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 max-md:pb-28 sm:px-6 lg:px-8 lg:py-8 xl:max-w-[1400px] xl:space-y-8 2xl:max-w-[1680px]">
+      <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 max-md:pb-6 sm:px-6 lg:px-8 lg:py-8 xl:max-w-[1400px] xl:space-y-8 2xl:max-w-[1680px]">
         <div className="space-y-1">
           <h1 className="text-3xl font-bold tracking-tight text-ink xl:text-4xl">
             Listening

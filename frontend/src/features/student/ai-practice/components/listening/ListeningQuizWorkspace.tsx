@@ -502,7 +502,7 @@ export function ListeningQuizWorkspace({
       <div className="min-h-0 flex-1 overflow-y-auto lg:overflow-hidden">
         <div
           className={cn(
-            "mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] content-start gap-x-6 gap-y-4 px-4 pb-6 pt-0 max-md:pb-[calc(65px+env(safe-area-inset-bottom)+16px)] sm:px-6 lg:h-full lg:grid-rows-[minmax(0,1fr)] lg:pt-6 xl:max-w-[1400px] xl:gap-x-8 xl:gap-y-5 xl:pt-8 2xl:max-w-[1680px]",
+            "mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] content-start gap-x-6 gap-y-4 px-4 pb-6 pt-0 max-md:pb-4 sm:px-6 lg:h-full lg:grid-rows-[minmax(0,1fr)] lg:pt-6 xl:max-w-[1400px] xl:gap-x-8 xl:gap-y-5 xl:pt-8 2xl:max-w-[1680px]",
             finished
               ? "lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
               : "lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] 2xl:grid-cols-[minmax(0,13fr)_minmax(0,8fr)]",
@@ -1172,7 +1172,7 @@ export function ListeningQuizWorkspace({
                 </div>
 
                 {phase === "intro" && (
-                  <div className="sticky bottom-0 rounded-b-2xl border-t border-line bg-white/95 px-5 py-3 shadow-[0_-10px_14px_-10px_rgba(8,46,79,0.16)] backdrop-blur max-md:bottom-[calc(65px+env(safe-area-inset-bottom))] sm:px-6">
+                  <div className="sticky bottom-0 rounded-b-2xl border-t border-line bg-white/95 px-5 py-3 shadow-[0_-10px_14px_-10px_rgba(8,46,79,0.16)] backdrop-blur sm:px-6">
                     <Button
                       icon={Play}
                       size="lg"
@@ -1190,7 +1190,7 @@ export function ListeningQuizWorkspace({
                 )}
 
                 {phase === "question" && revealed && (
-                  <div className="sticky bottom-0 flex flex-col gap-2 rounded-b-2xl border-t border-line bg-white/95 px-5 py-3 shadow-[0_-10px_14px_-10px_rgba(8,46,79,0.16)] backdrop-blur max-md:bottom-[calc(65px+env(safe-area-inset-bottom))] sm:flex-row sm:px-6">
+                  <div className="sticky bottom-0 flex flex-col gap-2 rounded-b-2xl border-t border-line bg-white/95 px-5 py-3 shadow-[0_-10px_14px_-10px_rgba(8,46,79,0.16)] backdrop-blur sm:flex-row sm:px-6">
                     <Button
                       size="lg"
                       onClick={goOn}
@@ -1214,7 +1214,7 @@ export function ListeningQuizWorkspace({
                 )}
 
                 {phase === "outro" && (
-                  <div className="sticky bottom-0 rounded-b-2xl border-t border-line bg-white/95 px-5 py-3 shadow-[0_-10px_14px_-10px_rgba(8,46,79,0.16)] backdrop-blur max-md:bottom-[calc(65px+env(safe-area-inset-bottom))] sm:px-6">
+                  <div className="sticky bottom-0 rounded-b-2xl border-t border-line bg-white/95 px-5 py-3 shadow-[0_-10px_14px_-10px_rgba(8,46,79,0.16)] backdrop-blur sm:px-6">
                     <Button
                       size="lg"
                       icon={Check}

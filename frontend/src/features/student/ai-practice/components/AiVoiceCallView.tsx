@@ -17,6 +17,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
+import { MicWave } from "./MicWave";
 import { useTranslation } from "@/shared/i18n";
 import { getScenarioPersona } from "../data/scenarios";
 import { isFreeChat } from "../data/freeChat";
@@ -74,6 +75,8 @@ interface AiVoiceCallViewProps {
   helper: CallHelper | null;
   /** First-run explainer; the call only starts listening after "Start call". */
   showIntro: boolean;
+  /** The gate is for a conversation picked up again, not the first-run explainer: "Continue" instead of "Start". */
+  isResume?: boolean;
   onStartCall: () => void;
   /** Pause/resume (hands-free) or start/stop recording (tap). */
   onPrimary: () => void;
@@ -113,6 +116,7 @@ export function AiVoiceCallView({
   silenceProgress,
   helper,
   showIntro,
+  isResume = false,
   onStartCall,
   onPrimary,
   onAvatarTap,
@@ -407,12 +411,40 @@ export function AiVoiceCallView({
               <Mic size={24} />
             </div>
             <h3 className="text-base sm:text-lg font-bold text-slate-900">
-              {freeChat
-                ? t("studentHome:freeChat.introTitle", "Say anything you like")
-                : "Ready to practice speaking?"}
+              {isResume
+                ? t("studentHome:call.resumeTitle", "Pick up where you left off")
+                : freeChat
+                  ? t("studentHome:freeChat.introTitle", "Say anything you like")
+                  : "Ready to practice speaking?"}
             </h3>
+            {isResume && lastAiTurn?.content && (
+              <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                  {t("studentHome:call.resumeLastLine", {
+                    name: persona.name,
+                    defaultValue: `${persona.name} last said`,
+                  })}
+                </p>
+                <p className="mt-1.5 text-sm text-slate-800 leading-relaxed">
+                  {lastAiTurn.content}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onSpeak(lastAiTurn.content)}
+                  className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-brand-700 transition hover:bg-brand-50"
+                >
+                  <Volume2 size={14} />
+                  {t("studentHome:call.hearAgain", "Hear again")}
+                </button>
+              </div>
+            )}
             <p className="mt-1 text-xs sm:text-sm text-slate-600 leading-relaxed">
-              {freeChat
+              {isResume
+                ? t(
+                    "studentHome:call.resumeBody",
+                    "Your conversation is saved. Continue when you are ready to talk.",
+                  )
+                : freeChat
                 ? t("studentHome:freeChat.introBody", {
                     name: persona.name,
                     defaultValue: `No topic, no goals, no time limit. ${persona.name} is happy to listen. Tap the microphone, speak, then tap again to send. End the chat whenever you want.`,
@@ -455,9 +487,11 @@ export function AiVoiceCallView({
               className="mt-5 inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 text-sm font-bold text-white shadow-md transition hover:bg-brand-700 active:scale-[0.98]"
             >
               <Mic size={17} />
-              {freeChat
-                ? t("studentHome:freeChat.introButton", "Start chatting")
-                : "Start speaking session"}
+              {isResume
+                ? t("studentHome:call.resumeButton", "Continue call")
+                : freeChat
+                  ? t("studentHome:freeChat.introButton", "Start chatting")
+                  : "Start speaking session"}
             </button>
           </div>
         ) : isEnded ? (
@@ -533,6 +567,8 @@ export function AiVoiceCallView({
               status={status}
               mode={mode}
               isRecordingTap={isRecordingTap}
+              isUserTalking={isUserTalking}
+              micLevel={micLevel}
               onClick={onPrimary}
             />
 
@@ -1076,11 +1112,16 @@ function PrimaryButton({
   status,
   mode,
   isRecordingTap,
+  isUserTalking,
+  micLevel,
   onClick,
 }: {
   status: CallStatus;
   mode: SpeakingMode;
   isRecordingTap: boolean;
+  /** The mic is recording the learner (talking, or the short wait before a hands-free turn is sent). */
+  isUserTalking: boolean;
+  micLevel: number;
   onClick: () => void;
 }) {
   // Tap mode: a second tap while the mic is still opening would have nothing to stop.
@@ -1096,8 +1137,17 @@ function PrimaryButton({
       icon = <Play size={24} className="translate-x-0.5 fill-brand-600 text-brand-600" />;
       label = "Resume speaking";
     }
+    // Recording: sound-wave bars jump with the voice where the mic icon was.
+    if (isUserTalking) icon = <MicWave level={micLevel} bars={5} className="text-emerald-600" />;
   } else if (isRecordingTap) {
-    icon = <Square size={20} className="fill-current text-white" />;
+    // Stop square in the middle (that is what a tap does), the wave on both sides.
+    icon = (
+      <span className="flex items-center gap-1.5 text-white">
+        <MicWave level={micLevel} bars={[0.45, 0.75, 1]} className="h-6 gap-[2px]" />
+        <Square size={16} className="shrink-0 fill-current" />
+        <MicWave level={micLevel} bars={[1, 0.75, 0.45]} className="h-6 gap-[2px]" />
+      </span>
+    );
     label = "Finish speaking";
   } else if (isBusy) {
     icon = <DolphinSpinner size={24} />;
@@ -1128,11 +1178,11 @@ function PrimaryButton({
 }
 
 /**
- * Developer readout of the hands-free detector (`?vadDebug=1`): shows whether a slow send is the
- * wait itself or the room still counting as voice (level at or above threshold).
+ * Developer readout of the hands-free detector (`?vadDebug=1`): the chance that the sound is a voice,
+ * how loud it is next to the learner's usual level, and how much voice the turn holds so far.
  */
 function VadDebugPanel({ info }: { info: VadDebugInfo }) {
-  const heard = info.level >= info.threshold;
+  const voiceLike = info.probability >= 0.5;
   const seconds = (ms: number) => (ms / 1000).toFixed(1);
   return (
     <div
@@ -1143,16 +1193,22 @@ function VadDebugPanel({ info }: { info: VadDebugInfo }) {
         phase <span className="font-bold">{info.phase}</span>
       </div>
       <div>
-        level{" "}
-        <span className={heard ? "font-bold text-amber-300" : "text-emerald-300"}>
-          {info.level.toFixed(1)}
+        voice{" "}
+        <span className={voiceLike ? "font-bold text-amber-300" : "text-emerald-300"}>
+          {info.probability.toFixed(2)}
         </span>{" "}
-        / thr {info.threshold.toFixed(1)} · floor {info.floor.toFixed(1)}
+        · level {info.levelDb} dB · usual{" "}
+        {info.referenceDb === null ? "unknown" : `${info.referenceDb} dB`}
       </div>
       <div>
         quiet {seconds(info.quietMs)} / wait {seconds(info.silenceMs)} s
       </div>
-      <div>since voice {seconds(info.sinceVoiceMs)} s</div>
+      <div>
+        voiced {seconds(info.voicedMs)} s ·{" "}
+        <span className={info.verified ? "text-emerald-300" : "text-amber-300"}>
+          {info.verified ? "will send" : "too little"}
+        </span>
+      </div>
     </div>
   );
 }

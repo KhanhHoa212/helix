@@ -6,9 +6,9 @@ import {
   ArrowRight,
   ChevronDown,
   Clock,
+  Compass,
   Info,
   SlidersHorizontal,
-  Sparkles,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui";
@@ -309,7 +309,7 @@ export default function ProficiencyProfilePage() {
           {/* TIER 1 + 2: Compact Full-Width Ocean Hero uniting "Where I stand" & "What to study next" */}
           <section
             aria-labelledby="proficiency-current"
-            className="relative overflow-hidden rounded-[24px] border border-sky-400/25 bg-gradient-to-br from-[#082e4f] via-[#0c4a7a] to-[#0369a1] p-5 sm:p-6 text-white shadow-[0_14px_36px_rgb(8,46,79,0.16)]"
+            className="ocean-hero-banner relative overflow-hidden rounded-[24px] border p-5 sm:p-6 text-white shadow-[0_14px_36px_rgb(8,46,79,0.16)]"
           >
             <div
               aria-hidden
@@ -498,9 +498,9 @@ export default function ProficiencyProfilePage() {
                     <button
                       type="button"
                       onClick={() => navigate(placementRoutes.hub)}
-                      className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border-b-[3px] border-sky-200 bg-white px-4 py-1.5 text-xs font-extrabold text-[#082e4f] shadow-[0_6px_18px_rgba(4,24,43,0.28)] transition-all hover:-translate-y-0.5 hover:bg-sky-50 active:translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                      className="ocean-hero-cta inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border-b-[3px] px-4 py-1.5 text-xs font-extrabold shadow-[0_6px_18px_rgba(4,24,43,0.28)] transition-all hover:-translate-y-0.5 active:translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                     >
-                      <Sparkles size={13} aria-hidden />
+                      <Compass size={13} aria-hidden />
                       <span>{t("assessments:adaptive.profile.goToHub")}</span>
                     </button>
                   )}
@@ -515,13 +515,10 @@ export default function ProficiencyProfilePage() {
                           date: formatDateTime(evidence.completedAt),
                         })}{" "}
                         ·{" "}
-                        {t(
-                          "assessments:adaptive.profile.measuredSkillsCount",
-                          {
-                            measured: assessedCount,
-                            total: allSkillRows.length,
-                          },
-                        )}
+                        {t("assessments:adaptive.profile.measuredSkillsCount", {
+                          measured: assessedCount,
+                          total: allSkillRows.length,
+                        })}
                       </p>
                     )}
                     <p className="text-sky-100/85">

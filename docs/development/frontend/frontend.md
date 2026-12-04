@@ -209,13 +209,23 @@ When adding a form:
 ## 9. Styling and UI states
 
 - Tailwind utility classes are the primary styling mechanism.
-- `index.css` contains Tailwind layers, global base rules, and CSS design tokens.
+- `index.css` contains Tailwind layers, global base rules, and CSS design tokens;
+  `src/styles/themes.css` defines all four curated themes (`light`, `paper`, `dusk`, `lagoon`).
 - `tailwind.config.js` maps brand/accent/ink/canvas/surface/line tokens and uses a Segoe
   UI/Arial/Helvetica system font stack.
+- Every new or updated screen/component must support all four themes (`light`, `paper`,
+  `dusk`, `lagoon`) without bright daylight glare or dark-on-dark contrast failures at night:
+  prefer semantic tokens (`bg-surface`, `bg-surface-muted`, `text-ink`, `text-ink-muted`,
+  `border-line`) and `ocean-hero-banner` / `ocean-hero-cta` / `ocean-hero-pill` over hardcoded
+  light hexes or unmapped Tailwind pastel/opacity utilities. When introducing any new light
+  surface, gradient, border, ring, or dark text utility, add its mapping in `src/styles/themes.css`
+  and verify all four themes visually before merging.
 - Use `cn()` when class composition is conditional or overridable.
 - Inline style is limited to values that Tailwind cannot know at build time, such as
   progress width, calculated coordinates, row height, or animation duration.
-- Use Lucide React icons. Sonner provides the global toaster; existing pages also use
+- Use Lucide React icons, and do not use AI-slop decorative icons (`Sparkles`, `Wand2`,
+  `WandSparkles`) in new or updated UI — choose domain-specific icons instead (checked by
+  `npm run test:quality`). Sonner provides the global toaster; existing pages also use
   the shared inline `Toast` primitive.
 
 Data-driven screens must distinguish:

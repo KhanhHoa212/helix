@@ -7258,7 +7258,10 @@
   },
   "admin": {
     "classWorkspace": {
-      "attendanceNote": "Điểm danh do mentor ghi nhận. Ở đây chỉ để xem.",
+      "attendanceNote": "Quản trị viên có thể ghi nhận hoặc sửa điểm danh bất kỳ lúc nào; mọi thay đổi đều được ghi vào nhật ký hệ thống.",
+      "attendanceNotStarted": "Buổi học chưa bắt đầu nên chưa thể ghi nhận điểm danh.",
+      "attendanceLockedHint": "Đã khóa với mentor",
+      "attendanceSaved": "Đã lưu điểm danh của {{name}}.",
       "assignmentsIntro": "Mọi bài tập của lớp cùng hạn nộp, thang điểm và tiến độ nộp bài. Chỉ để xem.",
       "noLessonsHelp": "Hãy tạo các buổi học từ lịch học hằng tuần trong phần Cài đặt."
     },
@@ -10811,20 +10814,16 @@
       "courseRemoved": "Khóa học đã bị xóa",
       "interrupted": "Tin nhắn chưa nhận được phản hồi do gián đoạn.",
       "retry": "Thử lại",
-      "thinking": "Đang trả lời…",
-      "progress": {
-        "thinking": "Đang đọc yêu cầu…",
-        "catalog": "Đang tra chương trình và khóa học…",
-        "mentors": "Đang kiểm tra lịch mentor…",
-        "draft": "Đang cập nhật bản nháp…",
-        "flow": "Đang chuyển bước…",
-        "saving": "Đang lưu…",
-        "working": "Đang xử lý…"
-      }
+      "processing": "Hệ thống đang xử lý…"
     },
     "feedback": {
+      "groupLabel": "Đánh giá câu trả lời",
       "helpful": "Câu trả lời hữu ích",
-      "notHelpful": "Câu trả lời chưa hữu ích"
+      "notHelpful": "Câu trả lời chưa hữu ích",
+      "clearHelpful": "Bỏ đánh giá hữu ích",
+      "clearNotHelpful": "Bỏ đánh giá chưa hữu ích",
+      "ratedHelpful": "Hữu ích",
+      "ratedNotHelpful": "Chưa hữu ích"
     },
     "draft": {
       "programTitle": "Bản nháp chương trình",
@@ -10862,8 +10861,8 @@
       "cancel": "Hủy",
       "hopeSchoolLink": "Liên kết Hope School",
       "courseGoal": "Mục tiêu khóa học",
-      "willGenerate": "→ Sẽ sinh {{count}} buổi học",
-      "noSessionsYet": "→ Chưa sinh buổi học vì chưa có mentor",
+      "willGenerate": "Sẽ sinh {{count}} buổi học",
+      "noSessionsYet": "Chưa sinh buổi học vì chưa có mentor",
       "incomplete": "Bản nháp còn thiếu thông tin",
       "blocked": "Kiểm tra vấn đề ở trên trước khi xác nhận.",
       "notices": "Vấn đề của bản nháp",

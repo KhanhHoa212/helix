@@ -414,6 +414,7 @@ public sealed class ClassAssistantDraftEvaluator(IApplicationDbContext context, 
             if (first is null)
             {
                 issues.Add(Issue(DraftIssueCodes.NoSessionsInPeriod, true));
+                valid = false;
             }
             else
             {
@@ -424,6 +425,7 @@ public sealed class ClassAssistantDraftEvaluator(IApplicationDbContext context, 
                         ("date", $"{first.Value.Date:dd/MM/yyyy}"), ("time", $"{first.Value.Start:HH\\:mm}")));
                     if (course?.ProgramStart is { } pStart && course.ProgramEnd is { } pEnd)
                         AddSuggestedDatesChoices(draft, pStart, pEnd, english, choices);
+                    valid = false;
                 }
             }
         }

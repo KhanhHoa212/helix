@@ -325,7 +325,8 @@
   background-color: var(--surface-2);
 }
 :root[data-theme="paper"] .hover\:bg-slate-50:hover,
-:root[data-theme="paper"] .hover\:bg-slate-100:hover {
+:root[data-theme="paper"] .hover\:bg-slate-100:hover,
+:root[data-theme="paper"] .hover\:bg-\[\#f8fcfc\]:hover {
   background-color: var(--surface-hover);
 }
 :root[data-theme="paper"] .border-slate-200,
@@ -343,6 +344,7 @@
 :root[data-theme="paper"] .text-slate-600 {
   color: var(--ink-2);
 }
+:root[data-theme="paper"] .text-slate-400,
 :root[data-theme="paper"] .text-slate-500 {
   color: var(--ink-3);
 }
@@ -681,8 +683,33 @@
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-50\/80:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-50\/90:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-white:hover,
-:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-white\/80:hover {
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-white\/80:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-200:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-200\/60:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-200\/70:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-200\/80:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:bg-slate-200,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:bg-slate-200\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-\[\#f8fcfc\]:hover {
   background-color: var(--surface-hover);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .disabled\:bg-slate-100:disabled,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .disabled\:bg-slate-100\/50:disabled,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .disabled\:bg-slate-200:disabled {
+  background-color: var(--surface-2);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .disabled\:text-slate-400:disabled {
+  color: var(--ink-3);
 }
 
 /* --- Arbitrary legacy light hex surfaces & radial washes --- */
@@ -690,6 +717,20 @@
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-\[\#fae8e7\],
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-\[\#fde9e0\] {
   background-color: rgba(239, 68, 68, 0.15);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-\[\#fff7f6\]:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-\[\#fae8e7\]:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .hover\:bg-\[\#fae8e7\]\/50:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .hover\:bg-\[\#fae8e7\]\/65:hover {
+  background-color: rgba(239, 68, 68, 0.24);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .shadow-\[0_4px_0_\#e2e8f0\] {
+  box-shadow: 0 4px 0 rgba(2, 6, 16, 0.55);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .shadow-\[0_4px_0_\#7dd3fc\] {
+  box-shadow: 0 4px 0 rgba(56, 189, 248, 0.42);
 }
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-\[\#f2fbf6\],
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-\[\#e5f4ea\] {

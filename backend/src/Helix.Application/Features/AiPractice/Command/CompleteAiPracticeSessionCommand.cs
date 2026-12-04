@@ -118,8 +118,9 @@ public sealed class CompleteAiPracticeSessionCommandHandler
                 EncouragingFeedback: existingSummary.EncouragingFeedback,
                 NewMistakes: stored.Where(m => m.SessionId == session.Id).ToList(),
                 AllUnmasteredMistakes: stored.Where(m => !MistakeMastery.IsMastered(m)).ToList(),
-                // Frozen at completion (late GOP results must not change a finished report).
-                Pronunciation: existingSummary.Pronunciation ?? pronunciation,
+                // Frozen at completion: GOP results that land later must not change a finished report. A report saved before
+                // scores were measured stored no stats, so it shows those of its turns.
+                Pronunciation: existingSummary.ScoresMeasured ? existingSummary.Pronunciation : pronunciation,
                 Objectives: AiCallPlan.ObjectiveDtos(session.ObjectivesJson),
                 GoalsScore: existingSummary.GoalsScore,
                 ScoresMeasured: existingSummary.ScoresMeasured,

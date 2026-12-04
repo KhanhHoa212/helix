@@ -44,7 +44,7 @@ The backend `UserRole` enum and frontend `UserRole` union use the same five valu
 
 | Actor | Contract value | Current responsibility |
 |---|---|---|
-| Admin | `Admin` | Users, account status/role, audit access, academic structure management (programs, courses, classes, sessions, enrollments) |
+| Admin | `Admin` | Full authority over the system (decided 2026-12-04): users, account status/role, audit access, academic structure management (programs, courses, classes, sessions, enrollments), and attendance correction at any time, including records locked for the Mentor |
 | Coordinator | `Coordinator` | Programs, courses, classes, mentors, sessions |
 | Mentor | `Mentor` | Assigned classes, sessions, attendance, materials, assignments, grading |
 | Student | `Student` | Learning profile, sessions, assignments, submissions, grades |

@@ -7258,7 +7258,10 @@
   },
   "admin": {
     "classWorkspace": {
-      "attendanceNote": "Roll call as recorded by the mentor. View only here.",
+      "attendanceNote": "Admins can record or correct attendance at any time; every change is written to the audit log.",
+      "attendanceNotStarted": "This lesson has not started, so attendance cannot be recorded yet.",
+      "attendanceLockedHint": "Locked for the mentor",
+      "attendanceSaved": "Attendance saved for {{name}}.",
       "assignmentsIntro": "Every assignment given to this class with its deadline, score and submission progress. View only.",
       "noLessonsHelp": "Generate the lessons from the weekly schedule in Settings."
     },
@@ -10812,20 +10815,16 @@
       "courseRemoved": "The course was deleted",
       "interrupted": "This message was interrupted before getting a reply.",
       "retry": "Try again",
-      "thinking": "Replying…",
-      "progress": {
-        "thinking": "Reading your request…",
-        "catalog": "Looking up programs and courses…",
-        "mentors": "Checking mentor schedules…",
-        "draft": "Updating the draft…",
-        "flow": "Moving to the next step…",
-        "saving": "Saving…",
-        "working": "Working on it…"
-      }
+      "processing": "Processing…"
     },
     "feedback": {
+      "groupLabel": "Rate this response",
       "helpful": "Helpful answer",
-      "notHelpful": "Answer was not helpful"
+      "notHelpful": "Answer was not helpful",
+      "clearHelpful": "Remove helpful rating",
+      "clearNotHelpful": "Remove unhelpful rating",
+      "ratedHelpful": "Helpful",
+      "ratedNotHelpful": "Not helpful"
     },
     "draft": {
       "programTitle": "Program draft",
@@ -10863,8 +10862,8 @@
       "cancel": "Cancel",
       "hopeSchoolLink": "Hope School link",
       "courseGoal": "Course goal",
-      "willGenerate": "→ Will generate {{count}} sessions",
-      "noSessionsYet": "→ No sessions yet because no mentor is assigned",
+      "willGenerate": "Will generate {{count}} sessions",
+      "noSessionsYet": "No sessions yet because no mentor is assigned",
       "incomplete": "Some details are still missing",
       "blocked": "Resolve the problem above before confirming.",
       "notices": "Draft problems",

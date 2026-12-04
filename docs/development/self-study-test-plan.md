@@ -187,17 +187,26 @@ Ghi lại mức đo được của từng kỹ năng trước khi test. Câu SQL
 
 ## 11. Tốc độ (đọc từ log `db N cmd`)
 
-| API | Số câu lệnh mong đợi | Thời gian mong đợi khi DB bình thường |
-|---|---|---|
-| `POST …/self-study/sessions` (bắt đầu) | khoảng 12 | dưới 2 giây |
-| `POST …/answer` | khoảng 5 (câu cuối khoảng 11) | dưới 1 giây |
-| `GET …/self-study/recommendations` | khoảng 4–6 | dưới 1,5 giây |
-| `GET /api/student/ai-practice/context` | khoảng 4 | dưới 1 giây |
-| `GET /api/student/proficiency-summary` | khoảng 6 | dưới 1,5 giây |
-| `GET /api/AdaptivePlacement/availability` | khoảng 4 | dưới 1 giây |
+| API | Số câu lệnh mong đợi | Số lần đi về DB (gồm BEGIN/COMMIT) | Thời gian mong đợi khi DB bình thường |
+|---|---|---|---|
+| `POST …/self-study/sessions` (bắt đầu) | khoảng 7 (bài đọc hoặc có câu ôn tập thêm 1–2) | ≤ 8 | p50 ≤ 1 giây, p95 ≤ 2 giây |
+| `POST …/answer` | 3 (câu cuối khoảng 11) | ≤ 3 (câu cuối ≤ 13) | dưới 0,5 giây (câu cuối dưới 1,5 giây) |
+| `GET …/self-study/recommendations` | khoảng 4–6 | ≤ 6 | dưới 1,5 giây |
+| `GET …/self-study/daily-plan` | 3 (lần đầu của ngày khoảng 9, có 1 ghi) | 3 (lần đầu ≤ 9) | dưới 0,5 giây (lần đầu dưới 1,5 giây) |
+| `PUT …/self-study/daily-goal` | khoảng 9 | ≤ 9 | dưới 1,5 giây |
+| `GET /api/student/ai-practice/context` | khoảng 4 | khoảng 4 | dưới 1 giây |
+| `GET /api/student/proficiency-summary` | khoảng 6 | khoảng 6 | dưới 1,5 giây |
+| `GET /api/AdaptivePlacement/availability` | khoảng 4 | khoảng 4 | dưới 1 giây |
 
+- Hub (`/student/learning`) gọi `context`, `recommendations`, `daily-plan` song song, nên thời gian sẵn sàng là của lần chậm nhất, không phải tổng.
+- Công cụ native (`dotnet run --project backend/tools/Helix.CatalogAcceptance -- --self-study`) kiểm các ngân sách này tự động; dùng nó để đối chiếu khi log thật lệch.
 - `open … ms` lớn hơn 0 nghĩa là phải chờ kết nối. Chỉ được phép ngay sau khi khởi động lại API.
 - Log có `WRN … First/FirstOrDefault without OrderBy` là lỗi, ghi lại.
+- Bắt đầu bài khi `SelfStudyAi__Enabled=true` (câu AI nháp bật): phải **7** câu lệnh (đọc câu nháp là 1 câu lệnh). Đã xác nhận trên DB chung ngày 2026-12-04 (`log-20261204_004.txt`, phiên 91 & 92): `db 7 cmd`, `open 7 0 ms`, thời gian DB `1068–1191 ms`; trả lời câu thường `db 3 cmd` (`248–529 ms` DB); câu cuối/nộp bài `db 12–13 cmd` (`1298–1652 ms` DB). Thấy 9 nghĩa là API đang chạy bản cũ chưa gộp; hãy khởi động lại API.
+- Sau khi API chạy bản mới nhất, kiểm `Application started` trong log có giờ sau lần sửa mã cuối; `dotnet watch` đôi khi chờ xác nhận khởi động lại và vẫn chạy mã cũ.
+- Cache ngân hàng câu hỏi được làm nóng ngầm mỗi ~55 giây (`SelfStudyBankWarmer`, tắt bằng `SelfStudy__BankWarmer__Enabled=false`); log có dòng "Self-study bank cache warmed in N ms". Sau 3 giây đầu khi khởi động, lần bắt đầu bài đầu tiên không còn trả giá đọc lạnh.
+- Bấm thẻ kỹ năng ở Hub phải chuyển ngay sang khung "Đang chuẩn bị…" rồi tự đổi thành câu hỏi đầu; mạng lỗi thì thấy nút thử lại, nút Back không để lại bài nửa chừng.
+- Hai cú bấm gần như đồng thời trên cùng kỹ năng chỉ được tạo một bài (chỉ mục duy nhất `uq_self_study_sessions_open`); lần còn lại tiếp tục bài đang mở.
 
 ## 12. Hồi quy các lỗi đã gặp
 

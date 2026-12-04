@@ -6,14 +6,14 @@ import {
   Coins,
   Flame,
   Gamepad2,
+  History,
   Keyboard,
+  RefreshCw,
   Star,
   Trophy,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { buttonClassName } from "@/components/ui";
-import { ErrorState } from "@/components/common/AsyncStates";
-import { DolphinLoader } from "@/components/common/DolphinMascot";
 import { useTranslation } from "@/shared/i18n";
 import { VOCAB_KEY, vocabApi } from "../vocab/vocabApi";
 import { dictationPracticeApi } from "../dictation-practice/api/dictationPracticeApi";
@@ -53,14 +53,27 @@ export default function StudentGamesPage() {
   const overview = useQuery({
     queryKey: VOCAB_KEY,
     queryFn: vocabApi.overview,
+    staleTime: 60_000,
   });
-  // Same query as the arcade lobby, so opening a game reuses the loaded decks and stats.
+  // Match the default lobby queryKey so opening a typing game reuses the cached first page and stats immediately.
   const arcade = useQuery({
-    queryKey: ["dictation-stages"],
+    queryKey: ["dictation-stages", "ALL", "ALL", "", 1, 10],
     queryFn: ({ signal }) =>
-      dictationPracticeApi.getStages({ pageSize: 50 }, { signal }),
+      dictationPracticeApi.getStages(
+        { pageNumber: 1, pageSize: 10 },
+        { signal },
+      ),
+    staleTime: 60_000,
   });
   const stats = arcade.data?.playerStats;
+  const totalWords = overview.data?.totalWords ?? 0;
+  const wordsRemembered = overview.data?.wordsRemembered ?? 0;
+  const wordProgressPct =
+    totalWords > 0
+      ? Math.min(100, Math.round((wordsRemembered / totalWords) * 100))
+      : 0;
+  const wordProgressBarWidth =
+    wordsRemembered > 0 ? Math.max(4, wordProgressPct) : 0;
   return (
     <div data-student-games className="mx-auto max-w-6xl space-y-5 pb-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
@@ -85,6 +98,17 @@ export default function StudentGamesPage() {
               </Link>
             )}
           <Link
+            to="/student/games/arcade?tab=history"
+            className={buttonClassName({
+              variant: "outline",
+              size: "sm",
+              className: "bg-white",
+            })}
+          >
+            <History className="size-4" aria-hidden />
+            {t("games.typing.history")}
+          </Link>
+          <Link
             to="/student/pond"
             className={buttonClassName({
               variant: "outline",
@@ -97,47 +121,85 @@ export default function StudentGamesPage() {
           </Link>
         </div>
       </header>
-      {overview.isPending ? (
-        <DolphinLoader label={t("loading")} />
-      ) : overview.isError || !overview.data ? (
-        <ErrorState onRetry={() => void overview.refetch()} />
-      ) : (
-        <section
-          aria-labelledby="word-quest-title"
-          className="overflow-hidden rounded-[22px] border border-[var(--blue-100)] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]"
-        >
-          <div className="grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
-            <div className="relative h-40 overflow-hidden bg-sky-100 md:h-full md:min-h-64">
-              <img
-                src="/vocab/stages/01.webp"
-                alt=""
-                className="size-full object-cover"
-              />
-              <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-xs">
-                <BookOpen className="size-4 text-brand-600" aria-hidden />
-                {t("games.studyStep")}
-              </span>
-            </div>
-            <div className="min-w-0 space-y-4 p-4 sm:p-6">
+      <section
+        aria-labelledby="word-quest-title"
+        className="overflow-hidden rounded-[22px] border border-[var(--blue-100)] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]"
+      >
+        <div className="grid md:grid-cols-3">
+          <div className="relative h-44 overflow-hidden bg-sky-100 md:col-span-1 md:h-full md:min-h-[212px]">
+            <img
+              src="/assets/games/word-quest.webp"
+              alt=""
+              decoding="async"
+              fetchPriority="high"
+              className="size-full object-cover"
+            />
+            <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-xs">
+              <BookOpen className="size-4 text-brand-600" aria-hidden />
+              {t("games.studyStep")}
+            </span>
+          </div>
+          <div className="flex min-w-0 flex-col justify-between gap-3.5 p-4 sm:p-5 md:col-span-2">
+            <div>
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <h2
-                    id="word-quest-title"
-                    className="text-2xl font-bold text-[var(--blue-950)]"
-                  >
-                    {t("games.wordTitle")}
-                  </h2>
-                  <p className="mt-1 max-w-[48ch] text-sm leading-6 text-ink-muted">
-                    {t("games.wordBody")}
-                  </p>
-                </div>
+                <h2
+                  id="word-quest-title"
+                  className="text-xl font-bold text-[var(--blue-950)] sm:text-2xl"
+                >
+                  {t("games.wordTitle")}
+                </h2>
+                <span className="shrink-0 rounded-xl border border-brand-200 bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-800">
+                  {t("games.vocabMode")}
+                </span>
               </div>
-              <p className="text-xs font-medium text-ink-muted">
-                {t("games.progress", {
-                  count: overview.data.wordsRemembered,
-                  total: overview.data.totalWords,
-                })}
+              <p className="mt-1 max-w-[54ch] text-sm leading-6 text-ink-muted">
+                {t("games.wordBody")}
               </p>
+            </div>
+            {overview.isPending ? (
+              <div
+                aria-label={t("loading")}
+                className="flex items-center gap-3"
+              >
+                <div className="h-2 w-full max-w-[260px] animate-pulse rounded-full bg-[var(--blue-100)]" />
+                <div className="h-3.5 w-32 animate-pulse rounded bg-[var(--blue-100)]" />
+              </div>
+            ) : overview.isError || !overview.data ? (
+              <button
+                type="button"
+                onClick={() => void overview.refetch()}
+                className="inline-flex w-fit cursor-pointer items-center gap-1.5 text-xs font-semibold text-brand-700 hover:underline"
+              >
+                <RefreshCw className="size-3.5" aria-hidden />
+                {t("games.progress", { count: 0, total: 0 })}
+              </button>
+            ) : (
+              <div className="flex flex-wrap items-center gap-3">
+                <div
+                  role="progressbar"
+                  aria-label={t("games.progress", {
+                    count: wordsRemembered,
+                    total: totalWords,
+                  })}
+                  aria-valuemin={0}
+                  aria-valuemax={totalWords}
+                  aria-valuenow={wordsRemembered}
+                  className="h-2 w-full max-w-[260px] overflow-hidden rounded-full bg-[var(--blue-100)]"
+                >
+                  <div
+                    className="h-full rounded-full bg-brand-600 transition-[width] duration-300"
+                    style={{ width: `${wordProgressBarWidth}%` }}
+                  />
+                </div>
+                <p className="text-xs font-semibold tabular-nums text-ink-muted">
+                  {t("games.progress", {
+                    count: wordsRemembered,
+                    total: totalWords,
+                  })}
+                </p>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--blue-100)] pt-3">
               <div className="flex flex-wrap items-center gap-2">
                 <Link
                   to="/student/vocab"
@@ -156,13 +218,13 @@ export default function StudentGamesPage() {
                   {t("games.review")}
                 </Link>
               </div>
-              <p className="border-t border-[var(--blue-100)] pt-3 text-xs leading-5 text-ink-muted">
+              <p className="text-xs leading-5 text-ink-muted">
                 {t("games.rewardHint")}
               </p>
             </div>
           </div>
-        </section>
-      )}
+        </div>
+      </section>
 
       <section aria-labelledby="typing-games-title" className="space-y-3 pt-2">
         <div className="flex flex-wrap items-end justify-between gap-3">

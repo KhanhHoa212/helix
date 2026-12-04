@@ -187,6 +187,11 @@ const ACTION_CONFIGS: Record<string, ActionConfig> = {
     icon: SlidersHorizontal,
     iconColor: "text-slate-600",
   },
+  "Catalog.StudentReportsResolved": {
+    className: "bg-slate-50 text-slate-700 border-slate-200/90",
+    icon: SlidersHorizontal,
+    iconColor: "text-slate-600",
+  },
   "LearningEvidence.PlacementBackfilled": {
     className: "bg-slate-50 text-slate-700 border-slate-200/90",
     icon: RefreshCw,

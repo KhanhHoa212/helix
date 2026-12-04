@@ -31,17 +31,13 @@ internal static class PracticePromptScenarios
         new() { Id = "m2", SessionId = 1, MistakeType = "Vocabulary", OriginalExcerpt = "make a photo", CorrectedExcerpt = "take a photo", Explanation = "The verb that goes with 'photo' is 'take'.", GrammarRuleTag = "collocation-photo" },
     ];
 
-    internal sealed record Scenario(string Name, StudentAiContextSummaryDto Student, string TargetSkill, string Mode, bool WithMistakes);
+    internal sealed record Scenario(string Name, StudentAiContextSummaryDto Student, string Mode);
 
     internal static readonly Scenario[] All =
     [
-        new("default-level-no-state", Student(null), "Grammar", "adaptive_mix", false),
-        new("measured-level-no-state", Student(null, "B1", "Intermediate"), "Grammar & Vocabulary", "direct_errors", true),
-        new("no-state-with-placement-evidence", Student(null, placement: Placement), "Reading", "similar_patterns", true),
-        new("state-grammar-measured", Student([Level("Grammar", "B2"), Level("Vocabulary", null), Level("Reading", "C1"), Level("Speaking", null)]), "Grammar", "adaptive_mix", true),
-        new("state-combined-target", Student([Level("Grammar", "B2"), Level("Vocabulary", null)]), "Grammar & Vocabulary", "adaptive_mix", false),
-        new("state-held-level", Student([Level("Grammar", "B2", held: "B1"), Level("Vocabulary", "B1")]), "Vocabulary", "direct_errors", true),
-        new("state-unknown-skill", Student([Level("Grammar", "B2")]), "Cooking", "adaptive_mix", false),
-        new("state-empty", Student([]), "Reading", "adaptive_mix", false),
+        new("measured-level-no-state", Student(null, "B1", "Intermediate"), "direct_errors"),
+        new("no-state-with-placement-evidence", Student(null, placement: Placement), "similar_patterns"),
+        new("state-grammar-measured", Student([Level("Grammar", "B2"), Level("Vocabulary", null), Level("Reading", "C1"), Level("Speaking", null)]), "adaptive_mix"),
+        new("state-held-level", Student([Level("Grammar", "B2", held: "B1"), Level("Vocabulary", "B1")]), "direct_errors"),
     ];
 }

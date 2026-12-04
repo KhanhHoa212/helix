@@ -117,5 +117,6 @@ public class PracticeQuestionValidatorTests
         // A general question carries no mistake.
         Assert.Null(PracticeQuestionValidator.Validate(Five(q => q with { MistakeId = null }), sent, out _)![0].MistakeId);
         Assert.Null(PracticeQuestionValidator.Validate(Five(q => q with { MistakeId = "" }), sent, out _)![0].MistakeId);
+        Assert.Null(PracticeQuestionValidator.Validate(Five(q => q with { MistakeId = " NULL " }), sent, out _)![0].MistakeId);
     }
 }

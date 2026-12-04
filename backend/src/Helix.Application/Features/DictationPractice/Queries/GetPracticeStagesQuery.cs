@@ -4,6 +4,7 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.DictationPractice.DTOs;
 using Helix.Application.Features.DictationPractice.Helpers;
+using Helix.Application.Features.DolphinPond;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -37,13 +38,16 @@ public sealed class GetPracticeStagesQueryHandler
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
+    private readonly IDateTimeService? _clock;
 
     public GetPracticeStagesQueryHandler(
         IApplicationDbContext context,
-        ICurrentUserService currentUser)
+        ICurrentUserService currentUser,
+        IDateTimeService? clock = null)
     {
         _context = context;
         _currentUser = currentUser;
+        _clock = clock;
     }
 
     public async Task<PracticeStagesFeedResponseDto> Handle(
@@ -62,30 +66,33 @@ public sealed class GetPracticeStagesQueryHandler
             .AsNoTracking()
             .Where(d => d.IsPublished && (d.Source == "System" || d.OwnerStudentId == studentId));
 
-        var totalPublishedDecks = await baseQuery.CountAsync(cancellationToken);
-
         var deckSourceMap = await baseQuery
             .Select(d => new { d.Id, d.Source })
             .ToDictionaryAsync(d => d.Id, d => d.Source, cancellationToken);
+        var totalPublishedDecks = deckSourceMap.Count;
 
         var filteredQuery = baseQuery;
+        var hasFilter = false;
 
         if (!string.IsNullOrWhiteSpace(request.CefrLevel))
         {
             var cefr = request.CefrLevel.Trim().ToUpperInvariant();
             filteredQuery = filteredQuery.Where(d => d.CefrLevel == cefr);
+            hasFilter = true;
         }
 
         if (!string.IsNullOrWhiteSpace(request.Category))
         {
             var category = request.Category.Trim();
             filteredQuery = filteredQuery.Where(d => d.Category == category);
+            hasFilter = true;
         }
 
         if (!string.IsNullOrWhiteSpace(request.Source))
         {
             var source = request.Source.Trim();
             filteredQuery = filteredQuery.Where(d => d.Source == source);
+            hasFilter = true;
         }
 
         if (!string.IsNullOrWhiteSpace(request.Search))
@@ -95,9 +102,12 @@ public sealed class GetPracticeStagesQueryHandler
                 d.Title.ToLower().Contains(term) ||
                 d.Description.ToLower().Contains(term) ||
                 d.TopicTag.ToLower().Contains(term));
+            hasFilter = true;
         }
 
-        var totalCount = await filteredQuery.CountAsync(cancellationToken);
+        var totalCount = hasFilter
+            ? await filteredQuery.CountAsync(cancellationToken)
+            : totalPublishedDecks;
 
         var pagedDecks = await filteredQuery
             .OrderBy(d => d.SortOrder)
@@ -120,16 +130,34 @@ public sealed class GetPracticeStagesQueryHandler
             })
             .ToListAsync(cancellationToken);
 
+        // Project scalar columns only so historical ItemResultsJson payloads are not read for stats/badges.
         var allAttempts = _context.DictationGameAttempts is not null
             ? await _context.DictationGameAttempts
                 .AsNoTracking()
                 .Where(a => a.StudentId == studentId)
+                .Select(a => new Helix.Domain.Entities.DictationGameAttempt
+                {
+                    Id = a.Id,
+                    DeckId = a.DeckId,
+                    StudentId = a.StudentId,
+                    GameMode = a.GameMode,
+                    StarsEarned = a.StarsEarned,
+                    AccuracyPercent = a.AccuracyPercent,
+                    ScoreXp = a.ScoreXp,
+                    MaxCombo = a.MaxCombo,
+                    IsCompleted = a.IsCompleted,
+                    CorrectItems = a.CorrectItems,
+                    PlayStyle = a.PlayStyle,
+                    CompletedAt = a.CompletedAt
+                })
                 .ToListAsync(cancellationToken)
             : [];
 
         var attemptsByDeck = allAttempts
             .GroupBy(a => a.DeckId)
             .ToDictionary(g => g.Key, g => g.ToList());
+
+        var today = PondCatalog.VietnamDate(_clock?.UtcNow ?? DateTime.UtcNow);
 
         var stageItems = pagedDecks.Select(d =>
         {
@@ -140,6 +168,11 @@ public sealed class GetPracticeStagesQueryHandler
             var meaningAttempts = deckAttempts?
                 .Where(a => a.GameMode == "MeaningRecall")
                 .ToList() ?? [];
+            var todayCoinsEarned = deckAttempts?
+                .Where(a => a.CorrectItems > 0 && PondCatalog.VietnamDate(a.CompletedAt.UtcDateTime) == today)
+                .Select(a => ArcadeRewards.ComputeCoinReward(a.CorrectItems, a.AccuracyPercent, a.PlayStyle))
+                .DefaultIfEmpty(0)
+                .Max() ?? 0;
 
             return new PracticeStageSummaryDto(
                 Id: d.Id,
@@ -157,7 +190,8 @@ public sealed class GetPracticeStagesQueryHandler
                 BestStarsMeaning: meaningAttempts.Count > 0 ? meaningAttempts.Max(a => a.StarsEarned) : 0,
                 BestAccuracyMeaning: meaningAttempts.Count > 0 ? meaningAttempts.Max(a => a.AccuracyPercent) : 0,
                 AttemptsCount: deckAttempts?.Count ?? 0,
-                LastPlayedAt: deckAttempts is { Count: > 0 } ? deckAttempts.Max(a => a.CompletedAt) : null);
+                LastPlayedAt: deckAttempts is { Count: > 0 } ? deckAttempts.Max(a => a.CompletedAt) : null,
+                TodayCoinsEarned: todayCoinsEarned);
         }).ToList();
 
         var stats = DictationGameScoringHelper.ComputePlayerStats(

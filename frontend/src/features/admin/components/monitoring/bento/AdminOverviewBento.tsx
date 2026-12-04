@@ -435,7 +435,7 @@ export function AdminOverviewBento({
       <section
         className={cn(
           bentoCard,
-          "bento-rise flex flex-col overflow-hidden lg:col-span-7",
+          "bento-rise flex flex-col overflow-hidden lg:col-span-7 lg:self-start",
         )}
         style={{ "--i": 2 } as CSSProperties}
       >
@@ -604,7 +604,7 @@ export function AdminOverviewBento({
       <section
         className={cn(
           bentoCard,
-          "bento-rise flex flex-col gap-4 p-5 lg:col-span-5",
+          "bento-rise flex flex-col gap-4 p-5 lg:col-span-5 lg:self-start",
         )}
         style={{ "--i": 3 } as CSSProperties}
       >
@@ -641,7 +641,7 @@ export function AdminOverviewBento({
           legendLabel={copy("donutTitle")}
           formatNumber={number}
         />
-        <div className="mt-auto border-t border-line pt-4">
+        <div className="border-t border-line pt-4">
           <h3 className="m-0 mb-2 text-xs font-semibold text-ink">
             {copy("priorityTitle")}
           </h3>

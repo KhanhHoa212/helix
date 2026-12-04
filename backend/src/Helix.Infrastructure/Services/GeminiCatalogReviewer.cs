@@ -4,20 +4,29 @@ using System.Text.Json;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.QuestionCatalog;
 using Helix.Application.Features.QuestionCatalog.DTOs;
+using Helix.Domain.Enums;
 using Helix.Infrastructure.Options;
+using Helix.Infrastructure.Services.AiUsage;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Logging;
 
 namespace Helix.Infrastructure.Services;
 
 public sealed class GeminiCatalogReviewer(HttpClient client, IOptions<GeminiOptions> options,
-    ILogger<GeminiCatalogReviewer>? logger = null) : ICatalogAiReviewer
+    ILogger<GeminiCatalogReviewer>? logger = null,
+    IAiUsageTracker? usageTracker = null) : ICatalogAiReviewer
 {
+    private readonly IAiUsageTracker _usage = usageTracker ?? NullAiUsageTracker.Instance;
     private const string PromptVersion = CatalogAiReviewVersion.Current;
     private const int MaxQuestionsPerBatch = CatalogReviewerContent.MaxQuestionsPerBatch;
 
-    public async Task<CatalogAiCheckResult> ReviewAsync(IReadOnlyList<CatalogReviewQuestion> questions,
-        CancellationToken cancellationToken = default)
+    public Task<CatalogAiCheckResult> ReviewAsync(IReadOnlyList<CatalogReviewQuestion> questions,
+        CancellationToken cancellationToken = default) =>
+        _usage.TrackAsync(AiFeature.CatalogReview, cancellationToken, () => ReviewCoreAsync(questions, cancellationToken),
+            result => result.ExecutionStatus != "Succeeded", result => result.ErrorCode);
+
+    private async Task<CatalogAiCheckResult> ReviewCoreAsync(IReadOnlyList<CatalogReviewQuestion> questions,
+        CancellationToken cancellationToken)
     {
         var config=options.Value;
         if (string.IsNullOrWhiteSpace(config.ApiKey)) return Failed(config.Model, "CATALOG_AI_NOT_CONFIGURED");

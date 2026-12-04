@@ -11,7 +11,9 @@ using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.DictationPractice.DTOs;
 using Helix.Application.Features.Exercises.DTOs;
+using Helix.Domain.Enums;
 using Helix.Infrastructure.Options;
+using Helix.Infrastructure.Services.AiUsage;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -22,6 +24,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
     private readonly HttpClient _httpClient;
     private readonly GeminiOptions _options;
     private readonly ILogger<GeminiPersonalizationService> _logger;
+    private readonly IAiUsageTracker _usage;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -31,11 +34,13 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
     public GeminiPersonalizationService(
         HttpClient httpClient,
         IOptions<GeminiOptions> options,
-        ILogger<GeminiPersonalizationService> logger)
+        ILogger<GeminiPersonalizationService> logger,
+        IAiUsageTracker? usageTracker = null)
     {
         _httpClient = httpClient;
         _options = options.Value;
         _logger = logger;
+        _usage = usageTracker ?? NullAiUsageTracker.Instance;
     }
 
     public string EffectiveFeedbackModel =>
@@ -167,13 +172,22 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
         "detectedWeaknessToTrack", "aiReplyVi", "suggestedRepliesVi"
     ];
 
-    public async Task<GeminiRoleplayEvaluationResult> EvaluateAndReplyTurnAsync(
+    public Task<GeminiRoleplayEvaluationResult> EvaluateAndReplyTurnAsync(
         AiRoleplayPromptContext context,
         string? studentText,
         byte[]? audioBytes,
         string? audioMimeType,
         Func<AiTurnPreviewDto, CancellationToken, Task>? onReplyReady = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        _usage.TrackAsync(AiFeature.PracticeConversation, cancellationToken, () => EvaluateAndReplyTurnCoreAsync(context, studentText, audioBytes, audioMimeType, onReplyReady, cancellationToken));
+
+    private async Task<GeminiRoleplayEvaluationResult> EvaluateAndReplyTurnCoreAsync(
+        AiRoleplayPromptContext context,
+        string? studentText,
+        byte[]? audioBytes,
+        string? audioMimeType,
+        Func<AiTurnPreviewDto, CancellationToken, Task>? onReplyReady,
+        CancellationToken cancellationToken)
     {
         // Stable for the whole session, so it comes first: the cached prefix then also covers it
         // on the session's later turns.
@@ -281,63 +295,16 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             ? result with { Feedback = feedback with { CorrectedSentence = null } }
             : result;
     }
-    public async Task<IReadOnlyList<AiWorkoutQuestionDto>> GenerateSkillWorkoutAsync(
-        StudentAiContextSummaryDto context,
-        string targetSkillName,
-        CancellationToken cancellationToken = default)
-    {
-        var systemPrompt = PracticePrompts.SkillWorkout(context, targetSkillName);
-
-        var userParts = new List<object>
-        {
-            new { text = "Generate 5 personalized multiple-choice workout questions now." }
-        };
-
-        var responseSchema = new
-        {
-            type = "ARRAY",
-            items = new
-            {
-                type = "OBJECT",
-                properties = new
-                {
-                    id = new { type = "STRING" },
-                    skillAreaName = new { type = "STRING" },
-                    type = new { type = "STRING" },
-                    prompt = new { type = "STRING" },
-                    options = new
-                    {
-                        type = "ARRAY",
-                        items = new
-                        {
-                            type = "OBJECT",
-                            properties = new
-                            {
-                                id = new { type = "STRING" },
-                                content = new { type = "STRING" }
-                            },
-                            required = new[] { "id", "content" }
-                        }
-                    },
-                    acceptedAnswers = new { type = "ARRAY", items = new { type = "STRING" } },
-                    explanation = new { type = "STRING" }
-                },
-                required = new[] { "id", "skillAreaName", "type", "prompt", "options", "acceptedAnswers", "explanation" }
-            }
-        };
-
-        return await SendGeminiStructuredRequestAsync<List<AiWorkoutQuestionDto>>(
-            GeminiCallKind.Analysis,
-            systemPrompt,
-            userParts,
-            responseSchema,
-            cancellationToken);
-    }
-
-    public async Task<GeminiSessionSummaryResult> AnalyzeSessionSummaryAsync(
+    public Task<GeminiSessionSummaryResult> AnalyzeSessionSummaryAsync(
         AiRoleplayPromptContext context,
         IReadOnlyList<(string Role, string Content, AiTurnFeedbackDto? Feedback)> allTurns,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        _usage.TrackAsync(AiFeature.PracticeSummary, cancellationToken, () => AnalyzeSessionSummaryCoreAsync(context, allTurns, cancellationToken));
+
+    private async Task<GeminiSessionSummaryResult> AnalyzeSessionSummaryCoreAsync(
+        AiRoleplayPromptContext context,
+        IReadOnlyList<(string Role, string Content, AiTurnFeedbackDto? Feedback)> allTurns,
+        CancellationToken cancellationToken)
     {
         var transcriptLines = allTurns.Select(t =>
         {
@@ -449,11 +416,18 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
         });
     }
 
-    public async Task<IReadOnlyList<AiWorkoutQuestionDto>> GenerateMistakeWorkoutAsync(
+    public Task<IReadOnlyList<AiWorkoutQuestionDto>> GenerateMistakeWorkoutAsync(
         StudentAiContextSummaryDto context,
         string mode,
         IReadOnlyList<AiRecordedMistakeItem> targetMistakes,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        _usage.TrackAsync(AiFeature.MistakeWorkout, cancellationToken, () => GenerateMistakeWorkoutCoreAsync(context, mode, targetMistakes, cancellationToken));
+
+    private async Task<IReadOnlyList<AiWorkoutQuestionDto>> GenerateMistakeWorkoutCoreAsync(
+        StudentAiContextSummaryDto context,
+        string mode,
+        IReadOnlyList<AiRecordedMistakeItem> targetMistakes,
+        CancellationToken cancellationToken)
     {
         var systemPrompt = PracticePrompts.MistakeWorkout(context, mode, targetMistakes);
 
@@ -497,12 +471,50 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             }
         };
 
-        return await SendGeminiStructuredRequestAsync<List<AiWorkoutQuestionDto>>(
-            GeminiCallKind.Analysis,
-            systemPrompt,
-            userParts,
-            responseSchema,
-            cancellationToken);
+        return await GeneratePracticeSetAsync(
+            systemPrompt, userParts, responseSchema, targetMistakes.Select(m => m.Id).ToList(), cancellationToken);
+    }
+
+    /// <summary>One more try when a practice set is unreadable or fails the shape check. A student is waiting, so no more than that.</summary>
+    private const int PracticeSetAttempts = 2;
+
+    /// <summary>
+    /// Asks for a practice set and shows it to the student only when every question passes <see cref="PracticeQuestionValidator"/>: the
+    /// response schema fixes the field names, not that there are four different options or that the marked answer is one of them.
+    /// </summary>
+    private async Task<IReadOnlyList<AiWorkoutQuestionDto>> GeneratePracticeSetAsync(
+        string systemPrompt,
+        List<object> userParts,
+        object responseSchema,
+        IReadOnlyCollection<string>? mistakeIds,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            string? problem;
+            try
+            {
+                var questions = await SendGeminiStructuredRequestAsync<List<AiWorkoutQuestionDto>>(
+                    GeminiCallKind.Analysis,
+                    systemPrompt,
+                    userParts,
+                    responseSchema,
+                    cancellationToken);
+                if (PracticeQuestionValidator.Validate(questions, mistakeIds, out problem) is { } usable)
+                    return usable;
+            }
+            catch (JsonException)
+            {
+                problem = "the reply is not valid JSON for these questions";
+            }
+
+            // The problem names a question number and a rule only; the reply itself can hold what the student said.
+            _logger.LogWarning(
+                "Gemini practice questions were not usable (attempt {Attempt} of {Attempts}): {Problem}",
+                attempt, PracticeSetAttempts, problem);
+            if (attempt >= PracticeSetAttempts)
+                throw new ConflictException("Dịch vụ AI không trả về kết quả hợp lệ. Vui lòng thử lại.");
+        }
     }
 
     /// <summary>
@@ -1082,6 +1094,8 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
                 : await ReadWholeTextAsync(response, model, attemptCts.Token);
 
             LogUsage(callLabel, model, usage, watch.ElapsedMilliseconds);
+            // Streamed responses are invisible to the usage HTTP handler; non-streaming ones are counted there.
+            if (streaming) AddStreamedUsage(usage);
 
             if (string.IsNullOrWhiteSpace(rawJson))
             {
@@ -1213,6 +1227,15 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
         return textProp.GetString();
     }
 
+    /// <summary>Adds the token counts of a streamed response to the running usage scope.</summary>
+    private static void AddStreamedUsage(JsonElement? usage)
+    {
+        if (usage is not { ValueKind: JsonValueKind.Object } u) return;
+        int? Read(string name) =>
+            u.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var count) ? count : null;
+        AiUsageScope.Current?.AddTokens(Read("promptTokenCount"), Read("candidatesTokenCount"), Read("thoughtsTokenCount"));
+    }
+
     /// <summary>
     /// One line per Gemini call with the billed token counts. <c>cached</c> is the part of the prompt
     /// served from the implicit prefix cache (cheaper); <c>audio</c> is the part that was audio.
@@ -1251,7 +1274,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             elapsedMs);
     }
 
-    public async Task<QuestionExplanationDto> GenerateQuestionExplanationAsync(
+    public Task<QuestionExplanationDto> GenerateQuestionExplanationAsync(
         string questionKind,
         string prompt,
         string context,
@@ -1260,7 +1283,19 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
         string skillAreaName,
         string? assignmentInstructions,
         string language,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        _usage.TrackAsync(AiFeature.QuestionExplanation, cancellationToken, () => GenerateQuestionExplanationCoreAsync(questionKind, prompt, context, options, acceptedAnswers, skillAreaName, assignmentInstructions, language, cancellationToken));
+
+    private async Task<QuestionExplanationDto> GenerateQuestionExplanationCoreAsync(
+        string questionKind,
+        string prompt,
+        string context,
+        IReadOnlyList<ExerciseOptionDto> options,
+        IReadOnlyList<string> acceptedAnswers,
+        string skillAreaName,
+        string? assignmentInstructions,
+        string language,
+        CancellationToken cancellationToken)
     {
         if (AiFeedbackPrompts.IsChoiceQuestion(questionKind))
         {
@@ -1304,7 +1339,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             temperature: 0.2);
     }
 
-    public async Task<EssaySubmissionFeedbackDto> AnalyzeEssaySubmissionAsync(
+    public Task<EssaySubmissionFeedbackDto> AnalyzeEssaySubmissionAsync(
         string questionPrompt,
         string questionContext,
         string studentAnswer,
@@ -1313,7 +1348,19 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
         string? scoringGuide,
         IReadOnlyList<string>? keyExpectedPoints,
         string language,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        _usage.TrackAsync(AiFeature.SubmissionFeedback, cancellationToken, () => AnalyzeEssaySubmissionCoreAsync(questionPrompt, questionContext, studentAnswer, maxPoints, skillAreaName, scoringGuide, keyExpectedPoints, language, cancellationToken));
+
+    private async Task<EssaySubmissionFeedbackDto> AnalyzeEssaySubmissionCoreAsync(
+        string questionPrompt,
+        string questionContext,
+        string studentAnswer,
+        decimal maxPoints,
+        string skillAreaName,
+        string? scoringGuide,
+        IReadOnlyList<string>? keyExpectedPoints,
+        string language,
+        CancellationToken cancellationToken)
     {
         var essaySubmissionSchema = AiFeedbackPrompts.EssaySchema();
 
@@ -1457,12 +1504,20 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
                 retryDelay);
         }
     }
-    public async Task<GeneratedDictationDeckResult> GenerateDictationDeckAsync(
+    public Task<GeneratedDictationDeckResult> GenerateDictationDeckAsync(
         StudentAiContextSummaryDto context,
         string topic,
         string cefrLevel,
         int sentenceCount,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        _usage.TrackAsync(AiFeature.DictationDeck, cancellationToken, () => GenerateDictationDeckCoreAsync(context, topic, cefrLevel, sentenceCount, cancellationToken));
+
+    private async Task<GeneratedDictationDeckResult> GenerateDictationDeckCoreAsync(
+        StudentAiContextSummaryDto context,
+        string topic,
+        string cefrLevel,
+        int sentenceCount,
+        CancellationToken cancellationToken)
     {
         var clampedCount = Math.Clamp(sentenceCount, 4, 10);
         var systemPrompt = $"""

@@ -348,7 +348,7 @@ function ClassSessionSpace({
   return (
     <div
       data-workspace-scroll
-      className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col overflow-y-auto bg-transparent pb-28 md:pb-6"
+      className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col overflow-y-auto bg-transparent pb-6"
     >
       {/* 1 · Class header */}
       <header className="relative z-10 mb-2 flex shrink-0 flex-wrap items-center justify-between gap-4 px-4 py-2 sm:px-5 lg:px-6">
@@ -941,7 +941,13 @@ function SessionRail({
   };
   const row = (s: Session, compact = false) => {
     const past = sessionInstant(s, "end") <= now;
-    const mark = attendance.get(s.id)?.status;
+    const rawMark = attendance.get(s.id)?.status;
+    const mark =
+      rawMark === "Late"
+        ? "Present"
+        : rawMark === "Excused"
+          ? "Absent"
+          : rawMark;
     const present = mark === "Present";
     const absent = mark === "Absent";
     const active = s.id === currentId;

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowRight,
   BookText,
   Clock,
   ExternalLink,
@@ -21,9 +22,13 @@ import {
   adaptivePlacementKey,
 } from "@/features/assessments/api/adaptivePlacementApi";
 import { formatDateTime } from "@/shared/utils/date";
+import { ProgressRing } from "@/features/student/self-study/components/ProgressRing";
 import { PlacementRetakePanel } from "./PlacementRetakePanel";
 import { placementRoutes } from "../paths";
-import { isLevelConfirmed } from "@/features/student/proficiency/proficiencyModel";
+import {
+  CEFR_LEVELS,
+  isLevelConfirmed,
+} from "@/features/student/proficiency/proficiencyModel";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 import type { StudentAiContextSummary } from "@/features/student/ai-practice/types";
@@ -39,6 +44,8 @@ export interface StudentProficiencyCardProps {
    * level is "not measured".
    */
   contextState?: "ready" | "loading" | "error";
+  /** True only when the server explicitly recommends retaking placement (e.g. practice ceiling mastered). */
+  promoteRetake?: boolean;
 }
 
 const SKILL_ICONS: Record<string, LucideIcon> = {
@@ -47,6 +54,36 @@ const SKILL_ICONS: Record<string, LucideIcon> = {
   Reading: BookText,
   Listening: Headphones,
 };
+
+const SKILL_ICON_COLORS: Record<
+  string,
+  { icon: string; bar: string; badge: string }
+> = {
+  Grammar: {
+    icon: "text-indigo-600",
+    bar: "bg-indigo-500",
+    badge: "bg-indigo-50 text-indigo-800 border-indigo-200/70",
+  },
+  Vocabulary: {
+    icon: "text-emerald-600",
+    bar: "bg-emerald-500",
+    badge: "bg-emerald-50 text-emerald-800 border-emerald-200/70",
+  },
+  Reading: {
+    icon: "text-sky-600",
+    bar: "bg-sky-500",
+    badge: "bg-sky-50 text-sky-800 border-sky-200/70",
+  },
+  Listening: {
+    icon: "text-amber-600",
+    bar: "bg-amber-500",
+    badge: "bg-amber-50 text-amber-800 border-amber-200/70",
+  },
+};
+
+const CEFR_RANK = new Map<string, number>(
+  CEFR_LEVELS.map((level, index) => [level, index + 1]),
+);
 
 function SkillBar({
   label,
@@ -90,6 +127,7 @@ function SkillBar({
 export function StudentProficiencyCard({
   context,
   contextState = "ready",
+  promoteRetake = false,
 }: StudentProficiencyCardProps) {
   const { t } = useTranslation();
   const { user } = useAuth();
@@ -184,52 +222,109 @@ export function StudentProficiencyCard({
         </h2>
       </header>
 
-      {/* Level Summary Banner - Clean & Non-wrapping */}
-      <div className="rounded-xl border border-brand-100 bg-gradient-to-r from-brand-50/70 to-brand-50/30 p-3.5 space-y-1">
+      {/* Level Summary Crest: Compact radial CEFR ring + level title (no empty box whitespace) */}
+      <div
+        className={cn(
+          "rounded-2xl border p-3.5",
+          measuredLevel
+            ? "border-sky-200/75 bg-gradient-to-br from-sky-50/90 via-white to-indigo-50/40"
+            : "border-slate-200/80 bg-slate-50/70",
+        )}
+      >
         {contextState === "loading" ? (
-          <div role="status">
+          <div role="status" className="flex items-center gap-3">
             <span className="sr-only">
               {t("studentHome:hub.contextLoading")}
             </span>
             <div
               aria-hidden
-              className="h-7 w-32 animate-pulse rounded bg-brand-100"
+              className="size-12 shrink-0 animate-pulse rounded-full bg-brand-100"
             />
+            <div aria-hidden className="space-y-1.5 flex-1">
+              <div className="h-5 w-28 animate-pulse rounded bg-brand-100" />
+              <div className="h-3 w-36 animate-pulse rounded bg-slate-200/80" />
+            </div>
           </div>
         ) : contextState === "error" ? (
           <span className="text-sm font-medium text-ink-muted">
             {t("studentHome:hub.levelUnavailable")}
           </span>
-        ) : (
-          <>
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-              <span className="text-xl font-bold tracking-tight text-brand-950 whitespace-nowrap">
-                {measuredLevel
-                  ? t("assessments:adaptive.levelLabel", {
-                      level: measuredLevel,
-                    })
-                  : t("studentHome:hub.levelNotMeasured")}
-              </span>
-              {measuredLevel && !levelConfirmed ? (
-                <span
-                  title={t("assessments:adaptive.provisionalHelp")}
-                  className="text-[11px] font-semibold text-brand-800 bg-white/70 px-2 py-0.5 rounded-full border border-brand-200 whitespace-nowrap cursor-help"
+        ) : measuredLevel ? (
+          (() => {
+            const overallStep = CEFR_RANK.get(measuredLevel) ?? 1;
+            const overallPct = Math.round(
+              (overallStep / CEFR_LEVELS.length) * 100,
+            );
+            return (
+              <div className="flex items-center gap-3.5">
+                <ProgressRing
+                  percent={overallPct}
+                  size={56}
+                  strokeWidth={5}
+                  trackClassName="stroke-sky-200/80"
+                  fillClassName="stroke-brand-600"
                 >
-                  {t("assessments:adaptive.provisionalShort")}
-                </span>
-              ) : !measuredLevel && evidence ? (
+                  <span className="text-[11px] font-extrabold tracking-tight text-brand-950 leading-none tabular-nums">
+                    {measuredLevel}
+                  </span>
+                  <span className="mt-0.5 text-[9px] font-bold text-ink-muted tabular-nums">
+                    {overallStep}/{CEFR_LEVELS.length}
+                  </span>
+                </ProgressRing>
+
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-lg font-extrabold tracking-tight text-brand-950 leading-tight whitespace-nowrap">
+                      {t("assessments:adaptive.levelLabel", {
+                        level: measuredLevel,
+                      })}
+                    </span>
+                    <span className="text-xs font-medium text-ink-muted truncate">
+                      ·{" "}
+                      {t(
+                        `assessments:adaptive.profile.levelTitle.${measuredLevel}`,
+                        { defaultValue: "" },
+                      )}
+                    </span>
+                    {!levelConfirmed && (
+                      <span
+                        title={t("assessments:adaptive.provisionalHelp")}
+                        className="text-[10px] font-semibold text-brand-800 bg-white/90 px-2 py-0.5 rounded-full border border-brand-200 whitespace-nowrap cursor-help"
+                      >
+                        {t("assessments:adaptive.provisionalShort")}
+                      </span>
+                    )}
+                  </div>
+                  {evidence && levelIsNewest && (
+                    <p className="text-[11px] text-ink-muted tabular-nums">
+                      {t("assessments:adaptive.measuredOn", {
+                        date: formatDateTime(evidence.completedAt),
+                      })}
+                    </p>
+                  )}
+                  {courseLevel && (
+                    <p className="text-[11px] text-brand-800 font-medium">
+                      {t("assessments:adaptive.courseLevelLine", {
+                        level: courseLevel,
+                      })}
+                    </p>
+                  )}
+                </div>
+              </div>
+            );
+          })()
+        ) : (
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-base font-bold tracking-tight text-brand-950">
+                {t("studentHome:hub.levelNotMeasured")}
+              </span>
+              {evidence && (
                 <span className="text-[11px] text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200 whitespace-nowrap">
                   {t("assessments:adaptive.notEnoughEvidenceShort")}
                 </span>
-              ) : null}
+              )}
             </div>
-            {measuredLevel && evidence && levelIsNewest && (
-              <p className="text-[11px] text-ink-muted">
-                {t("assessments:adaptive.measuredOn", {
-                  date: formatDateTime(evidence.completedAt),
-                })}
-              </p>
-            )}
             {courseLevel && (
               <p className="text-xs text-brand-800 font-medium">
                 {t("assessments:adaptive.courseLevelLine", {
@@ -237,7 +332,7 @@ export function StudentProficiencyCard({
                 })}
               </p>
             )}
-          </>
+          </div>
         )}
       </div>
       {latestNotUsed && (
@@ -268,34 +363,63 @@ export function StudentProficiencyCard({
         </div>
       )}
 
-      {/* Skills breakdown or highlights: only with real data, so no "no data" claim while loading or failed. */}
+      {/* Skills breakdown: lightweight 7-segment CEFR step tracks (no heavy stacked boxes) */}
       {!contextReady ? null : context.placementEvidence?.skills &&
         context.placementEvidence.skills.length > 0 ? (
-        <div className="space-y-2 pt-1 border-t border-slate-100">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-            {t("assessments:adaptive.title")}
-          </p>
-          <div className="grid grid-cols-2 gap-2 text-xs">
+        <div className="space-y-2.5 pt-1">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+            <span>{t("assessments:adaptive.title")}</span>
+            <span className="font-medium normal-case tracking-normal text-slate-400">
+              PreA1 → C2
+            </span>
+          </div>
+          <div className="divide-y divide-slate-100 text-xs">
             {context.placementEvidence.skills.map((skill) => {
               const Icon = SKILL_ICONS[skill.skillCode] ?? BookText;
+              const style = SKILL_ICON_COLORS[skill.skillCode] ?? {
+                icon: "text-brand-600",
+                bar: "bg-brand-500",
+                badge: "bg-brand-50 text-brand-800 border-brand-200/70",
+              };
+              const step = skill.supportedQuestionLevel
+                ? (CEFR_RANK.get(skill.supportedQuestionLevel) ?? 0)
+                : 0;
               return (
                 <div
                   key={skill.skillCode}
-                  className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50/80 px-2.5 py-1.5"
+                  className="py-2 first:pt-0.5 last:pb-0.5 space-y-1.5"
                 >
-                  <span className="flex items-center gap-1.5 font-medium text-slate-700 truncate">
-                    <Icon
-                      size={13}
-                      className="text-brand-600 shrink-0"
-                      aria-hidden
-                    />
-                    <span className="truncate">
-                      {t(`assessments:adaptive.skills.${skill.skillCode}`)}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 font-semibold text-slate-800 truncate">
+                      <Icon
+                        size={14}
+                        className={cn(style.icon, "shrink-0")}
+                        aria-hidden
+                      />
+                      <span className="truncate">
+                        {t(`assessments:adaptive.skills.${skill.skillCode}`)}
+                      </span>
                     </span>
-                  </span>
-                  <span className="font-semibold text-brand-800 text-[11px] whitespace-nowrap ml-1 font-mono">
-                    {skill.supportedQuestionLevel ?? "—"}
-                  </span>
+                    <span
+                      className={cn(
+                        "rounded-md border px-2 py-0.5 text-[11px] font-bold tabular-nums leading-none",
+                        style.badge,
+                      )}
+                    >
+                      {skill.supportedQuestionLevel ?? "—"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1" aria-hidden>
+                    {CEFR_LEVELS.map((cefr, idx) => (
+                      <span
+                        key={cefr}
+                        className={cn(
+                          "h-1.5 flex-1 rounded-full transition-colors",
+                          idx < step ? style.bar : "bg-slate-200/70",
+                        )}
+                      />
+                    ))}
+                  </div>
                 </div>
               );
             })}
@@ -380,17 +504,29 @@ export function StudentProficiencyCard({
           </div>
         ) : hasAttempt ? (
           /* State 2: Already verified with test results */
-          <div className="space-y-2">
-            <Button
-              variant="outline"
+          <div className="space-y-3">
+            <button
+              type="button"
               data-view-proficiency
-              className="w-full justify-center text-xs font-semibold gap-1.5"
               onClick={() => navigate(placementRoutes.proficiency)}
+              className="group flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-brand-200/90 bg-brand-50/85 px-3.5 py-2.5 text-xs font-bold text-brand-900 shadow-2xs transition-all hover:bg-brand-100/80 hover:border-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <GraduationCap size={14} />
-              {t("assessments:adaptive.viewProficiency")}
-            </Button>
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-1 text-xs">
+              <span className="inline-flex items-center gap-2">
+                <GraduationCap
+                  size={15}
+                  className="text-brand-700"
+                  aria-hidden
+                />
+                <span>{t("assessments:adaptive.viewProficiency")}</span>
+              </span>
+              <ArrowRight
+                size={14}
+                className="text-brand-700 transition-transform group-hover:translate-x-0.5"
+                aria-hidden
+              />
+            </button>
+
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-0.5 text-xs">
               {totalAttempts > 0 && (
                 <button
                   type="button"
@@ -417,8 +553,14 @@ export function StudentProficiencyCard({
                 </button>
               )}
             </div>
+
             {availability && (
-              <PlacementRetakePanel availability={availability} />
+              <div className="rounded-xl border border-slate-200/75 bg-slate-50/85 p-3">
+                <PlacementRetakePanel
+                  availability={availability}
+                  buttonVariant={promoteRetake ? "primary" : "outline"}
+                />
+              </div>
             )}
           </div>
         ) : (

@@ -15,7 +15,24 @@ public sealed record CatalogApprovalItem(string EntryId, DateTimeOffset Expected
 public sealed record ApproveCatalogEntriesBatchCommand(BankType BankType, IReadOnlyList<CatalogApprovalItem> Items)
     : IRequest<IReadOnlyList<CatalogApprovalOutcome>>;
 /// <summary>The result for one requested entry: the approved entry as stored, or why it was left as it was.</summary>
-public sealed record CatalogApprovalOutcome(string EntryId, CatalogEntryDto? Entry, string? ErrorCode, string? Message);
+/// <param name="Blockers">For <c>CATALOG_REVIEW_BLOCKED</c>: the findings that block it, so the coordinator sees what to fix.</param>
+public sealed record CatalogApprovalOutcome(string EntryId, CatalogEntryDto? Entry, string? ErrorCode, string? Message,
+    IReadOnlyList<CatalogApprovalBlocker>? Blockers = null);
+
+/// <summary>One finding that blocks an approval: its code (the screen translates it) and its evidence, such as the copy it duplicates.</summary>
+public sealed record CatalogApprovalBlocker(string Code, string? Evidence)
+{
+    /// <summary>Evidence can be a quoted passage; the screen needs a short pointer.</summary>
+    public static CatalogApprovalBlocker Of(string code, string? evidence) =>
+        new(code, string.IsNullOrWhiteSpace(evidence) ? null : evidence.Length <= 80 ? evidence : evidence[..77] + "...");
+}
+
+/// <summary>An approval refused because of blocking findings, carrying them.</summary>
+public sealed class CatalogReviewBlockedException(IReadOnlyList<CatalogApprovalBlocker> blockers)
+    : ConflictException("Resolve the blocking issues before approving this content.", "CATALOG_REVIEW_BLOCKED")
+{
+    public IReadOnlyList<CatalogApprovalBlocker> Blockers { get; } = blockers;
+}
 
 /// <summary>
 /// Approves any number of drafts in one pass. The work that used to be repeated for every question (actor and bank lookups,
@@ -108,7 +125,15 @@ internal static class CatalogApprovalCore
                     var duplicatesAGroupMember = target.Questions.Any(q => !string.IsNullOrEmpty(q.DuplicateFingerprint)
                         && approvedInGroup.TryGetValue(q.DuplicateFingerprint, out var otherQuestion) && otherQuestion != q.QuestionId);
                     if (duplicatesAGroupMember || issues.Any(f => f.Severity == "blocker"))
-                        throw new ConflictException("Resolve the blocking issues before approving this content.", "CATALOG_REVIEW_BLOCKED");
+                    {
+                        var blockers = issues.Where(f => f.Severity == "blocker")
+                            .Select(f => CatalogApprovalBlocker.Of(f.Code, f.Evidence))
+                            .Concat(duplicatesAGroupMember
+                                ? new[] { CatalogApprovalBlocker.Of("CATALOG_DUPLICATE_IN_BANK", null) }
+                                : Array.Empty<CatalogApprovalBlocker>())
+                            .DistinctBy(b => (b.Code, b.Evidence)).ToList();
+                        throw new CatalogReviewBlockedException(blockers);
+                    }
                     if (!slot.Item.SkipAiCheck && issues.Any(f => f.Severity == "warning") && string.IsNullOrWhiteSpace(slot.Item.ReviewComment))
                         throw new ConflictException("Review the warnings and record the reason for your decision.", "CATALOG_REVIEW_NOTE_REQUIRED");
                     foreach (var q in target.Questions)
@@ -225,6 +250,7 @@ public sealed class ApproveCatalogEntriesBatchHandler(IApplicationDbContext db, 
             null => entries.TryGetValue(o.Result!.EntryId, out var entry)
                 ? new CatalogApprovalOutcome(o.Item.EntryId, entry, null, null)
                 : new CatalogApprovalOutcome(o.Item.EntryId, null, "CATALOG_ENTRY_UNAVAILABLE", "The approved content could not be read back. Reload it."),
+            CatalogReviewBlockedException b => new CatalogApprovalOutcome(o.Item.EntryId, null, b.Code, b.Message, b.Blockers),
             ConflictException c => new CatalogApprovalOutcome(o.Item.EntryId, null, c.Code ?? "CATALOG_CONFLICT", c.Message),
             NotFoundException n => new CatalogApprovalOutcome(o.Item.EntryId, null, "CATALOG_ENTRY_NOT_FOUND", n.Message),
             var other => new CatalogApprovalOutcome(o.Item.EntryId, null, "CATALOG_REQUEST_INVALID", other.Message)

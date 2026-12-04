@@ -10,9 +10,9 @@ export type GameCoverMode =
 
 const MODE_IMAGE_PATHS: Partial<Record<GameCoverMode, string>> = {
   // word-shooter.png is the same picture as meteor-quiz.png, so Word Shooter keeps its own drawn cover below.
-  sound: "/assets/games/spelling-bee.png",
-  meaning: "/assets/games/meaning-rain.png",
-  meteor: "/assets/games/meteor-quiz.png",
+  sound: "/assets/games/spelling-bee.webp",
+  meaning: "/assets/games/meaning-rain.webp",
+  meteor: "/assets/games/meteor-quiz.webp",
 };
 
 interface GameModeCardCoverProps {
@@ -37,6 +37,7 @@ export function GameModeCardCover({
         <img
           src={resolvedSrc}
           alt=""
+          decoding="async"
           onError={() => setImgFailed(true)}
           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
         />

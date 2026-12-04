@@ -1,13 +1,17 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using Helix.Application.Contracts.Services;
+using Helix.Domain.Enums;
 using Helix.Infrastructure.Options;
+using Helix.Infrastructure.Services.AiUsage;
 using Microsoft.Extensions.Options;
 
 namespace Helix.Infrastructure.Services;
 
-public sealed class GeminiExerciseQuestionExtractor(HttpClient client, IOptions<GeminiOptions> options) : IExerciseQuestionExtractor
+public sealed class GeminiExerciseQuestionExtractor(HttpClient client, IOptions<GeminiOptions> options,
+    IAiUsageTracker? usageTracker = null) : IExerciseQuestionExtractor
 {
+    private readonly IAiUsageTracker _usage = usageTracker ?? NullAiUsageTracker.Instance;
     private const int MaxOutputTokens = 32000;
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(options.Value.ApiKey);
@@ -16,7 +20,11 @@ public sealed class GeminiExerciseQuestionExtractor(HttpClient client, IOptions<
     /// Reads the batch in parts at the same time (see <see cref="ExerciseExtractionParts"/>) and joins the questions in
     /// reading order. One failing part fails the batch, so the mentor never gets a silently incomplete draft.
     /// </summary>
-    public async Task<ExerciseExtractionResult> ExtractAsync(ExerciseExtractionRequest r, CancellationToken ct)
+    public Task<ExerciseExtractionResult> ExtractAsync(ExerciseExtractionRequest r, CancellationToken ct) =>
+        _usage.TrackAsync(AiFeature.ExerciseExtraction, ct, () => ExtractCoreAsync(r, ct),
+            result => result.ErrorCode is not null, result => result.ErrorCode);
+
+    private async Task<ExerciseExtractionResult> ExtractCoreAsync(ExerciseExtractionRequest r, CancellationToken ct)
     {
         var inventory = NumberedExerciseSource.Inventory(r);
         var exact = NumberedExerciseSource.Standalone(r) ? NumberedExerciseSource.ReadKeyedChoices(inventory) : null;

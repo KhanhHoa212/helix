@@ -53,6 +53,8 @@ public static class DependencyInjection
 
         services.AddAutoMapper(cfg => cfg.AddMaps(assembly));
 
+        // The approved self-study bank, kept for a minute in this process (see SelfStudyBankCache).
+        services.AddSingleton<Features.SelfStudy.SelfStudyBankCache>();
         return services;
     }
 }

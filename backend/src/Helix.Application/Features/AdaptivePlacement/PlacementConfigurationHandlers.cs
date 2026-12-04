@@ -15,6 +15,28 @@ internal static class PlacementConfigurationReader
     internal static Task<PlacementBlueprintVersion?> CurrentAsync(IApplicationDbContext db,long bank,CancellationToken ct)=>
         db.PlacementBlueprintVersions.AsNoTracking().SingleOrDefaultAsync(p=>p.BankId==bank && p.ScopeKey=="global" &&
             p.Status=="Published" && p.Code==Code && AdaptivePlacementPolicy.SupportedAlgorithms.Contains(p.AlgorithmVersion),ct);
+    /// <summary>
+    /// The active shared placement bank with its published policy (<see cref="CurrentAsync"/>) and whether a published assessment
+    /// delivers that policy, in one statement. Null without such a bank.
+    /// </summary>
+    internal static async Task<PlacementLiveSetup?> LiveSetupAsync(IApplicationDbContext db,CancellationToken ct)
+    {
+        var algorithms=AdaptivePlacementPolicy.SupportedAlgorithms;
+        var row=await db.CatalogBanks.AsNoTracking()
+            .Where(b=>b.ManagementScope==CatalogWorkflowPolicy.SharedScope && b.Status=="Active" && b.Bank.Type==BankType.Placement)
+            .Select(b=>new
+            {
+                Retired=b.LegacyPlacementRetiredAt!=null,
+                Policy=db.PlacementBlueprintVersions.Where(p=>p.BankId==b.BankId && p.ScopeKey=="global" && p.Status=="Published" &&
+                    p.Code==Code && algorithms.Contains(p.AlgorithmVersion)).OrderBy(p=>p.Id).FirstOrDefault(),
+                Delivered=db.AssessmentDeliveryConfigs.Any(c=>db.PlacementBlueprintVersions.Any(p=>p.Id==c.BlueprintVersionId &&
+                        p.BankId==b.BankId && p.ScopeKey=="global" && p.Status=="Published" && p.Code==Code &&
+                        algorithms.Contains(p.AlgorithmVersion)) &&
+                    db.Assessments.Any(a=>a.Id==c.AssessmentId && a.Status==AssessmentStatus.Published)),
+            })
+            .SingleOrDefaultAsync(ct);
+        return row is null?null:new(row.Retired,row.Policy,row.Delivered);
+    }
     internal static PlacementPolicyInput Policy(PlacementBlueprintVersion p)=>AdaptivePlacementPolicy.FromSnapshot(AdaptivePlacementPolicy.Write(new
     {
         routing=JsonSerializer.Deserialize<JsonElement>(p.RoutingJson),stopping=JsonSerializer.Deserialize<JsonElement>(p.StoppingPolicyJson),
@@ -123,3 +145,5 @@ public sealed class ActivatePlacementHandler(IApplicationDbContext db,ICurrentUs
         return await PlacementConfigurationReader.GetAsync(db,bank,ct);
     }
 }
+/// <summary>The shared placement bank as a student's availability needs it.</summary>
+internal sealed record PlacementLiveSetup(bool Retired,PlacementBlueprintVersion? Policy,bool Delivered);

@@ -688,12 +688,71 @@ a {
   animation: assessments-shimmer 1.6s ease-in-out infinite;
 }
 
+@keyframes proficiency-beacon-ring {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.95);
+  }
+  70% {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+
+@keyframes proficiency-dash-flow {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 24px 0;
+  }
+}
+
+@keyframes proficiency-target-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+}
+
+.proficiency-beacon-ring {
+  animation: proficiency-beacon-ring 2.6s cubic-bezier(0.22, 1, 0.36, 1)
+    infinite;
+}
+
+.proficiency-dash-flow {
+  height: 2px;
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgb(56 189 248 / 0.88) 0 6px,
+    transparent 6px 12px
+  );
+  background-size: 24px 2px;
+  animation: proficiency-dash-flow 1.3s linear infinite;
+}
+
+.proficiency-target-dot {
+  animation: proficiency-target-pulse 2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .assessments-stage-enter,
   .assessments-fade-enter,
   .assessments-drawer-in,
   .assessments-drawer-out,
-  .assessments-shimmer {
+  .assessments-shimmer,
+  .proficiency-beacon-ring,
+  .proficiency-dash-flow,
+  .proficiency-target-dot {
     animation: none;
   }
 }

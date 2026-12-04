@@ -275,7 +275,22 @@
         "featuredTitle": "Word Quest Arcade: Listen & _____ Blanks",
         "featuredDesc": "Two keyboard-powered mini-games: Sound Decoder (listen -> type -> unlock meaning) & Meaning Quest (Vietnamese meaning -> fill _____ blanks). Earn stars, combos, and XP!",
         "featuredCta": "Enter Word Quest",
-        "dashboardSubtitle": "Train listening dictation & _____ meaning recall in fast arcade stages with combos and stars."
+        "dashboardSubtitle": "Train listening dictation & _____ meaning recall in fast arcade stages with combos and stars.",
+        "todayCoinsAvailable": "Up to 40 coins today",
+        "todayCoinsPartial": "Today: {{earned}}/40 coins",
+        "todayCoinsFull": "40/40 coins claimed today",
+        "historyFilterAll": "All modes",
+        "historyFilterListen": "Spelling Bee",
+        "historyFilterMeaning": "Meaning & Reflex",
+        "historyViewWords": "Words ({{count}})",
+        "historyHideWords": "Hide words",
+        "historyWrongOnly": "Missed only ({{count}})",
+        "historyAllWords": "All ({{count}})",
+        "historyNotebookHint": "Looking for your saved study dictionary?",
+        "historyNotebookCta": "Open Vocabulary Notebook",
+        "historyReplay": "Replay",
+        "historyAccuracy": "{{correct}}/{{total}} ({{percent}}%)",
+        "clearSearch": "Clear search"
       },
       "arena": {
         "backToMap": "Quest Map",
@@ -455,6 +470,11 @@
         "countStandard10": "10 words (Standard)",
         "countChallenging15": "15 words (Challenge)",
         "countMaxAll": "All words",
+        "countQuick10": "10 words",
+        "countAllCount": "Full deck ({{count}})",
+        "roundLengthLabel": "Length:",
+        "focusWrongBadge": "Reviewing {{count}} missed words",
+        "playFullDeckBtn": "Full deck",
         "countBadge": "{{count}} Qs",
         "openCustomModalBtn": "Enter Custom Deck",
         "customDeckTag": "Custom",
@@ -512,6 +532,7 @@
         "itemsCount": "items",
         "yourAnswerLabel": "Your answer:",
         "playAgain": "Play Again",
+        "retryWrongWords": "Practice {{count}} missed words",
         "backToMap": "Quest Map",
         "switchToMeaning": "Bonus: Try Meaning Quest (_____)",
         "switchToListen": "Bonus: Try Sound Decoder",
@@ -684,6 +705,7 @@
     "importStudents": "Import students",
     "systemAudit": "System & Audit",
     "auditTrail": "Audit trail",
+    "aiReports": "AI reports",
     "importReviews": "Import reviews",
     "systemSchedule": "System schedule",
     "systemSettings": "System settings",
@@ -742,6 +764,7 @@
     "usersDescription": "Manage accounts, roles, and status",
     "bulkImportDescription": "Bulk import student accounts from Excel",
     "auditDescription": "Security and account event logs",
+    "aiReportsDescription": "Usage, tokens and failures of every AI task",
     "importReviewsDescription": "System-wide data import review requests",
     "scheduleDescription": "Global timetable and room assignments",
     "settingsDescription": "Global configurations and parameters",
@@ -3563,7 +3586,9 @@
         "Manual": "Written manually",
         "AI": "AI-generated from documents",
         "Import": "Imported from file",
-        "LegacyReconstructed": "Migrated from earlier records"
+        "LegacyReconstructed": "Migrated from earlier records",
+        "SelfStudyAi": "AI-written for self-study",
+        "Reported": "Reported by students"
       },
       "tabApprovedBadge": "{{count, number}} approved",
       "activeScopeLabel": "Viewing:",
@@ -3604,6 +3629,7 @@
         "importFile": "Import from file",
         "fastApproveSelected": "Approve selected ({{count, number}})…",
         "fastApproveAllInView": "Fast-Approve Drafts in View",
+        "selectedCountLabel": "{{count, number}} selected",
         "clearSelection": "Clear selection",
         "previewStudent": "Student View",
         "previewCoordinator": "Coordinator View",
@@ -3730,7 +3756,8 @@
         "readingPassageShort": "Reading passage is under 25 words; verify that it provides sufficient context.",
         "listeningAudioRequired": "Choose an audio file for this listening set.",
         "listeningTranscriptRecommended": "Add a transcript to help review the audio and explain answers.",
-        "setQuestionsRequired": "A reading or listening set needs at least one question."
+        "setQuestionsRequired": "A reading or listening set needs at least one question.",
+        "explanationNotVietnamese": "The explanation has no Vietnamese. Self-study shows it to students right after they answer, so add a Vietnamese explanation."
       },
       "fastApprove": {
         "modalTitle": "Fast-Approve & Seal Content (Self-Approval)",
@@ -3831,7 +3858,16 @@
       "showPanel": "Show skills",
       "hidePanel": "Collapse panel",
       "switchBank": "Switch bank",
-      "unitQuestion": "items"
+      "unitQuestion": "items",
+      "studentReports": {
+        "systemMade": "Made by the system (self-study)",
+        "count": "{{count, number}} student reports",
+        "title": "Student reports",
+        "hint": "Students sent these from self-study. Close them if the question has no mistake: a hidden AI question is then served again. To fix the question, edit or delete it instead.",
+        "resolve": "Close reports",
+        "resolved": "Reports closed",
+        "noNote": "No note"
+      }
     },
     "authoring": {
       "previewNotice": "Prototype with sample data. Changes stay in this tab and are lost on reload. No live data is updated.",
@@ -4407,6 +4443,7 @@
       "deleteTitle": "Remove from the question bank?",
       "deleteHelp": "This content will no longer be selected for new activities. Existing answers, results and the versions used in them will be kept.",
       "reviewIncomplete": "Some items remain drafts. Review the following issues:",
+      "blockerEvidence": "(related: {{evidence}})",
       "documentFlowPending": "Document processing is not available yet. You can continue authoring questions manually.",
       "errors": {
         "DEFAULT": "The action could not be completed. Please try again.",
@@ -4811,13 +4848,34 @@
         "title": "My proficiency",
         "intro": "Your current English level and what it is based on.",
         "loadError": "Your proficiency could not be loaded.",
-        "currentLevel": "Current level",
+        "currentLevel": "Overall level",
+        "practiceNowTitle": "Recommended next step",
+        "practiceSkillCta": "Practise {{skill}} now",
+        "ceilingRetakeTitle": "You have outgrown your placement level",
+        "ceilingRetakeBody": "You have mastered your current practice ceiling in {{skill}}. Retake the placement test to unlock higher levels.",
+        "ceilingRetakeCta": "Retake test to unlock higher levels",
+        "practisingTag": "Practising {{level}}",
+        "assessedLevelLabel": "Assessed level",
+        "assessedAndPractising": "Assessed {{measured}} · Practising {{practice}}",
+        "practiceProgressTitle": "Self-study practice progress",
+        "priorityToday": "Priority today",
         "notMeasured": "Not measured yet",
         "notMeasuredHelp": "Take the placement test to see your level and your skills here. Nothing is guessed before you do.",
         "goToHub": "Go to Learning Hub",
         "measuredOn": "Latest test on {{date}}",
         "basedOn_one": "based on {{count}} test",
         "basedOn_other": "based on {{count}} tests",
+        "trustChip_one": "Based on {{count}} test",
+        "trustChip_other": "Based on {{count}} tests",
+        "goalsChip": "Goals",
+        "goalsDrawerClose": "Close goals",
+        "nextTargetShort": "Next: {{level}}",
+        "planThenLabel": "Up next:",
+        "matrixViewDetails": "Details",
+        "matrixViewRadar": "7-skill map",
+        "historyToggleOpen": "View table",
+        "historyToggleClose": "Hide table",
+        "historyLatestCompact": "Latest: {{date}}",
         "overall": "Overall",
         "overallHelp": "The overall level is the average of your measured skills. It describes your whole profile, not each skill.",
         "canDoTitle": "Practical capability",
@@ -4849,6 +4907,9 @@
         "coreVerified": "3/3 core skills verified",
         "currentMilestone": "You are here",
         "nextMilestone": "Next goal",
+        "nextBandLabel": "Next level",
+        "cefrPathLabel": "CEFR journey",
+        "topLevelReached": "Top CEFR level reached",
         "stageProgress": "Level {{current}}/{{total}} ({{level}})",
         "unlockedBadge": "Unlocked",
         "lockedBadge": "Locked",
@@ -4889,10 +4950,35 @@
         "trackLabelNone": "{{skill}}: not measured yet",
         "historyTitle": "Your tests",
         "historyEmpty": "You have not taken a placement test yet.",
+        "practiceGrammar": "Practise grammar",
+        "practiceVocabulary": "Practise vocabulary",
+        "practiceReading": "Practise reading",
         "practiceListening": "Practice listening",
         "practiceSpeaking": "Practice speaking",
         "practicePronunciation": "Practice pronunciation",
         "practiceWriting": "Practice writing",
+        "measuredSkillsCount": "{{measured}}/{{total}} skills assessed",
+        "measuredGroup": "Assessed",
+        "unmeasuredGroup": "Not measured yet",
+        "matrixCoverageTitle": "Skill profile coverage",
+        "matrixCoverageHint_one": "{{count}} skill left to complete your profile.",
+        "matrixCoverageHint_other": "{{count}} skills left to complete your profile.",
+        "matrixCoverageComplete": "All 7 skills have been assessed.",
+        "unlockSkillHint": "Practise or complete an assessment covering this skill to unlock its CEFR level and personalised feedback.",
+        "unlockBenefits": {
+          "cefr": "CEFR level badge",
+          "feedback": "Detailed AI review",
+          "topics": "Priority topics"
+        },
+        "historyCols": {
+          "date": "Date",
+          "result": "Result",
+          "accuracy": "Accuracy",
+          "action": "Report"
+        },
+        "viewDetails": "Details",
+        "historyShowMore": "Show {{count}} more",
+        "historyShowLess": "Show 5 most recent",
         "trendSteady": "Steady performance",
         "trendImproving": "Improving",
         "scoreTrend": "Result trend",
@@ -4900,15 +4986,31 @@
         "retakeSubtext": "Retake anytime to update your profile.",
         "goals": {
           "title": "Your goals",
-          "help": "The Learning Hub suggests the skills you choose first, and AI practice uses your goals. Both are optional.",
+          "help": "Guides your Learning Hub & AI practice.",
           "edit": "Edit goals",
-          "skillsLabel": "Skills to focus on",
+          "moreGoals": "+{{count}} more goals",
+          "lessGoals": "Show fewer",
+          "skillsLabel": "Focus skills",
           "goalsLabel": "Learning goals",
           "noSkills": "No skill chosen yet.",
           "noGoals": "No goals yet.",
+          "emptyTitle": "Personalize your learning path",
+          "emptyBody": "Choose your focus skills and goals so HELIX prioritizes the right practice for you.",
+          "setupAction": "Set up goals",
+          "addSkills": "Choose skills",
+          "addGoals": "Add goals",
           "skillsQuestion": "Which skills do you want to focus on?",
           "goalsQuestion": "What do you want English for?",
+          "customLabel": "Additional personal goals (optional)",
           "placeholder": "For example: talk confidently with foreigners, score well in school exams…",
+          "presets": {
+            "conversation": "Confident everyday conversation",
+            "grades": "Boost school English grades",
+            "media": "Understand English music & movies",
+            "vocabulary": "Expand daily vocabulary",
+            "pronunciation": "Master clear pronunciation",
+            "exams": "Prepare for English exams"
+          },
           "save": "Save goals",
           "cancel": "Cancel",
           "loadError": "Your goals could not be loaded."
@@ -4940,7 +5042,9 @@
             "band": "{{skill}} at {{level}} questions: {{correct}}/{{total}} right",
             "speaking": "Repeated in speaking practice: {{pattern}}"
           },
-          "picksIdle": "This is what the system picked from your results; the AI review appears here when it is ready."
+          "picksIdle": "This is what the system picked from your results; the AI review appears here when it is ready.",
+          "expand": "Read full review",
+          "collapse": "Hide details"
         },
         "review": {
           "verdict": {
@@ -4953,12 +5057,27 @@
           "workOn": "To work on",
           "nextGoal": "Next goal",
           "basisTitle": "What this is based on",
+          "basisCollapsedHint": "View question breakdown by level",
           "band": "{{level}} questions: {{correct}}/{{total}} right",
           "strongTopics": "Done well: {{topics}}",
           "weakTopics": "Often wrong: {{topics}}",
+          "strongTopicsLabel": "Done well",
+          "weakTopicsLabel": "Often wrong",
+          "showAllBasis": "Show evidence",
+          "hideAllBasis": "Hide evidence",
           "strongest": "Strength: {{skill}}",
           "priority": "Priority: {{skill}}",
-          "practice": "Practise"
+          "practice": "Practise",
+          "readMore": "Show more",
+          "readLess": "Show less"
+        },
+        "radar": {
+          "title": "7-skill shape",
+          "ariaLabel": "7-skill CEFR proficiency radar chart",
+          "measured": "Assessed",
+          "practising": "Practising",
+          "unmeasured": "Not measured",
+          "clickHint": "Click a skill to inspect"
         }
       },
       "noSkillsData": "No skill data yet. Complete the placement test to unlock your skill breakdown.",
@@ -7256,7 +7375,10 @@
   },
   "admin": {
     "classWorkspace": {
-      "attendanceNote": "Roll call as recorded by the mentor. View only here.",
+      "attendanceNote": "Admins can record or correct attendance at any time; every change is written to the audit log.",
+      "attendanceNotStarted": "This lesson has not started, so attendance cannot be recorded yet.",
+      "attendanceLockedHint": "Locked for the mentor",
+      "attendanceSaved": "Attendance saved for {{name}}.",
       "assignmentsIntro": "Every assignment given to this class with its deadline, score and submission progress. View only.",
       "noLessonsHelp": "Generate the lessons from the weekly schedule in Settings."
     },
@@ -7729,7 +7851,8 @@
         "systemAction": "System action",
         "authLoginSucceeded": "Successful sign-in",
         "authRefreshTokenReuse": "Session token reuse detected",
-        "submissionAiFeedbackReEvaluationRequested": "Request AI re-evaluation"
+        "submissionAiFeedbackReEvaluationRequested": "Request AI re-evaluation",
+        "catalogStudentReportsResolved": "Close student reports"
       },
       "entities": {
         "user": "Account",
@@ -8069,8 +8192,7 @@
         "overview": "Overview",
         "queues": "Queues",
         "security": "Security",
-        "server": "Server",
-        "assistant": "AI assistant"
+        "server": "Server"
       },
       "attention": {
         "title": "Needs attention",
@@ -8231,7 +8353,10 @@
           "sessionCleanup": "Sign-in session cleanup",
           "googleCalendar": "Google Calendar sync",
           "pronunciation": "Pronunciation scoring",
-          "assistantRetention": "Assistant chat cleanup"
+          "assistantRetention": "Assistant chat cleanup",
+          "selfStudyAi": "Self-study AI question drafting",
+          "selfStudyBankWarmer": "Self-study bank cache warmer",
+          "aiUsage": "AI usage recording"
         },
         "reasons": {
           "stopped": "Stopped for good; restart the server",
@@ -8804,6 +8929,214 @@
         },
         "priorityTitle": "Handle first"
       }
+    },
+    "aiReports": {
+      "eyebrow": "AI",
+      "title": "AI reports",
+      "description": "Usage, tokens and failures of every AI task in the system. Aggregate numbers only, never any prompt or answer content.",
+      "backToOverview": "AI reports",
+      "periodLabel": "Period",
+      "periodOption": "{{days}} days",
+      "periodSummary": "Last {{days}} days.",
+      "dataSince": "Data since {{date}}.",
+      "dataNone": "No operation has been recorded yet.",
+      "configured": "Configured",
+      "notConfigured": "Not configured",
+      "lastUsedAt": "Last used {{date}}",
+      "neverUsed": "Never used",
+      "provider": {
+        "Gemini": "Gemini",
+        "SelfHosted": "Self-hosted service"
+      },
+      "status": {
+        "Healthy": "Healthy",
+        "Attention": "Needs attention",
+        "Idle": "Not used",
+        "NotConfigured": "Not configured"
+      },
+      "stats": {
+        "operations": "Operations",
+        "successRate": "Success rate",
+        "requests": "AI requests",
+        "inputTokens": "Input tokens",
+        "outputTokens": "Output tokens",
+        "thinkingTokens": "Thinking tokens",
+        "averageLatency": "Avg latency",
+        "users": "Users",
+        "noValue": "—",
+        "seconds": "{{value}} s"
+      },
+      "trend": {
+        "title": "Operations per day",
+        "description": "Operations and failed operations each day, on the Vietnam-local calendar.",
+        "chartLabel": "Chart of daily operations and failed operations",
+        "noActivity": "No operations in this period.",
+        "operations": "Operations",
+        "failed": "Failed",
+        "tokens": "Tokens",
+        "date": "Date",
+        "showTable": "Show as a table"
+      },
+      "columns": {
+        "feature": "Task",
+        "provider": "Provider and models",
+        "status": "Status",
+        "operations": "Operations",
+        "successRate": "Success",
+        "averageLatency": "Avg latency",
+        "tokens": "Tokens",
+        "users": "Users",
+        "lastUsed": "Last used",
+        "open": "Open report"
+      },
+      "overview": {
+        "emptyGroup": "No tasks"
+      },
+      "groups": {
+        "academic": {
+          "title": "Academic",
+          "description": "The AI assistant that creates programs, courses and classes."
+        },
+        "content": {
+          "title": "Content and question bank",
+          "description": "Generating, completing and reviewing questions, and explaining answers."
+        },
+        "assessment": {
+          "title": "Assessment and grading",
+          "description": "Placement feedback, proficiency summaries and suggested submission feedback."
+        },
+        "practice": {
+          "title": "Student practice",
+          "description": "Conversations, workouts and listening quizzes the AI builds for students."
+        },
+        "speech": {
+          "title": "Speech (self-hosted)",
+          "description": "Pronunciation scoring and text-to-speech run by HELIX's own service."
+        }
+      },
+      "models": {
+        "title": "By model",
+        "description": "One row per model that handled requests. Token column: input / output / thinking.",
+        "model": "Model",
+        "unknown": "Unknown",
+        "p95Latency": "P95 latency",
+        "tokens": "Tokens in / out / thinking",
+        "fallbacks": "Fallback model used",
+        "empty": "No model data yet",
+        "emptyDescription": "No operations in this period."
+      },
+      "errors": {
+        "title": "Errors",
+        "label": "Error type",
+        "code": "Code",
+        "count": "Count",
+        "empty": "No errors",
+        "emptyDescription": "No operation failed in this period.",
+        "labels": {
+          "AI_TIMEOUT": "Timed out",
+          "AI_RATE_LIMITED": "Rate limited",
+          "AI_QUOTA_EXHAUSTED": "Daily quota exhausted",
+          "AI_UNAVAILABLE": "AI service unavailable",
+          "AI_ACCESS_DENIED": "Access denied",
+          "AI_MODEL_UNAVAILABLE": "Model unavailable",
+          "AI_REQUEST_FAILED": "Request rejected",
+          "AI_INVALID_RESPONSE": "Invalid answer",
+          "AI_NOT_SENT": "Request not sent",
+          "AI_FAILED": "Other failure"
+        }
+      },
+      "users": {
+        "title": "Users",
+        "description": "People who triggered this task, most active first.",
+        "user": "User",
+        "role": "Role",
+        "failed": "Failed",
+        "unknownUser": "Unknown user",
+        "empty": "No users yet",
+        "emptyDescription": "Nobody used this task in this period.",
+        "background": "Background jobs: {{value}} operations"
+      },
+      "roles": {
+        "Admin": "Admin",
+        "Coordinator": "Coordinator",
+        "Mentor": "Mentor",
+        "Student": "Student",
+        "HopeSchoolRepresentative": "Hope School representative"
+      },
+      "notFound": {
+        "title": "Report not found",
+        "description": "This AI task does not exist. Go back to the AI reports list."
+      },
+      "features": {
+        "AcademicAssistant": {
+          "name": "Academic assistant",
+          "description": "Chat that creates programs, courses and classes for Coordinators and Admins."
+        },
+        "ExerciseExtraction": {
+          "name": "Exercise extraction",
+          "description": "Mentors upload a worksheet and the AI splits it into questions."
+        },
+        "QuestionExplanation": {
+          "name": "Answer explanations",
+          "description": "The AI drafts an explanation for a question while a Mentor writes exercise feedback."
+        },
+        "CatalogGeneration": {
+          "name": "Question generation",
+          "description": "The AI writes new questions for the question bank."
+        },
+        "CatalogCompletion": {
+          "name": "Question completion",
+          "description": "The AI fills in the missing parts of a question being authored."
+        },
+        "CatalogReview": {
+          "name": "Question review",
+          "description": "The AI checks question quality before it enters the bank."
+        },
+        "PlacementFeedback": {
+          "name": "Placement feedback",
+          "description": "The AI writes feedback for a student after the placement test."
+        },
+        "ProficiencySummary": {
+          "name": "Proficiency summary",
+          "description": "The AI summarises a student's current level."
+        },
+        "SubmissionFeedback": {
+          "name": "Submission feedback",
+          "description": "A background job suggests essay feedback for a Mentor to review."
+        },
+        "PracticeConversation": {
+          "name": "Practice conversation",
+          "description": "Students talk to an AI partner; each turn is evaluated and answered."
+        },
+        "PracticeSummary": {
+          "name": "Practice summary",
+          "description": "The AI sums up strengths and weaknesses after a practice session."
+        },
+        "SkillWorkout": {
+          "name": "Skill workout",
+          "description": "The AI builds a workout for the skill a student picks."
+        },
+        "MistakeWorkout": {
+          "name": "Mistake workout",
+          "description": "The AI builds a workout from a student's frequent mistakes."
+        },
+        "DictationDeck": {
+          "name": "Dictation deck",
+          "description": "The AI builds a deck of sentences to listen to and write down."
+        },
+        "ListeningQuiz": {
+          "name": "Listening quiz",
+          "description": "The AI writes and reviews listening questions when a student first opens a level."
+        },
+        "PronunciationScoring": {
+          "name": "Pronunciation scoring",
+          "description": "A self-hosted service scores a student's pronunciation."
+        },
+        "SpeechSynthesis": {
+          "name": "Speech synthesis",
+          "description": "A self-hosted service turns text into speech."
+        }
+      }
     }
   },
   "attendanceSheet": {
@@ -9085,6 +9418,8 @@
       "daysOfSeven": "{{active}}/7 Days",
       "coachNote": "AI Coach Note",
       "mentorPrefix": "Mentor: ",
+      "mentorFeedbackTitle": "Latest mentor feedback",
+      "mentorFeedbackSub": "From class assignments",
       "levelNotMeasured": "Not measured yet",
       "levelPillUnknown": "Level not set",
       "aiPracticeTitle": "AI Practice",
@@ -9235,7 +9570,7 @@
       "scoreEncourage": "Great effort! Review the explanations above to solidify your understanding.",
       "practiceMore": "Practice 5 More Questions",
       "reviewQuestions": "Review Questions",
-      "sessionProgress": "Session Progress",
+      "sessionProgress": "Practice progress",
       "questionsAnswered": "{{count}} / {{total}} answered",
       "correctCount": "{{count}} correct",
       "coachTipTitle": "Phin's Tip",
@@ -10147,6 +10482,7 @@
         "play": "Play",
         "playGame": "Play {{game}}",
         "backToArcade": "Back to Arcade",
+        "history": "Recent Runs",
         "statsUnavailable": "Your game record couldn't load. You can still play.",
         "wordTitle": "Word Shooter",
         "wordBody": "English words fall from space. Type each one to shoot it down and see its meaning.",
@@ -10160,6 +10496,7 @@
       "title": "Arcade",
       "intro": "Learn a little more. Earn coins for your dolphin.",
       "back": "Back to pond",
+      "vocabMode": "Vocab Mode",
       "wordTitle": "Word Quest",
       "wordBody": "Learn vocabulary by topic with flashcards, then put your memory to the test and earn coins.",
       "study": "Choose a topic",
@@ -10543,6 +10880,281 @@
     "replay": "Show tour again",
     "hasNote": "Phin has a note"
   },
+  "selfStudy": {
+    "title": "Self-study",
+    "companion": {
+      "home": "Pick a skill and we will practise together!",
+      "homeNotReady": "Self-study sets are not open yet. See you soon!",
+      "streak": "{{count}}d",
+      "streakLabel": "Study streak: {{count}} days",
+      "snapshotTitle": "Self-study progress",
+      "sessionsDone": "Completed sets",
+      "recentAccuracy": "Recent accuracy",
+      "scored": "Scored questions",
+      "levelsTitle": "Practice levels",
+      "notEnough": "Not open",
+      "scoredHint": "Counts from {{min}} questions",
+      "reviewOnlyHint": "Every new question at {{level}} is done for now, so this short set is review and does not count. New questions will be added for your next sets."
+    },
+    "tips": {
+      "Grammar": "Read the whole sentence first: the subject and the time words often show which form is right.",
+      "Vocabulary": "Guess the meaning from the sentence around the word before you look at the choices.",
+      "Reading": "For each answer, find the sentence in the passage that supports it.",
+      "home": "A short practice set on most days helps you remember more than one long one."
+    },
+    "subtitle": "Short grammar, vocabulary and reading practice from the school's question bank. Your answers shape your skill profile and what is suggested next.",
+    "card": {
+      "tag": "Question bank",
+      "title": "Self-study",
+      "description": "Practise grammar, vocabulary and reading, and review your mistakes."
+    },
+    "hub": {
+      "description": "Pick a skill and the first question opens right away.",
+      "suggested": "Suggested",
+      "continue": "Continue set",
+      "more": "History and more",
+      "mistakes": "Review {{count}} mistakes",
+      "measuredShort": "Assessed {{level}}",
+      "minutesShort": "~{{count}} min",
+      "progressCollecting": "{{answered}}/{{window}} Qs · {{level}}",
+      "progressNeedCorrect": "{{correct}}/{{needed}} right · to {{next}}",
+      "progressNeedSession": "{{sessions}}/{{minSessions}} sets · to {{next}}",
+      "progressCeiling": "At practice ceiling",
+      "progressReadyRetake": "Ready to retake",
+      "progressTop": "Top practice level"
+    },
+    "plan": {
+      "label": "Today's plan",
+      "progress": "{{done}} of {{total}} done today",
+      "ringLabel": "Daily plan progress: {{done}} of {{total}} steps done",
+      "stepsLabel": "Steps of today's plan",
+      "stepDone": "done",
+      "stepTodo": "to do",
+      "continue": "Continue",
+      "doneTitle": "Today's plan is done!",
+      "doneBody": "Nice work. Practise a little more, or come back tomorrow for a new plan.",
+      "practiseMore": "Practise more",
+      "goalLabel": "Minutes a day",
+      "goalOption": "{{count}} min",
+      "goalOptionLabel": "{{count}} minutes a day",
+      "station": {
+        "next": "Next step: {{skill}}",
+        "mistakesFirst": "Look at your {{count}} mistakes first",
+        "allDoneTitle": "That is today's plan done!",
+        "allDoneBody": "Every step is finished. Practise more if you like, or come back tomorrow.",
+        "perfect": "No mistakes in this set, so the questions are folded away.",
+        "showQuestions": "Show the questions",
+        "hideQuestions": "Hide the questions",
+        "backToHub": "Back to Learning Hub"
+      }
+    },
+    "starting": {
+      "title": "Getting your {{skill}} set ready",
+      "hint": "Choosing questions at your level.",
+      "failedTitle": "The set did not start",
+      "retry": "Try again"
+    },
+    "backToHub": "Back to Learning Hub",
+    "backToSelfStudy": "Back to self-study",
+    "backToSpeaking": "Back to speaking",
+    "skills": {
+      "Grammar": "Grammar",
+      "Vocabulary": "Vocabulary",
+      "Reading": "Reading"
+    },
+    "skillHints": {
+      "Grammar": "Sentence patterns and verb forms.",
+      "Vocabulary": "Word meanings and how words are used.",
+      "Reading": "One passage with its questions."
+    },
+    "today": "Suggested today",
+    "suggestTitle": "Practise {{skill}}",
+    "suggestTitleDetail": "Practise {{skill}}: {{label}}",
+    "minutes": "About {{count}} minutes",
+    "start": "Start",
+    "continue": "Continue",
+    "reasons": {
+      "PlacementInProgress": "You have a placement test that is not finished.",
+      "PlacementNeeded": "Take the placement test so that practice starts at your level.",
+      "PracticeCeilingReached": "You have mastered your current practice ceiling in {{skill}}. Retake the placement test to unlock higher levels.",
+      "WeakestSkill": "{{skill}} is your weakest skill right now.",
+      "LowestLevel": "{{skill}} has your lowest measured level.",
+      "SkillIdle": "{{skill}} is one of your goals and you have not practised it for a while.",
+      "PlacementRecheck": "The last test did not measure every skill. You can take it again.",
+      "PlacementStale": "Your level was measured a while ago. Take the test again to update it.",
+      "FirstSteps": "A short first practice set to get started.",
+      "KeepSharp": "A short practice set keeps your {{skill}} fresh."
+    },
+    "placement": {
+      "title": "Take the placement test",
+      "inProgressTitle": "Finish your placement test",
+      "ceilingTitle": "Retake placement to unlock higher levels",
+      "action": "Go to the test",
+      "link": "Go to the placement test"
+    },
+    "chooseTitle": "Choose a skill",
+    "level": "Level {{level}}",
+    "practisingLevel": "Practising {{level}}",
+    "assessedAndPractising": "Assessed {{measured}} · Practising {{practice}}",
+    "notEnough": "Not enough questions yet.",
+    "open": "In progress",
+    "mistakesTitle_one": "{{count}} speaking mistake to review",
+    "mistakesTitle_other": "{{count}} speaking mistakes to review",
+    "mistakesBody": "AI writes a short quiz from the mistakes noted while you practised speaking.",
+    "reviewMistakes": "Review mistakes",
+    "historyTitle": "Past practice",
+    "historyEmpty": "Practice sets you finish show up here.",
+    "historyScore": "{{correct}}/{{answered}} correct",
+    "historyShowAll": "Show all ({{count}} sets)",
+    "historyShowFewer": "Show fewer",
+    "notReadyTitle": "Self-study is not available yet",
+    "notReadyBody": "The server cannot save practice sets yet. Please come back later.",
+    "nothingTitle": "Nothing to suggest yet",
+    "nothingBody": "There are not enough questions for a practice set yet.",
+    "player": {
+      "progress": "Question {{current}} of {{total}}",
+      "focus": "Focus: {{label}}",
+      "reviewBadge": "Review · not scored",
+      "easierBadge": "Level {{level}} · not scored",
+      "aiBadge": "AI question, not reviewed yet",
+      "chooseMany": "Choose every correct answer.",
+      "check": "Check answer",
+      "next": "Next question",
+      "previous": "Previous",
+      "seeResult": "See result",
+      "shortcutHint": "Keys 1–4 pick · Enter continues",
+      "finishEarly": "End practice",
+      "finishTitle": "End this practice set now?",
+      "finishBody": "Answers you have checked are kept. If you have checked none, the set closes without a result.",
+      "keepGoing": "Keep going",
+      "answeredSoFar": "You have checked {{answered}} of {{total}} questions.",
+      "correct": "Correct",
+      "incorrect": "Not correct",
+      "skipped": "Not answered",
+      "rightAnswer": "Correct answer: {{answer}}",
+      "knowledgePoint": "Topic: {{label}}",
+      "evidence": "From the passage:",
+      "commonMistake": "Common mistake:",
+      "noExplanation": "This question has no explanation yet.",
+      "passage": "Reading passage",
+      "decreaseTextSize": "Decrease text size",
+      "increaseTextSize": "Increase text size",
+      "evidenceHighlight": "Evidence for Q{{number}}",
+      "report": "Report this question",
+      "reported": "You reported this question.",
+      "resultScore": "You got {{correct}} of {{answered}} right",
+      "resultCounted": "Saved. A practice set counts toward your skill profile when you answer at least 3 questions you had not seen before.",
+      "resultSkipped_one": "{{count}} question was left unanswered.",
+      "resultSkipped_other": "{{count}} questions were left unanswered.",
+      "closedTitle": "This practice set was closed",
+      "closedBody": "No answer was checked, so there is no result.",
+      "reviewQuestion": "View",
+      "another": "Practise {{skill}} again"
+    },
+    "report": {
+      "title": "Report this question",
+      "body": "Say what looks wrong. The report is saved with the question.",
+      "cancel": "Cancel",
+      "send": "Send report",
+      "sent": "Report sent.",
+      "note": "Note (optional)",
+      "reasons": {
+        "WrongAnswer": "The marked answer is wrong",
+        "Ambiguous": "More than one answer seems right",
+        "BadExplanation": "The explanation is wrong or unclear",
+        "Typo": "Spelling or typing mistake",
+        "Other": "Something else"
+      }
+    },
+    "review": {
+      "title": "Review your mistakes",
+      "notScored": "AI writes these questions from your speaking mistakes. They help you fix those mistakes and do not change your level.",
+      "fromSession": "From one speaking practice",
+      "loading": "Writing your questions…",
+      "emptyTitle": "No review questions right now",
+      "emptyBody": "There may be no speaking mistake left to practise, or the AI could not write questions. You can try again later.",
+      "newSet": "New questions",
+      "score": "{{correct}}/{{total}} correct",
+      "mastered": "Mistakes you have now mastered",
+      "lookAgain": "Look at the questions again",
+      "mistakeTag": "Your mistake: {{rule}}"
+    },
+    "errors": {
+      "unavailable": "Self-study is not available yet.",
+      "noContent": "There are no practice questions for this yet.",
+      "alreadyAnswered": "This question was already answered.",
+      "sessionClosed": "This practice set has ended.",
+      "notAnswered": "Check your answer before you report the question.",
+      "alreadyReported": "You have already reported this question.",
+      "reportLimit": "You have reached today's limit for reports. Try again tomorrow.",
+      "changed": "Your practice changed in another window. Reload the page and try again.",
+      "nothingToRetry": "Every answer in this set was right, so there is nothing to practise again."
+    },
+    "notices": {
+      "NewQuestionsPreparing": "New questions are being prepared for your next set. Today some questions are review or from another level.",
+      "NewQuestionsLimit": "You have done every new question at this level for now. Today's set also has review or questions from another level.",
+      "FewNewQuestions": "Only {{count}} new questions left at {{level}}. The rest are review or questions from another level."
+    },
+    "size": {
+      "label": "Questions per set",
+      "shortLabel": "Questions:",
+      "hint": "Applies to Grammar and Vocabulary · Reading is always 1 passage.",
+      "option": "{{count}} questions",
+      "optionLabel": "{{count}} questions",
+      "readingMeta": "1 passage"
+    },
+    "combo": {
+      "title": "Grammar + Vocabulary combo",
+      "description": "2 sets back-to-back · {{count}} questions each.",
+      "action": "Start combo"
+    },
+    "result": {
+      "summaryTitle": "Set summary",
+      "mistakesLabel": "Missed",
+      "counted": "This set counts toward your practice level and your skill profile.",
+      "countedLevelOnly": "This set counts toward your practice level. AI questions not yet reviewed stay out of your skill profile.",
+      "notCounted": "This set does not count yet: it needs at least {{min}} new questions at your level and had {{scored}}.",
+      "retryNote": "Practising mistakes again is review only: it does not count toward your profile.",
+      "levelTitle": "Practice level",
+      "showExplanation": "Explanation",
+      "hideExplanation": "Hide",
+      "levelCollecting": "You have answered {{answered}}/{{window}} questions at {{level}}. Answer {{remaining}} more to be checked for {{next}}.",
+      "levelNeedCorrect": "Your latest {{window}} answers at {{level}}: {{correct}} right. Get {{needed}}/{{window}} right to move up to {{next}}.",
+      "levelNeedSession": "{{correct}}/{{window}} right. One more session at {{level}} to move up to {{next}}.",
+      "levelMovedUp": "You moved up to {{level}}! Answer {{window}} questions at this level to be checked again.",
+      "levelMovedDown": "Practice moved to {{level}} so you can strengthen the basics. Answer {{window}} questions here to be checked again.",
+      "levelTop": "You are at the highest practice level self-study sets for this skill ({{level}}).",
+      "levelAtCeiling": "You are practising at {{level}}, the highest self-study level for your assessed {{measured}} level. Master this level to unlock a placement retake.",
+      "levelReadyForRetake": "You have mastered {{level}}! Retake the placement test to unlock higher practice levels.",
+      "levelMoveBadge": "Practising: {{from}} → {{to}}",
+      "retakeForHigher": "Retake placement test",
+      "retakeWaiting": "You have practised past your current level. You can retake the placement test from {{date}}.",
+      "labelsTitle": "By knowledge point",
+      "questionsTitle": "Questions in this set",
+      "filterAll": "All ({{count}})",
+      "filterIncorrect": "Missed ({{count}})",
+      "filterCorrect": "Correct ({{count}})",
+      "filterSkipped": "Skipped ({{count}})",
+      "showAllQuestions": "Show all ({{count}} questions)",
+      "showExplanation": "Explanation",
+      "hideExplanation": "Hide",
+      "yourAnswer": "You chose: {{answer}}",
+      "rightAnswer": "Answer: {{answer}}",
+      "nextTitle": "Keep practising",
+      "other": "Practise {{skill}}",
+      "combo": "Grammar + Vocabulary combo",
+      "comboNext": "Next: {{skill}}",
+      "comboPart": "Part {{part}} of 2",
+      "comboSummary": "Combo result",
+      "retry_one": "Practise {{count}} mistake again",
+      "retry_other": "Practise {{count}} mistakes again",
+      "aiBadge": "AI",
+      "phinPerfect": "Perfect score! You got every single question right.",
+      "phinGreat": "Excellent! You answered almost everything right.",
+      "phinGood": "Good work! Look at the questions you missed, then keep going.",
+      "phinKeep": "Every practice set helps. Practise the mistakes again to remember the rule."
+    }
+  },
   "classAssistant": {
     "launcher": "Open the academic assistant",
     "title": "Academic assistant",
@@ -10607,20 +11219,16 @@
       "courseRemoved": "The course was deleted",
       "interrupted": "This message was interrupted before getting a reply.",
       "retry": "Try again",
-      "thinking": "Replying…",
-      "progress": {
-        "thinking": "Reading your request…",
-        "catalog": "Looking up programs and courses…",
-        "mentors": "Checking mentor schedules…",
-        "draft": "Updating the draft…",
-        "flow": "Moving to the next step…",
-        "saving": "Saving…",
-        "working": "Working on it…"
-      }
+      "processing": "Processing…"
     },
     "feedback": {
+      "groupLabel": "Rate this response",
       "helpful": "Helpful answer",
-      "notHelpful": "Answer was not helpful"
+      "notHelpful": "Answer was not helpful",
+      "clearHelpful": "Remove helpful rating",
+      "clearNotHelpful": "Remove unhelpful rating",
+      "ratedHelpful": "Helpful",
+      "ratedNotHelpful": "Not helpful"
     },
     "draft": {
       "programTitle": "Program draft",
@@ -10658,8 +11266,8 @@
       "cancel": "Cancel",
       "hopeSchoolLink": "Hope School link",
       "courseGoal": "Course goal",
-      "willGenerate": "→ Will generate {{count}} sessions",
-      "noSessionsYet": "→ No sessions yet because no mentor is assigned",
+      "willGenerate": "Will generate {{count}} sessions",
+      "noSessionsYet": "No sessions yet because no mentor is assigned",
       "incomplete": "Some details are still missing",
       "blocked": "Resolve the problem above before confirming.",
       "notices": "Draft problems",

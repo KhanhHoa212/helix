@@ -85,6 +85,12 @@ export function CatalogEntryRow({
     : "";
   const canApprove = actionable && !blocker;
   const approved = catalogApprovalStatus(record.reviewStatus) === "Approved";
+  const members = isSet ? entry.set.questions : [entry.item];
+  const systemMade = members.some((q) => q.selfStudyGenerated);
+  const reportCount = members.reduce(
+    (sum, q) => sum + (q.studentReports?.length ?? 0),
+    0,
+  );
 
   return (
     <article
@@ -181,6 +187,24 @@ export function CatalogEntryRow({
                     : "assessments:catalog.reviewStatus.Draft",
               )}
             </span>
+            {systemMade && (
+              <span
+                data-system-made
+                className="rounded-full border border-line bg-surface-muted px-2.5 py-0.5 text-[11px] font-semibold text-ink-muted"
+              >
+                {t("assessments:catalog.studentReports.systemMade")}
+              </span>
+            )}
+            {reportCount > 0 && (
+              <span
+                data-student-report-count
+                className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-800"
+              >
+                {t("assessments:catalog.studentReports.count", {
+                  count: reportCount,
+                })}
+              </span>
+            )}
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-1">
             <button

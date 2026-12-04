@@ -36,7 +36,9 @@ interface GameVictoryModalProps {
   result: SubmitDictationAttemptResult | null;
   deckTitle: string;
   activeSubMode?: ShooterSubMode;
+  wrongCount?: number;
   onReplay: () => void;
+  onRetryWrongWords?: () => void;
   onSwitchMode: (nextMode: DictationGameMode) => void;
   onSwitchSubMode?: (nextSubMode: ShooterSubMode) => void;
   onBackToMap: () => void;
@@ -47,7 +49,9 @@ export function GameVictoryModal({
   result,
   deckTitle,
   activeSubMode,
+  wrongCount = 0,
   onReplay,
+  onRetryWrongWords,
   onSwitchMode,
   onSwitchSubMode,
   onBackToMap,
@@ -342,6 +346,18 @@ export function GameVictoryModal({
         {/* Arcade Action Footer */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2">
           <div className="flex flex-wrap gap-2">
+            {wrongCount > 0 && onRetryWrongWords && (
+              <Button
+                variant="primary"
+                icon={RotateCcw}
+                onClick={() => {
+                  stop();
+                  onRetryWrongWords();
+                }}
+              >
+                {t("dictation.victory.retryWrongWords", { count: wrongCount })}
+              </Button>
+            )}
             <Button
               variant="secondary"
               icon={RotateCcw}

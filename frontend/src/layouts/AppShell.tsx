@@ -408,6 +408,13 @@ function isStudentClassContent(pathname: string) {
   ].some((prefix) => pathname.startsWith(prefix));
 }
 
+/** Self-study is opened from the Learning Hub and has no entry of its own, so the hub's entry stays lit. */
+function isPartOfLearningHub(itemTo: string, pathname: string) {
+  return (
+    itemTo === "/student/learning" && pathname.startsWith("/student/self-study")
+  );
+}
+
 function isChildItemActive(
   pathname: string,
   childTo: string,
@@ -497,6 +504,9 @@ function AppSidebarNav({
     isRoot: boolean,
   ) => {
     if (targetTo === "/student/courses" && isStudentClassContent(pathname)) {
+      return true;
+    }
+    if (isPartOfLearningHub(targetTo, pathname)) {
       return true;
     }
     if (
@@ -634,6 +644,7 @@ function DesktopNavigation({ nav }: { nav: NavItem[] }) {
         const isItemActive =
           (item.to === "/student/courses" &&
             isStudentClassContent(location.pathname)) ||
+          isPartOfLearningHub(item.to, location.pathname) ||
           location.pathname === item.to ||
           (!isRoot && location.pathname.startsWith(item.to)) ||
           ((item.to === "/student/timetable" ||
@@ -866,6 +877,7 @@ export default function AppShell({
         (item) =>
           (item.to === "/student/courses" &&
             isStudentClassContent(location.pathname)) ||
+          isPartOfLearningHub(item.to, location.pathname) ||
           location.pathname === item.to ||
           (item.to !== rootPath && location.pathname.startsWith(item.to)) ||
           ((item.to === "/student/timetable" ||
@@ -1017,15 +1029,15 @@ export default function AppShell({
   return (
     <div
       className={cn(
-        "app-canvas",
+        "app-canvas flex",
         isSidebarMode
-          ? cn(
-              "flex",
+          ? containedContent
+            ? "h-dvh overflow-hidden"
+            : "min-h-screen"
+          : cn(
+              "flex-col",
               containedContent ? "h-dvh overflow-hidden" : "min-h-screen",
-            )
-          : containedContent
-            ? "flex h-dvh flex-col overflow-hidden"
-            : "min-h-screen",
+            ),
       )}
     >
       {isSidebarMode && (
@@ -1538,6 +1550,7 @@ export default function AppShell({
                   const isItemActive =
                     (to === "/student/courses" &&
                       isStudentClassContent(location.pathname)) ||
+                    isPartOfLearningHub(to, location.pathname) ||
                     location.pathname === to ||
                     (!isRoot && location.pathname.startsWith(to)) ||
                     ((to === "/student/timetable" ||
@@ -1644,23 +1657,44 @@ export default function AppShell({
 
         <div
           className={
-            containedContent
-              ? "min-h-0 flex-1 flex flex-col"
-              : isSidebarMode
-                ? "flex-1"
-                : "min-h-screen"
+            containedContent ? "min-h-0 flex-1 flex flex-col" : "flex-1"
           }
         >
           <main
             className={
               containedContent
                 ? "h-full min-h-0 w-full flex-1 flex flex-col"
-                : "w-full px-[clamp(22px,3.2vw,52px)] pb-[78px] pt-[38px] max-[1080px]:pt-7 max-md:px-4 max-md:pb-[90px]"
+                : "w-full px-[clamp(22px,3.2vw,52px)] pb-[78px] pt-[38px] max-[1080px]:pt-7 max-md:px-4 max-md:pb-8"
             }
           >
             {children}
           </main>
         </div>
+
+        {role === "student" ? (
+          <nav
+            className="sticky bottom-0 z-40 hidden min-h-[65px] w-full shrink-0 grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] max-md:grid"
+            aria-label={t("studentNavigation")}
+          >
+            {nav.slice(0, 4).map(({ to, label, icon: Icon }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={to === "/student"}
+                className={({ isActive }) =>
+                  cn(
+                    "relative grid place-content-center justify-items-center gap-1 text-[9px] font-bold text-ink-subtle no-underline",
+                    (isActive || isPartOfLearningHub(to, location.pathname)) &&
+                      "text-brand-800 before:absolute before:top-0 before:h-[3px] before:w-7 before:bg-brand-700 before:content-['']",
+                  )
+                }
+              >
+                <Icon size={20} />
+                <span>{label}</span>
+              </NavLink>
+            ))}
+          </nav>
+        ) : null}
       </div>
 
       {role === "coordinator" ? (
@@ -1672,31 +1706,6 @@ export default function AppShell({
           }}
           onCreated={() => void invalidateAcademicOperations(queryClient)}
         />
-      ) : null}
-
-      {role === "student" ? (
-        <nav
-          className="fixed inset-x-0 bottom-0 z-40 hidden min-h-[65px] grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] max-md:grid"
-          aria-label={t("studentNavigation")}
-        >
-          {nav.slice(0, 4).map(({ to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === "/student"}
-              className={({ isActive }) =>
-                cn(
-                  "relative grid place-content-center justify-items-center gap-1 text-[9px] font-bold text-ink-subtle no-underline",
-                  isActive &&
-                    "text-brand-800 before:absolute before:top-0 before:h-[3px] before:w-7 before:bg-brand-700 before:content-['']",
-                )
-              }
-            >
-              <Icon size={20} />
-              <span>{label}</span>
-            </NavLink>
-          ))}
-        </nav>
       ) : null}
     </div>
   );

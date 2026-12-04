@@ -16,7 +16,8 @@ namespace Helix.Infrastructure.Services;
 /// the admin statistics do not change. Safe on several instances: a purged conversation is never picked again.
 /// </summary>
 public sealed class AssistantConversationRetentionWorker(
-    IServiceScopeFactory scopes, IOptions<AssistantOptions> options, ILogger<AssistantConversationRetentionWorker> logger)
+    IServiceScopeFactory scopes, IOptions<AssistantOptions> options, ILogger<AssistantConversationRetentionWorker> logger,
+    WorkerHeartbeat? heartbeat = null)
     : BackgroundService
 {
     private const int BatchSize = 100;
@@ -29,11 +30,13 @@ public sealed class AssistantConversationRetentionWorker(
             try
             {
                 await PurgeAsync(stoppingToken);
+                heartbeat?.Completed(WorkerHeartbeat.AssistantRetention);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception exception)
             {
                 logger.LogError("Assistant conversation retention failed ({ErrorType}); it will retry.", exception.GetType().Name);
+                heartbeat?.Failed(WorkerHeartbeat.AssistantRetention, exception);
             }
 
             try { await Task.Delay(Interval, stoppingToken); }

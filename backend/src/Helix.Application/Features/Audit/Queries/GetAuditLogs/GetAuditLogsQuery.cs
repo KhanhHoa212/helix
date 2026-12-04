@@ -12,5 +12,6 @@ public record GetAuditLogsQuery(
     DateTimeOffset? To = null,
     int PageNumber = 1,
     int PageSize = 20,
-    string? SearchTerm = null
+    string? SearchTerm = null,
+    bool ExcludeSignIns = false
 ) : IRequest<PagedResponse<AuditLogDto>>;

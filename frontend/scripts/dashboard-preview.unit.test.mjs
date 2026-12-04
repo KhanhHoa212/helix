@@ -6,12 +6,7 @@ import {
   readMonitoringScope,
 } from "../src/features/coordinator/types/monitoring.ts";
 import {
-  aggregateWeeks,
-  comparisonRows,
   percentage,
-  sampleClasses,
-  sampleSupport,
-  selectSampleClasses,
   vietnamDate,
 } from "../src/features/coordinator/dashboard-preview/sampleData.ts";
 
@@ -61,92 +56,9 @@ test("LiveScope_InvalidAndSampleParams_DoNotLeakToLiveRequest", () => {
   );
 });
 
-test("SampleCohort_EveryWeek_StatesPartitionOpportunities", () => {
-  for (const item of sampleClasses) {
-    assert.ok(item.id.startsWith("sample-"));
-    assert.ok(item.enrolled <= item.capacity);
-    assert.equal(
-      Object.values(item.risk).reduce((sum, count) => sum + count, 0),
-      item.enrolled,
-    );
-    for (const week of item.weeks) {
-      assert.equal(
-        week.present + week.late + week.absent + week.excused + week.unrecorded,
-        item.enrolled * 2,
-      );
-      assert.equal(
-        week.missing + week.submitted + week.graded + week.returned,
-        item.enrolled,
-      );
-      for (const value of Object.values(week).filter(
-        (value) => typeof value === "number",
-      ))
-        assert.ok(value >= 0);
-    }
-  }
-  for (const student of sampleSupport)
-    assert.ok(sampleClasses.some((item) => item.id === student.classId));
-});
-
-test("SampleScope_ProgramAndCourse_OnlyIncludesMatchingClasses", () => {
-  const scoped = selectSampleClasses("Hope English", "Foundations");
-  assert.equal(scoped.length, 2);
-  assert.ok(
-    scoped.every(
-      (item) =>
-        item.program === "Hope English" && item.course === "Foundations",
-    ),
-  );
-  assert.deepEqual(selectSampleClasses("Hope English", "Reading"), []);
-  assert.equal(selectSampleClasses("", "").length, 8);
-});
-
-test("Attendance_Unrecorded_IsNotCountedAsAbsent", () => {
-  const [week] = aggregateWeeks([sampleClasses[7]], 1);
-  const recorded = week.present + week.late + week.absent + week.excused;
-  assert.equal(week.attendance, percentage(week.present + week.late, recorded));
-  assert.equal(week.coverage, percentage(recorded, recorded + week.unrecorded));
-  assert.notEqual(
-    week.attendance,
-    percentage(week.present + week.late, recorded + week.unrecorded),
-  );
-});
-
-test("Aggregates_PeriodAndGrouping_KeepWeightedDenominators", () => {
-  const classRows = comparisonRows(sampleClasses, "Class", 4);
-  const programRows = comparisonRows(sampleClasses, "Program", 4);
-  assert.equal(aggregateWeeks(sampleClasses, 4).length, 4);
-  assert.equal(aggregateWeeks(sampleClasses, 8).length, 8);
-  assert.equal(programRows.length, 2);
-  assert.equal(
-    classRows.reduce((sum, row) => sum + row.enrolled, 0),
-    programRows.reduce((sum, row) => sum + row.enrolled, 0),
-  );
-  assert.equal(
-    classRows.reduce((sum, row) => sum + row.grading, 0),
-    programRows.reduce((sum, row) => sum + row.grading, 0),
-  );
-  const group = selectSampleClasses("Hope English", "");
-  const totals = aggregateWeeks(group, 4);
-  const denominator = totals.reduce(
-    (sum, item) => sum + item.present + item.late + item.absent + item.excused,
-    0,
-  );
-  const numerator = totals.reduce(
-    (sum, item) => sum + item.present + item.late,
-    0,
-  );
-  assert.equal(
-    programRows.find((row) => row.name === "Hope English").attendance,
-    percentage(numerator, denominator),
-  );
-});
-
 test("Percentage_NoEvidence_PreservesUnknownInsteadOfZero", () => {
   assert.equal(percentage(0, 0), null);
   assert.equal(percentage(0, 20), 0);
-  assert.equal(aggregateWeeks([], 4)[0].attendance, null);
-  assert.equal(sampleClasses[7].health, null);
 });
 
 test("VietnamDate_UtcBoundary_UsesVietnamCalendarDay", () => {

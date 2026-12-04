@@ -340,7 +340,7 @@ export function StreakTile({ days }: { days: number }) {
         "flex items-center gap-4 rounded-[22px] p-4",
         hot
           ? "bg-[linear-gradient(135deg,var(--orange-500),var(--orange-700))] text-white shadow-[0_8px_22px_rgba(217,83,36,0.2)]"
-          : "border border-[var(--orange-500)]/45 bg-[linear-gradient(135deg,#fff5ef_0%,var(--orange-100)_100%)] text-[var(--orange-800)] shadow-[0_6px_18px_rgba(217,83,36,0.08)]",
+          : "border border-[var(--orange-500)]/45 [background:var(--streak-idle-bg)] text-[var(--orange-800)] shadow-[0_6px_18px_rgba(217,83,36,0.08)]",
       )}
     >
       <span
@@ -378,7 +378,7 @@ export function StreakTile({ days }: { days: number }) {
                   "h-1.5 flex-1 rounded-full transition-colors",
                   hot
                     ? filled
-                      ? "bg-white"
+                      ? "bg-[#ffffff]"
                       : "bg-white/30"
                     : "bg-[var(--orange-600)]/20",
                 )}

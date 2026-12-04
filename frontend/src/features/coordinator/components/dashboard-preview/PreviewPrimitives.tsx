@@ -4,79 +4,6 @@ import { formatNumber, formatPercentageValue } from "@/shared/i18n/formatting";
 import { formatUiMessage, type UiMessage } from "@/shared/i18n/message";
 import { Dialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
-import type { ReactNode } from "react";
-export function SourceTag({
-  live = false,
-  demo = false,
-}: {
-  live?: boolean;
-  demo?: boolean;
-}) {
-  const { t } = useTranslation();
-
-  const tone = demo
-    ? "bg-[#efeafd] text-[#5b3fc4]"
-    : live
-      ? "bg-[var(--green-100)] text-[var(--green-700)]"
-      : "bg-brand-50 text-brand-800";
-  const dot = demo
-    ? "bg-[#7c5ce0]"
-    : live
-      ? "bg-[var(--green-700)]"
-      : "bg-brand-600";
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1 text-[10px] font-semibold ${tone}`}
-    >
-      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
-      {demo
-        ? t("monitoring:demoTag")
-        : live
-          ? t("monitoring:liveTag")
-          : t("monitoring:sampleTag")}
-    </span>
-  );
-}
-export function PreviewPanel({
-  title,
-  description,
-  live = false,
-  demo = false,
-  action,
-  children,
-  className = "",
-}: {
-  title: string;
-  description: string;
-  live?: boolean;
-  demo?: boolean;
-  action?: ReactNode;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <section
-      className={`min-w-0 rounded-[20px] border border-line/70 bg-white p-5 shadow-[0_3px_18px_rgb(6,43,74,0.025)] ${className}`}
-      aria-label={title}
-    >
-      <div className="mb-5 flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h3 className="text-base font-bold tracking-tight text-brand-950">
-              {title}
-            </h3>
-            <SourceTag live={live} demo={demo} />
-          </div>
-          <p className="mt-1 text-xs leading-relaxed text-ink-subtle">
-            {description}
-          </p>
-        </div>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
 export function WidgetState({
   loading,
   error,
@@ -131,8 +58,6 @@ const evidenceText = (value: EvidenceText | undefined) =>
       ? formatNumber(value)
       : value;
 export interface PreviewEvidence {
-  live?: boolean;
-  demo?: boolean;
   title: EvidenceText;
   description: EvidenceText;
   facts: Array<{
@@ -171,8 +96,7 @@ export function EvidencePanel({
         >
           <div className="flex items-start justify-between gap-4">
             <div>
-              <SourceTag live={evidence?.live} demo={evidence?.demo} />
-              <Dialog.Title className="mt-4 text-xl font-bold text-brand-950">
+              <Dialog.Title className="text-xl font-bold text-brand-950">
                 {evidenceText(evidence?.title)}
               </Dialog.Title>
               <Dialog.Description className="mt-2 text-sm leading-relaxed text-ink-muted">
@@ -203,9 +127,7 @@ export function EvidencePanel({
             {evidenceText(evidence?.note)}
           </div>
           <p className="mt-5 text-xs leading-relaxed text-ink-subtle">
-            {evidence?.live
-              ? t("monitoring:liveEvidenceLimit")
-              : t("monitoring:sampleEvidenceLimit")}
+            {t("monitoring:liveEvidenceLimit")}
           </p>
         </Dialog.Popup>
       </Dialog.Portal>

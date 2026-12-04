@@ -10,7 +10,10 @@ using Microsoft.Extensions.Logging;
 
 namespace Helix.Infrastructure.Services;
 
-public sealed class ScheduledAssignmentWorker(IServiceScopeFactory scopes, ILogger<ScheduledAssignmentWorker> logger) : BackgroundService
+public sealed class ScheduledAssignmentWorker(
+    IServiceScopeFactory scopes,
+    ILogger<ScheduledAssignmentWorker> logger,
+    WorkerHeartbeat? heartbeat = null) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -33,9 +36,14 @@ public sealed class ScheduledAssignmentWorker(IServiceScopeFactory scopes, ILogg
                     catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { throw; }
                     catch (Exception e) { logger.LogError(e, "Scheduled assignment {AssignmentId} will retry.", id); }
                 }
+                heartbeat?.Completed(WorkerHeartbeat.ScheduledAssignments);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-            catch (Exception e) { logger.LogError(e, "Scheduled assignment scan failed."); }
+            catch (Exception e)
+            {
+                heartbeat?.Failed(WorkerHeartbeat.ScheduledAssignments, e);
+                logger.LogError(e, "Scheduled assignment scan failed.");
+            }
             try { await Task.Delay(TimeSpan.FromSeconds(15), stoppingToken); }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
         }

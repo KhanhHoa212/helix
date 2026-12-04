@@ -120,8 +120,9 @@ function isDesktop() {
 /**
  * Admin class workspace, laid out like the mentor's Class Room: a compact header (breadcrumb,
  * class switcher, view switcher, management actions), the lesson rail and one main panel. Lessons,
- * attendance, assignments, materials and results are read-only; students and setup keep every
- * management feature of the coordinator workspace.
+ * assignments, materials and results are read-only; attendance can be recorded or corrected by the
+ * Admin once a lesson has started; students and setup keep every management feature of the
+ * coordinator workspace.
  */
 export default function AdminClassWorkspacePage() {
   const location = useLocation();

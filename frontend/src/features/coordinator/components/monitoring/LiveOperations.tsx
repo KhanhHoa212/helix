@@ -340,7 +340,7 @@ export function LiveOperations({
       <section
         className={cn(
           bentoCard,
-          "bento-rise flex flex-col gap-4 p-5 lg:col-span-5",
+          "bento-rise flex flex-col gap-4 p-5 lg:col-span-5 lg:self-start",
         )}
         style={rise(2)}
       >
@@ -386,7 +386,7 @@ export function LiveOperations({
       <section
         className={cn(
           bentoCard,
-          "bento-rise flex flex-col gap-4 p-5 lg:col-span-7",
+          "bento-rise flex flex-col gap-4 p-5 lg:col-span-7 lg:self-start",
         )}
         style={rise(3)}
       >
@@ -412,7 +412,7 @@ export function LiveOperations({
             );
           })}
         </div>
-        <div className="mt-auto">
+        <div>
           {allConfigured ? (
             <p
               role="note"

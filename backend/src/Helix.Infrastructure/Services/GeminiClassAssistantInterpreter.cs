@@ -4,7 +4,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.ClassAssistant.Prompts;
+using Helix.Domain.Enums;
 using Helix.Infrastructure.Options;
+using Helix.Infrastructure.Services.AiUsage;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -16,13 +18,20 @@ namespace Helix.Infrastructure.Services;
 /// </summary>
 public sealed class GeminiClassAssistantInterpreter(
     HttpClient client, IOptions<GeminiOptions> gemini, IOptions<AssistantOptions> assistant,
-    ILogger<GeminiClassAssistantInterpreter>? logger = null) : IClassAssistantInterpreter
+    ILogger<GeminiClassAssistantInterpreter>? logger = null,
+    IAiUsageTracker? usageTracker = null) : IClassAssistantInterpreter
 {
+    private readonly IAiUsageTracker _usage = usageTracker ?? NullAiUsageTracker.Instance;
+
     public bool IsConfigured => !string.IsNullOrWhiteSpace(gemini.Value.ApiKey) && Models(gemini.Value, assistant.Value).Count > 0;
 
     public static TimeSpan Budget(AssistantOptions options) => TimeSpan.FromSeconds(Math.Clamp(options.TimeoutSeconds, 5, 60));
 
-    public async Task<AssistantInterpretationResult> InterpretAsync(AssistantInterpretationRequest request, CancellationToken ct)
+    public Task<AssistantInterpretationResult> InterpretAsync(AssistantInterpretationRequest request, CancellationToken ct) =>
+        _usage.TrackAsync(AiFeature.AcademicAssistant, ct, () => InterpretCoreAsync(request, ct),
+            result => result.Interpretation is null, result => result.ErrorCode);
+
+    private async Task<AssistantInterpretationResult> InterpretCoreAsync(AssistantInterpretationRequest request, CancellationToken ct)
     {
         var config = gemini.Value;
         var settings = assistant.Value;

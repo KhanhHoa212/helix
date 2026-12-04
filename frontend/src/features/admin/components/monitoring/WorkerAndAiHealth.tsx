@@ -1,5 +1,6 @@
 import {
   BrainCircuit,
+  ChartColumn,
   ClipboardCheck,
   DatabaseZap,
   Eraser,
@@ -38,6 +39,7 @@ const WORKER_ICONS: Record<MonitoringWorkerKey, LucideIcon> = {
   assistantRetention: Eraser,
   selfStudyAi: Sparkles,
   selfStudyBankWarmer: DatabaseZap,
+  aiUsage: ChartColumn,
 };
 
 /** Seconds between two ISO times, so "3 seconds ago" is measured against the server's own clock. */

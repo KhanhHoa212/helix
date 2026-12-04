@@ -182,7 +182,7 @@ export function AdminHeroTile({
     <section
       className={cn(
         adminTile,
-        "dashboard-hero-surface flex min-h-[250px] flex-col overflow-hidden",
+        "dashboard-hero-surface flex h-full min-h-[250px] flex-col overflow-hidden",
       )}
     >
       <div className="flex flex-1 flex-col p-5 sm:p-6">
@@ -314,7 +314,7 @@ export function AdminSystemPulseTile({
 
   return (
     <section
-      className={cn(adminTile, "flex min-w-0 flex-col p-5 sm:p-6")}
+      className={cn(adminTile, "flex h-full min-w-0 flex-col p-5 sm:p-6")}
       aria-label={t("home.pulse.title")}
     >
       <div className="flex flex-wrap items-center justify-between gap-1.5">

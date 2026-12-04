@@ -111,4 +111,14 @@ test("elapsed and Done lessons without saved attendance never become present or 
     html,
     /bg-red-50 text-red-700|bg-emerald-50 text-emerald-700/,
   );
+  assert.doesNotMatch(html, /attendance\.Late|attendance\.Excused/);
+});
+test("legacy Late records display as Present with no Late or Excused summary filter", () => {
+  const html = render(new Map([[1, { status: "Late" }]]));
+  assert.match(html, /attendance\.Present/);
+  assert.match(html, /lucide-check/);
+  assert.doesNotMatch(
+    html,
+    /attendance\.Late|attendance\.Excused|lucide-clock/,
+  );
 });

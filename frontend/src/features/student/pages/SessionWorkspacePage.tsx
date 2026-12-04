@@ -941,7 +941,13 @@ function SessionRail({
   };
   const row = (s: Session, compact = false) => {
     const past = sessionInstant(s, "end") <= now;
-    const mark = attendance.get(s.id)?.status;
+    const rawMark = attendance.get(s.id)?.status;
+    const mark =
+      rawMark === "Late"
+        ? "Present"
+        : rawMark === "Excused"
+          ? "Absent"
+          : rawMark;
     const present = mark === "Present";
     const absent = mark === "Absent";
     const active = s.id === currentId;

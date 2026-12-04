@@ -145,30 +145,20 @@ public class ValidateStudentImportQueryHandler : IRequestHandler<ValidateStudent
                     {
                         errors.Add(new ImportRowErrorDto("email", "Email is already included in a pending import.", "IMPORT_EMAIL_PENDING"));
                     }
-                    else if (existingUsers.TryGetValue(normalizedEmail, out var existingUser))
+                    else
                     {
                         // Existing student accounts are not errors: Submit reuses or skips them.
                         // An email owned by staff or a representative must never be enrolled as a student.
-                        if (existingUser.Role != UserRole.Student)
+                        existingUsers.TryGetValue(normalizedEmail, out var existingUser);
+                        var classified = ImportAccountClassifier.Classify(existingUser, enrolledInClass);
+                        if (classified == ImportAccountClassifier.NotStudent)
                         {
                             errors.Add(new ImportRowErrorDto("email", "This email belongs to a non-student account and cannot be imported.", "IMPORT_EMAIL_NOT_STUDENT"));
                         }
-                        else if (existingUser.Status == UserStatus.Inactive)
-                        {
-                            accountStatus = ImportAccountStatus.Inactive;
-                        }
-                        else if (enrolledInClass.Contains(existingUser.Id))
-                        {
-                            accountStatus = ImportAccountStatus.AlreadyInClass;
-                        }
                         else
                         {
-                            accountStatus = ImportAccountStatus.Existing;
+                            accountStatus = classified;
                         }
-                    }
-                    else
-                    {
-                        accountStatus = ImportAccountStatus.New;
                     }
                 }
             }

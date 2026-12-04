@@ -105,8 +105,7 @@ for (const file of [...sourceFiles, ...documentationFiles]) {
           (relative === "components/common/LanguageSelector.tsx" ||
             relative ===
               "features/student/ai-practice/data/listeningLessons.ts" ||
-            relative ===
-              "features/student/ai-practice/data/scenarios.ts")
+            relative === "features/student/ai-practice/data/scenarios.ts")
         ),
     ),
   );
@@ -190,6 +189,93 @@ for (const file of sourceFiles.filter((file) =>
   ]);
 }
 
+// Banned decorative AI-slop icons (Sparkles, Wand2, WandSparkles). Existing untouched files
+// are grandfathered so the build stays green; all new screens and refactored pages must use
+// meaningful domain icons (Compass, Target, BookOpen, Award, Layers, etc.) instead.
+const aiSlopIconBacklog = new Set([
+  "features/admin/components/monitoring/WorkerAndAiHealth.tsx",
+  "features/admin/components/UserFormModal.tsx",
+  "features/class-assistant/components/ClassAssistantDock.tsx",
+  "features/exercises/components/ExerciseAiFeedbackListView.tsx",
+  "features/exercises/components/FeedbackHistoryModal.tsx",
+  "features/mentor/components/AssignmentCard.tsx",
+  "features/mentor/components/AssignmentFormDialog.tsx",
+  "features/mentor/components/ExercisePreviewModal.tsx",
+  "features/mentor/components/MentorEssayGradingPanel.tsx",
+  "features/mentor/components/MentorWritingReviewView.tsx",
+  "features/mentor/pages/ExerciseEditorPage.tsx",
+  "features/student/ai-practice/components/AiContextPopover.tsx",
+  "features/student/ai-practice/components/AiSessionReportView.tsx",
+  "features/student/ai-practice/components/AiTopicLobby.tsx",
+  "features/student/ai-practice/components/AiVoiceCallView.tsx",
+  "features/student/ai-practice/components/CallTranscriptDrawer.tsx",
+  "features/student/components/PostSubmissionFeedback.tsx",
+  "features/student/dictation-practice/components/CustomGrammarDeckModal.tsx",
+  "features/student/dictation-practice/components/GameVictoryModal.tsx",
+  "features/student/dictation-practice/components/WordShooterArena.tsx",
+  "features/student/pages/SessionsPage.tsx",
+  "features/student/placement/components/AdaptivePlacementEntry.tsx",
+  "features/student/vocab/VocabHubPage.tsx",
+  "layouts/AuthLayout.tsx",
+]);
+const aiSlopIconRule = {
+  name: "ai-slop-icon",
+  pattern: /\b(?:Sparkles|Wand2|WandSparkles)\b/,
+};
+for (const file of sourceFiles.filter((file) => /\.(?:ts|tsx)$/.test(file))) {
+  const relative = path.relative(sourceRoot, file).replaceAll("\\", "/");
+  if (aiSlopIconBacklog.has(relative)) continue;
+  scan(file, await fs.readFile(file, "utf8"), [aiSlopIconRule]);
+}
+
+// 4-theme compatibility check (light, paper, dusk, lagoon):
+// Every light-only Tailwind utility class (pastel/white backgrounds, gradient stops, borders,
+// dividers, rings, or dark text hues) must either have a dark-theme mapping in
+// src/styles/themes.css or use semantic tokens / theme-aware classes (e.g. ocean-hero-*).
+const themesCssPath = path.join(sourceRoot, "styles", "themes.css");
+const themesCss = await fs.readFile(themesCssPath, "utf8");
+const darkSectionIndex = themesCss.indexOf("2. Ocean Dusk");
+const darkThemeSection =
+  darkSectionIndex >= 0 ? themesCss.slice(darkSectionIndex) : themesCss;
+const themeTokenPattern =
+  /\b((?:hover:|focus:|group-hover:|disabled:)?(?:bg|from|via|to|border|text|ring|divide)-(?:white|slate-(?:50|100|200|300|400|500|600|700|800|900|950)|(?:sky|blue|indigo|violet|purple|emerald|green|teal|cyan|amber|yellow|orange|rose|red|pink)-(?:50|100|200|300|600|700|800|900|950))(?:\/\d+)?)\b/g;
+const lightBgPattern =
+  /^(?:hover:|group-hover:|disabled:)?(?:bg|from|via|to)-(?:white|(?:slate|sky|blue|indigo|violet|purple|emerald|green|teal|cyan|amber|yellow|orange|rose|red|pink)-(?:50|100|200))(?:\/\d+)?$/;
+const lightBorderPattern =
+  /^(?:hover:|group-hover:)?(?:border|divide|ring)-(?:white|(?:slate|sky|blue|indigo|violet|purple|emerald|green|teal|cyan|amber|yellow|orange|rose|red|pink)-(?:50|100|200|300))(?:\/\d+)?$/;
+const darkTextPattern =
+  /^(?:hover:|group-hover:)?text-(?:slate-(?:400|500|600|700|800|900|950)|(?:sky|blue|indigo|violet|purple|emerald|green|teal|cyan|amber|yellow|orange|rose|red|pink)-(?:600|700|800|900|950))(?:\/\d+)?$/;
+const glassWhiteOverlayPattern =
+  /^(?:hover:|group-hover:)?(?:bg|from|via|to|border|ring|divide)-white\/(?:[0-2]?\d|30|35)$/;
+
+for (const file of sourceFiles.filter((file) => /\.(?:ts|tsx)$/.test(file))) {
+  const content = await fs.readFile(file, "utf8");
+  content.split(/\r?\n/).forEach((line, index) => {
+    themeTokenPattern.lastIndex = 0;
+    let match;
+    while ((match = themeTokenPattern.exec(line)) !== null) {
+      const cls = match[1];
+      if (
+        !lightBgPattern.test(cls) &&
+        !lightBorderPattern.test(cls) &&
+        !darkTextPattern.test(cls)
+      ) {
+        continue;
+      }
+      if (glassWhiteOverlayPattern.test(cls)) continue;
+      const escapedSelector = "." + cls.replace(/[:/[\]#().]/g, "\\$&");
+      if (!darkThemeSection.includes(escapedSelector)) {
+        report(
+          file,
+          index + 1,
+          "unthemed-dark-class",
+          `Unmapped "${cls}" in src/styles/themes.css (dark themes dusk/lagoon): ${line.trim()}`,
+        );
+      }
+    }
+  });
+}
+
 if (findings.length) {
   console.error(JSON.stringify({ findings }, null, 2));
   process.exitCode = 1;
@@ -208,6 +294,8 @@ if (findings.length) {
           "infrastructure terminology in user-facing files",
           "direct Axios usage outside the shared API client",
           "untranslated English copy in new files",
+          "banned decorative AI-slop icons (Sparkles, Wand2, WandSparkles)",
+          "4-theme dark-mode class coverage against src/styles/themes.css",
         ],
       },
       null,

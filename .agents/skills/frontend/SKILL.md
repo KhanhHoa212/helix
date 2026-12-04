@@ -184,10 +184,20 @@ features/<feature-name>/
   ```tsx
   <div className={cn('p-4 rounded-xl bg-white border border-slate-200', className)} />
   ```
-- **Design Tokens & Màu sắc**:
-  - Hệ màu `brand: {...}` (`brand-50` đến `brand-950`) định nghĩa trong `tailwind.config.js`.
-  - Phù hợp định hướng **Clean, Modern, Educational SaaS**: Tông xanh (Sky / Indigo / Slate) dịu mắt, bo góc mềm mại (`rounded-xl`), viền mỏng (`border-slate-200`), đổ bóng nhẹ (`shadow-xs`, `shadow-sm`).
-- **Icons**: Sử dụng bộ icon SVG thống nhất từ `lucide-react`.
+- **Design Tokens & 4 Theme bắt buộc (`light`, `paper`, `dusk`, `lagoon`)**:
+  - Hệ màu `brand: {...}` (`brand-50` đến `brand-950`) và token bề mặt (`surface`, `surface-muted`, `ink`, `ink-muted`, `ink-subtle`, `line`) được định nghĩa trong `src/index.css` + `src/styles/themes.css`.
+  - **Mọi màn hình / component làm mới hoặc chỉnh sửa BẮT BUỘC phải hiển thị đồng bộ trên cả 4 theme**:
+    1. `light` (Daylight Sky — sáng mặc định)
+    2. `paper` (Warm Paper — nền giấy ấm + xanh ngọc)
+    3. `dusk` (Ocean Dusk — nền tối xanh navy)
+    4. `lagoon` (Biolume Reef — nền tối xanh ngọc biển sâu)
+  - **Chống chói khi dùng ban đêm (`dusk` / `lagoon`)**:
+    - Ưu tiên tuyệt đối token theo vai trò (`bg-surface`, `bg-surface-muted`, `text-ink`, `text-ink-muted`, `border-line`, `var(--surface)`, `var(--ink)`) thay vì hardcode mã hex sáng (`#fff`, `#f8fafc`, `#082e4f`) hoặc chuỗi gradient pastel tùy tiện (`from-indigo-50/65`, `bg-slate-50/85`, `bg-white/75`).
+    - Không bao giờ ghép `bg-white` với chữ tối cố định (`text-[#082e4f]`) trong thẻ hero tối — vì ở dark mode `.bg-white` tự đổi sang `var(--surface)` khiến chữ bị chìm; hãy dùng class chuẩn `ocean-hero-banner`, `ocean-hero-cta`, `ocean-hero-pill`.
+    - Nếu bắt buộc thêm class pastel/opacity/gradient Tailwind mới, phải bổ sung ngay quy tắc tương ứng trong `src/styles/themes.css` cho `:root[data-theme="paper"]` và `:is([data-theme="dusk"], [data-theme="lagoon"])` và kiểm chứng bằng mắt trên cả 4 theme trước khi tạo PR.
+- **Icons (CẤM icon AI-slop)**:
+  - Sử dụng bộ icon SVG thống nhất từ `lucide-react`.
+  - **Cấm dùng `Sparkles`, `Wand2`, `WandSparkles`** cho badge, eyebrow, tiêu đề mục, nút bấm hay empty state ở mọi file mới/chỉnh sửa. Thay bằng icon đúng ngữ nghĩa nghiệp vụ (`Compass`, `BookOpen`, `Layers`, `Target`, `Award`, `GraduationCap`, `CheckCircle2`, `MessageSquare`, `Cpu`, `SlidersHorizontal`). Luật này được kiểm tra tự động qua `npm run test:quality`.
 - **Toast Notifications**: Dùng `toast` từ `sonner` (`toast.success(...)`, `toast.error(...)`).
 
 ---
@@ -256,7 +266,8 @@ Trước khi hoàn tất task hoặc tạo Pull Request, hãy tự kiểm tra:
 - [ ] **Path Alias**: 100% imports dùng alias `@/`, không có relative path `../../..`.
 - [ ] **Cross-feature**: Không import trực tiếp file từ feature khác; code dùng chung đã đưa lên `components/ui` hoặc `shared/`.
 - [ ] **API Call**: Sử dụng `axiosInstance`, không dùng `fetch` trần, không hardcode URL `http://localhost:5250`.
-- [ ] **UI Styling**: Dùng Tailwind CSS với utility `cn()`, phối màu đồng bộ với bảng màu `brand`/SaaS.
+- [ ] **UI Styling & 4 Themes**: Dùng Tailwind + `cn()`, ưu tiên token (`surface`, `ink`, `line`), đã kiểm tra hiển thị trên đủ **4 theme** (`light`, `paper`, `dusk`, `lagoon`) không chói trắng, không mất tương phản chữ, và đã cập nhật `src/styles/themes.css` nếu thêm class màu/opacity mới.
+- [ ] **No AI-Slop Icons**: Không sử dụng `Sparkles`, `Wand2`, `WandSparkles` trong file mới/chỉnh sửa; pass `npm run test:quality`.
 - [ ] **UI States**: Đã xử lý đầy đủ cả 4 trạng thái: Loading, Empty, Error, Success.
 - [ ] **Validation**: Các form nhập liệu có schema validation bằng Zod và React Hook Form.
 - [ ] **Route Guard**: Đã gắn `ProtectedRoute` với quyền hạn (Role) chính xác.

@@ -213,7 +213,9 @@ export function SkillRadarChart({
               x2={end.x}
               y2={end.y}
               stroke={
-                isOcean ? "rgba(186, 230, 253, 0.18)" : "rgba(148, 163, 184, 0.3)"
+                isOcean
+                  ? "rgba(186, 230, 253, 0.18)"
+                  : "rgba(148, 163, 184, 0.3)"
               }
               strokeWidth={1}
             />
@@ -250,7 +252,9 @@ export function SkillRadarChart({
         {rows.map((row, index) => {
           const measuredStep = levelToStep(row.level);
           const ss = selfStudyBySkill.get(row.skill);
-          const practiceStep = ss?.available ? levelToStep(ss.practiceLevel) : 0;
+          const practiceStep = ss?.available
+            ? levelToStep(ss.practiceLevel)
+            : 0;
           const pt = polarPoint(cx, cy, stepToR(measuredStep), index, count);
           const practicePt =
             practiceStep > measuredStep
@@ -258,9 +262,12 @@ export function SkillRadarChart({
               : null;
           const labelPt = polarPoint(cx, cy, maxR + labelOffset, index, count);
           const isSelected = selectedSkill === row.skill;
-          const name = t(`assessments:adaptive.profile.skillNames.${row.skill}`, {
-            defaultValue: row.skill,
-          });
+          const name = t(
+            `assessments:adaptive.profile.skillNames.${row.skill}`,
+            {
+              defaultValue: row.skill,
+            },
+          );
           const anchor =
             Math.abs(labelPt.x - cx) < 12
               ? "middle"
@@ -278,7 +285,9 @@ export function SkillRadarChart({
                   ? `${name}: ${row.level}`
                   : `${name}: ${t("assessments:adaptive.profile.radar.unmeasured")}`
               }
-              onClick={onSelectSkill ? () => onSelectSkill(row.skill) : undefined}
+              onClick={
+                onSelectSkill ? () => onSelectSkill(row.skill) : undefined
+              }
               onKeyDown={
                 onSelectSkill
                   ? (e) => {
@@ -300,7 +309,7 @@ export function SkillRadarChart({
                   cy={practicePt.y}
                   r={isLarge ? 4.5 : 3.5}
                   fill={isOcean ? "#fbbf24" : "#f59e0b"}
-                  stroke={isOcean ? "#082e4f" : "#ffffff"}
+                  stroke={isOcean ? "#082e4f" : "var(--surface)"}
                   strokeWidth={1.75}
                 />
               )}
@@ -311,13 +320,19 @@ export function SkillRadarChart({
                   cx={pt.x}
                   cy={pt.y}
                   r={isSelected ? (isLarge ? 6.5 : 5.5) : isLarge ? 5 : 4.25}
-                  fill={isSelected ? "#ffffff" : isOcean ? "#38bdf8" : "#0284c7"}
+                  fill={
+                    isSelected
+                      ? "var(--surface)"
+                      : isOcean
+                        ? "#38bdf8"
+                        : "var(--blue-500)"
+                  }
                   stroke={
                     isSelected && !isOcean
-                      ? "#0284c7"
+                      ? "var(--blue-500)"
                       : isOcean
                         ? "#082e4f"
-                        : "#ffffff"
+                        : "var(--surface)"
                   }
                   strokeWidth={isSelected ? 2.5 : 1.75}
                 />
@@ -326,7 +341,7 @@ export function SkillRadarChart({
                   cx={pt.x}
                   cy={pt.y}
                   r={isLarge ? 4 : 3.25}
-                  fill={isOcean ? "#0c4a7a" : "#ffffff"}
+                  fill={isOcean ? "#0c4a7a" : "var(--surface)"}
                   stroke={
                     isOcean
                       ? "rgba(186, 230, 253, 0.55)"

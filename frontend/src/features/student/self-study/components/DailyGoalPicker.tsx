@@ -68,7 +68,7 @@ export function DailyGoalPicker({
                 "min-h-8 cursor-pointer whitespace-nowrap rounded-lg px-3 py-1 text-xs font-bold tabular-nums transition-all focus-visible:outline-none focus-visible:ring-2 disabled:cursor-default",
                 isOcean
                   ? active
-                    ? "bg-white text-[#082e4f] shadow-sm focus-visible:ring-white/60"
+                    ? "ocean-hero-pill shadow-sm focus-visible:ring-white/60"
                     : "text-sky-100/90 hover:bg-white/15 hover:text-white focus-visible:ring-white/60"
                   : active
                     ? "bg-brand-600 text-white shadow-sm focus-visible:ring-ring"

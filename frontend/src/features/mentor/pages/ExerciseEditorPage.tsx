@@ -76,7 +76,9 @@ import type {
 import type { ApiError } from "@/shared/api/apiError";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { cn } from "@/shared/utils/cn";
-import { ExerciseAiFeedbackListView } from "@/features/exercises/components/ExerciseAiFeedbackListView";
+import { QuestionAiExplanationPanel } from "@/features/exercises/components/QuestionAiExplanationPanel";
+import { useExerciseAiFeedback } from "@/features/exercises/hooks/useExerciseAiFeedback";
+import { PracticeAiExplanation } from "@/features/exercises/components/PracticeAiExplanation";
 import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
 function questionKinds(): { value: QuestionKind; label: string }[] {
@@ -529,10 +531,8 @@ function Editor({
   returnTo: string;
 }) {
   useTranslation("mentor");
-  const { t } = useTranslation();
   const navigate = useNavigate();
   const cache = useQueryClient();
-  const [editorTab, setEditorTab] = useState<"questions" | "aiFeedback">("questions");
   const [draft, setDraft] = useState<ExerciseDraft>(data.draft);
   const [baseVersion, setBaseVersion] = useState(
     data.updatedAt ?? data.assignmentUpdatedAt,
@@ -714,6 +714,14 @@ function Editor({
     }
     return await saveDraft(true);
   }
+
+  const aiFeedback = useExerciseAiFeedback({
+    assignmentId: data.assignmentId,
+    draft,
+    readOnly: busy || writeBlocked,
+    exerciseStatus: data.status,
+    onEnsureSaved: ensureSavedForFeedback,
+  });
 
   async function handlePublish() {
     if (busy || publishing || preview || writeBlocked || readOnly) return;
@@ -1134,35 +1142,6 @@ function Editor({
               )}
             </p>
           </div>
-          {!preview && (
-            <div className="flex gap-1 rounded-xl bg-surface-muted p-1 text-xs font-semibold border border-line">
-              <button
-                type="button"
-                onClick={() => setEditorTab("questions")}
-                className={cn(
-                  "rounded-lg px-3 py-1.5 transition-colors cursor-pointer",
-                  editorTab === "questions"
-                    ? "bg-white text-ink shadow-2xs font-bold"
-                    : "text-ink-muted hover:text-ink",
-                )}
-              >
-                {t("aiFeedback.tabQuestions")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setEditorTab("aiFeedback")}
-                className={cn(
-                  "rounded-lg px-3 py-1.5 transition-colors flex items-center gap-1.5 cursor-pointer",
-                  editorTab === "aiFeedback"
-                    ? "bg-white text-ink shadow-2xs font-bold"
-                    : "text-ink-muted hover:text-ink",
-                )}
-              >
-                <Sparkles className="size-3 text-brand-600" />
-                <span>{t("aiFeedback.tabAiFeedback")}</span>
-              </button>
-            </div>
-          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {!preview && (
@@ -1609,9 +1588,22 @@ function Editor({
                   multipleChoice={question.kind === "MultipleChoice"}
                   practiceMode={practiceMode}
                   acceptedAnswers={question.acceptedAnswers}
-                  explanation={question.explanation}
                   showAnswerKey={Boolean(revealedQuestions[question.id])}
+                  explanation={null}
                 />
+                {practiceMode &&
+                  Boolean(
+                    previewValues[question.id] ||
+                      revealedQuestions[question.id],
+                  ) && (
+                    <PracticeAiExplanation
+                      question={question}
+                      feedback={aiFeedback.feedbackByQuestionId.get(
+                        question.id,
+                      )}
+                      value={previewValues[question.id] ?? ""}
+                    />
+                  )}
               </div>
             ) : (
               <p className="rounded-xl border border-line bg-surface p-5 text-sm text-ink-muted">
@@ -1620,14 +1612,6 @@ function Editor({
             )}
           </section>
         </div>
-      ) : editorTab === "aiFeedback" ? (
-        <ExerciseAiFeedbackListView
-          assignmentId={data.assignmentId}
-          draft={draft}
-          readOnly={busy || writeBlocked}
-          exerciseStatus={data.status}
-          onEnsureSaved={ensureSavedForFeedback}
-        />
       ) : (
         <div
           className={cn(
@@ -2174,20 +2158,12 @@ function Editor({
                   </Field>
                 )}
 
-                <Field
-                  label={mentorText("explanationField")}
-                  hint={mentorText("explanationFieldHint")}
-                >
-                  <AutoGrowTextarea
-                    className={control}
-                    rows={2}
-                    maxLength={10000}
-                    value={question.explanation ?? ""}
-                    onChange={(e) =>
-                      update({ explanation: e.target.value || null })
-                    }
-                  />
-                </Field>
+                <QuestionAiExplanationPanel
+                  key={question.id}
+                  question={question}
+                  feedback={aiFeedback}
+                  busy={busy}
+                />
 
                 {question.image && (
                   <div className="rounded-lg bg-brand-50 p-3 text-sm">
